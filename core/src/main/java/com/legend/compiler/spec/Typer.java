@@ -108,8 +108,13 @@ final class Typer {
 
     /** The overload machinery: the generic application rule and candidate ranking (plan W1.6: moved out whole). */
     private final Overloads overloads;
-    /** The arguments of the generic calls being inlined, each by its own node, as their calls typed them. */
+    /** The arguments of the generic calls being inlined, each by its own node, as their calls typed them; and the
+     *  sources of the legacy TDS calls being typed, as their forms typed them first ({@link #typingOnce}). */
     private final java.util.IdentityHashMap<ValueSpecification, TypedSpec> pretyped = new java.util.IdentityHashMap<>();
+    /** The sources of the legacy TDS calls being typed that their forms have not met yet ({@link #typingOnce}), each to
+     *  the call's table of them. */
+    private final java.util.IdentityHashMap<ValueSpecification, LegacyTdsColumns.Sources> unmet =
+            new java.util.IdentityHashMap<>();
     /** The access points whose functions are being typed, outermost first ({@link AccessPointReads}): one read again
      *  inside its own function is refused by name. */
     private final java.util.ArrayDeque<String> accessPointsTyping = new java.util.ArrayDeque<>();
@@ -214,16 +219,48 @@ final class Typer {
         }
     }
 
+    /** {@code body}'s answer, each of {@code nodes} typed the first time {@code body} meets it, into {@code sources}
+     *  (or, where its typing raises, noted there as raised), and then as it was typed; after it, each types as before
+     *  (a legacy TDS call's sources: LegacyTdsColumns, which reads them to tell whose a missing column is). A node an
+     *  enclosing call typed already types as that call typed it, and is read so. Each source is typed once, whatever
+     *  the call's form makes of it, and by the form's own typing, so no other class types it (PR #407's fourth audit,
+     *  its must-fix M2). */
+    <R> R typingOnce(List<ValueSpecification> nodes, LegacyTdsColumns.Sources sources,
+            java.util.function.Supplier<R> body) {
+        List<ValueSpecification> watched = new ArrayList<>(nodes.size());
+        for (ValueSpecification node : nodes) {
+            TypedSpec typed = pretyped.get(node);
+            if (typed != null) {
+                sources.typed().put(node, typed);
+            } else if (!unmet.containsKey(node)) {
+                unmet.put(node, sources);
+                watched.add(node);
+            }
+        }
+        try {
+            return body.get();
+        } finally {
+            for (ValueSpecification node : watched) {
+                if (unmet.remove(node) == null && sources.typed().containsKey(node)) {
+                    pretyped.remove(node);   // met and typed here: as before after it
+                }
+            }
+        }
+    }
+
     /** A typer of lite's own edition, with its comparison setting ({@link LiteCrossTypeRule}). */
     Typer(ModelContext ctx, InferenceKernel kernel) {
         this(ctx, kernel, com.legend.compiler.spec.edition.Editions.all(com.legend.compiler.spec.edition.Edition.LITE),
-                LiteCrossTypeRule.INSTANCE);
+                LiteCrossTypeRule.INSTANCE, () -> {
+                    throw new IllegalStateException("an M2M set's function typed by no spec compiler");
+                });
     }
 
     /** A typer of {@code edition}'s code, comparing across types by {@code crossTypes}: the edition's own setting
      *  ({@code EditionRules.crossTypes}), or one that checks nothing for a reading that is no compile check. */
     Typer(ModelContext ctx, InferenceKernel kernel, com.legend.compiler.spec.edition.Editions editions,
-            CrossTypeRule crossTypes) {
+            CrossTypeRule crossTypes, java.util.function.BooleanSupplier m2mEngineRules) {
+        this.m2mEngineRules = java.util.Objects.requireNonNull(m2mEngineRules);
         this.ctx = ctx;
         this.kernel = kernel;
         this.editions = java.util.Objects.requireNonNull(editions);
@@ -234,6 +271,13 @@ final class Typer {
         this.desugars = new TdsDesugars(this);
         this.overloads = new Overloads(this, ctx, kernel);
     }
+
+    /** Whether the edition being typed holds legend-engine's own M2M checks (a union's members), else legend-pure's
+     *  (a value handed on to another set is of that set's source class): the compile check's own reading of the
+     *  edition's mapping rules ({@code SpecCompiler.mappingChecks}), handed to the typer by the compiler that owns it,
+     *  so a value an M2M line hands on is checked where it is typed (the one pass,
+     *  docs/records/m2m-one-pass-2026-12-21.md). */
+    private final java.util.function.BooleanSupplier m2mEngineRules;
 
     /** Type under {@code fn}'s type-parameter frame: its parameters resolve
      * as type VARIABLES in annotations and are RIGID in the kernel. */
@@ -631,6 +675,21 @@ final class Typer {
         if (pre != null) {
             return pre;
         }
+        // a legacy TDS call's source, met by its form for the first time: typed once, kept for the call (typingOnce)
+        LegacyTdsColumns.Sources source = unmet.isEmpty() ? null : unmet.remove(vs);
+        if (source != null) {
+            TypedSpec typed = null;
+            try {
+                typed = synth(vs, env);
+            } finally {
+                if (typed == null) {
+                    source.raised().add(vs);   // its typing raised: the error is the source's own
+                }
+            }
+            source.typed().put(vs, typed);
+            pretyped.put(vs, typed);
+            return typed;
+        }
         // an island's translation compares by the island's language's rule (B3 step 5): never the setting's
         if (compared != Compared.UNREAD && !islandOutput.isEmpty() && islandOutput.contains(vs)) {
             return comparing(Compared.UNREAD, () -> synth(vs, env));
@@ -649,13 +708,10 @@ final class Typer {
                     throw new com.legend.error.NotImplementedException(
                             "byte-array literals type only in service-test"
                                     + " parameters");
-            // a tree types where it is READ -- the tree argument of graphFetch,
-            // graphFetchChecked, serialize, isDistinct (let-bound ones through the
-            // alias channel); on its own it has no type here yet (the engine's is
-            // RootGraphFetchTree<T>)
-            case com.legend.protocol.spec.GraphFetchLiteral gf -> throw new TypeInferenceException(
-                    "graph-fetch tree #{" + gf.className() + "{...}}# types only as the tree"
-                            + " argument of graphFetch, graphFetchChecked, serialize or isDistinct");
+            // a tree is READ as the tree argument of graphFetch, graphFetchChecked, serialize, isDistinct
+            // (let-bound ones through the alias channel); written anywhere else it is a value, the engine's
+            // RootGraphFetchTree<T>[1], validated as a tree argument is (what needs the value meets a gap of lite's)
+            case com.legend.protocol.spec.GraphFetchLiteral gf -> GraphFetchChecker.treeValue(this, gf, env);
             // the quote/eval carrier TYPES as the call it wraps (the
             // engine's native is Any[1]; the ->cast supplies the type) —
             // the TREE face is consumed by GraphFetchChecker only
@@ -829,6 +885,10 @@ final class Typer {
                     throw new TypeInferenceException("Unknown type: '" + fqn
                             + "' is not a known class (in ^" + fqn + "(...) cast)");
                 }
+                if (nc.handoff() != null) {
+                    // a value an M2M line hands on to another set, checked here, where it is typed: the one pass
+                    M2mChecks.handedOn(nc.handoff(), src.info().type(), m2mEngineRules.getAsBoolean(), ctx);
+                }
                 yield new com.legend.compiler.spec.typed.TypedNewInstanceCast(fqn, src,
                         new ExprType(new Type.ClassType(fqn),
                                 src.info().multiplicity()),
@@ -874,6 +934,7 @@ final class Typer {
                 && af.parameters().get(1) instanceof CString name) {
             return synth(new ColSpec(name.value(), fn, null), env);
         }
+        // the legacy TDS calls among these name their columns by strings: each wraps its own form (LegacyTdsColumns)
         TypedSpec tdsSchema = desugars.tdsSchemaDesugars(af, env);
         if (tdsSchema != null) {
             return tdsSchema;
@@ -893,7 +954,9 @@ final class Typer {
             TypedSpec grecv = synth(af.parameters().get(0), env);
             if (tdsReceiver(grecv.info().type())) {
                 if (TdsDesugars.literalColName(af.parameters().get(1)) != null) {
-                    return rowCellRead(af, env, getter.get());   // the FOLD: the row's column
+                    // the FOLD: the row's column
+                    return withPretyped(java.util.Map.of(af.parameters().get(0), grecv),
+                            () -> rowCellRead(af, env, getter.get()));
                 }
                 // a NON-literal column name: the call to the lifted qualified
                 // property stands (typed by its declaration; RowGetters lowers it
@@ -909,21 +972,9 @@ final class Typer {
         if (rowCell != null) {
             return rowCell;
         }
-        // restrict(['c1','c2']) — the legacy TDS column-subset select
-        if ((com.legend.builtin.TdsLegacy.RESTRICT.matches(af) || com.legend.builtin.TdsLegacy.RESTRICT_DISTINCT.matches(af))
-                && af.parameters().size() == 2) {
-            List<ValueSpecification> cols = af.parameters().get(1) instanceof PureCollection c
-                    ? c.values() : List.of(af.parameters().get(1));
-            if (!cols.isEmpty() && cols.stream().allMatch(v -> v instanceof CString)) {
-                List<ColSpec> specs = cols.stream()
-                        .map(v -> new ColSpec(TdsDesugars.stripQuotes(((CString) v).value()), null, null))
-                        .toList();
-                AppliedFunction select = Calls.platform("select",
-                        List.of(af.parameters().get(0),
-                                new com.legend.protocol.spec.ColSpecArray(specs)));
-                return synth(com.legend.builtin.TdsLegacy.RESTRICT_DISTINCT.matches(af)
-                        ? Calls.platform("distinct", List.of(select)) : select, env);
-            }
+        TypedSpec restricted = restrict(af, env);
+        if (restricted != null) {
+            return restricted;
         }
         if (com.legend.builtin.NativeFn.TyperForm.EXTRACT_ENUM_VALUE.matches(af.function())
                 && af.parameters().size() == 2) {
@@ -1111,6 +1162,28 @@ final class Typer {
             }
         }
         return applyGeneric(af, env);
+    }
+
+    /** {@code restrict(['c1', 'c2'])} and {@code restrictDistinct}: the legacy TDS column-subset select, typed as the
+     *  relation's {@code select} (and {@code distinct}); null for any other call. */
+    private @com.legend.base.Nullable TypedSpec restrict(AppliedFunction af, Env env) {
+        boolean distinct = com.legend.builtin.TdsLegacy.RESTRICT_DISTINCT.matches(af);
+        boolean plain = !distinct && com.legend.builtin.TdsLegacy.RESTRICT.matches(af);
+        if (!(distinct || plain) || af.parameters().size() != 2) {
+            return null;
+        }
+        List<ValueSpecification> cols = af.parameters().get(1) instanceof PureCollection c
+                ? c.values() : List.of(af.parameters().get(1));
+        if (cols.isEmpty() || !cols.stream().allMatch(v -> v instanceof CString)) {
+            return null;
+        }
+        List<ColSpec> specs = cols.stream()
+                .map(v -> new ColSpec(TdsDesugars.stripQuotes(((CString) v).value()), null, null))
+                .toList();
+        AppliedFunction select = Calls.platform("select",
+                List.of(af.parameters().get(0), new com.legend.protocol.spec.ColSpecArray(specs)));
+        AppliedFunction restricted = distinct ? Calls.platform("distinct", List.of(select)) : select;
+        return LegacyTdsColumns.typed(this, af, 1, () -> synth(restricted, env));
     }
 
     /** The parser's property-form calls on a class pointer ({@code Person.all($x)}): the getAll family, not
@@ -1449,6 +1522,12 @@ final class Typer {
             return new TypedPackageableRef(ref.fullPath(), ExprType.one(
                     new Type.ClassType("meta::relational::metamodel::Database")));
         }
+        // A BINDING reference (an external format's ###ExternalFormat Binding) is a value of legend-engine's Binding
+        // class (meta::external::format::shared::binding::Binding), the argument internalize and externalize take
+        if (ctx.isBinding(ref.fullPath())) {
+            return new TypedPackageableRef(ref.fullPath(), ExprType.one(
+                    new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.BINDING)));
+        }
         // A MAPPING reference is a value of the mapping metaclass (real m3:
         // meta::pure::mapping::Mapping) — corpus helpers dispatch on it
         // (getModelChainRuntime(m:Mapping[1]); the Database precedent
@@ -1688,12 +1767,15 @@ final class Typer {
         // ROW is a bare struct whose schema carries the wildcard.
         TypedSpec grecv = synth(af.parameters().get(0), env);
         if (Type.relationValued(grecv.info())) {
-            return synth(Calls.platform("map", List.of(
-                    af.parameters().get(0),
+            List<ValueSpecification> perRow = List.of(af.parameters().get(0),
                     new LambdaFunction(List.of(new Variable("_amc")),
                             List.of(Calls.like(af, List.of(new Variable("_amc"),
-                                    af.parameters().get(1))).asPlainCall())))),
-                    env);
+                                    af.parameters().get(1))).asPlainCall())));
+            // a table's rows, by the map over rows alone: the map over values takes the table as its one element,
+            // whose getter maps again, without end
+            return synth(Type.isRelation(grecv.info().type())
+                    ? Calls.exact(com.legend.builtin.Pure.MAP__RELATION_1__FUNCTION_1.qualifiedName(), perRow)
+                    : Calls.platform("map", perRow), env);
         }
         return rowCellReadOnRow(af, env, getter, grecv);
     }
@@ -1999,10 +2081,12 @@ final class Typer {
             // struct receiver and takes the row arm below. No walk, no
             // inference, no blind spot.
             // — a relation CARRIER subclass (TDS<T>: upstream declares csv on it)
-            // serves its own DECLARED property first; the columns otherwise
+            // serves its own DECLARED property first; the columns otherwise (a legacy TDS's
+            // reads are a table's, as the TDS erasure types them: its class is no relation's)
             case Type.GenericType g
                     when Type.relationSchema(g) instanceof Type.RelationType rel
                     && !g.rawFqn().equals(com.legend.compiler.element.type.PlatformTypes.RELATION)
+                    && !Type.isLegacyTds(g)
                     && ctx.findProperty(g.rawFqn(), ap.property()).isPresent() ->
                     genericReceiverProperty(g, ap);
             case Type.GenericType g
@@ -2155,8 +2239,8 @@ final class Typer {
         if (rel.isLateBound()) {
             return Type.RelationType.trustedColumn(name);
         }
-        throw new TypeInferenceException(
-                "relation has no column '" + name + "'");
+        throw new TypeInferenceException(com.legend.error.CompileKind.ROW_COLUMN_UNKNOWN,
+                List.of(name, rel.typeName()));
     }
 
     /** A row's column: {@code $row.col}, and {@code read(row, ~col)} (S114, ReadChecker), which is the same read.

@@ -66,7 +66,7 @@ public final class FromProtocol {
                 f.qualifiedName(), f.typeParams(), f.multParams(),
                 toFunctionParams(f.parameters()), f.returnType(), f.returnMultiplicity(),
                 f.body(), stereotypes(f.stereotypes()), taggedValues(f.taggedValues()), null,
-                f.preConstraints(), f.postConstraints());
+                f.preConstraints(), f.postConstraints(), f.testSuites());
     }
 
     /** Protocol association to the model's — two ends plus qualified properties. */
@@ -224,7 +224,47 @@ public final class FromProtocol {
             }
         }
         return new DatabaseDefinition(db.qualifiedName(), includes, schemas,
-                flatTables, flatViews, flatFunctions, joins, filters, multiGrain);
+                flatTables, flatViews, flatFunctions, joins, filters, multiGrain, storeAnnotations(db));
+    }
+
+    /** The stereotypes and tagged values on a database's elements, in the order legend-engine reads them
+     *  ({@link DatabaseDefinition.StoreAnnotation}): the database's stereotypes; each schema as written, then its
+     *  tables and each table's columns (the first of a name); then every schema's views. */
+    private static List<DatabaseDefinition.StoreAnnotation> storeAnnotations(Protocol.PDatabase db) {
+        List<DatabaseDefinition.StoreAnnotation> out = new java.util.ArrayList<>();
+        if (!db.stereotypes().isEmpty()) {
+            out.add(new DatabaseDefinition.StoreAnnotation(DatabaseDefinition.StoreAnnotation.Site.DATABASE,
+                    db.qualifiedName(), stereotypes(db.stereotypes()), List.of()));
+        }
+        for (Protocol.PDbSchema s : db.schemas()) {
+            annotate(out, DatabaseDefinition.StoreAnnotation.Site.SCHEMA, s.name(), s.stereotypes(), s.taggedValues());
+            for (Protocol.PDbTable t : s.tables()) {
+                annotate(out, DatabaseDefinition.StoreAnnotation.Site.TABLE, t.name(), t.stereotypes(),
+                        t.taggedValues());
+                java.util.Set<String> names = new java.util.HashSet<>();
+                for (Protocol.PDbColumn c : t.columns()) {
+                    if (names.add(c.name())) {
+                        annotate(out, DatabaseDefinition.StoreAnnotation.Site.COLUMN, t.name() + "." + c.name(),
+                                c.stereotypes(), c.taggedValues());
+                    }
+                }
+            }
+        }
+        for (Protocol.PDbSchema s : db.schemas()) {
+            for (Protocol.PDbView v : s.views()) {
+                annotate(out, DatabaseDefinition.StoreAnnotation.Site.VIEW, v.name(), v.stereotypes(),
+                        v.taggedValues());
+            }
+        }
+        return out;
+    }
+
+    private static void annotate(List<DatabaseDefinition.StoreAnnotation> out,
+            DatabaseDefinition.StoreAnnotation.Site site, String name, List<Protocol.PStereotype> st,
+            List<Protocol.PTaggedValue> tv) {
+        if (!st.isEmpty() || !tv.isEmpty()) {
+            out.add(new DatabaseDefinition.StoreAnnotation(site, name, stereotypes(st), taggedValues(tv)));
+        }
     }
 
     /** A table, its name bare and its quoting remembered (its own, and its schema's: {@code schemaQuoted}). */
@@ -526,7 +566,8 @@ public final class FromProtocol {
                             // are not, as before (found 2026-12-13; ruled the same day, the plan's D38: fixed in a PR of its own)
                             cd = new ConnectionDefinition(synth, store,
                                     cd.databaseType(), cd.specification(),
-                                    cd.authentication(), List.of(), cd.data(), cd.queryTimeOutInSeconds());
+                                    cd.authentication(), List.of(), cd.data(), cd.queryTimeOutInSeconds(),
+                                    cd.generationFeatures(), cd.relationalMappers());
                         }
                         // named in an object reference where the runtime writes it (2026-12-06, register S362)
                         inline.add(cd.withData(ConnectionData.declared(
@@ -598,7 +639,7 @@ public final class FromProtocol {
             case Protocol.PService s -> toServiceDefinition(s);
             case Protocol.PExecutionEnvironment ee ->
                     new ExecutionEnvironmentDefinition(ee.qualifiedName(),
-                            keyedExecutions(ee.executions().stream()
+                            keyedExecutions(ee.qualifiedName(), ee.executions().stream()
                                     .flatMap(p -> switch (p) {
                                         case Protocol.PKeyedExecution k ->
                                                 java.util.stream.Stream.of(k);
@@ -615,12 +656,20 @@ public final class FromProtocol {
         // a null here can only come from a hand-built protocol record
         String pattern = java.util.Objects.requireNonNull(s.pattern(),
                 "service pattern");
+        // what only the model's checks read: its annotations, an ownership model, the runtime a single execution
+        // writes in place, its post validations
+        RuntimeDefinition embedded = s.execution() instanceof Protocol.PSingleExecution single
+                && single.embeddedRuntime() != null
+                ? embeddedRuntime(s.qualifiedName() + "$runtime", single.embeddedRuntime()) : null;
+        ServiceDefinition.Checked checked = new ServiceDefinition.Checked(stereotypes(s.stereotypes()),
+                taggedValues(s.taggedValues()), s.ownershipKind() != null, embedded,
+                s.postValidations() == null ? java.util.List.of() : s.postValidations());
         return switch (s.execution()) {
             case Protocol.PSingleExecution single -> new ServiceDefinition(
                     s.qualifiedName(), pattern, modelQuery(single.query()),
                     s.documentation(), single.mapping(), single.runtime(),
                     s.testSuites(), s.owners(),
-                    s.autoActivateUpdates(), null, s.test());
+                    s.autoActivateUpdates(), null, s.test(), checked);
             case Protocol.PMultiExecution multi -> new ServiceDefinition(
                     s.qualifiedName(), pattern, modelQuery(multi.query()),
                     s.documentation(), null, null, s.testSuites(),
@@ -628,11 +677,17 @@ public final class FromProtocol {
                     new ServiceDefinition.MultiExecution(
                             multi.executionKey() == null ? ""
                                     : multi.executionKey(),
-                            keyedExecutions(multi.executions() == null
-                                    ? java.util.List.of()
-                                    : multi.executions())),
-                    s.test());
+                            multi.executions() == null ? null
+                                    : keyedExecutions(s.qualifiedName(), multi.executions())),
+                    s.test(), checked);
         };
+    }
+
+    /** A runtime written in place (a service's execution, a keyed execution's) as a runtime element named
+     *  {@code name}, which no index holds: what the model's checks read of it. */
+    private static RuntimeDefinition embeddedRuntime(String name, Protocol.PEmbeddedRuntime r) {
+        String[] split = Protocol.splitFqn(name);
+        return toRuntimeElement(r.asElement(split[0], split[1]));
     }
 
     /** The PROTOCOL query is wire-true — always a lambda (a bare
@@ -649,12 +704,17 @@ public final class FromProtocol {
     }
 
     private static java.util.List<ServiceDefinition.KeyedExecution>
-            keyedExecutions(java.util.List<Protocol.PKeyedExecution> ks) {
+            keyedExecutions(String owner, java.util.List<Protocol.PKeyedExecution> ks) {
         java.util.List<ServiceDefinition.KeyedExecution> out =
                 new ArrayList<>(ks.size());
         for (Protocol.PKeyedExecution k : ks) {
+            Protocol.PRuntimeComponents c = k.runtimeComponents();
             out.add(new ServiceDefinition.KeyedExecution(k.keyValue(),
-                    k.mapping(), k.runtime()));
+                    k.mapping(), k.runtime(),
+                    k.embeddedRuntime() == null ? null
+                            : embeddedRuntime(owner + "$runtime$" + k.keyValue(), k.embeddedRuntime()),
+                    c == null ? null : new ServiceDefinition.RuntimeComponents(c.binding().path(), c.clazz().path(),
+                            c.runtime())));
         }
         return out;
     }
@@ -679,7 +739,7 @@ public final class FromProtocol {
                     p.persister() == null ? null : p.persister().kind(),
                     p.serviceOutputTargets() == null ? null : "<targets>",
                     p.notifier() == null ? null : "<notifier>",
-                    p.tests() == null ? null : "<tests>");
+                    p.tests() == null ? null : "<tests>", p);
             case Protocol.PPersistenceContext p ->
                     new PersistenceContextDefinition(p.qualifiedName(),
                             p.persistence(),
@@ -688,7 +748,7 @@ public final class FromProtocol {
                             p.serviceParameters().isEmpty() ? null
                                     : "<serviceParameters>",
                             p.sinkConnection() == null ? null
-                                    : "<sinkConnection>");
+                                    : "<sinkConnection>", p);
             default -> throw new IllegalStateException(
                     "not a persistence-section element: " + e.getClass());
         };
@@ -866,18 +926,34 @@ public final class FromProtocol {
         // mapper's), which change the rows a query reads -- named, so a query on the connection is refused until
         // they are applied (Compiler.executesOn; the third review, 2026-11-07); CTE extraction spells the SQL only
         List<String> rowMappers = new java.util.ArrayList<>();
+        // each relationalMapper post-processor's mappers, by path as written (the model's check holds legend-engine's
+        // rules of them: each a relational mapper, none named twice)
+        List<List<RelationalMapperDefinition.Ref>> relationalMappers = new java.util.ArrayList<>();
         for (Protocol.PPostProcessor pp : r.postProcessors()) {
             switch (pp) {
                 case Protocol.PMapperPostProcessor m -> rowMappers.add("mapper");
-                case Protocol.PRelationalMapperPostProcessor m -> rowMappers.add("relationalMapper");
+                case Protocol.PRelationalMapperPostProcessor m -> {
+                    rowMappers.add("relationalMapper");
+                    relationalMappers.add(m.relationalMappers().stream()
+                            .map(p -> new RelationalMapperDefinition.Ref(p.path(), p.path())).toList());
+                }
                 case Protocol.PExtractSubQueriesAsCtesPostProcessor x -> {
                 }
             }
         }
         // its query timeout as declared, a bound on a run that reaches it (the serving path's follow-up, ruled by the
         // user 2026-12-13: "1 - B yes"); what it means is exec's (PlanRunner.bound)
+        List<String> enabled = new java.util.ArrayList<>();
+        List<String> disabled = new java.util.ArrayList<>();
+        if (r.queryGenerationConfigs() != null) {
+            for (Protocol.PGenerationFeaturesConfig g : r.queryGenerationConfigs()) {
+                enabled.addAll(g.enabled());
+                disabled.addAll(g.disabled());
+            }
+        }
         return new ConnectionDefinition(qualifiedName, r.element(), type, spec,
-                auth, rowMappers, ConnectionData.declared(qualifiedName), r.queryTimeOutInSeconds());
+                auth, rowMappers, ConnectionData.declared(qualifiedName), r.queryTimeOutInSeconds(),
+                new ConnectionDefinition.GenerationFeatures(enabled, disabled), relationalMappers);
     }
 
     /** A Deephaven server's port, which is a TCP port; any other number refused by name. */

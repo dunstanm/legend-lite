@@ -373,8 +373,9 @@ public enum BodyClass {
                             break;
                         }
                     }
-                } catch (com.legend.error.TypeInferenceException e) {
-                    // an un-typeable callee executes in no channel; the scan does not decide on it (StatementEffects')
+                } catch (com.legend.error.TypeInferenceException | com.legend.error.NotImplementedException e) {
+                    // an un-typeable callee (the model's error or lite's gap) executes in no channel; the scan does not
+                    // decide on it (StatementEffects')
                 }
                 memo.put(key, reaches);
                 known = reaches;

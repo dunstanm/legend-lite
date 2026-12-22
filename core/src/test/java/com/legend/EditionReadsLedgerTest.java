@@ -284,6 +284,20 @@ class EditionReadsLedgerTest {
             // (UserCallInliner, step G-half, after the type-checker: to leave); 23 kinds, 34 call sites (25 and 36 since L7's
             // C13 (i) and C05, 2026-12-03)
             Map.entry("compiler.spec.CastChecker -> compiler.spec.edition.EditionRules.castIsItsOwnFunction", 1),
+            // 2026-12-20, a legacy TDS by edition (docs/designs/2026-12-20-legacy-tds-by-edition.md): the type-checker
+            // asks how two Relations concatenate, lite's by position, legend-engine's and legend-pure's by name. UP,
+            // 0 -> 1, ON THE USER'S WORD, 2026-12-20: "Concat yes", asked "Should engine mode and pure mode refuse it
+            // like their upstreams, with lite mode keeping your rule? ... It adds one place where the type checker asks
+            // which mode it's in. The guard that counts those places only grows with your OK, so a yes covers that
+            // too.", and "Go ahead with both" to the design
+            Map.entry("compiler.spec.ConcatenateChecker -> compiler.spec.edition.EditionRules.concatenation", 1),
+            // 2026-12-20, engine parity (CompileParityTest's turned-away rows): the type-checker asks how a legacy
+            // project pairs its functions and names, lite's one name each, legend-engine's and legend-pure's zipped as
+            // legend-engine's tds.pure zips them. UP, 0 -> 1, ON THE USER'S WORD, 2026-12-20: "Yes update project to do
+            // what they do in upstream editions", asked "Should I make legacy project drop the extra names on engine and
+            // pure ...?" with "That needs a new place where the type-checker reads the edition, which only moves on
+            // your word"
+            Map.entry("compiler.spec.ProjectChecker -> compiler.spec.edition.EditionRules.legacyProjectColumns", 1),
             // 2026-12-03, L7 (the user's rulings that day, "4 (i) okay" and "7 okay": two edition rows the type-checker
             // reads): the test-data generator's timestamp cut (C13 (i)) and an activity's comment words (C05)
             // (generatedTimestampsToTheSecond, a boolean: its format since the one-edition program's audit, 2026-12-03)

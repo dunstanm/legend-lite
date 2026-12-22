@@ -9,6 +9,7 @@ plain primitive and its family (``_types.py`` reads it)."""
 
 TYPE_FACTS: dict[str, tuple[str, str]] = {
     'Any': ('Any', 'any'),
+    'Binary': ('Byte', 'binary'),
     'Boolean': ('Boolean', 'boolean'),
     'Byte': ('Byte', 'binary'),
     'Date': ('Date', 'temporal'),

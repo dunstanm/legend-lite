@@ -592,6 +592,50 @@ class MappingCheckedByEditionTest {
     }
 
     @Test
+    @DisplayName("an association line whose chain does not start at its source set's table: legend-pure's rule alone")
+    void anAssociationChainFromAnotherTableIsLegendPuresRule() {
+        // legend-engine's testAssociationAndComplexPropertyCompilerErrors: legend-pure refuses the mapping
+        // (RelationalAssociationImplementationValidator); legend-engine records a warning ("the join ... does not
+        // contain the source table") and compiles it. The staff line's chain starts at OTHER, not at the firm's FIRM
+        String model = MappingCheckedAsPureTest.MODEL.replace("""
+                  *w::Firm: Relational
+                  {
+                    ~mainTable [w::DB] FIRM
+                    legal: [w::DB] FIRM.LEGAL
+                  }
+                """, """
+                  *w::Firm: Relational
+                  {
+                    ~mainTable [w::DB] FIRM
+                    legal: [w::DB] FIRM.LEGAL
+                  }
+                  w::PersonFirm: Relational
+                  {
+                    AssociationMapping
+                    (
+                      staff: [w::DB] @Other > @PersonFirm
+                    )
+                  }
+                """);
+        assertTrue(model.contains("@Other > @PersonFirm"), "the model holds the line");
+        assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(model, Edition.ENGINE));
+        for (Edition edition : List.of(Edition.PURE, Edition.LITE)) {
+            List<String> failures = MappingCheckedAsPureTest.compileRoute(model, edition);
+            assertEquals(1, failures.size(), edition + ": " + failures);
+            assertTrue(failures.get(0).contains("the join 'Other' does not join the table 'FIRM'"),
+                    edition + ": " + failures);
+        }
+        // on legend-engine's edition a query that reads the firm's set is refused, in the rule's words: the line is
+        // the set's, and the expansion cannot write the set (no wrong answer, and more refused than the line: a
+        // refusal on the line alone would need the expansion to refuse one property, which only the typer does); a
+        // query that reads the person's set answers
+        assertAnswers("staff", model, List.of(AGES));
+        assertRefused("staff", model,
+                List.of("|w::Firm.all()->project(~[n: f|$f.staff.name])->from(w::M, w::RT)", FIRMS),
+                "the join 'Other' does not join the table 'FIRM', which its chain has reached; PM='staff'");
+    }
+
+    @Test
     @DisplayName("a property of many values mapped by two lines is refused where a query reads it, as one that takes one value is")
     void aPropertyOfManyValuesMappedByTwoLinesIsRefusedWhereAQueryReadsIt() {
         // two values would fit a property of many, and neither upstream reads both (legend-pure refuses the

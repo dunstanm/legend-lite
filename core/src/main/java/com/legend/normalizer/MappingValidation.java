@@ -171,12 +171,15 @@ final class MappingValidation {
         for (ClassMapping cm : view.classMappings()) {
             setsPerClass.merge(cm.className(), 1, Integer::sum);
         }
+        // the closure's association lines, which the view injects into their source sets: read once, for every set
+        Set<MappingReferences.AssociationLine> associationLines = MappingReferences.associationLines(view);
         for (ClassMapping cm : view.classMappings()) {
             if (invalid.containsKey(ResolvedMapping.idOf(cm))) {
                 continue;
             }
             try {
-                MappingReferences.checkSet(cm, view, model, mapped, aggregateViews(cm, setsPerClass));
+                MappingReferences.checkSet(cm, view, model, mapped, aggregateViews(cm, setsPerClass),
+                        associationLines);
             } catch (ModelException e) {
                 keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
@@ -298,7 +301,8 @@ final class MappingValidation {
                         e.element() != null ? e : ModelException.attributed(e, md.qualifiedName()));
             }
         }
-        return null;
+        // then its association mappings' lines through joins
+        return MappingReferences.associationChainsFromTheirTables(r, model);
     }
 
     /** {@link #structure} of one set. */
@@ -391,8 +395,11 @@ final class MappingValidation {
                 // "PropertyMapping 'x' references property not declared on class")
                 throw MappingReferences.missingProperty(pm.propertyName(), cd, md.qualifiedName(), model);
             }
-            if (shaped && type instanceof com.legend.protocol.TypeExpression.NameRef named) {
-                MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model);
+            if (type instanceof com.legend.protocol.TypeExpression.NameRef named) {
+                MappingReferences.binding(pm, named, md.qualifiedName(), model);
+                if (shaped) {
+                    MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model);
+                }
             }
         }
     }

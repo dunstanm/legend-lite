@@ -71,10 +71,10 @@ class DataProductAccessorTest {
 
             ###Pure
             Enum m::Side { BUY, SELL }
-            Class m::Person { id: Integer[1]; name: String[1];
+            Class m::Person { id: Integer[1]; name: String[0..1];
               peers() {#P{m::Product.allOnDuckDb}#->size()}: Integer[1];
               slowPeers() {#P{m::Product.onDeephaven}#->size()}: Integer[1]; }
-            Class m::Slow { id: Integer[1]; name: String[1]; }
+            Class m::Slow { id: Integer[1]; name: String[0..1]; }
 
             function m::viaF(): meta::pure::metamodel::relation::Relation<Any>[1]
             {

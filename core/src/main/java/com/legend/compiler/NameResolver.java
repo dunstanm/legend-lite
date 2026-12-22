@@ -410,10 +410,15 @@ public final class NameResolver {
             // routes them by FQN and never opens them, so there are no names
             // to resolve (Phase M step 3)
             case com.legend.model.OpaqueElementDefinition oe -> oe;
-            // a data element is DATA: its body names stores and tables by
-            // their written paths, read by a test runner at provisioning
-            // time — nothing in it resolves against the model's names
-            case com.legend.model.DataDefinition dd -> dd;
+            // a data element is DATA: its body names stores and tables by their written paths, read by a test
+            // runner at provisioning time; the classes a model store's data names, the element a reference names
+            // and a model store's instances are resolved, for legend-engine's checks of them (ModelIntegrity)
+            case com.legend.model.DataDefinition dd -> {
+                com.legend.protocol.Protocol.PDataBody resolved = com.legend.protocol.ResolvedNames.dataBody(dd.body(),
+                        n -> resolveName(n, scope), v -> nn(resolveVs(v, scope)));
+                yield resolved.equals(dd.body()) ? dd : new com.legend.model.DataDefinition(dd.qualifiedName(),
+                        com.legend.protocol.ResolvedNames.dataElement(dd.element(), resolved));
+            }
             case com.legend.model.PrimitiveExtensionDefinition pe -> {
                 // a base primitive resolves to its m3 path under the prelude (it stays bare without it); an
                 // extension-of-extension base resolves via imports
@@ -435,22 +440,9 @@ public final class NameResolver {
             case RuntimeDefinition rd -> resolveRuntime(rd, scope);
             case ServiceDefinition sd -> resolveService(sd, scope);
             case com.legend.model.ExecutionEnvironmentDefinition ee -> {
-                java.util.List<ServiceDefinition.KeyedExecution> ks =
-                        new java.util.ArrayList<>(ee.executions().size());
-                boolean changed = false;
-                for (ServiceDefinition.KeyedExecution k : ee.executions()) {
-                    String m = k.mapping() == null ? null
-                            : resolveName(k.mapping(), scope);
-                    String r = k.runtime() == null ? null
-                            : resolveName(k.runtime(), scope);
-                    changed |= !Objects.equals(m, k.mapping())
-                            || !Objects.equals(r, k.runtime());
-                    ks.add(new ServiceDefinition.KeyedExecution(
-                            k.keyValue(), m, r));
-                }
-                yield changed ? new com.legend.model
-                        .ExecutionEnvironmentDefinition(ee.qualifiedName(), ks)
-                        : ee;
+                List<ServiceDefinition.KeyedExecution> ks = resolveKeyedExecutions(ee.executions(), scope);
+                yield ks.equals(ee.executions()) ? ee
+                        : new com.legend.model.ExecutionEnvironmentDefinition(ee.qualifiedName(), ks);
             }
             case ConnectionDefinition cd -> resolveConnection(cd, scope);
             case com.legend.model.DataSpaceDefinition ds ->
@@ -488,26 +480,54 @@ public final class NameResolver {
             case com.legend.model.PersistenceDefinition pe -> {
                 String svc = pe.service() == null ? null
                         : resolveName(pe.service(), scope);
-                yield Objects.equals(svc, pe.service()) ? pe
+                com.legend.protocol.Protocol.PPersistence pp = pe.protocol();
+                // the persister's pointers and model classes name elements as any reference does
+                com.legend.protocol.Protocol.PPersistence resolved = pp == null ? null
+                        : com.legend.protocol.ResolvedNames.persistence(pp, svc, n -> resolveName(n, scope));
+                yield Objects.equals(svc, pe.service()) && Objects.equals(resolved, pp) ? pe
                         : new com.legend.model.PersistenceDefinition(
                                 pe.qualifiedName(), pe.doc(),
                                 pe.triggerSource(), svc, pe.persisterSource(),
                                 pe.serviceOutputTargetsSource(),
-                                pe.notifierSource(), pe.testsSource());
+                                pe.notifierSource(), pe.testsSource(), resolved);
             }
             case com.legend.model.PersistenceContextDefinition pce -> {
                 String p = resolveName(pce.persistence(), scope);
-                yield p.equals(pce.persistence()) ? pce
+                com.legend.protocol.Protocol.PPersistenceContext pc = pce.protocol();
+                com.legend.protocol.Protocol.PPersistenceContext resolved = pc == null ? null
+                        : com.legend.protocol.ResolvedNames.persistenceContext(pc, p, n -> resolveName(n, scope));
+                yield p.equals(pce.persistence()) && Objects.equals(resolved, pc) ? pce
                         : new com.legend.model.PersistenceContextDefinition(
                                 pce.qualifiedName(), p, pce.platformSource(),
                                 pce.serviceParametersSource(),
-                                pce.sinkConnectionSource());
+                                pce.sinkConnectionSource(), resolved);
             }
             // activator fields carry function-pointer signatures and raw
             // ownership blocks — nothing safely resolvable by name
             case com.legend.model.FunctionActivatorDefinition fa -> fa;
             // generic keyed elements carry field values as written
+            // a Binding's model unit names classes and packages: resolved, for a binding transformer's rule
+            case com.legend.model.GenericSectionElementDefinition ge when "Binding".equals(ge.kind())
+                    && ge.fields().containsKey(com.legend.model.ModelFromProtocol.BINDING_INCLUDES) -> {
+                java.util.Map<String, String> fields = new java.util.LinkedHashMap<>(ge.fields());
+                for (String key : List.of(com.legend.model.ModelFromProtocol.BINDING_INCLUDES,
+                        com.legend.model.ModelFromProtocol.BINDING_EXCLUDES)) {
+                    String joined = fields.get(key);
+                    if (joined != null && !joined.isEmpty()) {
+                        List<String> resolved = new ArrayList<>();
+                        for (String path : joined.split(",")) {
+                            resolved.add(resolveName(path, scope));
+                        }
+                        fields.put(key, String.join(",", resolved));
+                    }
+                }
+                yield fields.equals(ge.fields()) ? ge : new com.legend.model.GenericSectionElementDefinition(
+                        ge.section(), ge.kind(), ge.qualifiedName(), java.util.Collections.unmodifiableMap(fields),
+                        ge.bodySource());
+            }
             case com.legend.model.GenericSectionElementDefinition ge -> ge;
+            // a relational mapper's pointers name databases, resolved as any store's name is
+            case com.legend.model.RelationalMapperDefinition rm -> rm.withDatabases(n -> resolveName(n, scope));
             // The canonical (binding-table) MappingDefinition is produced
             // directly by Door 1 (clean-sheet text), so it reaches the resolver
             // and its binding FQNs must be resolved like any other element's.
@@ -764,6 +784,13 @@ public final class NameResolver {
     }
 
     /** Core lookup. Private; callers go through {@link #resolveType} etc. */
+    /** A mapping line's Binding ({@code firm: Binding b : COL}), resolved as legend-engine resolves the element (its
+     *  imports), or null where the line reads through none. */
+    private static @com.legend.base.Nullable String resolveBinding(@com.legend.base.Nullable String binding,
+            Scope scope) {
+        return binding == null ? null : resolveName(binding, scope);
+    }
+
     private static String resolveName(String name, Scope scope) {
         List<String> matches = resolveNameMulti(name, scope, "type");
         if (matches.size() > 1) {
@@ -1013,15 +1040,18 @@ public final class NameResolver {
         // its constraints read its parameters (and a post-condition $return): resolved as a class's are
         List<ConstraintDefinition> pre = resolveList(fd.preConstraints(), NameResolver::resolveConstraint, scope);
         List<ConstraintDefinition> post = resolveList(fd.postConstraints(), NameResolver::resolveConstraint, scope);
+        // its tests' parameter values name enumerations, classes and functions as any value does
+        List<com.legend.protocol.Protocol.PTestSuite> suites = fd.testSuites().isEmpty() ? fd.testSuites()
+                : com.legend.protocol.ResolvedNames.functionTestSuites(fd.testSuites(), v -> nn(resolveVs(v, scope)));
         if (params == fd.parameters() && returnType == fd.returnType() && body == fd.body()
                 && stereotypes == fd.stereotypes() && taggedValues == fd.taggedValues()
-                && pre == fd.preConstraints() && post == fd.postConstraints()) {
+                && pre == fd.preConstraints() && post == fd.postConstraints() && suites.equals(fd.testSuites())) {
             return fd;
         }
         return new FunctionDefinition(fd.qualifiedName(), fd.typeParameters(),
                 fd.multiplicityParameters(), params, nn(returnType),
                 fd.returnMultiplicity(),
-                body, stereotypes, taggedValues, fd.synthesizedFrom(), pre, post);
+                body, stereotypes, taggedValues, fd.synthesizedFrom(), pre, post, suites);
     }
 
     private static NativeFunctionDefinition resolveNativeFunction(
@@ -1068,13 +1098,22 @@ public final class NameResolver {
             return className.equals(w.className()) ? w
                     : new LegacyMappingDefinition.WrittenSet(className, w.setId(), w.root());
         }, scope);
+        // its tests' queries and object input data name classes and functions as any query does
+        LegacyMappingDefinition.MappingTests tests = md.tests().suites().isEmpty() && md.tests().legacy().isEmpty()
+                ? md.tests()
+                : new LegacyMappingDefinition.MappingTests(
+                        com.legend.protocol.ResolvedNames.mappingTestSuites(md.tests().suites(),
+                                v -> nn(resolveVs(v, scope))),
+                        com.legend.protocol.ResolvedNames.legacyMappingTests(md.tests().legacy(),
+                                n -> resolveName(n, scope), v -> nn(resolveVs(v, scope))));
         if (includes == md.includes() && classMappings == md.classMappings()
                 && assocMappings == md.associationMappings()
-                && enumMappings == md.enumerationMappings() && written == md.writtenSets()) {
+                && enumMappings == md.enumerationMappings() && written == md.writtenSets()
+                && tests.equals(md.tests())) {
             return md;
         }
         return new LegacyMappingDefinition(md.qualifiedName(), includes, classMappings,
-                assocMappings, enumMappings, written);
+                assocMappings, enumMappings, written, tests);
     }
 
     /**
@@ -1286,22 +1325,24 @@ public final class NameResolver {
             }
             case ClassMapping.RelationFunction rf -> {
                 String className = resolveName(rf.className(), scope);
+                // a column's row expression ($src.NAME->split(',')) names functions like any mapping expression
+                List<ClassMapping.RelationFunction.Col> columns = resolveRelationCols(rf.columns(), scope);
                 if (rf.funcRef() == null) {
                     // ~src inline expression: the SOURCE resolves like any
                     // mapping expression; there is no name to resolve
                     ValueSpecification src = resolveVs(rf.inlineSource(), scope);
                     yield className.equals(rf.className())
-                            && src == rf.inlineSource()
+                            && src == rf.inlineSource() && columns == rf.columns()
                             ? rf
                             : new ClassMapping.RelationFunction(className,
                                     rf.setId(), rf.extendsSetId(), rf.root(),
-                                    null, src, rf.columns(), rf.primaryKey());
+                                    null, src, columns, rf.primaryKey());
                 }
                 String funcRef = resolveName(rf.funcRef(), scope);
-                yield className.equals(rf.className()) && funcRef.equals(rf.funcRef())
+                yield className.equals(rf.className()) && funcRef.equals(rf.funcRef()) && columns == rf.columns()
                         ? rf
                         : new ClassMapping.RelationFunction(className, rf.setId(),
-                                rf.extendsSetId(), rf.root(), funcRef, null, rf.columns(), rf.primaryKey());
+                                rf.extendsSetId(), rf.root(), funcRef, null, columns, rf.primaryKey());
             }
             case ClassMapping.Pure p -> {
                 String className = resolveName(p.className(), scope);
@@ -1310,17 +1351,26 @@ public final class NameResolver {
                 ValueSpecification filter = resolveVs(p.filter(), scope);
                 List<ClassMapping.Pure.PropertyBinding> bindings = resolvePropertyBindings(
                         p.propertyBindings(), scope);
+                List<ClassMapping.Pure.PureAggregateView> views = p.aggregateViews().isEmpty()
+                        ? p.aggregateViews() : p.aggregateViews().stream().map(v ->
+                                new ClassMapping.Pure.PureAggregateView(v.index(), v.canAggregate(),
+                                        resolveVsList(v.groupByFunctions(), scope),
+                                        v.aggregateValues().stream().map(av -> new ClassMapping.AggregateValue(
+                                                nn(resolveVs(av.mapFn(), scope)),
+                                                nn(resolveVs(av.aggregateFn(), scope)))).toList(),
+                                        (ClassMapping.Pure) resolveClassMapping(v.set(), scope))).toList();
                 if (className.equals(p.className())
                         && Objects.equals(sourceClass, p.sourceClass())
                         && filter == p.filter()
-                        && bindings == p.propertyBindings()) {
+                        && bindings == p.propertyBindings()
+                        && views == p.aggregateViews()) {
                     yield p;
                 }
                 // ~src is optional (M3 srcClass: Type[0..1]; the engine's
                 // ClassMappingFirstPassBuilder keeps null): passed through as
                 // it is, never required (rebuild W0.6 push 7)
                 yield new ClassMapping.Pure(className, p.setId(), p.extendsSetId(),
-                        p.root(), sourceClass, filter, bindings);
+                        p.root(), sourceClass, filter, bindings, views);
             }
         };
     }
@@ -1328,7 +1378,14 @@ public final class NameResolver {
     private static ClassMapping.Pure.PropertyBinding resolvePropertyBinding(
             ClassMapping.Pure.PropertyBinding b, Scope scope) {
         ValueSpecification expr = resolveVs(b.expression(), scope);
-        return expr == b.expression() ? b : b.withExpression(nn(expr));
+        ClassMapping.Pure.LocalType local = b.localType();
+        String localType = local == null ? null : resolveName(local.type(), scope);
+        if (expr == b.expression() && (local == null || local.type().equals(localType))) {
+            return b;
+        }
+        return new ClassMapping.Pure.PropertyBinding(b.propertyName(), nn(expr), b.sourceSetId(), b.targetSetId(),
+                b.explode(), b.local(), b.enumMappingId(),
+                local == null ? null : new ClassMapping.Pure.LocalType(nn(localType), local.multiplicity()));
     }
 
     private static List<ClassMapping.Pure.PropertyBinding> resolvePropertyBindings(
@@ -1404,8 +1461,9 @@ public final class NameResolver {
         return switch (pm) {
             case PropertyMapping.Column c -> {
                 String db = resolveName(c.database(), scope);
-                yield db.equals(c.database()) ? c
-                        : new PropertyMapping.Column(c.propertyName(), db, c.table(), c.column(), c.binding());
+                String binding = resolveBinding(c.binding(), scope);
+                yield db.equals(c.database()) && Objects.equals(binding, c.binding()) ? c
+                        : new PropertyMapping.Column(c.propertyName(), db, c.table(), c.column(), binding);
             }
             case PropertyMapping.EnumeratedExpression ee -> ee;
             case PropertyMapping.EnumeratedColumn ec -> {
@@ -1425,15 +1483,17 @@ public final class NameResolver {
                 String db = resolveName(jtc.database(), scope);
                 List<JoinChainElement> joins = resolveJoinChain(jtc.joins(), scope);
                 RelationalOperation term = resolveRelOp(jtc.terminalColumn(), scope);
+                String binding = resolveBinding(jtc.binding(), scope);
                 yield (db.equals(jtc.database()) && joins == jtc.joins()
-                        && term == jtc.terminalColumn()) ? jtc
+                        && term == jtc.terminalColumn() && Objects.equals(binding, jtc.binding())) ? jtc
                         : new PropertyMapping.JoinTerminalColumn(jtc.propertyName(),
-                                db, joins, nn(term), jtc.enumMappingId(), jtc.enumMapped(), jtc.binding());
+                                db, joins, nn(term), jtc.enumMappingId(), jtc.enumMapped(), binding);
             }
             case PropertyMapping.Expression e -> {
                 RelationalOperation expr = resolveRelOp(e.expression(), scope);
-                yield expr == e.expression() ? e
-                        : new PropertyMapping.Expression(e.propertyName(), nn(expr), e.binding());
+                String binding = resolveBinding(e.binding(), scope);
+                yield expr == e.expression() && Objects.equals(binding, e.binding()) ? e
+                        : new PropertyMapping.Expression(e.propertyName(), nn(expr), binding);
             }
             case PropertyMapping.Embedded e -> {
                 List<PropertyMapping> subs = resolvePropertyMappingList(
@@ -1482,12 +1542,19 @@ public final class NameResolver {
         List<JoinDefinition> joins = resolveJoins(db.joins(), scope);
         List<FilterDefinition> filters = resolveFilters(db.filters(), scope);
         List<FilterDefinition> multiGrain = resolveFilters(db.multiGrainFilters(), scope);
+        List<DatabaseDefinition.StoreAnnotation> annotations = resolveList(db.annotations(), (a, sc) -> {
+            List<StereotypeApplication> st = resolveStereotypes(a.stereotypes(), sc);
+            List<TaggedValue> tv = resolveTaggedValues(a.taggedValues(), sc);
+            return st == a.stereotypes() && tv == a.taggedValues() ? a
+                    : new DatabaseDefinition.StoreAnnotation(a.site(), a.name(), st, tv);
+        }, scope);
         if (includes == db.includes() && schemas == db.schemas() && views == db.views()
-                && joins == db.joins() && filters == db.filters() && multiGrain == db.multiGrainFilters()) {
+                && joins == db.joins() && filters == db.filters() && multiGrain == db.multiGrainFilters()
+                && annotations == db.annotations()) {
             return db;
         }
         return new DatabaseDefinition(db.qualifiedName(), includes, schemas,
-                tables, views, db.tabularFunctions(), joins, filters, multiGrain);
+                tables, views, db.tabularFunctions(), joins, filters, multiGrain, annotations);
     }
 
     private static SchemaDefinition resolveSchema(SchemaDefinition s, Scope scope,
@@ -1550,8 +1617,6 @@ public final class NameResolver {
     private static RuntimeDefinition resolveRuntime(
             RuntimeDefinition rd, Scope scope) {
         List<String> mappings = resolveFqnList(rd.mappings(), scope);
-        // jsonConnections (List<JsonModelConnection>) carry only literal
-        // JSON payloads; no element FQN inside the public record shape.
         Map<String, List<String>> bindings = new java.util.LinkedHashMap<>();
         boolean bindingsChanged = false;
         for (Map.Entry<String, List<String>> e
@@ -1569,13 +1634,17 @@ public final class NameResolver {
             inlineChanged |= r != el;
             inline.add(r);
         }
-        if (mappings == rd.mappings() && !bindingsChanged && !inlineChanged) {
+        // a Json model connection written in place names its class as any element does
+        List<com.legend.model.JsonModelConnection> json = rd.jsonConnections().stream()
+                .map(j -> new com.legend.model.JsonModelConnection(resolveName(j.className(), scope), j.url()))
+                .toList();
+        if (mappings == rd.mappings() && !bindingsChanged && !inlineChanged && json.equals(rd.jsonConnections())) {
             return rd;
         }
         Map<String, String> ids = new java.util.LinkedHashMap<>();
         rd.connectionIds().forEach((id, store) -> ids.put(id, resolveName(store, scope)));
         return new RuntimeDefinition(rd.qualifiedName(), mappings, bindings,
-                rd.jsonConnections(), inline, ids);
+                json, inline, ids);
     }
 
     private static ServiceDefinition resolveService(
@@ -1586,33 +1655,44 @@ public final class NameResolver {
         String runtimeRef = sd.runtimeRef() == null
                 ? null : resolveName(sd.runtimeRef(), scope);
         ServiceDefinition.MultiExecution multi = sd.multiExecution();
-        if (multi != null) {
-            java.util.List<ServiceDefinition.KeyedExecution> ks =
-                    new java.util.ArrayList<>(multi.executions().size());
-            boolean changed = false;
-            for (ServiceDefinition.KeyedExecution k : multi.executions()) {
-                String m = k.mapping() == null ? null
-                        : resolveName(k.mapping(), scope);
-                String r = k.runtime() == null ? null
-                        : resolveName(k.runtime(), scope);
-                changed |= !Objects.equals(m, k.mapping())
-                        || !Objects.equals(r, k.runtime());
-                ks.add(new ServiceDefinition.KeyedExecution(k.keyValue(), m, r));
-            }
-            if (changed) {
-                multi = new ServiceDefinition.MultiExecution(multi.key(), ks);
-            }
+        if (multi != null && multi.executions() != null) {
+            multi = new ServiceDefinition.MultiExecution(multi.key(),
+                    resolveKeyedExecutions(multi.executions(), scope));
         }
-        if (body == sd.functionBody()
-                && Objects.equals(mappingRef, sd.mappingRef())
-                && Objects.equals(runtimeRef, sd.runtimeRef())
-                && multi == sd.multiExecution()) {
-            return sd;
-        }
-        return new ServiceDefinition(sd.qualifiedName(), sd.pattern(), nn(body),
+        ServiceDefinition.Checked c = sd.checked();
+        ServiceDefinition.Checked checked = new ServiceDefinition.Checked(resolveStereotypes(c.stereotypes(), scope),
+                resolveTaggedValues(c.taggedValues(), scope), c.ownership(),
+                c.embeddedRuntime() == null ? null : resolveRuntime(c.embeddedRuntime(), scope),
+                com.legend.protocol.ResolvedNames.postValidations(c.postValidations(), v -> nn(resolveVs(v, scope))));
+        // a test's parameter values and a legacy test's asserts name types, enumerations and functions too: resolved
+        // so the type-checker's check of them reads full paths
+        List<com.legend.protocol.Protocol.PServiceTestSuite> suites =
+                com.legend.protocol.ResolvedNames.serviceTestSuites(sd.testSuites(), v -> nn(resolveVs(v, scope)));
+        com.legend.protocol.Protocol.PLegacyServiceTest test =
+                com.legend.protocol.ResolvedNames.legacyServiceTest(sd.test(), v -> nn(resolveVs(v, scope)));
+        ServiceDefinition resolved = new ServiceDefinition(sd.qualifiedName(), sd.pattern(), nn(body),
                 sd.documentation(), mappingRef, runtimeRef,
-                sd.testSuites(), sd.owners(), sd.autoActivateUpdates(),
-                multi, sd.test());
+                suites, sd.owners(), sd.autoActivateUpdates(),
+                multi, test, checked);
+        // the same element where nothing it names moved (its identity is what the index keys on)
+        return resolved.equals(sd) ? sd : resolved;
+    }
+
+    /** Keyed executions (a multi execution's, an execution environment's): each mapping, runtime, runtime written in
+     *  place and runtime components resolved. */
+    private static List<ServiceDefinition.KeyedExecution> resolveKeyedExecutions(
+            List<ServiceDefinition.KeyedExecution> executions, Scope scope) {
+        List<ServiceDefinition.KeyedExecution> ks = new java.util.ArrayList<>(executions.size());
+        for (ServiceDefinition.KeyedExecution k : executions) {
+            ServiceDefinition.RuntimeComponents c = k.components();
+            ks.add(new ServiceDefinition.KeyedExecution(k.keyValue(),
+                    k.mapping() == null ? null : resolveName(k.mapping(), scope),
+                    k.runtime() == null ? null : resolveName(k.runtime(), scope),
+                    k.embeddedRuntime() == null ? null : resolveRuntime(k.embeddedRuntime(), scope),
+                    c == null ? null : new ServiceDefinition.RuntimeComponents(resolveName(c.binding(), scope),
+                            resolveName(c.clazz(), scope), resolveName(c.runtime(), scope))));
+        }
+        return ks;
     }
 
     /** An ingest's names are in its datasets' functions (the store a read names); its written columns' types are
@@ -1726,10 +1806,15 @@ public final class NameResolver {
             ConnectionDefinition cd, Scope scope) {
         String store = cd.storeName() == null
                 ? null : resolveName(cd.storeName(), scope);
-        if (Objects.equals(store, cd.storeName())) return cd;
+        List<List<com.legend.model.RelationalMapperDefinition.Ref>> mappers = cd.relationalMappers().stream()
+                .map(list -> list.stream().map(r -> new com.legend.model.RelationalMapperDefinition.Ref(r.written(),
+                        resolveName(r.written(), scope))).toList())
+                .toList();
+        if (Objects.equals(store, cd.storeName()) && mappers.equals(cd.relationalMappers())) return cd;
         // its data kept: the name an object reference gives it is where it was declared (2026-12-06)
         return new ConnectionDefinition(cd.qualifiedName(), store, cd.databaseType(),
-                cd.specification(), cd.authentication(), cd.rowMappers(), cd.data(), cd.queryTimeOutInSeconds());
+                cd.specification(), cd.authentication(), cd.rowMappers(), cd.data(), cd.queryTimeOutInSeconds(),
+                cd.generationFeatures(), mappers);
     }
 
     // =================================================================
@@ -1945,6 +2030,31 @@ public final class NameResolver {
     // ValueSpecification
     // =================================================================
 
+    /** A relation-function set's columns, each row expression's names resolved (an embedded column's columns too);
+     *  the same list where none changes. */
+    private static List<ClassMapping.RelationFunction.Col> resolveRelationCols(
+            List<ClassMapping.RelationFunction.Col> cols, Scope scope) {
+        List<ClassMapping.RelationFunction.Col> out = new ArrayList<>(cols.size());
+        boolean changed = false;
+        for (ClassMapping.RelationFunction.Col c : cols) {
+            ValueSpecification expr = c.expr() == null ? null : resolveVs(c.expr(), scope);
+            List<ClassMapping.RelationFunction.Col> embedded = resolveRelationCols(c.embedded(), scope);
+            ClassMapping.Pure.LocalType local = c.localType();
+            ClassMapping.Pure.LocalType resolvedLocal = local == null ? null
+                    : new ClassMapping.Pure.LocalType(resolveName(local.type(), scope), local.multiplicity());
+            String binding = resolveBinding(c.binding(), scope);
+            if (expr == c.expr() && embedded == c.embedded() && java.util.Objects.equals(local, resolvedLocal)
+                    && java.util.Objects.equals(binding, c.binding())) {
+                out.add(c);
+            } else {
+                out.add(new ClassMapping.RelationFunction.Col(c.property(), c.column(), c.local(), c.enumMappingId(),
+                        embedded, c.inlineSetId(), expr, resolvedLocal, binding));
+                changed = true;
+            }
+        }
+        return changed ? out : cols;
+    }
+
     private static @com.legend.base.Nullable ValueSpecification resolveVs(
             @com.legend.base.Nullable ValueSpecification vs, Scope scope) {
         if (vs == null) return null;
@@ -2077,7 +2187,7 @@ public final class NameResolver {
                     yield nic;
                 }
                 yield new NewInstanceCast(className, typeArgs, nn(src),
-                        nic.targetSetId());
+                        nic.targetSetId(), nic.handoff());
             }
             case PureCollection coll -> {
                 List<ValueSpecification> values = resolveVsList(coll.values(), scope);

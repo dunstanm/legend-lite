@@ -59,8 +59,32 @@ public record LegacyMappingDefinition(
         List<ClassMapping> classMappings,
         List<AssociationMapping> associationMappings,
         List<EnumerationMapping> enumerationMappings,
-        List<WrittenSet> writtenSets)
+        List<WrittenSet> writtenSets,
+        MappingTests tests)
         implements PackageableElement {
+
+    /** A mapping as it writes its sets, with no test. */
+    public LegacyMappingDefinition(String qualifiedName, List<MappingInclude> includes, List<ClassMapping> classMappings,
+            List<AssociationMapping> associationMappings, List<EnumerationMapping> enumerationMappings,
+            List<WrittenSet> writtenSets) {
+        this(qualifiedName, includes, classMappings, associationMappings, enumerationMappings, writtenSets,
+                MappingTests.NONE);
+    }
+
+    /**
+     * A mapping's tests, which lite runs none of: what the model's checks read of them, legend-engine's rules
+     * (MappingCompilerExtension's third pass at the pin: a legacy test's query and object input data, the test
+     * suites' ids, tests and assertions, each suite's query), each query's names resolved (phase D).
+     */
+    public record MappingTests(List<com.legend.protocol.Protocol.PMappingTestSuite> suites,
+            List<com.legend.protocol.Protocol.PLegacyMappingTest> legacy) {
+        public static final MappingTests NONE = new MappingTests(List.of(), List.of());
+
+        public MappingTests {
+            suites = List.copyOf(suites);
+            legacy = List.copyOf(legacy);
+        }
+    }
 
     /**
      * The head of one class mapping as the mapping writes it, whether the model keeps the set or not: to both upstream
@@ -114,7 +138,7 @@ public record LegacyMappingDefinition(
         Objects.requireNonNull(newClassMappings, "classMappings");
         return new LegacyMappingDefinition(
                 qualifiedName, includes, List.copyOf(newClassMappings),
-                associationMappings, enumerationMappings, writtenSets);
+                associationMappings, enumerationMappings, writtenSets, tests);
     }
 
 

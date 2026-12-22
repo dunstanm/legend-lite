@@ -58,6 +58,13 @@ class FallbackLedgerTest {
             Map.entry("ImplicitInheritance.java", 1),
             Map.entry("JoinChainEmission.java", 4),
             Map.entry("M2mRouteGuards.java", 1),
+            // 2026-12-20, legend-engine's checks on its edition, the M2M property rule (M2mTypings): a set's class the
+            // model lacks is refused by its name elsewhere, so there is nothing to type beneath it -- the miss the
+            // expansion's walk takes as its answer; and a ModelJoin's association the model lacks, refused by its name
+            // elsewhere; and a relation-function set's class the model lacks (2 -> 3, 2026-12-20, the record's programs
+            // of a relation-function set's properties, moved from the type-checker into the normalizer: refused by
+            // its name elsewhere, nothing to type beneath it)
+            Map.entry("M2mTypings.java", 3),
             Map.entry("MappingNormalizer.java", 9),
             // 2026-12-16, PR #323, the normalizer on demand: the mapping's record walks the sets as the expansion does
             // (MappingReferences), and where the expansion's walk takes a miss as its answer -- a class the target or
@@ -72,7 +79,11 @@ class FallbackLedgerTest {
             // is a data type's (MappingReferences.dataTypeProperty), for the extends merge and the expansion's second
             // binding: a class the model lacks is no data type's property there, and is refused by its name
             // elsewhere. The count does not move
-            Map.entry("MappingReferences.java", 6),
+            // 2026-12-20, engine parity (testAssociationAndComplexPropertyCompilerErrors): legend-pure's rule of an
+            // association line's chain from its source set's table (associationChainsFromTheirTables) walks the
+            // mapping's association mappings, and an association the model lacks is refused by its name where the
+            // model is built, so there is no line to walk beneath it (6 -> 7)
+            Map.entry("MappingReferences.java", 7),
             Map.entry("MappingValidation.java", 2),
             Map.entry("MissProbe.java", 1),
             Map.entry("RelOpTranslator.java", 1),
