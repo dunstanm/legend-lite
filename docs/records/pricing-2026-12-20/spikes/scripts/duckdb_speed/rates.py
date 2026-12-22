@@ -99,7 +99,7 @@ pays AS (SELECT p.ri * 100000 + p.k AS pkey, g.df, g.sg, g.sa, g.sb FROM paydays
   JOIN grid g ON g.gkey = p.cid * 100000 + (p.pay - DATE '2026-12-21') WHERE p.pay > DATE '2026-12-21'),
 """
 # per: one row per period, with its two dates' keys; e and s, its end and start, then join on them. The range is written as
-# a table: as a list unnested in the SELECT, DuckDB takes the 3 million periods for 10 thousand (README, stored tables)
+# a table: from a list unnested in the SELECT, DuckDB takes the 3 million periods for 10 thousand
 PERIODS = """
 per AS NOT MATERIALIZED (SELECT * EXCLUDE (ek, sk, mk, ms, np, j), CASE WHEN j = 0 THEN ek ELSE mk - j * ms END AS e_k,
     CASE WHEN j = np - 1 THEN sk ELSE mk - (j + 1) * ms END AS s_k

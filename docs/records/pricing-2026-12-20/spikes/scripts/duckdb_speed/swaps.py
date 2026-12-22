@@ -1,6 +1,6 @@
 """The linear-rates spike's SQL by hand: 100,002 swaps, an FRA and a deposit. VERSIONS: name to (tables, SQL)."""
 import os
-from common import DATA, better, mixed_swaps, swaps
+from common import DATA, better, mixed_swaps, ranges_as_tables, swaps
 from rates import CALENDARS, CURVES, FORWARDS, INDICES, LEGS, MONTHS, OVERNIGHT, PAYS, PERIODS, YEAR_FRACTION
 
 BOOK = CALENDARS.strip() + CURVES + MONTHS + INDICES + LEGS.replace("{COLUMNS}", "l.dir, l.rate, l.lookback, l.lockout,").replace("{JOINS}", "")
@@ -153,7 +153,9 @@ def mixed_for_deltas(c):
     mixed_swaps(c)
 def mixed_slice(c):
     mixed_swaps(c, 12000)
-VERSIONS = {"by_day": (swaps, lambda: npv(GROWTH_BY_DAY)), "whole_better": (whole, lambda: better("scenarios"))}
+VERSIONS = {"by_day": (swaps, lambda: npv(GROWTH_BY_DAY)), "whole_better": (whole, lambda: better("scenarios")),
+    "lite_tables": (swaps, lambda: ranges_as_tables(lite())), "better_tables": (swaps, lambda: ranges_as_tables(better("swaps"))),
+    "deltas_lite_tables": (for_deltas, lambda: ranges_as_tables(lite("_deltas"))), "deltas_better_tables": (for_deltas, lambda: ranges_as_tables(better("deltas")))}
 for book, name in ((swaps, ""), (mixed, "mixed_")):
     VERSIONS.update({name + "lite": (book, lite), name + "better": (book, lambda: better("swaps")), name + "hand": (book, npv)})
 for book, name in ((for_deltas, ""), (mixed_for_deltas, "mixed_")):

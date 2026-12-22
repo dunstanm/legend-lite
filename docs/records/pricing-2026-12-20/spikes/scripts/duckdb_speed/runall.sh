@@ -11,5 +11,5 @@ case "${2:-all}" in
   scenarios|all) $P bench.py swaps scenarios_lite,scenarios_better,scenarios_1,scenarios_15,scenarios_30 1,4 1; $P bench.py swaps whole_better,whole_15 1,4 2; $P slices.py 4 ;;&
   mixed|all) $P bench.py swaps mixed_lite,mixed_better,mixed_hand 1,4 3; $P bench.py swaps mixed_deltas_lite,mixed_deltas_better,mixed_deltas_hand 4 2
     $P bench.py swaps mixed_scenarios_lite,mixed_scenarios_better,mixed_scenarios_15 4 1; $P bench.py swaps_roll hand,roll,mixed_hand,mixed_roll 1,4 2 ;;&
-  stored|all) for book in swaps mixed_swaps; do $P stored.py days $book; $P stored.py book $book; done ;;
+  stored|all) for book in swaps mixed_swaps; do $P stored.py days $book; $P stored.py book $book; done; $P stored.py days swaps 1; $P stored.py old swaps ;;
 esac

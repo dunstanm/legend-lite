@@ -1,9 +1,9 @@
-"""What it saves to keep tables between runs, not make them inside the pricing statement: the per-day tables, or the whole
-book's dates and amounts, so that only the market's part is priced again when the curves move.
-usage: stored.py <days|book> <swaps|mixed_swaps> [copies]"""
+"""What it saves to keep tables between runs, not make them inside the pricing statement: the per-day tables (days), or the
+whole book's dates and amounts, so that only the market's part is priced again when the curves move (book). old: the
+per-day tables of the spike's own program, as lite writes it. usage: stored.py <days|book|old> <swaps|mixed_swaps> [copies]"""
 import re, sys, time
 from common import mixed_swaps, session, swaps
-from swaps import npv
+from swaps import lite, npv
 from bench import diff
 
 def steps(sql):
@@ -39,10 +39,18 @@ def split(sql, stored):
     return (["CREATE TABLE %s AS %s" % (name, body) for name, _, body in all_steps if stored(name)],
         "WITH " + ",\n".join(text for name, text, _ in all_steps if not stored(name)) + rest)
 
+def reads_the_book(sql):
+    """the names of the steps that read the trades, or a step that does"""
+    found = set()
+    for name, _, body in steps(sql)[0]:
+        if re.search(r"\b(FROM|JOIN) (legs|fras|deposits)\b", body) or any(re.search(r"\b%s\b" % f, body) for f in found): found.add(name)
+    return found
+
 if __name__ == "__main__":
     what, book = sys.argv[1], {"swaps": swaps, "mixed_swaps": mixed_swaps}[sys.argv[2]]
     sizes = [int(sys.argv[3])] if len(sys.argv) > 3 else []
-    made, again = split(npv(), lambda n: n in DAYS) if what == "days" else split(discounted_last(), lambda n: n not in MARKET)
+    once = lite() if what == "old" else npv(); trades = reads_the_book(once)
+    made, again = split(once, lambda n: n not in trades) if what == "old" else split(once, lambda n: n in DAYS) if what == "days" else split(discounted_last(), lambda n: n not in MARKET)
     for threads in (1, 4):
         c = session(threads); book(c, *sizes)
         t0 = time.perf_counter()
@@ -50,9 +58,9 @@ if __name__ == "__main__":
         making = time.perf_counter() - t0
         if what == "book": c.execute("UPDATE knots SET z = z + 0.0001 * (1 + (epoch(kd) // 86400) % 3)")   # the market moves
         best, answers = {}, {}
-        for _ in range(4):
-            for name, q in (("one statement", npv()), ("again, from the tables", again)):
+        for _ in range(2 if what == "old" else 4):
+            for name, q in (("one statement", once), ("again, from the tables", again)):
                 t0 = time.perf_counter(); answers[name] = list(c.execute(q).fetchnumpy().values()); best[name] = min(best.get(name, 9e9), time.perf_counter() - t0)
-        print("%-11s %d swaps, %d thread%s: tables made in %.3f s; %s (%s)" % (book.__name__, len(answers["one statement"][0]), threads, "s"[:threads > 1], making,
+        print("%-4s %-11s %d swaps, %d thread%s: tables made in %.3f s; %s (%s)" % (what, book.__name__, len(answers["one statement"][0]), threads, "s"[:threads > 1], making,
             ", ".join("%s %.3f s" % kv for kv in best.items()), diff(*answers.values())), flush=True)
         c.close()

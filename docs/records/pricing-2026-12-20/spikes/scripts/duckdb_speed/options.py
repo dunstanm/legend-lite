@@ -1,6 +1,6 @@
 """The options spike's SQL by hand: 100,002 caps, swaptions and FX options. VERSIONS: name to (tables, SQL)."""
 import os, re
-from common import DATA, better, options
+from common import DATA, better, options, ranges_as_tables
 from rates import CALENDARS, CURVES, FORWARDS, INDICES, LEGS, MONTHS, PAYS, PERIODS, YEAR_FRACTION
 
 def lit(c):
@@ -100,7 +100,8 @@ def better_erf_once():
     rows, alias = re.fullmatch(r"(.*\)) AS (\w+)", s[f + 6:s.rindex("GROUP BY")].strip(), re.S).groups()
     return s[:i] + "SELECT trade, sum(sc * (" + VALUE + ")) AS npv FROM " + price("(SELECT trade, f, k, w, sd, sc, model FROM " + rows + ")") + " GROUP BY trade ORDER BY trade"
 
-VERSIONS = {"lite": (options, lite), "better": (options, lambda: better("options")), "better_erf_once": (options, better_erf_once), "row_test": (options, row_test), "grouped": (options, lambda: grouped(lite())), "not_stored": (options, not_stored),
+VERSIONS = {"lite": (options, lite), "better": (options, lambda: better("options")), "better_erf_once": (options, better_erf_once),
+    "lite_tables": (options, lambda: ranges_as_tables(lite())), "better_tables": (options, lambda: ranges_as_tables(better("options"))), "row_test": (options, row_test), "grouped": (options, lambda: grouped(lite())), "not_stored": (options, not_stored),
     "no_window": (options, lambda: options_sql(PER_COUPON)),
     "per_day": (options, lambda: options_sql(PER_DAY % "MATERIALIZED")),
     "split": (options, lambda: options_sql(PER_DAY % "NOT MATERIALIZED"))}

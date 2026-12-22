@@ -46,7 +46,6 @@ if __name__ == "__main__":
             cells[name].append("%d thread%s %.3f s (to %.3f)" % (t, "s"[:t > 1], min(times[name]), max(times[name])))
             off[name].append(diff(ref.setdefault(tables, answers[name]), answers[name]))
             rows = len(answers[name][0])
-        del answers
     for name, (_, sql) in versions.items():
         print("%-20s %6d chars  %s; off by %s" % (name, len(sql), ", ".join(cells[name]), " and ".join(off[name])), flush=True)
     print("%d rows" % rows)

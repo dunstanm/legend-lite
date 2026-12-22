@@ -99,7 +99,7 @@ def asian_one(c):   # one's twin: bench.py compares the versions that name the s
     one(c)
 
 def ranges_as_tables(sql):
-    """lite's SQL with every flattened range written as the table function, not as an unnested list: what lite could write"""
+    """lite's SQL with every range written as the table function, not as an unnested list: what lite could write"""
     parts, at = [], 0
     for m in re.finditer(r"CROSS JOIN LATERAL \(\s*SELECT UNNEST\(range\(", sql):
         end, depth = m.end(), 1   # the end of range's own arguments

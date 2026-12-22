@@ -92,6 +92,13 @@ step.
     expression over an aggregate whatever its test says.
     - *Fix:* the aggregate computed in a level of its own, over which MySQL reads the test (measured by hand). It is
       what `WindowsComputedBelow` does for a window.
+24. **On DuckDB, whole numbers read from an INTEGER column overflow at 32 bits.** `($x.trade * 100000) * 1000` stops
+    with "Overflow in multiplication of INT32 (99 * 100000000)!", where Pure's Integer holds the product.
+    - *Why:* lite writes the column as it is (`t0."trade" * 100000 * 1000`), and DuckDB multiplies two INTEGERs in 32
+      bits.
+    - *Spike's workaround:* lookup keys kept below 2^31.
+    - *Fix:* widen a column narrower than BIGINT where arithmetic reads it. Not measured: its cost, and the other
+      databases.
 
 ## Slow
 
@@ -113,6 +120,9 @@ step.
 14. **DuckDB misjudges sizes lite leaves it to guess.** These are not DuckDB bugs, but lite's SQL meets them.
     - It estimates `UNNEST(range(...))` at one row. Lookups that shared a calendar-name key were joined to each other
       first, filling 26 GB of temporary space. One integer key per lookup fixed it.
+    - *Fix for that one:* write a range whose bounds are constants as a table, `FROM range(0, 9000)`, which DuckDB sizes
+      right. The same two lookups then take 0.01 s, where the unnested list runs out of 4 GB in 6 s
+      (`scripts/duckdb_speed/micro_range.py`). It is for safety, not speed: README, "What did not help".
     - It cannot size a common table expression. Spike 5 joined 8 million discount factors to 2.3 million quotes on
       the quote set alone, making 184 million rows twice. Storing the lets as tables fixed it.
 16. **Snowflake compiles a formula at its written-out size, however short its SQL.** It writes a subquery's columns back
@@ -136,6 +146,15 @@ step.
     seven parts deep, most reading the ones before twice: 357 million.
     - *Fix, by hand:* both written with folds, in one statement each, with nothing stored: 12 to 23 s of compiling and
       1 to 2 s of running (`../snowflake-by-hand.md`). The Pure program changes, and 19 to 21 come first.
+25. **While it plans, lite walks a shared part of a program again at every read.** The better programs for the swaps'
+    deltas and scenarios (README, "How long lite takes to plan") take 2.9 s and 4.8 s to plan in a warm process, longer
+    than DuckDB takes to run them on four threads.
+    - *Why:* a `let` of a relation is one object that each of its reads points to. Some twenty of the planner's walks
+      follow every pointer and remember nothing, so the deltas' 5,669 nodes are visited 2.1 million times a walk. Lets
+      that read lets multiply. `Lowerer.cellGrids`, `StoreEscapees.check` and `RootComparison.over` are 60% of it.
+    - *Measured:* those three made to visit a node once (`scripts/plan-walks-once-spike.diff`) take the two programs
+      from 3.4 to 1.7 s and from 5.9 to 2.5 s, one sitting each, and lite writes the same SQL byte for byte.
+    - *Fix:* every walk visits a node once, or a shared `let` stays shared through the planner.
 
 ## To check
 
