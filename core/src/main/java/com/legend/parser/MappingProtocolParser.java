@@ -1688,50 +1688,16 @@ public final class MappingProtocolParser implements TokenStreamCursor {
         expect(TokenType.BRACKET_OPEN);
         String db = Protocol.unquotePath(parseQualifiedName());
         expect(TokenType.BRACKET_CLOSE);
-        List<Protocol.PJoinPtr> joins = new ArrayList<>();
+        List<Protocol.PJoinPtr> joins = List.of();
         String fdb = db;
-        String name;
-        String firstType = null;
-        if (peek() == TokenType.PAREN_OPEN) {
-            // ~filter [db] (INNER)@J | ... (probe filter-jointype)
-            advance();
-            firstType = parseIdentifier();
-            validateJoinType(firstType);
-            expect(TokenType.PAREN_CLOSE);
-        }
-        if (peek() == TokenType.AT) {
-            String curDb = db;
-            String pendingType = firstType;
-            while (peek() == TokenType.AT) {
-                int jS = pos;                       // span INCLUDES the '@'
-                advance();
-                joins.add(new Protocol.PJoinPtr(curDb, pendingType,
-                        parseIdentifier(), spanOf(jS, pos - 1)));
-                pendingType = null;
-                if (peek() != TokenType.GREATER_THAN) {
-                    break;
-                }
-                advance();
-                if (peek() == TokenType.PAREN_OPEN) {
-                    advance();
-                    pendingType = parseIdentifier();
-                    validateJoinType(pendingType);
-                    expect(TokenType.PAREN_CLOSE);
-                }
-                if (peek() == TokenType.BRACKET_OPEN) {
-                    advance();
-                    curDb = Protocol.unquotePath(parseQualifiedName());
-                    expect(TokenType.BRACKET_CLOSE);
-                }
-            }
+        if (peek() == TokenType.AT || peek() == TokenType.PAREN_OPEN) {
+            joins = parseJoinSequence(db);
             expect(TokenType.PIPE);
             expect(TokenType.BRACKET_OPEN);
             fdb = Protocol.unquotePath(parseQualifiedName());
             expect(TokenType.BRACKET_CLOSE);
-            name = parseIdentifier();
-        } else {
-            name = parseIdentifier();
         }
+        String name = parseIdentifier();
         return new Protocol.PFilterMapping(fdb, name, joins,
                 spanOf(fS, pos - 1));
     }
@@ -2106,99 +2072,65 @@ public final class MappingProtocolParser implements TokenStreamCursor {
                 pk.add(parseIdentifier());
             }
         }
-        List<Protocol.PRelationFnPropertyMapping> props = new ArrayList<>();
-        while (!atEnd() && peek() != TokenType.BRACE_CLOSE) {
-            int pS = pos;
-            boolean local = match(TokenType.PLUS);
-            int identTok = pos;
-            String prop = parseIdentifier();
-            SourceInfo propSpan = spanOf(identTok, pos - 1);
-            if (peek() == TokenType.PAREN_OPEN
-                    && peek(1)
-                            != TokenType.PAREN_CLOSE) {
-                // prop ( street: COL, ... ) — embedded with nested
-                // classless pms; span prop..close paren (probe
-                // relation-embedded)
-                advance();
-                List<Protocol.PRelationFnPropertyMapping> nested =
-                        new ArrayList<>();
-                while (!atEnd() && peek() != TokenType.PAREN_CLOSE) {
-                    int nS = pos;
-                    String nProp = parseIdentifier();
-                    SourceInfo nSpan = spanOf(nS, pos - 1);
-                    expect(TokenType.COLON);
-                    // a NESTED binding's RHS is a full row expression too —
-                    // `legalName: $src.firmName->toOne()` in
-                    // tests/mapping/union/relation. Reading only a bare
-                    // identifier here is the same gap the outer arm had.
-                    String nEnum = enumerationMappingId();
-                    String nBinding = bindingTransformerId();
-                    RelationBinding nb = relationBinding(
-                            TokenType.PAREN_CLOSE);
-                    nested.add(new Protocol.PRelationFnPropertyMapping(null,
-                            nBinding,
-                            nProp, nSpan, nb.column(), null, null, null, null,
-                            nEnum, nb.expr(), exprWrapper(nb, braceLine),
-                            spanOf(nS, pos - 1)));
-                    match(TokenType.COMMA);
-                }
-                int pClose = pos;
-                expect(TokenType.PAREN_CLOSE);
-                props.add(new Protocol.PRelationFnPropertyMapping(target,
-                        null,
-                        prop, propSpan, null, null, nested, null, id,
-                        null, null, null, spanOf(pS, pClose)));
-                match(TokenType.COMMA);
-                continue;
-            }
-            if (peek() == TokenType.PAREN_OPEN) {
-                // prop () Inline [set] (probe relation-inline)
-                advance();
-                expect(TokenType.PAREN_CLOSE);
-                if (!(peek() == TokenType.INLINE)) {
-                    throw error("expected Inline after ()");
-                }
-                advance();
-                expect(TokenType.BRACKET_OPEN);
-                String setId = parseSetId();
-                int bClose = pos;
-                expect(TokenType.BRACKET_CLOSE);
-                props.add(new Protocol.PRelationFnPropertyMapping(target,
-                        null,
-                        prop, propSpan, null, setId, null, null, id,
-                        null, null, null, spanOf(pS, bClose)));
-                match(TokenType.COMMA);
-                continue;
-            }
-            expect(TokenType.COLON);
-            Protocol.PLocalProp lp = null;
-            if (local) {
-                // +prop: Type[m]: COL — local SI = the IDENT, pm span
-                // includes the '+', class KEPT (probe relation-extras)
-                String type = Protocol.unquotePath(parseQualifiedName());
-                MultBounds mb = parseLongMultBounds();
-                expect(TokenType.BRACKET_CLOSE);
-                lp = new Protocol.PLocalProp(type, mb.lower(), mb.upper(), propSpan);
-                expect(TokenType.COLON);
-            }
-            // `prop: EnumerationMapping <id>: <rhs>` — the id is required,
-            // exactly as everywhere else (see #enumerationMappingId).
-            String enumId = enumerationMappingId();
-            String bindingId = bindingTransformerId();
-            RelationBinding rb = relationBinding(TokenType.BRACE_CLOSE);
-            props.add(new Protocol.PRelationFnPropertyMapping(target,
-                    bindingId, prop,
-                    propSpan, rb.column(), null, null, lp, id, enumId,
-                    rb.expr(), exprWrapper(rb, braceLine),
-                    spanOf(pS, pos - 1)));
-            match(TokenType.COMMA);
-        }
+        List<Protocol.PRelationFnPropertyMapping> props =
+                relationProperties(target, id, braceLine, TokenType.BRACE_CLOSE);
         int close = pos;
         expect(TokenType.BRACE_CLOSE);
         return new Protocol.PClassMappingRelation(target, id, extendsId,
                 pk, props,
                 desc, fnSpan, srcLambda,
                 root, spanOf(memberStart, close));
+    }
+
+    /** A relation class mapping's property lines, up to {@code close}: each bound to a column or a row expression
+     *  (where {@code +} may declare a local property), embedded ({@code prop ( lines )}, which nest and name no class or
+     *  set of their own) or inlined ({@code prop () Inline [set]}). */
+    private List<Protocol.PRelationFnPropertyMapping> relationProperties(@com.legend.base.Nullable String target,
+            @com.legend.base.Nullable String id, int braceLine, TokenType close) {
+        List<Protocol.PRelationFnPropertyMapping> props = new ArrayList<>();
+        if (peek() == close) {
+            return props;
+        }
+        do {
+            int pS = pos;
+            boolean local = match(TokenType.PLUS);
+            int identTok = pos;
+            String prop = parseIdentifier();
+            SourceInfo propSpan = spanOf(identTok, pos - 1);
+            if (!local && match(TokenType.PAREN_OPEN)) {
+                List<Protocol.PRelationFnPropertyMapping> nested =
+                        relationProperties(null, null, braceLine, TokenType.PAREN_CLOSE);
+                expect(TokenType.PAREN_CLOSE);
+                String inlined = null;
+                if (nested.isEmpty() && match(TokenType.INLINE)) {
+                    expect(TokenType.BRACKET_OPEN);
+                    inlined = parseSetId();
+                    expect(TokenType.BRACKET_CLOSE);
+                }
+                props.add(new Protocol.PRelationFnPropertyMapping(target, null, prop, propSpan, null, inlined,
+                        inlined == null ? nested : null, null, id, null, null, null, spanOf(pS, pos - 1)));
+            } else {
+                expect(TokenType.COLON);
+                Protocol.PLocalProp lp = null;
+                if (local) {
+                    // +prop: Type[m]: COL — local SI = the IDENT, pm span
+                    // includes the '+', class KEPT (probe relation-extras)
+                    String type = Protocol.unquotePath(parseQualifiedName());
+                    MultBounds mb = parseLongMultBounds();
+                    expect(TokenType.BRACKET_CLOSE);
+                    lp = new Protocol.PLocalProp(type, mb.lower(), mb.upper(), propSpan);
+                    expect(TokenType.COLON);
+                }
+                // `prop: EnumerationMapping <id>: <rhs>` — the id is required,
+                // exactly as everywhere else (see #enumerationMappingId).
+                String enumId = enumerationMappingId();
+                String bindingId = bindingTransformerId();
+                RelationBinding rb = relationBinding(close);
+                props.add(new Protocol.PRelationFnPropertyMapping(target, bindingId, prop, propSpan, rb.column(),
+                        null, null, lp, id, enumId, rb.expr(), exprWrapper(rb, braceLine), spanOf(pS, pos - 1)));
+            }
+        } while (match(TokenType.COMMA));
+        return props;
     }
 
     /** The valueFn WRAPPER span for an expression binding: the RHS columns

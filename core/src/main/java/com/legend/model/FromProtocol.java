@@ -323,17 +323,21 @@ public final class FromProtocol {
         if (f.joins().isEmpty()) {
             return new FilterMapping.Direct(ptr);
         }
+        return joinMediated(f.joins(), ptr);
+    }
+
+    /** A view's or a class mapping's filter reached through {@code joins}, which start in the first one's database. The
+     *  first join's type is the filter's own ({@code ~filter [DB] (INNER) @J | [DB] F}: it says how the filter joins the
+     *  rows); a later join's is its hop's. */
+    static FilterMapping.JoinMediated joinMediated(List<com.legend.protocol.Protocol.PJoinPtr> joins,
+            FilterPointer filter) {
         List<JoinChainElement> chain = new java.util.ArrayList<>();
-        String sourceDb = null;
-        for (com.legend.protocol.Protocol.PJoinPtr jp : f.joins()) {
-            if (sourceDb == null) {
-                sourceDb = jp.db();
-            }
-            chain.add(new JoinChainElement(jp.name(),
-                    jp.joinType() == null ? null : JoinType.fromIdentifier(jp.joinType()),
-                    jp.db(), false));
+        for (com.legend.protocol.Protocol.PJoinPtr join : joins) {
+            String hopType = chain.isEmpty() ? null : join.joinType();
+            chain.add(new JoinChainElement(join.name(), hopType == null ? null : JoinType.fromIdentifier(hopType),
+                    join.db(), false));
         }
-        return new FilterMapping.JoinMediated(sourceDb, chain, ptr, null);
+        return new FilterMapping.JoinMediated(joins.get(0).db(), chain, filter, joins.get(0).joinType());
     }
 
     /** The wire keeps a quoted identifier's quotes; the model keeps the bare
