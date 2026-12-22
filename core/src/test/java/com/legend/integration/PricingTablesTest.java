@@ -215,6 +215,7 @@ class PricingTablesTest extends AbstractDatabaseTest {
             CALENDAR_ID,CALENDAR_DATE,IS_BUSINESS_DAY,BUSINESS_DAY_NUMBER,FOLLOWING_DATE,MODIFIED_FOLLOWING_DATE,PRECEDING_DATE,MODIFIED_PRECEDING_DATE,MONTH_END_BUSINESS_DATE
             TARGET,2027-01-30,0,21,2027-02-01,2027-01-29,2027-01-29,2027-01-29,2027-01-29
             TARGET,2027-05-01,0,84,2027-05-03,2027-05-03,2027-04-30,2027-05-03,2027-05-31
+            TARGET,2027-05-15,0,94,2027-05-17,2027-05-17,2027-05-14,2027-05-14,2027-05-31
             -
             default
             CC_CALENDAR
@@ -636,7 +637,8 @@ class PricingTablesTest extends AbstractDatabaseTest {
     void aDayOffIsRolledAsEachConventionSays() throws Exception {
         assertEquals(List.of(
                 "2027-01-30|false|21|2027-02-01|2027-01-29|2027-01-29|2027-01-29|2027-01-29",
-                "2027-05-01|false|84|2027-05-03|2027-05-03|2027-04-30|2027-05-03|2027-05-31"), rows("""
+                "2027-05-01|false|84|2027-05-03|2027-05-03|2027-04-30|2027-05-03|2027-05-31",
+                "2027-05-15|false|94|2027-05-17|2027-05-17|2027-05-14|2027-05-14|2027-05-31"), rows("""
                 |pricing::PrCalendarDay.all()->project(~[day: x|$x.calendarDate, open: x|$x.isBusinessDay,
                     number: x|$x.businessDayNumber, following: x|$x.followingDate, modified: x|$x.modifiedFollowingDate,
                     preceding: x|$x.precedingDate, modifiedPreceding: x|$x.modifiedPrecedingDate,
