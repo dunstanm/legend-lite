@@ -150,7 +150,7 @@ public final class HistoryPlanner {
         }
         List<String> names = columns.columns().stream().map(com.legend.protocol.TypeExpression.Column::name).toList();
         for (String name : names) {
-            if (name.equalsIgnoreCase(IngestWords.LAKE_BATCH_ID) || name.equalsIgnoreCase(IngestWords.LAKE_APPEND_TIME)) {
+            if (name.equalsIgnoreCase(IngestWords.LAKE_IN_ID) || name.equalsIgnoreCase(IngestWords.LAKE_OUT_ID)) {
                 return "declares the column " + name + ", which its history adds";
             }
         }
@@ -268,7 +268,7 @@ public final class HistoryPlanner {
         }
 
         /** {@code l}'s file landed: its table made where it is missing and refused where its columns are another's,
-         *  the file read into a table of the session's own, and its rows added with this batch's number and time. */
+         *  the file read into a table of the session's own, and its rows added as this batch's, each open. */
         private void land(Landing l) {
             SqlDdl.CreateTable kept = kept(l.table());
             if (kept.schema() != null) {
@@ -291,9 +291,10 @@ public final class HistoryPlanner {
                     .map(SqlDdl.Column::name).toList());
             List<SqlSelect.Projection> values = new ArrayList<>(own.stream().map(c -> new SqlSelect.Projection(
                     SqlExpr.Column.physical(STAGED, c.name(), true), c.name(), null)).toList());
-            columns.addAll(List.of(IngestWords.LAKE_BATCH_ID, IngestWords.LAKE_APPEND_TIME));
-            values.add(value(IngestWords.LAKE_BATCH_ID, SqlType.Scalar.BIGINT, column("b", "batch_id")));
-            values.add(value(IngestWords.LAKE_APPEND_TIME, SqlType.Scalar.TIMESTAMP, now()));
+            columns.addAll(List.of(IngestWords.LAKE_IN_ID, IngestWords.LAKE_OUT_ID));
+            values.add(value(IngestWords.LAKE_IN_ID, SqlType.Scalar.BIGINT, column("b", "batch_id")));
+            values.add(value(IngestWords.LAKE_OUT_ID, SqlType.Scalar.BIGINT, new SqlExpr.IntLit(
+                    IngestWords.OPEN_BATCH_ID)));
             SqlSource rows = new SqlSource.Table(staged.table(), STAGED, List.of(), false, Map.of(), staged.quoting());
             write(new SqlDml.InsertSelect(l.table().schema(), l.table().table(), l.table().quoting(), columns, quoted,
                     select(beside(rows), null, values)));
@@ -393,15 +394,15 @@ public final class HistoryPlanner {
             return new SqlDdl.CreateTable(null, name, NameQuoting.BARE, columns, false, true);
         }
 
-        /** {@code table} as its rows are kept: each with its batch and time after its own columns, and no key, since a
-         *  later batch may bring one again. */
+        /** {@code table} as its rows are kept: after its own columns, the batch each came in and the batch it went out
+         *  in, as a milestoned dataset's, so that one rule reads any table as of a batch; and no key, since a later
+         *  batch may bring one again. */
         private static SqlDdl.CreateTable kept(SqlDdl.CreateTable table) {
             List<SqlDdl.Column> columns = new ArrayList<>(table.columns().stream().map(c -> new SqlDdl.Column(c.name(),
                     c.declaredQuoted(), c.type(), c.notNull() || c.primaryKey(), false)).toList());
-            columns.add(new SqlDdl.Column(IngestWords.LAKE_BATCH_ID, false, plain(SqlDdl.ColumnType.Kind.BIGINT), true,
-                    false));
-            columns.add(new SqlDdl.Column(IngestWords.LAKE_APPEND_TIME, false,
-                    plain(SqlDdl.ColumnType.Kind.TIMESTAMP), true, false));
+            for (String batch : List.of(IngestWords.LAKE_IN_ID, IngestWords.LAKE_OUT_ID)) {
+                columns.add(new SqlDdl.Column(batch, false, plain(SqlDdl.ColumnType.Kind.BIGINT), true, false));
+            }
             return new SqlDdl.CreateTable(table.schema(), table.table(), table.quoting(), columns, false, true);
         }
 

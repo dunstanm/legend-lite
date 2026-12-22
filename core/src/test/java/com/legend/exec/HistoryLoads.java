@@ -169,7 +169,7 @@ abstract class HistoryLoads {
             assertEquals(List.of("main," + pass + ",false,3,3,0,0"), p.load(null, "main", "NAME,INCOME,EXPIRY_DATE\n"
                     + Files.readString(cases.resolve("input/vanilla_case/data_pass" + pass + ".csv"))));
             assertEquals(Files.readAllLines(cases.resolve("expected/vanilla_case/expected_pass" + pass + ".csv")),
-                    p.rows("SELECT name, income, expiry_date, lake_batch_id FROM main ORDER BY lake_batch_id, income"));
+                    p.rows("SELECT name, income, expiry_date, lake_in_id FROM main ORDER BY lake_in_id, income"));
         }
     }
 
@@ -216,9 +216,26 @@ abstract class HistoryLoads {
                 + " batch_statistics ->> 'incomingRecordCount', batch_statistics ->> 'rowsInserted',"
                 + " batch_statistics ->> 'rowsUpdated', batch_statistics ->> 'rowsDeleted', batch_statistics ->>"
                 + " 'rowsTerminated' FROM batch_metadata WHERE table_name = 'a' AND table_batch_id = 1"));
-        assertEquals(List.of("0"), p.rows("SELECT count(*) FROM a JOIN batch_metadata m ON m.table_name = 'a' AND"
-                + " m.table_batch_id = lake_batch_id WHERE lake_append_time <> batch_start_ts_utc OR batch_start_ts_utc <>"
-                + " batch_end_ts_utc"));
+        assertEquals(List.of("0"), p.rows("SELECT count(*) FROM batch_metadata WHERE batch_start_ts_utc IS NULL OR"
+                + " batch_start_ts_utc <> batch_end_ts_utc"));
+    }
+
+    /** An appended row says the batch it came in and stays open, so the rule that reads a milestoned table as of a
+     *  batch reads this one; a plain read shows neither column. */
+    @Test
+    void anAppendedTableReadsAsOfABatch() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( ID: BigInt ); ]");
+        p.load(null, "T", "ID\n1\n2\n");
+        p.load(null, "T", "ID\n1\n");
+        p.load(null, "T", "ID\n3\n");
+        assertEquals(List.of("1,1,999999999", "2,1,999999999", "1,2,999999999", "3,3,999999999"),
+                p.rows("SELECT id, lake_in_id, lake_out_id FROM t ORDER BY 2, 1"));
+        List<List<String>> asOf = List.of(List.of("1", "2"), List.of("1", "1", "2"), List.of("1", "1", "2", "3"));
+        for (int batch = 1; batch <= asOf.size(); batch++) {
+            assertEquals(asOf.get(batch - 1), p.rows("SELECT id FROM t WHERE lake_in_id <= " + batch + " AND lake_out_id >= "
+                    + batch + " ORDER BY 1"));
+        }
+        assertEquals(List.of("ID", "1", "1", "2", "3"), p.query("|#I{t::One.T}#->sort(~ID->ascending())"));
     }
 
     /** A delivery that comes again, by its caller's id or by its files, lands nothing and is answered with the batch it
@@ -513,7 +530,7 @@ abstract class HistoryLoads {
         for (int i = 0; i < files.length; i++) {
             p.load(null, "T", files[i][0]);
             assertEquals(List.of(files[i]).subList(1, files[i].length).stream().sorted().toList(), p.rows("SELECT name FROM"
-                    + " t WHERE lake_batch_id = " + (i + 1)).stream().sorted().toList(), files[i][0]);
+                    + " t WHERE lake_in_id = " + (i + 1)).stream().sorted().toList(), files[i][0]);
         }
     }
 
@@ -546,8 +563,8 @@ abstract class HistoryLoads {
         List<String> landed = together(loads);
         landed(landed.size());
         // the batches are 1 to n, each the rows of one load
-        assertEquals(landed, p.rows("SELECT 'T,' || lake_batch_id || ',false,' || count(*) || ',' || count(*) || ',0,0' FROM t GROUP"
-                + " BY lake_batch_id HAVING count(DISTINCT loaded) = 1 AND min(loaded) = count(*) ORDER BY 1"));
+        assertEquals(landed, p.rows("SELECT 'T,' || lake_in_id || ',false,' || count(*) || ',' || count(*) || ',0,0' FROM t GROUP"
+                + " BY lake_in_id HAVING count(DISTINCT loaded) = 1 AND min(loaded) = count(*) ORDER BY 1"));
         assertEquals(List.of(landed.size() + "," + landed.size()), p.rows("SELECT max(table_batch_id), count(*) FROM"
                 + " batch_metadata"));
     }
@@ -561,7 +578,7 @@ abstract class HistoryLoads {
         landed(answers.size());
         assertEquals("T,1,false,1,1,0,0", answers.getFirst());
         assertEquals(Collections.nCopies(answers.size() - 1, "T,1,true,1,1,0,0"), answers.subList(1, answers.size()));
-        assertEquals(List.of("1,1"), p.rows("SELECT count(*), max(lake_batch_id) FROM t"));
+        assertEquals(List.of("1,1"), p.rows("SELECT count(*), max(lake_in_id) FROM t"));
     }
 
     /** What {@code loads}, begun at once, each say they did, in order: nothing of one that is refused. */
