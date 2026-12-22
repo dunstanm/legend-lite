@@ -308,7 +308,8 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     all of a PostgreSQL's connections on one key, and processes past it are refused at the open (`too many clients`),
     an open's failure, not busy. legend-engine is the same.
   - No test asserted 8: they read `Settings.DEFAULT.connections()` or set their own. The contention measurements
-    below were made on 8 connections a key and stand as made.
+    below were made on 8 connections a key and stand as made; the same cases at 100 are measured beside them
+    (Evidence, "At 100 connections a key").
 
 ## The one-seam goal
 
@@ -386,6 +387,23 @@ database, connections), never by who is asking, so it is no flag by the ruling's
     a microsecond at the median, but 349 ms at the 99th percentile and 1.1 s at worst. It stays on.
   - What `ConnectionPool` adds to the library: about 1 µs at the median, 12 µs at the 99th percentile.
   - Over the most (departure (f)): the table under the cap, above.
+  - At 100 connections a key (departure (k); 2026-12-22, on the head that raised it, each case run at 8 and at 100
+    back to back in one process, another session's benchmark holding the load at 9 to 16):
+    - One key, 50 ms queries. 16 requests, `--max-queries`' default on this machine and so the most that hold a
+      connection at once on a default server: 299 a second at 100 against 150 at 8, a borrow waiting 48 µs at the
+      99th percentile against 55 ms. 100 requests: 1,870 a second (94% of the 2,000 that 100 connections serve)
+      against 149, the 99th percentile 48 µs against 1.2 s. 256 requests: 1,842 a second against 149, a median wait
+      of 90 ms (the 156 past 100 waiting their turn) against 1.7 s.
+    - One key, 1 ms queries: 47,202 a second on 64 requests against 6,130. On 100 and 256 requests, 37,836 and
+      20,089 a second, 38% and 20% of what 100 connections could serve: past 64 or so, the key's fair lock is the
+      bound, not the 100. With no hold, 64 requests: 74,105 a second (the library alone, 74,204) against 17,348,
+      the 99th percentile 319 µs against 12 ms. One key's fair lock serves about 40,000 to 75,000 borrows a second
+      (2.4 to 4.5 million a minute); legend-engine's 100k requests a minute are about 1,700 a second.
+    - 64 keys, 1 ms queries, 256 requests, six runs of each: 90,611 to 107,186 a second at 100 in five, 65,947 at a
+      median of 2.4 ms in one (the convoy above), against 75,104 to 96,541 at 8.
+    - Nowhere slower than 8 once repeated: the first run's one key, no hold, 8 requests (38,055 a second at 100
+      against 56,869) measured about 84,000 for both in three runs more. Not measured: a connection's open and what
+      the database spends on each one kept, which departure (k) states.
 
 - **After the Fable review's fixes** (2026-12-21, run uncached, three tests at a time): `//core:core_tests_exec`,
   `core_tests_server`, `core_edge_tests`, `//core:commons_connection_pool_test` (15),
