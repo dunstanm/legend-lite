@@ -468,5 +468,7 @@ database, connections), never by who is asking, so it is no flag by the ruling's
     three counted fields, its funnel row; `PlanSessions.NAMED`, `SHARED` and `PROJECTS` (constants now); the spill
     counter's row names `DuckDbConnector`. `ConnectionPool` has no JDBC row: it holds no JDBC.
 - **Not run locally:** `run-heavy`, the other platforms, MySQL and MariaDB, the cloud lanes, compatibility's suites
-  and the corpus (the pull request's CI runs every per-push lane). Throughput on one file under concurrent requests is
-  not measured (departure (g)).
+  and the corpus (the pull request's CI runs every per-push lane).
+- **Throughput on one file under concurrent requests** (departure (g)), measured 2026-12-22 on macOS through
+  `Sessions.open`, eight threads reading one file, a read of about 7.6 ms: 144 reads a second here, 993 on `main`. With
+  a write every 100 ms beside them: 145 here, 995 on `main`; the write took 58 ms here and 0.8 ms on `main` (medians).
