@@ -13,8 +13,6 @@ import com.legend.error.TypeInferenceException;
 import com.legend.model.DataProductDefinition;
 import com.legend.protocol.Protocol;
 import com.legend.protocol.spec.DataProductAccessor;
-import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
@@ -93,17 +91,6 @@ public final class AccessPointReads {
                     + counted(read.values().size()) + ": write a value for each parameter, in brackets after its name");
         }
         return new Found(point, null);
-    }
-
-    /** A read of {@code point} with its own parameters for values, {@code {day: StrictDate[1]|
-     *  #P{product.accessPoint($day)}#}}: what a compile types of an access point, so it finds what a query's read
-     *  would. A parameter with no type is left out of the lambda's, and is refused as the function is typed. */
-    static LambdaFunction withItsOwnParameters(String product, Protocol.PLakehouseAccessPoint point) {
-        List<Variable> parameters = point.func().parameters();
-        List<ValueSpecification> values = new ArrayList<>();
-        parameters.forEach(p -> values.add(new Variable(p.name())));
-        return new LambdaFunction(parameters.stream().filter(p -> p.type() != null).toList(),
-                List.of(new DataProductAccessor(product, point.id(), values, null)), null);
     }
 
     private static String counted(int values) {

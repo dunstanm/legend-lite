@@ -3,6 +3,7 @@
 
 package com.legend.protocol.spec;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -31,6 +32,16 @@ public record DataProductAccessor(String product, String accessPoint, List<Value
         Objects.requireNonNull(product, "product");
         Objects.requireNonNull(accessPoint, "accessPoint");
         values = List.copyOf(values);
+    }
+
+    /** A read of an access point with its own function's {@code parameters} for values, {@code {day: StrictDate[1]|
+     *  #P{product.accessPoint($day)}#}}: what a compile types of an access point, so it finds what a query's read
+     *  would. A parameter with no type is left out of the lambda's, and is refused as the function is typed. */
+    public static LambdaFunction withItsOwnParameters(String product, String accessPoint, List<Variable> parameters) {
+        List<ValueSpecification> values = new ArrayList<>();
+        parameters.forEach(p -> values.add(new Variable(p.name())));
+        return new LambdaFunction(parameters.stream().filter(p -> p.type() != null).toList(),
+                List.of(new DataProductAccessor(product, accessPoint, values, null)), null);
     }
 
     /** This read with the product's name {@code fullName} (the name resolver's rewrite). */

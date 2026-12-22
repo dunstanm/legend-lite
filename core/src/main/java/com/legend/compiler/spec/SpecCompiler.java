@@ -574,7 +574,8 @@ public final class SpecCompiler {
                     product.dataProduct().accessPointGroups().stream().flatMap(g -> g.accessPoints().stream())
                             .forEach(point -> {
                                 RuntimeException failure = raised(() -> typeBody(
-                                        AccessPointReads.withItsOwnParameters(product.qualifiedName(), point),
+                                        com.legend.protocol.spec.DataProductAccessor.withItsOwnParameters(
+                                                product.qualifiedName(), point.id(), point.func().parameters()),
                                         Env.empty(), Expected.infer()));
                                 if (failure != null) {
                                     mappingFailures.putIfAbsent(product.qualifiedName() + "." + point.id(), failure);
