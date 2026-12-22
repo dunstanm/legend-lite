@@ -277,6 +277,21 @@ DataProduct desk::Desk
   description: 'The desk\'s classes, live: the market, the bank\'s books, its orders, options and FX'
   accessPoints: [
     model ('The desk\'s classes') Model { mapping: desk::mapping::Desk; } [
+    ],
+    tables ('The desk\'s tables, ready to read') [
+      quotes ('Each instrument\'s last quote, by its ticker'): LH(|
+        #I{marketdata::MarketDataFeed.MARKET_QUOTE}#->latest()
+          ->select(~[INSTRUMENT_ID, QUOTE_TIME, BID, ASK, LAST, VOLUME])
+          ->join(#I{products::SecurityMasterLoad.INSTRUMENT}#->latest()
+              ->select(~[INSTRUMENT_ID, TICKER, NAME])->rename(~INSTRUMENT_ID, ~ID),
+            JoinKind.INNER, {q, i|$q.INSTRUMENT_ID == $i.ID})
+          ->select(~[TICKER, NAME, BID, ASK, LAST, VOLUME, QUOTE_TIME])),
+      working_orders ('The bank\'s orders with quantity still to fill'): LH(|
+        #I{trading::OrderFlowFeed.TRADE_ORDER}#->latest()
+          ->filter(o|$o.REMAINING_QUANTITY > 0.0)
+          ->select(~[ORDER_ID, SIDE, QUANTITY, FILLED_QUANTITY, REMAINING_QUANTITY, LIMIT_PRICE, STATUS, TRADER_ID, BOOK_ID])),
+      trades_at ('The market\'s trades on one venue'): LH(venue: String[1]|
+        #I{marketdata::MarketDataFeed.MARKET_TRADE}#->filter(t|$t.VENUE == $venue))
     ]
   ]
 }

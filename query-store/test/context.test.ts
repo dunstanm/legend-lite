@@ -59,7 +59,7 @@ describe('what a saved query runs on', () => {
   it("refuses by name a product's model read with no data space, and a context lite does not know", () => {
     assert.throws(() => read({ _type: 'dataProductModelAccessExecutionContext', dataProductPath: 'desk::Desk', accessPointGroupId: 'model' }),
       /reads the model of the data product desk::Desk and names no runtime: open the model through a data space/);
-    assert.throws(() => read({ _type: 'dataProductNativeExecutionContext' } as unknown as QueryExecutionContext), /no execution context legend-lite serves/);
+    assert.throws(() => read({ _type: 'dataProductNativeExecutionContext' } as unknown as QueryExecutionContext), /no execution context legend-lite serves, but a dataProductNativeExecutionContext/);
   });
 });
 

@@ -13,6 +13,7 @@ import { chromium } from 'playwright';
 import { startDeephaven } from '../../demo/deephaven/site.mjs';
 import { startDeskServer } from './desk-server.ts';
 import { serveDesk } from '../../demo/deephaven/market/desk-site.mjs';
+import { checkDeskSources } from '../../demo/desk-sources.mjs';
 import { TABS, appStatus, checkDeskTabs, shownTiles } from '../../demo/desk-tabs.mjs';
 
 const outputs = process.env.TEST_UNDECLARED_OUTPUTS_DIR ?? process.env.TEST_TMPDIR ?? '.';
@@ -448,6 +449,22 @@ try {
     await other?.close().catch(() => undefined);
   }
   console.log(`[measure] after Open With: renderers ${JSON.stringify(renderers())} MB`);
+
+  // THE DESK'S MODELS AND TABLES, opened from the source picker, their rows this server's: on a tab of its own, closed after
+  const byHand = await page.context().newPage();
+  try {
+    byHand.on('pageerror', (e) => fail(`page error, the desk by hand: ${e.message}`));
+    await byHand.goto(`${site.url}/demo/index.html`);
+    await byHand.locator('.dc-row').first().waitFor({ timeout: 120_000 });
+    await checkDeskSources(byHand, { ok, fail, outputs, context: 'Deephaven', deployment: 'market::DeskOnDeephaven' });
+    const reads = await byHand.evaluate(() => window.__deephavenGrids?.counts());
+    if (reads === undefined) fail('the desk by hand read nothing of the server');
+  } catch (e) {
+    await byHand.screenshot({ path: join(outputs, 'desk-by-hand-failed.png') }).catch(() => undefined);
+    fail(`the desk by hand: ${e?.message ?? e}`);
+  } finally {
+    await byHand.close().catch(() => undefined);
+  }
 
   // THE SERVER RESTARTED (docs/DEEPHAVEN_START_HERE.md, the desk under load, 4): Deephaven keeps no session across one,
   // and its world starts again. The page signs in again once -- every grid's end the same sign-in, and a session or

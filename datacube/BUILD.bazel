@@ -561,6 +561,7 @@ _EXTRA_DATA = {
         "demo/deephaven/market/market.pure",
         "demo/deephaven/market/model.ts",
         "demo/deephaven/market/screens.ts",
+        "demo/market-sim/tables.ts",
         ":src",
         "//scripts/corpus:trading_model",
     ],
@@ -2676,9 +2677,11 @@ node_test(
 # (the same scripts; as tests they drive the Chromium Bazel fetches, by hand Playwright's own, installed once with
 # :install_browser). Several need a live engine as well (the script says which) and are tools only.
 _HARNESS_HELPERS = [
-    # the trading desk's tabs' checks: the desk in the tab's (verify-live-desk), and a Deephaven server's desk's
+    # the trading desk's checks, its models and tables opened from the source picker and its tabs: the desk in the tab's
+    # (verify-live-desk), and a Deephaven server's desk's
     # (deephaven_desk_test, on main from phase 4's fourth unit of
     # docs/designs/2026-12-18-deephaven-landing-phase-4.md)
+    "demo/desk-sources.mjs",
     "demo/desk-tabs.mjs",
     "demo/engine-cases.mjs",
     # the one module every harness shares: its server, the site root, outputs and temp paths, checks (P4-01)

@@ -110,7 +110,8 @@ export function contextOf(
     return { table: { of: ctx.dataProductPath, name: ctx.accessPointId, accessPoint: true } };
   }
   if (ctx?._type === 'ingestExecutionContext') return { table: { of: ctx.ingestDefinitionPath, name: ctx.dataSet, accessPoint: false } };
-  throw new Error("the query has no execution context legend-lite serves (explicit, a data space, a data product's access point, or an ingest's dataset)");
+  const other = (ctx as { readonly _type?: string } | undefined)?._type;
+  throw new Error(`the query has no execution context legend-lite serves${other === undefined ? '' : `, but a ${other}`} (explicit, a data space, a data product's access point, or an ingest's dataset)`);
 }
 
 /** A mapping, as much of it as its classes need. */

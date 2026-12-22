@@ -107,12 +107,13 @@ try {
   const session = await DeephavenSession.open(server);
   const live = await LiveClient.open(server, (why) => { verdict.setupError ??= `the live reader ended: ${why}`; },
     deephavenApi(server.url));
-  const planned = (query: string): Plan => {
-    return plannedHeld(exports, handle, query, ON_DEEPHAVEN.runtime);
+  const planned = (query: string, on: string): Plan => {
+    return plannedHeld(exports, handle, query, on);
   };
-  /** A query's rows as DataCube's engine reads them, its first snapshot; `each` sees every snapshot for `ms` more. */
-  const rows = async (query: string, ms = 0, each?: (rows: unknown[][]) => void): Promise<unknown[][]> => {
-    const plan = planned(query);
+  /** A query's rows as DataCube's engine reads them, its first snapshot; `each` sees every snapshot for `ms` more. It runs
+   *  `on` the desk's runtime, or a deployment, over the tables it lands. */
+  const rows = async (query: string, ms = 0, each?: (rows: unknown[][]) => void, on = ON_DEEPHAVEN.runtime): Promise<unknown[][]> => {
+    const plan = planned(query, on);
     const kept = await session.keepAlive(plan);
     try {
       const name = await session.publishKept(kept.exportId);
@@ -304,6 +305,24 @@ try {
     const coins = await rows(`${TRADE}->filter(x|$x.instrument.assetClass == 'CRYPTO')->project(~[venue:x|$x.venue,`
       + ` inst:x|$x.instrument.instrumentId])->groupBy(~[venue], ~[n:x|$x.inst:y|$y->distinct()->count()])`);
     return JSON.stringify(coins) === JSON.stringify([['SIM', 8]]) ? null : `the coins' prints by venue: ${JSON.stringify(coins)}`;
+  });
+
+  await check('the desk\'s tables, read on its deployment: the server holds each, a dataset has its rows, and each access'
+    + ' point of its data product answers its function', async () => {
+    const onDeployment = (query: string): Promise<unknown[][]> => rows(query, 0, undefined, DESK_ON_DEEPHAVEN);
+    await checkHeld(heldTablesOf(exports.deephavenOrError('holds', JSON.stringify({ model, runtime: DESK_ON_DEEPHAVEN }))),
+      (table) => session.keepAlive(table));
+    // the instruments through their class, and as the dataset their class is mapped to
+    const classes = await number(`${INSTRUMENT}->project(~[id:x|$x.instrumentId])->groupBy(~[], ~[n:x|$x.id:y|$y->count()])`);
+    const [dataset] = await onDeployment('#I{products::SecurityMasterLoad.INSTRUMENT}#->latest()->groupBy(~[], ~[n:x|$x.INSTRUMENT_ID:y|$y->count()])');
+    if (classes === 0 || Number(dataset?.[0]) !== classes) return `${classes} instruments through the class, ${JSON.stringify(dataset)} in the dataset`;
+    const [quotes] = await onDeployment('#P{desk::Desk.quotes}#->groupBy(~[], ~[n:x|$x.TICKER:y|$y->count()])');
+    if (Number(quotes?.[0]) !== classes) return `${JSON.stringify(quotes)} quotes for ${classes} instruments`;
+    const venues = await onDeployment('#P{desk::Desk.trades_at(\'SIM\')}#->groupBy(~[VENUE], ~[n:x|$x.PRINT_ID:y|$y->count()])');
+    if (venues.length !== 1 || venues[0]?.[0] !== 'SIM' || !(Number(venues[0]?.[1]) > 0)) return `the trades at SIM: ${JSON.stringify(venues)}`;
+    const [orders] = await onDeployment('#P{desk::Desk.working_orders}#->groupBy(~[], ~[n:x|$x.ORDER_ID:y|$y->count(),'
+      + ' least:x|$x.REMAINING_QUANTITY:y|$y->min()])');
+    return Number(orders?.[0]) > 0 && Number(orders?.[1]) > 0 ? null : `the working orders: ${JSON.stringify(orders)}`;
   });
 
   await check('a quote ticks: the largest name\'s moves several times in two seconds', async () => {

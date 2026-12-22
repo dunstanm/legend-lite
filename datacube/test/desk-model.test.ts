@@ -10,8 +10,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { runfileFromEnv } from '../../tools/js/runfiles.mts';
-import { DESK_MODEL, DESK_ON_DEEPHAVEN, IN_TAB, ON_DEEPHAVEN } from '../demo/deephaven/market/model.ts';
+import { DESK_IN_TAB, DESK_MODEL, DESK_ON_DEEPHAVEN, IN_TAB, ON_DEEPHAVEN } from '../demo/deephaven/market/model.ts';
 import * as screens from '../demo/deephaven/market/screens.ts';
+import { MARKET_TABLES } from '../demo/market-sim/tables.ts';
+import { modelShelf } from '../src/project-sources.ts';
 import { engineOf, runtimeConnections } from '../src/runtime-connections.ts';
 import { plannerFor } from './catalog-builder.ts';
 import { statementRequest, type StatementRequest } from '../../engine-client/src/deephaven-requests.ts';
@@ -23,6 +25,9 @@ const model = DESK_MODEL(corpus, desk, environments);
 const planner = plannerFor(model, ON_DEEPHAVEN.runtime);
 /** The same model on the data space's other context: the tab's DuckDB. */
 const inTab = plannerFor(model, IN_TAB.runtime);
+/** And on each of its deployments, where its tables are read. */
+const deployed = planner.withModel(model, DESK_ON_DEEPHAVEN);
+const deployedInTab = planner.withModel(model, DESK_IN_TAB);
 
 /** The module's texts, by the name each is exported under. */
 const texts: readonly (readonly [string, string])[] = Object.entries(screens as Readonly<Record<string, unknown>>)
@@ -34,12 +39,12 @@ const sources = texts.filter(([, text]) => text.startsWith('market::screens::'))
 /** A source's plan: its operations as the Deephaven target writes them -- its statement's text, the readable form
  *  (docs/designs/2026-12-17-deephaven-statement-request.md: a person's and a test's; no session reads it) -- and the
  *  request a session sends for it. */
-async function opsOf(text: string): Promise<{
+async function opsOf(text: string, on = planner): Promise<{
   readonly ops: readonly Record<string, Record<string, unknown>>[];
   readonly columns: number;
   readonly request: StatementRequest | undefined;
 }> {
-  const plan = await planner.plan(await planner.parse(`|${text}`));
+  const plan = await on.plan(await on.parse(`|${text}`));
   const ops = (JSON.parse(plan.sql) as { ops: Record<string, Record<string, unknown>>[] }).ops;
   // the statement's request read as the session reads it (deephaven-requests.ts)
   return { ops, columns: plan.columns.length, request: statementRequest(plan.request, text) };
@@ -116,6 +121,39 @@ describe('the trading desk\'s model', () => {
       assert.ok(here.columns.length > 0, `${text}: no column`);
       for (const c of here.columns) assert.ok(c.name !== '' && c.type !== '', `${text}: a column unnamed or untyped`);
       assert.deepEqual(here.columns.map((c) => [c.name, c.type]), onServer.columns.map((c) => [c.name, c.type]));
+    });
+  }
+
+  it('its data space offers its classes to a grid on both of its contexts; an area\'s own names no runtime, and says so', async () => {
+    const models = modelShelf(await planner.modelElements(model) as Parameters<typeof modelShelf>[0]);
+    const open = models.places.filter((at) => at.why === undefined);
+    assert.deepEqual(open.map((at) => at.title), ['Trading desk: In this tab (DuckDB)', 'Trading desk: Deephaven (localhost:10000)']);
+    for (const at of open) {
+      const classes = models.at(at.id).map((o) => `${o.of}::${o.name}`);
+      assert.equal(classes.length, 21, `${at.title}: ${classes.join(', ')}`);
+      assert.ok(classes.includes('marketdata::MarketTrade') && classes.includes('market::WorldItem'), classes.join(', '));
+    }
+    const closed = models.places.filter((at) => at.why !== undefined);
+    assert.ok(closed.length === 9 && closed.every((at) => at.why === 'it names no runtime'), JSON.stringify(closed));
+  });
+
+  it('both its deployments serve every table: each dataset the world writes, and what its data product publishes', async () => {
+    const tables = await planner.tables(model);
+    assert.deepEqual(tables.filter((t) => !t.accessPoint).map((t) => t.name).sort(), MARKET_TABLES.map((t) => t.name).sort());
+    assert.deepEqual(tables.filter((t) => t.accessPoint).map((t) => `${t.of}.${t.name}`),
+      ['desk::Desk.quotes', 'desk::Desk.working_orders', 'desk::Desk.trades_at']);
+    for (const t of tables) assert.deepEqual([...t.on].sort(), [DESK_IN_TAB, DESK_ON_DEEPHAVEN], `${t.of}.${t.name}: ${t.why}`);
+  });
+
+  for (const table of ['#I{marketdata::MarketDataFeed.MARKET_TRADE}#', '#P{desk::Desk.quotes}#', '#P{desk::Desk.working_orders}#',
+    '#P{desk::Desk.trades_at(\'XNAS\')}#']) {
+    it(`${table} plans on each deployment: one statement on the server, DuckDB's SQL in the tab, the same columns`, async () => {
+      const { ops, request } = await opsOf(table, deployed);
+      assert.ok(request !== undefined && request.answers === ops.length, `${table}: its plan carries no request, or not all of it`);
+      const [onServer, here] = await Promise.all([deployed, deployedInTab].map(async (on) => on.plan(await on.parse(`|${table}`))));
+      assert.match(here!.sql, /^\s*(SELECT|WITH)\b/i, `${table} in the tab: ${here!.sql.slice(0, 120)}`);
+      assert.ok(here!.columns.length > 0, `${table}: no column`);
+      assert.deepEqual(here!.columns.map((c) => [c.name, c.type]), onServer!.columns.map((c) => [c.name, c.type]));
     });
   }
 
