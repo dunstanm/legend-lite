@@ -74,4 +74,5 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
   table here holds one.
 - **`PR_CALENDAR_DAY`** is built once, from core-calendar's weekends and holidays. A date is unadjusted by not being
   looked up. The calendars must reach every day a leg still turns, fixes or pays on, and about a year and a half back
-  from the market's day for a yearly leg under way.
+  from the market's day for a yearly leg under way. To reach further, empty the table and build it again: its open days
+  are numbered from its first, and a calendar with a day or a number twice is refused, as is one with a day lost.

@@ -26,6 +26,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,9 +50,15 @@ class PricingValuesTest extends AbstractDatabaseTest {
         private final String model;
 
         Book(String seed) throws Exception {
+            this(seed, true);
+        }
+
+        /** Where its tables are not keyed, a row can be there twice, as on a database that declares keys and enforces none. */
+        Book(String seed, boolean keyed) throws Exception {
             TestBackend backend = LaneFloor.backend();
             session = backend.openSession();
-            model = model(backend, seed);
+            String made = model(backend, seed);
+            model = keyed ? made : made.replaceAll("( [A-Z]+(\\(\\d+\\))?) PRIMARY KEY", "$1 NOT NULL");
             MODELS.run(model, "|#>{core_calendar::Store.CC_CALENDAR}#->size()", "pricing::SeededRuntime", session);
         }
 
@@ -73,7 +80,7 @@ class PricingValuesTest extends AbstractDatabaseTest {
             Map<String, Double> out = new TreeMap<>();
             for (String r : rows("|pricing::values(" + valuations + ", " + trades + ", '" + curves + "')")) {
                 int value = r.lastIndexOf('|');
-                out.put(r.substring(0, value), Double.valueOf(r.substring(value + 1)));
+                assertNull(out.put(r.substring(0, value), Double.valueOf(r.substring(value + 1))), r + " is there twice");
             }
             return out;
         }
@@ -194,9 +201,14 @@ class PricingValuesTest extends AbstractDatabaseTest {
 
     /** What is wrong with a trade or its contract is said once, and what is wrong with a payout names it. */
     private static final String REFUSED = """
+            A calendar filled in two parts|FIXED|DUPLICATE_KEY|RESTARTED has a day twice, or two open days with one number
+            A calendar with a day lost|FIXED|MISSING_CALENDAR_DAY|GAPPED leaves out a day
+            A calendar with a day twice|FIXED|DUPLICATE_KEY|DOUBLED has a day twice, or two open days with one number
             A calendar with no days|FIXED|MISSING_CALENDAR_DAY|TOKYO has no days
+            A contract of no rows|A contract of no rows|MISSING_TERMS|A contract of no rows counts 0 rows and has 0
             A convention not known|FIXED|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
             A currency with no curve|FIXED|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
+            A currency with two curves|FIXED|DUPLICATE_KEY|the model has two curves for SEK under EUR_ESTR
             A day count not known|FIXED|INVALID_PAYOUT|its day count, ACT_364, is not on the list
             A direction not known|FIXED|INVALID_PAYOUT|its direction is neither 1 nor -1, or its amount is below 0
             A fee lost|A fee lost|MISSING_PAYMENT|it counts 1 payments and has 0
@@ -208,6 +220,7 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A lookback|FLOATING|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
             A method not known|FLOATING|INVALID_PAYOUT|its overnight method is not on the list: DOUBLED
             A payment no curve reaches|FEE|INVALID_TRADE|it is due after 2173, which no curve reaches
+            A payment with no curve|FEE|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
             A price and no payment|A price and no payment|MISSING_PAYMENT|it has a price and no payment
             A quantity below zero|A quantity below zero|INVALID_TRADE|its quantity is below 0
             A side not known|A side not known|INVALID_TRADE|its side is not one trade-capture knows
@@ -219,6 +232,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
             An index with a convention not known|FLOATING|MISSING_RATE_INDEX|EUR-ODD leaves out a convention, or names one that is not on the list
             An index with no conventions|FLOATING|MISSING_RATE_INDEX|EUR-NONE has no conventions
             An index with no curve|FLOATING|MISSING_INDEX_BINDING|the model has no curve for EUR-UNBOUND under EUR_ESTR
+            An index with two curves|FLOATING|DUPLICATE_KEY|the model has two curves for EUR-FORKED under EUR_ESTR
+            An index with two rows|FLOATING|DUPLICATE_KEY|EUR-TWICE has two rows of conventions
             An odd rate between two tenors|FLOATING|UNPRICED_TERMS|the rate of an odd period is INTERPOLATED
             An odd rate not said|FLOATING|INVALID_PAYOUT|it does not say what sets the rate of an odd period
             An overnight fixing missing|FLOATING|MISSING_FIXING|USD-FED-FUNDS on 2026-11-27
@@ -228,10 +243,16 @@ class PricingValuesTest extends AbstractDatabaseTest {
             Ends past its calendar|FIXED|MISSING_CALENDAR_DAY|TARGET does not reach its end
             Every row closed|Every row closed|MISSING_VERSION|every row on record by then was closed
             Faces nobody on file|Faces nobody on file|INVALID_TRADE|its counterparty, NOBODY, is not on file
+            Faces someone on file twice|Faces someone on file twice|DUPLICATE_KEY|its counterparty, TWIN, is on file twice
             Fixed and floating|FLOATING|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
+            Fixes before its calendar|FLOATING|MISSING_CALENDAR_DAY|a calendar does not reach a day it needs
+            Fixes on a calendar with a day lost|FLOATING|MISSING_CALENDAR_DAY|GAPPED leaves out a day
+            Fixes on a calendar with no days|FLOATING|MISSING_CALENDAR_DAY|TOKYO has no days
             In a book not on file|In a book not on file|INVALID_TRADE|its book, ROME, is not on file
+            In a book on file twice|In a book on file twice|DUPLICATE_KEY|its book, TWIN, is on file twice
             In force twice|In force twice|DUPLICATE_KEY|it has 2 rows in force at once
             Its first days missing|Its first days missing|MISSING_VERSION|its first days are missing
+            Its first days put back later|Its first days put back later|MISSING_VERSION|its first days are missing
             Its rows leave the day out|Its rows leave the day out|MISSING_VERSION|its rows leave the day out
             Months and no roll|FIXED|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             No collateral terms|No collateral terms|MISSING_CSA|neither it nor its two entities have one
@@ -239,11 +260,48 @@ class PricingValuesTest extends AbstractDatabaseTest {
             No row|No row|MISSING_VERSION|it has no row on record by then
             No terms|No terms|MISSING_TERMS|NOWHERE has none in force
             One period with an odd start|FIXED|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Pays on a calendar with a day lost|FIXED|MISSING_CALENDAR_DAY|GAPPED leaves out a day
+            Pays on a calendar with no days|FIXED|MISSING_CALENDAR_DAY|TOKYO has no days
             Pays past its calendar|FIXED|MISSING_CALENDAR_DAY|a calendar does not reach a day it needs
+            Read from indices half stated|KIND|MISSING_RATE_INDEX|EUR-KIND leaves out a convention, or names one that is not on the list
+            Read from indices half stated|MOVES|MISSING_RATE_INDEX|EUR-MOVES leaves out a convention, or names one that is not on the list
+            Read from indices half stated|NIGHTS|MISSING_RATE_INDEX|EUR-NIGHTS leaves out a convention, or names one that is not on the list
+            Read from indices half stated|OFFSET|MISSING_RATE_INDEX|EUR-OFFSET leaves out a convention, or names one that is not on the list
+            Read from indices half stated|TENOR|MISSING_RATE_INDEX|EUR-TENOR leaves out a convention, or names one that is not on the list
+            Read from indices half stated|UNIT|MISSING_RATE_INDEX|EUR-UNIT leaves out a convention, or names one that is not on the list
+            Starts before its calendar|FIXED|MISSING_CALENDAR_DAY|TARGET does not reach its start
             Terms held twice|FIXED|INVALID_PAYOUT|its terms are held twice
             Terms in force twice|Terms in force twice|DUPLICATE_KEY|Terms in force twice has 2 versions of its terms in force at once
             Terms missing|FIXED|INVALID_PAYOUT|its terms are missing
             Two collateral terms|Two collateral terms|DUPLICATE_KEY|its two entities have 2 CSAs in force at once
+            Wrong in many ways|AMOUNT|INVALID_PAYOUT|its direction is neither 1 nor -1, or its amount is below 0
+            Wrong in many ways|DATES|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
+            Wrong in many ways|END OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|ENDS AS IT STARTS|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|ENDS BEFORE ITS LAST|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|END|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
+            Wrong in many ways|EVERY 0 MONTHS|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|FIRST AFTER LAST|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|FIRST OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|FIXED WITH A SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
+            Wrong in many ways|FREQUENCY|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|INDEX AND NO SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
+            Wrong in many ways|LAG|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
+            Wrong in many ways|LOCKED OUT|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
+            Wrong in many ways|NO LOCK-OUT|INVALID_PAYOUT|it does not say how its overnight rate compounds
+            Wrong in many ways|NO LOOKBACK|INVALID_PAYOUT|it does not say how its overnight rate compounds
+            Wrong in many ways|NO RATE|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
+            Wrong in many ways|NO SHIFT|INVALID_PAYOUT|it does not say how its overnight rate compounds
+            Wrong in many ways|ODD END AND NO RATE|INVALID_PAYOUT|it does not say what sets the rate of an odd period
+            Wrong in many ways|ROLL DAY|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|ROLL|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|SHIFTED|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
+            Wrong in many ways|START OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|STARTS AFTER ITS FIRST|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|START|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
+            Wrong in many ways|TERM WITH A LENGTH|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|TERM WITH AN ODD END|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|UNEVEN|INVALID_PAYOUT|its dates make no schedule
             """;
 
     /** The same for good trades, under a model whose curves are each wrong in a way of its own. */
@@ -252,6 +310,11 @@ class PricingValuesTest extends AbstractDatabaseTest {
             EURIBOR 1W leg|FLOATING|INVALID_CURVE|NOWHERE has no definition
             EURIBOR leg fixed today|FLOATING|INVALID_CURVE|ODD names a method that is not on the list
             Fixes 5 days before|FLOATING|MISSING_CURVE_KNOTS|EMPTY has none in market NOON
+            Read from broken curves|BEYOND|INVALID_CURVE|BEYOND names a method that is not on the list
+            Read from broken curves|HUGE|CURVE_KNOT_INVALID|HUGE has a knot it cannot use in market NOON
+            Read from broken curves|KIND|INVALID_CURVE|KIND names a method that is not on the list
+            Read from broken curves|LAYER|CURVE_KNOT_INVALID|LAYER has a knot it cannot use in market NOON
+            Read from broken curves|NOWHERE|INVALID_CURVE|NOWHERE has no definition
             SOFR leg under way|FLOATING|CURVE_KNOT_INVALID|DOUBLE has a knot it cannot use in market NOON
             SONIA swap 5y|FIXED|MISSING_DISCOUNT_BINDING|the model has no curve for GBP under GBP_SONIA
             SONIA swap 5y|FLOATING|MISSING_DISCOUNT_BINDING|the model has no curve for GBP under GBP_SONIA
@@ -262,14 +325,20 @@ class PricingValuesTest extends AbstractDatabaseTest {
     @Test
     void aTradeThatCannotBeValuedIsRefusedByName() throws Exception {
         String shown = "->project(~[trade: r|$r.TRADE_ID, part: r|$r.PART_ID, reason: r|$r.REASON, detail: r|$r.DETAIL])";
-        try (Book book = new Book(with(resource("book.csv"), resource("refused.csv"))).withDays("%2025-06-01", "%2037-06-30")) {
+        try (Book book = new Book(with(resource("book.csv"), resource("refused.csv")), false).withDays("%2025-06-01", "%2037-06-30")) {
             assertEquals(REFUSED, lines(book.rows("|pricing::refusals(" + AT_NOON + ", " + TRADES + ", 'MAIN')" + shown)));
             assertEquals(REFUSED_FOR_ITS_CURVES, lines(book.rows("|pricing::refusals(" + AT_NOON + ", " + TRADES
                     + "->filter(t|$t.TRADE_ID->in(['EURIBOR 1W leg', 'EURIBOR leg fixed today', 'Fixes 5 days before', 'ESTR swap 5y',"
-                    + " 'SOFR leg under way', 'Term SOFR swap 5y', 'The same swap with the fund', 'SONIA swap 5y'])), 'BROKEN')" + shown)));
-            assertEquals("At its par rate|At its par rate|MISSING_MARKET|SUNDAY is not on file\n", lines(book.rows("|pricing::refusals("
-                    + VALUATIONS + "->filter(v|$v.VALUATION_ID == 'SUNDAY'), " + TRADES
-                    + "->filter(t|$t.TRADE_ID == 'At its par rate'), 'MAIN')" + shown)));
+                    + " 'SOFR leg under way', 'Term SOFR swap 5y', 'The same swap with the fund', 'SONIA swap 5y',"
+                    + " 'Read from broken curves'])), 'BROKEN')" + shown)));
+            String good = TRADES + "->filter(t|$t.TRADE_ID == 'At its par rate')";
+            assertEquals("""
+                    At its par rate|At its par rate|DUPLICATE_KEY|MONDAY, or its market MONDAY, is on file twice
+                    At its par rate|At its par rate|MISSING_MARKET|SUNDAY is not on file
+                    """, lines(book.rows("|pricing::refusals(" + VALUATIONS + "->filter(v|$v.VALUATION_ID->in(['MONDAY', 'SUNDAY'])), "
+                    + good + ", 'MAIN')" + shown)));
+            // the list of trades has it twice here, and what a trade is comes from its versions alone
+            assertWorth(quantLib(l -> l.startsWith("NOON|MAIN|At its par rate|")), book.values(AT_NOON, good, "MAIN"));
 
             // asked for its value, a refused trade stops the query, with the same words
             Exception e = assertThrows(Exception.class, () -> book.values(AT_NOON,
