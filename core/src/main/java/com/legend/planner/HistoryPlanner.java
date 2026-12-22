@@ -340,18 +340,18 @@ public final class HistoryPlanner {
             SqlDdl.Column digest = l.change().compares() ? l.milestone(IngestWords.LAKE_DIGEST) : null;
             steps.add(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP, LoadSteps.delivered(l.file(), landing.staging(
                     temporary(STAGED, l.own()), digest, csv.delimiter(), csv.quote(), l.dates())), target));
+            if (l.change() instanceof Change.Snapshot s && !s.mayBeEmpty()) {
+                refuseEmpty(l);
+            }
+            recorded(l);
             switch (l.change()) {
                 case Change.Append a -> add(l, null);
                 case Change.Snapshot s -> {
-                    if (!s.mayBeEmpty()) {
-                        refuseEmpty(l);
-                    }
                     close(l, s);
                     add(l, !s.compares() ? null : not(new SqlExpr.Exists(select(kept(l, "t"), and(open(), same(l.key())),
                             List.of(one())))));
                 }
             }
-            recorded(l);
             drop(STAGED);
         }
 
@@ -372,13 +372,10 @@ public final class HistoryPlanner {
                     select(beside(read(STAGED, "s")), where, values)));
         }
 
-        /** The open rows that the staged ones end, closed at the batch before this one: of the partitions they are in, each
-         *  that is not among them just as it is, or, of a snapshot that overwrites, every one. */
+        /** The open rows that the staged ones end, closed at the batch before this one: of those the snapshot replaces, each
+         *  that is not among the staged ones just as it is, or, of a snapshot that overwrites, every one. */
         private void close(Landing l, Change.Snapshot s) {
-            SqlExpr ended = open();
-            if (!s.partitions().isEmpty()) {
-                ended = and(ended, isStaged(l.own().stream().filter(c -> s.partitions().contains(c.name())).toList()));
-            }
+            SqlExpr ended = replaced(l, s);
             if (s.compares()) {
                 ended = and(ended, not(isStaged(Stream.concat(l.key().stream(), Stream.of(l.milestone(
                         IngestWords.LAKE_DIGEST))).toList())));
@@ -387,6 +384,12 @@ public final class HistoryPlanner {
                     new SqlDml.Update.Assignment(IngestWords.LAKE_OUT_ID, false, new SqlExpr.ScalarSubquery(select(number(),
                             null, List.of(value("batch_id", SqlType.Scalar.BIGINT, before())))))),
                     and(numbered(), ended)));
+        }
+
+        /** The kept row {@code t} is one that the snapshot replaces: an open one, of the partitions the staged rows are in. */
+        private static SqlExpr replaced(Landing l, Change.Snapshot s) {
+            return s.partitions().isEmpty() ? open() : and(open(), isStaged(l.own().stream().filter(c -> s.partitions()
+                    .contains(c.name())).toList()));
         }
 
         /** Why {@code l}'s snapshot does not land: it has no rows. */
@@ -437,27 +440,31 @@ public final class HistoryPlanner {
                     .getSimpleName() + ": a history target lands CSV files");
         }
 
-        /** The dataset's row of this batch. Its counts are read once its rows are in, as legend-engine's loader counts them:
-         *  of the rows this batch ended, those whose key it brought again are updated, the others terminated; the rest of
-         *  what it brought is inserted. An append ends none. */
+        /** The dataset's row of this batch, written before its rows land: what a snapshot will change is counted from the open
+         *  rows it replaces and the staged ones, so a long history costs nothing. The counts are those legend-engine's
+         *  loader reads back afterwards: a row whose key comes again is updated, unless it is just as it was; any other
+         *  is terminated; the rest of what the batch brings is inserted. An append ends none. */
         private void recorded(Landing l) {
-            SqlSource counts = count("c", read(STAGED, "s"), null);
+            SqlSource counts = tally("c", read(STAGED, "s"), null, List.of(counted("n")));
             SqlExpr incoming = column("c", "n");
             SqlExpr none = new SqlExpr.IntLit(0);
             SqlExpr inserted = incoming;
             SqlExpr updated = none;
             SqlExpr terminated = none;
-            if (l.change() instanceof Change.Snapshot) {
-                SqlSource kept = beside(kept(l, "t"));
-                SqlExpr ended = EqSame.ofThePlansOwn(column("t", IngestWords.LAKE_OUT_ID), before());
-                SqlExpr again = new SqlExpr.Exists(select(kept(l, "n"), l.key().stream().map(c -> EqSame.ofThePlansOwn(
-                        SqlExpr.Column.physical("n", c.name(), c.declaredQuoted()), SqlExpr.Column.physical("t", c.name(),
-                                c.declaredQuoted()))).reduce(brought("n"), Batch::and), List.of(one())));
-                counts = Stream.of(count("a", kept, brought("t")), count("e", kept, ended), count("u", kept, and(ended,
-                        again))).reduce(counts, Batch::cross);
-                updated = column("u", "n");
-                inserted = SqlExpr.Call.of(SqlFn.MINUS, column("a", "n"), updated);
-                terminated = SqlExpr.Call.of(SqlFn.MINUS, column("e", "n"), updated);
+            if (l.change() instanceof Change.Snapshot s) {
+                SqlExpr again = column("k", "again");
+                List<SqlSelect.Projection> kept = new ArrayList<>(List.of(counted("kept"), counted("again", staged(
+                        l.key().getFirst().name()))));
+                updated = again;
+                if (s.compares()) {
+                    kept.add(counted("same", new SqlExpr.Case(List.of(new SqlExpr.Case.When(same(List.of(l.milestone(
+                            IngestWords.LAKE_DIGEST))), new SqlExpr.IntLit(1))), null, SqlExpr.Reason.OPERATOR)));
+                    updated = SqlExpr.Call.of(SqlFn.MINUS, again, column("k", "same"));
+                }
+                counts = cross(counts, tally("k", new SqlSource.Join(kept(l, "t"), read(STAGED, "s"),
+                        SqlSource.Join.Kind.LEFT, same(l.key())), replaced(l, s), kept));
+                inserted = SqlExpr.Call.of(SqlFn.MINUS, incoming, again);
+                terminated = SqlExpr.Call.of(SqlFn.MINUS, column("k", "kept"), again);
             }
             List<SqlSelect.Projection> row = List.of(
                     value("table_name", SqlType.Scalar.VARCHAR, text(l.name())),
@@ -479,15 +486,14 @@ public final class HistoryPlanner {
                     SqlSelect.Projection::outputName).toList(), Set.of(), select(beside(counts), null, row)));
         }
 
-        /** The kept row {@code of} is one this batch brought. */
-        private static SqlExpr brought(String of) {
-            return EqSame.ofThePlansOwn(column(of, IngestWords.LAKE_IN_ID), column("b", "batch_id"));
+        /** One row: {@code counts} of the rows of {@code from} where {@code where}. */
+        private static SqlSource tally(String alias, SqlSource from, @Nullable SqlExpr where, List<SqlSelect.Projection> counts) {
+            return new SqlSource.Subselect(select(from, where, counts), alias, null);
         }
 
-        /** One row: {@code n}, how many rows of {@code from} are where {@code where}. */
-        private static SqlSource count(String alias, SqlSource from, @Nullable SqlExpr where) {
-            return new SqlSource.Subselect(select(from, where, List.of(value("n", SqlType.Scalar.BIGINT,
-                    new SqlAgg.Reducer(SqlAgg.Fn.COUNT, List.of(), false, List.of())))), alias, null);
+        /** How many rows there are, or, of {@code what}, how many have one. */
+        private static SqlSelect.Projection counted(String name, SqlExpr... what) {
+            return value(name, SqlType.Scalar.BIGINT, new SqlAgg.Reducer(SqlAgg.Fn.COUNT, List.of(what), false, List.of()));
         }
 
         /** What this request's batch did, a row for each dataset, read back from {@link #METADATA}: this one, or the
@@ -497,10 +503,10 @@ public final class HistoryPlanner {
                             value("dataset", SqlType.Scalar.VARCHAR, member("additional_metadata", DATASET)),
                             value("batch", SqlType.Scalar.BIGINT, column("m", "table_batch_id")),
                             value("already_landed", SqlType.Scalar.BOOLEAN, not(numbered())),
-                            counted("incoming", "incomingRecordCount"),
-                            counted("inserted", "rowsInserted"),
-                            counted("updated", "rowsUpdated"),
-                            counted("terminated", "rowsTerminated")))
+                            statistic("incoming", "incomingRecordCount"),
+                            statistic("inserted", "rowsInserted"),
+                            statistic("updated", "rowsUpdated"),
+                            statistic("terminated", "rowsTerminated")))
                     .withOrderBy(List.of(SqlSelect.SortKey.asc(column("m", "table_name"))));
             Type.RelationType schema = new Type.RelationType(q.outputs().stream().map(c -> new Type.Column(c.name(),
                     c.type() == SqlType.Scalar.VARCHAR ? Type.Primitive.STRING
@@ -510,7 +516,7 @@ public final class HistoryPlanner {
             return new ExecutionPlan.TdsResult(rows, PlanColumns.of(schema, q, rows), PlanMaker.sql(q, dialect, target));
         }
 
-        private static SqlSelect.Projection counted(String name, String statistic) {
+        private static SqlSelect.Projection statistic(String name, String statistic) {
             return value(name, SqlType.Scalar.BIGINT, member("batch_statistics", statistic, SqlType.Scalar.BIGINT));
         }
 
