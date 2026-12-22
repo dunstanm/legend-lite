@@ -1,6 +1,7 @@
 # Phase 6: the Lakehouse end to end, reads first, then history (2026-12-22)
 
-Not yet signed off.
+**Signed off:** the user, 2026-12-22: "Yes", asked "Do you sign the phase 6 page with all five as recommended, so I can
+merge it after its one review and start step 1?"
 
 This page sets the order of the whole phase and details its first two steps. Each later step gets a page of its own
 when it is reached. It replaces the draft of 2026-12-20, which held only `#I{}`, `#P{}` and materialized views.
@@ -29,7 +30,7 @@ support". What `main` does today (read at `f1aae6aab1`; the partition row was al
   views or functions, barriers, data quality, `#I` and `#P`; "I think we start with #I and #P". The order below: "Yes
   seems like good plan".
 - **How data lands:** `docs/DEPLOYMENT_DESIGN_2026_11_14.md`, agreed 2026-11-15 (§5: a version closes at the batch
-  before; §8: a deployment's `live` and `history` targets). Questions 1 and 2 below change it.
+  before; §8: a deployment's `live` and `history` targets). Answers 1 and 2 below change it.
 - **`#P{}`:** `docs/designs/2026-12-18-querying-data-products.md`, signed 2026-12-19.
 - **Files:** a database reads a file with its own reader, never through Java (the user, 2026-11-09).
 - **Signing lite's server in to a database** is a design of its own, "next" (the user, 2026-12-15): it cannot be parted
@@ -179,7 +180,9 @@ the times beside the batch numbers) come last in the step. Until then they are r
   - a load of 1,000,000 rows, its time reported in the pull request.
 - **No test's answer moves:** each of these reads and loads is new.
 
-## Questions for the user, each with the recommendation
+## Answered by the user
+
+Five questions, put on 2026-12-22 and answered "Yes" the same day, each as recommended here:
 
 1. **The dataset's own setting picks how a snapshot lands.** With `OverwriteOnSnapshot`, everything is closed and
    written. Without it, lite compares, and an unchanged row is left alone; an incremental batch always compares.
