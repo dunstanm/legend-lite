@@ -99,8 +99,8 @@ class OwnDialectCensusTest {
                     // docs/designs/2026-12-22-lakehouse-end-to-end.md, its step 1): its model's two ingests, the
                     // declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
                     "IngestAccessorTest.java",
-                    // the load command, 2026-12-22 (step 2 of the same page): its model's two files, an ingest and the
-                    // Deployments that land it, the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
+                    // the load command, 2026-12-22 (step 2 of the same page): its model, an ingest and the Deployments
+                    // that land it, the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
                     "LoadCommandTest.java",
                     // the deployment program, 2026-11-15 (REVIEWED, found by the gate's parser_parity run): the planner
                     // tests' models over the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16) --
@@ -269,9 +269,9 @@ class OwnDialectCensusTest {
                     // 0 -> 1 (2026-12-22, with the host's declaration above): its one model
                     // (OwnCorpusConformanceTest's lakehouse 10 -> 11)
                     java.util.Map.entry("IngestAccessorTest.java", 1),
-                    // 0 -> 2 (2026-12-22, with the host's declaration above): its model's two files
-                    // (OwnCorpusConformanceTest's lakehouse 14 -> 16)
-                    java.util.Map.entry("LoadCommandTest.java", 2),
+                    // 0 -> 1 (2026-12-22, with the host's declaration above): its model's ingest and deployments
+                    // (OwnCorpusConformanceTest's lakehouse 14 -> 15)
+                    java.util.Map.entry("LoadCommandTest.java", 1),
                     // the deployment program, 2026-11-15 (REVIEWED on claude/deephaven-3-browser; on main 2026-12-18,
                     // phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): DeploymentPlannerTest's two models as the
                     // tab's cut has them (the branch's four: its Deephaven targets' two stay there); IngestTopicsTest's

@@ -533,8 +533,8 @@ abstract class HistoryLoads {
         List<String> landed = together(loads);
         landed(landed.size());
         // the batches are 1 to n, each the rows of one load
-        assertEquals(landed, p.rows("SELECT 'T,' || lake_batch_id || ',false,' || count(*) || ',' || count(*) FROM t GROUP BY"
-                + " lake_batch_id HAVING count(DISTINCT loaded) = 1 AND min(loaded) = count(*) ORDER BY 1"));
+        assertEquals(landed, p.rows("SELECT 'T,' || lake_batch_id || ',false,' || count(*) || ',' || count(*) || ',0,0' FROM t GROUP"
+                + " BY lake_batch_id HAVING count(DISTINCT loaded) = 1 AND min(loaded) = count(*) ORDER BY 1"));
         assertEquals(List.of(landed.size() + "," + landed.size()), p.rows("SELECT max(table_batch_id), count(*) FROM"
                 + " batch_metadata"));
     }
