@@ -227,6 +227,7 @@ final class CollectionLanes {
             case TypedJoin ignored -> false;
             case TypedJoinSlot ignored -> false;
             case com.legend.compiler.spec.typed.TypedViewRelation ignored -> false;
+            case com.legend.compiler.spec.typed.TypedAccessPointRead read -> throw read.escaped();
             case TypedAsOfJoin ignored -> false;
             case TypedOver ignored -> false;
             case TypedWrite ignored -> false;

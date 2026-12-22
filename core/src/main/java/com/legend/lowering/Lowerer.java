@@ -1551,6 +1551,8 @@ public final class Lowerer {
             // a VIEW at relation position: its body lowered flat, a name is not a nesting (the audit's K5, 2026-11-17;
             // the two-form LoweringForms#view, identical in both forms, deleted by the edition's E0c, 2026-11-25)
             case TypedViewRelation v -> relation(v.body());
+            // an access point's read: inlined at G½, never here
+            case com.legend.compiler.spec.typed.TypedAccessPointRead read -> throw read.escaped();
 
             case com.legend.compiler.spec.typed.TypedRawSqlRelation raw -> rawGrid(unswapped(raw, "a raw SQL relation"));
             case com.legend.compiler.spec.typed.TypedCatalogGrid g -> catalogGrid(unswapped(g, "a catalog grid"));

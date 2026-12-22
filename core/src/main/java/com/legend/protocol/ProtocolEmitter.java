@@ -1296,6 +1296,27 @@ public final class ProtocolEmitter {
         b.append('}');
     }
 
+    /** {@code #P{product.accessPoint}#}: a classInstance of type {@code P} whose value is legend-studio's
+     *  {@code V1_DataProductAccessor} ({@code dataProductAccessorModelSchema}, read at {@code d0dd7ee}): its
+     *  {@code path}, the product's full name then the access point's id, and its {@code parameters}, each value's
+     *  text. */
+    private static void dataProductAccessor(StringBuilder b,
+            com.legend.protocol.spec.DataProductAccessor dp,
+            @com.legend.base.Nullable SourceInfo span) {
+        b.append("{\"_type\":\"classInstance\",\"sourceInformation\":");
+        srcInfo(b, span != null ? span : dp.pos());
+        b.append(",\"type\":\"P\",\"value\":{\"path\":[");
+        str(b, dp.product());
+        b.append(',');
+        str(b, dp.accessPoint());
+        b.append("],\"parameters\":[");
+        for (int i = 0; i < dp.values().size(); i++) {
+            b.append(i > 0 ? "," : "");
+            str(b, PureComposer.valueSpecification(dp.values().get(i), PureComposer.Style.STANDARD));
+        }
+        b.append("]}}");
+    }
+
     private static void sqlIsland(StringBuilder b,
             com.legend.protocol.spec.SqlIsland si,
             @com.legend.base.Nullable SourceInfo span) {
@@ -2396,6 +2417,7 @@ public final class ProtocolEmitter {
             case com.legend.protocol.spec.PathLiteral pl -> pathLiteral(b, pl);
             case com.legend.protocol.spec.SqlIsland si -> sqlIsland(b, si, null);
             case com.legend.protocol.spec.GqlIsland gi -> gqlIsland(b, gi, null);
+            case com.legend.protocol.spec.DataProductAccessor dp -> dataProductAccessor(b, dp, null);
             case com.legend.protocol.spec.TdsLiteral tl -> tdsLiteral(b, tl, null);
             // %10:10:10 -> strictTime, value VERBATIM without the '%' (probe "time literal")
             case com.legend.protocol.spec.CTime t -> literal(b, "strictTime",
@@ -2554,6 +2576,7 @@ public final class ProtocolEmitter {
             case com.legend.protocol.spec.PathLiteral pl -> pathLiteral(b, pl, span);
             case com.legend.protocol.spec.SqlIsland si -> sqlIsland(b, si, span);
             case com.legend.protocol.spec.GqlIsland gi -> gqlIsland(b, gi, span);
+            case com.legend.protocol.spec.DataProductAccessor dp -> dataProductAccessor(b, dp, span);
             case com.legend.protocol.spec.TdsLiteral tl -> tdsLiteral(b, tl, span);
             case com.legend.protocol.spec.LambdaFunction lam ->
                     valueSpec(b, new com.legend.protocol.spec.LambdaFunction(

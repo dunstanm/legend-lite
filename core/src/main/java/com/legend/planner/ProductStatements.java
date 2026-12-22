@@ -133,7 +133,7 @@ public final class ProductStatements {
         // shape: around a frame or a query handed over, the code is outside any store query (piece 2(b), 2026-12-06,
         // the user's rulings 1A and 1b (iii); until then a test body's statements were placed so by the program's
         // kind, ProgramFrames.ofATestBody, and a product's by the query rule alone)
-        Inlined inlined = inline(specs, statements, mark, frames.recorder(lets, specs, env, rows), true);
+        Inlined inlined = inline(specs, env, statements, mark, frames.recorder(lets, specs, env, rows), true);
         // the consumed lets the body still READS free (a graph-tree qualifier's argument keeps its source spelling):
         // the resolver's bindings and the lowering's seeds. A let dissolved everywhere is neither -- bound in the
         // resolver it would rename a lambda parameter of its name, seeded it would spend alias numbers
@@ -218,15 +218,15 @@ public final class ProductStatements {
 
     /** {@code statements} inlined with the splice hook {@code first} records into; inlined again, its frames read as
      *  their CTE, where it pastes one more than once (M3g, B10). */
-    private static Inlined inline(SpecCompiler specs, List<TypedSpec> statements, @Nullable Integer mark,
+    private static Inlined inline(SpecCompiler specs, PlanEnv env, List<TypedSpec> statements, @Nullable Integer mark,
             ProgramFrames.Recorder first, boolean stamp) {
         ProgramFrames.Recorder recorder = first;
-        UserCallInliner inliner = new UserCallInliner(specs, ResultEnvelopeSplice.hook(recorder));
+        UserCallInliner inliner = new UserCallInliner(specs, ResultEnvelopeSplice.hook(recorder), env::served);
         List<TypedSpec> body = wholeResult(inliner.inlineBody(new ArrayList<>(statements), mark, stamp), recorder);
         ProgramFrames.Recorder again = recorder.again(body);
         if (again != null) {
             recorder = again;
-            inliner = new UserCallInliner(specs, ResultEnvelopeSplice.hook(recorder));
+            inliner = new UserCallInliner(specs, ResultEnvelopeSplice.hook(recorder), env::served);
             body = wholeResult(inliner.inlineBody(new ArrayList<>(statements), mark, stamp), recorder);
         }
         return new Inlined(body, Collections.unmodifiableMap(new LinkedHashMap<>(inliner.queryLets())),

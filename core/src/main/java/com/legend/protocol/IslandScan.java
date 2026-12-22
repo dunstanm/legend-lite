@@ -1,36 +1,34 @@
 // Copyright 2026 Legend Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package com.legend.parser;
+package com.legend.protocol;
 
 /**
  * The CHARACTER-LEVEL island scanner: THE ONE scalar reader for island
- * argument text (audit §2.1), used by path-literal dated segments.
- * Extracted from {@code SpecParser} at the 4.138.2 re-pin (the file-size
- * guardrail's named seam). Graph-fetch trees are NOT scanned here: the
- * expression parser's grammar reads them (one parser, 2026-09-30).
+ * argument text (audit §2.1), used by path-literal dated segments and by an
+ * access point read's values ({@link AccessPointValues}), whose JSON is text
+ * too: it sits in this layer because the JSON's reader cannot reach the
+ * parser's. Graph-fetch trees are NOT scanned here: the expression parser's
+ * grammar reads them (one parser, 2026-09-30). What it cannot read it refuses
+ * with an {@link IllegalArgumentException}, which its caller places.
  */
-final class IslandScan {
+public final class IslandScan {
 
-    /** Error anchor for bad escapes inside island strings. */
-    private final TokenStreamCursor errorContext;
-
-    IslandScan(TokenStreamCursor errorContext) {
-        this.errorContext = errorContext;
+    private IslandScan() {
     }
 
     /** What {@link #scanScalar} read. {@code a}/{@code b} carry the kind's
      *  strings (STRING: unescaped body; DATE: body sans {@code %} / written
      *  with it; ENUM: type / value; VAR: name); spans are {@code s..e}
      *  inclusive; {@code next} is where the caller resumes. */
-    record Scalar(ScalarKind kind, String a, String b, long intValue,
+    public record Scalar(ScalarKind kind, String a, String b, long intValue,
             int s, int e, int next) {
         static Scalar of(ScalarKind k, String a, String b, long v, int s, int e, int n) {
             return new Scalar(k, a, b, v, s, e, n);
         }
     }
 
-    enum ScalarKind { SKIP, LATEST, DATE, INT, NUMERICISH, STRING, BOOL, VAR, ENUM, OTHER }
+    public enum ScalarKind { SKIP, LATEST, DATE, INT, NUMERICISH, STRING, BOOL, VAR, ENUM, OTHER }
 
     /**
      * THE ONE scalar reader for island argument text (audit §2.1): path-literal
@@ -41,7 +39,7 @@ final class IslandScan {
      * unescape on both paths). Structural syntax (collections, commas,
      * closers) stays with the caller.
      */
-    Scalar scanScalar(String src, int i, int limit) {
+    public static Scalar scanScalar(String src, int i, int limit) {
         char c = src.charAt(i);
         if (c == '/' && i + 1 < limit && src.charAt(i + 1) == '/') {
             int k = i;
@@ -71,7 +69,9 @@ final class IslandScan {
             if (k < limit && (src.charAt(k) == '.' || isGraphIdentChar(src.charAt(k)))) {
                 // float/decimal/suffixed — one LEXEME, wire unprobed: consume it
                 // whole so it cannot re-read as its fraction digits
-                while (k < limit && (src.charAt(k) == '.' || isGraphIdentChar(src.charAt(k)))) {
+                while (k < limit && (src.charAt(k) == '.' || isGraphIdentChar(src.charAt(k))
+                        // an exponent's sign: 1.0E-4 is one number
+                        || "+-".indexOf(src.charAt(k)) >= 0 && "eE".indexOf(src.charAt(k - 1)) >= 0)) {
                     k++;
                 }
                 return Scalar.of(ScalarKind.NUMERICISH, src.substring(i, k), "", 0, i, k - 1, k);
@@ -80,7 +80,7 @@ final class IslandScan {
             try {
                 intVal = Long.parseLong(src.substring(i, k));
             } catch (NumberFormatException overflow) {
-                throw errorContext.error("integer literal out of range: '"
+                throw new IllegalArgumentException("integer literal out of range: '"
                         + src.substring(i, k) + "'");
             }
             return Scalar.of(ScalarKind.INT, "", "", intVal, i, k - 1, k);
@@ -93,10 +93,13 @@ final class IslandScan {
             if (close < 0) {
                 return Scalar.of(ScalarKind.OTHER, "", "", 0, i, limit - 1, limit);
             }
-            return Scalar.of(ScalarKind.STRING,
-                    TokenStreamCursor.unescapeBody(
-                            src.substring(i + 1, close), "string literal",
-                            errorContext), "", 0, i, close, close + 1);
+            String body;
+            try {
+                body = Escapes.unescapeJavaLike(src.substring(i + 1, close));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("malformed string literal: " + e.getMessage(), e);
+            }
+            return Scalar.of(ScalarKind.STRING, body, "", 0, i, close, close + 1);
         }
         if (c == '$') {
             int k = i + 1;

@@ -106,6 +106,17 @@ public final class UserCallInliner {
     public Map<String, TypedSpec> queryLets() {
         return queryLets;
     }
+
+    /** Serves each data product's access point a body reads ({@code #P{product.accessPoint}#}) before its function is
+     *  inlined in the read's place: the planner's ({@code planner.DataProducts.served}), which refuses one the runtime
+     *  cannot serve. Null: a read stands, for the inliner of the statement it is planned in, so that none is inlined
+     *  where nobody asks who serves it. */
+    private final java.util.function.@com.legend.base.Nullable Consumer<
+            com.legend.compiler.spec.typed.TypedAccessPointRead> served;
+
+    /** The access points being dissolved, outermost first: one met again inside its own function, through a function
+     *  of the model the typer could not follow it into, refused by name, as the typer refuses a direct self-read. */
+    private final java.util.ArrayDeque<String> accessPointsDissolving = new java.util.ArrayDeque<>();
     /** Inside a postprocessor-CONFIG property: user calls STAND
      * (extraction reads them structurally); variables still substitute. */
     private boolean configMode;
@@ -165,14 +176,25 @@ public final class UserCallInliner {
      */
     public UserCallInliner(SpecCompiler specs,
             java.util.function.@com.legend.base.Nullable BiFunction<TypedSpec, java.util.Set<String>, TypedSpec> hook) {
-        this(specs, hook, false);
+        this(specs, hook, null, false);
+    }
+
+    /** {@link #UserCallInliner(SpecCompiler, java.util.function.BiFunction)} for a statement that is planned: the
+     *  access points it reads served by {@code served}, then inlined. */
+    public UserCallInliner(SpecCompiler specs,
+            java.util.function.@com.legend.base.Nullable BiFunction<TypedSpec, java.util.Set<String>, TypedSpec> hook,
+            java.util.function.Consumer<com.legend.compiler.spec.typed.TypedAccessPointRead> served) {
+        this(specs, hook, Objects.requireNonNull(served, "served"), false);
     }
 
     private UserCallInliner(SpecCompiler specs,
             java.util.function.@com.legend.base.Nullable BiFunction<TypedSpec, java.util.Set<String>, TypedSpec> hook,
+            java.util.function.@com.legend.base.Nullable Consumer<
+                    com.legend.compiler.spec.typed.TypedAccessPointRead> served,
             boolean verdictSource) {
         this.specs = Objects.requireNonNull(specs, "specs");
         this.hook = hook;
+        this.served = served;
         this.verdictSource = verdictSource;
     }
 
@@ -193,7 +215,7 @@ public final class UserCallInliner {
     public static UserCallInliner forVerdictSource(SpecCompiler specs,
             java.util.function.@com.legend.base.Nullable BiFunction<TypedSpec,
                     java.util.Set<String>, TypedSpec> hook) {
-        return new UserCallInliner(specs, hook, true);
+        return new UserCallInliner(specs, hook, null, true);
     }
 
     public TypedSpec reduceVerdictSource(TypedSpec source, List<TypedSpec> letPrefix) {
@@ -1434,8 +1456,8 @@ public final class UserCallInliner {
         }
     }
 
-    /** &beta;-reduce {@code eval(<literal lambda>, args)}. */
-    private TypedSpec reduceEval(TypedEval ev, List<TypedSpec> args, TypedLambda lam) {
+    /** &beta;-reduce {@code eval(<literal lambda>, args)}, or an access point's function applied. */
+    private TypedSpec reduceEval(List<TypedSpec> args, TypedLambda lam) {
         if (lam.parameters().size() != args.size()) {
             throw new IllegalStateException("eval arity mismatch after inlining: "
                     + lam.parameters().size() + " parameter(s), " + args.size()
@@ -1482,7 +1504,8 @@ public final class UserCallInliner {
                 quotedFrames.pop();
             }
         }
-        if (!quotedFrames.isEmpty() || (stack.isEmpty() && !verdictSource)) {
+        if (!quotedFrames.isEmpty()
+                || (stack.isEmpty() && accessPointsDissolving.isEmpty() && !verdictSource)) {
             return Optional.empty();
         }
         return switch (n) {
@@ -1781,11 +1804,38 @@ public final class UserCallInliner {
                                 src, pa.property(), pa.info());
             }
 
+            // #P{product.accessPoint}#: the access point's function applied, inlined as any call is once it is served
+            case com.legend.compiler.spec.typed.TypedAccessPointRead read -> {
+                // its values first, outside its function: one may read this access point too
+                List<TypedSpec> values = list(read.values());
+                if (served == null) {
+                    yield sameRefs(values, read.values()) ? read
+                            : new com.legend.compiler.spec.typed.TypedAccessPointRead(read.product(),
+                                    read.accessPoint(), read.target(), read.function(), values, read.info());
+                }
+                served.accept(read);
+                String name = read.product() + "." + read.accessPoint();
+                if (accessPointsDissolving.contains(name)) {
+                    List<String> path = new ArrayList<>(accessPointsDissolving);
+                    java.util.Collections.reverse(path);
+                    path.add(name);
+                    throw new TypeInferenceException("the access point " + name + " reads itself ("
+                            + String.join(" -> ", path) + "): an access point's function cannot read its own access"
+                            + " point");
+                }
+                accessPointsDissolving.push(name);
+                try {
+                    yield deepFoldInlined(reduceEval(values, read.function()));
+                } finally {
+                    accessPointsDissolving.pop();
+                }
+            }
+
             case TypedEval ev -> {
                 TypedSpec fn = rewrite(ev.fn());
                 List<TypedSpec> args = list(ev.args());
                 yield fn instanceof TypedLambda lam
-                        ? reduceEval(ev, args, lam)
+                        ? reduceEval(args, lam)
                         : fn == ev.fn() && sameRefs(args, ev.args())
                                 ? ev
                                 : new TypedEval(fn, args, ev.info());
