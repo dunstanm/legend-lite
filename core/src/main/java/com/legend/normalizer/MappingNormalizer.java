@@ -611,12 +611,10 @@ public final class MappingNormalizer {
             }
             if (fn != null) {
                 lifted.add(fn);
-                assocBindings.add(new MappingDefinition.AssociationBinding(
-                        AssociationSynthesis.resolveAssociation(model, md, am)
-                                .map(a -> a.qualifiedName())
-                                .orElse(am.associationName()), fn.qualifiedName(),
-                        AssociationSynthesis.resolveAssociation(model, md, am)
-                                .map(a -> AssociationSynthesis.ends(a, am)).orElse(null)));
+                // a predicate is written of an association the model has
+                AssociationDefinition ad = AssociationSynthesis.resolveAssociation(model, md, am).orElseThrow();
+                assocBindings.add(new MappingDefinition.AssociationBinding(ad.qualifiedName(), fn.qualifiedName(),
+                        AssociationSynthesis.ends(ad, am)));
             }
         }
         // includes survive the rewrite unchanged — one shared MappingInclude type.
