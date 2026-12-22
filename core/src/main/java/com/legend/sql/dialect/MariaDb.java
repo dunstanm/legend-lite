@@ -467,10 +467,12 @@ public class MariaDb extends AnsiSqlRenderer {
 
     /** An ordered derived table takes a LIMIT: MariaDB and MySQL drop a derived table's ORDER BY without one, and its
      *  reader then scans the rows in any order (measured 2026-10-20 on 11.4 and 8.4: a list's rows, ordered by their
-     *  position below a joined text, came out '1' '3' 1 2 3 where the list is 1 2 '1' '3' 3; with the LIMIT, in order). */
+     *  position below a joined text, came out '1' '3' 1 2 3 where the list is 1 2 '1' '3' 3; with the LIMIT, in order).
+     *  So does one that draws at random: MySQL writes a derived table's columns into what reads them, unless it has a
+     *  LIMIT. */
     @Override
     protected SqlWriter subselectSource(SqlWriter writer, SqlSource.Subselect sub, int depth) {
-        if (sub.inner() instanceof SqlSelect s && !s.orderBy().isEmpty() && s.limit() == null) {
+        if (sub.inner() instanceof SqlSelect s && s.limit() == null && (!s.orderBy().isEmpty() || drawsAfresh(s))) {
             return super.subselectSource(writer, new SqlSource.Subselect(s.withLimit(Long.MAX_VALUE), sub.alias(),
                     sub.frameName()), depth);
         }

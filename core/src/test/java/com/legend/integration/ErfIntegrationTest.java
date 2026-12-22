@@ -4,24 +4,23 @@
 package com.legend.integration;
 
 import com.legend.database.Databases;
-import com.legend.sql.DialectCapability;
 import com.legend.testing.Lean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * End-to-end execution tests for {@code meta::legend::lite::erf} across the active test lane.
- */
-public class ErfIntegrationTest extends AbstractDatabaseTest {
+/** {@code meta::legend::lite::erf} computed by each test lane's database. */
+class ErfIntegrationTest extends AbstractDatabaseTest {
 
     @BeforeEach
     void setUp() throws SQLException {
@@ -36,90 +35,143 @@ public class ErfIntegrationTest extends AbstractDatabaseTest {
         }
     }
 
+    private Object value(String query) {
+        return executeRelation(query).rows().get(0).get(0);
+    }
+
+    /** The answers of a query of {@code id} and one value more, in the order of {@code id}. */
+    private List<Object> values(String query) {
+        return executeRelation(query + "->sort(ascending(~id))").rows().stream().map(r -> r.get(1)).toList();
+    }
+
+    private static void near(double expected, Object actual, double tolerance, String what) {
+        assertEquals(expected, ((Number) actual).doubleValue(), tolerance, what);
+    }
+
+    /** erf by Simpson's rule: within a unit or two of the last place. */
+    private static double erf(double x) {
+        int n = 4000;
+        double h = x / n;
+        double sum = 1.0 + Math.exp(-x * x);
+        double comp = 0.0;
+        for (int i = 1; i < n; i++) {
+            double t = i * h;
+            double term = (i % 2 == 0 ? 2.0 : 4.0) * Math.exp(-t * t) - comp;
+            double next = sum + term;
+            comp = (next - sum) - term;
+            sum = next;
+        }
+        return (2.0 / Math.sqrt(Math.PI)) * (h / 3.0) * sum;
+    }
+
     @Test
-    void testErfRegionCoverageAndExactBoundaries() throws SQLException {
+    void itsValuesAtTheSeamsOfTheFormulaAndBeyond() {
         double[][] cases = {
-                {0.0, 0.0},
-                {0.3, 0.3286267594591274},
-                {0.46874, 0.49260441524411136},
-                {0.46875, 0.49261347321793797},
-                {0.468895, 0.49274480429523854},
-                {0.84374, 0.76722012418324059},
-                {0.84375, 0.76722566123234159},
-                {0.84376, 0.76723119818800578},
-                {-0.46875, -0.49261347321793797},
-                {-0.84375, -0.76722566123234159},
-                {0.5, 0.5204998778130465},
-                {-0.5, -0.5204998778130465},
-                {3.999, 0.9999999844552505},
-                {4.0, 0.9999999845827421},
-                {4.001, 0.9999999847092178},
-                {-3.999, -0.9999999844552505},
-                {-4.0, -0.9999999845827421},
-                {-4.001, -0.9999999847092178},
-                {4.5, 0.9999999998033839},
-                {5.0, 0.9999999999984626},
-                {-5.0, -0.9999999999984626},
-                {26.9, 1.0},
-                {27.0, 1.0},
-                {-30.0, -1.0},
+                {0.0, 0.0}, {0.3, 0.3286267594591274}, {0.46875, 0.49261347321793797}, {0.5, 0.5204998778130465},
+                {0.84374, 0.76722012418324059}, {0.84375, 0.76722566123234159}, {0.84376, 0.76723119818800578},
+                {-0.46875, -0.49261347321793797}, {-0.84375, -0.76722566123234159}, {-0.5, -0.5204998778130465},
+                {3.999, 0.9999999844552505}, {4.0, 0.9999999845827421}, {4.001, 0.9999999847092178},
+                {-3.999, -0.9999999844552505}, {-4.0, -0.9999999845827421}, {-4.001, -0.9999999847092178},
+                {4.5, 0.9999999998033839}, {5.0, 0.9999999999984626}, {-5.0, -0.9999999999984626},
+                {5.9, 0.9999999999999999}, {5.999, 1.0}, {6.0, 1.0}, {-6.0, -1.0}, {27.0, 1.0}, {-30.0, -1.0},
         };
-        for (double[] tc : cases) {
-            double actual = ((Number) executeRelation("|erf(" + tc[0] + ")").rows().get(0).get(0)).doubleValue();
-            double tol = Math.abs(tc[0]) < 27.0 ? 2.0 * Math.ulp(tc[1]) : 0.0;
-            assertEquals(tc[1], actual, tol, "erf(" + tc[0] + ")");
+        for (double[] c : cases) {
+            near(c[1], value("|erf(" + c[0] + ")"), Math.abs(c[0]) < 5.99 ? 2.0 * Math.ulp(c[1]) : 0.0, "erf(" + c[0] + ")");
         }
-        // Monotonicity check around 0.46875 (previously non-monotonic at <=4.82 ulp) and 0.84375 seam
-        var monoRows = executeRelation(
-                "|#TDS{id, x\n1, 0.4687500000000002\n2, 0.4687500000000003\n3, 0.8437499999999999\n4, 0.8437500000000001}#->extend(~[e:r|erf($r.x)])->select(~[id, e])->sort(ascending(~id))")
-                .rows();
-        assertTrue(((Number) monoRows.get(0).get(1)).doubleValue() <= ((Number) monoRows.get(1).get(1)).doubleValue(),
-                "erf must be monotone near 0.46875");
-        assertTrue(((Number) monoRows.get(2).get(1)).doubleValue() <= ((Number) monoRows.get(3).get(1)).doubleValue(),
-                "erf must be monotone across 0.84375 seam");
-        // Tiny-|x| relative precision (1e-20, 1e-8) across fdlibm odd polynomial
+        // it does not step down where one piece gives way to the other
+        List<Object> seam = values("|#TDS{id, x\n1, 0.8437499999999999\n2, 0.8437500000000001}#->extend(~e: r|erf($r.x))"
+                + "->select(~[id, e])");
+        assertTrue(((Number) seam.get(0)).doubleValue() <= ((Number) seam.get(1)).doubleValue(), seam.toString());
+        // near zero every digit is kept
         for (double tiny : new double[]{1.0e-20, -1.0e-20, 1.0e-8, -1.0e-8}) {
-            double expectedTiny = (2.0 / Math.sqrt(Math.PI)) * tiny * (1.0 - (tiny * tiny) / 3.0);
-            double actualTiny = ((Number) executeRelation("|erf(" + tiny + ")").rows().get(0).get(0)).doubleValue();
-            assertEquals(expectedTiny, actualTiny, Math.abs(expectedTiny) * 1e-14, "tiny erf(" + tiny + ")");
-        }
-        // Integer, Decimal, and nested depth-2 / depth-3 erf (explicit per-lane contract: H2 referee refuses, others run)
-        assertEquals(0.8427007929497149,
-                ((Number) executeRelation("|erf(1)").rows().get(0).get(0)).doubleValue(), 2.0 * Math.ulp(0.8427007929497149));
-        assertEquals(0.5204998778130465,
-                ((Number) executeRelation("|erf(0.5d)").rows().get(0).get(0)).doubleValue(), 2.0 * Math.ulp(0.5204998778130465));
-        // Nested erf(erf(x)) is not an expected use: pricing calls erf once on a column. It is here to hold the expansion to
-        // its values under compound arguments, and some databases cannot take it. Where erf is not native, the database
-        // gets a piecewise formula that reads its argument many times: a compound argument must either be bound once in a
-        // subquery (H2 cannot read an outer column from one) or be written out at every read, which multiplies the SQL at
-        // each level of nesting. Those databases refuse it by name instead.
-        // Each backend says whether it computes a compound argument; one that says so must, one that says not must refuse
-        if (!backend().runsCompoundErf()) {
-            for (String nested : java.util.List.of("|erf(erf(0.5))", "|erf(erf(erf(0.5)))")) {
-                DialectCapability refused = assertThrows(DialectCapability.class, () -> executeRelation(nested));
-                assertTrue(refused.getMessage().contains("materialized subquery column"), refused.getMessage());
-            }
-        } else {
-            double d2 = ((Number) executeRelation("|erf(erf(0.5))").rows().get(0).get(0)).doubleValue();
-            double d3 = ((Number) executeRelation("|erf(erf(erf(0.5)))").rows().get(0).get(0)).doubleValue();
-            assertEquals(0.538328931891944, d2, 2.0 * Math.ulp(0.538328931891944));
-            assertEquals(0.5535293109128793, d3, 2.0 * Math.ulp(0.5535293109128793));
+            double expected = (2.0 / Math.sqrt(Math.PI)) * tiny * (1.0 - (tiny * tiny) / 3.0);
+            near(expected, value("|erf(" + tiny + ")"), Math.abs(expected) * 1e-14, "erf(" + tiny + ")");
         }
     }
 
     @Test
-    void testErfOverTableColumnsAllRegionsNullNanInfAndCompoundRemediation() throws Exception {
-        // 1) Real SqlExpr.Column coverage across NULL + all 4 regions via declared CSV setup (zero raw JDBC writes)
-        Double[] xs = {null, -30.0, -4.5, -2.0, -0.5, -0.3, 0.0, 0.3, 0.46875, 0.5, 2.0, 4.0, 4.5, 27.0};
-        StringBuilder csv = new StringBuilder("default\\nT_ERF_X\\nID,X\\n");
-        for (int i = 0; i < xs.length; i++) {
-            csv.append(i).append(',').append(xs[i] == null ? "" : xs[i]).append("\\n");
+    void itsValuesFromMinusSevenToSeven() {
+        String ids = IntStream.rangeClosed(-140, 140).mapToObj(String::valueOf).collect(Collectors.joining("\n"));
+        List<Object> actual = values("|#TDS{id\n" + ids + "}#->extend(~e: r|erf($r.id * 0.05))->select(~[id, e])");
+        for (int i = -140; i <= 140; i++) {
+            near(erf(i * 0.05), actual.get(i + 140), 1e-15, "erf(" + i * 0.05 + ")");
         }
-        String colModel = """
+    }
+
+    @Test
+    void itTakesEveryKindOfNumberAndGivesAFloat() {
+        near(0.8427007929497149, value("|erf(1)"), 2.0 * Math.ulp(0.8427007929497149), "of an Integer");
+        near(0.5204998778130465, value("|erf(0.5d)"), 2.0 * Math.ulp(0.5204998778130465), "of a Decimal");
+        assertEquals(1.0, assertInstanceOf(Double.class, value("|erf(6.5)")));
+        assertEquals(Boolean.TRUE, value("|erf(6.5) == 1.0"));
+        assertEquals(Boolean.FALSE, value("|erf(6.5) < 1.0"));
+        assertEquals(Boolean.TRUE, value("|erf(-6.5) == -1.0"));
+    }
+
+    @Test
+    void itTakesWhatOtherStepsAndFunctionsCompute() {
+        List<Double> ages = executeRelation("|#>{store::PersonDatabase.T_PERSON}#->select(~[ID, AGE_VAL])->sort(ascending(~ID))")
+                .rows().stream().map(r -> ((Number) r.get(1)).doubleValue()).toList();
+        String people = "|#>{store::PersonDatabase.T_PERSON}#->rename(~ID, ~id)";
+        String shown = "->select(~[id, e])";
+        for (String query : List.of(
+                people + "->extend(~e: r|erf(($r.AGE_VAL - 45) / 10.0))" + shown,
+                people + "->extend(~z: r|($r.AGE_VAL - 45) / 10.0)->extend(~e: r|erf($r.z))" + shown,
+                people + "->select(~[id, AGE_VAL])->extend(~z: r|($r.AGE_VAL - 45) / 10.0)->distinct()->extend(~e: r|erf($r.z))"
+                        + shown,
+                people + "->groupBy(~[id], ~[e: r|erf(($r.AGE_VAL - 45) / 10.0):y|$y->sum()])")) {
+            List<Object> actual = values(query);
+            assertEquals(ages.size(), actual.size(), query);
+            for (int i = 0; i < ages.size(); i++) {
+                near(erf((ages.get(i) - 45.0) / 10.0), actual.get(i), 1e-15, query);
+            }
+        }
+        // a window's value, in its own step and in the next
+        String window = "|#TDS{grp, id\n1, 10\n1, 20\n2, 30}#->extend(over(~grp, ~id->ascending()), ~[%s])";
+        for (String query : List.of(
+                window.formatted("e: {p,w,r|erf($p->rowNumber($r))}") + shown,
+                window.formatted("n: {p,w,r|$p->rowNumber($r)}") + "->extend(~e: r|erf($r.n))" + shown)) {
+            List<Object> actual = values(query);
+            near(0.8427007929497149, actual.get(0), 1e-15, query);
+            near(0.9953222650189527, actual.get(1), 1e-15, query);
+            near(0.8427007929497149, actual.get(2), 1e-15, query);
+        }
+        // a let's
+        near(0.5204998778130465, value("|let x = erf(0.5); $x + 0.0;"), 1e-15, "a let");
+        // its own
+        near(0.538328931891944, value("|erf(erf(0.5))"), 2.0 * Math.ulp(0.538328931891944), "of its own value");
+        near(0.5535293109128793, value("|erf(erf(erf(0.5)))"), 2.0 * Math.ulp(0.5535293109128793), "of that one's");
+        // in a filter
+        assertEquals(List.of(1L), executeRelation("|#TDS{id, x\n1, 6.5\n2, 0.5}#->filter(r|erf($r.x) == 1.0)->select(~[id])")
+                .rows().stream().map(r -> ((Number) r.get(0)).longValue()).toList());
+    }
+
+    /** A draw made in the step before is one value, however often the formula reads it. */
+    @Test
+    void itTakesARandomDrawOfTheStepBefore() {
+        String ids = IntStream.range(0, 64).mapToObj(String::valueOf).collect(Collectors.joining("\n"));
+        var rows = executeRelation("|#TDS{id\n" + ids + "}#->extend(~u: r|random())->extend(~e: r|erf($r.u))->select(~[id, u, e])")
+                .rows();
+        assertEquals(64, rows.size());
+        for (var r : rows) {
+            near(erf(((Number) r.get(1)).doubleValue()), r.get(2), 1e-15, "erf(" + r.get(1) + ")");
+        }
+    }
+
+    /** A stored Float, empty in the first row, and the same in single precision: erf is of the value the column holds. */
+    @Test
+    void itTakesAStoredColumnOfEitherPrecision() throws Exception {
+        Double[] xs = {null, -30.0, -4.5, -2.0, -0.5, -0.3, 0.0, 0.3, 0.46875, 0.5, 2.0, 2.7, 4.0, 4.5, 27.0};
+        StringBuilder csv = new StringBuilder("default\\nT_ERF_X\\nID,X,S\\n");
+        for (int i = 0; i < xs.length; i++) {
+            String x = xs[i] == null ? "" : String.valueOf(xs[i]);
+            csv.append(i).append(',').append(x).append(',').append(x).append("\\n");
+        }
+        String model = """
                 ###Relational
                 Database erf::Db
                 (
-                   Table T_ERF_X ( ID INT PRIMARY KEY, X FLOAT )
+                   Table T_ERF_X ( ID INT PRIMARY KEY, X FLOAT, S REAL )
                 )
                 ###Connection
                 RelationalDatabaseConnection erf::Conn
@@ -139,183 +191,56 @@ public class ErfIntegrationTest extends AbstractDatabaseTest {
                    connections: [ erf::Db: [ environment: erf::Conn ] ];
                 }
                 """.formatted(backend().type(), csv);
-
-        try (var colConn = backend().openSession()) {
-            var colRows = Lean.run(colModel,
-                    "#>{erf::Db.T_ERF_X}#->extend(~[e: r | $r.X->toOne()->erf()])->select(~[ID, X, e])->sort(ascending(~ID))",
-                    "erf::Rt", colConn).rows();
-            assertEquals(xs.length, colRows.size());
-            assertNull(colRows.get(0).get(2), "NULL column input must preserve NULL inside ErfMath");
+        try (var session = backend().openSession()) {
+            var rows = Lean.run(model,
+                    "#>{erf::Db.T_ERF_X}#->extend(~[s: r | $r.S->toOne() * 1.0, e: r | $r.X->toOne()->erf(),"
+                            + " f: r | $r.S->toOne()->erf()])->select(~[ID, s, e, f])->sort(ascending(~ID))",
+                    "erf::Rt", session).rows();
+            assertEquals(xs.length, rows.size());
+            assertNull(rows.get(0).get(2));
+            assertNull(rows.get(0).get(3));
             for (int i = 1; i < xs.length; i++) {
-                double x = xs[i];
-                double expected = x <= -27.0 ? -1.0 : (x >= 27.0 ? 1.0 : erfRef(x));
-                double actual = ((Number) colRows.get(i).get(2)).doubleValue();
-                assertEquals(expected, actual, 1e-15, "Column erf(" + x + ")");
-            }
-        }
-
-        // Negative zero check across all lanes (|erf(-0.0)| == 0.0)
-        double negZeroActual = ((Number) executeRelation("|erf(-0.0)").rows().get(0).get(0)).doubleValue();
-        assertEquals(0.0, negZeroActual, 0.0, "erf(-0.0)");
-
-        // 2) IEEE +/-Infinity and NaN over materialized subquery columns
-        var infRows = executeRelation(
-                "|#TDS{id, s\n1, Infinity\n2, -Infinity}#->extend(~[x: r | $r.s->parseFloat()])->distinct()->extend(~[e: r | erf($r.x)])->select(~[id, e])->sort(ascending(~id))")
-                .rows();
-        assertEquals(2, infRows.size());
-        assertEquals(1.0, ((Number) infRows.get(0).get(1)).doubleValue(), 0.0, "erf(+Inf)");
-        assertEquals(-1.0, ((Number) infRows.get(1).get(1)).doubleValue(), 0.0, "erf(-Inf)");
-
-        try {
-            var nanRows = executeRelation(
-                    "|#TDS{id, s\n1, NaN}#->extend(~[x: r | $r.s->parseFloat()])->distinct()->extend(~[e: r | erf($r.x)])->extend(~[isNan: r | ($r.e != $r.e) || (($r.e > 0.0) && ((-$r.e) > 0.0))])->select(~[isNan])")
-                    .rows();
-            assertEquals(Boolean.TRUE, nanRows.get(0).get(0), "erf(NaN) must preserve NaN");
-        } catch (RuntimeException refused) {
-            // Databases without IEEE NaN storage refuse 'NaN'->parseFloat() with VALUE_NOT_HELD (S138)
-            assertTrue(backend().type() != Databases.PLATFORM, "Platform engine must preserve NaN through erf()");
-            assertTrue(String.valueOf(refused.getMessage()).contains("NaN"), String.valueOf(refused.getMessage()));
-        }
-
-        // 3) Compound argument policy + verified subquery-materialization remediation across all lanes
-        var ages = executeRelation("|#>{store::PersonDatabase.T_PERSON}#->select(~[ID, AGE_VAL])->sort(ascending(~ID))").rows();
-        String compoundQuery = "|#>{store::PersonDatabase.T_PERSON}#->extend(~[e: r | erf(($r.AGE_VAL - 45) / 10.0)])->select(~[ID, e])->sort(ascending(~ID))";
-        String fusedExtendQuery = "|#>{store::PersonDatabase.T_PERSON}#->extend(~[z: r | ($r.AGE_VAL - 45) / 10.0])->extend(~[e: r | erf($r.z)])->select(~[ID, e])->sort(ascending(~ID))";
-        String materializedQuery = "|#>{store::PersonDatabase.T_PERSON}#->select(~[ID, AGE_VAL])->extend(~[z: r | ($r.AGE_VAL - 45) / 10.0])->distinct()->extend(~[e: r | erf($r.z)])->select(~[ID, e])->sort(ascending(~ID))";
-
-        // The documented remediation (extend() before key-preserving distinct()) executes on EVERY lane
-        var matRows = executeRelation(materializedQuery).rows();
-        assertEquals(ages.size(), matRows.size());
-        for (int i = 0; i < ages.size(); i++) {
-            double age = ((Number) ages.get(i).get(1)).doubleValue();
-            double actual = ((Number) matRows.get(i).get(1)).doubleValue();
-            assertEquals(erfRef((age - 45.0) / 10.0), actual, 1e-15);
-        }
-
-        // Negated simple column (-$r.AGE_VAL) expands directly on every lane without distinct()
-        var negRows = executeRelation("|#>{store::PersonDatabase.T_PERSON}#->extend(~[e: r | erf(-$r.AGE_VAL)])->select(~[ID, e])->sort(ascending(~ID))").rows();
-        assertEquals(ages.size(), negRows.size());
-        assertEquals(-1.0, ((Number) negRows.get(0).get(1)).doubleValue(), 1e-15);
-
-        // Window & aggregate argument policy: refused directly by name across all non-native lanes,
-        // and succeeds cleanly once materialized in a key-preserving subquery column before distinct().
-        String winQuery = "|#TDS{grp, id\n1, 10\n1, 20\n2, 30}#->extend(over(~grp, ~id->ascending()), ~[rn:{p,w,r|$p->rowNumber($r)}, e:{p,w,r|erf($p->rowNumber($r))}])->select(~[id, rn, e])->sort(ascending(~id))";
-        DialectCapability winEx = assertThrows(DialectCapability.class, () -> executeRelation(winQuery));
-        assertTrue(winEx.getMessage().contains("window or aggregate") && winEx.getMessage().contains("subquery column"),
-                winEx.getMessage());
-
-        String matWinQuery = "|#TDS{grp, id\n1, 10\n1, 20\n2, 30}#->extend(over(~grp, ~id->ascending()), ~[rn:{p,w,r|$p->rowNumber($r)}])->distinct()->extend(~[e:r|erf($r.rn)])->select(~[id, rn, e])->sort(ascending(~id))";
-        var uwRows = executeRelation(matWinQuery).rows();
-        assertEquals(3, uwRows.size());
-        assertEquals(0.8427007929497149, ((Number) uwRows.get(0).get(2)).doubleValue(), 1e-15, "row 1 erf(1)");
-        assertEquals(0.9953222650189527, ((Number) uwRows.get(1).get(2)).doubleValue(), 1e-15, "row 2 erf(2)");
-        assertEquals(0.8427007929497149, ((Number) uwRows.get(2).get(2)).doubleValue(), 1e-15, "row 3 erf(1)");
-
-        // Volatile draw argument policy (SqlFn.drawsAfresh): direct erf(random()) is refused across non-native lanes
-        // (never evaluating random() 75x inline), and succeeds with exact single-draw per-row [0, erf(1)) bounds
-        // once materialized in a key-preserving subquery column before distinct().
-        String rawRandQuery = "|#TDS{id\n1\n2\n3\n4}#->extend(~[e:r|erf(random())])->select(~[id, e])";
-        DialectCapability randEx = assertThrows(DialectCapability.class, () -> executeRelation(rawRandQuery));
-        assertTrue(randEx.getMessage().contains("volatile") && randEx.getMessage().contains("subquery column"),
-                randEx.getMessage());
-
-        StringBuilder randTds = new StringBuilder("|#TDS{id");
-        for (int i = 0; i < 64; i++) {
-            randTds.append('\n').append(i);
-        }
-        randTds.append("}#->extend(~[u:r|random()])->distinct()->extend(~[e:r|erf($r.u)])->select(~[id, u, e])->sort(ascending(~id))");
-        var randRows = executeRelation(randTds.toString()).rows();
-        assertEquals(64, randRows.size());
-        for (var rr : randRows) {
-            double u = ((Number) rr.get(1)).doubleValue();
-            double e = ((Number) rr.get(2)).doubleValue();
-            assertTrue(u >= 0.0 && u < 1.0, "Expected random() in [0, 1), got " + u);
-            assertTrue(e >= 0.0 && e < 0.842700792949715, "Expected erf(u) in [0, erf(1)), got " + e);
-            assertEquals(erfRef(u), e, 1e-15, "erf(u) must match single draw u");
-        }
-
-        // Huge magnitude overflow safety (|x| = 1e200 > sqrt(Double.MAX_VALUE)) and outer column named 'x'
-        var hugeRows = executeRelation(
-                "|#TDS{id, x\n1, 1.0e200\n2, -1.0e200\n3, 0.25}#->extend(~[e: r | erf($r.x)])->select(~[id, e])->sort(ascending(~id))")
-                .rows();
-        assertEquals(1.0, ((Number) hugeRows.get(0).get(1)).doubleValue(), 0.0, "erf(1e200)");
-        assertEquals(-1.0, ((Number) hugeRows.get(1).get(1)).doubleValue(), 0.0, "erf(-1e200)");
-        assertEquals(erfRef(0.25), ((Number) hugeRows.get(2).get(1)).doubleValue(), 1e-15, "erf(0.25)");
-
-        if (!backend().runsCompoundErf()) {
-            DialectCapability ex1 = assertThrows(DialectCapability.class, () -> executeRelation(compoundQuery));
-            assertTrue(ex1.getMessage().contains("materialized subquery column"), ex1.getMessage());
-            DialectCapability ex2 = assertThrows(DialectCapability.class, () -> executeRelation(fusedExtendQuery));
-            assertTrue(ex2.getMessage().contains("materialized subquery column"), ex2.getMessage());
-        } else {
-            var compoundRows = executeRelation(compoundQuery).rows();
-            assertEquals(ages.size(), compoundRows.size());
-            for (int i = 0; i < ages.size(); i++) {
-                double age = ((Number) ages.get(i).get(1)).doubleValue();
-                double actual = ((Number) compoundRows.get(i).get(1)).doubleValue();
-                assertEquals(erfRef((age - 45.0) / 10.0), actual, 1e-15);
+                double single = ((Number) rows.get(i).get(1)).doubleValue();
+                boolean far = Math.abs(xs[i]) >= 27.0;
+                near(far ? Math.signum(xs[i]) : erf(xs[i]), rows.get(i).get(2), 1e-15, "erf(" + xs[i] + ")");
+                near(far ? Math.signum(xs[i]) : erf(single), rows.get(i).get(3), 1e-15, "erf(" + single + ")");
             }
         }
     }
 
     @Test
-    void testErfReturnsDoubleAndMatchesUnityAtSixPointFive() throws SQLException {
-        Object val = executeRelation("|erf(6.5)").rows().get(0).get(0);
-        assertInstanceOf(Double.class, val, "erf(6.5) must return runtime Double across all DB lanes");
-        assertEquals(1.0, (Double) val, 0.0, "erf(6.5) must evaluate to IEEE-754 1.0");
-        assertEquals(Boolean.TRUE, executeRelation("|erf(6.5) == 1.0").rows().get(0).get(0));
-        assertEquals(Boolean.FALSE, executeRelation("|erf(6.5) < 1.0").rows().get(0).get(0));
-        assertEquals(Boolean.TRUE, executeRelation("|erf(-6.5) == -1.0").rows().get(0).get(0));
-
-        var filtered = executeRelation("|#TDS{id, x\n1, 6.5\n2, 0.5}#->filter(r | erf($r.x) == 1.0)->select(~[id])").rows();
-        assertEquals(1, filtered.size(), "Expected filter erf(x) == 1.0 to match id=1 row");
-        assertEquals(1L, ((Number) filtered.get(0).get(0)).longValue());
+    void itsLimitsAreItsValuesAtTheInfinitiesAndNothingOverflows() {
+        assertEquals(0.0, Math.abs(((Number) value("|erf(-0.0)")).doubleValue()));
+        assertEquals(List.of(1.0, -1.0), values("|#TDS{id, x\n1, 1.0e200\n2, -1.0e200}#->extend(~e: r|erf($r.x))->select(~[id, e])"));
+        assertEquals(List.of(1.0, -1.0), values("|#TDS{id, s\n1, Infinity\n2, -Infinity}#->extend(~x: r|$r.s->parseFloat())"
+                + "->extend(~e: r|erf($r.x))->select(~[id, e])"));
     }
 
     /**
-     * The infinities and a NaN the database computes itself (Infinity - Infinity), each read from a column. Every
-     * database here holds the infinities, and erf is its limit there exactly. DuckDB and H2 hold a NaN, and erf of it is NaN
-     * there (asserted outright); SQLite holds none (its arithmetic gives NULL where IEEE gives NaN), so erf of it is no value,
-     * never a number. The literal 'NaN' is refused by SQLite before erf is reached (above), so this is the one road
-     * by which a NaN meets erf there.
+     * A NaN the database computes itself (Infinity - Infinity), read from a column: erf of it is NaN where the database
+     * holds one, and no value, never a number, where its arithmetic gives none. The text 'NaN' is refused before erf is
+     * reached by a database that holds none.
      */
     @Test
-    void testErfOfInfinityAndOfAComputedNanOnEveryLane() throws SQLException {
-        var rows = executeRelation(
-                "|#TDS{id, s\n1, Infinity\n2, -Infinity}#->extend(~[x: r | $r.s->parseFloat()])->distinct()"
-                        + "->extend(~[n: r | $r.x - $r.x])->distinct()"
-                        + "->extend(~[ex: r | erf($r.x), en: r | erf($r.n)])->select(~[id, n, ex, en])->sort(ascending(~id))")
-                .rows();
+    void ofANaNItIsANaN() {
+        var rows = executeRelation("|#TDS{id, s\n1, Infinity\n2, -Infinity}#->extend(~x: r|$r.s->parseFloat())"
+                + "->extend(~n: r|$r.x - $r.x)->extend(~e: r|erf($r.n))->select(~[id, n, e])").rows();
         assertEquals(2, rows.size());
-        assertEquals(1.0, ((Number) rows.get(0).get(2)).doubleValue(), 0.0, "erf(+Inf) on " + backend().type());
-        assertEquals(-1.0, ((Number) rows.get(1).get(2)).doubleValue(), 0.0, "erf(-Inf) on " + backend().type());
-        for (var row : rows) {
-            Object nan = row.get(1);
-            Object erfOfNan = row.get(3);
-            backend().holdsNaN().ifPresent(holds -> assertEquals(holds, nan != null,
-                    "whether " + backend().type() + " holds Infinity - Infinity as a NaN"));
-            if (nan == null) {
-                assertNull(erfOfNan, "erf of no value is no value on " + backend().type());
+        for (var r : rows) {
+            backend().holdsNaN().ifPresent(holds -> assertEquals(holds, r.get(1) != null, "whether it holds a NaN"));
+            if (r.get(1) == null) {
+                assertNull(r.get(2));
             } else {
-                assertTrue(Double.isNaN(((Number) nan).doubleValue()), "Infinity - Infinity on " + backend().type() + ": " + nan);
-                assertTrue(erfOfNan != null && Double.isNaN(((Number) erfOfNan).doubleValue()),
-                        "erf(NaN) must be NaN on " + backend().type() + ", got " + erfOfNan);
+                assertTrue(Double.isNaN(((Number) r.get(1)).doubleValue()), rows.toString());
+                assertTrue(r.get(2) != null && Double.isNaN(((Number) r.get(2)).doubleValue()), rows.toString());
             }
         }
-    }
-
-    private static double erfRef(double x) {
-        int n = 4000;
-        double h = x / n;
-        double sum = 1.0 + Math.exp(-x * x);
-        double comp = 0.0;
-        for (int i = 1; i < n; i++) {
-            double t = i * h;
-            double term = (i % 2 == 0 ? 2.0 : 4.0) * Math.exp(-t * t) - comp;
-            double next = sum + term;
-            comp = (next - sum) - term;
-            sum = next;
+        try {
+            assertTrue(Double.isNaN(((Number) values("|#TDS{id, s\n1, NaN}#->extend(~x: r|$r.s->parseFloat())"
+                    + "->extend(~e: r|erf($r.x))->select(~[id, e])").get(0)).doubleValue()));
+        } catch (RuntimeException refused) {
+            assertTrue(backend().type() != Databases.PLATFORM, "the platform's own database holds a NaN");
+            assertTrue(String.valueOf(refused.getMessage()).contains("NaN"), String.valueOf(refused.getMessage()));
         }
-        return (2.0 / Math.sqrt(Math.PI)) * (h / 3.0) * sum;
     }
 }

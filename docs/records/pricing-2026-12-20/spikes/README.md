@@ -498,7 +498,8 @@ Seconds on one thread / on four:
   first asks whether it can be computed, a third of the European call's time. DuckDB answers `1/0` with infinity, so
   the checks are what makes it an error, and they stay; the ways of writing one that we tried are within 4 ns a row of
   each other. On the options it is `erf`: lite writes its argument out 154 times. With `erf`'s inner values made
-  columns, the same program runs in 0.63 / 0.33 s.
+  columns, the same program runs in 0.63 / 0.33 s. With the `erf` that has landed since, it runs in 0.61 / 0.31
+  (`../erf/`).
 - **The answers are the same:** every row and no other, within 8e-14 of the column's largest value (8e-13 for the
   random book's deltas, below). Against QuantLib's own files (`against_quantlib.py`) the hand-written SQL is as close
   as the spikes': options within 3.5e-9, swaps 6.1e-8, scenarios 3.1e-8, deltas 2.0e-11 of each trade's largest, trees
@@ -664,12 +665,12 @@ a node once now, and lite writes the same SQL to the byte (`docs/designs/2026-12
 
 ### What lite could change, ranked
 
-General changes only. The first is done. The second has its design; each of the others needs its own page first.
+General changes only. The first two are done. Each of the others needs its own one-page design first.
 
 | | Change | Worth | Risk |
 |---|---|---|---|
 | 1 | **Visit a shared part of a program once while planning it** (`BUGS.md` 25). *Done* | The two biggest programs planned in 2.9 and 4.8 s, longer than they run on four threads. Now 0.18 and 0.38 s | The same SQL, byte for byte |
-| 2 | **Compute `erf`'s inner values once a row**: step 2 of `docs/designs/2026-12-21-compute-once-per-row.md`, signed off | The options from 0.98 to 0.63 s | Low. It follows #107 |
+| 2 | **Compute `erf`'s inner values once a row**: step 2 of `docs/designs/2026-12-21-compute-once-per-row.md`. *Done, by a shorter formula* (`docs/designs/2026-12-21-erf.md`) | The options from 0.95 to 0.61 s, and no database refuses `erf` of a computed value | |
 | 3 | **Make a `let` that a recursion's step reads once, before the recursion** (`BUGS.md` 13) | The spike's swaptions 9 to 23% less; nothing for a program that reads it twice, which lite already stores | Low. A `let` that raises would raise even if no round ran, so the laziness rule applies |
 | 4 | **Write a range with constant bounds as a table** (`BUGS.md` 14) | Queries that run out of memory do not. For speed it cuts both ways, by up to a fifth | Low to medium: DuckDB's plans change, some for the worse |
 | 5 | **Join each recursion round to one row** ("lockstep", in the bootstrap above) | 15 to 20% of the bootstrap on one thread | A design question: how a program says its rows move together, and the error when they do not |

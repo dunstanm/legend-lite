@@ -317,9 +317,7 @@ public enum SqlFn {
                     FLOAT_FULL_TEXT,
                     // the product's join of a row's cells skips a NULL part by design (Phase 3, 2026-11-17; found by
                     // MaySkipCensusTest: MariaDB, MySQL, SQLite, BigQuery and MongoDB branch or skip)
-                    CONCAT_WS,
-                    // ErfMath expands ERF into piecewise CASE WHEN branches on non-native dialects (register: erf)
-                    ERF));
+                    CONCAT_WS));
 
     /** Whether this function draws afresh at every place it is written -- the database's random float ({@link #RANDOM})
      *  or uuid ({@link #GUID}) -- so two places of it are two values: a value holding one is computed once, in its own

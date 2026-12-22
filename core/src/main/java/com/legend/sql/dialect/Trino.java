@@ -92,7 +92,7 @@ public class Trino extends AnsiSqlRenderer {
     }
 
     @Override
-    protected boolean spellsErf() {
+    public boolean hasErf() {
         return true;
     }
 

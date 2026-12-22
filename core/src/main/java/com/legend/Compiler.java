@@ -1099,9 +1099,8 @@ public final class Compiler {
                 // the query's connection's data: the name its object references give it (register S362; census C12d;
                 // the connection's own since 2026-12-06)
                 .withObjectReferenceConnection(() -> executesOn(ctx, runtimeFqn).objectReferenceName())
-                // a Float literal as the runtime's database computes it (register S20, Phase 5b)
-                .withFloatLiteralKind(() -> runtimeFqn == null ? null
-                        : com.legend.database.Databases.dialect(executesOn(ctx, runtimeFqn)).floatLiteralKind());
+                .withTarget(() -> runtimeFqn == null ? null
+                        : com.legend.database.Databases.dialect(executesOn(ctx, runtimeFqn)).facts());
         return lw.lower(body);
     }
 

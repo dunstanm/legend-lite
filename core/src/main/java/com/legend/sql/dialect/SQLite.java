@@ -242,11 +242,6 @@ public class SQLite extends AnsiSqlRenderer {
     }
 
     @Override
-    protected boolean bindsErfArg() {
-        return true;
-    }
-
-    @Override
     public boolean needsStaticPivot() {
         return true;
     }
@@ -298,6 +293,17 @@ public class SQLite extends AnsiSqlRenderer {
     @Override
     protected SqlWriter pivotSource(SqlWriter writer, SqlSource.Pivot p, int depth) {
         throw new DialectCapability("a pivot reached SQLite unemulated: it has no PIVOT");
+    }
+
+    /** A derived table that draws at random ends in {@code OFFSET 0}. SQLite writes a derived table's columns into what
+     *  reads them, so that each read of a drawn one would draw again; one with an OFFSET it computes first. */
+    @Override
+    protected SqlWriter subselectSource(SqlWriter writer, SqlSource.Subselect sub, int depth) {
+        if (sub.inner() instanceof SqlSelect s && s.offset() == null && drawsAfresh(s)) {
+            SqlSelect first = s.withLimit(s.limit() == null ? Long.valueOf(-1) : s.limit()).withOffset(0L);
+            return super.subselectSource(writer, new SqlSource.Subselect(first, sub.alias(), sub.frameName()), depth);
+        }
+        return super.subselectSource(writer, sub, depth);
     }
 
     /** A CTE is evaluated once when the plan says so (MATERIALIZED, SQLite 3.35). */

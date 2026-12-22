@@ -30,12 +30,6 @@ public interface TestBackend {
         return com.legend.executionplan.DatabaseType.valueOf(type().name());
     }
 
-    /** Whether its dialect computes a function of a compound argument that it has to expand ({@code erf(a * b)},
-     *  {@code erf(erf(x))}); false: it refuses one by name. */
-    default boolean runsCompoundErf() {
-        return true;
-    }
-
     /** Whether it holds a NaN it computes itself (Infinity - Infinity); empty: no test holds it to either. */
     default java.util.Optional<Boolean> holdsNaN() {
         return java.util.Optional.empty();

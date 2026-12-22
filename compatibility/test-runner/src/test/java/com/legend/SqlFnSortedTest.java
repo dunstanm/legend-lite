@@ -65,8 +65,8 @@ class SqlFnSortedTest {
      *  function only product code writes is sorted PRODUCT with a dated note and reported): written by NullSemantics (a Variant's ==) and
      *  SameValuesForm (two lists of Variants), DuckDB's VARIANT and Postgres's jsonb writing it, every other dialect
      *  refusing it by name) -- its entry gone the same day: register S401 ruled by the user 2026-11-23 ("Okay"), two whole
-     *  Variants refused by name at planning, so no plan compares two JSON documents; ERF 2026-12-12, register: erf:
-     *  meta::legend::lite::erf, lowered by Scalars, expanded by ErfMath$Expansion). */
+     *  Variants refused by name at planning, so no plan compares two JSON documents; ERF 2026-12-22, register: erf:
+     *  meta::legend::lite::erf, written by Scalars). */
     static final Set<String> PRODUCT = Set.of(
             "ABS", "ACOS",
             // ACOS_IN_DOMAIN, ASIN_IN_DOMAIN (2026-11-26; the user's ruling of 2026-11-25 that acos and asin raise outside
@@ -282,7 +282,6 @@ class SqlFnSortedTest {
             // IS_NULL: + lowering.AsWritten (2026-11-28, step 6B's slice 7, as EQUAL above): a door's equality against
             // the written [] is the other side's absence, a line that stood in the shared equality rule
             Map.entry("IS_NULL", Set.of(
-                    "com.legend.sql.dialect.ErfMath",   // 2026-12-12, register: erf: the expansion's NULL guard; a product writer added, nothing moved to the edge
                     "com.legend.testplan.CanonWrapSql",   // 2026-11-30, step 9's S10: the canon wrap (wrapWithCanon and its kin) moved from lowering.CanonicalRenderSql to the test planner, a path move
                     "com.legend.lowering.EqNot",   // 2026-11-29, phase 3: != and not(==) moved whole from NullSemantics to the equality classes
                     "com.legend.lowering.EqOverRows",   // 2026-11-29: one value against a list of Decimals bound from rows (oneBesideAList)

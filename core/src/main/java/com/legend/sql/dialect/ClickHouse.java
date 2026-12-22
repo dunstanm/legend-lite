@@ -142,7 +142,7 @@ public class ClickHouse extends AnsiSqlRenderer {
     }
 
     @Override
-    protected boolean spellsErf() {
+    public boolean hasErf() {
         return true;
     }
 

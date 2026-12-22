@@ -101,7 +101,7 @@ public class Postgres extends AnsiSqlRenderer {
     }
 
     @Override
-    protected boolean spellsErf() {
+    public boolean hasErf() {
         return true;
     }
 

@@ -25,11 +25,6 @@ final class SnowflakeBackend extends CloudBackend {
     }
 
     @Override
-    public boolean runsCompoundErf() {
-        return false;
-    }
-
-    @Override
     public DatabaseType type() {
         return DatabaseType.Snowflake;
     }

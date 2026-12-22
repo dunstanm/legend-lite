@@ -133,11 +133,6 @@ public class BigQuery extends AnsiSqlRenderer {
     }
 
     @Override
-    protected boolean bindsErfArg() {
-        return true;
-    }
-
-    @Override
     public @com.legend.base.Nullable RaiseReadBack raiseReadBack() {
         return null;   // its errors carry a raise's text
     }

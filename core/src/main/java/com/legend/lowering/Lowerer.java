@@ -183,17 +183,19 @@ public final class Lowerer {
      * convertDateToSqlString: the dbTimeZone, default GMT) — batch 86. */
     private @com.legend.base.Nullable String dbTimeZone;
 
-    /** How the target's database computes with a Float literal (register S20, built 2026-11-17, Phase 5b): the
-     *  target dialect's, passed by the planner as data (the lowering imports no dialect); a user's Float literal is
-     *  built with it, asked only where one is lowered (naming the target can need the runtime's database); none (no
-     *  target named) refuses one by name. */
-    private java.util.function.Supplier<com.legend.sql.SqlExpr.FloatLit.@com.legend.base.Nullable Kind> floatLiteralKind =
-            () -> null;
+    /** What the target's dialect says of its database, passed by the planner as data (the lowering imports no dialect)
+     *  and asked only where it decides what is written, since naming the target can need the runtime's database. */
+    private java.util.function.Supplier<com.legend.sql.@com.legend.base.Nullable TargetFacts> target = () -> null;
 
-    public Lowerer withFloatLiteralKind(
-            java.util.function.Supplier<com.legend.sql.SqlExpr.FloatLit.@com.legend.base.Nullable Kind> kind) {
-        this.floatLiteralKind = kind;
+    public Lowerer withTarget(java.util.function.Supplier<com.legend.sql.@com.legend.base.Nullable TargetFacts> facts) {
+        this.target = facts;
         return this;
+    }
+
+    /** The target's facts, for {@code what}, which is written by them: refused where no target is named. */
+    private com.legend.sql.TargetFacts targetFor(String what) {
+        return java.util.Objects.requireNonNull(target.get(), () -> what + " lowered with no target named: how it is"
+                + " written is its database's to say (SqlDialect.facts)");
     }
 
     public Lowerer withDbTimeZone(@com.legend.base.Nullable String zone) {
@@ -399,6 +401,9 @@ public final class Lowerer {
      */
     private SqlExpr written(TypedNativeCall call, List<SqlExpr> args) {
         SqlExpr e = Scalars.lower(call, args, implementations);
+        if (e instanceof SqlExpr.Call erf && erf.fn() == SqlFn.ERF && !targetFor("erf").erf()) {
+            return ErfFormula.of(erf.args().getFirst());
+        }
         if (verbatimEquality) {
             return EqNot.verbatim(true, e);
         }
@@ -4256,9 +4261,7 @@ public final class Lowerer {
             // B8: exact digits emit as DecimalLit under the Float label (see CFloat)
             case TypedCFloat c -> c.exact() != null
                     ? new SqlExpr.DecimalLit(c.exact())
-                    : SqlExpr.FloatLit.of(c.value(), java.util.Objects.requireNonNull(floatLiteralKind.get(),
-                            "a Float literal lowered with no target named: how its database computes it is the"
-                            + " target's (SqlDialect.floatLiteralKind)"));
+                    : SqlExpr.FloatLit.of(c.value(), targetFor("a Float literal").floatLiteral());
             case TypedCDecimal c ->
                     new SqlExpr.DecimalLit(c.value());
             // Date literals: full dates/timestamps render typed; PARTIAL

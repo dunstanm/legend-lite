@@ -91,11 +91,6 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     @Override
-    protected boolean expandsErfInline() {
-        return true;
-    }
-
-    @Override
     public @com.legend.base.Nullable DatabaseSettings databaseSettings() {
         return null;   // none the database must have that a session statement cannot set
     }
