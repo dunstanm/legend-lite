@@ -946,7 +946,7 @@ final class StackBuilder {
             return false;
         }
         MappingDefinition.ClassBinding cb = arm.setId() == null ? null
-                : sources.findBinding(mapping, arm.classFqn(), arm.setId());
+                : sources.findBinding(mapping, arm.classFqn(), arm.setId(), new LinkedHashSet<>());
         if (cb instanceof MappingDefinition.ClassBinding.Relational rb
                 && rb.source() instanceof MappingDefinition.RelationalSource.Table st) {
             return st.database().equals(store)
@@ -1360,7 +1360,7 @@ final class StackBuilder {
     /** The pins {@code arm}'s binding declares for {@code alias}. */
     private List<String> pinsOf(MappingDefinition mapping, ClassSource arm, String alias) {
         MappingDefinition.ClassBinding ab = arm.setId() == null ? null
-                : sources.findBinding(mapping, arm.classFqn(), arm.setId());
+                : sources.findBinding(mapping, arm.classFqn(), arm.setId(), new LinkedHashSet<>());
         return ab instanceof MappingDefinition.ClassBinding.Relational rb
                 ? rb.propertyPins().getOrDefault(alias, List.of()) : List.of();
     }
@@ -1378,7 +1378,8 @@ final class StackBuilder {
                 out.add(e);
                 continue;
             }
-            MappingDefinition.ClassBinding pb = sources.findBinding(mapping, targetClass, pins.get(0));
+            MappingDefinition.ClassBinding pb = sources.findBinding(mapping, targetClass,
+                    pins.get(0), new LinkedHashSet<>());
             if (pb == null) {
                 // a pin the queried mapping does not bind by that id (a
                 // class-level binding under its default id, a set of another
@@ -1788,14 +1789,14 @@ final class StackBuilder {
      * typed NULLs (audit 2026-09-15 P2-3). */
     private MappingDefinition.@com.legend.base.Nullable ClassBinding findBinding(MappingDefinition mapping,
             String classFqn) {
-        return sources.findBinding(mapping, classFqn, null);
+        return sources.findBinding(mapping, classFqn, null, new LinkedHashSet<>());
     }
 
     /** The binding of the set {@code extent} reads: the one it names, else its class's root. */
     private MappingDefinition.@com.legend.base.Nullable ClassBinding extentBinding(MappingDefinition mapping,
             TypedGetAll extent) {
         MappingDefinition.ClassBinding named = extent.setId() == null ? null
-                : sources.findBinding(mapping, extent.classFqn(), extent.setId());
+                : sources.findBinding(mapping, extent.classFqn(), extent.setId(), new LinkedHashSet<>());
         return named != null ? named : findBinding(mapping, extent.classFqn());
     }
 
