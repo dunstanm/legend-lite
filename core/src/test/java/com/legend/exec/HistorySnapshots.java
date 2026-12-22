@@ -1,0 +1,306 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.exec;
+
+import com.legend.testing.Runfile;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The whole of a dataset delivered each time, on the history target {@link HistoryLoads} runs on: a version is closed
+ *  where a snapshot no longer holds it as it was. */
+abstract class HistorySnapshots {
+
+    private static final String OVERWRITE = " preprocessors=[ OverwriteOnSnapshot ]";
+
+    private final HistoryLoads on;
+
+    HistorySnapshots(HistoryLoads on) {
+        this.on = on;
+    }
+
+    private HistoryLoads.Project project(String datasets) throws Exception {
+        return project(on.database(), datasets, "");
+    }
+
+    private HistoryLoads.Project project(String database, String datasets, String more) {
+        return on.new Project(database, "t::Snap", "Snapshot<CSV> writeMode=BatchMilestoned", datasets, more);
+    }
+
+    // ---- legend-engine's own cases
+
+    /** Its loader's {@code UnitemporalSnapshotWithBatchIdTest}: its files, a header written before each and the digest they
+     *  carry left out; the rows it expects, every column but that digest; and its counts. Its third delivery is empty. */
+    @Test
+    void legendEnginesSnapshotCases() throws Exception {
+        String people = "main( ID: Int[1], NAME: Varchar(64)[1], INCOME: BigInt, START_TIME: Timestamp[1],"
+                + " EXPIRY_DATE: StrictDate ) pk=[ ID, START_TIME ]";
+        String prices = "main( DATE: StrictDate[1], ENTITY: Varchar(64)[1], PRICE: Decimal(20,2), VOLUME: BigInt )"
+                + " pk=[ DATE, ENTITY ] ingestPartitionColumns=[ DATE ]";
+        String accounts = "main( DATE: StrictDate[1], ACCOUNT: Varchar(64)[1], DIMENSION: Varchar(64)[1], AMOUNT: BigInt )"
+                + " pk=[ DATE, ACCOUNT, DIMENSION ] ingestPartitionColumns=[ DATE, ACCOUNT ]";
+        legendEngines("without_partition", people, "ID,NAME,INCOME,START_TIME,EXPIRY_DATE", "3,3,0,0", "4,1,1,0",
+                "0,0,0,4");
+        legendEngines("without_partition_delete_all", people + OVERWRITE, "ID,NAME,INCOME,START_TIME,EXPIRY_DATE",
+                "3,3,0,0", "3,1,2,1", "0,0,0,3");
+        legendEngines("with_partition", prices, "DATE,ENTITY,PRICE,VOLUME", "6,6,0,0", "4,2,1,1", "0,0,0,0");
+        // its third delivery names the partitions it removes, which lite's do not
+        legendEngines("with_multi_values_partition", accounts, "DATE,ACCOUNT,DIMENSION,AMOUNT", "15,15,0,0", "5,2,2,3");
+    }
+
+    private void legendEngines(String name, String dataset, String header, String... counts) throws Exception {
+        Path data = Runfile.property("legend.engine.snapshots").getParent().getParent().getParent().getParent();
+        HistoryLoads.Project p = project("[ " + dataset + "; ]");
+        for (int pass = 1; pass <= counts.length; pass++) {
+            String rows = pass == 3 ? "" : lines(data.resolve("input/batch_id_based/" + name + "/staging_data_pass" + pass
+                    + ".csv")).stream().map(l -> l.substring(0, l.lastIndexOf(',')) + "\n").collect(Collectors.joining());
+            assertEquals(List.of("main," + pass + ",false," + counts[pass - 1]), p.loadMaybeEmpty(null, "main",
+                    header + "\n" + rows), name + " " + pass);
+            // a time's seconds as each driver writes them
+            assertEquals(lines(data.resolve("expected/batch_id_based/" + name + "/expected_pass" + pass + ".csv")).stream()
+                    .map(l -> l.replaceFirst(",DIGEST\\w+", "").replace(":00.0,", ":00,")).sorted().toList(),
+                    p.rows("SELECT " + header + ", lake_in_id, lake_out_id FROM main").stream()
+                            .map(l -> l.replace(":00.0,", ":00,")).sorted().toList(), name + " " + pass);
+        }
+    }
+
+    private static List<String> lines(Path file) throws IOException {
+        return Files.readAllLines(file).stream().filter(l -> !l.isEmpty()).toList();
+    }
+
+    // ---- what a snapshot leaves
+
+    /** Random snapshots of one dataset, landed each way it can be declared. After each its open rows are what the
+     *  snapshots so far say, its counts what they changed, and a row that is as it was keeps its version; at the end
+     *  each batch still reads back as it was. */
+    @Test
+    void eachBatchReadsBackAsItWas() throws Exception {
+        String columns = "( P: Int[1], ID: Varchar(4)[1], N: BigInt, NAME: String, AT: Timestamp, PX: Double ) pk=[ P, ID ]";
+        String partitions = " ingestPartitionColumns=[ P ]";
+        HistoryLoads.Project p = project("[ COMPARED" + columns + "; OVERWRITTEN" + columns + OVERWRITE + "; PARTS" + columns
+                + partitions + "; PARTS_OVERWRITTEN" + columns + partitions + OVERWRITE + "; ]");
+        List<String> datasets = List.of("COMPARED", "OVERWRITTEN", "PARTS", "PARTS_OVERWRITTEN");
+        Random random = new Random(20261222);
+        Map<String, Map<String, String>> open = new TreeMap<>();
+        Map<String, Integer> versions = new TreeMap<>();
+        datasets.forEach(d -> open.put(d, new TreeMap<>()));
+        List<Map<String, List<String>>> was = new ArrayList<>();
+        for (int batch = 1; batch <= 12; batch++) {
+            Map<String, String> snapshot = snapshot(random);
+            String file = "P,ID,N,NAME,AT,PX\n" + snapshot.values().stream().map(r -> r.replace("null", "") + "\n")
+                    .collect(Collectors.joining());
+            List<String> delivery = new ArrayList<>();
+            List<String> said = new ArrayList<>();
+            for (String d : datasets) {
+                delivery.addAll(List.of(d, file));
+                Map<String, String> held = open.get(d);
+                Map<String, String> ended = new TreeMap<>(held);
+                if (d.startsWith("PARTS")) {
+                    ended.keySet().removeIf(k -> snapshot.keySet().stream().noneMatch(s -> s.charAt(0) == k.charAt(0)));
+                }
+                Map<String, String> brought = new TreeMap<>(snapshot);
+                if (!d.endsWith("OVERWRITTEN")) {
+                    ended.entrySet().removeIf(e -> e.getValue().equals(snapshot.get(e.getKey())));
+                    brought.entrySet().removeIf(e -> e.getValue().equals(held.get(e.getKey())));
+                }
+                long updated = ended.keySet().stream().filter(brought::containsKey).count();
+                said.add(String.join(",", d, String.valueOf(batch), "false", String.valueOf(snapshot.size()),
+                        String.valueOf(brought.size() - updated), String.valueOf(updated), String.valueOf(ended.size()
+                                - updated)));
+                held.keySet().removeAll(ended.keySet());
+                held.putAll(brought);
+                versions.merge(d, brought.size(), Integer::sum);
+            }
+            assertEquals(said, p.loadMaybeEmpty("batch " + batch, delivery.toArray(String[]::new)));
+            Map<String, List<String>> now = new TreeMap<>();
+            for (String d : datasets) {
+                now.put(d, rows(p, d, "lake_out_id = 999999999"));
+                assertEquals(open.get(d).values().stream().sorted().toList(), now.get(d), d + " after batch " + batch);
+            }
+            was.add(now);
+        }
+        for (String d : datasets) {
+            for (int batch = 1; batch <= was.size(); batch++) {
+                assertEquals(was.get(batch - 1).get(d), rows(p, d, "lake_in_id <= " + batch + " AND lake_out_id >= " + batch),
+                        d + " at batch " + batch);
+            }
+            assertEquals(List.of(String.valueOf(versions.get(d))), p.rows("SELECT count(*) FROM " + d));
+        }
+        assertTrue(versions.get("COMPARED") < versions.get("OVERWRITTEN"), versions.toString());
+    }
+
+    private static List<String> rows(HistoryLoads.Project p, String dataset, String where) {
+        return p.rows("SELECT p, id, n, CASE WHEN name LIKE '%,%' OR name LIKE '%\"%' THEN '\"' || replace(name, '\"', '\"\"')"
+                + " || '\"' ELSE name END, CAST(\"at\" AS VARCHAR), px FROM " + dataset + " WHERE " + where).stream().sorted()
+                .toList();
+    }
+
+    /** Some keys of some partitions, a row of few values each, so that many a row comes again as it was. */
+    private static Map<String, String> snapshot(Random random) {
+        String[][] values = {{"null", "0", "1"}, {"null", "a", "\"a,b\"", "\"\"\"q\"\"\"", "é"},
+                {"null", "2026-12-22 09:00:00", "2026-12-22 09:00:00.5"}, {"null", "0.5", "-3.25"}};
+        Map<String, String> rows = new TreeMap<>();
+        for (int partition = 1; partition <= 3; partition++) {
+            boolean delivered = random.nextInt(4) > 0;
+            for (String id : List.of("a", "b", "c", "d")) {
+                if (delivered && random.nextInt(3) > 0) {
+                    StringBuilder row = new StringBuilder(partition + "," + id);
+                    for (String[] of : values) {
+                        row.append(',').append(of[random.nextInt(3) == 0 ? random.nextInt(of.length) : 1]);
+                    }
+                    rows.put(partition + id, row.toString());
+                }
+            }
+        }
+        return rows;
+    }
+
+    /** A row's digest is one text's on every database, whatever its values; and a row that comes again is as it was. */
+    @Test
+    void aRowsDigestIsTheSameOnEveryDatabase() throws Exception {
+        HistoryLoads.Project p = project("""
+                datasetGroup=desk
+                [
+                  EVERY( ID: Varchar(20)[1], 'Free Text': String, N: BigInt, I: Int, S: SmallInt, T: TinyInt, F: Float4,
+                    D: Double, P: Decimal(10,2), Q: Numeric(12,3), AT: Timestamp, DAY: StrictDate, OK: Boolean ) pk=[ ID ];
+                ]
+                """);
+        String file = """
+                ID,Free Text,N,I,S,T,F,D,P,Q,AT,DAY,OK
+                a,"says ""hi"", twice",9223372036854775807,-2147483648,32767,1,1.5,0.1,12.3,1.125,2026-12-22T09:00:00.120,2026-12-22,true
+                b,é ünï,-9223372036854775808,0,0,0,-0.0,-1e300,-0.01,0,0001-01-01,9999-12-31,false
+                c,,,,,,,,,,,,
+                d,,,,,,NaN,-Infinity,,,,,
+                e,NULL,,,,,Infinity,5e-324,,,,,
+                """;
+        List<String> lines = List.of(
+                "\"a\",\"says \"\"hi\"\", twice\",9223372036854775807,-2147483648,32767,1,1.5000000000000000e+00,"
+                        + "1.0000000000000001e-01,12.30,1.125,2026-12-22 09:00:00.12,2026-12-22,true",
+                "\"b\",\"é ünï\",-9223372036854775808,0,0,0,0.0000000000000000e+00,-1.0000000000000001e+300,-0.01,0.000,"
+                        + "0001-01-01 00:00:00,9999-12-31,false",
+                "\"c\",,,,,,,,,,,,", "\"d\",,,,,,nan,-inf,,,,,",
+                "\"e\",\"NULL\",,,,,inf,4.9406564584124654e-324,,,,,");
+        assertEquals(List.of("EVERY,1,false,5,5,0,0"), p.load(null, "EVERY", file));
+        List<String> digests = new ArrayList<>();
+        for (String line : lines) {
+            digests.add(HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(line.getBytes(
+                    StandardCharsets.UTF_8))) + ",1,999999999");
+        }
+        String kept = "SELECT lake_digest, lake_in_id, lake_out_id FROM desk.every ORDER BY id";
+        assertEquals(digests, p.rows(kept));
+        assertEquals(List.of("EVERY,2,false,5,0,0,0"), p.load("again", "EVERY", file));
+        assertEquals(digests, p.rows(kept));
+    }
+
+    /** A row of more columns than one expression may be deep. */
+    @Test
+    void aWideRowLands() throws Exception {
+        List<String> names = IntStream.range(0, 700).mapToObj(i -> "C" + i).toList();
+        HistoryLoads.Project p = project("[ T( " + String.join("[1], ", names.stream().map(n -> n + ": BigInt").toList())
+                + "[1] ) pk=[ C0 ]; ]");
+        String file = String.join(",", names) + "\n" + String.join(",", names.stream().map(n -> n.substring(1)).toList())
+                + "\n";
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.load(null, "T", file));
+        assertEquals(List.of("T,2,false,1,0,1,0"), p.load(null, "T", file.replace(",699\n", ",7\n")));
+    }
+
+    // ---- what a snapshot is refused for
+
+    @Test
+    void anEmptySnapshotIsRefusedUnlessItMayBe() throws Exception {
+        HistoryLoads.Project p = project("[ ALL_OF( DAY: StrictDate[1], ID: BigInt[1] ) pk=[ DAY, ID ]; PARTS( DAY:"
+                + " StrictDate[1], ID: BigInt[1] ) pk=[ DAY, ID ] ingestPartitionColumns=[ DAY ]; ]");
+        String none = "DAY,ID\n";
+        String some = none + "2026-12-21,1\n2026-12-22,1\n";
+        List<String> kept = List.of();
+        for (int landed = 0; landed <= 1; landed++) {
+            assertTrue(HistoryLoads.refused("all", () -> p.load(null, "ALL_OF", none, "PARTS", some)).contains(
+                    "the snapshot of ALL_OF is empty: say that it may be (--may-be-empty ALL_OF)"));
+            assertTrue(HistoryLoads.refused("parts", () -> p.load(null, "ALL_OF", some, "PARTS", none)).contains(
+                    "the snapshot of PARTS is empty"));
+            assertEquals(kept, p.everything());
+            p.load("day", "ALL_OF", some, "PARTS", some);
+            kept = p.everything();
+        }
+        assertEquals(List.of("ALL_OF,2,false,0,0,0,2", "PARTS,2,false,0,0,0,0"), p.loadMaybeEmpty("none", "ALL_OF", none,
+                "PARTS", none));
+        // one that has landed says so, whether or not it is told again that it may be
+        assertEquals(List.of("ALL_OF,2,true,0,0,0,2", "PARTS,2,true,0,0,0,0"), p.load("none", "ALL_OF", none, "PARTS", none));
+    }
+
+    /** A batch that breaks once another dataset's rows are closed and added leaves every row as it was. */
+    @Test
+    void aSnapshotThatBreaksLeavesNothing() throws Exception {
+        String columns = "( ID: Varchar(8)[1], N: BigInt ) pk=[ ID ]";
+        for (String option : List.of("", OVERWRITE)) {
+            HistoryLoads.Project p = project("[ FIRST" + columns + option + "; SECOND" + columns + option + "; ]");
+            String first = "ID,N\na,1\nb,1\n";
+            p.load(null, "FIRST", first, "SECOND", first);
+            List<String> landed = p.everything();
+            for (String second : List.of("ID,N\n", "ID,N\na,1\na,2\n", "ID,N\n,1\n", "ID,N\na,x\n", "N,ID\n1,a\n", "")) {
+                HistoryLoads.refused(second, () -> p.load(null, "FIRST", "ID,N\na,2\nc,1\n", "SECOND", second));
+                assertEquals(landed, p.everything(), second);
+            }
+            assertEquals(List.of("FIRST,2,false,2,1,1,1", "SECOND,2,false,2," + (option.isEmpty() ? "0,0,0" : "0,2,0")),
+                    p.load(null, "FIRST", "ID,N\na,2\nc,1\n", "SECOND", first));
+        }
+    }
+
+    // ---- what reads it
+
+    /** A key has a row for each of its versions, so a class read over them all gives each version its own total. */
+    @Test
+    void aClassOverEveryVersionTotalsEachAlone() throws Exception {
+        String database = on.database();
+        HistoryLoads.Project p = project(database, "[ BOOKS( ID: BigInt[1], NAME: Varchar(20) ) pk=[ ID ]; LINES( ID:"
+                + " BigInt[1], BOOK: BigInt, QTY: BigInt ) pk=[ ID ]; ]", """
+
+                ###Pure
+                Class t::Book { name: String[1]; from: Integer[1]; lines: t::Line[*]; }
+                Class t::Line { qty: Integer[1]; }
+
+                ###Relational
+                Database t::Store
+                (
+                  include Ingest t::Snap
+                  Join BookLines(BOOKS.ID = LINES.BOOK and LINES.LAKE_IN_ID <= BOOKS.LAKE_OUT_ID
+                    and LINES.LAKE_OUT_ID >= BOOKS.LAKE_IN_ID)
+                )
+
+                ###Mapping
+                Mapping t::Books
+                (
+                  t::Book: Relational { ~mainTable [t::Store] BOOKS name: BOOKS.NAME, from: BOOKS.LAKE_IN_ID,
+                    lines: [t::Store] @BookLines }
+                  t::Line: Relational { ~mainTable [t::Store] LINES qty: LINES.QTY }
+                )
+
+                ###Connection
+                RelationalDatabaseConnection t::Kept { store: t::Store; %s }
+
+                ###Runtime
+                Runtime t::OnHistory { mappings: [ t::Books ]; connections: [ t::Store: [ kept: t::Kept ] ]; }
+                """.formatted(database));
+        String lines = "ID,BOOK,QTY\n1,1,10\n2,1,5\n3,2,7\n";
+        p.load(null, "BOOKS", "ID,NAME\n1,rates\n2,fx\n", "LINES", lines);
+        p.load(null, "BOOKS", "ID,NAME\n1,Rates\n2,fx\n", "LINES", lines);
+        assertEquals(List.of("name,from,total", "Rates,2,15", "fx,1,7", "rates,1,15"), p.query("|t::Book.all()->project(~[name:"
+                + " x|$x.name, from: x|$x.from, total: x|$x.lines.qty->sum()])->sort(~name->ascending())", "t::OnHistory"));
+    }
+}

@@ -102,15 +102,16 @@ public final class Execution {
 
     /** {@code files}, one for each dataset {@code deployment} lands of {@code ingest}, by its name, landed as the
      *  ingest's next batch on the deployment's history target ({@code planner.HistoryPlanner}), whole or not at all.
-     *  {@code request}: the caller's id for this delivery, or null for its files' own; {@code stores}: where each file
+     *  {@code mayBeEmpty}: the datasets whose snapshot may have no rows; {@code request}: the caller's id for this delivery, or null for its files' own; {@code stores}: where each file
      *  is, by its digest; {@code environment}: the user and the password the target's connection names, by those
      *  names. */
     public static ExecutionPlan load(com.legend.compiler.element.ModelContext ctx, String deployment, String ingest,
-            java.util.Map<String, com.legend.executionplan.DataRef> files, @com.legend.base.Nullable String request,
-            com.legend.executionplan.DataStores stores, java.util.Map<String, String> environment, Output output,
-            com.legend.base.RunControl control) throws IOException {
-        return ProductRun.run(com.legend.planner.HistoryPlanner.load(ctx, deployment, ingest, files, request), stores,
-                environment, output, java.util.UUID.randomUUID(), control);
+            java.util.Map<String, com.legend.executionplan.DataRef> files, java.util.Set<String> mayBeEmpty,
+            @com.legend.base.Nullable String request, com.legend.executionplan.DataStores stores,
+            java.util.Map<String, String> environment, Output output, com.legend.base.RunControl control)
+            throws IOException {
+        return ProductRun.run(com.legend.planner.HistoryPlanner.load(ctx, deployment, ingest, files, mayBeEmpty, request),
+                stores, environment, output, java.util.UUID.randomUUID(), control);
     }
 
     /** {@link #run(TypedQuery, String, SessionSource, PlanSessions.Source, ProductRun.Establish, Output)} for a

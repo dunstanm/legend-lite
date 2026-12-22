@@ -16,6 +16,7 @@ import com.legend.result.Output;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.Runfile;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -26,8 +27,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -61,7 +64,8 @@ abstract class HistoryLoads {
 
     // ---- a project whose ingest lands on a database
 
-    /** A model with one ingest of {@code datasets} deployed on {@code database}, and what a load of it does there. */
+    /** A model with one ingest of {@code datasets}, landing as {@code lands} says, deployed on {@code database}, and what
+     *  a load of it does there. */
     final class Project {
         private final ModelContext ctx;
         private final ExecutionPlan.Target target;
@@ -71,17 +75,23 @@ abstract class HistoryLoads {
         }
 
         Project(String database, String ingest, String format, String datasets) {
+            this(database, ingest, "Delta<" + format + "> writeMode=AppendOnly", datasets, "");
+        }
+
+        Project(String database, String ingest, String lands, String datasets, String more) {
             ctx = Compiler.compileModel("""
                     ###Lakehouse
-                    Ingest %s Delta<%s> writeMode=AppendOnly %s
-                    Deployment t::Deployed { deploys: [ %s ]; history: t::History keep [ appended: all ]; }
+                    Ingest %s %s %s
+                    Deployment t::Deployed
+                    { deploys: [ %s ]; history: t::History keep [ appended: all, milestoned: versions ]; }
 
                     ###Relational
                     Database t::DB ( )
 
                     ###Connection
                     RelationalDatabaseConnection t::History { store: t::DB; %s }
-                    """.formatted(ingest, format, datasets, ingest, database));
+                    %s
+                    """.formatted(ingest, lands, datasets, ingest, database, more));
             this.ingest = ingest;
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan("t::Deployed").root()).sql()
                     .target();
@@ -91,6 +101,11 @@ abstract class HistoryLoads {
 
         /** {@code delivery}'s plan: a dataset's name and its file's text, in turn. */
         Planned planned(@com.legend.base.Nullable String request, String... delivery) throws IOException {
+            return allowing(Set.of(), request, delivery);
+        }
+
+        private Planned allowing(Set<String> mayBeEmpty, @com.legend.base.Nullable String request, String... delivery)
+                throws IOException {
             Map<String, DataRef> named = new HashMap<>();
             Map<String, Path> delivered = new HashMap<>();
             for (int i = 0; i < delivery.length; i += 2) {
@@ -99,7 +114,7 @@ abstract class HistoryLoads {
                 named.put(delivery[i], ref);
                 delivered.put(ref.digest(), file);
             }
-            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, named, request), delivered);
+            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, named, mayBeEmpty, request), delivered);
         }
 
         /** What the load of {@code delivery} says it did, a line for each dataset. */
@@ -107,10 +122,24 @@ abstract class HistoryLoads {
             return planned(request, delivery).run(new RunControl());
         }
 
+        /** {@link #load}, each of its datasets one that may be empty. */
+        List<String> loadMaybeEmpty(@com.legend.base.Nullable String request, String... delivery) throws IOException {
+            Set<String> datasets = new HashSet<>();
+            for (int i = 0; i < delivery.length; i += 2) {
+                datasets.add(delivery[i]);
+            }
+            return allowing(datasets, request, delivery).run(new RunControl());
+        }
+
         /** {@code query}'s rows, as a server answers it on the deployment. */
         List<String> query(String query) throws IOException {
+            return query(query, "t::Deployed");
+        }
+
+        /** {@code query}'s rows, as a server answers it in {@code runtime}. */
+        List<String> query(String query, String runtime) throws IOException {
             StringWriter out = new StringWriter();
-            Execution.runOnProjectDatabases(Compiler.query(ctx, query), "t::Deployed", new Output.Csv(out));
+            Execution.runOnProjectDatabases(Compiler.query(ctx, query), runtime, new Output.Csv(out));
             return out.toString().lines().toList();
         }
 
@@ -157,6 +186,13 @@ abstract class HistoryLoads {
     }
 
     // ---- the cases
+
+    @Nested
+    class Snapshots extends HistorySnapshots {
+        Snapshots() {
+            super(HistoryLoads.this);
+        }
+    }
 
     /** legend-engine's own append-only case (its loader's {@code AppendOnlyTest}): its files, a header written before
      *  each, and the rows and batches it expects. */
@@ -454,7 +490,7 @@ abstract class HistoryLoads {
         assertTrue(said.contains("the file 'T-") && said.contains(words), words + " of " + row + " in: " + said);
     }
 
-    private static String refused(String what, Callable<?> load) {
+    static String refused(String what, Callable<?> load) {
         return String.valueOf(assertThrows(RuntimeException.class, load::call, what).getMessage());
     }
 

@@ -32,6 +32,17 @@ public final class IngestWords {
     /** The message formats, written and on the wire: Legend's ({@code V1_IngestMessageFormatType}). */
     public static final java.util.List<String> FORMATS = java.util.List.of("CSV", "Parquet", "JSON", "Avro");
 
+    /** The preprocessor lite lands a delivery by, written and on the wire: Legend's
+     *  ({@code V1_IngestOverwriteOnSnapshot}). */
+    public static final String OVERWRITE_ON_SNAPSHOT = "OverwriteOnSnapshot";
+
+    /** The word of a preprocessor, written and on the wire. */
+    public static String wordOf(Protocol.PIngestPreprocessor preprocessor) {
+        return switch (preprocessor) {
+            case Protocol.PIngestOverwriteOnSnapshot o -> OVERWRITE_ON_SNAPSHOT;
+        };
+    }
+
     /** Lite's retired read modes, each refused by name with its replacement. */
     public static final java.util.Map<String, String> RETIRED_READ_MODES = java.util.Map.of(
             "Stream", "a stream is Delta<JSON> (or Delta<Avro>), its datasets reading a topic store's tables or"
@@ -50,11 +61,13 @@ public final class IngestWords {
     public static final String LAKE_DIGEST = "LAKE_DIGEST";
     public static final String LAKE_IN_ID = "LAKE_IN_ID";
     public static final String LAKE_OUT_ID = "LAKE_OUT_ID";
+    public static final java.util.List<String> MILESTONES = java.util.List.of(LAKE_DIGEST, LAKE_IN_ID, LAKE_OUT_ID);
 
     /** The columns an appended dataset's history keeps after its own: the batch each row came in, and its time
      *  (legend-studio's {@code V1_CubeIngestDefinition}). */
     public static final String LAKE_BATCH_ID = "LAKE_BATCH_ID";
     public static final String LAKE_APPEND_TIME = "LAKE_APPEND_TIME";
+    public static final java.util.List<String> APPENDED = java.util.List.of(LAKE_BATCH_ID, LAKE_APPEND_TIME);
 
     /** The wire's value of a written write mode, null for a word that is none. */
     public static @com.legend.base.Nullable String writeModeWire(String word) {

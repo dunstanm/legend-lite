@@ -3,12 +3,14 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.base.Nullable;
 import com.legend.sql.SqlDdl;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Postgres's {@link BatchLanding}: the file's bytes are sent to its reader ({@code COPY}), whose {@code HEADER match}
  *  is Postgres 15's. */
@@ -49,36 +51,56 @@ final class PostgresBatchLanding extends BatchLanding {
                 + ") AND attnum > 0 AND NOT attisdropped";
     }
 
-    /** {@inheritDoc} Its columns are written as the header must write them. What is read as a text is converted once the
-     *  file is in, when the table's key is made too: a key is of what the table keeps, and one pass is quicker than a
-     *  conversion row by row. A decimal column would keep {@code NaN}, which no reader of it can answer: refused. */
+    /** The file as it is written: each value that is not yet its column's type, a text. */
+    private static final String READ = "__read";
+
+    /** {@inheritDoc} The file is copied into a table of its own, its columns written as the header must write them, and
+     *  its rows are converted into {@code staged} from there, whose key is made last: a key is of what the table keeps,
+     *  and one pass is quicker than a row at a time. {@code OFFSET 0} keeps Postgres from working a conversion out again for
+     *  the digest. A decimal column would keep {@code NaN}, which no reader of it can answer: refused. */
     @Override
-    public Staging staging(SqlDdl.CreateTable staged, char delimiter, char quote, Map<String, Written> dates) {
-        List<String> made = new ArrayList<>();
+    public Staging staging(SqlDdl.CreateTable staged, SqlDdl.@Nullable Column digest, char delimiter, char quote,
+            Map<String, Written> dates) {
+        List<SqlDdl.Column> columns = staged.columns();
+        List<String> read = new ArrayList<>();
         Reading.FromTheSession reading = dialect.collectingSites(() -> {
-            List<String> then = new ArrayList<>();
-            for (SqlDdl.Column c : staged.columns()) {
+            List<String> values = new ArrayList<>();
+            for (SqlDdl.Column c : columns) {
                 String value = fromText(c, dates);
-                String type = dialect.ddlType(c.type());
-                made.add(name(c) + " " + (value != null ? "TEXT" : type) + (c.type() instanceof SqlDdl.ColumnType.Scaled
-                        ? " CHECK (" + name(c) + " <> 'NaN')" : "") + dialect.ddlNullability(c.primaryKey() || c.notNull()));
-                if (value != null) {
-                    then.add("ALTER COLUMN " + name(c) + " TYPE " + type + " USING " + value);
-                }
+                read.add(name(c) + " " + (value != null ? "TEXT" : dialect.ddlType(c.type()))
+                        + (c.type() instanceof SqlDdl.ColumnType.Scaled ? " CHECK (" + name(c) + " <> 'NaN')" : "")
+                        + dialect.ddlNullability(c.primaryKey() || c.notNull()));
+                values.add((value == null ? name(c) : value) + " AS " + name(c));
             }
-            String key = staged.columns().stream().filter(SqlDdl.Column::primaryKey).map(this::name)
+            List<String> then = new ArrayList<>(List.of("INSERT INTO " + named(staged) + " SELECT v.*"
+                    + (digest == null ? "" : ", " + md5(columns)) + " FROM (SELECT " + String.join(", ", values) + " FROM "
+                    + READ + " OFFSET 0) v"));
+            String key = columns.stream().filter(SqlDdl.Column::primaryKey).map(this::name)
                     .collect(Collectors.joining(", "));
             if (!key.isEmpty()) {
-                then.add("ADD PRIMARY KEY (" + key + ")");
+                then.add("ALTER TABLE " + named(staged) + " ADD PRIMARY KEY (" + key + ")");
             }
-            return new Reading.FromTheSession("COPY " + named(staged) + " FROM STDIN WITH (FORMAT csv, HEADER match,"
-                    + " DELIMITER " + literal(String.valueOf(delimiter)) + ", QUOTE " + literal(String.valueOf(quote))
-                    + ", FORCE_NULL (" + staged.columns().stream().map(this::name).collect(Collectors.joining(", ")) + "))",
-                    then.isEmpty() ? List.of() : List.of("ALTER TABLE " + named(staged) + " " + String.join(", ", then)),
-                    List.of());
-        }, (read, sites) -> new Reading.FromTheSession(read.statement(), read.then(), sites));
-        return new Staging(List.of("CREATE TEMPORARY TABLE " + named(staged) + " (" + String.join(", ", made) + ")"),
-                reading);
+            then.add("DROP TABLE " + READ);
+            return new Reading.FromTheSession("COPY " + READ + " FROM STDIN WITH (FORMAT csv, HEADER match, DELIMITER "
+                    + literal(String.valueOf(delimiter)) + ", QUOTE " + literal(String.valueOf(quote)) + ", FORCE_NULL ("
+                    + columns.stream().map(this::name).collect(Collectors.joining(", ")) + "))", then, List.of());
+        }, (made, sites) -> new Reading.FromTheSession(made.statement(), made.then(), sites));
+        return new Staging(List.of("CREATE TEMPORARY TABLE " + READ + " (" + String.join(", ", read) + ")",
+                "CREATE TEMPORARY TABLE " + named(staged) + " (" + (digest == null ? columns.stream()
+                        : Stream.concat(columns.stream(), Stream.of(digest))).map(c -> name(c) + " "
+                                + dialect.ddlType(c.type())).collect(Collectors.joining(", ")) + ")"), reading);
+    }
+
+    @Override
+    String line(List<String> texts) {
+        return "array_to_string(ARRAY[" + String.join(", ", texts) + "], ',', '')";
+    }
+
+    /** {@inheritDoc} Its {@code to_char} writes a sign or a space first, and the three that are no number all alike. */
+    @Override
+    String digits(String x) {
+        return "CASE " + x + " WHEN 'NaN' THEN 'nan' WHEN 'Infinity' THEN 'inf' WHEN '-Infinity' THEN '-inf' ELSE"
+                + " ltrim(to_char(" + x + " + 0, '9.9999999999999999EEEE')) END";
     }
 
     @Override

@@ -508,7 +508,13 @@ final class TailEmitter {
         strings(b, d.ingestPartitionColumns());
         b.append(",\"name\":");
         ProtocolEmitter.str(b, d.name());
-        b.append(",\"preprocessors\":[],\"primaryKey\":");
+        b.append(",\"preprocessors\":[");
+        for (int i = 0; i < d.preprocessors().size(); i++) {
+            b.append(i > 0 ? "," : "").append("{\"_type\":");
+            ProtocolEmitter.str(b, IngestWords.wordOf(d.preprocessors().get(i)));
+            b.append('}');
+        }
+        b.append("],\"primaryKey\":");
         strings(b, d.primaryKey());
         if (d.privacyClassification() != null) {
             b.append(",\"privacyClassification\":{\"sensitivity\":");

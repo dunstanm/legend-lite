@@ -850,14 +850,10 @@ final class TailReader {
         List<String> ingestPartition = null;
         List<String> layoutPartition = null;
         List<String> layoutCluster = null;
+        List<Protocol.PIngestPreprocessor> preprocessors = null;
         for (String k; (k = d.next()) != null; ) {
             switch (k) {
-                case "preprocessors" -> {
-                    if (d.count() > 0) {
-                        throw Fields.refuse("an ingest dataset's preprocessors: lite does not read them yet");
-                    }
-                    d.skip();
-                }
+                case "preprocessors" -> preprocessors = d.objects("ingest preprocessor", TailReader::ingestPreprocessor);
                 case "privacyClassification" -> privacy = d.obj(TailReader::sensitivity);
                 case "retention" -> retention = d.obj(TailReader::ingestRetention);
                 case "source" -> source = d.obj(TailReader::ingestSource);
@@ -872,7 +868,20 @@ final class TailReader {
         }
         return new Protocol.PIngestDataset(d.need(name, "name"), d.need(primaryKey, "primaryKey"),
                 d.need(source, "source"), writeMode, retention, privacy, DomainReader.orEmpty(ingestPartition),
-                DomainReader.orEmpty(layoutPartition), DomainReader.orEmpty(layoutCluster), null);
+                DomainReader.orEmpty(layoutPartition), DomainReader.orEmpty(layoutCluster),
+                DomainReader.orEmpty(preprocessors), null);
+    }
+
+    /** What is done to a delivery as it lands, {@code {_type}}. */
+    private static Protocol.PIngestPreprocessor ingestPreprocessor(Fields p) {
+        String type = p.type();
+        if (!IngestWords.OVERWRITE_ON_SNAPSHOT.equals(type)) {
+            throw Fields.refuse("the ingest preprocessor " + type + ": lite does not read it yet");
+        }
+        if (p.next() != null) {
+            throw p.unknown();
+        }
+        return new Protocol.PIngestOverwriteOnSnapshot();
     }
 
     /** A dataset's privacy classification, {@code {sensitivity}}: its word. */

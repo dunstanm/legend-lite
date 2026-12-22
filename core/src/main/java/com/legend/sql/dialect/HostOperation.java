@@ -155,9 +155,18 @@ public sealed interface HostOperation {
         }
     }
 
-    /** Every row of a table removed: a snapshot's landing in an appended table, before its rows are put in (an ingest's
-     *  {@code Snapshot} is the whole set each time, the table replaced: docs/DEPLOYMENT_DESIGN_2026_11_14.md §5). */
-    record Clear(Name target) implements HostOperation {
+    /** A source that is the whole set (an ingest's {@code Snapshot}: docs/DEPLOYMENT_DESIGN_2026_11_14.md §5), or, with
+     *  {@code partitions}, columns of the target and of the source alike, the whole set of each partition it has a row
+     *  in, saying nothing of the others. */
+    record Whole(List<String> partitions) {
+        public Whole {
+            partitions = List.copyOf(partitions);
+        }
+    }
+
+    /** The rows of a table that a {@code whole} source stands for, removed: a snapshot's landing in an appended table,
+     *  before its rows are put in {@code from}. */
+    record Clear(Name target, Whole whole, Source.Relation from) implements HostOperation {
     }
 
     /**
@@ -166,14 +175,15 @@ public sealed interface HostOperation {
      * {@code key} -- the target's primary key -- its last is the key's version, replacing the one the table holds, with
      * upstream's three columns after its own: {@code LAKE_DIGEST} a hash of its own values, {@code LAKE_IN_ID} the
      * table's next batch (its largest plus one: one batch a landing), {@code LAKE_OUT_ID} the open batch id. A last row
-     * the {@code delete} indicator marks removes its key instead. {@code whole}: the source is the whole set (an
-     * ingest's {@code Snapshot}), so a key it does not hold is removed too -- the table is what the source holds, every
-     * row of this batch (no ingest names both today: a delete indicator is a {@code Delta}'s; the statements are
-     * written for both). The database computes every value; the operation holds none. Each target column from the
+     * the {@code delete} indicator marks removes its key instead. {@code whole}: the source is the whole set, so a key
+     * it does not hold is removed too -- the table, or each partition of it the source has a row in, is what the source
+     * holds, every row of this batch (no ingest names both today: a delete indicator is a {@code Delta}'s; the
+     * statements are written for both). The database computes every value; the operation holds none. Each target column from the
      * source's column {@link Column#from}, the key's columns among them.
      */
     record Upsert(Name target, List<Column> columns, List<String> key, Source.Relation from, Milestones milestones,
-            @com.legend.base.Nullable DeleteWhen delete, boolean whole) implements HostOperation {
+            @com.legend.base.Nullable DeleteWhen delete, @com.legend.base.Nullable Whole whole)
+            implements HostOperation {
         public Upsert {
             columns = List.copyOf(columns);
             key = List.copyOf(key);

@@ -147,7 +147,8 @@ public final class IngestTopics {
                     + " (letters, digits, '.', '_' and '-', at most 249)");
         }
         DatabaseDefinition.TableDefinition table = ctx.findOwnTableDefinition(ingest.qualifiedName(), d.name())
-                .orElseThrow(() -> new IllegalStateException(where + " makes no table"));
+                .map(IngestDefinition::latestAlone).orElseThrow(() -> new IllegalStateException(where
+                        + " makes no table"));
         List<String> lake = List.of(com.legend.protocol.IngestWords.LAKE_DIGEST,
                 com.legend.protocol.IngestWords.LAKE_IN_ID, com.legend.protocol.IngestWords.LAKE_OUT_ID);
         List<Column> columns = table.columns().stream().filter(c -> !lake.contains(c.name())).map(c -> new Column(c.name(),
