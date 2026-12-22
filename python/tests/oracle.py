@@ -361,21 +361,21 @@ def oracle_trade_pvs_in_ccy(
     rep = reporting_ccy.strip().upper()
     by_ccy = oracle_cashflow_pvs(cashflows, market, ois_obs=ois_obs)
     fx_map: dict[tuple[str, str, str], float] = {}
-    for f in market.fx_spots:
-        fk = (f.scenario_id, f.from_ccy, f.to_ccy)
+    for f in market.fx_todays:
+        fk = (f.model_id, f.scenario_id, f.ccy)
         if fk in fx_map:
-            raise ValueError(f"DUPLICATE_KEY: duplicate MD_FX_SPOT {fk!r}")
-        fx_map[fk] = f.fx_rate
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_FX_TODAY {fk!r}")
+        fx_map[fk] = f.today_value
     out: dict[tuple[str, str, str, str], float] = defaultdict(float)
     for (m, sc, tid, ccy, csa), npv in by_ccy.items():
         if ccy == rep:
             mult = 1.0
         else:
-            if (sc, ccy, rep) not in fx_map:
-                raise ValueError(f"MISSING_FX_SPOT: {(sc, ccy, rep)!r}")
-            mult = fx_map[(sc, ccy, rep)]
+            if (m, sc, ccy) not in fx_map or (m, sc, rep) not in fx_map:
+                raise ValueError(f"MISSING_FX_TODAY: {(m, sc, ccy, rep)!r}")
+            mult = fx_map[(m, sc, ccy)] / fx_map[(m, sc, rep)]
             if not math.isfinite(mult) or mult <= 0.0:
-                raise ValueError(f"MISSING_FX_SPOT: non-positive/non-finite FX spot {mult!r}")
+                raise ValueError(f"MISSING_FX_TODAY: non-positive/non-finite FX spot {mult!r}")
         out[(m, sc, tid, csa)] += npv * mult
     return dict(out)
 
@@ -785,20 +785,20 @@ def oracle_swaption_pvs_in_ccy(
     rep = reporting_ccy.strip().upper()
     by_ccy = oracle_swaption_pvs(swaptions, swaption_legs, market)
     fx_map: dict[tuple[str, str, str], float] = {}
-    for f in market.fx_spots:
-        fk = (f.scenario_id, f.from_ccy, f.to_ccy)
+    for f in market.fx_todays:
+        fk = (f.model_id, f.scenario_id, f.ccy)
         if fk in fx_map:
-            raise ValueError(f"DUPLICATE_KEY: duplicate MD_FX_SPOT {fk!r}")
-        fx_map[fk] = f.fx_rate
+            raise ValueError(f"DUPLICATE_KEY: duplicate MM_FX_TODAY {fk!r}")
+        fx_map[fk] = f.today_value
     out: dict[tuple[str, str, str, str], float] = defaultdict(float)
     for (m, sc, tid, ccy, csa), npv in by_ccy.items():
         if ccy == rep:
             mult = 1.0
         else:
-            if (sc, ccy, rep) not in fx_map:
-                raise ValueError(f"MISSING_FX_SPOT: {(sc, ccy, rep)!r}")
-            mult = fx_map[(sc, ccy, rep)]
+            if (m, sc, ccy) not in fx_map or (m, sc, rep) not in fx_map:
+                raise ValueError(f"MISSING_FX_TODAY: {(m, sc, ccy, rep)!r}")
+            mult = fx_map[(m, sc, ccy)] / fx_map[(m, sc, rep)]
             if not math.isfinite(mult) or mult <= 0.0:
-                raise ValueError(f"MISSING_FX_SPOT: non-positive/non-finite FX spot {mult!r}")
+                raise ValueError(f"MISSING_FX_TODAY: non-positive/non-finite FX spot {mult!r}")
         out[(m, sc, tid, csa)] += npv * mult
     return dict(out)

@@ -37,9 +37,11 @@ from pricing.market.data import (
     IndexBinding,
     MarketData,
     QuoteRow,
+    fx_today_rate,
     ScenarioRow,
     LAYER_INTERP_METHODS,
 )
+from pricing.market.fx import FxSpotQuote
 from pricing.market.names import market_name, tenor_label
 from pricing.market.param_maps import UniformCurveParamMap
 from pricing.market.symbols import (
@@ -745,10 +747,8 @@ def calibrate_xccy_basis_curve(
                 f"expected {valuation_date}; pass a distinct scenario_id"
             )
 
-    fx_lookup = {(f.scenario_id, f.from_ccy, f.to_ccy): f.fx_rate for f in base_market.fx_spots}
-    fx_spot = fx_lookup.get((scenario_id, non_csa_ccy, csa_ccy))
-    if fx_spot is None:
-        raise KeyError(f"Missing FX spot ({scenario_id}, {non_csa_ccy}->{csa_ccy}) in base_market.fx_spots")
+    # the notionals exchange at the two currencies' values today (MM_FX_TODAY), the model's own rate
+    fx_spot = fx_today_rate(base_market, non_csa_ccy, csa_ccy, scenario_id=scenario_id, model_id=model_id)
 
     expanded: list[tuple[date, XccyBasisQuote, list[CashflowRow], list[OisObsRow]]] = []
     all_cashflows: list[CashflowRow] = []
@@ -865,7 +865,9 @@ def calibrate_xccy_basis_curve(
 
 
 # -- the quote table: quotes snapped, shocked and read back by name (MD_QUOTE) ------------------------------------------
-_QUOTE_VALUE_FIELD = {DepositQuote: "rate", SwapQuote: "fixed_rate", OisQuote: "fixed_rate", XccyBasisQuote: "basis_spread"}
+_QUOTE_VALUE_FIELD = {
+    DepositQuote: "rate", SwapQuote: "fixed_rate", OisQuote: "fixed_rate", XccyBasisQuote: "basis_spread", FxSpotQuote: "rate",
+}
 
 
 def _value_field(q: Any) -> str:

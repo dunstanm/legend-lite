@@ -253,28 +253,35 @@ class QuoteRow:
 
 
 @dataclass(frozen=True, slots=True)
-class FxSpotRow:
-    """One scenario FX spot rate row matching ``MD_FX_SPOT`` (1 ``from_ccy`` = ``fx_rate`` ``to_ccy``)."""
+class FxTodayRow:
+    """One row of ``MM_FX_TODAY``: what one unit of ``ccy`` is worth for exchange today, in the model's numeraire (USD).
 
-    from_ccy: str
-    to_ccy: str
-    fx_rate: float
+    A model value, not a market quote: the market quotes spot (``MD~FX~<PAIR>~SPOT`` in ``MD_QUOTE``), which settles on
+    the spot date, and :func:`pricing.market.fx.fx_today_rows` carries it to today over the two discount curves. One
+    row per currency, the numeraire's own included (its value is 1); a rate between two currencies is the ratio of
+    their rows (:func:`fx_today_rate`), so no pair is held in two directions.
+    """
+
+    ccy: str
+    today_value: float
     scenario_id: str = "BASE"
+    model_id: str = DEFAULT_MODEL_ID
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "from_ccy", normalize_ccy(self.from_ccy))
-        object.__setattr__(self, "to_ccy", normalize_ccy(self.to_ccy))
+        object.__setattr__(self, "ccy", normalize_ccy(self.ccy))
         if not self.scenario_id.strip():
             raise ValueError("scenario_id must not be empty")
-        if require_finite("fx_rate", self.fx_rate) <= 0.0:
-            raise ValueError(f"fx_rate must be > 0, got {self.fx_rate}")
+        if not self.model_id.strip():
+            raise ValueError("model_id must not be empty")
+        if require_finite("today_value", self.today_value) <= 0.0:
+            raise ValueError(f"today_value must be > 0, got {self.today_value}")
 
     def to_record(self) -> dict[str, object]:
         return {
+            "MODEL_ID": self.model_id,
             "MARKET_ID": self.scenario_id,  # the market the row belongs to: its scenario's own unless PR_SCENARIO.MARKET_ID says otherwise
-            "FROM_CCY": self.from_ccy,
-            "TO_CCY": self.to_ccy,
-            "FX_RATE": self.fx_rate,
+            "CCY": self.ccy,
+            "TODAY_VALUE": self.today_value,
         }
 
 
@@ -489,10 +496,26 @@ class MarketData:
     fixings: tuple[FixingRow, ...] = ()
     fixing_times: tuple[FixingTimeRow, ...] = ()
     quotes: tuple[QuoteRow, ...] = ()
-    fx_spots: tuple[FxSpotRow, ...] = ()
+    fx_todays: tuple[FxTodayRow, ...] = ()
     convexity_adjustments: tuple[ConvexityAdjustmentRow, ...] = ()
     vol_bindings: tuple[VolBinding, ...] = ()
     vol_points: tuple[VolPointRow, ...] = ()
     vol_clock_knots: tuple[VolClockKnotRow, ...] = ()
     sabr_points: tuple[SabrPointRow, ...] = ()
     sabr_quotes: tuple[SabrQuoteRow, ...] = ()
+
+
+def fx_today_rate(market: MarketData, from_ccy: str, to_ccy: str, *, scenario_id: str = "BASE", model_id: str = DEFAULT_MODEL_ID) -> float:
+    """What one unit of ``from_ccy`` is worth in ``to_ccy`` for exchange today: the ratio of the two currencies' rows of
+    ``MM_FX_TODAY`` for that model and scenario. A currency with no row, or with two, is refused."""
+
+    def value(ccy: str) -> float:
+        held = [f.today_value for f in market.fx_todays if (f.model_id, f.scenario_id, f.ccy) == (model_id, scenario_id, ccy)]
+        if not held:
+            raise KeyError(f"MISSING_FX_TODAY: {ccy} in scenario {scenario_id}, model {model_id}")
+        if len(held) > 1:
+            raise ValueError(f"DUPLICATE_KEY: MM_FX_TODAY {ccy} in scenario {scenario_id}, model {model_id}")
+        return held[0]
+
+    a, b = normalize_ccy(from_ccy), normalize_ccy(to_ccy)
+    return 1.0 if a == b else value(a) / value(b)

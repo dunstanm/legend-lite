@@ -7,14 +7,14 @@ import unittest
 
 from pricing import (
     CurveZeroRateMap,
-    fx_spot_map,
+    fx_today_map,
     run_book_sensitivities,
     sabr_param_map,
     vol_point_map,
     CurveKnot,
     DiscountBinding,
     FixingRow,
-    FxSpotRow,
+    FxTodayRow,
     IndexBinding,
     MarketData,
     MarketSession,
@@ -58,7 +58,7 @@ class SessionAndScenarioTest(unittest.TestCase):
                 IndexBinding("USD-SOFR", "USD_OIS", "M1"),
                 IndexBinding("USD-TERM-3M", "USD_OIS", "M1"),
             ),
-            fx_spots=(FxSpotRow("USD", "EUR", 0.92, "BASE"),),
+            fx_todays=(FxTodayRow("USD", 1.0, "BASE", "M1"), FxTodayRow("EUR", 1.0 / 0.92, "BASE", "M1")),
             vol_bindings=(VolBinding("USD", "USD-SOFR", "NORMAL", "USD_S", "M1"),),
             vol_points=(VolPointRow("USD_S", 0, e1, 12, 0.008, 0.0, "BASE", "M1"),),
             sabr_points=(SabrPointRow("USD_SABR", 0, e1, 12, 0.008, 0.0, -0.2, 0.35, "BASE", "M1"),),
@@ -74,9 +74,11 @@ class SessionAndScenarioTest(unittest.TestCase):
         self.assertAlmostEqual(sess_v.market_data.vol_points[0].vol, 0.0085, places=12)
         alpha = sabr_param_map(mkt, "ALPHA")
         self.assertAlmostEqual(sess.shift(alpha, {alpha.param_ids[0]: 5e-4}).market_data.sabr_points[0].alpha, 0.0085, places=12)
-        fx = fx_spot_map(mkt)
-        self.assertEqual(fx.param_ids, ("MD~FX~USDEUR~SPOT",))  # market data, shifted relatively
-        self.assertAlmostEqual(sess.shift(fx, {"MD~FX~USDEUR~SPOT": 0.01}).market_data.fx_spots[0].fx_rate, 0.9292, places=12)
+        fx = fx_today_map(mkt, model_id="M1")
+        self.assertEqual(set(fx.param_ids), {"MM~FX~USD~TODAY", "MM~FX~EUR~TODAY"})  # model values, shifted relatively
+        moved = {f.ccy: f.today_value for f in sess.shift(fx, {"MM~FX~EUR~TODAY": 0.01}).market_data.fx_todays}
+        self.assertAlmostEqual(moved["EUR"], 1.01 / 0.92, places=12)
+        self.assertEqual(moved["USD"], 1.0)
         # A3: a shift that leaves the domain is refused by name, never clamped
         with self.assertRaisesRegex(ValueError, "outside its domain"):
             sess.shift(vols, {vols.param_ids[0]: -0.5})
@@ -102,7 +104,7 @@ class SessionAndScenarioTest(unittest.TestCase):
             ),
             discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
             index_bindings=(IndexBinding("USD-SOFR", "USD_OIS", "M1"), IndexBinding("USD-TERM-3M", "USD_OIS", "M1")),
-            fx_spots=(FxSpotRow("USD", "EUR", 0.92, "BASE"),),
+            fx_todays=(FxTodayRow("USD", 1.0, "BASE", "M1"), FxTodayRow("EUR", 1.0 / 0.92, "BASE", "M1")),
             # the swap's first period fixes two business days before 2026-01-06: on the valuation date, so published
             fixings=(FixingRow("USD-TERM-3M", val_d, 0.042),),
             vol_bindings=(VolBinding("USD", "USD-SOFR", "NORMAL", "USD_S", "M1"),),

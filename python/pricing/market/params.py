@@ -33,7 +33,7 @@ PATCH_GROUP_KEYS: dict[str, tuple[str, ...]] = {
     "vol_clock_knots": ("model_id", "scenario_id", "vol_surface_id", "layer_id"),
     "sabr_points": ("model_id", "scenario_id", "vol_surface_id"),
     "sabr_quotes": ("scenario_id",),
-    "fx_spots": ("scenario_id", "from_ccy", "to_ccy"),
+    "fx_todays": ("model_id", "scenario_id", "ccy"),
 }
 
 
@@ -136,7 +136,7 @@ def _tables_with(market: MarketData, attr: str) -> list[str]:
 
 
 # the MarketData tables keyed by market state: a row's ``scenario_id`` there is the id of the market it belongs to
-MARKET_KEYED = ("curve_knots", "fx_spots", "convexity_adjustments", "vol_points", "vol_clock_knots", "sabr_points")
+MARKET_KEYED = ("curve_knots", "fx_todays", "convexity_adjustments", "vol_points", "vol_clock_knots", "sabr_points")
 
 
 def _market_of(market: MarketData, scenario_id: str) -> str:

@@ -40,7 +40,7 @@ from pricing import (
     FixingRow,
     FloatFloatSwapSpec,
     FraSpec,
-    FxSpotRow,
+    FxTodayRow,
     IndexBinding,
     JointCalendar,
     MARKET_CUTS,
@@ -1475,6 +1475,59 @@ class CurveCalibrationAndOracleTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             quote_rows([quotes[1], quotes[1]], "SNAP")
 
+    def test_fx_today_is_the_spot_quote_carried_back_from_the_spot_date(self) -> None:
+        # The market quotes spot, which settles on the spot date; the model holds each currency's value today
+        # (MM_FX_TODAY), the spot carried back over the two discount curves under one collateral.
+        from pricing import FxSpotQuote, QuoteRow, fx_spot_date, fx_today_rate, fx_today_rows, quote_rows
+        from pricing.engines.pure_runner import run_pure_discount_factors
+
+        tables = generate_cc_tables(calendars=("USNY", "TARGET"), start_year=2025, end_year=2027)
+        cals = load_calendars_from_pure(tables["CC_CALENDAR"], tables["CC_HOLIDAY"])
+        us = cals["USNY"]
+        # two business days on the non-USD currency's calendar; a New York holiday in between does not delay spot,
+        # one on the spot date does; a holiday of the other currency in between does delay it
+        self.assertFalse(us.is_business_day(dt.date(2026, 11, 26)))  # Thanksgiving, a business day in TARGET
+        self.assertEqual(fx_spot_date(dt.date(2026, 11, 25), "EUR", "USD", cals), dt.date(2026, 11, 27))
+        self.assertEqual(fx_spot_date(dt.date(2026, 11, 24), "EUR", "USD", cals), dt.date(2026, 11, 27))
+        self.assertEqual(fx_spot_date(dt.date(2025, 12, 31), "USD", "EUR", cals), dt.date(2026, 1, 5))
+
+        val = dt.date(2026, 1, 2)
+        spot_date = fx_spot_date(val, "EUR", "USD", cals)
+        self.assertEqual(spot_date, dt.date(2026, 1, 6))
+        mkt = MarketData(
+            scenarios=(ScenarioRow("BASE", val),),
+            curve_knots=(
+                CurveKnot("USD_OIS", 0, dt.date(2027, 1, 4), 0.045, "LOG_LINEAR_DF"),
+                CurveKnot("EUR_DISC_USD", 0, dt.date(2027, 1, 4), 0.020, "LOG_LINEAR_DF"),
+            ),
+            discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD"), DiscountBinding("EUR", "EUR_DISC_USD", "USD")),
+        )
+        spot = FxSpotQuote("EURUSD", "EUR", "USD", 1.10)
+        self.assertEqual(quote_rows([spot], "SNAP"), (QuoteRow("SNAP", "MD~FX~EURUSD~SPOT", 1.10),))
+        rows = fx_today_rows([spot], mkt, valuation_date=val, calendars=cals)
+        self.assertEqual([(r.ccy, r.model_id, r.scenario_id) for r in rows], [("USD", DEFAULT_MODEL_ID, "BASE"), ("EUR", DEFAULT_MODEL_ID, "BASE")])
+        self.assertEqual(rows[0].today_value, 1.0)
+        dfs = run_pure_discount_factors(
+            mkt, [DfTarget("USD_OIS", spot_date), DfTarget("EUR_DISC_USD", spot_date)]
+        )
+        df_usd, df_eur = dfs[(DEFAULT_MODEL_ID, "BASE", "USD_OIS", spot_date)], dfs[(DEFAULT_MODEL_ID, "BASE", "EUR_DISC_USD", spot_date)]
+        self.assertAlmostEqual(rows[1].today_value, 1.10 * df_usd / df_eur, places=14)
+        # USD rates are the higher, so a EUR for exchange today is worth less than one at spot
+        self.assertLess(rows[1].today_value, 1.10)
+        self.assertAlmostEqual(rows[1].today_value / 1.10, math.exp(-(0.045 - 0.020) * 4 / 365), places=9)
+        # the same quote the other way round gives the same value; a cross, or a currency quoted twice, is refused
+        other = fx_today_rows([FxSpotQuote("USDEUR", "USD", "EUR", 1 / 1.10)], mkt, valuation_date=val, calendars=cals)
+        self.assertAlmostEqual(other[1].today_value, rows[1].today_value, places=14)
+        with self.assertRaises(ValueError):
+            fx_today_rows([FxSpotQuote("X", "EUR", "GBP", 0.85)], mkt, valuation_date=val, calendars=cals)
+        with self.assertRaises(ValueError):
+            fx_today_rows([spot, FxSpotQuote("USDEUR", "USD", "EUR", 0.9)], mkt, valuation_date=val, calendars=cals)
+        # pricing reads the ratio of two rows; a currency with no row is refused
+        priced = dataclasses.replace(mkt, fx_todays=rows)
+        self.assertAlmostEqual(fx_today_rate(priced, "USD", "EUR"), 1.0 / rows[1].today_value, places=14)
+        with self.assertRaises(KeyError):
+            fx_today_rate(priced, "JPY", "USD")
+
     def test_quote_risk_is_knot_risk_through_the_calibration_jacobian(self) -> None:
         # Risk at two levels. Level 1: a trade's sensitivity to the model's own parameters, the fitted knots.
         # Level 2: the same risk carried back to the market quotes through the calibration's Jacobian. It is
@@ -1750,7 +1803,7 @@ class FraAndXccyTest(unittest.TestCase):
             curve_knots=eur_res.market_data.curve_knots,
             discount_bindings=eur_res.market_data.discount_bindings,
             index_bindings=eur_res.market_data.index_bindings,
-            fx_spots=(FxSpotRow("EUR", "USD", 1.10, scenario_id="BASE"),),
+            fx_todays=(FxTodayRow("EUR", 1.10), FxTodayRow("USD", 1.0)),
         )
         # Calibrate EUR_DISC_USD from 1Y and 2Y EUR/USD XCCY OIS basis swaps (-15bp and -18bp on EUR leg)
         basis_quotes = [
@@ -1846,16 +1899,13 @@ class FraAndXccyTest(unittest.TestCase):
                 valuation_date=val_date,
             )
 
-        # P2: Duplicate MD_FX_SPOT refused in both Pure runner, direct ll.Frames SQL, and Python oracle
+        # P2: Duplicate MM_FX_TODAY refused in both Pure runner, direct ll.Frames SQL, and Python oracle
         dup_fx_mkt = MarketData(
             scenarios=xccy_res.market_data.scenarios,
             curve_knots=xccy_res.market_data.curve_knots,
             discount_bindings=xccy_res.market_data.discount_bindings,
             index_bindings=xccy_res.market_data.index_bindings,
-            fx_spots=(
-                FxSpotRow("EUR", "USD", 1.10, scenario_id="BASE"),
-                FxSpotRow("EUR", "USD", 1.11, scenario_id="BASE"),
-            ),
+            fx_todays=(FxTodayRow("EUR", 1.10), FxTodayRow("EUR", 1.11), FxTodayRow("USD", 1.0)),
         )
         with self.assertRaisesRegex(Exception, "DUPLICATE_KEY"):
             run_pure_trade_pvs_in_ccy(xc_cfs, dup_fx_mkt, "USD", ois_obs=xc_obs)
@@ -1880,7 +1930,7 @@ class FraAndXccyTest(unittest.TestCase):
             )
             fx_frames.register("PR_OIS_OBS", _rows_to_table((o.to_record() for o in xc_obs), fx_schemas["PR_OIS_OBS"]))
             fx_frames.register("MM_CONVEXITY_ADJ", _rows_to_table([], fx_schemas["MM_CONVEXITY_ADJ"]))
-            fx_frames.register("MD_FX_SPOT", _rows_to_table((f.to_record() for f in dup_fx_mkt.fx_spots), fx_schemas["MD_FX_SPOT"]))
+            fx_frames.register("MM_FX_TODAY", _rows_to_table((f.to_record() for f in dup_fx_mkt.fx_todays), fx_schemas["MM_FX_TODAY"]))
             with fx_frames.serving():
                 with self.assertRaisesRegex(Exception, "DUPLICATE_KEY"):
                     fx_frames.run(fx_plan, {"reportingCcy": "USD"})
@@ -1897,9 +1947,9 @@ class FraAndXccyTest(unittest.TestCase):
             ),
             discount_bindings=xccy_res.market_data.discount_bindings,
             index_bindings=xccy_res.market_data.index_bindings,
-            fx_spots=(
-                FxSpotRow("EUR", "USD", 1.10, scenario_id="BASE"),
-                FxSpotRow("EUR", "USD", 1.15, scenario_id="FX_UP"),
+            fx_todays=(
+                FxTodayRow("EUR", 1.10), FxTodayRow("USD", 1.0),
+                FxTodayRow("EUR", 1.15, "FX_UP"), FxTodayRow("USD", 1.0, "FX_UP"),
             ),
         )
         shock_rep = run_pure_trade_pvs_in_ccy(xc_cfs, shock_mkt, "USD", ois_obs=xc_obs)
@@ -2295,7 +2345,7 @@ class SwaptionsAndVolClockTest(unittest.TestCase):
             curve_knots=curve_knots,
             discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
             index_bindings=(IndexBinding("USD-SOFR", "USD_OIS", "M1"),),
-            fx_spots=(FxSpotRow("USD", "EUR", 0.92, "BASE"),),
+            fx_todays=(FxTodayRow("USD", 1.0, "BASE", "M1"), FxTodayRow("EUR", 1.0 / 0.92, "BASE", "M1")),
             vol_bindings=(VolBinding("USD", "USD-SOFR", "NORMAL", "USD_NORM", "M1"),),
             vol_points=vol_pts,
             vol_clock_knots=clock_knots,
@@ -2848,7 +2898,7 @@ class FraFixingAndReportingRefusalTest(unittest.TestCase):
 
     VAL = dt.date(2026, 1, 2)
 
-    def _market(self, fixings: tuple = (), fx_spots: tuple = ()) -> MarketData:
+    def _market(self, fixings: tuple = (), fx_todays: tuple = ()) -> MarketData:
         return MarketData(
             scenarios=(ScenarioRow("BASE", self.VAL),),
             curve_knots=(
@@ -2858,7 +2908,7 @@ class FraFixingAndReportingRefusalTest(unittest.TestCase):
             discount_bindings=(DiscountBinding("USD", "USD_OIS", "USD", "M1"),),
             index_bindings=(IndexBinding("USD-TERM-3M", "USD_OIS", "M1"),),
             fixings=fixings,
-            fx_spots=fx_spots,
+            fx_todays=fx_todays,
         )
 
     def _fra(self, trade_id: str, effective: dt.date, end: dt.date) -> list:
@@ -2895,29 +2945,29 @@ class FraFixingAndReportingRefusalTest(unittest.TestCase):
         from pricing.engines import pure_runner
 
         forward = self._fra("FRA_3X6", dt.date(2026, 4, 2), dt.date(2026, 7, 2))
-        spot = FxSpotRow("USD", "EUR", 0.9, scenario_id="BASE")
-        self.assertEqual(len(run_pure_trade_pvs_in_ccy(forward, self._market(fx_spots=(spot,)), "EUR")), 1)
-        # no spot from the trade's currency to the reporting one: the model's refusal, its code and the database's error
+        spot = (FxTodayRow("USD", 1.0, "BASE", "M1"), FxTodayRow("EUR", 1.0 / 0.9, "BASE", "M1"))
+        self.assertEqual(len(run_pure_trade_pvs_in_ccy(forward, self._market(fx_todays=spot), "EUR")), 1)
+        # no value today for the reporting currency: the model's refusal, its code and the database's error
         with self.assertRaises(PricingRefusal) as caught:
             run_pure_trade_pvs_in_ccy(forward, self._market(), "EUR")
-        self.assertEqual(caught.exception.code, "MISSING_FX_SPOT")
-        self.assertTrue(str(caught.exception).startswith("MISSING_FX_SPOT: "), str(caught.exception))
+        self.assertEqual(caught.exception.code, "MISSING_FX_TODAY")
+        self.assertTrue(str(caught.exception).startswith("MISSING_FX_TODAY: "), str(caught.exception))
         self.assertIsNotNone(caught.exception.__cause__)
         # a refusal of the cashflow pricer beneath arrives the same way
         with self.assertRaises(PricingRefusal) as caught:
-            run_pure_trade_pvs_in_ccy(self._fra("FRA_SEAS", dt.date(2026, 1, 5), dt.date(2026, 4, 5)), self._market(fx_spots=(spot,)), "EUR")
+            run_pure_trade_pvs_in_ccy(self._fra("FRA_SEAS", dt.date(2026, 1, 5), dt.date(2026, 4, 5)), self._market(fx_todays=spot), "EUR")
         self.assertEqual(caught.exception.code, "MISSING_FIXING")
-        # a spot loaded twice, on a table declared without keys
+        # a currency's value loaded twice, on a table declared without keys
         with mock.patch.object(pure_runner, "_require_unique", lambda *args, **kwargs: None):
             with self.assertRaises(PricingRefusal) as caught:
-                run_pure_trade_pvs_in_ccy(forward, self._market(fx_spots=(spot, FxSpotRow("USD", "EUR", 0.91, scenario_id="BASE"))), "EUR")
-            self.assertEqual(str(caught.exception), "DUPLICATE_KEY: MD_FX_SPOT USD to EUR in scenario BASE")
+                run_pure_trade_pvs_in_ccy(forward, self._market(fx_todays=spot + (FxTodayRow("EUR", 1.0 / 0.91, "BASE", "M1"),)), "EUR")
+            self.assertEqual(str(caught.exception), "DUPLICATE_KEY: MM_FX_TODAY USD to EUR in scenario BASE")
 
-    def test_the_manifest_lists_the_fx_spot_class_and_the_reporting_function(self) -> None:
+    def test_the_manifest_lists_the_fx_today_class_and_the_reporting_function(self) -> None:
         from pricing.engines.pure_runner import resolve_pricing_dir
 
         manifest = (resolve_pricing_dir() / "MANIFEST.md").read_text(encoding="utf-8")
-        for element in ("pricing::PrFxSpot", "pricing::tradePvsInCcy"):
+        for element in ("pricing::MmFxToday", "pricing::tradePvsInCcy"):
             self.assertIn(f"| `{element}` |", manifest)
 
 

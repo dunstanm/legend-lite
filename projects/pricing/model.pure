@@ -154,12 +154,12 @@ Class pricing::MdQuote
    quoteValue: Float[1];
 }
 
-Class pricing::PrFxSpot
+Class pricing::MmFxToday
 {
+   modelId: String[1];
    scenarioId: String[1];
-   fromCcy: String[1];
-   toCcy: String[1];
-   fxRate: Float[1];
+   ccy: String[1];
+   todayValue: Float[1];
 }
 
 Class pricing::PrConvexityAdj
@@ -1330,7 +1330,7 @@ pricing::cashflowPvs(): meta::pure::metamodel::relation::Relation<(
       );
 }
 
-function {meta::pure::profiles::doc.doc = 'Aggregate trade NPVs into a reporting currency using MD_FX_SPOT; fails loudly on missing/non-positive FX spot'}
+function {meta::pure::profiles::doc.doc = 'Aggregate trade NPVs into a reporting currency at MM_FX_TODAY, the value today of the cashflow currency over that of the reporting currency; fails loudly on a missing or non-positive value'}
 pricing::convertPvsToReportingCcy(
    tradePvs: meta::pure::metamodel::relation::Relation<(
       modelId:String[1],
@@ -1350,21 +1350,41 @@ pricing::convertPvsToReportingCcy(
    npv:Float[1]
 )>[1]
 {
-   let fx = pricing::PrFxSpot.all()
+   // a currency's value today over the reporting currency's: both rows of one model and scenario, so a currency
+   // with no row, or a reporting currency with none, gives no rate and is refused below
+   let fxTo = pricing::MmFxToday.all()
+      ->filter(t | $t.ccy == $reportingCcy)
       ->project(~[
-         fxScenarioId: f | $f.scenarioId,
+         toModelId: t | $t.modelId,
+         toScenarioId: t | $t.scenarioId,
+         toValue: t | $t.todayValue
+      ]);
+   let fx = pricing::MmFxToday.all()
+      ->project(~[
+         fromModelId: f | $f.modelId,
+         fromScenarioId: f | $f.scenarioId,
+         fromCcy: f | $f.ccy,
+         fromValue: f | $f.todayValue
+      ])
+      ->join(
+         $fxTo,
+         meta::pure::functions::relation::JoinKind.INNER,
+         {l, r | ($l.fromModelId == $r.toModelId) && ($l.fromScenarioId == $r.toScenarioId)}
+      )
+      ->project(~[
+         fxModelId: f | $f.fromModelId,
+         fxScenarioId: f | $f.fromScenarioId,
          fxFromCcy: f | $f.fromCcy,
-         fxToCcy: f | $f.toCcy,
-         fxRate: f | $f.fxRate
+         fxRate: f | $f.fromValue / $f.toValue
       ]);
    $tradePvs
       ->join(
          $fx,
          meta::pure::functions::relation::JoinKind.LEFT,
          {l, r |
-            ($l.scenarioId == $r.fxScenarioId)
+            ($l.modelId == $r.fxModelId)
+            && ($l.scenarioId == $r.fxScenarioId)
             && ($l.ccy == $r.fxFromCcy)
-            && ($r.fxToCcy == $reportingCcy)
          }
       )
       ->project(~[
@@ -1379,7 +1399,7 @@ pricing::convertPvsToReportingCcy(
                || ($x.fxRate->isNotEmpty() && pricing::isFinite($x.fxRate->toOne()) && ($x.fxRate->toOne() > 0.0));
             let fxFlag = if($fxOk, |1, |0);
             let mult = if($sameCcy, |1.0, |$x.fxRate->toOne());
-            if($fxFlag == 0, |if(fail('MISSING_FX_SPOT: ' + $x.ccy + ' to ' + $reportingCcy + ' in scenario ' + $x.scenarioId + ', for trade ' + $x.tradeId), |0.0, |0.0), |$x.npv * $mult);
+            if($fxFlag == 0, |if(fail('MISSING_FX_TODAY: ' + $x.ccy + ' to ' + $reportingCcy + ' in scenario ' + $x.scenarioId + ', for trade ' + $x.tradeId), |0.0, |0.0), |$x.npv * $mult);
          }
       ])
       ->groupBy(
@@ -1394,7 +1414,7 @@ pricing::convertPvsToReportingCcy(
          scenarioId: x | $x.scenarioId,
          tradeId: x | $x.tradeId,
          csa: x | $x.csa,
-         convertedNpv: x | if($x.fxCnt->toOne() > 1, |if(fail('DUPLICATE_KEY: MD_FX_SPOT ' + $x.ccy + ' to ' + $reportingCcy + ' in scenario ' + $x.scenarioId), |0.0, |0.0), |$x.convSum->toOne())
+         convertedNpv: x | if($x.fxCnt->toOne() > 1, |if(fail('DUPLICATE_KEY: MM_FX_TODAY ' + $x.ccy + ' to ' + $reportingCcy + ' in scenario ' + $x.scenarioId), |0.0, |0.0), |$x.convSum->toOne())
       ])
       ->groupBy(
          ~[modelId, scenarioId, tradeId, csa],
@@ -1410,7 +1430,7 @@ pricing::convertPvsToReportingCcy(
       ]);
 }
 
-function {meta::pure::profiles::doc.doc = 'Aggregate trade NPVs into a reporting currency using MD_FX_SPOT; fails loudly on missing/non-positive FX spot'}
+function {meta::pure::profiles::doc.doc = 'Aggregate trade NPVs into a reporting currency at MM_FX_TODAY, the value today of the cashflow currency over that of the reporting currency; fails loudly on a missing or non-positive value'}
 pricing::tradePvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation::Relation<(
    modelId:String[1],
    scenarioId:String[1],
@@ -3066,7 +3086,7 @@ pricing::swaptionPvs(): meta::pure::metamodel::relation::Relation<(
       );
 }
 
-function {meta::pure::profiles::doc.doc = 'Aggregate swaption NPVs into a reporting currency using MD_FX_SPOT'}
+function {meta::pure::profiles::doc.doc = 'Aggregate swaption NPVs into a reporting currency at MM_FX_TODAY'}
 pricing::swaptionPvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation::Relation<(
    modelId:String[1],
    scenarioId:String[1],
@@ -3212,7 +3232,7 @@ pricing::portfolioNpvs(): meta::pure::metamodel::relation::Relation<(
       ]);
 }
 
-function {meta::pure::profiles::doc.doc = 'Portfolio NPVs in one reporting currency at grain (modelId, scenarioId): cashflows and swaptions converted at MD_FX_SPOT and summed by the database'}
+function {meta::pure::profiles::doc.doc = 'Portfolio NPVs in one reporting currency at grain (modelId, scenarioId): cashflows and swaptions converted at MM_FX_TODAY and summed by the database'}
 pricing::portfolioNpvsInCcy(reportingCcy: String[1]): meta::pure::metamodel::relation::Relation<(
    modelId:String[1],
    scenarioId:String[1],

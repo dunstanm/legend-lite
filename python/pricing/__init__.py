@@ -107,7 +107,8 @@ from pricing.market.data import (
     DfTarget,
     DiscountBinding,
     FixingRow,
-    FxSpotRow,
+    FxTodayRow,
+    fx_today_rate,
     IndexBinding,
     MarketData,
     QuoteRow,
@@ -117,6 +118,7 @@ from pricing.market.data import (
     VolBinding,
     VolPointRow,
 )
+from pricing.market.fx import FxSpotQuote, fx_spot_date, fx_today_rows
 from pricing.market.names import Name, market_name, model_name, parse_name, pillar_labels, sensitivity_name, tenor_label
 from pricing.market.param_maps import UniformCurveParamMap
 from pricing.market.multi_curve import CurveFitSpec, MultiCurveFitResult, fit_multi_curve
@@ -128,7 +130,7 @@ from pricing.market.param_maps import (
     SpreadOverlayCurveParamMap,
     UniformCurveParamMap,
     VolClockEventParamMap,
-    fx_spot_map,
+    fx_today_map,
     sabr_param_map,
     vol_point_map,
 )
@@ -188,7 +190,11 @@ __all__ = [
     "FloatFloatSwapSpec",
     "FraSpec",
     "FreeJumpCurveParamMap",
-    "FxSpotRow",
+    "FxSpotQuote",
+    "FxTodayRow",
+    "fx_spot_date",
+    "fx_today_rate",
+    "fx_today_rows",
     "QuoteRow",
     "quote_rows",
     "quotes_from_rows",
@@ -272,7 +278,7 @@ __all__ = [
     "fit_multi_curve",
     "fit_sabr_slice",
     "fit_sabr_slice_result",
-    "fx_spot_map",
+    "fx_today_map",
     "get_index_convention",
     "imm_date",
     "imm_quarter_end",

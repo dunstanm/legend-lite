@@ -340,9 +340,9 @@ def _validate_market_and_trade_keys(
         "PR_OIS_OBS",
     )
     _require_unique(
-        market.fx_spots,
-        lambda f: (f.scenario_id, f.from_ccy, f.to_ccy),
-        "MD_FX_SPOT",
+        market.fx_todays,
+        lambda f: (f.model_id, f.scenario_id, f.ccy),
+        "MM_FX_TODAY",
     )
     _require_unique(
         market.convexity_adjustments,
@@ -426,7 +426,7 @@ def run_pure_trade_pvs_in_ccy(
     frames = ll.Frames()
     try:
         _register_common_tables(frames, schemas, cashflows, market, ois_obs)
-        frames.register("MD_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["MD_FX_SPOT"]))
+        frames.register("MM_FX_TODAY", _rows_to_table((f.to_record() for f in market.fx_todays), schemas["MM_FX_TODAY"]))
         with frames.serving():
             result = _run(frames, plan, {"reportingCcy": norm_rep}, pricing_dir=pricing_dir)
     finally:
@@ -461,9 +461,9 @@ def _validate_swaption_keys(
         "MM_INDEX_BINDING",
     )
     _require_unique(
-        market.fx_spots,
-        lambda f: (f.scenario_id, f.from_ccy, f.to_ccy),
-        "MD_FX_SPOT",
+        market.fx_todays,
+        lambda f: (f.model_id, f.scenario_id, f.ccy),
+        "MM_FX_TODAY",
     )
     _require_unique(swaptions, lambda s: (s.trade_id,), "PR_SWAPTION")
     _require_unique(swaption_legs, lambda l: (l.trade_id, l.leg_id, l.cf_idx), "PR_SWAPTION_LEG")
@@ -567,7 +567,7 @@ def run_pure_swaption_pvs_in_ccy(
     frames = ll.Frames()
     try:
         _register_swaption_tables(frames, schemas, swaptions, swaption_legs, market)
-        frames.register("MD_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["MD_FX_SPOT"]))
+        frames.register("MM_FX_TODAY", _rows_to_table((f.to_record() for f in market.fx_todays), schemas["MM_FX_TODAY"]))
         with frames.serving():
             result = _run(frames, plan, {"reportingCcy": norm_rep}, pricing_dir=pricing_dir)
     finally:
@@ -708,7 +708,7 @@ def run_pure_portfolio_npvs(
         frames.register(
             "MM_SABR_POINT", _rows_to_table((v.to_record() for v in market.sabr_points), schemas["MM_SABR_POINT"])
         )
-        frames.register("MD_FX_SPOT", _rows_to_table((f.to_record() for f in market.fx_spots), schemas["MD_FX_SPOT"]))
+        frames.register("MM_FX_TODAY", _rows_to_table((f.to_record() for f in market.fx_todays), schemas["MM_FX_TODAY"]))
         with frames.serving():
             if reporting_ccy is None:
                 result = _run(frames, plan, pricing_dir=pricing_dir)

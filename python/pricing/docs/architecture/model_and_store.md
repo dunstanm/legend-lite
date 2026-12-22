@@ -14,7 +14,7 @@
 | `MD_FIXING_TIME` | rate index, date | when that fixing is published, and from when its absence is refused |
 | `PR_OIS_OBS` | trade, leg, cashflow, observation | a coupon's daily compounding schedule |
 | `MD_QUOTE` | market, name | a market quote a fit reads, snapped or shocked; the name is `MD~<TYPE>~<ASSET>~<CLASS>~<INDEX>...` (`naming.md`) |
-| `MD_FX_SPOT` | market, from, to | `1 from = rate to` |
+| `MM_FX_TODAY` | model, market, currency | what one unit of the currency is worth for exchange today, in USD; a rate between two currencies is the ratio of two rows |
 | `MM_CONVEXITY_ADJ` | model, market, index, start, end | futures convexity adjustment |
 | `PR_SWAPTION`, `PR_SWAPTION_LEG` | trade (and leg, cashflow) | option terms and the underlying swap |
 | `PR_EXERCISE_EVENT` | trade | what was decided at expiry, when, and a cash settlement's rate |
@@ -25,14 +25,14 @@
 From 2g the curve-knot key includes a layer id.
 
 The prefix says which side of a model a table is on. `MD_` is market data: values quoted in transactions and on
-screens (fixings, quotes, FX spots), which mean the same to everyone. `MM_` is market-model state: numbers a model
+screens (fixings, quotes, FX spot as a row of `MD_QUOTE`), which mean the same to everyone. `MM_` is market-model state: numbers a model
 holds and only its code can interpret (curve knots, bindings, vol and SABR points). `MM_` rows are fitted from `MD_`
 rows, never the reverse. `PR_` is pricing's own: scenarios, trades' cashflows and what a caller asks for.
 
 ## Why the keys look like this
 
 - `PR_SCENARIO` owns the valuation date, so one query values many dates or shocks.
-- Market state has one key, `MARKET_ID`: curves, FX spots, convexity adjustments, vol points, vol clocks and SABR
+- Market state has one key, `MARKET_ID`: curves, currencies' values today, convexity adjustments, vol points, vol clocks and SABR
   parameters are rows of a market, and a scenario names the market it reads (`PR_SCENARIO.MARKET_ID`, its own id
   unless given). So many as-of times can price off one set of market rows, and a shock is a market of its own. The
   mapping joins each market table to the scenario; the model's queries still read a row's `scenarioId`.
@@ -84,3 +84,24 @@ day; the coupon's value reads its whole history once.
 `OIS_FUTURE` is the daily-margined future: undiscounted P&L with its convexity adjustment.
 
 `pricing::portfolioNpvs()` and `portfolioNpvsInCcy(ccy)` sum cashflows and swaptions in the database.
+
+## FX: the spot quote and the value today
+
+The market quotes spot FX, which settles on the spot date: two business days on for most pairs, counted on each
+currency's own calendar, and a business day in both currencies and in New York (`fx_spot_date`). A pricing model
+wants something simpler, what a currency is worth for exchange today. So FX has a small model between quote and price:
+
+| Layer | Value | Where |
+| --- | --- | --- |
+| market data | the spot rate, in the market's direction | `MD~FX~EURUSD~SPOT`, a row of `MD_QUOTE` |
+| market model | each currency's value today in USD | `MM~FX~EUR~TODAY`, a row of `MM_FX_TODAY` |
+
+`fx_today_rows` fits the second from the first: `today = spot * DF_USD(spot date) / DF_ccy(spot date)`, both curves
+under one collateral. Pricing reads only the model rows, one per currency (USD's own is 1), so no pair is held in two
+directions and a cross is a ratio. FX risk is taken to the `MM~FX~<CCY>~TODAY` points (`fx_today_map`), where a
+relative shift reads as the equivalent cash held in that currency today.
+
+Not yet built: the fit's Jacobian back to the spot quote and the curve knots; a spot quote of a pair without USD
+(refused: quote each currency against USD); the rule for a New York holiday on a non-USD pair's spot date (refused
+until confirmed). The cross-currency basis fit reads the two currencies' values today for its notional exchange, so
+a full fit of basis curve and FX together is two passes today.

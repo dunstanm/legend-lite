@@ -33,7 +33,7 @@ from pricing.market.curve_builder import (
     own_quote_derivatives,
 )
 from pricing.market.curves import RateJump
-from pricing.market.data import LAYER_INTERP_METHODS, CurveKnot, DiscountBinding, IndexBinding, MarketData, ScenarioRow
+from pricing.market.data import LAYER_INTERP_METHODS, CurveKnot, DiscountBinding, IndexBinding, MarketData, ScenarioRow, fx_today_rate
 from pricing.market.param_maps import UniformCurveParamMap
 from pricing.market.symbols import DEFAULT_MODEL_ID, default_ois_index, normalize_ccy, normalize_csa, require_finite
 from pricing.maths.solvers import LinearConstraint, QuadraticPenalty
@@ -98,7 +98,7 @@ def _expand_curve_quotes(
     *,
     valuation_date: date,
     calendars: Mapping[str, Calendar],
-    fx_lookup: Mapping[tuple[str, str, str], float],
+    fx_of: Callable[[str, str], float],
     scenario_id: str,
 ) -> tuple[list[tuple[date, Any, list[CashflowRow], list[OisObsRow], str]], set[str]]:
     ois_idx = default_ois_index(spec.ccy)
@@ -106,9 +106,7 @@ def _expand_curve_quotes(
     used_indices: set[str] = set()
     for q in spec.quotes:
         if isinstance(q, XccyBasisQuote):
-            fx_spot = fx_lookup.get((scenario_id, q.non_csa_ccy, q.csa_ccy))
-            if fx_spot is None:
-                raise KeyError(f"Missing FX spot ({scenario_id}, {q.non_csa_ccy}->{q.csa_ccy}) for {q.quote_id!r}")
+            fx_spot = fx_of(q.non_csa_ccy, q.csa_ccy)  # the two currencies' values today (MM_FX_TODAY)
             k_date, xcfs, xobs = expand_xccy_quote(q, fx_spot=fx_spot, valuation_date=valuation_date, calendars=calendars)
             q_csa = q.csa_ccy
             expanded.append((k_date, q, list(xcfs), list(xobs), q_csa))
@@ -158,7 +156,7 @@ def fit_multi_curve(
             raise ValueError(f"Scenario {scenario_id!r} has valuation_date={s.valuation_date}, expected {valuation_date}")
     if not any(s.scenario_id == scenario_id for s in base.scenarios):
         base = dataclasses.replace(base, scenarios=base.scenarios + (ScenarioRow(scenario_id, valuation_date),))
-    fx_lookup = {(f.scenario_id, f.from_ccy, f.to_ccy): f.fx_rate for f in base.fx_spots}
+    fx_of = lambda a, b: fx_today_rate(base, a, b, scenario_id=scenario_id, model_id=model_id)  # noqa: E731
     has_xccy = any(isinstance(q, XccyBasisQuote) for sp in specs for q in sp.quotes)
     first_quote = specs[0].quotes[0]
     rep_ccy: str | None = None
@@ -186,7 +184,7 @@ def fit_multi_curve(
     for sp in specs:
         moved_sp = dataclasses.replace(sp, quotes=tuple(q.shifted(q.quote_id + "__Q", quote_shift) for q in sp.quotes))
         moved_expanded, _ = _expand_curve_quotes(
-            moved_sp, valuation_date=valuation_date, calendars=calendars, fx_lookup=fx_lookup, scenario_id=scenario_id
+            moved_sp, valuation_date=valuation_date, calendars=calendars, fx_of=fx_of, scenario_id=scenario_id
         )
         for _kd, q, cfs, q_obs, q_csa in moved_expanded:
             moved_cashflows.extend(cfs)
@@ -196,7 +194,7 @@ def fit_multi_curve(
             else:
                 moved_quotes.append((q.quote_id, q.ccy, q_csa, q.notional))
         expanded, used_idx = _expand_curve_quotes(
-            sp, valuation_date=valuation_date, calendars=calendars, fx_lookup=fx_lookup, scenario_id=scenario_id
+            sp, valuation_date=valuation_date, calendars=calendars, fx_of=fx_of, scenario_id=scenario_id
         )
         pillar_dates = [item[0] for item in expanded]
         for _kd, q, cfs, q_obs, q_csa in expanded:

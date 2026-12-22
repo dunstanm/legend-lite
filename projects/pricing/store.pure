@@ -103,12 +103,15 @@ Database pricing::Store
       QUOTE_VALUE FLOAT NOT NULL
    )
 
-   Table MD_FX_SPOT
+   // what one unit of a currency is worth for exchange TODAY, in the model's one numeraire currency (USD): a model
+   // value, fitted from the market's spot quote (MD_QUOTE, MD~FX~<PAIR>~SPOT, which settles on the spot date) and the
+   // two discount curves. One row per currency, the numeraire's own included; a cross rate is the ratio of two rows.
+   Table MM_FX_TODAY
    (
+      MODEL_ID VARCHAR(40) PRIMARY KEY,
       MARKET_ID VARCHAR(40) PRIMARY KEY,
-      FROM_CCY CHAR(3) PRIMARY KEY,
-      TO_CCY CHAR(3) PRIMARY KEY,
-      FX_RATE FLOAT NOT NULL
+      CCY CHAR(3) PRIMARY KEY,
+      TODAY_VALUE FLOAT NOT NULL
    )
 
    Table MM_CONVEXITY_ADJ
@@ -231,7 +234,7 @@ Database pricing::Store
 
    // a market row belongs to every scenario that names its market
    Join Pr_CurveKnotScenario(MM_CURVE_KNOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
-   Join Pr_FxSpotScenario(MD_FX_SPOT.MARKET_ID = PR_SCENARIO.MARKET_ID)
+   Join Pr_FxTodayScenario(MM_FX_TODAY.MARKET_ID = PR_SCENARIO.MARKET_ID)
    Join Pr_ConvexityAdjScenario(MM_CONVEXITY_ADJ.MARKET_ID = PR_SCENARIO.MARKET_ID)
    Join Pr_VolPointScenario(MM_VOL_POINT.MARKET_ID = PR_SCENARIO.MARKET_ID)
    Join Pr_VolClockKnotScenario(MM_VOL_CLOCK_KNOT.MARKET_ID = PR_SCENARIO.MARKET_ID)

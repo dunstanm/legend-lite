@@ -1,7 +1,7 @@
 """Parameter maps: which market rows a set of named parameters is written in (see :mod:`pricing.market.params`).
 
 - to SHIFT what a market already holds (risk): :class:`CurveZeroRateMap`, and :class:`RowFieldMap` with its three
-  uses (:func:`vol_point_map`, :func:`sabr_param_map`, :func:`fx_spot_map`);
+  uses (:func:`vol_point_map`, :func:`sabr_param_map`, :func:`fx_today_map`);
 - to SET a market object from parameters (calibration): uniform, sectioned, free-jump and spread-overlay curves
   and vol-clock events, which compose with :class:`~pricing.market.calibration.CompositeParamMap`.
 """
@@ -24,7 +24,7 @@ from pricing.market.curves import (
 from pricing.market.data import CurveKnot, MarketData
 from pricing.market.names import market_name, model_name, pillar_labels, tenor_label
 from pricing.market.params import MarketPatch
-from pricing.market.symbols import BUMP_LAYER_ID, require_finite
+from pricing.market.symbols import BUMP_LAYER_ID, DEFAULT_MODEL_ID, require_finite
 from pricing.maths.solvers import LinearConstraint, QuadraticPenalty
 
 
@@ -621,9 +621,14 @@ def sabr_param_map(market: MarketData, measure: str = "ALPHA", *, scenario_id: s
     )
 
 
-def fx_spot_map(market: MarketData, *, scenario_id: str = "BASE") -> RowFieldMap:
-    """The market's FX spots, shifted relatively: ``MD~FX~<FROM><TO>~SPOT`` (market data, not a model parameter)."""
+def fx_today_map(market: MarketData, *, scenario_id: str = "BASE", model_id: str = DEFAULT_MODEL_ID) -> RowFieldMap:
+    """Each currency's value today in one model, shifted relatively: ``MM~FX~<CCY>~TODAY``.
+
+    These are the points FX risk is taken to. A relative shift of one is a move of the whole value, so the
+    sensitivity to it is the position's worth in that currency today: the equivalent cash held.
+    """
     return RowFieldMap(
-        market, table="fx_spots", field="fx_rate", scenario_id=scenario_id, relative=True, lower=1e-300,
-        name_of=lambda r: market_name("FX", f"{r.from_ccy}{r.to_ccy}", "SPOT"),
+        market, table="fx_todays", field="today_value", scenario_id=scenario_id, relative=True, lower=1e-300,
+        name_of=lambda r: model_name("FX", r.ccy, "TODAY"),
+        where=lambda r: r.model_id == model_id,
     )

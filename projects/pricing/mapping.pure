@@ -205,19 +205,19 @@ Mapping pricing::Mapping
       quoteValue: [pricing::Store]MD_QUOTE.QUOTE_VALUE
    }
 
-   pricing::PrFxSpot[prFxSpot]: Relational
+   pricing::MmFxToday[mmFxToday]: Relational
    {
       ~primaryKey
       (
-         [pricing::Store]MD_FX_SPOT.MARKET_ID,
-         [pricing::Store]MD_FX_SPOT.FROM_CCY,
-         [pricing::Store]MD_FX_SPOT.TO_CCY
+         [pricing::Store]MM_FX_TODAY.MODEL_ID,
+         [pricing::Store]MM_FX_TODAY.MARKET_ID,
+         [pricing::Store]MM_FX_TODAY.CCY
       )
-      ~mainTable [pricing::Store]MD_FX_SPOT
-      scenarioId: [pricing::Store]@Pr_FxSpotScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
-      fromCcy: [pricing::Store]MD_FX_SPOT.FROM_CCY,
-      toCcy: [pricing::Store]MD_FX_SPOT.TO_CCY,
-      fxRate: [pricing::Store]MD_FX_SPOT.FX_RATE
+      ~mainTable [pricing::Store]MM_FX_TODAY
+      modelId: [pricing::Store]MM_FX_TODAY.MODEL_ID,
+      scenarioId: [pricing::Store]@Pr_FxTodayScenario | [pricing::Store]PR_SCENARIO.SCENARIO_ID,
+      ccy: [pricing::Store]MM_FX_TODAY.CCY,
+      todayValue: [pricing::Store]MM_FX_TODAY.TODAY_VALUE
    }
 
    pricing::PrConvexityAdj[prConvexityAdj]: Relational

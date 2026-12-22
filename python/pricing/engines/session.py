@@ -34,7 +34,7 @@ from pricing.instruments.rates import (
 from pricing.instruments.rows import CashflowRow, OisObsRow, SwaptionLegRow, SwaptionRow
 from pricing.instruments.swaptions import SwaptionSpec, expand_swaption_to_rows
 from pricing.market.params import ParamShifter, require_map_of
-from pricing.market.data import CurveKnot, DfTarget, FxSpotRow, MarketData, SabrPointRow, VolPointRow
+from pricing.market.data import CurveKnot, DfTarget, FxTodayRow, MarketData, SabrPointRow, VolPointRow
 from pricing.market.symbols import normalize_ccy
 
 

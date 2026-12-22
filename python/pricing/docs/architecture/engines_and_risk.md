@@ -68,8 +68,8 @@ database writes the curve from its knots, so the shifted curve is the curve rebu
 ## Other parameters (`RowFieldMap`)
 
 A parameter that is a number on a row needs only the table, the field and a name per row. Three uses:
-`vol_point_map` (`MM~IR_VOL~<SURFACE>~VOL~<expiry tenor>~<tenor>`), `sabr_param_map` (`ALPHA`, `RHO`, `NU`) and `fx_spot_map`
-(`MD~FX~<FROM><TO>~SPOT`, shifted relatively). A shift that takes a value outside its domain is refused, never clamped.
+`vol_point_map` (`MM~IR_VOL~<SURFACE>~VOL~<expiry tenor>~<tenor>`), `sabr_param_map` (`ALPHA`, `RHO`, `NU`) and `fx_today_map`
+(`MM~FX~<CCY>~TODAY`, each currency's value today, shifted relatively). A shift that takes a value outside its domain is refused, never clamped.
 
 ## Book, engine and session (`engines/session.py`, `risk/book.py`)
 

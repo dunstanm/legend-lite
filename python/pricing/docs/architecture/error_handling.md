@@ -18,7 +18,7 @@ query that asked raises it, naming the cashflow (see [discount factors](discount
 | `INVALID_CASHFLOW` | the row's terms are impossible, or a started coupon cannot be projected |
 | `MISSING_FIXING` | a fixing is still absent the day after its fixing time, an observation row is missing, or a fixing has no fixing time |
 | `DUPLICATE_KEY` | a key appears twice, or a scenario, binding, market or fixing row a cashflow reads is loaded twice |
-| `MISSING_FX_SPOT` | no positive spot from a cashflow's currency to the reporting currency |
+| `MISSING_FX_TODAY` | the cashflow's currency or the reporting currency has no positive value today (`MM_FX_TODAY`) |
 | `MISSING_CONVEXITY_ADJ` | a future has no convexity adjustment |
 | `INVALID_SWAPTION` | impossible option terms |
 | `PREMATURE_EXERCISE_DECISION` | a decision dated before the expiry |

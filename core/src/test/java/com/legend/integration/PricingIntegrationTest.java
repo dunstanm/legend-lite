@@ -60,7 +60,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         m.put("MD_FIXING_TIME", "RATE_INDEX,FIXING_DATE,FIXING_TS,FIXING_REQUIRED_TS");
         m.put("PR_OIS_OBS",
                 "TRADE_ID,LEG_ID,CF_IDX,OBS_IDX,ACCRUAL_START_DATE,ACCRUAL_END_DATE,FIXING_DATE,WEIGHT_DCF");
-        m.put("MD_FX_SPOT", "MARKET_ID,FROM_CCY,TO_CCY,FX_RATE");
+        m.put("MM_FX_TODAY", "MODEL_ID,MARKET_ID,CCY,TODAY_VALUE");
         m.put("MM_CONVEXITY_ADJ", "MODEL_ID,MARKET_ID,RATE_INDEX,START_DATE,END_DATE,ADJ");
         m.put("PR_SWAPTION",
                 "TRADE_ID,CCY,CSA,RATE_INDEX,EXPIRY_TS,SETTLE_DATE,SWAP_TENOR_MONTHS,"
@@ -803,7 +803,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         seeded.put("MM_DISCOUNT_BINDING", "M1,USD,USD,USD_OIS\nM1,EUR,USD,EUR_DISC_USD\n");
         seeded.put("MM_INDEX_BINDING", "M1,USD-TERM-3M,USD_OIS\nM1,USD-SOFR,USD_OIS\nM1,EUR-ESTR,EUR_ESTR\n");
         seeded.put("MD_FIXING", "USD-TERM-3M,2025-12-31,0.048\n");
-        seeded.put("MD_FX_SPOT", "BASE,EUR,USD,1.08\n");
+        seeded.put("MM_FX_TODAY", "M1,BASE,EUR,1.08\nM1,BASE,USD,1.0\n");
         seeded.put("PR_CASHFLOW", cfsCsv);
 
         var ccyRows = runSeeded(basePure, backend, seeded, "pricing::tradePvsInCcy('USD')").rows();
@@ -845,15 +845,15 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
                 "FRA_BAD_PAY,FRA,0,USD,USD,FRA,USD-TERM-3M,2026-04-02,2026-07-03,2026-03-31,2026-04-02,2026-07-03,2026-07-03,0.2555555555555556,0.2555555555555556,1000000.0,0.040,0.0,1.0\n");
         assertRefused(() -> runSeeded(basePure, backend, badFraPay, "pricing::tradePvsInCcy('USD')"), "INVALID_CASHFLOW");
 
-        // P2: Duplicate MD_FX_SPOT PK refused
+        // P2: Duplicate MM_FX_TODAY PK refused
         Map<String, String> dupFx = new LinkedHashMap<>(seeded);
-        dupFx.put("MD_FX_SPOT", "BASE,EUR,USD,1.08\nBASE,EUR,USD,1.09\n");
+        dupFx.put("MM_FX_TODAY", "M1,BASE,EUR,1.08\nM1,BASE,EUR,1.09\nM1,BASE,USD,1.0\n");
         assertDuplicatePkRefused(() -> runSeeded(basePure, backend, dupFx, "pricing::tradePvsInCcy('USD')"));
 
-        // Missing FX spot rate must fail loudly with MISSING_FX_SPOT
+        // A currency with no value today must fail loudly with MISSING_FX_TODAY
         Map<String, String> missingFx = new LinkedHashMap<>(seeded);
-        missingFx.put("MD_FX_SPOT", "");
-        assertRefused(() -> runSeeded(basePure, backend, missingFx, "pricing::tradePvsInCcy('USD')"), "MISSING_FX_SPOT");
+        missingFx.put("MM_FX_TODAY", "M1,BASE,USD,1.0\n");
+        assertRefused(() -> runSeeded(basePure, backend, missingFx, "pricing::tradePvsInCcy('USD')"), "MISSING_FX_TODAY");
     }
 
     /** A coupon's daily OIS observation schedule as PR_OIS_OBS rows: one accrual per business day (Monday to Friday
@@ -1011,7 +1011,7 @@ public class PricingIntegrationTest extends AbstractDatabaseTest {
         seeded.put("MM_VOL_BINDING", "M1,USD,USD-SOFR,NORMAL,USD_SURF\n");
         seeded.put("MM_VOL_POINT", volPtsNorm);
         seeded.put("MM_VOL_CLOCK_KNOT", clockKnots);
-        seeded.put("MD_FX_SPOT", "BASE,USD,EUR,0.92\n");
+        seeded.put("MM_FX_TODAY", "M1,BASE,USD,1.0\nM1,BASE,EUR,1.0869565217391304\n");
 
         var rows = runSeeded(basePure, backend, seeded, "pricing::swaptionPvs()").rows();
         Map<String, Double> pvs = new LinkedHashMap<>();
