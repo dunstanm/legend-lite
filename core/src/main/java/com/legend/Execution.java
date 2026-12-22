@@ -109,7 +109,7 @@ public final class Execution {
             java.util.Map<String, com.legend.executionplan.DataRef> files, @com.legend.base.Nullable String request,
             com.legend.executionplan.DataStores stores, java.util.Map<String, String> environment, Output output,
             com.legend.base.RunControl control) throws IOException {
-        return ProductRun.load(com.legend.planner.HistoryPlanner.load(ctx, deployment, ingest, files, request), stores,
+        return ProductRun.run(com.legend.planner.HistoryPlanner.load(ctx, deployment, ingest, files, request), stores,
                 environment, output, java.util.UUID.randomUUID(), control);
     }
 

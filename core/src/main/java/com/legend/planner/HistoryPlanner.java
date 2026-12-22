@@ -49,7 +49,7 @@ import java.util.stream.Stream;
  * the batch lands whole or not at all. Its number is one past the ingest's last, which {@link #LOCK} keeps; a row for
  * each dataset in {@link #METADATA} records it, and the plan answers what they say. A request that has landed lands
  * nothing again, and is answered with the batch it was. SQL and data only: each file is named by its digest, and the
- * runner is handed the files beside the plan ({@code exec.ProductRun#load}).
+ * runner is handed the files beside the plan ({@code exec.ProductRun#run}).
  */
 public final class HistoryPlanner {
 

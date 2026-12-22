@@ -151,7 +151,7 @@ abstract class HistoryLoads {
 
         List<String> run(RunControl control, Map<String, String> environment) throws IOException {
             StringWriter out = new StringWriter();
-            ProductRun.load(plan, DataStores.files(files), environment, new Output.Csv(out), UUID.randomUUID(), control);
+            ProductRun.run(plan, DataStores.files(files), environment, new Output.Csv(out), UUID.randomUUID(), control);
             return out.toString().lines().skip(1).toList();
         }
     }

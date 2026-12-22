@@ -43,7 +43,7 @@ own_corpus.matched:src/test/java/com/legend/AuditRound5Test.java	3
 
 own_corpus.matched:src/test/java/com/legend/CompilerFacadeTest.java	8
 
-own_corpus.matched:src/test/java/com/legend/CompilerModuleTest.java	15
+own_corpus.matched:src/test/java/com/legend/CompilerModuleTest.java	20
 
 own_corpus.matched:src/test/java/com/legend/CompilerTest.java	7
 
@@ -673,6 +673,8 @@ own_corpus.matched:src/test/java/org/finos/legend/lite/pct/extension/PctPlanRout
 
 own_corpus.rejected:src/test/java/com/legend/CatalogOnEveryDatabaseProgramTest.java	1
 
+own_corpus.rejected:src/test/java/com/legend/CompilerModuleTest.java	1
+
 own_corpus.rejected:src/test/java/com/legend/DecimalKindsTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/JudgesOnPlansTest.java	1
@@ -986,6 +988,8 @@ own_corpus.rejected:src/test/java/com/legend/resolver/StackShapeWitnessTest.java
 own_corpus.rejected:src/test/java/com/legend/server/CreateClassServiceTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/server/CreateClassTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/server/ModelTextInjectionFuzzTest.java	2
 

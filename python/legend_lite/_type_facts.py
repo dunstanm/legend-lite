@@ -192,6 +192,9 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     'TABLE_OF_ANOTHER_INGEST': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the table %1$s holds another ingest\'s rows: give this one a dataset group of its own (datasetGroup=...)', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'REQUEST_LANDED_OTHERWISE': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the request %1$s has landed with other files: another delivery needs an id of its own', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'WINDOW_FRAME_INVERTED': [
         {'arity': -1, 'emptySlot': -1, 'template': 'Invalid window frame boundary - lower bound of window frame cannot be greater than the upper bound!', 'slots': [], 'shape': 'TEMPLATE'},
     ],

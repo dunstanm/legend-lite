@@ -117,7 +117,7 @@ public final class ProductRun {
      *  says with {@code environment}'s values ({@link PlanSessions#signedIn}): {@code files} the delivered files it
      *  names, each by its digest. Whole or not at all, its answer written in {@code output} once it has landed. A
      *  database file it wrote is let go as it ends, so another program may open it. */
-    public static ExecutionPlan load(ExecutionPlan plan, com.legend.executionplan.DataStores files,
+    public static ExecutionPlan run(ExecutionPlan plan, com.legend.executionplan.DataStores files,
             Map<String, String> environment, Output output, java.util.UUID execution,
             com.legend.base.RunControl control) throws IOException {
         if (!plan.writes()) {

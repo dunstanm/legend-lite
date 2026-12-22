@@ -7,7 +7,8 @@ import com.legend.Compiler;
 import com.legend.Execution;
 import com.legend.base.Nullable;
 import com.legend.base.RunControl;
-import com.legend.error.LegendError;
+import com.legend.error.DataError;
+import com.legend.error.LegendCompileException;
 import com.legend.error.NotImplementedException;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
@@ -16,6 +17,7 @@ import com.legend.result.Output;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.io.StringWriter;
+import java.io.UncheckedIOException;
 import java.nio.charset.CharacterCodingException;
 import java.nio.file.FileVisitOption;
 import java.nio.file.Files;
@@ -84,7 +86,7 @@ final class LoadCommand {
     static int run(String[] args, Map<String, String> environment, PrintStream out, PrintStream err) {
         Asked asked;
         try {
-            asked = Asked.of(args);
+            asked = read(args);
         } catch (IllegalArgumentException wrong) {
             err.println("ERROR: " + wrong.getMessage() + " (legend-lite load --help)");
             return NOT_UNDERSTOOD;
@@ -99,80 +101,76 @@ final class LoadCommand {
             out.print(answer);
             out.flush();
             return LANDED;
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             err.println("ERROR: " + e);
             return REFUSED;
-        } catch (RuntimeException e) {
-            if (!(e instanceof LegendError || e instanceof NotImplementedException
-                    || e instanceof IllegalArgumentException)) {
-                throw e;
-            }
+        } catch (LegendCompileException | DataError | NotImplementedException | IllegalArgumentException e) {
             err.println("ERROR: " + e.getMessage());
             return REFUSED;
         }
     }
 
+    /** {@code args} read, or null where they ask for help. */
+    private static @Nullable Asked read(String[] args) {
+        List<String> models = new ArrayList<>();
+        Map<String, Path> files = new LinkedHashMap<>();
+        Map<String, String> once = new LinkedHashMap<>();
+        int word = word(args);
+        for (int i = 0; i < args.length; i++) {
+            String option = args[i];
+            if (i == word) {
+                continue;
+            }
+            if (option.equals("--help") || option.equals("-h")) {
+                return null;
+            }
+            if (!List.of("--model", "--deployment", "--ingest", "--file", "--request", "--duckdb-library")
+                    .contains(option)) {
+                throw new IllegalArgumentException("load takes no " + option);
+            }
+            if (++i == args.length) {
+                throw new IllegalArgumentException(option + " names nothing");
+            }
+            String value = args[i];
+            if (option.equals("--model")) {
+                models.add(value);
+            } else if (option.equals("--file")) {
+                int name = value.indexOf('=');
+                if (name < 1) {
+                    throw new IllegalArgumentException("--file " + value + " is no DATASET=PATH");
+                }
+                if (files.put(value.substring(0, name), Path.of(value.substring(name + 1))) != null) {
+                    throw new IllegalArgumentException("--file names two files for " + value.substring(0, name));
+                }
+            } else if (once.put(option, value) != null) {
+                throw new IllegalArgumentException("load takes one " + option);
+            }
+        }
+        String library = once.get("--duckdb-library");
+        if (library != null) {
+            LegendHttpServer.useLibrary(library);
+        }
+        if (models.isEmpty()) {
+            throw new IllegalArgumentException("load needs a --model");
+        }
+        if (files.isEmpty()) {
+            throw new IllegalArgumentException("load needs a --file");
+        }
+        return new Asked(models, needed(once, "--deployment"), needed(once, "--ingest"), files,
+                once.get("--request"));
+    }
+
+    private static String needed(Map<String, String> given, String option) {
+        String value = given.get(option);
+        if (value == null) {
+            throw new IllegalArgumentException("load needs " + option);
+        }
+        return value;
+    }
+
     /** A command line, read. */
     private record Asked(List<String> models, String deployment, String ingest, Map<String, Path> files,
             @Nullable String request) {
-
-        /** {@code args} read, or null where they ask for help. */
-        static @Nullable Asked of(String[] args) {
-            List<String> models = new ArrayList<>();
-            Map<String, Path> files = new LinkedHashMap<>();
-            Map<String, String> once = new LinkedHashMap<>();
-            int word = word(args);
-            for (int i = 0; i < args.length; i++) {
-                String option = args[i];
-                if (i == word) {
-                    continue;
-                }
-                if (option.equals("--help") || option.equals("-h")) {
-                    return null;
-                }
-                if (!List.of("--model", "--deployment", "--ingest", "--file", "--request", "--duckdb-library")
-                        .contains(option)) {
-                    throw new IllegalArgumentException("load takes no " + option);
-                }
-                if (++i == args.length) {
-                    throw new IllegalArgumentException(option + " names nothing");
-                }
-                String value = args[i];
-                if (option.equals("--model")) {
-                    models.add(value);
-                } else if (option.equals("--file")) {
-                    int name = value.indexOf('=');
-                    if (name < 1) {
-                        throw new IllegalArgumentException("--file " + value + " is no DATASET=PATH");
-                    }
-                    if (files.put(value.substring(0, name), Path.of(value.substring(name + 1))) != null) {
-                        throw new IllegalArgumentException("--file names two files for " + value.substring(0, name));
-                    }
-                } else if (once.put(option, value) != null) {
-                    throw new IllegalArgumentException("load takes one " + option);
-                }
-            }
-            String library = once.get("--duckdb-library");
-            if (library != null) {
-                LegendHttpServer.duckDbLibrary(library);
-            }
-            if (models.isEmpty()) {
-                throw new IllegalArgumentException("load needs a --model");
-            }
-            if (files.isEmpty()) {
-                throw new IllegalArgumentException("load needs a --file");
-            }
-            return new Asked(models, needed(once, "--deployment"), needed(once, "--ingest"), files,
-                    once.get("--request"));
-        }
-
-        private static String needed(Map<String, String> given, String option) {
-            String value = given.get(option);
-            if (value == null) {
-                throw new IllegalArgumentException("load needs " + option);
-            }
-            return value;
-        }
 
         void load(Map<String, String> environment, StringWriter answer) throws IOException {
             Map<String, DataRef> delivered = new LinkedHashMap<>();

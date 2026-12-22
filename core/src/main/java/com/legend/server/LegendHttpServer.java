@@ -973,7 +973,7 @@ public class LegendHttpServer {
     }
 
     /** DuckDB's C library read from {@code library}, refused by name where there is no such file. */
-    static void duckDbLibrary(String library) {
+    static void useLibrary(String library) {
         java.nio.file.Path file = java.nio.file.Path.of(library).toAbsolutePath();
         if (!java.nio.file.Files.isRegularFile(file)) {
             throw new IllegalArgumentException("--duckdb-library " + library + ": no such file");
@@ -1098,7 +1098,7 @@ public class LegendHttpServer {
         }
 
         if (library != null) {
-            duckDbLibrary(library);
+            useLibrary(library);
         }
         String bind = System.getenv("LEGEND_LITE_BIND");
         java.net.InetAddress address = bind == null || bind.strip().isEmpty()
