@@ -15,6 +15,8 @@ proposes to reverse these of the owner's rulings, each named where it is departe
   beside a holder (departure (g)).
 - **D13's wait before busy** (a second; the server's `--busy-wait` since 2026-12-15): 30 seconds by default
   (departure (i)).
+- **The server database pool's limit** (`docs/designs/2026-12-13-server-database-pool.md`, signed off 2026-12-13: at
+  most 8 connections a pool): 100, legend-engine's default (departure (k), 2026-12-22).
 - **The core reaches no jar** (`tools/deps/CoreClosureTest`, "a design change: it is the user's word"): exec reaches
   `commons-pool2` (departure (a)).
 
@@ -126,7 +128,7 @@ Fixing these one at a time means owning a pool implementation. The contributor p
 
 | The keeper (`main`) | `ConnectionPool` |
 |---|---|
-| a server database: 8 connections a key, lent and idle together | `CONNECTIONS`: `maxTotalPerKey` 8, `maxIdlePerKey` 8, `minIdlePerKey` 0 |
+| a server database: 8 connections a key, lent and idle together | `CONNECTIONS`: `maxTotalPerKey` 100, `maxIdlePerKey` 100, `minIdlePerKey` 0; departure (k) |
 | an in-memory database: one, lent one request at a time (`Sessions#lent`'s turn) | `DATABASE`: `maxTotalPerKey` 1, `maxIdlePerKey` 1; the borrow is the turn |
 | a named in-memory database: made once, joined by many sessions at once | `DATABASE`, borrowed to make or join it, given back at once |
 | a file: one holder, many sessions beside it; a write waits for read-only sessions to drain; reads join a read-write holder | `DATABASE`: one read-write session, lent one request at a time, as an in-memory database; departure (g) |
@@ -289,6 +291,24 @@ Fixing these one at a time means owning a pool implementation. The contributor p
   borrow on it within the evictor's few instructions; not reproduced. With no evictor (`evictEvery` zero: tests only)
   and no busy wait, it would not end. Every other close gives the slot back empty: a give-back, the cap and
   `closeIdle`. Closing idle things without the library's evictor, which would end it, is left for the owner's ruling.
+- **(k) A server database's key holds up to 100 connections (main: 8).** Proposed by the contributor on 2026-12-22,
+  awaiting the owner's ruling. `Settings.DEFAULT.connections` is 100, legend-engine's default pool size
+  (`DataSourceSpecification`: `legend.relational.maxPoolSize`, 100, read in the pinned legend-engine sources; one
+  Hikari pool for each data source, identity and credential type, `minimumIdle` 0, a 30 s wait for a connection, and
+  no bound across pools, as here).
+  - Why: a key needs about its request rate times its query's time in connections. At legend-engine's 100k requests a
+    minute, a database taking most of them at 50 ms a query needs about 83; on 8, the rest wait their turn and are
+    answered busy after the 30 s wait.
+  - What bounds it before 100: on the server, `--max-queries` (the requests that run a query at once, the machine's
+    processors by default, 4 at least), since a request holds one connection of a key at a time; the 100 is reached
+    only where it is raised, as its help says to where queries run on another machine. In a process that embeds exec
+    with no server, nothing but the 100.
+  - Idle ones still close after 10 minutes, so a key that was busy once does not keep 100 open.
+  - The database's own limit is not read: PostgreSQL's `max_connections` defaults to 100, so one lite process can take
+    all of a PostgreSQL's connections on one key, and processes past it are refused at the open (`too many clients`),
+    an open's failure, not busy. legend-engine is the same.
+  - No test asserted 8: they read `Settings.DEFAULT.connections()` or set their own. The contention measurements
+    below were made on 8 connections a key and stand as made.
 
 ## The one-seam goal
 
