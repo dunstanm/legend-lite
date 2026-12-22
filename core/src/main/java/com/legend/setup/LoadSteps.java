@@ -69,7 +69,7 @@ public record LoadSteps(List<ExecutionPlan.LoadStep> steps, Map<String, String> 
         return steps.add(of(List.of(new ExecutionPlan.LoadStep.File(file, switch (staging.reading()) {
             case com.legend.sql.dialect.BatchLanding.Reading.AtItsPath p -> reads(p.load());
             case com.legend.sql.dialect.BatchLanding.Reading.FromTheSession s ->
-                    new ExecutionPlan.LoadStep.Delivery.Copies(s.statement());
+                    new ExecutionPlan.LoadStep.Delivery.Copies(s.statement(), s.then());
         }, Integer.MAX_VALUE)))).build();
     }
 

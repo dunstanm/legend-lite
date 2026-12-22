@@ -112,8 +112,17 @@ abstract class HistoryLoads {
 
         /** The database asked directly: {@code sql}'s rows, their cells joined by commas. */
         List<String> rows(String sql) {
-            try (Sessions.Session s = PlanSessions.shared().open(target)) {
-                return Fixture.on(s, type()).texts(sql).stream().map(r -> String.join(",", r.stream()
+            return answered(PlanSessions.shared().open(target), sql);
+        }
+
+        /** The database changed by hand: {@code sql}, a change that returns rows. */
+        void change(String sql) {
+            answered(PlanSessions.shared().openToChange(target), sql);
+        }
+
+        private List<String> answered(Sessions.Session session, String sql) {
+            try (session) {
+                return Fixture.on(session, type()).texts(sql).stream().map(r -> String.join(",", r.stream()
                         .map(String::valueOf).toList())).toList();
             }
         }
@@ -170,7 +179,7 @@ abstract class HistoryLoads {
                 ]
                 """);
         String header = "ID,Free Text,N,I,S,T,F,D,P,Q,AT,DAY,OK";
-        assertEquals(List.of("desk.EVERY,1,false,3,3"), p.load(null, "EVERY", header + "\n"
+        assertEquals(List.of("EVERY,1,false,3,3"), p.load(null, "EVERY", header + "\n"
                 + "a,\"says \"\"hi\"\", twice\",9223372036854775807,-2147483648,32767,1,1.5,0.1,12.30,1.125,"
                 + "2026-12-22 09:00:00.123456,2026-12-22,true\n"
                 + "b,é ünï,-9223372036854775808,0,0,0,-0.25,1e3,-0.01,0,2026-12-22T09:00:00-05:00,2026-02-28,false\n"
@@ -181,7 +190,7 @@ abstract class HistoryLoads {
                 "b,é ünï,-9223372036854775808,0,0,0,-0.25,1000.0,-0.01,0.000,2026-12-22T14:00:00.000000000Z,"
                         + "2026-02-28,false",
                 "c,,,,,,,,,,,,"), p.query("|#I{t::Every.EVERY}#->sort(~ID->ascending())"));
-        assertEquals(List.of("desk.EVERY,2,false,0,0"), p.load(null, "EVERY", header + "\n"), "a file of no rows");
+        assertEquals(List.of("EVERY,2,false,0,0"), p.load(null, "EVERY", header + "\n"), "a file of no rows");
     }
 
     /** What a batch says of itself, and that each ingest's batches are numbered by themselves. */
@@ -194,14 +203,16 @@ abstract class HistoryLoads {
         assertEquals(List.of("C,1,false,1,1"), other.load(null, "C", "ID\n9\n"));
         assertEquals(List.of("A,2,false,1,1", "B,2,false,0,0"), p.load(null, "A", "ID\n1\n", "B", "ID\n"));
         assertEquals(List.of("t::Other,1", "t::Two,2"), p.rows("SELECT ingest, batch_id FROM batch_lock ORDER BY 1"));
-        assertEquals(List.of("A,1,DONE,eod-1", "A,2,DONE,64", "B,1,DONE,eod-1", "B,2,DONE,64", "C,1,DONE,64"),
+        assertEquals(List.of("a,1,DONE,eod-1,t::Two,A", "a,2,DONE,64,t::Two,A", "b,1,DONE,eod-1,t::Two,B",
+                        "b,2,DONE,64,t::Two,B", "c,1,DONE,64,t::Other,C"),
                 p.rows("SELECT table_name, table_batch_id, batch_status, CASE WHEN length(ingest_request_id) = 64 THEN '64'"
-                        + " ELSE ingest_request_id END FROM batch_metadata ORDER BY 1, 2"));
+                        + " ELSE ingest_request_id END, additional_metadata ->> 'ingest', additional_metadata ->>"
+                        + " 'dataset' FROM batch_metadata ORDER BY 1, 2"));
         assertEquals(List.of("[\"A-1.csv\"],2,2,0,0,0"), p.rows("SELECT batch_source_info ->> 'file_paths',"
                 + " batch_statistics ->> 'incomingRecordCount', batch_statistics ->> 'rowsInserted',"
                 + " batch_statistics ->> 'rowsUpdated', batch_statistics ->> 'rowsDeleted', batch_statistics ->>"
-                + " 'rowsTerminated' FROM batch_metadata WHERE table_name = 'A' AND table_batch_id = 1"));
-        assertEquals(List.of("0"), p.rows("SELECT count(*) FROM a JOIN batch_metadata m ON m.table_name = 'A' AND"
+                + " 'rowsTerminated' FROM batch_metadata WHERE table_name = 'a' AND table_batch_id = 1"));
+        assertEquals(List.of("0"), p.rows("SELECT count(*) FROM a JOIN batch_metadata m ON m.table_name = 'a' AND"
                 + " m.table_batch_id = lake_batch_id WHERE lake_append_time <> batch_start_ts_utc OR batch_start_ts_utc <>"
                 + " batch_end_ts_utc"));
     }
@@ -214,15 +225,15 @@ abstract class HistoryLoads {
         Project p = new Project(database, "t::Two", "datasetGroup=desk [ A( ID: BigInt ); B( ID: BigInt ); ]");
         String[] named = {"A", "ID\n1\n2\n", "B", "ID\n3\n"};
         String[] unnamed = {"A", "ID\n4\n", "B", "ID\n"};
-        assertEquals(List.of("desk.A,1,false,2,2", "desk.B,1,false,1,1"), p.load("eod's", named));
-        assertEquals(List.of("desk.A,2,false,1,1", "desk.B,2,false,0,0"), p.load(null, unnamed));
+        assertEquals(List.of("A,1,false,2,2", "B,1,false,1,1"), p.load("eod's", named));
+        assertEquals(List.of("A,2,false,1,1", "B,2,false,0,0"), p.load(null, unnamed));
         List<String> landed = p.everything();
         for (int again = 1; again <= 2; again++) {
-            assertEquals(List.of("desk.A,1,true,2,2", "desk.B,1,true,1,1"), p.load("eod's", named));
-            assertEquals(List.of("desk.A,2,true,1,1", "desk.B,2,true,0,0"), p.load(null, unnamed));
+            assertEquals(List.of("A,1,true,2,2", "B,1,true,1,1"), p.load("eod's", named));
+            assertEquals(List.of("A,2,true,1,1", "B,2,true,0,0"), p.load(null, unnamed));
         }
         assertEquals(landed, p.everything());
-        assertEquals(List.of("desk.A,3,false,1,1", "desk.B,3,false,0,0"), p.load("the same files, delivered again", unnamed));
+        assertEquals(List.of("A,3,false,1,1", "B,3,false,0,0"), p.load("the same files, delivered again", unnamed));
         assertEquals(List.of("C,1,false,1,1"), new Project(database, "t::Other", "[ C( ID: BigInt ); ]").load("eod's", "C",
                 "ID\n1\n"), "another ingest's");
     }
@@ -252,7 +263,7 @@ abstract class HistoryLoads {
         String first = "ID\n1\n";
         String[] broken = {
                 "N,ID,AT\n1,a,\n", "ID,N\na,1\n", "", "ID,N,AT\na,1\n", "ID,N,AT\na,1,,x\n", "ID,N,AT\na,x,\n",
-                "ID,N,AT\na,1.7,\n", "ID,N,AT\na,9223372036854775808,\n", "ID,N,AT\na,1,22/12/2026\n", "ID,N,AT\n,1,\n",
+                "ID,N,AT\na,1.7,\n", "ID,N,AT\na,9223372036854775808,\n", "ID,N,AT\na,1,2026-02-30\n", "ID,N,AT\n,1,\n",
                 "ID,N,AT\na,1,\na,2,\n"};
         Project empty = new Project(database(), "t::Two", datasets);
         for (String second : broken) {
@@ -269,12 +280,79 @@ abstract class HistoryLoads {
                     .contains("the file 'SECOND-"));
             assertEquals(landed, p.everything(), second);
         }
-        // another ingest's batch into the same tables breaks where it is recorded, its rows added by then
-        Project other = new Project(database, "t::Other", datasets);
-        refused("another ingest's tables", () -> other.load(null, "FIRST", first, "SECOND", "ID,N,AT\n"));
-        assertEquals(landed, p.everything());
         // and none of them took a number
-        assertEquals(List.of("desk.FIRST,2,false,1,1", "desk.SECOND,2,false,0,0"), p.load(null, "FIRST", first, "SECOND", "ID,N,AT\n"));
+        assertEquals(List.of("FIRST,2,false,1,1", "SECOND,2,false,0,0"), p.load(null, "FIRST", first, "SECOND", "ID,N,AT\n"));
+    }
+
+    /** A table holds one ingest's rows, however another spells its name and whatever its own batches' numbers are. */
+    @Test
+    void aTableIsOneIngests() throws Exception {
+        String database = database();
+        String columns = "( ID: BigInt ); ]";
+        Project first = new Project(database, "t::First", "[ Trades" + columns);
+        first.load(null, "Trades", "ID\n1\n");
+        first.load(null, "Trades", "ID\n2\n");
+        String schema = first.rows("SELECT table_schema FROM information_schema.tables WHERE table_name = 'batch_lock'")
+                .getFirst();
+        List<String> landed = first.everything();
+        for (String datasets : List.of("[ Trades", "[ TRADES", "datasetGroup=" + schema + " [ trades",
+                "datasetGroup=" + schema.toUpperCase(java.util.Locale.ROOT) + " [ 'TRADES'")) {
+            Project other = new Project(database, "t::Other", datasets + columns);
+            String name = datasets.replaceAll(".*\\[ |'", "");
+            // a file of its own, and one the first ingest has landed, whose request has the same id
+            for (String file : List.of("ID\n3\n", "ID\n2\n")) {
+                assertTrue(refused(datasets, () -> other.load(null, name, file)).contains(
+                        "the table trades holds another ingest's rows"), datasets);
+                assertEquals(landed, first.everything(), datasets);
+            }
+        }
+        // one whose own batches are past the first ingest's, when it takes a dataset of that name
+        new Project(database, "t::Other", "[ Orders" + columns).load(null, "Orders", "ID\n3\n");
+        Project added = new Project(database, "t::Other", "[ Orders( ID: BigInt ); Trades" + columns);
+        List<String> before = first.everything();
+        for (int batch = 2; batch <= 4; batch++) {
+            assertTrue(refused("added", () -> added.load(null, "Orders", "ID\n", "Trades", "ID\n3\n")).contains(
+                    "the table trades holds another ingest's rows"));
+            assertEquals(before, first.everything());
+            new Project(database, "t::Other", "[ Orders" + columns).load(null, "Orders", "ID\n" + batch + "\n");
+            before = first.everything();
+        }
+        assertEquals(List.of("Trades,1,false,1,1"), new Project(database, "t::Other2", "datasetGroup=other [ Trades" + columns)
+                .load(null, "Trades", "ID\n3\n"));
+        // a table whose batches do not say whose they are, as another program would leave them
+        first.change("UPDATE batch_metadata SET additional_metadata = NULL RETURNING table_name");
+        assertTrue(refused("nobody's", () -> first.load(null, "Trades", "ID\n9\n")).contains(
+                "the table trades holds another ingest's rows"));
+    }
+
+    /** A date or a time says its year first, in four digits: written another way, one database reads it as a day another
+     *  does not, so it is refused. A time is cut to the microsecond, never rounded into the next day. */
+    @Test
+    void aDateSaysOneDayOnEveryDatabase() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( ID: BigInt, DAY: StrictDate, AT: Timestamp ) pk=[ DAY, AT ]; ]");
+        String header = "ID,DAY,AT\n";
+        for (String when : List.of("24/01/02", "24-01-02", "01/02/24", "20261222", "today", "now", "epoch", "infinity",
+                " 2026-12-22", "Dec 22 2026")) {
+            for (String row : List.of("2," + when + ",2026-12-22", "2,2026-12-22," + when)) {
+                String said = refused(when, () -> p.load(null, "T", header + "1,2026-12-22,2026-12-22 09:00:00\n" + row
+                        + "\n"));
+                assertTrue(said.contains("the file 'T-") && said.contains("its year in four digits, as 2026-12-22"), said);
+            }
+        }
+        assertEquals(List.of(), p.everything());
+        assertEquals(List.of("T,1,false,5,5"), p.load(null, "T", header
+                + "1,2026-12-22,2026-12-22\n"
+                + "2,2026/12/22,2026-12-22 09:00:00.1234567\n"
+                + "3,2026-1-2,2026-12-22T09:00:00.123456789-05:00\n"
+                + "4,9999-12-31,9999-12-31 23:59:59.9999999\n"
+                + "5,0001-01-01,2026-12-22 09:00:00Z\n"));
+        assertEquals(List.of("1,2026-12-22,2026-12-22 00:00:00", "2,2026-12-22,2026-12-22 09:00:00.123456",
+                "3,2026-01-02,2026-12-22 14:00:00.123456", "4,9999-12-31,9999-12-31 23:59:59.999999",
+                "5,0001-01-01,2026-12-22 09:00:00"), p.rows("SELECT id, CAST(\"day\" AS VARCHAR), CAST(\"at\" AS"
+                        + " VARCHAR) FROM t ORDER BY id"));
+        // a key is the day it says, not the text that says it
+        assertTrue(refused("a key twice", () -> p.load(null, "T", header + "1,2026-12-22,2026-12-22\n"
+                + "2,2026/12/22,2026-12-22 00:00\n")).contains("the file 'T-"));
     }
 
     private static String refused(String what, Callable<?> load) {
@@ -309,16 +387,39 @@ abstract class HistoryLoads {
         assertEquals(List.of(), p.everything());
     }
 
-    /** A file each database's own reader takes or refuses as it does: a mark before the header, an empty line, an empty
-     *  value past the last column, a whole number written another way, a text longer than its column. Nothing a file
-     *  says is lost where one is taken (the register's history-target). */
-    static final List<String> READERS_OWN = List.of("\uFEFFID,N\na,1\n", "ID,N\n\na,1\n", "ID,N\na,1,\n", "ID,N\na,1.0\n",
-            "ID,N\na long name,1\n");
+    /** A file whose every line each database reads as it is written. */
+    @Test
+    void aFileLandsAsItIsWritten() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( NAME: String ); ]");
+        String[][] files = {
+                {"NAME\r\na\r\nb\r\n", "a", "b"},
+                {"NAME\na\n\"\\.\"\nb\n", "a", "\\.", "b"},
+                {"NAME\n \\.\n\\.x\nb\\.\n\\\\.\n", " \\.", "\\.x", "b\\.", "\\\\."},
+                {"NAME\n\"a\n\\.\nb\"\nc\n", "a\n\\.\nb", "c"},
+                {"NAME\na\n\\.", "a", "\\."},
+                {"NAME\n\"5\"\" pipe\"\n\"\"\"\"\n\"a,b\"\n", "5\" pipe", "\"", "a,b"}};
+        for (int i = 0; i < files.length; i++) {
+            p.load(null, "T", files[i][0]);
+            assertEquals(List.of(files[i]).subList(1, files[i].length).stream().sorted().toList(), p.rows("SELECT name FROM"
+                    + " t WHERE lake_batch_id = " + (i + 1)).stream().sorted().toList(), files[i][0]);
+        }
+    }
+
+    /** A file one database's own reader takes and the other's refuses, and the rows where it is taken: a mark before the
+     *  header, an empty line, an empty value past the last column, a whole number written another way, a text longer than
+     *  its column, a line that is only {@code \.}, a quote inside a value that is not in quotes, a space past one's
+     *  closing quote. No file lands otherwise than it is written (the register's history-target). */
+    static final Map<String, List<String>> READERS_OWN = Map.of("\uFEFFID,N\na,1\n", List.of("a,1"),
+            "ID,N\n\na,1\n", List.of("a,1"), "ID,N\na,1,\n", List.of("a,1"), "ID,N\na,1.0\n", List.of("a,1"),
+            "ID,N\na long name,1\n", List.of("a long name,1"), "ID\na\n\\.\nb\n", List.of("a", "\\.", "b"),
+            "ID\r\n\\.\r\nb\r\n", List.of("\\.", "b"), "ID,N\n5\",1\n6\",2\n", List.of("5\",1", "6\",2"),
+            "ID,N\n\"a\" ,1\n", List.of("a,1"));
 
     final List<String> readersOwn(String file) throws Exception {
-        Project p = new Project(database(), "t::One", "[ T( ID: Varchar(3), N: BigInt ); ]");
+        boolean two = file.contains(",");
+        Project p = new Project(database(), "t::One", two ? "[ T( ID: Varchar(3), N: BigInt ); ]" : "[ T( ID: Varchar(3) ); ]");
         p.load(null, "T", file);
-        return p.rows("SELECT id, n FROM t");
+        return p.rows(two ? "SELECT id, n FROM t" : "SELECT id FROM t");
     }
 
     /** Several loads at once, the first ever among them: each lands whole under a number of its own or is refused and

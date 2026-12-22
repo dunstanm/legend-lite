@@ -43,6 +43,14 @@ class HistoryPlannerTest {
             {
               store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test;
             }
+            RelationalDatabaseConnection t::NamedInMemory
+            {
+              store: t::DB; type: DuckDB; specification: DuckDB { path: ':memory:'; }; auth: Test;
+            }
+            RelationalDatabaseConnection t::NoPath
+            {
+              store: t::DB; type: DuckDB; specification: DuckDB { path: ''; }; auth: Test;
+            }
             RelationalDatabaseConnection t::H2
             {
               store: t::DB; type: H2; specification: LocalH2 { }; auth: DefaultH2;
@@ -76,7 +84,9 @@ class HistoryPlannerTest {
             assertEquals(List.of(), problems(trades, on));
             assertEquals(List.of(), problems(trades, on + " keep [ appended: all, milestoned: versions ]"));
         }
-        refused(trades, "t::InMemory", "history target t::InMemory is a database in the memory of the program that opens it");
+        for (String on : List.of("t::InMemory", "t::NamedInMemory", "t::NoPath")) {
+            refused(trades, on, "history target " + on + " is a database in the memory of the program that opens it");
+        }
         refused(trades, "t::H2", "history target t::H2 is a H2 connection, on which lite keeps no history yet");
         refused(trades, "t::Nowhere", "history target t::Nowhere is no connection the model declares");
         for (String keep : List.of("appended: LastRows(10)", "milestoned: current", "appended: versions", "TRADES: all")) {
@@ -104,6 +114,13 @@ class HistoryPlannerTest {
                                     "Trades").replace(" [", group + " ["), "t::Trades, t::Again", "t::File"), "t::D"));
         }
         assertEquals(List.of(), problems(appended(TRADES).replace(" [", " datasetGroup=main ["), "t::Server"));
+        for (String ingest : List.of(appended(TRADES.replace("TRADES", "'" + "A".repeat(62) + "é'")),
+                appended(TRADES.replace("QTY", "A".repeat(64))),
+                appended(TRADES).replace(" [", " datasetGroup=" + "A".repeat(64) + " ["))) {
+            refused(ingest, "t::Server", ", of which a Postgres database keeps the first 63 bytes");
+            assertEquals(List.of(), problems(ingest, "t::File"));
+        }
+        assertEquals(List.of(), problems(appended(TRADES.replace("TRADES", "A".repeat(63))), "t::Server"));
     }
 
     private static DataRef file(String name, String digest) {

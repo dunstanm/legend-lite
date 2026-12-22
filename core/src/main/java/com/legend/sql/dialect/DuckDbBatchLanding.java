@@ -6,8 +6,8 @@ package com.legend.sql.dialect;
 import com.legend.sql.RaiseKind;
 import com.legend.sql.SqlDdl;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -31,6 +31,11 @@ final class DuckDbBatchLanding extends BatchLanding {
     }
 
     @Override
+    public int longestName() {
+        return Integer.MAX_VALUE;
+    }
+
+    @Override
     String columnsOf(SqlDdl.CreateTable table) {
         String where = table.temporary() ? "database_name = 'temp'"
                 : "database_name = current_database() AND lower(schema_name) = lower("
@@ -40,8 +45,9 @@ final class DuckDbBatchLanding extends BatchLanding {
     }
 
     /** {@inheritDoc} Its reader names the columns as it is told, whatever the header says, so the header is read as a
-     *  row first; and it rounds a number read into a column of whole ones, so such a number is read with its fraction
-     *  and refused for it. A time is read with the offset it is written with, and kept as UTC. */
+     *  row first; the texts of dates and times are read next, for the year they start with; and it rounds a number read
+     *  into a column of whole ones, so such a number is read with its fraction and refused for it. A time is read with
+     *  the offset it is written with, and kept as UTC. */
     @Override
     public Staging staging(SqlDdl.CreateTable staged, char delimiter, char quote) {
         List<SqlDdl.Column> columns = staged.columns();
@@ -56,15 +62,20 @@ final class DuckDbBatchLanding extends BatchLanding {
                             .collect(Collectors.joining(", ")))
                     + " END FROM (SELECT * FROM read_csv(?, header = false" + options + IntStream.range(0, columns.size())
                             .mapToObj(i -> "'c" + i + "': 'VARCHAR'").collect(Collectors.joining(", ")) + "}) LIMIT 1)";
-            return new SqlDialect.CsvLoad(List.of(header, "INSERT INTO " + named(staged) + " SELECT "
-                    + each(columns, this::kept) + " FROM read_csv(?, header = true" + options
-                    + each(columns, c -> literal(c.name()) + ": " + literal(readAs(c))) + "})"), List.of());
+            List<String> statements = new ArrayList<>(List.of(header));
+            if (!dated(staged).isEmpty()) {
+                statements.add("SELECT CASE" + dated(staged).stream().map(c -> " WHEN bool_or(NOT regexp_matches("
+                        + dialect.delimited(c.name()) + ", '" + YEAR_FIRST + "')) THEN "
+                        + raise(RaiseKind.FILE_DATE_WITHOUT_YEAR, c.name())).collect(Collectors.joining())
+                        + " ELSE NULL END FROM read_csv(?, header = true" + options
+                        + each(columns, c -> literal(c.name()) + ": 'VARCHAR'") + "})");
+            }
+            statements.add("INSERT INTO " + named(staged) + " SELECT " + each(columns, this::kept)
+                    + " FROM read_csv(?, header = true" + options
+                    + each(columns, c -> literal(c.name()) + ": " + literal(readAs(c))) + "})");
+            return new SqlDialect.CsvLoad(statements, List.of());
         }, SqlDialect.CsvLoad::withSites);
         return new Staging(List.of(dialect.render(staged)), new Reading.AtItsPath(load));
-    }
-
-    private static String each(List<SqlDdl.Column> columns, Function<SqlDdl.Column, String> written) {
-        return columns.stream().map(written).collect(Collectors.joining(", "));
     }
 
     /** The type the reader converts {@code c}'s text to: nineteen digits before the point hold every 64-bit number. */
@@ -72,7 +83,7 @@ final class DuckDbBatchLanding extends BatchLanding {
         return switch (holds(c)) {
             case WHOLE_NUMBER -> "DECIMAL(38,19)";
             case INSTANT -> "TIMESTAMPTZ";
-            case OTHER -> dialect.ddlType(c.type());
+            case DECIMAL, DAY, OTHER -> dialect.ddlType(c.type());
         };
     }
 
@@ -83,7 +94,7 @@ final class DuckDbBatchLanding extends BatchLanding {
             case WHOLE_NUMBER -> "CASE WHEN " + read + " <> trunc(" + read + ") THEN "
                     + raise(RaiseKind.FILE_NUMBER_NOT_WHOLE, c.name()) + " ELSE " + read + " END";
             case INSTANT -> read + " AT TIME ZONE 'UTC'";
-            case OTHER -> read;
+            case DECIMAL, DAY, OTHER -> read;
         };
     }
 }

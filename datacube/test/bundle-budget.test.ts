@@ -616,8 +616,8 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  table keeps; the user, 2026-12-19, "Bump the download limits if needed"). Measured 453,016 on Linux x86-64, 452,506
  *  before; the rest is room for Linux arm64's 13 more.
  *  453,100 -> 453,400 (2026-12-22, phase 6's step 2, docs/designs/2026-12-22-lakehouse-end-to-end.md: the raise table
- *  this page carries says why a delivered file cannot land, in three kinds more; the same word of the user's).
- *  Measured 453,242 on Linux x86-64; main f8a8d01bb6 measured 453,098, less room than Linux arm64 takes. */
+ *  this page carries says why a delivered file cannot land, in five kinds more; the same word of the user's).
+ *  Measured 453,363 on Linux x86-64; main f8a8d01bb6 measured 453,098, less room than Linux arm64 takes. */
 const BUDGET = 453_400;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its

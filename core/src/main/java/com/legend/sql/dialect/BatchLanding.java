@@ -10,6 +10,8 @@ import com.legend.sql.SqlFn;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * WHAT ONLY ITS DATABASE CAN SAY OF A BATCH that lands in tables keeping their history
@@ -30,12 +32,16 @@ public abstract class BatchLanding {
      *  refuses the second load. */
     public abstract List<String> locks(String ingest, List<SqlDdl.CreateTable> tables);
 
-    /** How {@code staged}, a temporary table, is made and filled from a CSV file: a header of its columns' names in
-     *  their order, each value converted to its column's type, an empty cell NULL. */
+    /** How {@code staged}, a table of the session's own, is made and filled from a CSV file: a header of its columns'
+     *  names in their order, each value converted to its column's type, an empty cell NULL. A date or a time starts
+     *  with its year in four digits ({@link #YEAR_FIRST}), and a time is cut to the microsecond. */
     public abstract Staging staging(SqlDdl.CreateTable staged, char delimiter, char quote);
 
     /** The schema of a table whose name says none. */
     public abstract String defaultSchema();
+
+    /** The most bytes of UTF-8 the database keeps of a name: a longer one is cut, so two can become one. */
+    public abstract int longestName();
 
     /** The query of {@code table}'s columns as the catalog holds them: each one's {@code name}, its {@code type} as
      *  the database writes it, and its {@code place} from 1. */
@@ -75,16 +81,34 @@ public abstract class BatchLanding {
         return dialect.stringLit(text);
     }
 
+    /** How a date or a time must start, as a pattern: what {@code 24/01/02} says, each database reads another way. */
+    static final String YEAR_FIRST = "^[0-9]{4}[^0-9]";
+
     /** What a column of a delivered file holds, as far as its reading goes. */
-    enum Holds { WHOLE_NUMBER, INSTANT, OTHER }
+    enum Holds { WHOLE_NUMBER, DECIMAL, DAY, INSTANT, OTHER }
 
     static Holds holds(SqlDdl.Column c) {
-        return !(c.type() instanceof SqlDdl.ColumnType.Plain p) ? Holds.OTHER : switch (p.kind()) {
-            case BIGINT, INTEGER, SMALLINT, TINYINT -> Holds.WHOLE_NUMBER;
-            case TIMESTAMP -> Holds.INSTANT;
-            case FLOAT, DOUBLE, REAL, BIT, DATE, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, VARCHAR, OTHER, DISTINCT,
-                    ARRAY, OBJECT -> Holds.OTHER;
+        return switch (c.type()) {
+            case SqlDdl.ColumnType.Scaled s -> Holds.DECIMAL;
+            case SqlDdl.ColumnType.Sized s -> Holds.OTHER;
+            case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
+                case BIGINT, INTEGER, SMALLINT, TINYINT -> Holds.WHOLE_NUMBER;
+                case DATE -> Holds.DAY;
+                case TIMESTAMP -> Holds.INSTANT;
+                case FLOAT, DOUBLE, REAL, BIT, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, VARCHAR, OTHER, DISTINCT,
+                        ARRAY, OBJECT -> Holds.OTHER;
+            };
         };
+    }
+
+    /** The columns whose values are dates or times. */
+    static List<SqlDdl.Column> dated(SqlDdl.CreateTable table) {
+        return table.columns().stream().filter(c -> holds(c) == Holds.DAY || holds(c) == Holds.INSTANT).toList();
+    }
+
+    /** What {@code written} gives of each of {@code columns}, a comma between. */
+    static String each(List<SqlDdl.Column> columns, Function<SqlDdl.Column, String> written) {
+        return columns.stream().map(written).collect(Collectors.joining(", "));
     }
 
     /** A staged table's making and its filling. */
@@ -101,8 +125,11 @@ public abstract class BatchLanding {
         record AtItsPath(SqlDialect.CsvLoad load) implements Reading {
         }
 
-        /** From its session: {@code statement}, then the file's bytes. */
-        record FromTheSession(String statement) implements Reading {
+        /** From its session: {@code statement}, then the file's bytes, then what makes of them what the table keeps. */
+        record FromTheSession(String statement, List<String> then) implements Reading {
+            public FromTheSession {
+                then = List.copyOf(then);
+            }
         }
     }
 }

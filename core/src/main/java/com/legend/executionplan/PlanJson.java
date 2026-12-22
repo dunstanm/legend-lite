@@ -1106,6 +1106,7 @@ public final class PlanJson {
                     case LoadStep.Delivery.Copies c -> {
                         delivery.put("_type", "copies");
                         delivery.put("statement", c.statement());
+                        delivery.put("then", c.then());
                     }
                 }
                 o.put("delivery", delivery);
@@ -1753,7 +1754,7 @@ public final class PlanJson {
                 LoadStep.Delivery delivery = switch (d.getString("_type")) {
                     case "reads" -> new LoadStep.Delivery.Reads(d.getStringArray("statements"),
                             d.getStringArray("after"), readSites(d));
-                    case "copies" -> new LoadStep.Delivery.Copies(d.getString("statement"));
+                    case "copies" -> new LoadStep.Delivery.Copies(d.getString("statement"), d.getStringArray("then"));
                     default -> throw new IllegalArgumentException("a file load's delivery is the database's reading of"
                             + " it: " + d.getString("_type"));
                 };

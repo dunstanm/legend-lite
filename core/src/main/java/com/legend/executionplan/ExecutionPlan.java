@@ -347,7 +347,13 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                                     field(sb, statement);
                                 }
                             }
-                            case LoadStep.Delivery.Copies c -> field(sb.append("copies"), c.statement());
+                            case LoadStep.Delivery.Copies c -> {
+                                field(sb.append("copies"), c.statement()).append("then").append(c.then().size())
+                                        .append(':');
+                                for (String statement : c.then()) {
+                                    field(sb, statement);
+                                }
+                            }
                         }
                     }
                     case LoadStep.Bound b -> {
@@ -1487,10 +1493,17 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
             }
 
             /** THE FILE'S BYTES SENT TO THE DATABASE'S OWN READER, which is on another machine and reads no path of the
-             *  runner's (Postgres's {@code COPY ... FROM STDIN}): {@code statement}, then the bytes as they are. */
-            record Copies(String statement) implements Delivery {
+             *  runner's (Postgres's {@code COPY ... FROM STDIN}): {@code statement}, the bytes as they are, and
+             *  {@code then}, what the database makes of what it read. */
+            record Copies(String statement, List<String> then) implements Delivery {
                 public Copies {
                     Objects.requireNonNull(statement, "statement");
+                    then = List.copyOf(then);
+                }
+
+                /** The statements after the bytes, as the plan holds them. */
+                public List<PlannedSql> plannedThen() {
+                    return PlannedSql.allFromPlan(then);
                 }
 
                 /** The statement, as the plan holds it: what a session sends ({@link PlannedSql}). */

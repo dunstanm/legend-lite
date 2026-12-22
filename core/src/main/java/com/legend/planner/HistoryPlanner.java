@@ -33,6 +33,7 @@ import com.legend.sql.SqlType;
 import com.legend.sql.dialect.BatchLanding;
 import com.legend.sql.dialect.SqlDialect;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -56,6 +57,10 @@ public final class HistoryPlanner {
      *  batch, with the columns legend-engine's loader records one by. */
     static final String LOCK = "batch_lock";
     static final String METADATA = "batch_metadata";
+
+    /** What lite adds to a batch's row: whose rows its table holds, and the dataset by its own name. */
+    private static final String INGEST = "ingest";
+    private static final String DATASET = "dataset";
 
     /** The longest request id {@link #METADATA} keeps: a SHA-256 in hex, as legend-engine's. */
     private static final int REQUEST_ID = 64;
@@ -89,7 +94,8 @@ public final class HistoryPlanner {
         }
         String group = ctx.findIngest(ingest).orElseThrow().ingest().datasetGroup();
         List<Landing> landings = datasets.stream().map(d -> new Landing(Ddl.createTable(ctx.findOwnTableDefinition(
-                ingest, d).orElseThrow(), group), Objects.requireNonNull(files.get(d)))).toList();
+                ingest, d).orElseThrow(), group), tableOf(group, d, connection.databaseType()),
+                Objects.requireNonNull(files.get(d)))).toList();
         String id = request != null ? request
                 : Hash.ofUtf8(String.join("\n", landings.stream().map(l -> l.file().digest()).toList())).hex();
         SqlDialect dialect = Databases.dialect(connection.databaseType());
@@ -97,13 +103,9 @@ public final class HistoryPlanner {
                 ConnectionPlans.of(connection), null), dialect)).plan();
     }
 
-    /** A dataset's table, its own columns alone, and the file its rows of this batch are in. */
-    private record Landing(SqlDdl.CreateTable table, DataRef file) {
-
-        /** The table's name in {@link #METADATA}: after its dataset group's, where it is in one. */
-        String name() {
-            return table.schema() == null ? table.table() : table.schema() + "." + table.table();
-        }
+    /** A dataset's table, its own columns alone, the name {@link #METADATA} records it by ({@link #tableOf}), and the file
+     *  its rows of this batch are in. */
+    private record Landing(SqlDdl.CreateTable table, String name, DataRef file) {
     }
 
     /** Whether lite lands batches on a database of {@code type}. */
@@ -111,16 +113,20 @@ public final class HistoryPlanner {
         return Databases.implemented().contains(type) && Databases.dialect(type).batchLanding() != null;
     }
 
-    /** The table {@code d} of {@code ingest} is kept in on a database of {@code type}, after its schema: its dataset
-     *  group's, or the database's own. In lower case, as a database reads a bare name in any. */
+    /** The one name of the table {@code d} of {@code ingest} is kept in on a database of {@code type}, which
+     *  {@link #METADATA} records it by: after its dataset group's, unless that is the schema a bare name is in anyway;
+     *  in lower case, since a database reads a bare name in any. */
     static String tableOf(IngestDefinition ingest, Protocol.PIngestDataset d, ConnectionDefinition.DatabaseType type) {
         return tableOf(ingest.ingest().datasetGroup(), d.name(), type);
     }
 
     private static String tableOf(@Nullable String group, String name, ConnectionDefinition.DatabaseType type) {
-        String schema = group != null ? group
-                : Objects.requireNonNull(Databases.dialect(type).batchLanding()).defaultSchema();
-        return (schema + "." + name).toLowerCase(Locale.ROOT);
+        return (group == null || group.equalsIgnoreCase(landingOn(type).defaultSchema()) ? name : group + "." + name)
+                .toLowerCase(Locale.ROOT);
+    }
+
+    private static BatchLanding landingOn(ConnectionDefinition.DatabaseType type) {
+        return Objects.requireNonNull(Databases.dialect(type).batchLanding());
     }
 
     /** Why {@code d} of {@code ingest} cannot be kept on a history target of {@code type} yet, or null. */
@@ -137,10 +143,18 @@ public final class HistoryPlanner {
             return "is no appended delta of CSV files with its columns written out (Delta<CSV>, writeMode=AppendOnly),"
                     + " which is all a history target lands so far";
         }
-        for (com.legend.protocol.TypeExpression.Column c : columns.columns()) {
-            if (c.name().equalsIgnoreCase(IngestWords.LAKE_BATCH_ID)
-                    || c.name().equalsIgnoreCase(IngestWords.LAKE_APPEND_TIME)) {
-                return "declares the column " + c.name() + ", which its history adds";
+        List<String> names = columns.columns().stream().map(com.legend.protocol.TypeExpression.Column::name).toList();
+        for (String name : names) {
+            if (name.equalsIgnoreCase(IngestWords.LAKE_BATCH_ID) || name.equalsIgnoreCase(IngestWords.LAKE_APPEND_TIME)) {
+                return "declares the column " + name + ", which its history adds";
+            }
+        }
+        int longest = landingOn(type).longestName();
+        for (String name : Stream.concat(Stream.of(Objects.requireNonNullElse(ingest.ingest().datasetGroup(), ""),
+                d.name()), names.stream()).toList()) {
+            if (name.getBytes(StandardCharsets.UTF_8).length > longest) {
+                return "has the name " + name + ", of which a " + type + " database keeps the first " + longest
+                        + " bytes: two such names could be one there";
             }
         }
         String table = tableOf(ingest, d, type);
@@ -194,7 +208,7 @@ public final class HistoryPlanner {
                     select(new SqlSource.Dual(), not(new SqlExpr.Exists(select(read(LOCK, "l"), ofIngest(),
                             List.of(one())))), List.of(value("ingest", SqlType.Scalar.VARCHAR, text(ingest)),
                                     value("batch_id", SqlType.Scalar.BIGINT, new SqlExpr.IntLit(0))))));
-            steps.add(new ExecutionPlan.Check(PlanMaker.sql(landedOtherwise(), dialect, target)));
+            steps.add(new ExecutionPlan.Check(PlanMaker.sql(refused(), dialect, target)));
             SqlExpr next = SqlExpr.Call.of(SqlFn.PLUS, column("l", "batch_id"), new SqlExpr.IntLit(1));
             write(new SqlDml.CreateTempTableAs(NUMBER, select(read(LOCK, "l"), and(ofIngest(), not(landed(named()))),
                     List.of(value("batch_id", SqlType.Scalar.BIGINT, next)))));
@@ -203,16 +217,30 @@ public final class HistoryPlanner {
                             List.of(one()))))));
         }
 
-        /** The query that raises where this request has landed, and not with these files: one of another dataset, or
-         *  another file of one of these. */
-        private SqlSelect landedOtherwise() {
-            SqlExpr these = landings.stream().map(l -> landed(and(is("table_name", l.name()), EqSame.ofThePlansOwn(
-                    new SqlExpr.Cast(member("batch_source_info", FILE_DIGEST), SqlType.Scalar.VARCHAR,
-                            SqlExpr.Reason.CARRIER), text(l.file().digest()))))).reduce(Batch::and).orElseThrow();
+        /** Why nothing lands: a table of this batch's holds another ingest's rows, or this request has landed and not with
+         *  these files. */
+        private SqlSelect refused() {
             return select(new SqlSource.Dual(), null, List.of(value("refused", SqlType.Scalar.VARCHAR, new SqlExpr.Case(
-                    List.of(new SqlExpr.Case.When(and(landed(named()), not(these)), SqlExpr.Call.of(SqlFn.ERROR,
-                            new SqlExpr.RaiseText(RaiseKind.REQUEST_LANDED_OTHERWISE, List.of(text(request)))))), null,
-                    SqlExpr.Reason.RAISE))));
+                    Stream.concat(landings.stream().map(this::ofAnotherIngest), Stream.of(landedOtherwise())).toList(),
+                    null, SqlExpr.Reason.RAISE))));
+        }
+
+        /** {@link #METADATA} says that {@code l}'s table holds another ingest's rows, or does not say whose. */
+        private SqlExpr.Case.When ofAnotherIngest(Landing l) {
+            SqlExpr whose = SqlExpr.Call.of(SqlFn.COALESCE, member("additional_metadata", INGEST), text(""));
+            SqlExpr anothers = new SqlExpr.Exists(select(read(METADATA, "m"), and(is("table_name", l.name()),
+                    not(EqSame.ofThePlansOwn(whose, text(ingest)))), List.of(one())));
+            return new SqlExpr.Case.When(anothers, SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
+                    RaiseKind.TABLE_OF_ANOTHER_INGEST, List.of(text(l.name())))));
+        }
+
+        /** This request has landed, and not with these files: one of another dataset, or another file of one of these. */
+        private SqlExpr.Case.When landedOtherwise() {
+            SqlExpr these = landings.stream().map(l -> landed(and(is("table_name", l.name()), EqSame.ofThePlansOwn(
+                    member("batch_source_info", FILE_DIGEST), text(l.file().digest()))))).reduce(Batch::and)
+                    .orElseThrow();
+            return new SqlExpr.Case.When(and(landed(named()), not(these)), SqlExpr.Call.of(SqlFn.ERROR,
+                    new SqlExpr.RaiseText(RaiseKind.REQUEST_LANDED_OTHERWISE, List.of(text(request)))));
         }
 
         /** Whether a batch of this request has a row in {@link #METADATA} where {@code also}. */
@@ -221,7 +249,8 @@ public final class HistoryPlanner {
                     List.of(one())));
         }
 
-        /** The rows of {@link #METADATA} of this batch's datasets: another ingest's request may have the same id. */
+        /** The rows of {@link #METADATA} of this batch's datasets: a request's id is another batch's too where it lands
+         *  other datasets. */
         private SqlExpr named() {
             return landings.stream().map(l -> is("table_name", l.name())).reduce((a, b) -> SqlExpr.Call.of(SqlFn.OR, a,
                     b)).orElseThrow();
@@ -285,6 +314,8 @@ public final class HistoryPlanner {
                     value("batch_source_info", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(text("file_paths"),
                             new SqlExpr.JsonArray(List.of(text(l.file().name()))), text(FILE_DIGEST),
                             text(l.file().digest())))),
+                    value("additional_metadata", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(text(INGEST),
+                            text(ingest), text(DATASET), text(l.table().table())))),
                     value("batch_statistics", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(
                             text("incomingRecordCount"), count, text("rowsInserted"), count,
                             text("rowsUpdated"), none, text("rowsDeleted"), none, text("rowsTerminated"), none))));
@@ -296,7 +327,7 @@ public final class HistoryPlanner {
          *  one that landed it before. */
         private ExecutionPlan.Node answer() {
             SqlSelect q = select(read(METADATA, "m"), and(is("ingest_request_id", request), named()), List.of(
-                            value("dataset", SqlType.Scalar.VARCHAR, column("m", "table_name")),
+                            value("dataset", SqlType.Scalar.VARCHAR, member("additional_metadata", DATASET)),
                             value("batch", SqlType.Scalar.BIGINT, column("m", "table_batch_id")),
                             value("already_landed", SqlType.Scalar.BOOLEAN, not(new SqlExpr.Exists(select(number(), null,
                                     List.of(one()))))),
@@ -312,14 +343,17 @@ public final class HistoryPlanner {
         }
 
         private static SqlSelect.Projection counted(String name, String statistic) {
-            return value(name, SqlType.Scalar.BIGINT, new SqlExpr.Cast(member("batch_statistics", statistic),
-                    SqlType.Scalar.BIGINT, SqlExpr.Reason.CARRIER));
+            return value(name, SqlType.Scalar.BIGINT, member("batch_statistics", statistic, SqlType.Scalar.BIGINT));
+        }
+
+        private static SqlExpr member(String column, String name) {
+            return member(column, name, SqlType.Scalar.VARCHAR);
         }
 
         /** The member {@code name} of a JSON column of {@link #METADATA}. */
-        private static SqlExpr member(String column, String name) {
-            return SqlExpr.Call.of(SqlFn.VARIANT_GET, SqlExpr.Column.of("m", column, SqlType.Scalar.JSON, false,
-                    OutputCol.Origin.PHYSICAL), text(name));
+        private static SqlExpr member(String column, String name, SqlType type) {
+            return new SqlExpr.Cast(SqlExpr.Call.of(SqlFn.VARIANT_GET, SqlExpr.Column.of("m", column,
+                    SqlType.Scalar.JSON, false, OutputCol.Origin.PHYSICAL), text(name)), type, SqlExpr.Reason.CARRIER);
         }
 
         // ---- the tables
