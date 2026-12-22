@@ -3,6 +3,13 @@
 
 package com.legend.exec;
 
+import com.legend.database.Databases;
+import com.legend.executionplan.ExecutionPlan;
+import com.legend.planner.ConnectionPlans;
+import com.legend.planner.IngestPlanner;
+import com.legend.planner.LoadPlanner;
+import com.legend.testbackend.Fixture;
+import com.legend.testbackend.TestBackends;
 import com.legend.testing.Runfile;
 import org.junit.jupiter.api.Test;
 
@@ -96,7 +103,7 @@ abstract class HistorySnapshots {
         HistoryLoads.Project p = project("[ COMPARED" + columns + "; OVERWRITTEN" + columns + OVERWRITE + "; PARTS" + columns
                 + partitions + "; PARTS_OVERWRITTEN" + columns + partitions + OVERWRITE + "; ]");
         List<String> datasets = List.of("COMPARED", "OVERWRITTEN", "PARTS", "PARTS_OVERWRITTEN");
-        HistoryLoadsDuckDbTab tab = new HistoryLoadsDuckDbTab(p.ctx, "t::Snap", datasets, on.dir);
+        Tab tab = new Tab(p, datasets);
         Random random = new Random(20261222);
         Map<String, Map<String, String>> open = new TreeMap<>();
         Map<String, Integer> versions = new TreeMap<>();
@@ -133,8 +140,7 @@ abstract class HistorySnapshots {
             for (String d : datasets) {
                 now.put(d, sorted(p.rows(rows(d, "lake_out_id = 999999999"))));
                 assertEquals(open.get(d).values().stream().sorted().toList(), now.get(d), d + " after batch " + batch);
-                tab.land(d, file, "'P': 'INTEGER', 'ID': 'VARCHAR', 'N': 'BIGINT', 'NAME': 'VARCHAR', 'AT': 'TIMESTAMP',"
-                        + " 'PX': 'DOUBLE'");
+                tab.land(d, file);
                 assertEquals(now.get(d), sorted(tab.rows(rows(d, "lake_out_id = 999999999"))), d + " in a tab, batch "
                         + batch);
             }
@@ -180,6 +186,58 @@ abstract class HistorySnapshots {
 
     private static List<String> sorted(List<String> rows) {
         return rows.stream().sorted().toList();
+    }
+
+    /** The same datasets on a browser tab's live target, which keeps no history: its plans run on the platform's own
+     *  engine, as a tab's do. */
+    private final class Tab implements AutoCloseable {
+        private final Sessions.Session session = TestBackends.platform().openSession();
+        private final Fixture database = Fixture.on(session);
+        private final Map<String, IngestPlanner.Plans> plans = new TreeMap<>();
+
+        Tab(HistoryLoads.Project p, List<String> datasets) throws Exception {
+            for (String d : datasets) {
+                plans.put(d, IngestPlanner.plans(Databases.dialect(Databases.PLATFORM), ConnectionPlans.type(
+                        Databases.PLATFORM), new LoadPlanner.DeclaredTable(p.ctx, "t::Snap", "default", d), "batch"));
+                run(plans.get(d).make(), "");
+            }
+        }
+
+        void land(String dataset, String file) throws Exception {
+            String path = Files.writeString(on.dir.resolve("tab.csv"), file).toString().replace('\\', '/');
+            run(plans.get(dataset).land(), "SELECT * FROM read_csv('" + path + "', header = true, columns = {'P': 'INTEGER',"
+                    + " 'ID': 'VARCHAR', 'N': 'BIGINT', 'NAME': 'VARCHAR', 'AT': 'TIMESTAMP', 'PX': 'DOUBLE'})");
+        }
+
+        List<String> rows(String sql) {
+            return database.texts(sql).stream().map(r -> String.join(",", r.stream().map(String::valueOf).toList()))
+                    .toList();
+        }
+
+        /** {@code plan}'s statements, the batch it lands being {@code batch}'s rows. */
+        private void run(ExecutionPlan plan, String batch) throws Exception {
+            ExecutionPlan.Load load = (ExecutionPlan.Load) plan.root();
+            for (ExecutionPlan.LoadStep step : load.steps()) {
+                switch (step) {
+                    case ExecutionPlan.LoadStep.Statement s -> database.execute(s.sql());
+                    case ExecutionPlan.LoadStep.Statements s -> {
+                        for (var sql : load.plannedStatements(s)) {
+                            database.execute(sql.text());
+                        }
+                    }
+                    case ExecutionPlan.LoadStep.Attach a -> {
+                        String attached = "CREATE TABLE \"" + a.as() + "\" AS " + batch;
+                        database.execute(attached);
+                    }
+                    default -> throw new AssertionError(step);
+                }
+            }
+        }
+
+        @Override
+        public void close() {
+            session.close();
+        }
     }
 
     /** Some keys of some partitions, a row of few values each, so that many a row comes again as it was. */

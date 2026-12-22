@@ -1751,7 +1751,6 @@ junit_test(
     size = "medium",
     srcs = [
         "src/test/java/com/legend/exec/HistoryLoads.java",
-        "src/test/java/com/legend/exec/HistoryLoadsDuckDbTab.java",
         "src/test/java/com/legend/exec/HistoryLoadsDuckDbTest.java",
         "src/test/java/com/legend/exec/HistorySnapshots.java",
     ],
@@ -1778,7 +1777,6 @@ junit_test(
     size = "medium",
     srcs = [
         "src/test/java/com/legend/exec/HistoryLoads.java",
-        "src/test/java/com/legend/exec/HistoryLoadsDuckDbTab.java",
         "src/test/java/com/legend/exec/HistoryLoadsPostgresTest.java",
         "src/test/java/com/legend/exec/HistorySnapshots.java",
     ],
