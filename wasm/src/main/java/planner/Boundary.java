@@ -821,9 +821,10 @@ public final class Boundary {
      * {@code deployment}: a deployment's plan for its live server, data for lite's fixed loader), {@code holds}
      * ({@code model}, {@code runtime}: each table a runtime's servers must hold when it connects, with the statement
      * that reads it), {@code validate} ({@code model}, {@code deployment}: every reason it cannot be landed),
-     * {@code tables} ({@code model}: the datasets and access points a query opens, and the deployments each runs on).
-     * Planning alone: what a session sends and reads is its runtime's, from the plans (engine-client's deephaven.ts),
-     * never asked here. An operation not listed is refused by name.
+     * {@code tables} ({@code model}: the datasets and access points a query opens, and the deployments each runs on),
+     * {@code mapped} ({@code model}, {@code mapping}, {@code runtime}, {@code class}: the class's properties the mapping
+     * maps, the columns a page offers of it). Planning alone: what a session sends and reads is its runtime's, from the
+     * plans (engine-client's deephaven.ts), never asked here. An operation not listed is refused by name.
      */
     public static String deephaven(String op, String argsJson) {
         com.legend.json.Json.Obj a = com.legend.json.Json.parseObject(argsJson);
@@ -869,8 +870,15 @@ public final class Boundary {
                             return (Object) o;
                         }).toList())));
             }
+            // a class's properties its mapping maps, as a query on the runtime reads them
+            case "mapped" -> {
+                only(a, "a class's mapped properties", "model", "mapping", "runtime", "class");
+                yield MODELS.withText(a.getString("model"), ctx -> com.legend.json.Json.toCompact(java.util.Map.of(
+                        "properties", com.legend.planner.MappedProperties.of(ctx, a.getString("mapping"),
+                                a.getString("runtime"), a.getString("class")))));
+            }
             default -> throw new IllegalArgumentException("no Deephaven planning operation '" + op
-                    + "': topics, plan, holds, validate, tables");
+                    + "': topics, plan, holds, validate, tables, mapped");
         };
     }
 

@@ -657,6 +657,24 @@ class DeploymentPlannerTest {
         String why = String.valueOf(DeploymentPlanner.tables(archived).get(3).why());
         assertTrue(why.startsWith("the deployment t::Archive cannot be landed: the deployment t::Archive lands a history"
                 + " tier on t::Lake, which lite does not land yet"), why);
+        // nor does one whose live connection maps its tables, where no query runs: the others' tables are listed still
+        List<DeploymentPlanner.Table> beside = DeploymentPlanner.tables(Compiler.compileModel(STORES + DEPLOYMENT
+                + QUERIED + """
+                ###Connection
+                RelationalDatabaseConnection t::Mapped
+                {
+                  store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test;
+                  postProcessors: [ mapper { mappers: [ table { from: 'BOOKS'; to: 'OLD_BOOKS'; schemaFrom: 'default';
+                    schemaTo: 'default'; } ]; } ];
+                }
+
+                ###Lakehouse
+                Deployment t::OnMapped { deploys: [ t::Books ]; sources: [ t::World: [ t::Topics ] ]; live: t::Mapped; }
+                """));
+        assertEquals(List.of("t::InTabDeployment", "t::TapeOnServer"), beside.get(0).on());
+        String renamed = String.valueOf(beside.get(2).why());
+        assertTrue(renamed.startsWith("the deployment t::OnMapped cannot be landed: the deployment t::OnMapped's live"
+                + " target: connection 't::Mapped'") && renamed.contains("map its tables"), renamed);
         // a deployed product's model: its mapping is expanded as the listing asks what the deployment loads
         assertEquals(List.of("t::Feed.TRADES", "t::Feed.QUOTES", "t::News.NEWS", "t::Product.tape"),
                 DeploymentPlanner.tables(Compiler.compileModel(STORES + PRODUCT + deploysTheProduct())).stream()

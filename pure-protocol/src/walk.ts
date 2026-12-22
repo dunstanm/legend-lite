@@ -75,16 +75,20 @@ export interface BoundValue {
   readonly text: string;
 }
 
+/** Each string of an access point's value, whole, or the variable read there: a value is a text, a list's elements too. */
+const READ = /'(?:[^'\\]|\\.)*'|\$([\p{L}\p{N}_]+)/gsu;
+
 /**
  * A query with the value of each variable `values` names written wherever it reads the variable, an access point's
- * values (`#P{p.ap($day)}#`) among them. A lambda inside it that declares the name again is not told apart: the caller
- * refuses one.
+ * values (`#P{p.ap($day, ['EMEA', $region])}#`) among them. A lambda inside it that declares the name again is not told
+ * apart: the caller refuses one.
  */
 export function bindVariables(node: ValueSpecification, values: ReadonlyMap<string, BoundValue>): ValueSpecification {
   return transform(node, (n) => {
     if (n._type === 'var') return values.get(n.name)?.node ?? n;
     if (!isAccessPoint(n)) return n;
-    const parameters = n.value.parameters.map((p) => (p.startsWith('$') ? values.get(p.slice(1))?.text ?? p : p));
+    const parameters = n.value.parameters.map((p) =>
+      p.replace(READ, (read: string, name?: string) => (name === undefined ? read : values.get(name)?.text ?? read)));
     return { ...n, value: { ...n.value, parameters } };
   });
 }

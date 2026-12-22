@@ -683,9 +683,9 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
   }
 
   /**
-   * One Deephaven planning operation (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8: topics, plan, holds, validate),
-   * answered by this planner's module as the module tags it. Planning alone: what a Deephaven session sends is its
-   * runtime's, from the plans (engine-client's deephaven.ts), never asked here.
+   * One Deephaven planning operation (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8; planner.Boundary.deephaven lists
+   * them), answered by this planner's module as the module tags it. Planning alone: what a Deephaven session sends is
+   * its runtime's, from the plans (engine-client's deephaven.ts), never asked here.
    */
   deephaven(op: string, args: Readonly<Record<string, unknown>>): Promise<string> {
     return this.#call({ kind: 'deephaven', op, args: JSON.stringify(args) });
@@ -694,6 +694,11 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
   /** A model's tables -- its ingests' datasets, its data products' access points -- each with the deployments that load it. */
   async tables(model: string): Promise<readonly ProjectTable[]> {
     return (JSON.parse(decode(await this.deephaven('tables', { model }), model)) as { tables: ProjectTable[] }).tables;
+  }
+
+  /** The properties of a model's class that `mapping` maps, its queries run on `runtime`. */
+  async mapped(model: string, mapping: string, runtime: string, cls: string): Promise<readonly string[]> {
+    return (JSON.parse(decode(await this.deephaven('mapped', { model, mapping, runtime, class: cls }), model)) as { properties: string[] }).properties;
   }
 
   /** Where this planner's queries are planned from: its model, and the runtime they run on. */

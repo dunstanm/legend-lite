@@ -437,13 +437,15 @@ public final class DeploymentPlanner {
     private static final class Check {
         private final ModelContext ctx;
         private final Protocol.PDeployment d;
+        private final String name;
         private final String where;
         private final List<String> problems = new ArrayList<>();
 
         Check(ModelContext ctx, DeploymentDefinition dp) {
             this.ctx = ctx;
             this.d = dp.deployment();
-            this.where = "the deployment " + dp.qualifiedName();
+            this.name = dp.qualifiedName();
+            this.where = "the deployment " + name;
         }
 
         List<String> run() {
@@ -502,7 +504,7 @@ public final class DeploymentPlanner {
         }
 
         /** What the live target is -- a Deephaven server, or a tab's own DuckDB -- a problem named when it is anything
-         *  else (null). */
+         *  else, or no query runs on it (null). */
         private @com.legend.base.Nullable Target liveTarget(Protocol.PDeploymentTarget live) {
             Optional<ConnectionDefinition> c = ctx.findConnection(live.connection());
             if (c.isEmpty()) {
@@ -517,6 +519,14 @@ public final class DeploymentPlanner {
                 problems.add(where + "'s live target " + live.connection() + " is a " + c.get().databaseType()
                         + " connection: a live target is a Deephaven server (its plan for lite's loader) or a database"
                         + " lite runs a host's loads on, as a tab's own DuckDB (its ingests' plans)");
+                return null;
+            }
+            // a target no query runs on would hold tables nothing can read
+            try {
+                com.legend.Compiler.executesOn(ctx, name);
+            } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
+                problems.add(where + "'s live target: " + e.getMessage());
+                return null;
             }
             return target;
         }

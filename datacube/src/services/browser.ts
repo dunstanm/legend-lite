@@ -107,7 +107,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       // the page's own planner reads a saved query and its project's model -- and with it what each runtime runs on
       reading: {
         parse: (text) => o.planner.planner.parse(text), elements: (text) => engines.elements(text),
-        tables: (text) => o.planner.module.tables(text),
+        project: o.planner.module,
         // a series' #TS text: legend-lite's module, beside whichever planner the page chose (the one reader, A3)
         tsItem: (text) => o.planner.tsItem(text),
       },

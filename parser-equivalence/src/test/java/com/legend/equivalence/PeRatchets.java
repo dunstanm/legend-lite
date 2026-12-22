@@ -193,8 +193,9 @@ public final class PeRatchets {
                     + " docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day), each a model"
                     + " with a Deployment, lite's own declared grammar, which legend-engine refuses"
                     + " (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse):"
-                    + " src/test/java/com/legend/planner/DeploymentPlannerTest.java 3 -> 4 (two more deployments, and"
-                    + " access points over the tables each loads or does not);"
+                    + " src/test/java/com/legend/planner/DeploymentPlannerTest.java 3 -> 5 (two more deployments, and"
+                    + " access points over the tables each loads or does not; and a deployment on a connection that maps"
+                    + " its tables);"
                     + " src/test/java/com/legend/planner/DuckDbIngestPlansTest.java 1 -> 2 (its stores with a"
                     + " deployment and an access point, read where the ingest landed)");
 

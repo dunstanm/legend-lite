@@ -103,6 +103,12 @@ describe("a variable's value written in its place", () => {
     const bound = bindVariables(query.body[0]!, new Map([['day', { node: lit.strictDate('2026-12-22'), text: '%2026-12-22' }]]));
     assert.equal(toJson(lambda([], bound)), await parse('|#P{a::Product.positions(%2026-12-22, $desk)}#->filter(x|$x.day == %2026-12-22)'));
   });
+
+  it("in a list of an access point's values too, and never in a string's text", async () => {
+    const query = readLambda(await parse("|#P{a::Product.sides([$side, 'BUY', '$side', 'it\\'s $side'], $sides)}#"));
+    const bound = bindVariables(query.body[0]!, new Map([['side', { node: lit.string('SELL'), text: "'SELL'" }]]));
+    assert.equal(toJson(lambda([], bound)), await parse("|#P{a::Product.sides(['SELL', 'BUY', '$side', 'it\\'s $side'], $sides)}#"));
+  });
 });
 
 describe('why queries are built as trees, not text', () => {

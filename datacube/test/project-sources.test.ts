@@ -17,8 +17,9 @@ import { plannerFor } from './catalog-builder.ts';
 const MODEL = `
 ###Pure
 Enum t::Side { BUY, SELL }
-Class t::Order { id: String[1]; side: t::Side[1]; qty: Integer[0..1]; fills: t::Fill[*]; }
+Class t::Order { id: String[1]; side: t::Side[1]; qty: Integer[0..1]; note: String[0..1]; fills: t::Fill[*]; }
 Class t::Fill { id: String[1]; }
+Class t::Book { name: String[1]; order: t::Order[0..1]; }
 Class <<temporal.businesstemporal>> t::Rated { firm: String[1]; }
 Class t::Rating extends t::Rated { grade: String[1]; }
 Class <<temporal.bitemporal>> t::Limit { amount: Integer[1]; }
@@ -60,7 +61,8 @@ DataProduct t::Orders
     ],
     tables [
       all: LH(|#I{t::Feed.ORDERS}#),
-      bySide: LH({side: String[1], least: Integer[1]|#I{t::Feed.ORDERS}#->filter(r|($r.SIDE == $side) && ($r.QTY >= $least))})
+      bySide: LH({side: String[1], least: Integer[1]|#I{t::Feed.ORDERS}#->filter(r|($r.SIDE == $side) && ($r.QTY >= $least))}),
+      ofSides: LH({sides: String[*]|#I{t::Feed.ORDERS}#->filter(r|$r.SIDE->in($sides))})
     ]
   ]
 }
@@ -70,6 +72,7 @@ Mapping t::Mapping
 (
   *t::Order: Relational { ~mainTable [t::DB] ORDERS
     id: [t::DB] ORDERS.ID, side: EnumerationMapping Sides: [t::DB] ORDERS.SIDE, qty: [t::DB] ORDERS.QTY }
+  *t::Book: Relational { ~mainTable [t::DB] ORDERS order ( id: [t::DB] ORDERS.ID ) }
   t::Side: EnumerationMapping Sides { BUY: ['BUY'], SELL: ['SELL'] }
 )
 Mapping t::RefMapping
@@ -116,7 +119,7 @@ DataSpace t::Desk
 
 const planner = plannerFor(MODEL, 't::TabRuntime');
 const reading = { elements: () => planner.modelElements(MODEL), parse: (text: string) => planner.parse(text) };
-const models = async (): Promise<Shelf> => modelShelf(await reading.elements());
+const models = async (): Promise<Shelf> => modelShelf(await reading.elements(), (...of) => planner.mapped(MODEL, ...of));
 const tables = async (): Promise<Shelf> => tableShelf(await reading.elements(), await planner.tables(MODEL));
 
 const named = (offers: readonly Offer[], name: string): Offer => {
@@ -152,12 +155,18 @@ describe('the models a project offers, each through a data space', () => {
 
   it('the classes the context maps, a data product\'s model among them; opened on its runtime, an enumeration a column', async () => {
     const offers = (await models()).at('t::Desk tab');
-    assert.deepEqual(offers.map((o) => [o.name, o.of, o.kind]), [['Order', 't', 'class']]);
-    const q = await record(offers[0]!);
+    assert.deepEqual(offers.map((o) => [o.name, o.of, o.kind]), [['Order', 't', 'class'], ['Book', 't', 'class']]);
+    const q = await record(named(offers, 'Order'));
     assert.equal(q.content, '|t::Order.all()->project(~[id:x|$x.id, side:x|$x.side, qty:x|$x.qty])');
     assert.deepEqual(q.executionContext, { _type: 'dataSpaceExecutionContext', dataSpacePath: 't::Desk', executionKey: 'tab' });
     const at = await opened(q);
     assert.deepEqual([at.place, at.columns], ['t::TabRuntime', ['id:String', 'side:String', 'qty:Integer']]);
+  });
+
+  it('a class opens on what its mapping maps of it, and one it maps nothing of that a grid shows is refused', async () => {
+    const offers = (await models()).at('t::Desk tab');
+    assert.doesNotMatch((await record(named(offers, 'Order'))).content, /note/);
+    await assert.rejects(record(named(offers, 'Book')), /^Error: t::Mapping maps no property of t::Book a grid can show$/);
   });
 
   it('a class that keeps versions asks for its dates, the latest offered', async () => {
@@ -181,6 +190,7 @@ describe('the tables a project offers, each on a deployment', () => {
       ['t::News', 'THE NEWS', 'dataset', 'no deployment loads it'],
       ['t::Orders', 'all', 'access point', undefined],
       ['t::Orders', 'bySide', 'access point', undefined],
+      ['t::Orders', 'ofSides', 'access point', undefined],
     ]);
     assert.deepEqual(shelf.at(undefined).map((o) => o.name), ['THE NEWS'], 'before a deployment is chosen');
   });
@@ -214,6 +224,8 @@ describe('the tables a project offers, each on a deployment', () => {
       content: '{side: String[1]|#P{t::Orders.bySide($side, 1)}#}', defaultParameterValues: [{ name: 'side', content: "'SELL'" }],
     };
     assert.match((await opened(q, () => Promise.resolve('t::InTheTab'))).sql, /SELL/);
+    const inAList = { ...q, content: "{side: String[1]|#P{t::Orders.ofSides([$side, 'BUY'])}#}" };
+    assert.match((await opened(inAList, () => Promise.resolve('t::InTheTab'))).sql, /'SELL'.*'BUY'/s);
   });
 });
 

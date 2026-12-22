@@ -125,7 +125,7 @@ describe('the trading desk\'s model', () => {
   }
 
   it('its data space offers its classes to a grid on both of its contexts; an area\'s own names no runtime, and says so', async () => {
-    const models = modelShelf(await planner.modelElements(model) as Parameters<typeof modelShelf>[0]);
+    const models = modelShelf(await planner.modelElements(model), (...of) => planner.mapped(model, ...of));
     const open = models.places.filter((at) => at.why === undefined);
     assert.deepEqual(open.map((at) => at.title), ['Trading desk: In this tab (DuckDB)', 'Trading desk: Deephaven (localhost:10000)']);
     for (const at of open) {

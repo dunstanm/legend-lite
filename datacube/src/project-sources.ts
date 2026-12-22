@@ -78,8 +78,11 @@ function versionDates(elements: readonly ClassElement[], cls: string): readonly 
     : kept === 'businesstemporal' ? ['business date'] : kept === 'processingtemporal' ? ['processing date'] : [];
 }
 
-/** The models: a place each data space's execution context, offering the classes its mapping maps. */
-export function modelShelf(elements: readonly unknown[]): Shelf {
+/** The models: a place each data space's execution context, offering the classes its mapping maps. A class opens on the
+ *  properties of it that are mapped, which `mapped`, the compiler, answers for a mapping whose queries run on a runtime:
+ *  a query that read another would be refused. */
+export function modelShelf(elements: readonly unknown[],
+  mapped: (mapping: string, runtime: string, cls: string) => Promise<readonly string[]>): Shelf {
   const all = elements as readonly ProjectElement[];
   const found = (type: string) => {
     const byPath = new Map(all.filter((e) => e._type === type).map((e) => [pathOf(e), e]));
@@ -97,7 +100,8 @@ export function modelShelf(elements: readonly unknown[]): Shelf {
     at: (place) => {
       const at = contexts.find((c) => c.id === place);
       const mapping = at && contextMapping(at.context, model.dataProduct);
-      if (!at || mapping === undefined) return [];
+      const runtime = at?.context.defaultRuntime?.path;
+      if (!at || mapping === undefined || runtime === undefined) return [];
       const executionContext: QueryExecutionContext = {
         _type: 'dataSpaceExecutionContext', dataSpacePath: pathOf(at.space), executionKey: at.context.name,
       };
@@ -105,11 +109,13 @@ export function modelShelf(elements: readonly unknown[]): Shelf {
         const asks = versionDates(all, path).map((name) => ({ name, type: 'Date', value: '%latest' }));
         return {
           name: className(path), of: path.slice(0, -className(path).length - 2), kind: 'class' as const, asks,
-          read: async (values, parse) => ({
-            query: classRelation(path, classProperties(all, path, true).shown, undefined,
-              await Promise.all(asks.map(async (a, i) => (await parse(`|${pureText(a, values[i]!)}`)).body[0]!))),
-            executionContext,
-          }),
+          read: async (values, parse) => {
+            const dates = await Promise.all(asks.map(async (a, i) => (await parse(`|${pureText(a, values[i]!)}`)).body[0]!));
+            const read = await mapped(mapping, runtime, path);
+            const shown = classProperties(all, path, true).shown.filter((p) => read.includes(p));
+            if (shown.length === 0) throw new Error(`${mapping} maps no property of ${path} a grid can show`);
+            return { query: classRelation(path, shown, undefined, dates), executionContext };
+          },
         };
       });
     },

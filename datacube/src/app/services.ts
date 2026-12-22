@@ -151,10 +151,18 @@ export interface ModelWriting {
 export interface QueryReading {
   parse(text: string): Promise<Lambda>;
   elements(text: string): Promise<unknown[]>;
-  /** A model's tables, each with the deployments that load it; absent on a host that reads no deployment. */
-  tables?(text: string): Promise<readonly ProjectTable[]>;
+  /** What a project's model offers a grid; absent on a host that reads no deployment. */
+  readonly project?: ProjectReading;
   /** A timeseries series' #TS text, read by core (A3 step 3: the one reader): its canonical text and tree, or why not. */
   tsItem(text: string): Promise<TsItemAnswer>;
+}
+
+/** What a project's model offers a grid (project-sources.ts), as the compiler reads it. */
+export interface ProjectReading {
+  /** Its tables, each with the deployments that load it. */
+  tables(model: string): Promise<readonly ProjectTable[]>;
+  /** The properties of its class `cls` that `mapping` maps, its queries run on `runtime`. */
+  mapped(model: string, mapping: string, runtime: string, cls: string): Promise<readonly string[]>;
 }
 
 /** Where queries are planned and run, and where data comes in. */

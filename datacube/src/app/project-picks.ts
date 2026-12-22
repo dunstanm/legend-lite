@@ -30,8 +30,8 @@ export function projectPick<T>(kind: 'models' | 'tables', services: Services,
   read: (at: ProjectAt) => Promise<{ readonly text: string; readonly elements: readonly unknown[] }>,
   open: (record: SavedQueryRecord, deployment: string | undefined) => Promise<T>): (p: PickerParts<T>) => void {
   const { engine: { reading, local }, modelHome } = services;
-  if (!modelHome || !local || !reading.tables) throw new Error('unreachable: a page offers these where it has a model home and a planner of its own');
-  const { tables } = reading;
+  const model = reading.project;
+  if (!modelHome || !local || !model) throw new Error('unreachable: a page offers these where it has a model home and a planner of its own');
   const projects = new Map<string, ProjectAt>();
   const listed = (at: ProjectAt, title: string): { id: string; title: string } => {
     const id = `${at.groupId}:${at.artifactId}:${at.versionId}`;
@@ -49,7 +49,7 @@ export function projectPick<T>(kind: 'models' | 'tables', services: Services,
     },
     shelf: async (project) => {
       const { text, elements } = await read(projects.get(project)!);
-      return kind === 'models' ? modelShelf(elements) : tableShelf(elements, await tables(text));
+      return kind === 'models' ? modelShelf(elements, (...of) => model.mapped(text, ...of)) : tableShelf(elements, await model.tables(text));
     },
     open: async (project, place, offer, values) => {
       const { query, executionContext } = await offer.read(values, (text) => reading.parse(text));

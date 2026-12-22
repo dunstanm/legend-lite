@@ -1227,6 +1227,9 @@ final class ArchitectureTest {
             "planner.DeploymentPlanner$Table#of()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#on()", "planner.Boundary",
             "planner.DeploymentPlanner$Table#why()", "planner.Boundary",
+            // a class's properties its mapping maps (2026-12-22, PR #430's review): the columns DataCube offers of it
+            "planner.MappedProperties#of(com.legend.compiler.element.ModelContext, java.lang.String, java.lang.String, "
+                    + "java.lang.String)", "planner.Boundary",
             "planner.IngestTopics#of(com.legend.compiler.element.ModelContext, java.lang.String)", "planner.Boundary",
             "planner.IngestTopics$Column#name()", "planner.Boundary",
             "planner.IngestTopics$Column#type()", "planner.Boundary",
