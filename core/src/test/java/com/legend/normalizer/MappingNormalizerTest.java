@@ -4255,10 +4255,10 @@ class MappingNormalizerTest {
         AppliedFunction mapCall = (AppliedFunction) sole(firm.body());
         AppliedFunction nav = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(com.legend.builtin.Pure.Lite.LEGACY_NAVIGATE, nav.function());
-        assertEquals(4, nav.parameters().size(),
-                "c1 is model::C's SOLE set in the mapping that DEFINES it, so the route is"
-                        + " the class's root: the plain (source, slot, rows, cond) navigate,"
+        assertEquals(5, nav.parameters().size(),
+                "a line that names one set is the plain (source, slot, rows, cond, set) navigate,"
                         + " never a route list");
+        assertEquals("c1", ((com.legend.protocol.spec.CString) nav.parameters().get(4)).value());
     }
 
     @Test

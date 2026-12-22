@@ -559,13 +559,26 @@ public record MappingDefinition(
      * is a {@link Realization} (a predicate-function ref, or &mdash; B&rarr;E
      * only &mdash; an inline {@code (Source[1], Target[1]) -> Boolean[1]} lambda).
      *
-     * @param associationFqn the mapped association
-     * @param realization    how the predicate is realized
+     * @param associationFqn       the mapped association
+     * @param predicateFunctionFqn the function that realizes its predicate
+     * @param ends                 the sets its rows pair; null where it pairs the two classes' roots (a clean-sheet
+     *                             mapping's)
      */
-    public record AssociationBinding(String associationFqn, String predicateFunctionFqn) {
+    public record AssociationBinding(String associationFqn, String predicateFunctionFqn,
+            @com.legend.base.Nullable Ends ends) {
         public AssociationBinding {
             Objects.requireNonNull(associationFqn, "associationFqn");
             Objects.requireNonNull(predicateFunctionFqn, "predicateFunctionFqn");
+        }
+
+        /** The two sets a legacy association mapping's line goes between, by id: {@code first} of the class the
+         *  association's first property is of, {@code second} of its second's. The line's own ids, or the classes'
+         *  default ids where it names none. */
+        public record Ends(String first, String second) {
+            public Ends {
+                Objects.requireNonNull(first, "first");
+                Objects.requireNonNull(second, "second");
+            }
         }
     }
 }

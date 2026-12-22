@@ -85,7 +85,7 @@ final class GroupBySynthesis {
             String propName, ResolvedMapping md) {
         if (!(expr instanceof AppliedFunction nav
                 && nav.function().equals(Pure.Lite.LEGACY_NAVIGATE)
-                && nav.parameters().size() == 4
+                && nav.parameters().size() >= 4
                 && nav.parameters().get(3) instanceof LambdaFunction cond
                 && cond.parameters().size() == 2)) {
             throw new NotImplementedException("~groupBy Join PM '" + propName

@@ -3,13 +3,13 @@
 
 == coverage
 reference functions	12380
-our functions	16704
-our bodies typed	17809
-our bodies FAILED	940
+our functions	16692
+our bodies typed	17797
+our bodies FAILED	941
 our sources DROPPED	4
 functions in both	12036
 reference only	344
-ours only	4668
+ours only	4656
 reference typed, we FAILED	804
 
 == buckets
@@ -834,6 +834,7 @@ meta::relational::tests::mapping::inheritance::relational::testFilteringOnColumn
 meta::relational::tests::mapping::inheritance::relational::testProjectQualifiedPropertyFromUnmappedSuperClass__Boolean_1_
 meta::relational::tests::mapping::join::testChainedInnerJoinsWithQualifierInGroupBy__Boolean_1_
 meta::relational::tests::mapping::modelChain::model::mapping::mft::modelChainTestMapping$class$meta::pure::mapping::modelToModel::test::mft::S_Person__S_Person_MANY_
+meta::relational::tests::mapping::union::extend::unionMappingWithAssociationMapping$class$meta::relational::tests::mapping::union::extend::Firm__Firm_MANY_
 meta::relational::tests::mapping::union::relation::advanced::testUnionOfSubAggregations_FilterFromFirm_Tds__Boolean_1_
 meta::relational::tests::mapping::union::relation::advanced::testUnionOfSubAggregations_FilterToFirm_Tds__Boolean_1_
 meta::relational::tests::mapping::union::relation::advanced::testUnionRelationAndRelational_FilterFromFirm_Tds__Boolean_1_

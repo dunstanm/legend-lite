@@ -18,6 +18,7 @@ import com.legend.model.DatabaseDefinition;
 import com.legend.model.FunctionDefinition;
 import com.legend.model.JoinChainElement;
 import com.legend.model.LegacyMappingDefinition;
+import com.legend.model.MappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 import com.legend.model.SynthHat;
@@ -584,12 +585,41 @@ final class AssociationSynthesis {
      *  exactly where the synthesis does). */
     static OwnAnchors lineAnchors(ResolvedMapping md, AssociationDefinition ad, AssociationPropertyMapping line,
             PropertyMapping.Join join, ModelBuilder model) {
-        String srcId = line.sourceSetId();
-        String tgtId = join.targetSetId() != null ? join.targetSetId() : line.targetSetId();
-        boolean onProperty1 = ad.property1().propertyName().equals(line.propertyName());
+        MappingDefinition.AssociationBinding.Ends ends = ends(ad, line, join);
         return new OwnAnchors(
-                endAnchor(md, ad.property1().targetClassFqn(), onProperty1 ? tgtId : srcId, model),
-                endAnchor(md, ad.property2().targetClassFqn(), onProperty1 ? srcId : tgtId, model));
+                endAnchor(md, ad.property1().targetClassFqn(), ends.first(), model),
+                endAnchor(md, ad.property2().targetClassFqn(), ends.second(), model));
+    }
+
+    /** The two sets {@code am} pairs: those its first line goes between, the line the predicate is made of. */
+    static MappingDefinition.AssociationBinding.Ends ends(AssociationDefinition ad, AssociationMapping am) {
+        return switch (am) {
+            case AssociationMapping.Relational r when !r.propertyMappings().isEmpty() -> {
+                AssociationPropertyMapping line = r.propertyMappings().get(0);
+                yield ends(ad, line, line.body() instanceof PropertyMapping.Join j ? j : null);
+            }
+            case AssociationMapping.Cross x when !x.propertyMappings2().isEmpty() -> {
+                AssociationMapping.Cross.XStoreProperty line = x.propertyMappings2().get(0);
+                yield ends(ad, line.propertyName(), line.sourceSetId(), line.targetSetId());
+            }
+            default -> ends(ad, ad.property1().propertyName(), null, null);
+        };
+    }
+
+    private static MappingDefinition.AssociationBinding.Ends ends(AssociationDefinition ad,
+            AssociationPropertyMapping line, PropertyMapping.@com.legend.base.Nullable Join join) {
+        return ends(ad, line.propertyName(), line.sourceSetId(),
+                join != null && join.targetSetId() != null ? join.targetSetId() : line.targetSetId());
+    }
+
+    /** The sets a line of {@code property} goes between: each the one it names, else its class's of the default id
+     *  (legend-engine's and legend-pure's rule, at both ends). */
+    private static MappingDefinition.AssociationBinding.Ends ends(AssociationDefinition ad, String property,
+            @com.legend.base.Nullable String source, @com.legend.base.Nullable String target) {
+        boolean first = ad.property1().propertyName().equals(property);
+        return new MappingDefinition.AssociationBinding.Ends(
+                com.legend.model.SetId.of(first ? target : source, ad.property1().targetClassFqn()),
+                com.legend.model.SetId.of(first ? source : target, ad.property2().targetClassFqn()));
     }
 
     private static @com.legend.base.Nullable EndAnchors endAnchors(
@@ -753,15 +783,9 @@ final class AssociationSynthesis {
      * unresolvable id is only a WARNING in the engine
      * (validateAssociationId's useWarning), so the class rule stands in. */
     private static LegacyMappingDefinition.@com.legend.base.Nullable TableReference endAnchor(
-            ResolvedMapping md, String classFqn, @com.legend.base.Nullable String setId,
-            ModelBuilder model) {
-        if (setId != null) {
-            LegacyMappingDefinition.TableReference byId = anchorOfSet(md, setId);
-            if (byId != null) {
-                return byId;
-            }
-        }
-        return anchorTableOf(md, classFqn, model);
+            ResolvedMapping md, String classFqn, String setId, ModelBuilder model) {
+        LegacyMappingDefinition.TableReference byId = anchorOfSet(md, setId);
+        return byId != null ? byId : anchorTableOf(md, classFqn, model);
     }
 
     /** The table of the set {@code setId} names: a Relational set's

@@ -292,12 +292,13 @@ final class UnionSynthesis {
      *       {@code p.unionRoutes} (ONE navigate, OR over the entries,
      *       each member-suffixed — engine parity; coverage of ALL members
      *       is NOT assumed, un-routed members read NULL keys);</li>
-     *   <li>every route hits the target's root/sole set &rarr; the
-     *       un-routed navigation (duplicates dedup at emission);</li>
-     *   <li>anything else (unknown set, non-root non-member set, chained
-     *       join on a routed entry, mixed root+member) &rarr; the property
-     *       DROPS from this synthesis with the reason on the poison
-     *       ledger; demanding it fails loudly.</li>
+     *   <li>every route names ONE set of the target class, root, member or
+     *       neither &rarr; the un-routed navigation, which carries the
+     *       set's id (duplicates dedup at emission);</li>
+     *   <li>anything else (unknown set, chained join on a routed entry,
+     *       mixed root+member) &rarr; the property DROPS from this
+     *       synthesis with the reason on the poison ledger; demanding it
+     *       fails loudly.</li>
      * </ul>
      */
     static void classifyUnionRoutes(ResolvedMapping md,
@@ -401,8 +402,11 @@ final class UnionSynthesis {
                                 + "; the property is dropped from this synthesis");
                 continue;
             }
-            if (routes.stream().allMatch(r -> r.targetOrdinal() == -1)) {
-                continue;   // root routes = the un-routed navigation
+            // ONE set of the property's class: the navigation reads that set itself (its id rides the step)
+            if (distinctPins == 1 && routes.stream().allMatch(r ->
+                    md.set(r.join().targetSetId()) instanceof ClassMapping named
+                            && named.className().equals(targetClass))) {
+                continue;
             }
             p.unionRoutes.put(prop, routes);
         }

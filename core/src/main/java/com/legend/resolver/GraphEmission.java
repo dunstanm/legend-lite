@@ -708,7 +708,8 @@ final class GraphEmission {
             }
             ClassSource t = !st.routes().isEmpty()
                     ? sources.routedUnionSource(cs.mappingFqn(), ng.classFqn(), st.routes(), context.constructedScope())
-                    : sources.get(dispatch.apply(context, ng.classFqn()), ng.classFqn(), context.constructedScope());
+                    : sources.get(dispatch.apply(context, ng.classFqn()), ng.classFqn(), ng.setId(), null, "",
+                            context.constructedScope());
             TypedSpec tPipe = StackBuilder.demandForCondition(Pipelines.materialize(t.pipeline(), Set.of(), t.classFqn()).pipeline(), st.predicate(), 1);
             Type.RelationType tRow = Type.requireRelationSchema(tPipe.info().type());
             String pVar = st.predicate().parameters().get(0);
@@ -1129,25 +1130,22 @@ final class GraphEmission {
         boolean toMany = node.sweep() || !(prop.multiplicity()
                 instanceof com.legend.compiler.element.type.Multiplicity.Bounded bm
                 && Integer.valueOf(1).equals(bm.upper()));
-        ClassSource child;
-        if (childClass.equals(rawTarget)) {
-            child = !nav.routes().isEmpty()
-                    ? sources.routedUnionSource(cs.mappingFqn(), rawTarget, nav.routes(), context.constructedScope())   // a routed step's child IS its routed union
-                    // an un-routed navigation lands on the class's root
-                    : sources.get(dispatch.apply(context, rawTarget), rawTarget,
+        // the rows the slot's predicate reads: the step's routed union, else the set its line goes to
+        ClassSource raw = !nav.routes().isEmpty()
+                ? sources.routedUnionSource(cs.mappingFqn(), rawTarget, nav.routes(), context.constructedScope())
+                : sources.get(dispatch.apply(context, rawTarget), rawTarget, ClassSources.lineSet(nav, rawTarget),
+                        (target, excl) -> dispatch.apply(context, target), key, cs.scope());
+        ClassSource child = raw;
+        if (!childClass.equals(rawTarget)) {
+            child = cast != null
+                    ? sources.handedOn(cs, cast, raw, (target, excl) -> dispatch.apply(context, target), key)
+                    : sources.get(cs.mappingFqn(), childClass,
                             (target, excl) -> dispatch.apply(context, target), key, cs.scope());
-        } else {
             // The slot predicate's right side reads the RAW TARGET's physical
             // columns — the child's composed pipeline must bottom at that same
             // row or the correlation filters the wrong relation (audit: the
             // m2mAssocChild guard, applied to this sibling too).
-            ClassSource rawSource = sources.get(dispatch.apply(context, rawTarget), rawTarget,
-                    (target, excl) -> dispatch.apply(context, target), key, cs.scope());
-            child = cast != null
-                    ? sources.handedOn(cs, cast, rawSource, (target, excl) -> dispatch.apply(context, target), key)
-                    : sources.get(cs.mappingFqn(), childClass,
-                            (target, excl) -> dispatch.apply(context, target), key, cs.scope());
-            if (!child.rowVar().equals(rawSource.rowVar())) {
+            if (!child.rowVar().equals(raw.rowVar())) {
                 throw new NotImplementedException("navigate-slot graph child '"
                         + node.property() + "': the child class '" + childClass
                         + "' does not compose the slot target '" + rawTarget
@@ -1772,7 +1770,7 @@ final class GraphEmission {
         String rawTarget = navGa.classFqn();
         ClassSource target = !nav.routes().isEmpty()
                 ? sources.routedUnionSource(src.mappingFqn(), rawTarget, nav.routes(), context.constructedScope())
-                : sources.get(dispatch.apply(context, rawTarget), rawTarget, (t, excl) -> dispatch.apply(context, t), key, context.constructedScope());
+                : sources.get(dispatch.apply(context, rawTarget), rawTarget, navGa.setId(), (t, excl) -> dispatch.apply(context, t), key, context.constructedScope());
         Pipelines.Materialized cMat = Pipelines.materialize(
                 target.pipeline(), Set.of(), rawTarget);
         TypedSpec targetPipeline = temporal.temporalTargetPipe(src, target,
@@ -2384,7 +2382,7 @@ final class GraphEmission {
             String rawTarget = ((TypedGetAll) nav.target()).classFqn();
             target = !nav.routes().isEmpty()
                     ? sources.routedUnionSource(cs.mappingFqn(), rawTarget, nav.routes(), context.constructedScope())
-                    : sources.get(dispatch.apply(context, rawTarget), rawTarget,
+                    : sources.get(dispatch.apply(context, rawTarget), rawTarget, ClassSources.lineSet(nav, rawTarget),
                             (t, excl) -> dispatch.apply(context, t), key, context.constructedScope());
             Pipelines.Materialized cMat = Pipelines.materialize(
                     target.pipeline(), Set.of(), rawTarget);

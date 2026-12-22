@@ -555,6 +555,14 @@ public final class MappingNormalizer {
                             cm.root(), fn.qualifiedName(),
                             declaredPrimaryKeyColumns(cm)));
         }
+        // a set the mapping writes and the model does not keep (a merge Operation): a line that goes to it is refused
+        // with this reason, never read from another set of its class
+        for (LegacyMappingDefinition.WrittenSet set : md.raw().writtenSets()) {
+            if (md.set(set.id()) == null) {
+                ledger.poison(new PoisonKey.ForSet(set.className(), set.id()),
+                        "a class mapping of its kind is not supported yet");
+            }
+        }
         // ENGINE ROUTER PARITY (include direction): union/inheritance route
         // classification happens in the QUERIED mapping's closure. A class
         // mapped in an INCLUDED mapping whose set-routed property targets a
@@ -606,7 +614,9 @@ public final class MappingNormalizer {
                 assocBindings.add(new MappingDefinition.AssociationBinding(
                         AssociationSynthesis.resolveAssociation(model, md, am)
                                 .map(a -> a.qualifiedName())
-                                .orElse(am.associationName()), fn.qualifiedName()));
+                                .orElse(am.associationName()), fn.qualifiedName(),
+                        AssociationSynthesis.resolveAssociation(model, md, am)
+                                .map(a -> AssociationSynthesis.ends(a, am)).orElse(null)));
             }
         }
         // includes survive the rewrite unchanged — one shared MappingInclude type.
@@ -747,11 +757,11 @@ public final class MappingNormalizer {
                 String fnFqn = SynthFqn.mappingAssoc(md.qualifiedName(), ab.associationFqn());
                 lifted.add(liftAssocInline(md, ab, inl, fnFqn, model));
                 assocBindings.add(new MappingDefinition.AssociationBinding(
-                        ab.associationFqn(), fnFqn));
+                        ab.associationFqn(), fnFqn, null));
             } else {
                 assocBindings.add(new MappingDefinition.AssociationBinding(
                         ab.associationFqn(),
-                        ((Realization.Ref) ab.realization()).functionFqn()));
+                        ((Realization.Ref) ab.realization()).functionFqn(), null));
             }
         }
         return new MappingDefinition(md.qualifiedName(), md.includes(),
@@ -1196,19 +1206,9 @@ public final class MappingNormalizer {
             AssociationMapping.Cross xs, ModelBuilder model,
             String classA, String classB) {
         AssociationDefinition ad = model.findAssociation(xs.associationName()).orElseThrow();
-        // the line's [srcSet, tgtSet] ids select the sets: srcSet = the
-        // OWNING end's, tgtSet = the line's target end's (engine
-        // PropertyMappingBuilder uses them the same way)
-        String setA = null;
-        String setB = null;
-        if (!xs.propertyMappings2().isEmpty()) {
-            var l0 = xs.propertyMappings2().get(0);
-            boolean p1 = l0.propertyName().equals(ad.property1().propertyName());
-            setA = p1 ? l0.targetSetId() : l0.sourceSetId();
-            setB = p1 ? l0.sourceSetId() : l0.targetSetId();
-        }
-        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, setA, model);
-        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, setB, model);
+        MappingDefinition.AssociationBinding.Ends ends = AssociationSynthesis.ends(ad, xs);
+        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, ends.first(), model);
+        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, ends.second(), model);
         if (endA.pure() || endB.pure() || endA.lossyView() || endB.lossyView()) {
             // route A (docs/XSTORE_LEG.md): a Pure-set end has no relation
             // at normalize time — property-space emission, sets pinned by id.
@@ -1311,8 +1311,9 @@ public final class MappingNormalizer {
         // ends resolve like the XStore path: a Relation(~func) set
         // directly, or a TABLE-backED Relational set converted to its
         // column view (the testRelational*/mixed sub-family)
-        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, null, model);
-        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, null, model);
+        MappingDefinition.AssociationBinding.Ends ends = AssociationSynthesis.ends(ad2, mj);
+        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, ends.first(), model);
+        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, ends.second(), model);
         if (endA.pure() || endB.pure()) {
             throw new NotImplementedException(
                     "ModelJoin association '" + mj.associationName()
@@ -1488,9 +1489,7 @@ public final class MappingNormalizer {
         ClassMapping set = md.set(setId);
         List<String> sources = new ArrayList<>();
         M2mTypings.sourceClasses(set, md, sources, new java.util.HashSet<>());
-        // the set's id rides the cast where its class alone names another: a set that is not the class's root
-        String route = pb.targetSetId() == null && (set == null || md.isRootOrSole(set)) ? null : setId;
-        return new NewInstanceCast(set == null ? innerFqn : set.className(), List.of(), pb.expression(), route,
+        return new NewInstanceCast(set == null ? innerFqn : set.className(), List.of(), pb.expression(), setId,
                 sources.isEmpty() ? null
                 : new NewInstanceCast.Handoff(md.qualifiedName(), pb.propertyName(), sources,
                         set instanceof ClassMapping.Union));

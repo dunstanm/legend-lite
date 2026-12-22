@@ -281,13 +281,13 @@ own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/integration/LetSharingTest.java	2
 
+own_corpus.matched:src/test/java/com/legend/integration/LineSetRowsTest.java	18
+
 own_corpus.matched:src/test/java/com/legend/integration/M2M2RTabularTest.java	15
 
 own_corpus.matched:src/test/java/com/legend/integration/M2MChainIntegrationTest.java	34
 
 own_corpus.matched:src/test/java/com/legend/integration/M2MIntegrationTest.java	24
-
-own_corpus.matched:src/test/java/com/legend/integration/M2mHandedOnRowsTest.java	19
 
 own_corpus.matched:src/test/java/com/legend/integration/MappingFidelityIntegrationTest.java	5
 

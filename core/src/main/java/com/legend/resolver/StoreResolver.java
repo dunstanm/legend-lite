@@ -3005,7 +3005,7 @@ public final class StoreResolver {
             g = new TypedGetAll(g.classFqn(), List.of(   // dates resolve NOW
                     SubQueryLift.resolveDatesRelation(g.milestoning().get(0),
                             chainContext, ctx, specs, letBindings, outside)),
-                    false, true, g.info());
+                    false, true, g.info(), g.setId());
         }
         if (g.milestoning().size() > 2) {
             throw new MappingResolutionException("class fetch of '"

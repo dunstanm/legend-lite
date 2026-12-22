@@ -91,7 +91,8 @@ final class ModelJoinNesting {
                         + " in this mapping — only ModelJoin-backed nested"
                         + " hops compose yet");
             }
-            XStorePureEnds.XEnd nEnd = XStorePureEnds.xstoreEndOf(md, nestedCls, null, model);
+            XStorePureEnds.XEnd nEnd = XStorePureEnds.xstoreEndOf(md, nestedCls,
+                    com.legend.model.SetId.defaultFor(nestedCls), model);
             ClassMapping.RelationFunction nRf = nEnd.colsView();
             // the nested end is the stock NAVIGATE step (user call:
             // "both XStore and ModelJoin are just navigate()") — the

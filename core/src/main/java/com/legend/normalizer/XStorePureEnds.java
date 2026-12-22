@@ -68,7 +68,9 @@ final class XStorePureEnds {
     }
 
     static XEnd xstoreEndOf(ResolvedMapping md,
-            String classFqn, @com.legend.base.Nullable String setId, ModelBuilder model) {
+            String classFqn, String namedSet, ModelBuilder model) {
+        // a line that names no set, of a class with no set of the default id: the class's first set, lite's leniency
+        String setId = md.set(namedSet) == null && com.legend.model.SetId.isDefault(namedSet, classFqn) ? null : namedSet;
         // the end sets may live in INCLUDED mappings (modelJoins:
         // XStore lines over include LegalEntityMapping/TradesMapping) —
         // the engine compiles the include closure as one mapping
