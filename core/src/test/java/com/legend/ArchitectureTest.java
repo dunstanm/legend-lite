@@ -1133,8 +1133,8 @@ final class ArchitectureTest {
             // page)
             "planner.DeploymentPlanner#place(com.legend.compiler.element.ModelContext, java.lang.String)",
             "com.legend.Compiler",
-            // a delivery's files landed on a history target, the `load` command's one planning call (2026-12-22, step 2 of the
-            // same page)
+            // a delivery's files landed on a history target, the `load` command's one planning call; the set names the
+            // datasets whose snapshot may be empty (2026-12-22, step 2 of the same page)
             "planner.HistoryPlanner#load(com.legend.compiler.element.ModelContext, java.lang.String, java.lang.String, "
                     + "java.util.Map, java.util.Set, java.lang.String)", "com.legend.Execution",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
