@@ -1,5 +1,5 @@
 """A lookup whose key is computed from two tables (a day of one, a block number of the other): 20,000 rows x 9 blocks
-into a table of 77,400. usage: micro_keys.py"""
+into a table of 77,400; and 20,000 rows that index one long list instead. usage: micro_keys.py"""
 import time
 from common import session
 c = session(1)
@@ -7,6 +7,8 @@ c.execute("CREATE TABLE o AS SELECT CAST(range AS INTEGER) AS id, CAST(range % 8
 c.execute("CREATE TABLE b AS SELECT CAST(range AS INTEGER) AS sb FROM range(0, 9)")
 c.execute("CREATE TABLE g AS SELECT k * 100 + s AS gkey, k AS gday, s AS gsb, k * 0.5 AS v FROM range(0, 8600) a(k), range(0, 9) z(s)")
 for name, q in {
+    "no blocks, a join": "SELECT sum(v) FROM o JOIN (SELECT * FROM g WHERE gsb = 0) ON gday = o.day",
+    "no blocks, one list indexed": "SELECT sum(vs[o.day + 1]) FROM o, (SELECT list(v ORDER BY gday) AS vs FROM g WHERE gsb = 0)",
     "key in the join's condition": "SELECT sum(v) FROM o, b JOIN g ON gkey = o.day * 100 + b.sb",
     "key made a column in a subquery": "SELECT sum(v) FROM (SELECT o.*, b.sb, o.day * 100 + b.sb AS k FROM o, b) q JOIN g ON gkey = q.k",
     "two conditions, one a table": "SELECT sum(v) FROM o, b JOIN g ON gday = o.day AND gsb = b.sb",

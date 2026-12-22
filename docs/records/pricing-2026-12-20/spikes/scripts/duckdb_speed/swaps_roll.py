@@ -4,7 +4,7 @@ leg is the difference of two totals, plus its first period where that is a stub.
 VERSIONS: name to (tables, SQL)."""
 from common import mixed_swaps, swaps
 from rates import CALENDARS, CURVES, FORWARDS, INDICES, LEGS, MONTHS, OVERNIGHT, PAYS, YEAR_FRACTION
-from swaps import OTHERS, columns, market
+from swaps import OTHERS, lite, npv as by_coupon
 
 # mk: the key (calendar and convention, month, day of the month) of a leg's last regular date; ms: its period in keys
 BOOK = CALENDARS.strip() + CURVES + MONTHS + INDICES + LEGS.replace("{COLUMNS}", "l.dir, l.rate, l.lookback, l.lockout, t.a AS last,").replace("{JOINS}", "")
@@ -51,40 +51,4 @@ SELECT trade, sum(pv) AS npv FROM (
   UNION ALL SELECT trade, pv FROM fra UNION ALL SELECT trade, ae - bs FROM dep)
 GROUP BY trade ORDER BY trade"""
 
-def scenarios(B):
-    """every trade under every scenario, B scenarios to a row: each roll's totals under each, then two lookups a leg"""
-    cs = columns(B)
-    SB = "unnest(range(0, (SELECT max(sb) + 1 FROM sids))) AS sb"
-    fd = lambda table, day: "%s.gkey = (o.pcid * 100000 + (%s.bt - DATE '2026-12-21')) * 100 + o.sb" % (table, day)
-    others = __import__("swaps").scenarios(B); others = others[others.index("\nfra AS ("):others.index("\nvalued AS (")]
-    return market(B, BOOK) + ROLLS.replace("(l.last - DATE '2026-12-01'))", "(l.last - DATE '2026-12-01') AND y.sb = 0)") + """dated AS MATERIALIZED (SELECT p.id, t.kind, t.xi, t.lookback, t.lockout, """ + YEAR_FRACTION.replace("p.dc", "t.dc") + """ AS yf, e.a AS e, s.a AS s, t.xi * 100000 + s.k AS fk, t.ri * 100000 + e.k AS pk
-  FROM periods p JOIN terms t USING (gi) JOIN adjm e ON e.mkey = p.e_k JOIN adjm s ON s.mkey = p.s_k),
-ocp AS MATERIALIZED (SELECT q.*, ob.bn + 1 - ob.biz - oa.bn AS n, CAST((q.xi * 1000 + q.lookback) * 100000 + oa.bn AS BIGINT) AS os, x.ci * 100000 + oa.bn AS o0, x.pcid
-  FROM dated q JOIN ixs x ON x.xi = q.xi JOIN adjd oa ON oa.akey = x.ci * 1000000 + (q.s - DATE '2026-12-01') JOIN adjd ob ON ob.akey = x.ci * 1000000 + (q.e - DATE '2026-12-01') WHERE q.kind = 'OIS'),
-own AS (SELECT o.id, o.sb, o.yf, o.pk, (o.e - o.s) / 360.0E0 AS tau, """ + cs("""CASE WHEN o.lookback = 0 THEN ln(v.d# / t.d#) WHEN o.n = 1 THEN ln(1.0E0 + a.f# * ((o.e - o.s) / 360.0E0))
-      ELSE z.h# + z.g# - a.h# + CASE WHEN o.s <> a.dv THEN ln(1.0E0 + a.f# * ((a.dn - o.s) / 360.0E0)) - a.g# ELSE 0.0E0 END
-        + CASE WHEN o.lockout = 0 AND o.e <> z.dn THEN ln(1.0E0 + z.f# * ((o.e - z.dv) / 360.0E0)) - z.g# ELSE 0.0E0 END END AS g#""") + """
-  FROM (SELECT *, """ + SB + """ FROM ocp) o JOIN overnight a ON a.okey = o.os * 100 + o.sb JOIN overnight z ON z.okey = (o.os + o.n - 1 - o.lockout) * 100 + o.sb
-  JOIN bdays v0 ON v0.bk = o.o0 JOIN bdays vt ON vt.bk = o.o0 + o.n - o.lockout JOIN grid v ON """ + fd("v", "v0") + """ JOIN grid t ON """ + fd("t", "vt") + """),
-locked AS (SELECT o.id, o.sb, """ + cs("sum(ln(1.0E0 + z.f# * ((CASE WHEN o.i = o.n - 1 THEN o.e ELSE d.dn END - d.dv) / 360.0E0))) AS l#") + """
-  FROM (SELECT *, """ + SB + """ FROM (SELECT *, unnest(range(n - lockout, n)) AS i FROM ocp WHERE lockout > 0)) o JOIN overnight d ON d.okey = (o.os + o.i) * 100 + o.sb
-  JOIN overnight z ON z.okey = (o.os + o.n - 1 - o.lockout) * 100 + o.sb GROUP BY o.id, o.sb),
-priced AS MATERIALIZED (SELECT d.id, y.sb, """ + cs("d.yf * y.d# AS a#, d.yf * y.d# * coalesce(f.f#, 0.0E0) AS f#") + """ FROM dated d JOIN pays y ON y.pkey = d.pk LEFT JOIN fwds f ON f.fk = d.fk * 100 + y.sb WHERE d.kind <> 'OIS'
-  UNION ALL SELECT o.id, o.sb, """ + cs("o.yf * y.d#, o.yf * y.d# * ((exp(o.g# + coalesce(l.l#, 0.0E0)) - 1.0E0) / o.tau)") + """ FROM own o JOIN pays y ON y.pkey = o.pk AND y.sb = o.sb LEFT JOIN locked l ON l.id = o.id AND l.sb = o.sb),
-totals AS (SELECT (CAST(p.roll AS BIGINT) * 1000 + p.n) * 100 + p.sb AS tkey, """ + cs("coalesce(sum(v.a#) OVER w, 0.0E0) AS a#, coalesce(sum(v.f#) OVER w, 0.0E0) AS f#") + """
-  FROM (SELECT *, """ + SB + """ FROM periods WHERE roll IS NOT NULL) p LEFT JOIN priced v ON v.id = p.id AND v.sb = p.sb WINDOW w AS (PARTITION BY p.roll, p.sb ORDER BY p.n ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)),""" + others + """
-valued AS (SELECT trade, sb, """ + cs("sum(v#) AS v#") + """ FROM (
-  SELECT l.trade, l.sb, """ + cs("l.nd * (l.rate * (b.a# - a.a#) + b.f# - a.f#) AS v#") + """
-    FROM (SELECT l.*, CAST(l.roll AS BIGINT) * 1000 + (r.hi - l.mk) // l.ms AS tkey, l.np - CASE WHEN l.whole THEN 0 ELSE 1 END AS len, """ + SB + """ FROM leg l JOIN rolls r USING (roll)) l
-    JOIN totals a ON a.tkey = l.tkey * 100 + l.sb JOIN totals b ON b.tkey = (l.tkey + l.len) * 100 + l.sb
-  UNION ALL SELECT p.trade, v.sb, """ + cs("p.nd * (p.rate * v.a# + v.f#)") + """ FROM periods p JOIN priced v USING (id) WHERE p.trade IS NOT NULL
-  UNION ALL SELECT * FROM fra UNION ALL SELECT * FROM dep) GROUP BY trade, sb)
-SELECT sid, trade, npv FROM (SELECT sb, trade, unnest(range(0, """ + str(B) + """)) AS sl, unnest([""" + cs("v#") + """]) AS npv FROM valued) JOIN sids USING (sb, sl) ORDER BY sid, trade"""
-
-from swaps import VERSIONS as BY_COUPON
-VERSIONS = {"lite": BY_COUPON["lite"], "hand": BY_COUPON["hand"], "roll": (swaps, npv)}
-for B in (10, 15, 30, 45):
-    VERSIONS["slice_roll_%d" % B] = (BY_COUPON["scenarios_30"][0], lambda B=B: scenarios(B))
-    VERSIONS["whole_roll_%d" % B] = (BY_COUPON["whole_30"][0], lambda B=B: scenarios(B))
-VERSIONS["slice_hand"], VERSIONS["whole_hand"] = BY_COUPON["scenarios_30"], BY_COUPON["whole_30"]
-for v, f in (("lite", BY_COUPON["lite"][1]), ("hand", BY_COUPON["hand"][1]), ("roll", npv)): VERSIONS["mixed_" + v] = (mixed_swaps, f)
+VERSIONS = {"lite": (swaps, lite), "hand": (swaps, by_coupon), "roll": (swaps, npv), "mixed_hand": (mixed_swaps, by_coupon), "mixed_roll": (mixed_swaps, npv)}

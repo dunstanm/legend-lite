@@ -4,15 +4,20 @@ let dt = 1.0 / 1000.0;
 let dx = 0.3 * sqrt($dt);
 let pu = 0.5 + ((0.5 * (((0.05 - 0.02) - (0.5 * (0.3 * 0.3))) * $dt)) / $dx);
 let disc = exp(0.0 - (0.05 * $dt));
+// what a step up and a step down are worth: their odds, discounted
 let up = $disc * $pu;
 let down = $disc * (1.0 - $pu);
 let drift = (0.05 - 0.02) - (0.5 * (0.3 * 0.3));
+// what cannot change a price is left out: below low even a put that never expires is exercised, and above high,
+// 5 standard deviations over the strike, it is worth nothing
 let gamma = ((0.0 - $drift) - sqrt(($drift * $drift) + ((2.0 * 0.05) * (0.3 * 0.3)))) / (0.3 * 0.3);
 let low = log($gamma / ($gamma - 1.0));
 let high = 5.0 * 0.3;
+// the last step. Level l is the stock price 100 exp(l dx); two steps a round, so a row keeps its levels
 let leaves = #>{e::DB.trades}#->lateral(t|range(-101, 101)->flatten(~x))->project(~[trade:x|$x.trade, k:x|$x.k, b:x|$x.x->toOne()])
   ->filter(x|((((2 * $x.b) * 5) + 8)->toFloat() * $dx >= (log($x.k / 100.0) + $low)) && (((2 * $x.b) * 5)->toFloat() * $dx <= (log($x.k / 100.0) + $high)))
   ->project(~[id:x|($x.trade * 10000) + $x.b, trade:x|$x.trade, k:x|$x.k, i:x|$n, b:x|$x.b, v0:x|max($x.k - (100.0 * exp((((2 * $x.b) * 5) + 0)->toFloat() * $dx)), 0.0), v2:x|max($x.k - (100.0 * exp((((2 * $x.b) * 5) + 2)->toFloat() * $dx)), 0.0), v4:x|max($x.k - (100.0 * exp((((2 * $x.b) * 5) + 4)->toFloat() * $dx)), 0.0), v6:x|max($x.k - (100.0 * exp((((2 * $x.b) * 5) + 6)->toFloat() * $dx)), 0.0), v8:x|max($x.k - (100.0 * exp((((2 * $x.b) * 5) + 8)->toFloat() * $dx)), 0.0)]);
+// 4 steps a round: the neighbouring rows' levels, each level's exercise value, then one step after another
 let walk = meta::legend::lite::recurse($leaves, r|$r->filter(x|$x.i > 0)
   ->join($r->project(~[pid:x|$x.id + 1, p8:x|$x.v8, p6:x|$x.v6]), JoinKind.LEFT, {a,b|$a.id == $b.pid})
   ->join($r->project(~[nid:x|$x.id - 1, n0:x|$x.v0, n2:x|$x.v2]), JoinKind.LEFT, {a,b|$a.id == $b.nid})

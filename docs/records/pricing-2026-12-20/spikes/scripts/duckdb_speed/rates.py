@@ -98,11 +98,12 @@ paydays AS (SELECT r.ri, a.k, u.cid, CASE WHEN r.paylag = 0 THEN a.a ELSE b.bt E
 pays AS (SELECT p.ri * 100000 + p.k AS pkey, g.df, g.sg, g.sa, g.sb FROM paydays p
   JOIN grid g ON g.gkey = p.cid * 100000 + (p.pay - DATE '2026-12-21') WHERE p.pay > DATE '2026-12-21'),
 """
-# per: one row per period, with its two dates' keys; e and s, its end and start, then join on them
+# per: one row per period, with its two dates' keys; e and s, its end and start, then join on them. The range is written as
+# a table: as a list unnested in the SELECT, DuckDB takes the 3 million periods for 10 thousand (README, stored tables)
 PERIODS = """
 per AS NOT MATERIALIZED (SELECT * EXCLUDE (ek, sk, mk, ms, np, j), CASE WHEN j = 0 THEN ek ELSE mk - j * ms END AS e_k,
     CASE WHEN j = np - 1 THEN sk ELSE mk - (j + 1) * ms END AS s_k
-  FROM (SELECT *, CAST(unnest(range(0, np)) AS INTEGER) AS j FROM lg)),
+  FROM (SELECT lg.*, CAST(r.j AS INTEGER) AS j FROM lg CROSS JOIN range(0, lg.np) AS r(j))),
 """
 YEAR_FRACTION = """CASE WHEN p.dc = 'ACT_360' THEN (e.a - s.a) / 360.0E0 WHEN p.dc = 'ACT_365F' THEN (e.a - s.a) / 365.0E0
       WHEN p.dc = '30_360' THEN (360 * (year(e.a) - year(s.a)) + 30 * (month(e.a) - month(s.a)) + CASE WHEN day(e.a) = 31 AND day(s.a) >= 30 THEN 30 ELSE day(e.a) END - least(day(s.a), 30)) / 360.0E0

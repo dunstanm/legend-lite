@@ -1,6 +1,6 @@
 """The linear-rates spike's SQL by hand: 100,002 swaps, an FRA and a deposit. VERSIONS: name to (tables, SQL)."""
 import os
-from common import DATA, swaps
+from common import DATA, better, mixed_swaps, swaps
 from rates import CALENDARS, CURVES, FORWARDS, INDICES, LEGS, MONTHS, OVERNIGHT, PAYS, PERIODS, YEAR_FRACTION
 
 BOOK = CALENDARS.strip() + CURVES + MONTHS + INDICES + LEGS.replace("{COLUMNS}", "l.dir, l.rate, l.lookback, l.lockout,").replace("{JOINS}", "")
@@ -90,14 +90,14 @@ bysegment AS (SELECT trade, sg, sum(a) AS da, sum(b) AS db FROM (
 SELECT trade, curve AS cv, pillar AS pl, delta FROM (SELECT trade, kn, sum(d) AS delta FROM (SELECT trade, ka AS kn, da AS d FROM bysegment JOIN ends USING (sg) WHERE da IS NOT NULL
   UNION ALL SELECT trade, kb, db FROM bysegment JOIN ends USING (sg) WHERE db IS NOT NULL) GROUP BY trade, kn) JOIN numbered USING (kn) ORDER BY trade, kn"""
 
-def columns(B):
-    return lambda f, sep=", ": sep.join(f.replace("#", str(m)) for m in range(B))
-def market(B, book):
-    """the book's dates, then the market data under every scenario, B scenarios (sl) to a row (sb), as columns"""
-    cs = columns(B)
+def scenarios(B):
+    """every trade under every scenario: the dates as in npv, once; the scenarios B to a row, as columns, so that a coupon
+    looks its dates up once per B scenarios"""
+    import rates
+    def cs(f, sep=", "): return sep.join(f.replace("#", str(m)) for m in range(B))
     upto = lambda text, end: text[:text.index(end)]
     W = "((g.t - a) / (b - a))"
-    return "WITH " + book.replace(CURVES, "\n") + upto(FORWARDS, "fwds AS (") + upto(PAYS, "pays AS (") + upto(OVERNIGHT, "overnight AS (").rstrip() + """
+    return "WITH " + BOOK.replace(CURVES, "\n") + upto(FORWARDS, "fwds AS (") + upto(PAYS, "pays AS (") + upto(OVERNIGHT, "overnight AS (").rstrip() + """
 sids AS (SELECT sid, CAST((row_number() OVER (ORDER BY sid) - 1) // {B} AS INTEGER) AS sb, CAST((row_number() OVER (ORDER BY sid) - 1) % {B} AS INTEGER) AS sl FROM (SELECT DISTINCT sid FROM scen)),
 moved AS (SELECT k.curve, k.pillar, i.sb, any_value(k.kd - DATE '2026-12-21') / 365.0E0 AS t, """.format(B=B) + cs("any_value(k.z) + sum(CASE WHEN sl = # THEN s.dz END) AS z#") + """
   FROM knots k JOIN scen s ON s.scurve = k.curve AND s.spillar = k.pillar JOIN sids i USING (sid) GROUP BY k.curve, k.pillar, i.sb),
@@ -112,13 +112,7 @@ fwds AS (SELECT CAST(q.xi * 100000 + q.k AS BIGINT) * 100 + q.sb AS fk, """ + cs
 pays AS (SELECT p.ri * 100000 + p.k AS pkey, p.sb, """ + cs("g.d#") + """ FROM (SELECT *, unnest(range(0, (SELECT max(sb) + 1 FROM sids))) AS sb FROM paydays) p JOIN grid g ON g.gkey = (p.cid * 100000 + (p.pay - DATE '2026-12-21')) * 100 + p.sb WHERE p.pay > DATE '2026-12-21'),
 overnight AS (SELECT CAST((xi * 1000 + lb) * 100000 + n AS BIGINT) * 100 + sb AS okey, dv, dn, """ + cs("f#, g#, coalesce(sum(g#) OVER w, 0.0E0) AS h#") + """
   FROM (SELECT *, """ + cs("coalesce(ln(1.0E0 + f# * ((dn - dv) / 360.0E0)), 0.0E0) AS g#") + """ FROM (SELECT x.*, """ + cs("(p.d# / q.d# - 1.0E0) / x.be AS f#") + """ FROM (SELECT *, unnest(range(0, (SELECT max(sb) + 1 FROM sids))) AS sb FROM odays) x
-    LEFT JOIN grid p ON p.gkey = x.sk * 100 + x.sb LEFT JOIN grid q ON q.gkey = x.tk * 100 + x.sb)) WINDOW w AS (PARTITION BY xi, lb, sb ORDER BY n ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)),"""
-
-def scenarios(B):
-    """every trade under every scenario: the dates as in npv, once; the scenarios B to a row, as columns, so that a coupon
-    looks its dates up once per B scenarios"""
-    cs = columns(B)
-    return market(B, BOOK) + PERIODS + """
+    LEFT JOIN grid p ON p.gkey = x.sk * 100 + x.sb LEFT JOIN grid q ON q.gkey = x.tk * 100 + x.sb)) WINDOW w AS (PARTITION BY xi, lb, sb ORDER BY n ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)),""" + PERIODS + """
 cpn AS NOT MATERIALIZED (SELECT p.trade, p.kind, p.rate, p.dir * p.notional * """ + YEAR_FRACTION + """ AS n0, p.xi * 100000 + s.k AS fk, p.ri * 100000 + e.k AS pk, p.xi, p.lookback, p.lockout, e.a AS e, s.a AS s
   FROM per p JOIN adjm e ON e.mkey = p.e_k JOIN adjm s ON s.mkey = p.s_k),
 ocp AS MATERIALIZED (SELECT q.*, ob.bn + 1 - ob.biz - oa.bn AS n, CAST((q.xi * 1000 + q.lookback) * 100000 + oa.bn AS BIGINT) AS os, x.ci * 100000 + oa.bn AS o0, x.pcid
@@ -149,11 +143,22 @@ def lite(name=""):
 
 def for_deltas(c):   # swaps' twin: bench.py compares the versions that name the same tables
     swaps(c)
-VERSIONS = {"lite": (swaps, lite), "by_day": (swaps, lambda: npv(GROWTH_BY_DAY)), "hand": (swaps, npv), "deltas_lite": (for_deltas, lambda: lite("_deltas")), "deltas_hand": (for_deltas, deltas)}
 def slice_of_8(c):
     swaps(c, shards=8)
-VERSIONS["scenarios_lite"] = (slice_of_8, lambda: lite("_scenarios"))
-for B in (1, 10, 15, 30, 45, 89): VERSIONS["scenarios_%d" % B] = (slice_of_8, lambda B=B: scenarios(B))
 def whole(c):
     swaps(c)
-for B in (10, 15, 30, 45): VERSIONS["whole_%d" % B] = (whole, lambda B=B: scenarios(B))
+def mixed(c):
+    mixed_swaps(c)
+def mixed_for_deltas(c):
+    mixed_swaps(c)
+def mixed_slice(c):
+    mixed_swaps(c, 12000)
+VERSIONS = {"by_day": (swaps, lambda: npv(GROWTH_BY_DAY)), "whole_better": (whole, lambda: better("scenarios"))}
+for book, name in ((swaps, ""), (mixed, "mixed_")):
+    VERSIONS.update({name + "lite": (book, lite), name + "better": (book, lambda: better("swaps")), name + "hand": (book, npv)})
+for book, name in ((for_deltas, ""), (mixed_for_deltas, "mixed_")):
+    VERSIONS.update({name + "deltas_lite": (book, lambda: lite("_deltas")), name + "deltas_better": (book, lambda: better("deltas")), name + "deltas_hand": (book, deltas)})
+for book, name in ((slice_of_8, ""), (mixed_slice, "mixed_")):
+    VERSIONS.update({name + "scenarios_lite": (book, lambda: lite("_scenarios")), name + "scenarios_better": (book, lambda: better("scenarios"))})
+    for B in (1, 10, 15, 30, 45): VERSIONS[name + "scenarios_%d" % B] = (book, lambda B=B: scenarios(B))
+for B in (10, 15, 30): VERSIONS["whole_%d" % B] = (whole, lambda B=B: scenarios(B))

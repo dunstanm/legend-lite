@@ -17,6 +17,10 @@ def load(c, file, only=""):
         if line.strip() and only in line:
             c.execute(line.strip().rstrip(";"))
 
+def better(name):
+    """lite's SQL for the better program pure/<name>.pure (PricingSpikePlanTest writes it)"""
+    return open(os.path.join(HERE, "pure", name + ".sql")).read()
+
 RATES = """cals (cal VARCHAR, ci INTEGER); holiday (hcal VARCHAR, hd DATE)
 knots (curve VARCHAR, pillar VARCHAR, kd DATE, z DOUBLE); curves (curve VARCHAR, cid INTEGER, interp VARCHAR, extrap VARCHAR)
 legs (trade INTEGER, leg INTEGER, dir INTEGER, kind VARCHAR, ccy VARCHAR, notional DOUBLE, start_d DATE, end_d DATE, months INTEGER, cal VARCHAR, bdc VARCHAR, eom INTEGER, paycal VARCHAR, paylag INTEGER, dc VARCHAR, rate DOUBLE, idx VARCHAR, lookback INTEGER, lockout INTEGER, shift INTEGER)

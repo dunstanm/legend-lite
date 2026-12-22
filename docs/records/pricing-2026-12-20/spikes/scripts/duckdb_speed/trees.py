@@ -1,7 +1,7 @@
 """The tree spikes' SQL by hand: 100 American puts on 1,000 steps, 100 Bermudan swaptions on 600.
 VERSIONS: name to (tables, SQL)."""
 import os
-from common import DATA, puts, swaptions
+from common import DATA, better, puts, swaptions
 
 DX = "(0.3E0 * sqrt(1.0E0 / 1000.0E0))"
 DISC = "exp(-0.05E0 * (1.0E0 / 1000.0E0))"
@@ -128,14 +128,15 @@ walk AS (SELECT trade * 1000 + xb AS id, xb AS b, 500 AS i, trade, k, """ + vs("
   WHERE b * %d - %d <= i - %d AND (b + 1) * %d - %d > %d - i)
 SELECT trade, %s AS o FROM walk WHERE i = 0 AND b = %d ORDER BY trade""" % (S, B, half, S, B, half, S, mid, half // B)
 
-VERSIONS = {"put_lite": (puts, lambda: lite("put")), "put_list": (puts, put_list)}
-for B, S in ((1, 1), (2, 2), (4, 4), (5, 5), (8, 8), (10, 5), (10, 10), (20, 10), (20, 20), (25, 25), (40, 20), (40, 40), (50, 50)):
+VERSIONS = {"put_lite": (puts, lambda: lite("put")), "put_better": (puts, lambda: better("puts")), "put_better_rows": (puts, lambda: better("puts_rows")),
+    "put_list": (puts, put_list), "put_levels": (puts, put_levels),
+    "swaption_lite": (swaptions, lambda: lite("bermudan")), "swaption_better": (swaptions, lambda: better("swaptions")), "swaption_better_rows": (swaptions, lambda: better("swaptions_rows")),
+    "swaption_layers_once": (swaptions, layers_once)}
+for B, S in ((1, 1), (2, 2), (10, 5), (10, 10), (20, 20)):   # B nodes to a row, S steps a round
     VERSIONS["put_%dx%d" % (B, S)] = (puts, lambda B=B, S=S: put_blocks(B, S))
     VERSIONS["put_%dx%d_join" % (B, S)] = (puts, lambda B=B, S=S: put_blocks(B, S, join=True))
     VERSIONS["put_%dx%d_once" % (B, S)] = (puts, lambda B=B, S=S: put_blocks(B, S, join=True, once=True))
-VERSIONS.update({"swaption_lite": (swaptions, lambda: lite("bermudan")), "swaption_layers_once": (swaptions, layers_once)})
-for B, S in ((2, 1), (5, 2), (5, 4), (8, 4), (8, 5), (10, 5), (13, 10), (20, 10)):
-    VERSIONS["swaption_%dx%d" % (B, S)] = (swaptions, lambda B=B, S=S: swaption_blocks(B, S))
-VERSIONS["put_levels"] = (puts, put_levels)
-for B, S in ((5, 4), (5, 10), (8, 8), (10, 4), (10, 8), (10, 10), (10, 20), (15, 10), (20, 10), (20, 20)): VERSIONS["put_band_%dx%d" % (B, S)] = (puts, lambda B=B, S=S: put_band(B, S))
-for B, S, H in ((10, 5, 110), (11, 5, 110), (11, 10, 110), (22, 10, 110), (20, 10, 110), (22, 20, 110)): VERSIONS["swaption_cut_%dx%d" % (B, S)] = (swaptions, lambda B=B, S=S, H=H: swaption_blocks(B, S, H))
+for B, S in ((5, 4), (5, 10), (10, 4), (10, 8), (10, 10), (10, 20), (20, 10), (20, 20)): VERSIONS["put_band_%dx%d" % (B, S)] = (puts, lambda B=B, S=S: put_band(B, S))
+for B, S in ((2, 1), (5, 4), (8, 5), (10, 5), (20, 10)): VERSIONS["swaption_%dx%d" % (B, S)] = (swaptions, lambda B=B, S=S: swaption_blocks(B, S))
+# cut 110 nodes from the middle: 10 standard deviations of the rate at the end, where the whole tree reaches 46
+for B, S in ((10, 5), (11, 5), (11, 10), (22, 10)): VERSIONS["swaption_cut_%dx%d" % (B, S)] = (swaptions, lambda B=B, S=S: swaption_blocks(B, S, 110))
