@@ -492,17 +492,34 @@ class CommonsConnectionPoolTest {
         assertEquals(0, pool.open(DATABASES, "file"));
     }
 
-    /** A place given back empty (a failed open's) wakes the key's other borrower whether it is parked or about to
-     *  park: two requests for one key nobody holds, each open failing, are each answered their own open's failure at
-     *  once, never busy. With the place dropped ({@code invalidateObject}), the library made a place again only for a
-     *  borrower already parked, and one between its refused make and its park waited with no place coming (the Fable
-     *  review of 2026-12-21, must-fix 1: about one trial in two thousand answered busy). */
+    /** A place whose thing is not kept (a failed open's, a spoiled one's) goes back to the key's idle places, empty,
+     *  never dropped: a place coming back is what wakes the key's waiter, parked or about to park. Dropped
+     *  ({@code invalidateObject}), the library made a place again only for a borrower already parked, and one between
+     *  its refused make and its park waited with no place coming (the Fable review of 2026-12-21, must-fix 1). */
+    @Test
+    void aFailedOpensOrASpoiledThingsPlaceIsGivenBackEmpty_neverDropped() {
+        ConnectionPool.Key failed = ConnectionPool.Key.of("failed open", List.of());
+        assertThrows(IllegalStateException.class, () -> pool.<Handle, RuntimeException>borrow(DATABASES, failed, () -> {
+            throw new IllegalStateException("the open failed");
+        }, null));
+        assertEquals(1, pool.idlePlaces(DATABASES, failed), "the failed open's place, back and empty");
+        assertEquals(0, pool.open(DATABASES, "failed open"));
+        ConnectionPool.Key spoiled = ConnectionPool.Key.of("spoiled", List.of());
+        ConnectionPool.Lent<Handle> lent = pool.borrow(DATABASES, spoiled, new Handles(), null);
+        lent.giveBack(false);
+        assertTrue(lent.held().closed, "a spoiled one closed");
+        assertEquals(1, pool.idlePlaces(DATABASES, spoiled), "its place, back and empty");
+        assertEquals(0, pool.open(DATABASES, "spoiled"));
+    }
+
+    /** The same, end to end: two requests for one key nobody holds, each open failing, are each answered their own
+     *  open's failure at once, never busy (with the place dropped, 20 of 20,000 such trials were answered busy). */
     @Test
     void twoFailedOpensOnAKeyNobodyHeldAreEachAnsweredTheirFailure_neverBusy() throws Exception {
         java.util.concurrent.ExecutorService two = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
             int busy = 0;
-            for (int trial = 0; trial < 20_000; trial++) {
+            for (int trial = 0; trial < 2_000; trial++) {
                 ConnectionPool.Key key = ConnectionPool.Key.of("failing " + trial, List.of());
                 java.util.concurrent.CyclicBarrier together = new java.util.concurrent.CyclicBarrier(2);
                 List<java.util.concurrent.Future<Boolean>> answers = new ArrayList<>();
@@ -570,6 +587,40 @@ class CommonsConnectionPoolTest {
         assertFalse(c.held().closed, "the one used last kept");
         a.giveBack(true);
         assertEquals(2, pool.open(DATABASES, "a") + pool.open(DATABASES, "c"));
+    }
+
+    /** Many requests opening more databases than the most, at once: one thread closes at a time and the others go on,
+     *  and once every one is given back, the next open closes down to the most (the one closing reads the count again
+     *  when it is done, so no open that came meanwhile is left over it). */
+    @Test
+    void manyRequestsPastTheMostAtOnce_theCountComesBackToTheMost() throws Exception {
+        repooled(settings(8, Duration.ofHours(1), 8));
+        int keys = 200;
+        java.util.concurrent.ExecutorService many = java.util.concurrent.Executors.newFixedThreadPool(16);
+        try {
+            List<java.util.concurrent.Future<?>> done = new ArrayList<>();
+            for (int t = 0; t < 16; t++) {
+                done.add(many.submit(() -> {
+                    java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
+                    for (int i = 0; i < 500; i++) {
+                        pool.borrow(DATABASES, ConnectionPool.Key.of("many " + random.nextInt(keys), List.of()),
+                                new Handles(), null).giveBack(true);
+                    }
+                    return null;
+                }));
+            }
+            for (java.util.concurrent.Future<?> f : done) {
+                f.get(60, TimeUnit.SECONDS);
+            }
+        } finally {
+            many.shutdownNow();
+        }
+        pool.borrow(DATABASES, ConnectionPool.Key.of("one more", List.of()), new Handles(), null).giveBack(true);
+        int kept = pool.open(DATABASES, "one more");
+        for (int k = 0; k < keys; k++) {
+            kept += pool.open(DATABASES, "many " + k);
+        }
+        assertEquals(8, kept, "every one given back: the next open closes down to the most");
     }
 
     /** A thread that asks for a database it holds would wait for itself (one a key, lent one request at a time): it

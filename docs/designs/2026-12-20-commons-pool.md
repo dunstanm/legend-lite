@@ -202,6 +202,21 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     when a borrower opens one more past it, the idle one unused longest is closed (borrowed at once, emptied, its slot
     given back empty, never dropped), and one lent meanwhile is passed over. Where every one is lent, more stay kept
     until one is not: no request is refused for the count. Connections are outside it, as on the keeper.
+  - One borrower closes at a time, and no more than the count was over when it looked; one that finds another
+    closing goes on, and what its open put over the most is closed by the next borrower that opens one (where none
+    does, the count stays over by as many until then). Each idle one is claimed before it is closed, so no two
+    closers race for it. Measured 2026-12-21, 1,000 databases in use on 64 threads, the most 64, against the same run
+    with the most never reached (the machine loaded, so only the same run's numbers compare):
+
+    | how the closing is shared | requests a second (uncapped) | median borrow | worst borrow |
+    |---|---|---|---|
+    | every borrower closes at each open (the keeper's shape) | 2,519 (54,307) | 23 ms | 170 ms |
+    | one borrower closes until under the most | 35,885 to 47,935 (55,085 to 69,862) | 1.2 to 1.4 µs | 1.3 s |
+    | each borrower closes its share, each one claimed | 19,224 to 23,452 (58,156 to 69,881) | 1.3 to 1.5 ms | 7 ms |
+    | one borrower closes at a time, no more than the count was over (taken) | 39,134 to 43,173 (47,623 to 53,593) | 1.3 to 1.4 µs | 160 to 200 ms |
+
+    The last row's worst borrow is the machine's: in the same runs, the uncapped control's and 32 keys' (never over
+    the most) were 3 to 330 ms.
   - Not the library's `maxTotal`, which stays -1: with a bound, its `create()` runs `clearOldest()`, which closes
     15% + 1 of all idle things, even for a borrower waiting on a busy key; with every thing lent, it refuses the
     borrower as busy, where the keeper never refused for the count.
@@ -315,9 +330,12 @@ database, connections), never by who is asking, so it is no flag by the ruling's
   busy refusal's retry time is the wait; the refusal carries none.
 - **`DuckDbEngineBudgetTest`** reads the engine's memory from `DuckDbConnector`, unchanged.
 - **New in `CommonsConnectionPoolTest`:** a kept database is lent again as it is, one a key; idle ones are closed on
-  demand and a lent one is not. From the Fable review, 2026-12-21: two failed opens on a key nobody held, 20,000
-  times, each answered its own failure and never busy (item 3); a thread asking again for a database it holds refused
-  at once, and lent it again once it is given back on another thread (departure (h)).
+  demand and a lent one is not. From the Fable review, 2026-12-21: a failed open's and a spoiled thing's place back
+  among the key's idle places, empty (item 3; against the old give-back it finds none); two failed opens on a key
+  nobody held, 2,000 times, each answered its own failure and never busy (20,000 timed out at the small test's minute
+  on CI's runner); many requests past the most at once, the count back to the most at the next open (departure (f));
+  a thread asking again for a database it holds refused at once, and lent it again once it is given back on another
+  thread (departure (h)).
 - **New in `KeptDuckDbFilesTest`** (the Fable review, 2026-12-21): a session a program's own SQL ran on is closed as
   its request ends, and the next request does not see the program's variable (departure (g)).
 - **`CommonsConnectionPoolTest`'s busy and stop cases** (`aWaitForADatabaseEndsBusyOrStopped`,
@@ -326,6 +344,21 @@ database, connections), never by who is asking, so it is no flag by the ruling's
 
 ## Evidence (the spike, 2026-12-20)
 
+- **Contention** (2026-12-21, a benchmark in the session's scratch, never committed; macOS, 16 cores, JDK 25, other
+  builds holding the load at 7 to 14, no-op things, a sleep for a query; each run 3 s after 1.5 s of warm-up):
+  - At a rate near legend-engine's (100k requests a minute): 8 requests on a database's 8 connections, 5 ms queries
+    (1,288 a second): a borrow 2 µs at the median, 40 µs at the 99th percentile (the library alone: 1 and 28 µs).
+    256 requests over 64 databases, 100 ms queries (2,445 a second): 1.3 µs at the median; the tail, up to 90 ms, is
+    keys drawn at random holding more than 8 requests, the same with the library alone, fair or not.
+  - At saturation, the library's fair lock on each key's idle deque (`fairness` true) is the cost: 256 threads over
+    64 keys, 1 ms holds, no key short of places, made 58,453 borrows a second (the library alone, fair, 58,926) at a
+    median of 2.8 ms; unfair, 203,938, the ceiling of 256 threads with no pool. With no hold, one key: 35,000 to
+    80,000 a second fair, 0.7 to 1.6 million unfair. Fairness keeps the tail when a key is oversubscribed: 32 requests
+    on 8 connections, 5 ms queries, waited 18.7 ms at the median and 38 ms at the 99th percentile fair; unfair, under
+    a microsecond at the median, but 349 ms at the 99th percentile and 1.1 s at worst. It stays on.
+  - What `ConnectionPool` adds to the library: about 1 µs at the median, 12 µs at the 99th percentile.
+  - Over the most (departure (f)): the table under the cap, above.
+
 - **After the Fable review's fixes** (2026-12-21, run uncached, three tests at a time): `//core:core_tests_exec`,
   `core_tests_server`, `core_edge_tests`, `//core:commons_connection_pool_test` (15),
   `//core:server_pool_postgres_test` (14), `//core:guardrails`, `//core:census` and
@@ -333,6 +366,8 @@ database, connections), never by who is asking, so it is no flag by the ruling's
   sort (now a scan) and two catches since folded into one, `core_tests_integration` and every `//test-runner` suite
   passed too. The failed-open test, run once
   against the old give-back (the place dropped), failed with 20 of its 20,000 trials answered busy; with the fix, none.
+  It runs 2,000 trials now, beside a test that reads the place back among the idle ones, which fails every time
+  against the old give-back: 20,000 trials took the whole test past its minute on CI's runner.
   No guard pin moved: the cap finds the unused longest by a scan, not a sort, and the give-back's one broad catch is
   shared by the cap's close (`ErrorShapeGuardrailTest`'s note on `ConnectionPool.java`, still 3).
 

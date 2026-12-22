@@ -157,6 +157,8 @@ public final class ConnectionPool {
 
     private final Settings settings;
     private final ConcurrentHashMap<Kind<?>, Pooled<?>> pools = new ConcurrentHashMap<>();
+    /** Set by the one borrower closing past {@link Settings#most} ({@link #capped}); never waited for. */
+    private final AtomicBoolean capping = new AtomicBoolean();
 
     /** The process's one pool, with {@link Settings#DEFAULT}: what every session exec opens borrows from. */
     private static final AtomicReference<ConnectionPool> PROCESS =
@@ -203,27 +205,44 @@ public final class ConnectionPool {
     /** While more than {@link Settings#most} things of the {@link Shape#DATABASE} kinds are kept, lent or idle, the
      *  idle one unused longest closed, its place given back empty (main's {@code Keeper.capped}, D12); one lent
      *  meanwhile passed over for the next. Where every one is lent, more stay kept until one is not: a request is never
-     *  refused for the count (the server's {@code --max-queries} bounds the requests that hold one). */
+     *  refused for the count (the server's {@code --max-queries} bounds the requests that hold one).
+     *
+     *  <p>One borrower closes at a time ({@link #capping}), and no more than the count was over when it looked; one that
+     *  finds another closing goes on, and what its open put over the most is closed by the next borrower that opens
+     *  one (where none does, the count stays over by as many until then). Every borrower scanning the same idle ones
+     *  and racing for the same oldest made requests twenty times slower where more databases were in use than the
+     *  most; one borrower closing until the count was under the most, while the others opened, waited a second and
+     *  more (both measured 2026-12-21: 1,000 keys on 64 threads, the most 64). */
     private void capped() {
-        while (keptDatabases() > settings.most()) {
-            List<Idle> idle = new java.util.ArrayList<>();
-            for (Pooled<?> pooled : pools.values()) {
-                pooled.idle(idle);
-            }
-            boolean closed = false;
-            // the one unused longest first; one lent meanwhile (it does not close) passed over for the next
-            while (!closed && !idle.isEmpty()) {
-                int oldest = 0;
-                for (int i = 1; i < idle.size(); i++) {
-                    if (idle.get(i).since() - idle.get(oldest).since() < 0) {
-                        oldest = i;
-                    }
+        int over = keptDatabases() - settings.most();
+        if (over <= 0 || !capping.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            closedOldest(over);
+        } finally {
+            capping.set(false);
+        }
+    }
+
+    /** Up to {@code over} idle things closed, the one unused longest first; one lent or claimed meanwhile passed over
+     *  for the next. */
+    private void closedOldest(int over) {
+        List<Idle> idle = new java.util.ArrayList<>();
+        for (Pooled<?> pooled : pools.values()) {
+            pooled.idle(idle);
+        }
+        // the one unused longest first; one lent or claimed meanwhile passed over for the next
+        while (over > 0 && !idle.isEmpty()) {
+            int oldest = 0;
+            for (int i = 1; i < idle.size(); i++) {
+                if (idle.get(i).since() - idle.get(oldest).since() < 0) {
+                    oldest = i;
                 }
-                Idle next = idle.remove(oldest);
-                closed = next.pooled().closedIdle(next.key());
             }
-            if (!closed) {
-                return;
+            Idle next = idle.remove(oldest);
+            if (next.pooled().claimed(next.key(), next.since()) && next.pooled().closedIdle(next.key())) {
+                over--;
             }
         }
     }
@@ -248,6 +267,12 @@ public final class ConnectionPool {
     int open(Kind<?> kind, String first) {
         Pooled<?> pooled = pools.get(kind);
         return pooled == null ? 0 : pooled.open(first);
+    }
+
+    /** How many places of {@code kind} and {@code key} wait idle, empty or holding a thing: a test's. */
+    int idlePlaces(Kind<?> kind, Key key) {
+        Pooled<?> pooled = pools.get(kind);
+        return pooled == null ? 0 : pooled.pool.getNumIdle(new Borrowing(key, new Waiter()));
     }
 
     /** The first parts of the keys of {@code kind} with a thing open: a test's. */
@@ -483,6 +508,12 @@ public final class ConnectionPool {
             emptied(key, slot, null);
             back(borrowing, slot);
             return had;
+        }
+
+        /** Whether this borrower claims {@code key}'s idle thing, given back at {@code since}, to close it: true for
+         *  one borrower alone, and for none once the key is lent again or given back since. */
+        boolean claimed(Key key, long since) {
+            return idleSince.remove(key, since);
         }
 
         /** This kind's keys with a thing idle. */
