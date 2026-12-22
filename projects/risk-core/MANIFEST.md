@@ -2,7 +2,7 @@
 
 Layer 2. Depends on **core-instrument**, **core-price** and **market-data**, and on nothing else. Risk factors,
 the sensitivities measured against them, VaR and expected shortfall, stress scenarios and
-limits — 30 classes over 21 tables and one store VIEW.
+limits — 31 classes over 22 tables and one store VIEW.
 
 The two constructs this project carries for the graph:
 
@@ -45,17 +45,18 @@ the delta is rewritten onto the pre-aggregate by the engine.
 | risk_core::RskValueAtRisk | class | VaR; 5-column key (portfolio, date, confidencePct, horizonDays, methodCode) |
 | risk_core::RskExpectedShortfall | class | tail mean; key (portfolio, date, confidencePct, horizonDays) |
 | risk_core::RskVarBacktest | class | VaR against realised P&L; key (portfolio, date); traffic-light zone |
-| risk_core::RskStressScenario | class | a base market, a valuation date and time, and a named set of shocks: HISTORICAL, HYPOTHETICAL, REGULATORY; `knots` is its market |
+| risk_core::RskValuation | class | what is valued, whatever the scenario: a market, on the market's day, with what was known at a time; `market` |
+| risk_core::RskStressScenario | class | a named set of shocks, and nothing about when or on what it is used: HISTORICAL, HYPOTHETICAL, REGULATORY; severity, horizon and owner are optional, since a bump has none |
 | risk_core::RskScenarioSet | class | scenarios valued together, and the base scenario their P&L is measured from |
 | risk_core::RskScenarioSetMember | class | one scenario of a set; key (set, scenario) |
-| risk_core::RskScenarioShock | class | one pillar's move in one scenario; key (scenario, factor, pillar). A whole curve's shock is a row for each pillar; a factor with a single level has the pillar `NONE` |
+| risk_core::RskScenarioShock | class | one factor's move in one scenario; key (scenario, factor, pillar). The pillar `ALL` is the whole factor: every pillar its curve has in the market valued, or the one level of a factor with no pillars |
 | risk_core::RskStressResult | class | scenario applied to a portfolio on a date; key of all three |
 | risk_core::RskRiskLimit | class | cap on one measure for a portfolio, optionally for one factor |
 | risk_core::RskLimitUtilisation | class | daily usage against the cap that was standing; key (limit, date) |
 | risk_core::RskLimitBreach | class | a breach and its approval; key (limit, date, breachSeq) |
 | risk_core::RskRiskInstrument | class | extends core_instrument::Instrument; risk model, pricing library, default bump |
-| risk_core::Store | store | 21 RSK_ tables + View RSK_FACTOR_TOTAL; includes core_instrument::Store, core_price::Store and market_data::Store |
-| risk_core::Mapping | mapping | 30 sets, one of them AggregationAware; includes core_instrument::Mapping, core_price::Mapping and market_data::Mapping |
+| risk_core::Store | store | 22 RSK_ tables + View RSK_FACTOR_TOTAL; includes core_instrument::Store, core_price::Store and market_data::Store |
+| risk_core::Mapping | mapping | 31 sets, one of them AggregationAware; includes core_instrument::Mapping, core_price::Mapping and market_data::Mapping |
 
 ## Set ids (extend these; they are a GLOBAL namespace)
 
@@ -71,7 +72,8 @@ below.
 
 Then, one table each: `rskCurvePoint`, `rskCorrelation`, `rskGreekMeasure`, `rskCrossGamma`,
 `rskLadder`, `rskLadderBucket`, `rskPortfolio`, `rskVar`, `rskExpectedShortfall`,
-`rskVarBacktest`, `rskScenario`, `rskScenarioSet`, `rskScenarioSetMember`, `rskScenarioShock`, `rskStressResult`, `rskLimit`,
+`rskVarBacktest`, `rskScenario`, `rskValuation`, `rskScenarioSet`, `rskScenarioSetMember`, `rskScenarioShock`,
+`rskStressResult`, `rskLimit`,
 `rskLimitUtilisation`, `rskLimitBreach`.
 
 Over the VIEW: `rskFactorTotal` (rooted at it) and `rskFactorExposure` (AggregationAware; the
@@ -103,7 +105,8 @@ with a total of zero. Anything downstream that needs the zero has to outer-join 
 Tables `RSK_RISK_FACTOR`, `RSK_FACTOR_CURVE_POINT`, `RSK_FACTOR_CORRELATION`,
 `RSK_GREEK_MEASURE`, `RSK_SENSITIVITY`, `RSK_CROSS_GAMMA`, `RSK_LADDER`, `RSK_LADDER_BUCKET`,
 `RSK_PORTFOLIO`, `RSK_VAR_MEASURE`, `RSK_EXPECTED_SHORTFALL`, `RSK_VAR_BACKTEST`,
-`RSK_STRESS_SCENARIO`, `RSK_SCENARIO_SET`, `RSK_SCENARIO_SET_MEMBER`, `RSK_SCENARIO_SHOCK`, `RSK_STRESS_RESULT`, `RSK_RISK_LIMIT`,
+`RSK_VALUATION`, `RSK_STRESS_SCENARIO`, `RSK_SCENARIO_SET`, `RSK_SCENARIO_SET_MEMBER`, `RSK_SCENARIO_SHOCK`,
+`RSK_STRESS_RESULT`, `RSK_RISK_LIMIT`,
 `RSK_LIMIT_UTILISATION`, `RSK_LIMIT_BREACH`, `RSK_INSTRUMENT_RISK`. View `RSK_FACTOR_TOTAL`.
 
 ### Joins, for a downstream store that includes this one
@@ -134,7 +137,7 @@ Tables `RSK_RISK_FACTOR`, `RSK_FACTOR_CURVE_POINT`, `RSK_FACTOR_CORRELATION`,
 | Rsk_SensitivityPrice | two columns: instrument and date, onto CPR_CONSENSUS_PRICE |
 | Rsk_FactorPrice | RSK_RISK_FACTOR.UNDERLYING_INSTRUMENT_ID = CPR_CONSENSUS_PRICE.INSTRUMENT_ID |
 | Rsk_FactorCurve | RSK_RISK_FACTOR.CURVE_NAME = MD_CURVE.CURVE_ID, a row for each model |
-| Rsk_ScenarioKnot | RSK_STRESS_SCENARIO.MARKET_ID = MD_CURVE_KNOT.MARKET_ID |
+| Rsk_ValuationMarket | RSK_VALUATION.MARKET_ID = MD_MARKET.MARKET_ID |
 | Rsk_InstrumentRiskAttr | CI_INSTRUMENT.INSTRUMENT_ID = RSK_INSTRUMENT_RISK.INSTRUMENT_ID |
 
 ### Filters

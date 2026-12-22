@@ -17,6 +17,10 @@ def load(c, file, only=""):
         if line.strip() and only in line:
             c.execute(line.strip().rstrip(";"))
 
+def better(name):
+    """lite's SQL for the better program pure/<name>.pure (PricingSpikePlanTest writes it)"""
+    return open(os.path.join(HERE, "pure", name + ".sql")).read()
+
 RATES = """cals (cal VARCHAR, ci INTEGER); holiday (hcal VARCHAR, hd DATE)
 knots (curve VARCHAR, pillar VARCHAR, kd DATE, z DOUBLE); curves (curve VARCHAR, cid INTEGER, interp VARCHAR, extrap VARCHAR)
 legs (trade INTEGER, leg INTEGER, dir INTEGER, kind VARCHAR, ccy VARCHAR, notional DOUBLE, start_d DATE, end_d DATE, months INTEGER, cal VARCHAR, bdc VARCHAR, eom INTEGER, paycal VARCHAR, paylag INTEGER, dc VARCHAR, rate DOUBLE, idx VARCHAR, lookback INTEGER, lockout INTEGER, shift INTEGER)
@@ -50,6 +54,23 @@ def swaps(c, copies=14286, shards=1, shard=0):
     c.execute("DROP TABLE base")
     if shard: c.execute("DELETE FROM fras"); c.execute("DELETE FROM deposits")
 
+def mixed_swaps(c, n=100002):
+    """n swaps that share as little as a real book might: random starts over 3.5 years, 13 tenors, a stub on one in five, and
+    about 190 kinds of terms (frequency, day count, calendars, conventions, payment lag, month ends, lookback or lockout)"""
+    rates(c)
+    load(c, "risk_scen.sql")
+    h = lambda salt, m: "CAST(hash(i * 31 + %d) %% %d AS INTEGER)" % (salt, m)
+    c.execute("DELETE FROM legs")
+    c.execute("""CREATE TEMP TABLE book AS SELECT CAST(i AS INTEGER) + 100 AS trade, %s < 7 AS eur, DATE '2026-12-23' + %s AS s, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20][1 + %s] AS y, CASE WHEN %s = 0 THEN %s ELSE 0 END AS stub,
+        1e6 * (1 + %s) AS notional, 0.02 + %s * 1e-5 AS rate, CASE WHEN %s = 0 THEN 1 ELSE -1 END AS dir, [12, 12, 6, 6, 3][1 + %s] AS months, ['30_360', '30E_360', 'ACT_360', 'ACT_365F', 'ACT_ACT'][1 + %s] AS dc,
+        %s = 0 AS joint, CASE WHEN %s = 0 THEN 'F' ELSE 'MF' END AS bdc, CASE WHEN %s = 0 THEN 1 ELSE 0 END AS eom, 2 * %s AS paylag, %s AS look FROM range(0, %d) r(i)"""
+        % (h(1, 10), h(2, 1260), h(3, 13), h(4, 5), h(5, 80) + " + 5", h(6, 50), h(7, 1200), h(8, 2), h(9, 5), h(10, 5), h(11, 3), h(12, 4), h(13, 10), h(14, 2), h(15, 3), n))
+    end, cal = "CAST(s + to_years(y) AS DATE) - stub", "CASE WHEN joint THEN 'JOINT' WHEN eur THEN 'TGT' ELSE 'USNY' END"
+    c.execute("""INSERT INTO legs SELECT trade, 1, dir, 'FIXED', CASE WHEN eur THEN 'EUR' ELSE 'USD' END, notional, s, {0}, CASE WHEN eur THEN months ELSE 12 END, {1}, bdc, eom, {1}, paylag, dc, rate, '', 0, 0, 0 FROM book
+        UNION ALL SELECT trade, 2, -dir, CASE WHEN eur THEN 'IBOR' ELSE 'OIS' END, CASE WHEN eur THEN 'EUR' ELSE 'USD' END, notional, s, {0}, CASE WHEN eur THEN 3 ELSE 12 END, {1}, bdc, eom, {1}, paylag, 'ACT_360',
+        CASE WHEN trade % 4 = 0 THEN 0.0005 ELSE 0.0 END, CASE WHEN eur THEN 'E3M' ELSE 'SOFR' END, CASE WHEN NOT eur AND look = 1 THEN 2 ELSE 0 END, CASE WHEN NOT eur AND look = 2 THEN 2 ELSE 0 END, 0 FROM book""".format(end, cal))
+    c.execute("DROP TABLE book")
+
 def options(c, copies=7143):
     """copies x 14 options: 5 FX options, 4 caps and floors, 5 swaptions"""
     rates(c)
@@ -76,6 +97,19 @@ def strikes(c, lo, hi, n=100):
     one(c)
 def asian_one(c):   # one's twin: bench.py compares the versions that name the same tables
     one(c)
+
+def ranges_as_tables(sql):
+    """lite's SQL with every range written as the table function, not as an unnested list: what lite could write"""
+    parts, at = [], 0
+    for m in re.finditer(r"CROSS JOIN LATERAL \(\s*SELECT UNNEST\(range\(", sql):
+        end, depth = m.end(), 1   # the end of range's own arguments
+        while depth: depth += (sql[end] == "(") - (sql[end] == ")"); end += 1
+        tail = re.match(r"\) AS (\w+)\s*\) AS (\w+)", sql[end:])
+        parts += [sql[at:m.start()], "CROSS JOIN range(", sql[m.end():end], " AS %s(%s)" % (tail[2], tail[1])]
+        at = end + tail.end()
+    new = "".join(parts) + sql[at:]
+    assert parts and "UNNEST" not in new
+    return new
 
 def unguarded(sql):
     """lite's SQL without its checks for a zero divisor: a measurement of what they cost, since each check reads the

@@ -97,7 +97,7 @@ PROJECT_DEPS = {
     "margin-calc": ["position-keeping", "risk-core"],
     "ops-control": ["custody-recon", "settlement-flow"],
     # payouts, booked cashflows and the business-day table: the same design
-    "pricing": ["core-calendar", "market-data", "risk-core", "trade-capture"],
+    "pricing": ["core-calendar", "core-instrument", "market-data", "risk-core", "trade-capture"],
     "product-catalogue": ["product-pricing", "static-distribution"],
     "trade-surveillance": ["order-execution", "trade-lifecycle"],
     # layer 4
