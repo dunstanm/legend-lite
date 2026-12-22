@@ -1,7 +1,8 @@
-"""The trader review's 41 more kinds of trade, each entered in the PROPOSED columns by hand and priced from them alone, as
-trades.py does, but with fixings: trades under way, coupons paid around the valuation day, accrual calendars unlike the
-index's, odd rolls, FRAs.  The truth is QuantLib's own coupons on dates written out here, or a formula where QuantLib has
-none or approximates.  usage: review_trades.py   (needs QuantLib 1.44.1)"""
+"""41 more kinds of trade, from the trader's review, each entered in the PROPOSED columns by hand and priced from them alone,
+as trades.py does, but with fixings: trades under way, coupons paid around the valuation day, accrual calendars unlike
+the index's, odd rolls, FRAs.  Then 14 things that happen to a trade: bought at a price, ended, part-ended, changed,
+cleared, or with a row lost.  The truth is QuantLib's own coupons on dates written out here, or a formula where QuantLib
+has none or approximates.  usage: review_trades.py   (needs QuantLib 1.44.1)"""
 import math
 from collections import Counter
 import QuantLib as ql
@@ -234,9 +235,76 @@ at(ql.Date(20, 9, 2027)); fx = sofr("2027-04-01", "2027-09-17")
 v = [D(d) for d in ("2027-08-01", "2028-02-01", "2028-08-01", "2029-02-01", "2029-08-01")]
 go("SOFR leg matched to a bond, starts on a Sunday", lambda: pv(overnight(v, pay("USNY", v, 0, "F"), "SOFR", "ACT/360"), U), [row(1, "ON", U, "2027-08-01", "2029-08-01", "6M", "USNY", "ACT/360", index="SOFR", bdc="U", pbdc="F")], fx)
 
+# ---- a trade's life: value = side x quantity x contract, plus the trade's own payments still to come ------------------------
+at(ql.Date(21, 12, 2026)); fx = sofr("2025-06-02", "2026-12-18")
+SIGN, CONTRACTS, TRADES = {"BUY": 1, "SELL": -1}, {}, len(OUT)
+
+
+def contract(name, rows, count=None, flag=False): CONTRACTS[name] = (len(rows) if count is None else count, flag, rows); return name
+
+
+def trade(side, quantity, name, payments=(), count=None):
+    """What a trade version says.  A payment is (day, amount), positive where we receive it."""
+    n, flag, rows = CONTRACTS[name]
+    if flag: raise Refused("a term the tables do not hold")
+    if len(rows) != n: raise Refused("%d rows where the terms count %d" % (len(rows), n))
+    if len(payments) != (len(payments) if count is None else count): raise Refused("%d payments where the version counts %d" % (len(payments), count))
+    return SIGN[side] * quantity * read_contract(rows, fx) + sum(a * CV[U].discount(D(d)) for d, a in payments if D(d) > T.VD)
+
+
+def life(name, truth, *trades):
+    ql.IndexManager.instance().clearHistories()
+    for (ix, d), v in fx.items(): qindex(ix).addFixing(D(d), v, True)
+    t = truth()
+    try:
+        got = sum(trade(*x) for x in trades); OUT.append((name, t, got, "exact" if abs(got - t) < 1e-3 else "WRONG"))
+    except Refused as x:
+        OUT.append((name, t, None, "REFUSED: %s" % x))
+
+
+def swap(k, a, b, freq, **kw):          # as its buyer sees it: pays fixed, receives SOFR
+    return [row(-1, "FIXED", U, a, b, freq, "USNY", "ACT/360", fixed=k, lag=2, **kw), row(1, "ON", U, a, b, freq, "USNY", "ACT/360", index="SOFR", lag=2, **kw)]
+
+
+def flows(k, a, b, freq):               # QuantLib's, the coupons still to be paid
+    ds = sched(a, b, freq, "USNY"); p = pay("USNY", ds, 2)
+    return [(d, -x) for d, x in fixed(ds, p, k, "ACT/360") if d > T.VD] + overnight(ds, p, "SOFR", "ACT/360")
+
+
+ten, S, L5 = ("2026-12-23", "2036-12-23", "12M"), ("2026-09-23", "2031-09-23", "6M"), ("2025-06-18", "2030-06-18", "6M")
+contract("ten years", swap(.03, *ten)); contract("shared", swap(.03, *S)); contract("under way", swap(.03, *L5))
+ql.IndexManager.instance().clearHistories()
+for (ix, d), v in fx.items(): qindex(ix).addFixing(D(d), v, True)
+P = lambda d: CV[U].discount(D(d))
+worth = {n: pv(flows(.03, *x), U) for n, x in (("ten years", ten), ("shared", S), ("under way", L5))}
+earned = sum(a for d, a in flows(.03, *L5) if d == D("2026-12-22"))                 # last week's coupon, paid tomorrow
+rest = (worth["under way"] - earned * P("2026-12-22")) / P("2026-12-23")            # a fair fee for what follows it
+life("10-year 3% payer bought today at its value", lambda: 0.0, ("BUY", 1, "ten years", [("2026-12-23", -worth["ten years"] / P("2026-12-23"))]))
+life("  the same, sold", lambda: 0.0, ("SELL", 1, "ten years", [("2026-12-23", worth["ten years"] / P("2026-12-23"))]))
+life("one contract in two of the group's books", lambda: 0.0, ("BUY", 1, "shared"), ("SELL", 1, "shared"))
+life("sold to a client and cleared; the client ends it today: ours at the clearing house", lambda: pv(flows(.03, *S), U), ("BUY", 1, "shared"))
+life("  and the client's, for an all-in fee, in its first period", lambda: -worth["shared"], ("SELL", 0, "shared", [("2026-12-23", -worth["shared"] / P("2026-12-23"))]))
+life("ended today, last week's coupon still to be paid", lambda: pv(flows(.03, *L5), U), ("BUY", 0, "under way", [("2026-12-22", earned), ("2026-12-23", rest)]))
+life("  40% of it ended today", lambda: pv(flows(.03, *L5), U), ("BUY", .6, "under way", [("2026-12-22", .4 * earned), ("2026-12-23", .4 * rest)]))
+contract("ends in March", swap(.03, "2026-09-23", "2027-03-23", "6M"))
+life("agreed today to end on 23 March 2027", lambda: pv(flows(.03, "2026-09-23", "2027-03-23", "6M"), U), ("BUY", 1, "ends in March"))
+a35 = swap(.03, "2026-09-23", "2027-03-23", "6M")[:1] + swap(.035, "2027-03-23", "2031-09-23", "6M")[:1] + swap(.03, *S)[1:]
+contract("3.5% from March", a35)
+life("agreed today: 3.5% from 23 March 2027", lambda: pv(flows(.03, *S), U) - .005 * sum(1e7 * DC["ACT/360"].yearFraction(s, e) * CV[U].discount(p) for (s, e), p in
+     zip(pairs(sched("2027-03-23", "2031-09-23", "6M", "USNY")), pay("USNY", sched("2027-03-23", "2031-09-23", "6M", "USNY"), 2))), ("BUY", 1, "3.5% from March"))
+contract("40% less from March", swap(.03, *S), flag=True)
+life("agreed today to end 40% on 23 March 2027", lambda: sum(x * CV[U].discount(d) * (1 if d <= D("2027-03-25") else .6) for d, x in flows(.03, *S)), ("BUY", 1, "40% less from March"))
+contract("two years", swap(.036, "2026-12-23", "2028-12-23", "12M"))
+life("a steepener, as its two trades", lambda: -4.8 * pv(flows(.036, "2026-12-23", "2028-12-23", "12M"), U) + worth["ten years"], ("SELL", 4.8, "two years"), ("BUY", 1, "ten years"))
+life("ended today, its fee's row lost", lambda: worth["shared"], ("BUY", 0, "shared", [], 1))
+contract("fixed leg twice", swap(.03, *ten) + swap(.03, *ten)[:1], count=2); contract("floating leg lost", swap(.03, *ten)[:1], count=2)
+life("a fixed leg loaded twice", lambda: worth["ten years"], ("BUY", 1, "fixed leg twice"))
+life("a floating leg lost", lambda: worth["ten years"], ("BUY", 1, "floating leg lost"))
+
 if __name__ == "__main__":
-    print("%-58s %15s %15s" % ("trade", "right", "from columns"))
-    for n, t, got, res in OUT:
-        print("%-58s %15.2f %15s  %s" % (n, t, "" if got is None else "%.2f" % got, res))
-    print(dict(Counter(o[3].split(":")[0] for o in OUT)), "of", len(OUT))
+    for part in (OUT[:TRADES], OUT[TRADES:]):
+        print("%-82s %15s %15s" % ("", "right", "from columns"))
+        for n, t, got, res in part:
+            print("%-82s %15.2f %15s  %s" % (n, t, "" if got is None else "%.2f" % got, res))
+        print(dict(Counter(o[3].split(":")[0] for o in part)), "of", len(part), "\n")
     print(*NOTES, sep="\n")

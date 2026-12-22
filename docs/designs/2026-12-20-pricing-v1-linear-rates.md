@@ -128,7 +128,7 @@ matched the QuantLib-checked hand-written SQL to rounding. On DuckDB 1.5.6, lite
    - A payout's periods come from a range over its periods, flattened (`lateral` and `flatten`), and rolled by months.
    - Each date is adjusted by an equality join to `PR_CALENDAR_DAY`. A date n business days later is an equality join
      on its business-day number, among business days alone. One n business days earlier is counted from the date itself
-     where it is a business day, else from the next one.
+     where it is a business day, else from the next one. A lookback is counted from the day whose fixing it replaces.
    - Accruals are date arithmetic, one formula per day count, over the period: its dates, and whether it ends on the
      contract's termination date, which is the last end of any of its payouts.
    - A stub is the period before the first regular date, or the one after the last.
@@ -166,7 +166,7 @@ projection curve.
   it. The ratio is 1 where the two periods have the same number of days and the coupon's day count is its index's.
   - For a future period, C = P<sub>p</sub>(s′)/P<sub>p</sub>(e′) over that period, where its index fixes on both days.
   - For a period under way, C = exp(Σ ln(1 + r<sub>i</sub>δ<sub>i</sub>)) over its known fixings, times
-    P<sub>p</sub>(v)/P<sub>p</sub>(e′), where v is the first date not yet fixed.
+    P<sub>p</sub>(v)/P<sub>p</sub>(e′), where v is the first date not yet fixed, and its index fixes on e′.
   - Otherwise, and with a lookback and no shift or with a lockout, C = Π (1 + r<sub>i</sub>δ<sub>i</sub>) over every
     day, each r<sub>i</sub> a known fixing or a daily forward. A first day with no fixing takes the one before it. A
     lockout of n days uses its frozen rate n times, as ISDA counts it.
@@ -262,11 +262,13 @@ Six are added, and each names the row that asked:
   on a pillar already moved.
 
 The data-model page adds four, and `DUPLICATE_KEY` covers two rows in force at once:
-- **`MISSING_VERSION`:** a trade with no version in force on a day after its first.
-- **`MISSING_TERMS`:** a contract with no terms in force, or with fewer rows than they count.
+- **`MISSING_VERSION`:** a trade in `TC_TRADE` with no version at all; one whose rows recorded by the valuation's time
+  have all been closed; or one whose rows on record leave its day out, although they start before it.
+- **`MISSING_TERMS`:** a contract with no terms in force, or a contract or a trade's version with more or fewer rows
+  than it counts.
 - **`UNPRICED_TERMS`:** a contract with a term version 1 does not price, whether flagged or on a list.
-- **`INVALID_TRADE`:** a trade whose side or status trade-capture's mapping does not know, or with a price and no
-  payment.
+- **`INVALID_TRADE`:** a trade whose side or status trade-capture's mapping does not know, whose book or counterparty is
+  not on file, or that has a price and no payment.
 
 ## What it will not do
 

@@ -60,7 +60,26 @@ that spread (section 8).
 IMM after a spot start), accrual calendars unlike the index's, trades under way with fixings known and not yet known,
 coupons paid around the valuation day, deposits over a year end, FRAs, and rates below zero. **39 are exact and 2 are
 refused:** an Australian FRA, and a month-end swap booked from a start date already moved, whose dates do not fit its
-roll. On the first draft's columns and rules, 8 of the 41 came out wrong.
+roll. By the first draft's rules, 6 of the 41 came out wrong.
+
+**14 things that happen to a trade,** in the same script. The trade's value is its side, times its quantity, times its
+contract's value, plus its own payments still to come. **10 are exact and 4 are refused.**
+
+| What happens | Right | From the tables |
+|---|---|---|
+| A 10-year payer bought today at its value, and the same sold | 0 | exact |
+| One contract in two of the group's books | 0 | exact |
+| A swap sold to a client and cleared, which the client ends today: ours at the clearing house | 232,348 | exact |
+| The client's side of it, for an all-in fee in its first period | −232,348 | exact |
+| Ended today, with last week's coupon still to be paid | 225,807 | exact |
+| 40% of it ended today | 225,807 | exact |
+| Agreed today to end on 23 March 2027 | 40,129 | exact |
+| Agreed today: 3.5% from 23 March 2027 | 25,189 | exact |
+| A steepener, as its two trades | 277,798 | exact |
+| Agreed today to end 40% on 23 March 2027 | 155,460 | refused: the notional falls |
+| Ended today, its fee's row lost | 232,348 | refused: a payment is missing |
+| A fixed leg loaded twice | 366,652 | refused: a row too many |
+| A floating leg lost | 366,652 | refused: a row is missing |
 
 ## 2. The dates two filed contracts print
 
@@ -120,19 +139,26 @@ dollars, LCH and Eurex 1.35bp in euros. The article is old, and does not say how
 
 ## 6. Which rows does a valuation read, once some have changed?
 
-`history.py`, on DuckDB. Eight trades and a bond are booked, amended, cancelled, moved, assigned, corrected and booked
-late, and a pair's collateral terms are entered late. Five valuations read them. The answers were written by hand first.
+`history.py`, on DuckDB. Twelve trades are amended (one on the day it was done), ended, cancelled, moved, booked late,
+or booked wrongly and put right after a later change. A bond's terms are corrected, and a pair's collateral terms are
+entered late. One rule writes every change: close each row on record whose days it touches, put back the days it leaves
+alone, add the new row. The answers were written by hand first.
 
 | Valuation | Trades | Read wrongly with one time a row | With Legend's two pairs of dates |
 |---|---|---|---|
-| 4 December, as first run | 5 | 0 | 0 |
-| 4 December, run again on the 14th | 5 | 4 | 0 |
-| 10 December, at noon | 6 | 0 | 0 |
-| 10 December, at the close | 5 | 0 | 0 |
-| 21 December, New York's close | 6 | 1: a trade done in Tokyo on the 22nd | 0 |
+| 2 December, run again on the 14th | 7 | 7 | 0 |
+| 4 December, as first run | 9 | 0 | 0 |
+| 4 December, run again on the 14th | 9 | 5 | 0 |
+| 10 December, at noon | 10 | 0 | 0 |
+| 10 December, at the close | 9 | 0 | 0 |
+| 21 December, New York's close | 10 | 1: a trade done in Tokyo on the 22nd | 0 |
 
-The same rows, in the proposed tables, gave the same answers through lite on DuckDB, H2 and SQLite: read from the tables
-by four plain comparisons, and by class with Legend's own `all(time, day)`.
+"Read wrongly" counts trades that should not be there at all. A second query starts from the list of trades and finds
+those that would be lost without a word: one whose rows never arrived, one closed with nothing put back, one with a day
+left out, one in force twice, and one in an unknown book. It refuses those and no other.
+
+The same rows, in the proposed tables, gave the same answers through lite on DuckDB, H2 and SQLite: all 54 readings, the
+refusals, a lost fee among them, and by class with Legend's own `all(time, day)`.
 
 ## 7. How five other systems describe it
 
@@ -238,15 +264,15 @@ conventions.
   three versions each: by the four dates, 6 ms; by each trade's latest version, 64 ms with a group and 313 ms with a
   window.
 
-## 11. The two reviews, and what became of each finding
+## 11. The reviews, and what became of each finding
 
-Two agents on Opus reviewed the first draft, one as a rates trader and one as a data architect. Both said the direction
-was right and the page not ready to build.
+Two agents on Opus reviewed the page, one as a rates trader and one as a data architect. On the first draft both said
+the direction was right and the page not ready to build.
 
-| Finding | What the page now does |
+| Finding on the first draft | What the page now does |
 |---|---|
 | **Trader.** An unpaid price or fee is left out | `TC_TRADE_PAYMENT` |
-| Part of a swap ended early, booked as a smaller quantity, is wrong | it is a falling notional, refused until phase 2 |
+| Part of a swap that ends later, booked as a smaller quantity, is wrong | it is a falling notional, refused until phase 2 |
 | A trade in several instruments is valued as its first (both reviews) | `TC_TRADE_LEG` goes |
 | Australian FRAs settle by another formula | its own value on the timing list, refused |
 | Counting back from a closed day is a day out (both) | a rule for version 1 |
@@ -270,9 +296,26 @@ was right and the page not ready to build.
 | A project for the terms, and moving the calendar tables, fix no fault | both dropped |
 | Dropping `IS_RELATIVE` fixes no fault | kept, as one line: two columns for one fact can disagree |
 
+On the second draft the architect said to build it, with one column added and some rules corrected. The trader said not
+yet, for much the same reasons. The main one was a mistake of that draft: it ended a swap by changing its contract,
+which every trade in the contract reads.
+
+| Finding on the second draft | What the page now does |
+|---|---|
+| Ending or changing one trade changes every trade in its contract (both) | what a trade's parties agree is that trade's next version |
+| An end date of today counts the running coupon twice (trader) | a quantity of 0, and the fee is a payment |
+| A lost payment is priced, and a trade whose rows never arrived is not seen (both) | a payment count, and the check starts from `TC_TRADE` |
+| A row too many is priced (both) | refused, as one too few is |
+| A lookback from a closed day is a day out (trader) | it counts from the fixing day before |
+| A coupon under way that ends on a closed day is off by up to 0.04 (both) | the same condition as for one to come |
+| A trade in an unknown book or with an unknown counterparty drops out (architect) | refused |
+| A correction made behind a later change was half applied (architect) | each later row with the mistake is corrected too |
+| A trade amended on the day it was done breaks the three-row recipe (architect) | one rule for writing any change |
+| Lite's own loads cannot write both pairs of dates (architect) | said so |
+
 ## What was not checked
 
-- **No pricing expert has read this page yet.** The two reviewers are agents.
+- **No pricing expert has read this page yet.** The reviewers are agents.
 - Postgres and the cloud databases, and lite's own speed on these reads.
 - ORE was not run on these trades, and its user guide was not read. What is said of it comes from its schemas and a few
   small runs.
