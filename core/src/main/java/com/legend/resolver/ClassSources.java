@@ -1636,8 +1636,10 @@ public final class ClassSources {
         // threads the call site's own mapping), so a corpus query
         // landing here walls loudly on zero candidates.
         com.legend.model.RuntimeDefinition rt = ctx.findRuntime(runtimeFqn).orElseThrow(() ->
-                new MappingResolutionException("unknown runtime '"
-                        + runtimeFqn + "'", runtimeFqn));
+                new MappingResolutionException(runtimeFqn != null && ctx.findDeployment(runtimeFqn).isPresent()
+                        ? "the class '" + classFqn + "' is read through a mapping, and the query names none: the"
+                                + " deployment '" + runtimeFqn + "' holds tables, not a model"
+                        : "unknown runtime '" + runtimeFqn + "'", runtimeFqn));
         List<String> binders = rt.mappings().stream()
                 .distinct()   // a runtime listing a mapping twice is not ambiguity
                 .filter(m -> !m.equals(exclude) && binds(m, classFqn))

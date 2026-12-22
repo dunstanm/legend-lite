@@ -138,7 +138,9 @@ class BoundaryRequestsAreClosedTest {
                 new Case("deephaven holds", json -> planner.Boundary.deephaven("holds", json), obj("model", ON_A_SERVER,
                         "runtime", "x::Reads")),
                 new Case("deephaven validate", json -> planner.Boundary.deephaven("validate", json), obj("model",
-                        ON_A_SERVER, "deployment", "x::OnServer")));
+                        ON_A_SERVER, "deployment", "x::OnServer")),
+                new Case("deephaven tables", json -> planner.Boundary.deephaven("tables", json), obj("model",
+                        ON_A_SERVER)));
     }
 
     /** Every JSON object of {@code node}, by its path from {@code at}. */

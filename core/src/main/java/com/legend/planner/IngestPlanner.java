@@ -10,10 +10,8 @@ import com.legend.sql.dialect.HostOperation;
 import com.legend.sql.dialect.HostOperations;
 import com.legend.sql.dialect.SqlDialect;
 
-import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * INGEST PLANS (docs/DESK_DATA_ROADMAP_2026_10_29.md C0; the user's go of 2026-11-14): how a dataset's rows land in a
@@ -176,24 +174,16 @@ public final class IngestPlanner {
                         + " no dataset by partition yet";
     }
 
-    /** The ingest whose database owns {@code name}, found from {@code table.database()} through its includes; a table
-     *  of a database no ingest is refused by name. */
+    /** The ingest whose dataset {@code name} of {@code table.database()} is; a table of a database no ingest is refused by
+     *  name. */
     private static com.legend.model.IngestDefinition ingestOf(LoadPlanner.DeclaredTable table, String name) {
-        ArrayDeque<String> next = new ArrayDeque<>(List.of(table.database()));
-        Set<String> seen = new HashSet<>();
-        while (!next.isEmpty()) {
-            String db = next.poll();
-            if (!seen.add(db)) {
-                continue;
-            }
-            if (table.ctx().findOwnTableDefinition(db, name).isPresent()) {
-                return table.ctx().findIngest(db).orElseThrow(() -> new IllegalArgumentException("the table "
-                        + table.table() + " is the Database " + db + "'s own, not an ingest's dataset: its rows land by"
-                        + " no declaration (an ingest's plans land a dataset's rows)"));
-            }
-            table.ctx().findDatabase(db).ifPresent(d -> next.addAll(d.includes()));
+        String owner = DataProducts.ownerOf(table.ctx(), table.database(), name, new HashSet<>());
+        if (owner == null) {
+            throw new IllegalStateException("the table " + name + " is declared by " + table.database()
+                    + " and owned by none of its includes");
         }
-        throw new IllegalStateException("the table " + name + " is declared by " + table.database()
-                + " and owned by none of its includes");
+        return table.ctx().findIngest(owner).orElseThrow(() -> new IllegalArgumentException("the table "
+                + table.table() + " is the Database " + owner + "'s own, not an ingest's dataset: its rows land by"
+                + " no declaration (an ingest's plans land a dataset's rows)"));
     }
 }

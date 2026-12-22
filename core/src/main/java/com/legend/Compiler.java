@@ -902,24 +902,37 @@ public final class Compiler {
      * execution (docs/SEMANTICS_REGISTER.md, S27).</li>
      * </ul>
      * No runtime, an undefined runtime, a runtime binding no connection at all, and a runtime mixing
-     * databases are refused, by name.
+     * databases are refused, by name. A deployment's name stands where a runtime's does: its tables are on its live
+     * target, so a query on it runs there.
      */
     public static com.legend.database.Target executesOn(ModelContext ctx,
             @com.legend.base.Nullable String runtimeFqn) {
         if (runtimeFqn == null) {
             throw new com.legend.error.MappingResolutionException(NO_RUNTIME);
         }
-        var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new com.legend.error.MappingResolutionException(
-                "runtime '" + runtimeFqn + "' is not defined", runtimeFqn));
-        // EVERY binding is inspected, in sorted (deterministic) order -- connection bindings are an
-        // unordered map, and first-match-wins was nondeterministic (audit)
-        var connections = new java.util.TreeMap<String, com.legend.model.ConnectionDefinition>();
+        String place = place(ctx, runtimeFqn);
+        var bound = new java.util.TreeSet<String>();
         // a ModelStore's inline JsonModelConnections are model data too: the parser keeps them on the runtime
         // (jsonConnections), not among its connection bindings (C3b: a JSON-only runtime was refused as
         // "binds no connection")
-        boolean modelData = !rt.jsonConnections().isEmpty();
-        var bound = new java.util.TreeSet<String>();
-        rt.connectionBindings().values().forEach(bound::addAll);
+        boolean modelData = false;
+        var deployment = ctx.findDeployment(runtimeFqn);
+        if (deployment.isPresent()) {
+            var live = deployment.get().deployment().live();
+            if (live == null) {
+                throw new com.legend.error.MappingResolutionException(place + " has no live target, where a query on it"
+                        + " would run", runtimeFqn);
+            }
+            bound.add(live.connection());
+        } else {
+            var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new com.legend.error.MappingResolutionException(
+                    place + " is not defined", runtimeFqn));
+            modelData = !rt.jsonConnections().isEmpty();
+            rt.connectionBindings().values().forEach(bound::addAll);
+        }
+        // EVERY binding is inspected, in sorted (deterministic) order -- connection bindings are an
+        // unordered map, and first-match-wins was nondeterministic (audit)
+        var connections = new java.util.TreeMap<String, com.legend.model.ConnectionDefinition>();
         for (String connFqn : bound) {
             var conn = ctx.findConnection(connFqn);
             if (conn.isPresent()) {
@@ -928,7 +941,7 @@ public final class Compiler {
                 modelData = true;
             } else {
                 throw new com.legend.error.MappingResolutionException(
-                        "connection '" + connFqn + "' of runtime '" + runtimeFqn + "' is not defined", runtimeFqn);
+                        "connection '" + connFqn + "' of " + place + " is not defined", runtimeFqn);
             }
         }
         for (var c : connections.entrySet()) {
@@ -939,8 +952,8 @@ public final class Compiler {
                 // relationalMapperPostProcessor); lite applies a connection element's mappers not yet, and reading
                 // the tables as written would answer other rows -- refused, never ignored (AGENTS.md invariant 4;
                 // the third review, 2026-11-07; docs/TS_DECISIONS_2026_11_07.md)
-                throw new com.legend.error.NotImplementedException("connection '" + c.getKey() + "' of runtime '"
-                        + runtimeFqn + "' declares post-processors that map its tables (" + String.join(", ",
+                throw new com.legend.error.NotImplementedException("connection '" + c.getKey() + "' of " + place
+                        + " declares post-processors that map its tables (" + String.join(", ",
                         c.getValue().rowMappers()) + "), which lite does not apply yet: a query on it would read the"
                         + " tables as written, not as they map them");
             }
@@ -959,7 +972,7 @@ public final class Compiler {
         queried.forEach((f, c) -> types.put(f, c.databaseType()));
         var distinct = new java.util.TreeSet<>(types.values());
         if (distinct.size() > 1) {
-            throw new com.legend.error.NotImplementedException("runtime '" + runtimeFqn + "' mixes databases "
+            throw new com.legend.error.NotImplementedException(place + " mixes databases "
                     + types + " — one database per query is supported");
         }
         if (!distinct.isEmpty()) {
@@ -972,11 +985,16 @@ public final class Compiler {
         if (!connections.isEmpty()) {
             var sources = new java.util.TreeMap<String, com.legend.model.ConnectionDefinition.DatabaseType>();
             connections.forEach((f, c) -> sources.put(f, c.databaseType()));
-            throw new com.legend.error.NotImplementedException("runtime '" + runtimeFqn + "' binds no connection a"
+            throw new com.legend.error.NotImplementedException(place + " binds no connection a"
                     + " query runs on: " + sources + " are where an ingest's rows come from, never a query's target");
         }
-        throw new com.legend.error.NotImplementedException("runtime '" + runtimeFqn
-                + "' binds no connection: a query executes on a runtime's declared connection");
+        throw new com.legend.error.NotImplementedException(place
+                + " binds no connection: a query executes on a runtime's declared connection");
+    }
+
+    /** Where a query runs, as a refusal names it: a deployment, or a runtime. */
+    public static String place(ModelContext ctx, String name) {
+        return (ctx.findDeployment(name).isPresent() ? "deployment '" : "runtime '") + name + "'";
     }
 
     /** A body's statements with their names resolved and nothing else: no call inlined, no desugar (the first pass of
