@@ -81,6 +81,8 @@ public enum RaiseKind {
     TIME_ZONE_NOT_KNOWN,
     /** A table a load lands in that holds another ingest's rows. Operand: the table. */
     TABLE_OF_ANOTHER_INGEST,
+    /** A load whose request has landed with other files. Operand: the request's id. */
+    REQUEST_LANDED_OTHERWISE,
     /** A window frame whose computed start comes after its end (merged with #81's frame guard, 2026-11-14). */
     WINDOW_FRAME_INVERTED,
     /** A window frame's computed offset that is negative or empty (S170; merged with #81's frame guard,

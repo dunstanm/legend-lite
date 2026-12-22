@@ -144,6 +144,9 @@ public enum ErrorKind implements ErrorCode {
     /** [the table]: lite's own. */
     TABLE_OF_ANOTHER_INGEST(Form.of(1, "the table %1$s holds another ingest's rows: give this one a dataset group of its"
             + " own (datasetGroup=...)")),
+    /** [the request's id]: lite's own. */
+    REQUEST_LANDED_OTHERWISE(Form.of(1, "the request %1$s has landed with other files: another delivery needs an id of"
+            + " its own")),
     /** legend-engine's rows()/_range() assert, verbatim (#81's frame guard). */
     WINDOW_FRAME_INVERTED(Form.any("Invalid window frame boundary - lower bound of window frame cannot be greater than"
             + " the upper bound!")),

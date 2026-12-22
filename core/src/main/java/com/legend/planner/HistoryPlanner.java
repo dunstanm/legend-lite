@@ -47,8 +47,9 @@ import java.util.stream.Stream;
  * THE PLAN THAT LANDS ONE BATCH OF AN INGEST on its deployment's history target
  * (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): each dataset's file into its table, in one transaction, so
  * the batch lands whole or not at all. Its number is one past the ingest's last, which {@link #LOCK} keeps; a row for
- * each dataset in {@link #METADATA} records it, and the plan answers what they say. SQL and data only: each file is
- * named by its digest, and the runner is handed the files beside the plan ({@code exec.ProductRun#load}).
+ * each dataset in {@link #METADATA} records it, and the plan answers what they say. A request that has landed lands
+ * nothing again, and is answered with the batch it was. SQL and data only: each file is named by its digest, and the
+ * runner is handed the files beside the plan ({@code exec.ProductRun#run}).
  */
 public final class HistoryPlanner {
 
@@ -64,12 +65,17 @@ public final class HistoryPlanner {
     /** The longest request id {@link #METADATA} keeps: a SHA-256 in hex, as legend-engine's. */
     private static final int REQUEST_ID = 64;
 
+    /** A dataset's file in its row of {@link #METADATA}, beside the names legend-engine's loader writes there: its
+     *  SHA-256. */
+    private static final String FILE_DIGEST = "file_digest";
+
     private HistoryPlanner() {
     }
 
     /** The plan that lands {@code files} -- one for each dataset {@code deployment} lands of {@code ingest}, by its
      *  name -- as the ingest's next batch. {@code request}: the caller's id for this delivery, or null for the SHA-256
-     *  of its files' digests. Refused by name where the deployment cannot land it or a file is missing. */
+     *  of its files' digests; one that has landed lands nothing, and one that landed with other files is refused.
+     *  Refused by name where the deployment cannot land it or a file is missing. */
     public static ExecutionPlan load(ModelContext ctx, String deployment, String ingest, Map<String, DataRef> files,
             @Nullable String request) {
         ConnectionDefinition connection = DeploymentPlanner.history(ctx, deployment);
@@ -82,22 +88,29 @@ public final class HistoryPlanner {
             throw new IllegalArgumentException("a load of " + ingest + " takes one file for each dataset the deployment "
                     + deployment + " lands of it, " + datasets + ", and was given " + files.keySet());
         }
-        List<Delivered> delivered = datasets.stream().map(d -> new Delivered(d, Objects.requireNonNull(files.get(d))))
-                .toList();
         if (request != null && (request.strip().isEmpty() || request.length() > REQUEST_ID)) {
             throw new IllegalArgumentException("a load's request id is 1 to " + REQUEST_ID + " characters: '" + request
                     + "'");
         }
-        String id = request != null ? request
-                : Hash.ofUtf8(String.join("\n", delivered.stream().map(d -> d.file().digest()).toList())).hex();
+        IngestDefinition declared = ctx.findIngest(ingest).orElseThrow();
+        String group = declared.ingest().datasetGroup();
+        List<Landing> landings = datasets.stream().map(d -> {
+            SqlDdl.CreateTable table = Ddl.createTable(ctx.findOwnTableDefinition(ingest, d).orElseThrow(), group);
+            return new Landing(table, tableOf(group, d, connection.databaseType()), WrittenTimes.of(declared, table),
+                    Objects.requireNonNull(files.get(d)));
+        }).toList();
+        // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
+        String id = request != null ? request : Hash.ofUtf8(String.join("\n", landings.stream().map(l ->
+                l.file().digest() + " " + l.name()).sorted().toList())).hex();
         SqlDialect dialect = Databases.dialect(connection.databaseType());
-        return new Batch(ctx.findIngest(ingest).orElseThrow(), connection.databaseType(), id, dialect, Targets.of(
-                new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect))
-                .landing(ctx, delivered);
+        return new Batch(ingest, landings, WrittenTimes.zones(declared), id, dialect, Targets.of(new ExecutionPlan.Database.Declared(
+                ConnectionPlans.of(connection), null), dialect)).plan();
     }
 
-    /** A dataset and the file its rows of this batch are in. */
-    private record Delivered(String dataset, DataRef file) {
+    /** A dataset's table, its own columns alone, the name {@link #METADATA} records it by ({@link #tableOf}), how its
+     *  files write each date and time, and the file its rows of this batch are in. */
+    private record Landing(SqlDdl.CreateTable table, String name, Map<String, BatchLanding.Written> dates,
+            DataRef file) {
     }
 
     /** Whether lite lands batches on a database of {@code type}. */
@@ -137,7 +150,7 @@ public final class HistoryPlanner {
         }
         List<String> names = columns.columns().stream().map(com.legend.protocol.TypeExpression.Column::name).toList();
         for (String name : names) {
-            if (name.equalsIgnoreCase(IngestWords.LAKE_BATCH_ID) || name.equalsIgnoreCase(IngestWords.LAKE_APPEND_TIME)) {
+            if (name.equalsIgnoreCase(IngestWords.LAKE_IN_ID) || name.equalsIgnoreCase(IngestWords.LAKE_OUT_ID)) {
                 return "declares the column " + name + ", which its history adds";
             }
         }
@@ -159,66 +172,105 @@ public final class HistoryPlanner {
     /** One batch's steps, in order. */
     private static final class Batch {
 
+        /** This batch's number, in a table of the session's own: one row, or none where its request has landed. Every
+         *  row a batch writes takes its number from here, so a request that comes again writes none. */
+        private static final String NUMBER = "__batch";
         private static final String STAGED = "s";
 
-        private final IngestDefinition ingest;
-        private final ConnectionDefinition.DatabaseType type;
+        private final String ingest;
+        private final List<Landing> landings;
+        private final List<String> zones;
         private final String request;
         private final SqlDialect dialect;
         private final BatchLanding landing;
         private final ExecutionPlan.Target target;
         private final List<ExecutionPlan.Node> steps = new ArrayList<>();
-        /** This batch's number, once {@link #numbered} has run. */
-        private final SqlExpr number;
 
-        Batch(IngestDefinition ingest, ConnectionDefinition.DatabaseType type, String request, SqlDialect dialect,
+        Batch(String ingest, List<Landing> landings, List<String> zones, String request, SqlDialect dialect,
                 ExecutionPlan.Target target) {
             this.ingest = ingest;
-            this.type = type;
+            this.landings = landings;
+            this.zones = zones;
             this.request = request;
             this.dialect = dialect;
             this.landing = Objects.requireNonNull(dialect.batchLanding());
             this.target = target;
-            this.number = new SqlExpr.ScalarSubquery(lockRow(List.of(value("batch_id", SqlType.Scalar.BIGINT,
-                    column("l", "batch_id")))));
         }
 
-        ExecutionPlan landing(ModelContext ctx, List<Delivered> delivered) {
-            List<SqlDdl.CreateTable> tables = delivered.stream().map(d -> Ddl.createTable(ctx.findOwnTableDefinition(
-                    ingest.qualifiedName(), d.dataset()).orElseThrow(), ingest.ingest().datasetGroup())).toList();
-            landing.locks(ingest.qualifiedName(), Stream.concat(Stream.of(lock(), metadata()), tables.stream()
-                    .map(Batch::kept)).toList()).forEach(s -> effect("a lock", s));
-            List<String> zones = WrittenTimes.zones(ingest);
+        ExecutionPlan plan() {
+            landing.locks(ingest, Stream.concat(Stream.of(lock(), metadata()), landings.stream()
+                    .map(l -> kept(l.table()))).toList()).forEach(s -> effect("a lock", s));
             if (!zones.isEmpty()) {
                 steps.add(new ExecutionPlan.Check(PlanMaker.sql(landing.known(zones), dialect, target)));
             }
-            numbered();
-            for (int i = 0; i < tables.size(); i++) {
-                land(tables.get(i), delivered.get(i).file());
-            }
-            steps.add(answer(tables));
+            takeNumber();
+            landings.forEach(this::land);
+            steps.add(answer());
+            drop(NUMBER);
             return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(steps));
         }
 
-        /** Lite's two tables where they are missing, and the ingest's next number in its row. */
-        private void numbered() {
+        /** Lite's two tables where they are missing, and the ingest's next number, taken in its row and held in
+         *  {@link #NUMBER}, where this request has not landed. */
+        private void takeNumber() {
             ddl(lock());
             ddl(metadata());
             write(new SqlDml.InsertSelect(null, LOCK, NameQuoting.BARE, List.of("ingest", "batch_id"), Set.of(),
-                    select(new SqlSource.Dual(), not(new SqlExpr.Exists(lockRow(List.of(one())))), List.of(
-                                    value("ingest", SqlType.Scalar.VARCHAR, text(ingest.qualifiedName())),
+                    select(new SqlSource.Dual(), not(new SqlExpr.Exists(select(read(LOCK, "l"), ofIngest(),
+                            List.of(one())))), List.of(value("ingest", SqlType.Scalar.VARCHAR, text(ingest)),
                                     value("batch_id", SqlType.Scalar.BIGINT, new SqlExpr.IntLit(0))))));
+            steps.add(new ExecutionPlan.Check(PlanMaker.sql(refused(), dialect, target)));
+            SqlExpr next = SqlExpr.Call.of(SqlFn.PLUS, column("l", "batch_id"), new SqlExpr.IntLit(1));
+            write(new SqlDml.CreateTempTableAs(NUMBER, select(read(LOCK, "l"), and(ofIngest(), not(landed(named()))),
+                    List.of(value("batch_id", SqlType.Scalar.BIGINT, next)))));
             write(new SqlDml.Update(null, LOCK, NameQuoting.BARE, "l", Map.of(), List.of(new SqlDml.Update.Assignment(
-                    "batch_id", false, SqlExpr.Call.of(SqlFn.PLUS, column("l", "batch_id"), new SqlExpr.IntLit(1)))),
-                    ofIngest()));
+                    "batch_id", false, next)), and(ofIngest(), new SqlExpr.Exists(select(number(), null,
+                            List.of(one()))))));
         }
 
-        /** {@code table}'s file landed: its table refused where it holds another ingest's rows, made where it is missing
-         *  and refused where its columns are another's; the file read into a table of the session's own, and its rows
-         *  added with this batch's number and time. */
-        private void land(SqlDdl.CreateTable table, DataRef file) {
-            steps.add(new ExecutionPlan.Check(PlanMaker.sql(ofAnotherIngest(named(table)), dialect, target)));
-            SqlDdl.CreateTable kept = kept(table);
+        /** Why nothing lands: a table of this batch's holds another ingest's rows, or this request has landed and not with
+         *  these files. */
+        private SqlSelect refused() {
+            return select(new SqlSource.Dual(), null, List.of(value("refused", SqlType.Scalar.VARCHAR, new SqlExpr.Case(
+                    Stream.concat(landings.stream().map(this::ofAnotherIngest), Stream.of(landedOtherwise())).toList(),
+                    null, SqlExpr.Reason.RAISE))));
+        }
+
+        /** {@link #METADATA} says that {@code l}'s table holds another ingest's rows, or does not say whose. */
+        private SqlExpr.Case.When ofAnotherIngest(Landing l) {
+            SqlExpr whose = SqlExpr.Call.of(SqlFn.COALESCE, member("additional_metadata", INGEST), text(""));
+            SqlExpr anothers = new SqlExpr.Exists(select(read(METADATA, "m"), and(is("table_name", l.name()),
+                    not(EqSame.ofThePlansOwn(whose, text(ingest)))), List.of(one())));
+            return new SqlExpr.Case.When(anothers, SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
+                    RaiseKind.TABLE_OF_ANOTHER_INGEST, List.of(text(l.name())))));
+        }
+
+        /** This request has landed, and not with these files: one of another dataset, or another file of one of these. */
+        private SqlExpr.Case.When landedOtherwise() {
+            SqlExpr these = landings.stream().map(l -> landed(and(is("table_name", l.name()), EqSame.ofThePlansOwn(
+                    member("batch_source_info", FILE_DIGEST), text(l.file().digest()))))).reduce(Batch::and)
+                    .orElseThrow();
+            return new SqlExpr.Case.When(and(landed(named()), not(these)), SqlExpr.Call.of(SqlFn.ERROR,
+                    new SqlExpr.RaiseText(RaiseKind.REQUEST_LANDED_OTHERWISE, List.of(text(request)))));
+        }
+
+        /** Whether a batch of this request has a row in {@link #METADATA} where {@code also}. */
+        private SqlExpr landed(SqlExpr also) {
+            return new SqlExpr.Exists(select(read(METADATA, "m"), and(is("ingest_request_id", request), also),
+                    List.of(one())));
+        }
+
+        /** The rows of {@link #METADATA} of this batch's datasets: a request's id is another batch's too where it lands
+         *  other datasets. */
+        private SqlExpr named() {
+            return landings.stream().map(l -> is("table_name", l.name())).reduce((a, b) -> SqlExpr.Call.of(SqlFn.OR, a,
+                    b)).orElseThrow();
+        }
+
+        /** {@code l}'s file landed: its table made where it is missing and refused where its columns are another's,
+         *  the file read into a table of the session's own, and its rows added as this batch's, each open. */
+        private void land(Landing l) {
+            SqlDdl.CreateTable kept = kept(l.table());
             if (kept.schema() != null) {
                 ddl(new SqlDdl.CreateSchema(kept.schema(), kept.quoting().schema()));
             }
@@ -226,37 +278,28 @@ public final class HistoryPlanner {
             SqlDdl.CreateTable model = temporary("__made", kept.columns());
             ddl(model);
             steps.add(new ExecutionPlan.Check(PlanMaker.sql(landing.asDeclared(kept, model), dialect, target)));
-            drop(model);
+            drop(model.table());
 
-            SqlDdl.CreateTable staged = temporary("__landed", table.columns());
-            DataRef.Csv csv = csv(file);
+            List<SqlDdl.Column> own = l.table().columns();
+            SqlDdl.CreateTable staged = temporary("__landed", own);
+            DataRef.Csv csv = csv(l.file());
             steps.add(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP,
-                    LoadSteps.delivered(file, landing.staging(staged, csv.delimiter(), csv.quote(),
-                            WrittenTimes.of(ingest, staged))), target));
-            List<String> columns = new ArrayList<>(table.columns().stream().map(SqlDdl.Column::name).toList());
-            Set<String> quoted = new LinkedHashSet<>(table.columns().stream().filter(SqlDdl.Column::declaredQuoted)
+                    LoadSteps.delivered(l.file(), landing.staging(staged, csv.delimiter(), csv.quote(), l.dates())),
+                    target));
+            List<String> columns = new ArrayList<>(own.stream().map(SqlDdl.Column::name).toList());
+            Set<String> quoted = new LinkedHashSet<>(own.stream().filter(SqlDdl.Column::declaredQuoted)
                     .map(SqlDdl.Column::name).toList());
-            List<SqlSelect.Projection> values = new ArrayList<>(table.columns().stream().map(c ->
-                    new SqlSelect.Projection(SqlExpr.Column.physical(STAGED, c.name(), true), c.name(), null)).toList());
-            columns.addAll(List.of(IngestWords.LAKE_BATCH_ID, IngestWords.LAKE_APPEND_TIME));
-            values.add(value(IngestWords.LAKE_BATCH_ID, SqlType.Scalar.BIGINT, number));
-            values.add(value(IngestWords.LAKE_APPEND_TIME, SqlType.Scalar.TIMESTAMP, now()));
-            write(new SqlDml.InsertSelect(table.schema(), table.table(), table.quoting(), columns, quoted,
-                    select(rows(staged), null, values)));
-            recorded(table, staged, file);
-            drop(staged);
-        }
-
-        /** The query that raises where {@link #METADATA} says that {@code table} holds another ingest's rows, or does not
-         *  say whose. */
-        private SqlSelect ofAnotherIngest(String table) {
-            SqlExpr whose = SqlExpr.Call.of(SqlFn.COALESCE, member("additional_metadata", INGEST), text(""));
-            SqlExpr anothers = new SqlExpr.Exists(select(batches(), SqlExpr.Call.of(SqlFn.AND, ofTable(table),
-                    not(EqSame.ofThePlansOwn(whose, text(ingest.qualifiedName())))), List.of(one())));
-            return select(new SqlSource.Dual(), null, List.of(value("refused", SqlType.Scalar.VARCHAR, new SqlExpr.Case(
-                    List.of(new SqlExpr.Case.When(anothers, SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
-                            RaiseKind.TABLE_OF_ANOTHER_INGEST, List.of(text(table)))))), null,
-                    SqlExpr.Reason.RAISE))));
+            List<SqlSelect.Projection> values = new ArrayList<>(own.stream().map(c -> new SqlSelect.Projection(
+                    SqlExpr.Column.physical(STAGED, c.name(), true), c.name(), null)).toList());
+            columns.addAll(List.of(IngestWords.LAKE_IN_ID, IngestWords.LAKE_OUT_ID));
+            values.add(value(IngestWords.LAKE_IN_ID, SqlType.Scalar.BIGINT, column("b", "batch_id")));
+            values.add(value(IngestWords.LAKE_OUT_ID, SqlType.Scalar.BIGINT, new SqlExpr.IntLit(
+                    IngestWords.OPEN_BATCH_ID)));
+            SqlSource rows = new SqlSource.Table(staged.table(), STAGED, List.of(), false, Map.of(), staged.quoting());
+            write(new SqlDml.InsertSelect(l.table().schema(), l.table().table(), l.table().quoting(), columns, quoted,
+                    select(beside(rows), null, values)));
+            recorded(l, rows);
+            drop(staged.table());
         }
 
         private static DataRef.Csv csv(DataRef file) {
@@ -267,41 +310,48 @@ public final class HistoryPlanner {
                     .getSimpleName() + ": a history target lands CSV files");
         }
 
-        /** The dataset's row of this batch: its counts are the staged rows', which are all added and change none. */
-        private void recorded(SqlDdl.CreateTable table, SqlDdl.CreateTable staged, DataRef file) {
-            SqlExpr count = new SqlAgg.Reducer(SqlAgg.Fn.COUNT, List.of(), false, List.of());
+        /** The dataset's row of this batch: its counts are the staged {@code rows}', which are all added and change
+         *  none. */
+        private void recorded(Landing l, SqlSource rows) {
+            SqlSource counts = new SqlSource.Subselect(select(rows, null, List.of(value("n", SqlType.Scalar.BIGINT,
+                    new SqlAgg.Reducer(SqlAgg.Fn.COUNT, List.of(), false, List.of())))), "c", null);
+            SqlExpr count = column("c", "n");
             SqlExpr none = new SqlExpr.IntLit(0);
             List<SqlSelect.Projection> row = List.of(
-                    value("table_name", SqlType.Scalar.VARCHAR, text(named(table))),
+                    value("table_name", SqlType.Scalar.VARCHAR, text(l.name())),
                     value("batch_start_ts_utc", SqlType.Scalar.TIMESTAMP, now()),
                     value("batch_end_ts_utc", SqlType.Scalar.TIMESTAMP, now()),
                     value("batch_status", SqlType.Scalar.VARCHAR, text("DONE")),
-                    value("table_batch_id", SqlType.Scalar.BIGINT, number),
+                    value("table_batch_id", SqlType.Scalar.BIGINT, column("b", "batch_id")),
                     value("ingest_request_id", SqlType.Scalar.VARCHAR, text(request)),
                     value("batch_source_info", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(text("file_paths"),
-                            new SqlExpr.JsonArray(List.of(text(file.name())))))),
+                            new SqlExpr.JsonArray(List.of(text(l.file().name()))), text(FILE_DIGEST),
+                            text(l.file().digest())))),
                     value("additional_metadata", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(text(INGEST),
-                            text(ingest.qualifiedName()), text(DATASET), text(table.table())))),
+                            text(ingest), text(DATASET), text(l.table().table())))),
                     value("batch_statistics", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(
                             text("incomingRecordCount"), count, text("rowsInserted"), count,
                             text("rowsUpdated"), none, text("rowsDeleted"), none, text("rowsTerminated"), none))));
             write(new SqlDml.InsertSelect(null, METADATA, NameQuoting.BARE, row.stream().map(
-                    SqlSelect.Projection::outputName).toList(), Set.of(), select(rows(staged), null, row)));
+                    SqlSelect.Projection::outputName).toList(), Set.of(), select(beside(counts), null, row)));
         }
 
-        /** What this batch did, a row for each dataset, read back from its rows of {@link #METADATA}. */
-        private ExecutionPlan.Node answer(List<SqlDdl.CreateTable> landed) {
-            SqlExpr these = landed.stream().map(t -> ofTable(named(t))).reduce((a, b) -> SqlExpr.Call.of(SqlFn.OR, a, b))
-                    .orElseThrow();
-            SqlExpr batch = EqSame.ofThePlansOwn(column("m", "table_batch_id"), number);
-            SqlSelect q = select(batches(), SqlExpr.Call.of(SqlFn.AND, batch, these), List.of(
+        /** What this request's batch did, a row for each dataset, read back from {@link #METADATA}: this one, or the
+         *  one that landed it before. */
+        private ExecutionPlan.Node answer() {
+            SqlSelect q = select(read(METADATA, "m"), and(is("ingest_request_id", request), named()), List.of(
                             value("dataset", SqlType.Scalar.VARCHAR, member("additional_metadata", DATASET)),
                             value("batch", SqlType.Scalar.BIGINT, column("m", "table_batch_id")),
+                            value("already_landed", SqlType.Scalar.BOOLEAN, not(new SqlExpr.Exists(select(number(), null,
+                                    List.of(one()))))),
                             counted("incoming", "incomingRecordCount"),
-                            counted("inserted", "rowsInserted")))
+                            counted("inserted", "rowsInserted"),
+                            counted("updated", "rowsUpdated"),
+                            counted("terminated", "rowsTerminated")))
                     .withOrderBy(List.of(SqlSelect.SortKey.asc(column("m", "table_name"))));
             Type.RelationType schema = new Type.RelationType(q.outputs().stream().map(c -> new Type.Column(c.name(),
-                    c.type() == SqlType.Scalar.VARCHAR ? Type.Primitive.STRING : Type.Primitive.INTEGER,
+                    c.type() == SqlType.Scalar.VARCHAR ? Type.Primitive.STRING
+                            : c.type() == SqlType.Scalar.BOOLEAN ? Type.Primitive.BOOLEAN : Type.Primitive.INTEGER,
                     Multiplicity.Bounded.ONE)).toList());
             ExecutionPlan.TdsResult.Shape rows = ExecutionPlan.TdsResult.Shape.RELATION;
             return new ExecutionPlan.TdsResult(rows, PlanColumns.of(schema, q, rows), PlanMaker.sql(q, dialect, target));
@@ -309,14 +359,6 @@ public final class HistoryPlanner {
 
         private static SqlSelect.Projection counted(String name, String statistic) {
             return value(name, SqlType.Scalar.BIGINT, member("batch_statistics", statistic, SqlType.Scalar.BIGINT));
-        }
-
-        private static SqlSource batches() {
-            return new SqlSource.Table(METADATA, "m", List.of(), false, Map.of(), NameQuoting.BARE);
-        }
-
-        private static SqlExpr ofTable(String table) {
-            return EqSame.ofThePlansOwn(column("m", "table_name"), text(table));
         }
 
         private static SqlExpr member(String column, String name) {
@@ -352,15 +394,15 @@ public final class HistoryPlanner {
             return new SqlDdl.CreateTable(null, name, NameQuoting.BARE, columns, false, true);
         }
 
-        /** {@code table} as its rows are kept: each with its batch and time after its own columns, and no key, since a
-         *  later batch may bring one again. */
+        /** {@code table} as its rows are kept: after its own columns, the batch each came in and the batch it went out
+         *  in, as a milestoned dataset's, so that one rule reads any table as of a batch; and no key, since a later
+         *  batch may bring one again. */
         private static SqlDdl.CreateTable kept(SqlDdl.CreateTable table) {
             List<SqlDdl.Column> columns = new ArrayList<>(table.columns().stream().map(c -> new SqlDdl.Column(c.name(),
                     c.declaredQuoted(), c.type(), c.notNull() || c.primaryKey(), false)).toList());
-            columns.add(new SqlDdl.Column(IngestWords.LAKE_BATCH_ID, false, plain(SqlDdl.ColumnType.Kind.BIGINT), true,
-                    false));
-            columns.add(new SqlDdl.Column(IngestWords.LAKE_APPEND_TIME, false,
-                    plain(SqlDdl.ColumnType.Kind.TIMESTAMP), true, false));
+            for (String batch : List.of(IngestWords.LAKE_IN_ID, IngestWords.LAKE_OUT_ID)) {
+                columns.add(new SqlDdl.Column(batch, false, plain(SqlDdl.ColumnType.Kind.BIGINT), true, false));
+            }
             return new SqlDdl.CreateTable(table.schema(), table.table(), table.quoting(), columns, false, true);
         }
 
@@ -378,18 +420,14 @@ public final class HistoryPlanner {
             return new SqlDdl.ColumnType.Plain(kind);
         }
 
-        private String named(SqlDdl.CreateTable table) {
-            return tableOf(table.schema(), table.table(), type);
-        }
-
         // ---- the statements
 
         private void ddl(SqlDdl statement) {
             effect("a table's making", dialect.render(statement));
         }
 
-        private void drop(SqlDdl.CreateTable temporary) {
-            steps.add(new ExecutionPlan.Effect(PlanMaker.dropping(dialect, temporary.table(), target), null));
+        private void drop(String temporary) {
+            steps.add(new ExecutionPlan.Effect(PlanMaker.dropping(dialect, temporary, target), null));
         }
 
         private void effect(String what, String statement) {
@@ -402,17 +440,25 @@ public final class HistoryPlanner {
 
         // ---- the trees
 
-        private SqlSelect lockRow(List<SqlSelect.Projection> values) {
-            return select(new SqlSource.Table(LOCK, "l", List.of(), false, Map.of(), NameQuoting.BARE), ofIngest(),
-                    values);
+        private static SqlSource read(String table, String alias) {
+            return new SqlSource.Table(table, alias, List.of(), false, Map.of(), NameQuoting.BARE);
+        }
+
+        private static SqlSource number() {
+            return read(NUMBER, "b");
+        }
+
+        /** {@code rows}, each beside this batch's number {@code b}: none where its request has landed. */
+        private static SqlSource beside(SqlSource rows) {
+            return new SqlSource.Join(rows, number(), SqlSource.Join.Kind.CROSS, null);
         }
 
         private SqlExpr ofIngest() {
-            return EqSame.ofThePlansOwn(column("l", "ingest"), text(ingest.qualifiedName()));
+            return EqSame.ofThePlansOwn(column("l", "ingest"), text(ingest));
         }
 
-        private static SqlSource rows(SqlDdl.CreateTable staged) {
-            return new SqlSource.Table(staged.table(), STAGED, List.of(), false, Map.of(), staged.quoting());
+        private static SqlExpr is(String column, String text) {
+            return EqSame.ofThePlansOwn(column("m", column), text(text));
         }
 
         private static SqlSelect select(SqlSource from, @Nullable SqlExpr where, List<SqlSelect.Projection> values) {
@@ -438,6 +484,10 @@ public final class HistoryPlanner {
 
         private static SqlExpr not(SqlExpr e) {
             return SqlExpr.Call.of(SqlFn.NOT, e);
+        }
+
+        private static SqlExpr and(SqlExpr a, SqlExpr b) {
+            return SqlExpr.Call.of(SqlFn.AND, a, b);
         }
 
         private static SqlSelect.Projection one() {

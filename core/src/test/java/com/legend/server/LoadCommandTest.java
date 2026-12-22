@@ -1,0 +1,191 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.server;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The server program's {@code load}: its command line, what it prints and the code it ends with. What a batch does is
+ *  {@code exec.HistoryLoads}'s. */
+class LoadCommandTest {
+
+    @TempDir
+    Path dir;
+
+    private Path model;
+
+    /** What one run of the command answered. */
+    private record Answer(int code, String out, String err) {
+    }
+
+    private static Answer load(Map<String, String> environment, List<String> args) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        List<String> line = new ArrayList<>(List.of("load"));
+        line.addAll(args);
+        assertTrue(LoadCommand.asked(line.toArray(String[]::new)));
+        int code = LoadCommand.run(line.toArray(String[]::new), environment, new PrintStream(out, true,
+                StandardCharsets.UTF_8), new PrintStream(err, true, StandardCharsets.UTF_8));
+        return new Answer(code, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+    }
+
+    private Path file(String name, String text) throws IOException {
+        Path file = dir.resolve(name);
+        Files.createDirectories(file.getParent());
+        return Files.writeString(file, text);
+    }
+
+    @BeforeEach
+    void aModelInAFolder() throws IOException {
+        model = dir.resolve("model");
+        file("model/desk/trades.pure", """
+                ###Lakehouse
+                Ingest desk::Trades Delta<CSV> writeMode=AppendOnly
+                [ TRADES( ID: Varchar(20)[1], QTY: BigInt ) pk=[ ID ]; 'Late notes'( ID: Varchar(20)[1] ); ]
+                """);
+        file("model/history.pure", """
+                ###Lakehouse
+                Deployment desk::OnFile { deploys: [ desk::Trades ]; history: desk::File; }
+                Deployment desk::OnServer { deploys: [ desk::Trades ]; history: desk::Server; }
+
+                ###Relational
+                Database desk::DB ( )
+
+                ###Connection
+                RelationalDatabaseConnection desk::File
+                {
+                  store: desk::DB; type: DuckDB; specification: DuckDB { path: '%s'; }; auth: Test;
+                }
+                RelationalDatabaseConnection desk::Server
+                {
+                  store: desk::DB; type: Postgres; specification: Static { name: 'lake'; host: '127.0.0.1'; port: 1; };
+                  auth: UserNamePassword
+                  {
+                    baseVaultReference: 'LAKE_'; userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD';
+                  };
+                }
+                """.formatted(dir.resolve("history.duckdb").toString().replace('\\', '/')));
+        file("model/readme.txt", "no model");
+    }
+
+    private List<String> args(String deployment, String trades, String notes, String... more) throws IOException {
+        List<String> args = new ArrayList<>(List.of("--model", model.toString(), "--deployment", deployment, "--ingest",
+                "desk::Trades", "--file", "TRADES=" + file("trades.csv", trades), "--file", "Late notes="
+                        + file("late notes.csv", notes)));
+        args.addAll(List.of(more));
+        return args;
+    }
+
+    private void refused(int code, String words, Map<String, String> environment, List<String> args) {
+        Answer answer = load(environment, args);
+        assertEquals(code, answer.code(), answer.err());
+        assertEquals("", answer.out());
+        assertTrue(answer.err().startsWith("ERROR: ") && answer.err().contains(words), words + " in: " + answer.err());
+    }
+
+    @Test
+    void aDeliveryLandsOnceAndSaysSo() throws Exception {
+        List<String> monday = args("desk::OnFile", "ID,QTY\na,1\nb,2\n", "ID\n");
+        String said = "dataset,batch,already_landed,incoming,inserted,updated,terminated\r\n"
+                + "Late notes,1,%1$s,0,0,0,0\r\nTRADES,1,%1$s,2,2,0,0\r\n";
+        assertEquals(new Answer(LoadCommand.LANDED, said.formatted("false"), ""), load(Map.of(), monday));
+        assertEquals(new Answer(LoadCommand.LANDED, said.formatted("true"), ""), load(Map.of(), monday));
+        monday.addAll(List.of("--request", "eod"));
+        assertEquals(new Answer(LoadCommand.LANDED, said.formatted("false").replace(",1,", ",2,"), ""), load(Map.of(),
+                monday));
+        refused(LoadCommand.REFUSED, "the request eod has landed with other files", Map.of(), args("desk::OnFile",
+                "ID,QTY\nc,3\n", "ID\n", "--request", "eod"));
+    }
+
+    @Test
+    void whyADeliveryLandsNothing() throws Exception {
+        refused(LoadCommand.REFUSED, "desk::Nowhere", Map.of(), args("desk::Nowhere", "ID,QTY\n", "ID\n"));
+        List<String> two = List.of("--model", model.toString(), "--deployment", "desk::OnFile", "--ingest",
+                "desk::Trades", "--file", "TRADES=" + dir.resolve("gone.csv"));
+        refused(LoadCommand.REFUSED, "gone.csv: no such file", Map.of(), two);
+        file("gone.csv", "ID,QTY\n");
+        refused(LoadCommand.REFUSED, "one file for each dataset the deployment desk::OnFile lands of it", Map.of(), two);
+        assertFalse(Files.exists(dir.resolve("history.duckdb")), "no session was opened");
+        refused(LoadCommand.REFUSED, "its header is not the columns the model declares, in order: ID, QTY", Map.of(),
+                args("desk::OnFile", "ID,PX\na,1\n", "ID\n"));
+
+        List<String> good = args("desk::OnFile", "ID,QTY\n", "ID\n");
+        file("model/again.pure", "###Lakehouse\nIngest desk::Trades Delta<CSV> [ T( ID: BigInt ); ]\n");
+        refused(LoadCommand.REFUSED, "Duplicated element 'desk::Trades'", Map.of(), good);
+        file("model/again.pure", "Class desk::Broken {\n  id Integer[1];\n}\n");
+        refused(LoadCommand.REFUSED, "again.pure [2:", Map.of(), good);
+        for (String missing : List.of("nowhere", "empty")) {
+            Files.createDirectories(dir.resolve("empty"));
+            good.set(1, dir.resolve(missing).toString());
+            refused(LoadCommand.REFUSED, "--model " + dir.resolve(missing) + ": no ", Map.of(), good);
+        }
+    }
+
+    /** The user and the password are the values of the variables the model names; none is set, or one is and no server
+     *  answers. */
+    @Test
+    void theEnvironmentSignsIn() throws Exception {
+        List<String> args = args("desk::OnServer", "ID,QTY\n", "ID\n");
+        String words = "connection 'desk::Server' signs in with the environment variable ";
+        refused(LoadCommand.REFUSED, words + "LAKE_USER, which is not set", Map.of("USER", "someone"), args);
+        refused(LoadCommand.REFUSED, words + "LAKE_PASSWORD, which is not set", Map.of("LAKE_USER", "loader",
+                "LAKE_PASSWORD", " "), args);
+        Answer nobody = load(Map.of("LAKE_USER", "loader", "LAKE_PASSWORD", "its secret"), args);
+        assertEquals(LoadCommand.REFUSED, nobody.code());
+        assertTrue(nobody.err().contains("127.0.0.1:1"), nobody.err());
+        assertFalse(nobody.err().contains("its secret"), nobody.err());
+    }
+
+    @Test
+    void aWrongCommandLineSaysWhatIsWrong() throws Exception {
+        List<String> good = args("desk::OnFile", "ID,QTY\n", "ID\n");
+        for (String[] wrong : new String[][] {{"--port", "load takes no --port"}, {"8080", "load takes no 8080"},
+                {"--request", "--request names nothing"}}) {
+            List<String> args = new ArrayList<>(good);
+            args.add(wrong[0]);
+            refused(LoadCommand.NOT_UNDERSTOOD, wrong[1], Map.of(), args);
+        }
+        for (String[] wrong : new String[][] {{"--file", "TRADES", "--file TRADES is no DATASET=PATH"},
+                {"--file", "TRADES=again.csv", "--file names two files for TRADES"},
+                {"--deployment", "desk::OnServer", "load takes one --deployment"},
+                {"--duckdb-library", "nowhere.so", "--duckdb-library nowhere.so: no such file"}}) {
+            List<String> args = new ArrayList<>(good);
+            args.addAll(List.of(wrong[0], wrong[1]));
+            refused(LoadCommand.NOT_UNDERSTOOD, wrong[2], Map.of(), args);
+        }
+        for (int i = 0; i < 6; i += 2) {
+            List<String> args = new ArrayList<>(good);
+            String option = args.remove(i);
+            args.remove(i);
+            refused(LoadCommand.NOT_UNDERSTOOD, "load needs " + (i == 0 ? "a " : "") + option, Map.of(), args);
+        }
+        refused(LoadCommand.NOT_UNDERSTOOD, "load needs a --file", Map.of(), good.subList(0, 6));
+        Answer help = load(Map.of(), List.of("--help"));
+        assertEquals(new Answer(LoadCommand.LANDED, LoadCommand.USAGE + System.lineSeparator(), ""), help);
+    }
+
+    @Test
+    void aServersCommandLineAsksForNoLoad() {
+        for (String line : List.of("", "8080", "--help", "-h", "--query-store load", "8080 --engine load",
+                "--duckdb-library lib.so 8080")) {
+            assertFalse(LoadCommand.asked(line.isEmpty() ? new String[0] : line.split(" ")), line);
+        }
+        assertTrue(LoadCommand.asked(new String[] {"--duckdb-library", "lib.so", "load", "--help"}));
+    }
+}
