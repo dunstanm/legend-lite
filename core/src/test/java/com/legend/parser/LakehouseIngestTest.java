@@ -261,8 +261,7 @@ class LakehouseIngestTest {
         assertEquals(List.of(), written.datasets().get(1).preprocessors());
         String json = SourceInformation.stripAll(ProtocolEmitter.emitElement(written));
         String said = "\"preprocessors\":[{\"_type\":\"OverwriteOnSnapshot\"}]";
-        assertEquals(2, json.split(java.util.regex.Pattern.quote("\"preprocessors\":"), -1).length, json);
-        assertTrue(json.contains(said), json);
+        assertTrue(json.contains(said) && json.contains("\"preprocessors\":[]"), json);
         assertEquals(List.of(), ((Protocol.PIngest) ModelReader.readElement(json.replace(said, "\"preprocessors\":[]")))
                 .datasets().get(0).preprocessors());
         for (String other : List.of("TrimLeadingWhitespace", "FilterOutExactDuplicateRecords")) {

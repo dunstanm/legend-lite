@@ -67,7 +67,7 @@ abstract class HistoryLoads {
     /** A model with one ingest of {@code datasets}, landing as {@code lands} says, deployed on {@code database}, and what
      *  a load of it does there. */
     final class Project {
-        private final ModelContext ctx;
+        final ModelContext ctx;
         private final ExecutionPlan.Target target;
 
         Project(String database, String ingest, String datasets) {
@@ -256,11 +256,11 @@ abstract class HistoryLoads {
                 + " batch_start_ts_utc <> batch_end_ts_utc"));
     }
 
-    /** An appended row says the batch it came in and stays open, so the rule that reads a milestoned table as of a
-     *  batch reads this one; a plain read shows neither column. */
+    /** An appended row says the batch it came in and stays open, whatever its key, so the rule that reads a milestoned
+     *  table as of a batch reads this one; a plain read shows neither column. */
     @Test
     void anAppendedTableReadsAsOfABatch() throws Exception {
-        Project p = new Project(database(), "t::One", "[ T( ID: BigInt ); ]");
+        Project p = new Project(database(), "t::One", "[ T( ID: BigInt ) pk=[ ID ]; ]");
         p.load(null, "T", "ID\n1\n2\n");
         p.load(null, "T", "ID\n1\n");
         p.load(null, "T", "ID\n3\n");

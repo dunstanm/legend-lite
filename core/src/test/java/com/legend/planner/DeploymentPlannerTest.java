@@ -296,7 +296,8 @@ class DeploymentPlannerTest {
                 + " [SYM] does not hold: a key could be current in two partitions at once (add it to pk)"),
                 DeploymentPlanner.validate(Compiler.compileModel(quotes + DEPLOYMENT), "t::InTabDeployment"));
         assertEquals(List.of(), DeploymentPlanner.validate(Compiler.compileModel(quotes + PRODUCT.replace(
-                "t::DB.TRADES", "t::DB.NEWS") + deploysTheProduct()), "t::InTabDeployment"));
+                "  t::Quote: Relational { ~mainTable [t::DB] QUOTES sym: [t::DB] QUOTES.SYM }\n", "")
+                + deploysTheProduct()), "t::InTabDeployment"));
     }
 
     /** A source is read by its specification and a target by its type: a connection written with one kind's type and
@@ -628,8 +629,8 @@ class DeploymentPlannerTest {
                 + " deployment 't::InTabDeployment' runs on DuckDB");
         refusedOn(ctx, "t::InTabDeployment", "|t::Quote.all()->project(~[sym: q|$q.sym])", "the class 't::Quote' is read"
                 + " through a mapping, and the query names none: the deployment 't::InTabDeployment' holds tables");
-        refusedOn(ctx, "t::Archive", "|#I{t::Feed.TRADES}#", "the deployment t::Archive's dataset t::Feed.TRADES is no"
-                + " appended delta of CSV files");
+        refusedOn(ctx, "t::Archive", "|#I{t::Feed.TRADES}#", "the deployment t::Archive's dataset t::Feed.TRADES is"
+                + " neither an appended delta (Delta<CSV>, writeMode=AppendOnly) nor a milestoned snapshot");
         refusedOn(ctx, "t::Nowhere", "|#I{t::Feed.TRADES}#", "runtime 't::Nowhere' is not defined");
         refusedOn(Compiler.compileModel(STORES + DEPLOYMENT.replace("appended: LastRows(500), ", "") + QUERIED),
                 "t::InTabDeployment", "|#I{t::Feed.QUOTES}#", "the query runs on the deployment t::InTabDeployment, which"
@@ -669,7 +670,8 @@ class DeploymentPlannerTest {
                 "deploys: [ t::Feed ]; sources", "deploys: [ t::News ]; sources"));
         String why = String.valueOf(DeploymentPlanner.tables(archived).get(3).why());
         assertTrue(why.startsWith("the deployment t::Archive cannot be landed: the deployment t::Archive's dataset"
-                + " t::News.NEWS is no appended delta of CSV files"), why);
+                + " t::News.NEWS is neither an appended delta (Delta<CSV>, writeMode=AppendOnly) nor a milestoned snapshot"),
+                why);
         // nor does one whose live connection maps its tables, where no query runs: the others' tables are listed still
         List<DeploymentPlanner.Table> beside = DeploymentPlanner.tables(Compiler.compileModel(STORES + DEPLOYMENT
                 + QUERIED + """
