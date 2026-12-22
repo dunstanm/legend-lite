@@ -120,26 +120,24 @@ final class Typer {
      */
     private TypedSpec accessPointRead(com.legend.protocol.spec.DataProductAccessor read, Env env) {
         com.legend.protocol.Protocol.PLakehouseAccessPoint point = AccessPointReads.find(ctx, read);
-        List<TypedSpec> values = new ArrayList<>();
-        for (ValueSpecification value : read.values()) {
-            values.add(synth(value, env));
-        }
         com.legend.compiler.spec.typed.TypedLambda fn = accessPointFunction(read.product(), point);
-        for (int i = 0; i < values.size(); i++) {
+        List<TypedSpec> values = new ArrayList<>();
+        for (int i = 0; i < read.values().size(); i++) {
             Variable p = point.func().parameters().get(i);
+            TypedSpec value = synth(read.values().get(i), env);
             fits("the access point " + AccessPointReads.name(read) + "'s '" + p.name() + "'", declaredType(p),
-                    values.get(i).info());
+                    value.info());
+            values.add(value);
         }
         return AccessPointReads.read(read, point, fn, values);
     }
 
     /**
-     * An access point's function typed, at each read and at a compile, as a function's body is: in the product's own
-     * edition ({@link #inEditionOf}), as a body the query reaches, in an environment that holds its parameters alone
-     * (the query's variables are not the function's); one being typed already, read again inside its own function,
-     * refused by name.
+     * An access point's function typed, at each read, as a function's body is: in the product's own edition ({@link
+     * #inEditionOf}), as a body the query reaches, in an environment that holds its parameters alone (the query's
+     * variables are not the function's); one being typed already, read again inside its own function, refused by name.
      */
-    com.legend.compiler.spec.typed.TypedLambda accessPointFunction(String product,
+    private com.legend.compiler.spec.typed.TypedLambda accessPointFunction(String product,
             com.legend.protocol.Protocol.PLakehouseAccessPoint point) {
         String name = product + "." + point.id();
         if (accessPointsTyping.contains(name)) {

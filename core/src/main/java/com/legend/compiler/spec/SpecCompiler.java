@@ -573,8 +573,9 @@ public final class SpecCompiler {
             ctx.index().ifPresent(index -> index.dataProducts().forEach(product ->
                     product.dataProduct().accessPointGroups().stream().flatMap(g -> g.accessPoints().stream())
                             .forEach(point -> {
-                                RuntimeException failure = raised(
-                                        () -> typer.accessPointFunction(product.qualifiedName(), point));
+                                RuntimeException failure = raised(() -> typeBody(
+                                        AccessPointReads.withItsOwnParameters(product.qualifiedName(), point),
+                                        Env.empty(), Expected.infer()));
                                 if (failure != null) {
                                     mappingFailures.putIfAbsent(product.qualifiedName() + "." + point.id(), failure);
                                 }

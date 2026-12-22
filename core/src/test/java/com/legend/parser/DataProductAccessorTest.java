@@ -322,13 +322,15 @@ class DataProductAccessorTest {
         says(refusal("|let n = 1; #P{m::Product.outside}#;"), "in the access point 'm::Product.outside'", "n");
     }
 
-    /** A compile types every body: an access point's function no query has read yet is refused there, by name. */
+    /** A compile finds what a query's read of each access point would, before any query reads it. */
     @Test
     void aCompileChecksEveryAccessPointsFunction() {
         java.util.Map<String, String> found = Compiler.compileAllBodies(Compiler.compileModel(model()));
         assertEquals(java.util.Set.of("m::Product.notARelation", "m::Product.itself", "m::Product.untyped",
-                "m::Product.outside"), found.keySet(), found.toString());
+                "m::Product.outside", "m::Product.x"), found.keySet(), found.toString());
         assertTrue(found.get("m::Product.notARelation").contains("not a relation"), found.toString());
+        assertTrue(found.get("m::Product.untyped").contains("its parameter 'n' has no type"), found.toString());
+        assertTrue(found.get("m::Product.x").contains("names no one access point"), found.toString());
     }
 
     /** What it reads is there where a deployment landed it; on any other database a read of a table nobody landed
