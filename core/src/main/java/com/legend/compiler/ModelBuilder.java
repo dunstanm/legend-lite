@@ -1545,78 +1545,16 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     }
 
     /**
-     * THE view's MAIN TABLE — the engine's {@code findMainTableForView}, a
-     * store fact read off the view's column mappings and the database's
-     * joins (ONE rule: the normalizer's relation body, the lineage's tree
-     * seed and the test-data generator's root all read it here):
-     * <ul>
-     *   <li>the ONE table the view's non-join column expressions read
-     *       (a column that navigates a join anywhere reads its terminal,
-     *       not the root);</li>
-     *   <li>a JOIN-ONLY view (every column {@code @J|T.COL}): the first
-     *       chain's first join's condition tables minus the terminals the
-     *       columns read — a single remainder is the root (a table or a
-     *       view; PersonViewWithDistinct);</li>
-     *   <li>no table, or several: loud — a view resolves to one root.</li>
-     * </ul>
-     * The spelling is the column reference's own ({@code T} or
-     * {@code SCHEMA.T}), what the accessor and the lift name it by.
+     * THE view's MAIN TABLE, a store fact read off the view's column mappings and the database's joins: ONE rule,
+     * both upstream compilers' ({@code compiler.element.ViewRecord#mainTable}, where it is written out), which the
+     * normalizer's relation body, the lineage's tree seed and the test-data generator's root all read here. A view
+     * with no root, or with more than one, is the model's error, the view's record's. Until 2026-12-20 this was a
+     * rule of lite's own (the one table the non-join columns read; a join-only view's from its first join), which
+     * refused a view both compilers compile (one column reading two tables) and compiled one both refuse (a join
+     * column whose chain does not start at the root).
      */
     public String viewMainTable(String dbFqn, ViewDefinition view) {
-        Set<String> tables = new LinkedHashSet<>();
-        for (ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-            if (!vc.expression().navigatesJoin()) {
-                tables.addAll(vc.expression().tables());
-            }
-        }
-        if (tables.isEmpty()) {
-            String root = joinOnlyViewRoot(dbFqn, view);
-            if (root != null) {
-                return root;
-            }
-            throw new com.legend.error.ModelException(
-                    com.legend.error.LegendCompileException.Phase.MODEL,
-                    "View '" + view.name() + "' of '" + dbFqn + "': cannot infer its main"
-                    + " table — no non-join column references found");
-        }
-        if (tables.size() > 1) {
-            throw new com.legend.error.ModelException(
-                    com.legend.error.LegendCompileException.Phase.MODEL,
-                    "View '" + view.name() + "' of '" + dbFqn + "' references multiple root"
-                    + " tables " + tables + "; a view must resolve to a single root table");
-        }
-        return tables.iterator().next();
-    }
-
-    private @com.legend.base.Nullable String joinOnlyViewRoot(String dbFqn, ViewDefinition view) {
-        Set<String> terminals = new LinkedHashSet<>();
-        com.legend.model.JoinChainElement first = null;
-        for (ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-            if (!(vc.expression() instanceof com.legend.model.RelationalOperation.JoinNavigation jn)
-                    || jn.chain().isEmpty()) {
-                continue;
-            }
-            if (first == null) {
-                first = jn.chain().get(0);
-            }
-            if (jn.terminal() != null) {
-                terminals.addAll(jn.terminal().tables());
-            }
-        }
-        if (first == null) {
-            return null;
-        }
-        String joinDb = first.databaseName() != null ? first.databaseName() : dbFqn;
-        String joinName = first.joinName();
-        JoinDefinition jd = findDatabase(joinDb)
-                .flatMap(d -> d.joins().stream().filter(j -> j.name().equals(joinName)).findFirst())
-                .orElseThrow(() -> new com.legend.error.ModelException(
-                        com.legend.error.LegendCompileException.Phase.MODEL,
-                        "View '" + view.name() + "' of '" + dbFqn + "' navigates join '"
-                        + joinName + "' which '" + joinDb + "' does not declare"));
-        Set<String> condTables = new LinkedHashSet<>(jd.operation().tables());
-        condTables.removeAll(terminals);
-        return condTables.size() == 1 ? condTables.iterator().next() : null;
+        return com.legend.compiler.element.ViewRecord.mainTable(this, dbFqn, view);
     }
 
     /** A view's lift identity: the OWNING database of the include closure

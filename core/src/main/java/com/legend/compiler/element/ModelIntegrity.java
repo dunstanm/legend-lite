@@ -590,14 +590,7 @@ final class ModelIntegrity {
                     "multigrain filter '" + f.name() + "'");
             com.legend.compiler.RelationalArrayRules.check(f.condition(), db.qualifiedName(), model);
         }
-        for (var view : model.viewsOf(db.qualifiedName())) {
-            for (var column : view.definition().columnMappings()) {
-                com.legend.compiler.RelationalArrayRules.check(column.expression(), db.qualifiedName(), model);
-            }
-            for (var key : view.definition().groupByColumns()) {
-                com.legend.compiler.RelationalArrayRules.check(key, db.qualifiedName(), model);
-            }
-        }
+        // a view's own errors are its record's (ViewRecord), read by the view's lift before this phase
     }
 
     /**
@@ -732,7 +725,9 @@ final class ModelIntegrity {
         }
     }
 
-    private static void checkStoreRefs(com.legend.model.DatabaseDefinition db,
+    /** Every column {@code op} names, checked against the database: a join's condition, a filter's, a view's
+     *  operation ({@link ViewRecord}). */
+    static void checkStoreRefs(com.legend.model.DatabaseDefinition db,
             ModelBuilder model, com.legend.model.RelationalOperation op,
             String site) {
         if (op instanceof com.legend.model.RelationalOperation.ColumnRef cr) {

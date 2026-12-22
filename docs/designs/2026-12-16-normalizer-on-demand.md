@@ -441,3 +441,55 @@ day:
    whose class the Binding does not include.
 
 Not ruled, and not in this change: a class's property mapped twice (above), which is answered as on `main`.
+
+**2026-12-19, the user: "Views - is that what pure does as well?  I think views and everything else should follow
+it's edition just like everything else"** (asked, as the first of three items: "**Views.** Your ruling of 2026-09-22
+makes a view lite cannot expand fail the whole model. legend-engine compiles such models. I recommend it becomes a
+refusal where a query or mapping reads the view, as mappings have been since 2026-12-16. That fixes four of the 13
+with no feature work."; their question is answered by a run of 15 views through both upstream compilers:
+[HOMEWORK.md](../records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/HOMEWORK.md), section 5). A
+store view is checked as its edition checks one, as a mapping has been since 2026-12-18:
+
+| | legend-engine's edition | legend-pure's | lite's |
+|---|---|---|---|
+| a view's names (a column's table and column, its joins, its filter) and its one root table | refused | refused | refused |
+| legend-engine's rules of an array operation (PR #385; legend-pure has no such grammar) | refused | refused | refused |
+| a column name mapped twice (legend-pure: "Multiple columns named 'x' found in view V") | compiles, the name's first mapping read | refused | refused |
+| a column's expression the typer refuses (an undeclared function, a wrong argument type) | compiles; refused by the query or mapping that reads the view | the same | refused at compile |
+| a view lite cannot lift yet (a function with no lowering, a lambda over an array) | compiles; the query or mapping that reads the view meets the gap | the same | the same |
+
+The last row changes the ruling of 2026-09-22 (a view that walls fails the build) for a gap of lite's alone: a
+view's own error still fails every build. A view's own errors are the ones both upstream compilers refuse, found by
+a record of the view as written, read before the view is translated (`ViewRecord`): a table, a column, a join or a
+filter no database declares, in a column, a group-by key or the filter; columns that name no root table, or more
+than one, by the upstream compilers' own rule; a view that expands through itself. The first two rows are checked
+when the model is built, on every route. "Compiles" is the whole model: a function that names such a view compiles
+too, the view keeping its declared columns, and only what needs its rows meets the refusal (register
+`views-by-edition`).
+
+**2026-12-20, the user: "Okay"** (asked, with the table above before them: "Is the table above the reading of
+"views follow the edition" you want, so that PR #386 can land?"). The table is the ruling.
+
+**What the table's rows mean, run on both upstream compilers after the second audit of PR #386** (2026-12-20, 65
+views: `view-rules.tsv` in the homework's folder):
+
+- *The one root table* is the upstream compilers' rule, the same code in both. Two columns that each name another
+  table are refused. ONE column that reads two tables names no root and is not refused for it
+  (`x: concat(T.NAME, T2.LABEL)` beside `id: T.ID` compiles in both); the table the view never joins is a gap of
+  lite's, row five.
+- *Rules only legend-pure holds* (row three, by the user's second answer of 2026-12-19) are two: a column name
+  mapped twice, and a column that names a table of a database the view's own does not include ("All tables
+  referenced in View: V should come from the View's owning or included DB"). The second refuses a join's
+  `{target}` too, which has no table, and a join column that names no table of its own (a function of two
+  columns after the join, or no column at all): legend-engine compiles each, so lite's own edition now refuses
+  three shapes it compiled, and legend-engine's edition compiles a `{target}` column lite refused. Two more rules
+  of legend-pure's and one of legend-engine's are found and not held yet (the homework's section 5).
+- **Answered by the user 2026-12-20, through the ruling "check what is asked"** (`docs/decisions/`, "Go ahead with
+  both"): a view whose `~filter` condition reads a table the view does not join. Both upstream compilers compile it,
+  and every query on it fails in legend-engine ("T2 not found in unionBase, root, subselect", 4.145.0, run
+  2026-12-20), so it is the model's error raised at run, not a gap of lite's: lite's edition refuses it at compile
+  and every edition at the first query that reads the view, in lite's sentence ("The view V reads the table 'T2' in
+  its filter, which it does not join: its root table is 'T'", `CompileKind.VIEW_TABLE_NOT_JOINED`). A filter that
+  reads a table a column of the view joins is read through that join. A column reading two tables no join connects
+  stays a gap of lite's (row five): what legend-engine does with its query is not run yet.
+

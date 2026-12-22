@@ -219,20 +219,27 @@ public record DatabaseDefinition(
      *                       distinguishes direct vs join-mediated forms.
      * @param groupByColumns optional {@code ~groupBy} expressions
      * @param distinct       whether {@code ~distinct} was written
-     * @param columnMappings the view's projected columns in declaration order
+     * @param columnMappings the view's projected columns in declaration order: the first mapping of each name,
+     *                       which is the one legend-engine reads where a name is mapped twice (its lookup of a
+     *                       view's column takes the first of that name)
+     * @param repeated       the mappings of a name the view had already mapped, in the order written: read by
+     *                       nothing that reads the view's rows, and kept for what checks the view as written (its
+     *                       names; legend-pure's rule that a view maps a name once, its edition's and lite's)
      */
     public record ViewDefinition(
             String name,
             @com.legend.base.Nullable FilterMapping filter,
             List<RelationalOperation> groupByColumns,
             boolean distinct,
-            List<ViewColumnMapping> columnMappings) {
+            List<ViewColumnMapping> columnMappings,
+            List<ViewColumnMapping> repeated) {
         public ViewDefinition {
             Objects.requireNonNull(name, "View name cannot be null");
             // filter intentionally nullable: absence of any ~filter clause
             // is a meaningful state (most views don't have one).
             groupByColumns = groupByColumns == null ? List.of() : List.copyOf(groupByColumns);
             columnMappings = columnMappings == null ? List.of() : List.copyOf(columnMappings);
+            repeated = List.copyOf(repeated);
         }
 
         /**

@@ -294,8 +294,11 @@ public final class FromProtocol {
             @com.legend.base.Nullable String enclosingDb) {
         List<DatabaseDefinition.ViewDefinition.ViewColumnMapping> cms =
                 new java.util.ArrayList<>();
+        // a name mapped again is kept apart: the view's columns are the first mapping of each name
+        List<DatabaseDefinition.ViewDefinition.ViewColumnMapping> repeated = new java.util.ArrayList<>();
+        java.util.Set<String> mapped = new java.util.HashSet<>();
         for (com.legend.protocol.Protocol.PViewColumnMapping cm : v.columnMappings()) {
-            cms.add(new DatabaseDefinition.ViewDefinition.ViewColumnMapping(
+            (mapped.add(cm.name()) ? cms : repeated).add(new DatabaseDefinition.ViewDefinition.ViewColumnMapping(
                     cm.name(), null, RelOpFromProtocol.op(cm.operation(), enclosingDb),
                     v.primaryKey().contains(cm.name())));
         }
@@ -304,7 +307,7 @@ public final class FromProtocol {
             groupBy.add(RelOpFromProtocol.op(g, enclosingDb));
         }
         return new DatabaseDefinition.ViewDefinition(v.name(), filterMapping(v.filter()),
-                groupBy, v.distinct(), cms);
+                groupBy, v.distinct(), cms, repeated);
     }
 
     private static @com.legend.base.Nullable FilterMapping filterMapping(
