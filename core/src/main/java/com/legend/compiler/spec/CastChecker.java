@@ -32,12 +32,16 @@ final class CastChecker {
         // the SOURCE (with its row schema) is the result, so downstream
         // rows.getString('col') keeps the columns. A non-relation source
         // falls through to the plain TypedCast and stays loud downstream.
+        // (a legacy TDS of its columns: TabularDataSet<schema>, the class the cast names,
+        // docs/designs/2026-12-21-legacy-tds-a-real-type.md)
         if (ref.target() instanceof com.legend.compiler.element.type.Type.GenericType g
                 && com.legend.compiler.element.type.PlatformTypes.TABULAR_DATA_SET
                         .equals(g.rawFqn())
                 && com.legend.compiler.element.type.Type
                         .isRelation(a.args().get(0).info().type())) {
-            return a.args().get(0);
+            TypedSpec source = a.args().get(0);
+            com.legend.compiler.element.type.ExprType tds = LegacyTdsColumns.legacyTds(source.info(), g.rawFqn());
+            return tds == source.info() ? source : source.withInfo(tds);
         }
         // cast(@T) over a value whose STATIC class already conforms to T is
         // the identity (real pure: a cast never narrows a value that is

@@ -823,6 +823,10 @@ public final class Protocol {
     public record PLocalProp(String type, long lowerBound,
                              @com.legend.base.Nullable Long upperBound,
                              @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) {
+        /** Its multiplicity as written ({@code [1]}, {@code [0..*]}). */
+        public Multiplicity.Concrete multiplicity() {
+            return new Multiplicity.Concrete((int) lowerBound, upperBound == null ? null : upperBound.intValue());
+        }
     }
 
     /** {@code prop[k] ( lines... )} — {@code _type:
@@ -1234,6 +1238,11 @@ public final class Protocol {
                                    List<PStoreConnections> connections,
                                    List<PConnectionStores> connectionStores,
                                    @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) {
+        /** This runtime as a runtime element named {@code pkg::name}, for the model's own reading of a runtime written
+         *  in place (a service's, a keyed execution's). */
+        public PRuntime asElement(String pkg, String name) {
+            return new PRuntime(pkg, name, false, mappings, connections, connectionStores, sourceInformation);
+        }
     }
 
     /** {@code runtime:} is a POINTER (with its path span) or an embedded

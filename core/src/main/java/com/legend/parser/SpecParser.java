@@ -309,6 +309,91 @@ public final class SpecParser implements TokenStreamCursor {
         return new SpecParser(tokens, "", dialect).wholeLine();
     }
 
+    /** A test's value, the whole of {@code tokens}, as the grammar's {@code primitiveValue} has it: a literal, a signed
+     *  number (one literal), an enumeration's value, {@code toBytes('...')}, or a list of those. The engine's grammar
+     *  reads nothing else there; lite's own also reads any expression. */
+    public static ValueSpecification parseTestValue(TokenStream tokens, GrammarLevel dialect) {
+        SpecParser parser = new SpecParser(tokens, "", dialect);
+        ValueSpecification value = parser.primitiveValue();
+        if (value != null && parser.atEnd()) {
+            return value;
+        }
+        if (dialect.refusesLiteExtensions()) {
+            throw parser.error("a test's value is a literal, an enumeration's value or a list of them: unexpected "
+                    + parser.safeText());
+        }
+        return parse(tokens, dialect);
+    }
+
+    /** The {@code primitiveValue} at the cursor; null where there is none, the cursor at the token that is not its. */
+    private @com.legend.base.Nullable ValueSpecification primitiveValue() {
+        int open = pos;
+        if (!match(TokenType.BRACKET_OPEN)) {
+            return primitiveValueAtomic();
+        }
+        List<ValueSpecification> values = new ArrayList<>();
+        if (!match(TokenType.BRACKET_CLOSE)) {
+            do {
+                ValueSpecification value = primitiveValueAtomic();
+                if (value == null) {
+                    return null;
+                }
+                values.add(value);
+            } while (match(TokenType.COMMA));
+            if (!match(TokenType.BRACKET_CLOSE)) {
+                return null;
+            }
+        }
+        return new PureCollection(values, spanOf(open, pos - 1));
+    }
+
+    private @com.legend.base.Nullable ValueSpecification primitiveValueAtomic() {
+        if (atEnd()) {
+            return null;
+        }
+        int from = pos;
+        return switch (peek()) {
+            case INTEGER -> parseInteger();
+            case FLOAT -> parseFloat();
+            case DECIMAL -> parseDecimal();
+            case STRING -> parseString();
+            case DOC_STRING -> parseDocString();
+            case TRUE -> consumeBoolean(true);
+            case FALSE -> consumeBoolean(false);
+            case DATE -> parseDateOrDateTime();
+            case STRICTTIME -> parseStrictTime();
+            case MINUS, PLUS -> {
+                boolean negative = peek() == TokenType.MINUS;
+                pos++;
+                ValueSpecification number = atEnd() ? null : peek() == TokenType.INTEGER ? parseInteger()
+                        : peek() == TokenType.FLOAT ? parseFloat() : null;
+                yield number == null ? null : signedLiteral(number, negative, spanOf(from, pos - 1));
+            }
+            default -> namedPrimitiveValue();
+        };
+    }
+
+    /** {@code toBytes('...')}, or an enumeration's value ({@code my::E.A}); null where neither stands. */
+    private @com.legend.base.Nullable ValueSpecification namedPrimitiveValue() {
+        int from = pos;
+        if (!isFqnSegmentToken(peek())) {
+            return null;
+        }
+        if ("toBytes".equals(safeText()) && peek(1) == TokenType.PAREN_OPEN) {
+            pos += 2;
+            byte[] bytes = consumeStringLiteral("toBytes").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            expect(TokenType.PAREN_CLOSE);
+            return new com.legend.protocol.spec.CByteArray(java.util.Base64.getEncoder().encodeToString(bytes),
+                    spanOf(from, pos - 1));
+        }
+        String enumeration = com.legend.protocol.Protocol.unquotePath(parseQualifiedName());
+        if (!match(TokenType.DOT)) {
+            return null;
+        }
+        // no span of the enumeration alone: the wire's enumValue node, not a property of it
+        return new EnumValue(enumeration, parseIdentifier(), null, spanOf(from, pos - 1));
+    }
+
     /** A lambda's text as upstream {@code grammarToJson/lambda} reads it, at the caller's level (the product's
      *  grammar, or legend-engine's where the edge parses its protocol: J21, 2026-11-17): text that is not a lambda
      *  becomes a parameterless one spanning all its tokens, as legend-engine wraps it. */
@@ -496,15 +581,7 @@ public final class SpecParser implements TokenStreamCursor {
         constStrings.peek().put(varName, constant == null ? SHADOW : constant);
         // Engine convention (ProbeWireShapes function): letFunction spans the whole
         // `let name = value` statement; its name-string parameter carries NO span.
-        // A statement ENDING on a '''...''' token takes that token's
-        // single-line arithmetic end (ZMissedRowsProbe letStatement 3:35).
         com.legend.protocol.SourceInfo letSpan = spanOf(letTok, pos - 1);
-        if (tokens.type(pos - 1) == TokenType.DOC_STRING) {
-            com.legend.protocol.SourceInfo d = docStringSpan(pos - 1);
-            letSpan = new com.legend.protocol.SourceInfo(letSpan.sourceId(),
-                    letSpan.startLine(), letSpan.startColumn(),
-                    d.endLine(), d.endColumn());
-        }
         return new AppliedFunction(
                 "letFunction",
                 List.of(new CString(varName), value),
@@ -985,7 +1062,7 @@ public final class SpecParser implements TokenStreamCursor {
         String raw = text();
         pos++;
         return new CString(TokenStreamCursor.docStringValue(raw),
-                docStringSpan(tok), true);
+                spanOf(tok, tok), true);
     }
 
     private CBoolean consumeBoolean(boolean value) {
@@ -1249,7 +1326,7 @@ public final class SpecParser implements TokenStreamCursor {
 
     private ValueSpecification parseQualifiedNameStart() {
         int fqnStart = pos;
-        String fqn = parseQualifiedName();
+        String fqn = com.legend.protocol.Protocol.unquotePath(parseQualifiedName());
 
         // Unit name: 'Mass~kilogram'. The TILDE here cannot be a
         // column builder (that requires starting position) nor a
@@ -1307,8 +1384,7 @@ public final class SpecParser implements TokenStreamCursor {
         if (!atEnd() && peek() == TokenType.PAREN_OPEN) {
             List<ValueSpecification> args = parseArgList();
             // Top-level call: span = the function-name tokens (engine call convention).
-            AppliedFunction call = new AppliedFunction(
-                    com.legend.protocol.Protocol.unquotePath(fqn), args,
+            AppliedFunction call = new AppliedFunction(fqn, args,
                     java.util.List.of(), spanOf(fqnStart, fqnEnd));
             // the quoted-code fold: compileLegendValueSpecification('literal')
             // parses HERE — strings die at the parser. The payload parses
@@ -1702,7 +1778,7 @@ public final class SpecParser implements TokenStreamCursor {
             className = ""; // class recovered from $var's static type at typecheck
         } else {
             int cnStart = pos;
-            className = parseQualifiedName();
+            className = com.legend.protocol.Protocol.unquotePath(parseQualifiedName());
             int cnEnd = pos - 1;
             if (!atEnd() && peek() == TokenType.LESS_THAN) {
                 typeArgs = parseTypeArguments(typeMultArgs);
@@ -2442,9 +2518,7 @@ public final class SpecParser implements TokenStreamCursor {
         // Engine convention (exact columns, twice mis-eyeballed): a colSpec ALWAYS
         // anchors at its NAME token — bare specs span the name alone, function-bearing
         // ones span name..body-end. The tilde is never included.
-        com.legend.protocol.SourceInfo span = function1 == null
-                ? colSpecSpan(nameTokIdx, nameTokIdx, startColShift)
-                : colSpecSpan(nameTokIdx, pos - 1, startColShift);
+        com.legend.protocol.SourceInfo span = colSpecSpan(nameTokIdx, pos - 1, startColShift);
         return new ColSpec(name, function1, function2, null, List.of(), false, span,
                 null, null, csStereotypes, csTaggedValues);
     }

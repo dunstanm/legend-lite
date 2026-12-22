@@ -135,6 +135,20 @@ public final class PeRatchets {
                     + " PreSharedKey, which legend-engine refuses (\"Unknown database type 'Deephaven'\"), kept on the"
                     + " user's word (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend), declared an"
                     + " extension host (OwnDialectCensusTest); it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/testdatagen/TestDataPlannerTest.java 2 -> 4 (2026-12-20,"
+                    + " legend-engine's checks on its edition: an element's path used twice is refused, so the test's"
+                    + " connection, which shared t::C with a class, is t::Conn): two of its models the corpus skipped"
+                    + " for the shared path are read now, and their connection, a %s the test fills per database, the"
+                    + " reference parser cannot read, as TsEwmaFormsTest's",
+            "own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.java 10 -> 9 (2026-12-20,"
+                    + " legend-engine's checks on its edition: a data element whose data is a reference to another,"
+                    + " which legend-engine refuses (\"Cannot use Data element reference in a Data element\"), left the"
+                    + " test's model)",
+            "own_corpus.rejected:src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java 0 -> 1"
+                    + " (2026-12-20, PR #407's first audit, S1: the constraint message's refusal at query): the new"
+                    + " text block is no model of its own but the head of a class with its constraint, ending at the"
+                    + " class's brace, which the test splices into MappingCheckedAsPureTest's model; the reference"
+                    + " parser reads no fragment",
             "own_corpus.rejected:src/test/java/com/legend/ReferenceIntegrityTest.java 2 -> 3 (2026-12-20, PR #413, a"
                     + " mapping's include of a data space): the data space cases' shared head, a fragment whose data"
                     + " space's body each case appends, which the reference parser cannot read; the cases themselves"

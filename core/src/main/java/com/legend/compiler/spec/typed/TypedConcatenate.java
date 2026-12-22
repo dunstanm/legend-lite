@@ -39,7 +39,10 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, ExprType info) i
      * left's type. Every builder of a relation concatenate takes it, the typer's and the resolver's rebuilds
      * alike: until 2026-10-14 each took one side's schema whole, stamps included, so a NULL-constant first
      * branch ({@code []->cast(@String)}, [0..0]) stamped the united column always-empty and an enclosing test
-     * of it folded away (the tenth line's find, from both islands).
+     * of it folded away (the tenth line's find, from both islands). A legacy TDS's concatenate is a legacy TDS
+     * (the left's carrier, {@code TabularDataSet<schema>}, as legend-engine's {@code concatenate(TabularDataSet,
+     * TabularDataSet):TabularDataSet}): until 2026-12-21 the union dropped the TDS, and a chained TDS concatenate
+     * was read as two Relations (PR #407's third audit, its must-fix C).
      */
     public static ExprType unionInfo(TypedSpec left, TypedSpec right, Multiplicity m) {
         Type leftType = left.info().type();

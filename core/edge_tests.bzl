@@ -36,6 +36,14 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/normalizer/MappingCheckedByEditionTest.java",
     # the rules of an array operation on each edition's compile check (2026-12-19)
     "src/test/java/com/legend/normalizer/EngineArrayRulesByEditionTest.java",
+    # a legacy TDS by edition (2026-12-20): its string-named columns and concatenate on each edition's compile check
+    "src/test/java/com/legend/normalizer/LegacyTdsByEditionTest.java",
+    # a constraint's message by edition (2026-12-20): legend-pure's compile error alone
+    "src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java",
+    # the compile check's one gate (2026-12-20, PR #407's first audit): every failure passes the edition's test
+    "src/test/java/com/legend/normalizer/CompileCheckGateByEditionTest.java",
+    # an M2M value by one rule on every edition (2026-12-21, docs/records/m2m-one-pass-2026-12-21.md)
+    "src/test/java/com/legend/normalizer/M2mValueRuleByEditionTest.java",
     # views follow the edition (2026-12-20): a store view checked as each edition checks one
     "src/test/java/com/legend/normalizer/ViewsByEditionTest.java",
     # L4 (2026-12-02, census C08): the texts only legend-pure writes, admitted by the code's edition

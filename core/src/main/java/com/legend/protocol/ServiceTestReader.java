@@ -5,7 +5,6 @@ package com.legend.protocol;
 
 import com.legend.json.JsonCursor;
 import com.legend.protocol.Protocol.PServiceTestSuite;
-import com.legend.protocol.spec.PureCollection;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.List;
@@ -138,65 +137,10 @@ final class ServiceTestReader {
         for (String k; (k = p.next()) != null; ) {
             switch (k) {
                 case "name" -> name = p.str();
-                case "value" -> value = paramValue(p.value());
+                case "value" -> value = ProtocolReader.valueSpec(p.value());
                 default -> throw p.unknown();
             }
         }
         return new PServiceTestSuite.PSuiteParam(p.need(name, "name"), p.need(value, "value"));
-    }
-
-    /**
-     * A test parameter's value: the TEST walker writes an enum as a real {@code enumValue} node spanning
-     * the whole dotted text (split back into the enumeration's and the value's spans), and a collection
-     * holding one keeps its own span with its elements rewritten the same way; anything else is a value.
-     */
-    private static ValueSpecification paramValue(JsonCursor c) {
-        String type = Fields.peekType(c);
-        if ("enumValue".equals(type)) {
-            return EmbeddedDataReader.spannedEnum(c, "service test enum parameter");
-        }
-        if ("collection".equals(type) && hasEnumNode(c)) {
-            return Fields.open(c, "service test parameter collection").read(w -> {
-                w.type();
-                List<ValueSpecification> values = null;
-                Multiplicity m = null;
-                SourceInfo pos = null;
-                for (String k; (k = w.next()) != null; ) {
-                    switch (k) {
-                        case "values" -> values = w.list(ServiceTestReader::paramValue);
-                        case "multiplicity" -> m = ProtocolReader.multiplicity(w.value());
-                        case "sourceInformation" -> pos = w.span();
-                        default -> throw w.unknown();
-                    }
-                }
-                List<ValueSpecification> v = w.need(values, "values");
-                ProtocolReader.multiplicityOfSize(w.need(m, "multiplicity"), v.size(), "parameter collection");
-                return new PureCollection(v, pos);
-            });
-        }
-        return ProtocolReader.valueSpec(c);
-    }
-
-    /** Whether the collection the cursor is at holds an {@code enumValue} node; the cursor back where it was. */
-    private static boolean hasEnumNode(JsonCursor c) {
-        long here = c.mark();
-        boolean out = false;
-        c.enterObject();
-        for (String k; (k = c.nextKey()) != null; c.skip()) {
-            if (k.equals("values")) {
-                if (c.kind() == JsonCursor.ARRAY) {
-                    c.enterArray();
-                    for (; c.nextItem(); c.skip()) {
-                        if ("enumValue".equals(Fields.peekType(c))) {
-                            out = true;
-                            break;
-                        }
-                    }
-                }
-                break;
-            }
-        }
-        c.reset(here);
-        return out;
     }
 }

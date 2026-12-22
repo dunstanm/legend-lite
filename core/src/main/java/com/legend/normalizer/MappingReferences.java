@@ -282,6 +282,46 @@ final class MappingReferences {
     }
 
     /**
+     * THE BUILD'S RULE of a line read through a Binding ({@link PropertyMapping#binding()}): legend-engine's
+     * (HelperRelationalBuilder.buildSemiStructuredPropertyMapping at the pin), and legend-pure has no binding
+     * transformer, so every edition holds it: the line's property is of a class, and the binding's model unit holds
+     * that class ({@link ModelBuilder#bindingClasses}). A binding the model lacks is refused by its name, elsewhere.
+     */
+    static void binding(PropertyMapping pm, TypeExpression.NameRef type, String mapping, ModelBuilder model) {
+        binding(pm.propertyName(), pm.binding(), type, mapping, model);
+    }
+
+    /** {@link #binding(PropertyMapping, TypeExpression.NameRef, String, ModelBuilder)} of a line of {@code property}
+     *  read through {@code binding}, or none: a relational line's and a relation function set's alike
+     *  (legend-engine's PropertyMappingBuilder holds the same rule of a relation function's line). */
+    static void binding(String property, @com.legend.base.Nullable String binding, TypeExpression.NameRef type,
+            String mapping, ModelBuilder model) {
+        if (binding == null) {
+            return;
+        }
+        if (!model.hasElement(binding)) {
+            // legend-engine resolves the element first (context.resolvePackageableElement)
+            throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.MISSING,
+                    List.of("the packageable element", binding), mapping);
+        }
+        if (!model.isBinding(binding)) {
+            // an element of another kind: legend-engine fails on both lines, a relational line's in these words
+            // (HelperExternalFormat.getBinding), a relation function's casting it to a Binding with none (PR #407's
+            // second audit, S-a: lite left the line as it is, so a query of the property was refused, "not mapped")
+            throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.MISSING,
+                    List.of("(external format) Binding", binding), mapping);
+        }
+        if (model.findClass(type.name()).isEmpty()) {
+            throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.BINDING_TRANSFORMER_NOT_CLASS,
+                    List.of(property, com.legend.protocol.Protocol.splitFqn(type.name())[1]), mapping);
+        }
+        if (!model.bindingClasses(binding).contains(type.name())) {
+            throw new ModelException(LegendCompileException.Phase.MODEL, CompileKind.BINDING_TRANSFORMER_MODEL_UNIT,
+                    List.of(type.name(), binding), mapping);
+        }
+    }
+
+    /**
      * THE BUILD'S RULES of an embedded mapping, which both upstream compilers hold: an embedded mapping, or one
      * otherwise a join, is on a property of a class, itself and each one inside it; and every line inside it names
      * a property that class declares or inherits, or the edge point of one whose class is milestoned
@@ -619,25 +659,95 @@ final class MappingReferences {
      * whether the expansion synthesizes the set's AggregationAware views after it (a root or sole set's).
      */
     static void checkSet(ClassMapping cm, ResolvedMapping md, ModelBuilder model, Set<String> mapped,
-            boolean aggregateViews) {
+            boolean aggregateViews, Set<AssociationLine> associationLines) {
         switch (cm) {
             case ClassMapping.Relational rcm -> {
-                relational(rcm, md, model, mapped);
+                relational(rcm, md, model, mapped, associationLines);
                 if (aggregateViews && rcm.aggregation() != null) {
                     // AggregateViewLift: each view's set synthesizes after the main set's
                     for (ClassMapping.AggregateView view : rcm.aggregation().views()) {
                         embeddedEach(view.set().propertyMappings(), view.set().className(), md.qualifiedName(),
                                 model);
-                        relational(view.set(), md, model, mapped);
+                        relational(view.set(), md, model, mapped, associationLines);
                     }
                 }
             }
-            case ClassMapping.Pure pcm -> m2m(pcm, md, model);
+            case ClassMapping.Pure pcm -> {
+                m2m(pcm, md, model);
+                // an AggregationAware set's views, its main mapping Pure: each view's set is a Pure set of the class
+                for (ClassMapping.Pure.PureAggregateView view : pcm.aggregateViews()) {
+                    m2m(view.set(), md, model);
+                }
+            }
             case ClassMapping.Union u -> union(u, md, model);
-            case ClassMapping.Inheritance ih -> inheritance(ih, md, model, mapped);
+            case ClassMapping.Inheritance ih -> inheritance(ih, md, model, mapped, associationLines);
             case ClassMapping.RelationFunction rf ->
                     relationColumns(rf.columns(), rf.className(), md, model, new HashSet<>());
         }
+    }
+
+    /** An association line through joins: its property and its chain. */
+    record AssociationLine(String property, List<JoinChainElement> joins) {
+    }
+
+    /** The lines through joins of the association mappings of {@code md}'s closure, which the expansion's view
+     *  injects into their source sets (AssociationSynthesis.injectMultiHopAssociationPMs): read once a record, for
+     *  every set its walk checks. */
+    static Set<AssociationLine> associationLines(ResolvedMapping md) {
+        Set<AssociationLine> lines = new HashSet<>();
+        for (LegacyMappingDefinition m : md.closure()) {
+            for (AssociationMapping am : m.associationMappings()) {
+                if (am instanceof AssociationMapping.Relational rel) {
+                    for (AssociationPropertyMapping line : rel.propertyMappings()) {
+                        if (line.body() instanceof PropertyMapping.Join lj) {
+                            lines.add(new AssociationLine(lj.propertyName(), lj.joins()));
+                        }
+                    }
+                }
+            }
+        }
+        return lines;
+    }
+
+    /**
+     * Legend-pure's rule of an association mapping's line through joins, like {@link #filterJoinFromItsTable} a
+     * structure rule legend-pure holds and legend-engine does not: the line's chain starts at its source set's table
+     * (legend-pure's RelationalAssociationImplementationValidator and JoinTreeNodeValidation refuse the mapping;
+     * legend-engine's RelationalValidator records a warning, "the join ... does not contain the source table", and
+     * compiles it, testAssociationAndComplexPropertyCompilerErrors). The first refusal, with the class whose property
+     * the line maps, or none. Asked with the structure rules ({@code MappingExpansion.structure}); the joins' names
+     * are the record's, checked where the model is built.
+     */
+    static com.legend.model.MappingExpansion.@com.legend.base.Nullable Refusal associationChainsFromTheirTables(
+            ResolvedMapping md, ModelBuilder model) {
+        for (AssociationMapping am : md.raw().associationMappings()) {
+            if (!(am instanceof AssociationMapping.Relational rel)) {
+                continue;
+            }
+            // an association the model does not have is refused by its name where the model is built
+            AssociationDefinition ad = MissProbe.knownMiss(AssociationSynthesis.resolveAssociation(model, md, am));
+            if (ad == null) {
+                continue;
+            }
+            for (AssociationPropertyMapping line : rel.propertyMappings()) {
+                String owner = AssociationSynthesis.associationOwnerClass(ad, line.body().propertyName());
+                ClassMapping source = line.sourceSetId() != null ? md.set(line.sourceSetId())
+                        : owner == null ? null : md.roots().get(owner);
+                if (!(line.body() instanceof PropertyMapping.Join join) || join.joins().isEmpty()
+                        || !(source instanceof ClassMapping.Relational rcm) || rcm.sourceUrl() != null) {
+                    continue;
+                }
+                LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
+                        : MappingNormalizer.inferMainTable(rcm, model);
+                try {
+                    new RelationalWalk(rcm, main, md, model, Set.of(), Set.of()).associationChainFromItsTable(join);
+                } catch (ModelException e) {
+                    return new com.legend.model.MappingExpansion.Refusal(rcm.className(),
+                            e.element() != null ? e : ModelException.attributed(e, md.qualifiedName()));
+                }
+            }
+        }
+        return null;
     }
 
     /** Legend-pure's rule of a set's filter, with {@link #shapes} the fifth of its structure rules: a filter through
@@ -650,12 +760,12 @@ final class MappingReferences {
         }
         LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
                 : MappingNormalizer.inferMainTable(rcm, model);
-        new RelationalWalk(rcm, main, md, model, Set.of()).filterChainFromItsTable(jm);
+        new RelationalWalk(rcm, main, md, model, Set.of(), Set.of()).filterChainFromItsTable(jm);
     }
 
     /** MappingNormalizer.synthRelational. */
     private static void relational(ClassMapping.Relational rcm, ResolvedMapping md, ModelBuilder model,
-            Set<String> mapped) {
+            Set<String> mapped, Set<AssociationLine> associationLines) {
         if (rcm.sourceUrl() != null) {
             // a JSON-source set reads its class's properties, nothing else (synthJsonSourceMapping)
             if (model.knowledge().hierarchyClass(rcm.className()).isEmpty()) {
@@ -678,7 +788,7 @@ final class MappingReferences {
             throw new ModelException(LegendCompileException.Phase.NORMALIZE, CompileKind.MAIN_TABLE_UNNAMED,
                     List.of(com.legend.protocol.Protocol.splitFqn(rcm.className())[1], "[]"));
         }
-        new RelationalWalk(rcm, main, md, model, mapped).run();
+        new RelationalWalk(rcm, main, md, model, mapped, associationLines).run();
     }
 
     /** A written {@code ~mainTable}: its database, then the relation it names, as the expansion's accessor
@@ -702,7 +812,7 @@ final class MappingReferences {
 
     /** UnionSynthesis.synthInheritance: a sole member's own synthesis is the operation's function. */
     private static void inheritance(ClassMapping.Inheritance ih, ResolvedMapping md, ModelBuilder model,
-            Set<String> mapped) {
+            Set<String> mapped, Set<AssociationLine> associationLines) {
         List<ClassMapping.Relational> members;
         try {
             members = UnionSynthesis.inheritanceMembers(md, ih, model);
@@ -710,7 +820,7 @@ final class MappingReferences {
             return;     // a member shape lite cannot expand yet: the expansion stops there
         }
         if (members.size() == 1) {
-            relational(members.get(0), md, model, mapped);
+            relational(members.get(0), md, model, mapped, associationLines);
         }
     }
 
@@ -809,6 +919,17 @@ final class MappingReferences {
                 relationColumns(c.embedded(), nr.name(), md, model, splicing);
                 continue;
             }
+            if (c.binding() != null) {
+                // a line read through a Binding: legend-engine's rule, as a relational line's; its column is the
+                // binding's input, never typed against the property (MappingNormalizer.putRelationCols leaves the
+                // property out, lite reading through no Binding yet). An unknown owner or property is refused
+                // elsewhere
+                ClassDefinition oc = linesClass(owner, model);
+                if (oc != null && model.knowledge().propertyType(oc, c.property()) instanceof TypeExpression.NameRef nr) {
+                    binding(c.property(), c.binding(), nr, md.qualifiedName(), model);
+                }
+                continue;
+            }
             if (c.enumMappingId() != null) {
                 enumMapped(c.property(), c.enumMappingId(), owner, md, model);
             }
@@ -845,14 +966,18 @@ final class MappingReferences {
          *  say (per arm, or from the navigation's route list), in the expansion alone. */
         private Set<String> routedProps = Set.of();
 
+        /** The closure's association lines through joins ({@link MappingReferences#associationLines}). */
+        private final Set<AssociationLine> associationLines;
+
         RelationalWalk(ClassMapping.Relational rcm,
                 LegacyMappingDefinition.@com.legend.base.Nullable TableReference main, ResolvedMapping md,
-                ModelBuilder model, Set<String> mapped) {
+                ModelBuilder model, Set<String> mapped, Set<AssociationLine> associationLines) {
             this.rcm = rcm;
             this.main = main;
             this.md = md;
             this.model = model;
             this.mapped = mapped;
+            this.associationLines = associationLines;
             this.mainTable = main == null ? null : MappingNormalizer.canonicalTable(main.table());
             this.mainDb = main == null ? null : main.database();
         }
@@ -861,6 +986,18 @@ final class MappingReferences {
          *  the table it has reached. */
         void filterChainFromItsTable(FilterMapping.JoinMediated jm) {
             chain(jm.joins(), jm.sourceDb(), null, mainTable, true, true);
+        }
+
+        /** {@link MappingReferences#associationChainsFromTheirTables}: an association line's chain, each hop from
+         *  the table it has reached, the first from this set's. */
+        void associationChainFromItsTable(PropertyMapping.Join line) {
+            chain(line.joins(), line.database(), line.propertyName(), mainTable, true, true);
+        }
+
+        /** Whether {@code j} is a line of an association mapping of the closure, which the expansion's view injects
+         *  into its source set (AssociationSynthesis.injectMultiHopAssociationPMs). */
+        private boolean associationLine(PropertyMapping.Join j) {
+            return associationLines.contains(new AssociationLine(j.propertyName(), j.joins()));
         }
 
         void run() {
@@ -1063,8 +1200,10 @@ final class MappingReferences {
          *  where the expansion descends. */
         private void structural(PropertyMapping pm, String owner, Set<String> splicing) {
             switch (pm) {
+                // a line an association mapping injected: that its chain starts at the set's table is legend-pure's
+                // rule alone, an edition's check (associationChainsFromTheirTables)
                 case PropertyMapping.Join j -> chain(j.joins(), j.database(), j.propertyName(), mainTable,
-                        !routedProps.contains(j.propertyName()), true);
+                        !routedProps.contains(j.propertyName()), !associationLine(j));
                 case PropertyMapping.JoinTerminalColumn jtc ->
                         chain(jtc.joins(), jtc.database(), null, mainTable, true, true);
                 case PropertyMapping.LocalProperty lp -> structural(lp.body(), owner, splicing);
@@ -1249,7 +1388,7 @@ final class MappingReferences {
                     // Operation's among them, which the model does not keep. Let through until 2026-12-19, the ids
                     // never read (legend-engine's own compile tests, testCrossStoreMappingWithLocalProperties)
                     for (String id : new String[] {line.sourceSetId(), line.targetSetId()}) {
-                        if (id != null && !written(md, id)) {
+                        if (id != null && !md.writes(id)) {
                             throw new ModelException(LegendCompileException.Phase.MAPPING,
                                     CompileKind.MISSING_CLASS_MAPPING, List.of(id, md.qualifiedName()),
                                     md.qualifiedName());
@@ -1260,19 +1399,6 @@ final class MappingReferences {
             case AssociationMapping.ModelJoin ignored -> {
             }
         }
-    }
-
-    /** Whether {@code md} or a mapping it includes writes a class mapping of the id {@code id}, kept by the model or
-     *  not. */
-    private static boolean written(ResolvedMapping md, String id) {
-        for (LegacyMappingDefinition mapping : md.closure()) {
-            for (LegacyMappingDefinition.WrittenSet set : mapping.writtenSets()) {
-                if (id.equals(set.id())) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     /** Whether an association mapping's line names {@code end}: by its name, or by its edge point where the end's

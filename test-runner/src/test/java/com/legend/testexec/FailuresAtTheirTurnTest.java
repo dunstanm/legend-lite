@@ -88,9 +88,12 @@ class FailuresAtTheirTurnTest {
     @Test
     void theKindsUpstreamRaisesAtRunAreTheCitedOnes() {
         List<CompileKind> atRun = java.util.Arrays.stream(CompileKind.values()).filter(CompileKind::atRun).toList();
+        // LEGACY_TDS_COLUMN added 2026-12-20 (a legacy TDS by edition, docs/designs/2026-12-20-legacy-tds-by-edition.md,
+        // signed off by the user that day: "Go ahead with both"): legend-engine's TabularDataSet takes each column's
+        // name as a String (its tds.pure functions), so a wrong one is raised when the query runs
         // VIEW_TABLE_NOT_JOINED (2026-12-20, views follow the edition, the ruling "check what is asked"): legend-engine
         // 4.145.0 compiles a view whose filter reads a table it does not join and fails every query on it, run that day
-        assertEquals(List.of(CompileKind.ELEMENT_AT_OFFSET, CompileKind.WINDOW_FRAME_INVERTED,
+        assertEquals(List.of(CompileKind.LEGACY_TDS_COLUMN, CompileKind.ELEMENT_AT_OFFSET, CompileKind.WINDOW_FRAME_INVERTED,
                 CompileKind.TYPE_NOT_SUPPORTED_YET,
                 CompileKind.STRICT_DATE_BUCKET_UNIT, CompileKind.VIEW_TABLE_NOT_JOINED), atRun,
                 "each read from the pinned sources and cited on its kind: a kind added at run is named here");

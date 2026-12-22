@@ -210,11 +210,11 @@ public final class MappingFromProtocol {
         for (Protocol.PEnumerationMapping em : m.enumerationMappings()) {
             enums.add(enumerationMapping(em));
         }
-        // The model keeps no test suites (the record has them typed; nothing
-        // in the compiler reads them). `tests` (the LEGACY test block) has no
-        // model field at all and never had one; the legacy parser drops it too.
+        // its tests, which lite runs none of: the model's checks read them (legend-engine's rules of them)
         return new LegacyMappingDefinition(m.qualifiedName(), includes,
-                classMappings, associations, enums, written);
+                classMappings, associations, enums, written,
+                new LegacyMappingDefinition.MappingTests(m.testSuites() == null ? List.of() : m.testSuites(),
+                        m.tests() == null ? List.of() : m.tests()));
     }
 
     /** The head of a class mapping as written: its class, its id, its star, whatever its kind. */
@@ -328,8 +328,20 @@ public final class MappingFromProtocol {
             if (agg.mainSetImplementation() instanceof Protocol.PClassMappingPure pm) {
                 // a Pure main serves as-is (no rewrite machinery to flag),
                 // but the set id — and every property route measured against
-                // it — is the OUTER element's
-                return pureInstance(pm, aggId);
+                // it — is the OUTER element's; its views ride it, checked as legend-engine compiles them
+                ClassMapping.Pure pureMain = (ClassMapping.Pure) pureInstance(pm, aggId);
+                List<ClassMapping.Pure.PureAggregateView> views = new ArrayList<>();
+                for (Protocol.PAggregateSetImplementation asi : agg.aggregateSetImplementations()) {
+                    if (asi.setImplementation() instanceof Protocol.PClassMappingPure vp) {
+                        List<ClassMapping.AggregateValue> avs = new ArrayList<>();
+                        for (Protocol.PAggregateValue av : asi.aggregateValues()) {
+                            avs.add(new ClassMapping.AggregateValue(av.mapFn(), av.aggregateFn()));
+                        }
+                        views.add(new ClassMapping.Pure.PureAggregateView(asi.index(), asi.canAggregate(),
+                                asi.groupByFunctions(), avs, (ClassMapping.Pure) pureInstance(vp, vp.id())));
+                    }
+                }
+                return views.isEmpty() ? pureMain : pureMain.withAggregateViews(views);
             }
             if (main == null) {
                 throw new UnsupportedMappingShape(
@@ -393,7 +405,9 @@ public final class MappingFromProtocol {
                     blankToNull(java.util.Objects.equals(pm.source(), ownerId)
                             ? null : pm.source()),
                     blankToNull(pm.target()), pm.explodeProperty(),
-                    pm.localMappingProperty() != null, pm.enumMappingId()));
+                    pm.localMappingProperty() != null, pm.enumMappingId(),
+                    pm.localMappingProperty() == null ? null : new ClassMapping.Pure.LocalType(
+                            pm.localMappingProperty().type(), pm.localMappingProperty().multiplicity())));
         }
         return new ClassMapping.Pure(pure.className(), ownerId,
                 pure.extendsClassMappingId(), pure.root(),
@@ -529,7 +543,10 @@ public final class MappingFromProtocol {
         }
         return new ClassMapping.RelationFunction.Col(pm.property(), pm.column(),
                 pm.localMappingProperty() != null, pm.enumMappingId(), nested,
-                pm.inlineSetId(), pm.expr());
+                pm.inlineSetId(), pm.expr(), pm.localMappingProperty() == null ? null
+                        : new ClassMapping.Pure.LocalType(pm.localMappingProperty().type(),
+                                pm.localMappingProperty().multiplicity()),
+                pm.bindingTransformer());
     }
 
     private static AssociationMapping associationMapping(Protocol.PAssociationMapping am) {
@@ -653,24 +670,8 @@ public final class MappingFromProtocol {
         if (f.joins().isEmpty()) {
             return new FilterMapping.Direct(new FilterPointer.Cross(f.db(), f.name()));
         }
-        // `~filter [DB] (INNER) @J | [DB] F` — engine's joinSequence puts the
-        // LEADING join type on the first pointer; the model hangs it on the
-        // FilterMapping itself (RelationalGrammarParser:341-357), and only a
-        // `> (INNER) @Next` type rides its own hop. Leaving it on hop 0 made
-        // the filter and the chain BOTH wrong at once.
-        List<JoinChainElement> chain = new ArrayList<>();
-        List<Protocol.PJoinPtr> hops = f.joins();
-        String filterJoinType = hops.get(0).joinType();
-        for (int i = 0; i < hops.size(); i++) {
-            Protocol.PJoinPtr p = hops.get(i);
-            String hopType = i == 0 ? null : p.joinType();
-            chain.add(new JoinChainElement(p.name(),
-                    hopType == null ? null : JoinType.fromIdentifier(hopType),
-                    p.db(), false));
-        }
-        return new FilterMapping.JoinMediated(
-                require(hops.get(0).db(), "join-mediated filter source database"),
-                chain, new FilterPointer.Cross(f.db(), f.name()), filterJoinType);
+        require(f.joins().get(0).db(), "join-mediated filter source database");
+        return FromProtocol.joinMediated(f.joins(), new FilterPointer.Cross(f.db(), f.name()));
     }
 
     /** The wire splits schema from table; the model carries the name as

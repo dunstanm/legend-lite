@@ -199,7 +199,7 @@ public sealed interface ValueSpecification permits
                         java.util.List.copyOf(props));
             }
             case NewInstanceCast nc -> new NewInstanceCast(nc.className(),
-                    nc.typeArguments(), cs.get(0), nc.targetSetId());
+                    nc.typeArguments(), cs.get(0), nc.targetSetId(), nc.handoff());
             case PureCollection old -> new PureCollection(cs, old.pos());
             case ColSpecArray ignored -> new ColSpecArray(
                     cs.stream().map(x -> (ColSpec) x).toList());

@@ -173,7 +173,7 @@ public class ManifestWorldCensusTest {
                     (name, err) -> parseWalls.add(name + ": PARSE " + SpecBodyCensusTest.first(err)),
                     com.legend.parser.GrammarLevel.LEGEND_PLATFORM);
             List<PackageableElement> kept = module.model().elements().stream()
-                    .filter(e -> !(e instanceof com.legend.model.NativeFunctionDefinition))
+                    .filter(OurResolutions::keptOverThePlatform)
                     .toList();
             ParsedModel pruned = new ParsedModel(kept, module.model().imports(),
                     module.model().source(), module.model().elementOffsets(),
@@ -217,7 +217,7 @@ public class ManifestWorldCensusTest {
             Compiler.ParsedModule again = Compiler.parseSources(sources, (n, err) -> { },
                     com.legend.parser.GrammarLevel.LEGEND_PLATFORM);
             List<PackageableElement> keptAgain = again.model().elements().stream()
-                    .filter(e -> !(e instanceof com.legend.model.NativeFunctionDefinition)).toList();
+                    .filter(OurResolutions::keptOverThePlatform).toList();
             Compiler.buildModel(new ParsedModel(keptAgain, again.model().imports(),
                     again.model().source(), again.model().elementOffsets(),
                     again.model().elementImports(), again.model().elementSources(),

@@ -997,6 +997,11 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public boolean isBinding(String fqn) {
+        return model.isBinding(fqn);
+    }
+
+    @Override
     public Optional<com.legend.model.DatabaseDefinition>
             findDatabase(@com.legend.base.Nullable String dbFqn) {
         return model.findDatabase(dbFqn);

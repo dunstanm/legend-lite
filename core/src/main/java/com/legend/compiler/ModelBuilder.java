@@ -200,9 +200,27 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      *  execution semantics (cross-baking a POINTED-AT model connection)
      *  arrive with the Runtime migration. */
     private final Map<String, com.legend.model.ModelConnectionDefinition>
-            modelConnections = new HashMap<>();
+            modelConnections = new java.util.LinkedHashMap<>();
     private final Map<String, com.legend.model.ModelChainConnectionDefinition>
-            modelChainConnections = new HashMap<>();
+            modelChainConnections = new java.util.LinkedHashMap<>();
+    /** Each binding's model unit: its includes and its excludes, each paths joined by "," ({@link #bindingClasses}). */
+    private final Map<String, String[]> bindingUnits = new java.util.HashMap<>();
+    /** The persistences and persistence contexts ({@code ###Persistence}), in registration order: checked by the
+     *  model's integrity pass. */
+    private final Map<String, com.legend.model.PersistenceDefinition> persistences = new java.util.LinkedHashMap<>();
+    private final Map<String, com.legend.model.PersistenceContextDefinition> persistenceContexts =
+            new java.util.LinkedHashMap<>();
+    /** The execution environments ({@code ###Service}), in registration order: checked by the model's integrity
+     *  pass. */
+    private final Map<String, com.legend.model.ExecutionEnvironmentDefinition>
+            executionEnvironments = new java.util.LinkedHashMap<>();
+    /** The elements a section carries by kind and name ({@link com.legend.model.GenericSectionElementDefinition}):
+     *  each one's kind, by path (a runtime component's binding is one of kind Binding). */
+    private final Map<String, String> sectionElementKinds = new java.util.HashMap<>();
+    /** The relational mappers ({@code ###QueryPostProcessor}), in registration order: checked by the model's
+     *  integrity pass, applied by nothing yet. */
+    private final Map<String, com.legend.model.RelationalMapperDefinition>
+            relationalMappers = new java.util.LinkedHashMap<>();
     /** Foreign-flavor connections (ServiceStore/Deephaven/Mongo) — defined,
      *  carrying no database type; dialect selection skips them. */
     private final java.util.Set<String> foreignConnections =
@@ -324,6 +342,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return mb;
     }
 
+    /** Every element's path, in registration order, the boot layer's among them where it joined this index. */
+    public Stream<String> elementPaths() {
+        return elementOrder.stream().map(symbols::nameOf);
+    }
+
     /**
      * Index a BATCH of elements (T4.1 step 2: ONE index per graph — built
      * from the parsed elements before Phase E, then Phase E's products and
@@ -435,6 +458,21 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                         modelConnections.put(mc.qualifiedName(), mc);
                 case com.legend.model.ModelChainConnectionDefinition mcc ->
                         modelChainConnections.put(mcc.qualifiedName(), mcc);
+                case com.legend.model.RelationalMapperDefinition rm -> relationalMappers.put(rm.qualifiedName(), rm);
+                case com.legend.model.ExecutionEnvironmentDefinition ee ->
+                        executionEnvironments.put(ee.qualifiedName(), ee);
+                case com.legend.model.PersistenceDefinition pe -> persistences.put(pe.qualifiedName(), pe);
+                case com.legend.model.PersistenceContextDefinition pc ->
+                        persistenceContexts.put(pc.qualifiedName(), pc);
+                case com.legend.model.GenericSectionElementDefinition ge -> {
+                    sectionElementKinds.put(ge.qualifiedName(), ge.kind());
+                    if ("Binding".equals(ge.kind())
+                            && ge.fields().containsKey(com.legend.model.ModelFromProtocol.BINDING_INCLUDES)) {
+                        bindingUnits.put(ge.qualifiedName(), new String[] {
+                                ge.fields().get(com.legend.model.ModelFromProtocol.BINDING_INCLUDES),
+                                ge.fields().getOrDefault(com.legend.model.ModelFromProtocol.BINDING_EXCLUDES, "")});
+                    }
+                }
                 case FunctionDefinition fd -> appendFunction(fd);
                 case NativeFunctionDefinition nfd -> appendFunction(nfd);
                 default -> { /* phase 2 or phase 3b */ }
@@ -499,6 +537,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                     modelConnections.get(mc.qualifiedName()) == mc;
             case com.legend.model.ModelChainConnectionDefinition mcc ->
                     modelChainConnections.get(mcc.qualifiedName()) == mcc;
+            case com.legend.model.RelationalMapperDefinition rm -> relationalMappers.get(rm.qualifiedName()) == rm;
+            case com.legend.model.ExecutionEnvironmentDefinition ee ->
+                    executionEnvironments.get(ee.qualifiedName()) == ee;
+            case com.legend.model.PersistenceDefinition pe -> persistences.get(pe.qualifiedName()) == pe;
+            case com.legend.model.PersistenceContextDefinition pc -> persistenceContexts.get(pc.qualifiedName()) == pc;
             // the pre-E clean-sheet surface is Phase E's input only; the
             // index holds nothing for it
             case com.legend.model.CleanSheetMappingDefinition cs -> true;
@@ -1321,6 +1364,93 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** O(1). Returns {@link ConnectionDefinition} for {@code fqn}, if any. */
     public Optional<ConnectionDefinition> findConnection(String fqn) {
         return Optional.ofNullable(idGet(connections, symbols.resolveId(fqn)));
+    }
+
+
+    /** The named Json and Xml model connections, in registration order. */
+    public java.util.Collection<com.legend.model.ModelConnectionDefinition> modelConnections() {
+        return Collections.unmodifiableCollection(modelConnections.values());
+    }
+
+    /** The named model chain connections, in registration order. */
+    public java.util.Collection<com.legend.model.ModelChainConnectionDefinition> modelChainConnections() {
+        return Collections.unmodifiableCollection(modelChainConnections.values());
+    }
+
+    /** The relational mappers, in registration order. */
+    public java.util.Collection<com.legend.model.RelationalMapperDefinition> relationalMappers() {
+        return Collections.unmodifiableCollection(relationalMappers.values());
+    }
+
+    /** Whether {@code fqn} names a relational mapper. */
+    public boolean isRelationalMapper(String fqn) {
+        return relationalMappers.containsKey(fqn);
+    }
+
+    /** The execution environments, in registration order. */
+    public java.util.Collection<com.legend.model.ExecutionEnvironmentDefinition> executionEnvironments() {
+        return Collections.unmodifiableCollection(executionEnvironments.values());
+    }
+
+    /** The persistences, in registration order. */
+    public java.util.Collection<com.legend.model.PersistenceDefinition> persistences() {
+        return Collections.unmodifiableCollection(persistences.values());
+    }
+
+    /** The persistence contexts, in registration order. */
+    public java.util.Collection<com.legend.model.PersistenceContextDefinition> persistenceContexts() {
+        return Collections.unmodifiableCollection(persistenceContexts.values());
+    }
+
+    /** Whether {@code fqn} names a persistence. */
+    public boolean isPersistence(String fqn) {
+        return persistences.containsKey(fqn);
+    }
+
+    /** Whether {@code fqn} names a binding ({@code ###ExternalFormat}). */
+    public boolean isBinding(String fqn) {
+        return "Binding".equals(sectionElementKinds.get(fqn));
+    }
+
+    /** The classes binding {@code fqn}'s model unit holds (legend-engine's meta::pure::model::unit::resolve): each
+     *  class it includes, and every class of each package it includes (sub-packages too), but those it excludes. */
+    public java.util.Set<String> bindingClasses(String fqn) {
+        String[] unit = bindingUnits.get(fqn);
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (unit == null) {
+            return out;
+        }
+        for (String include : paths(unit[0])) {
+            unitClasses(include, out);
+        }
+        java.util.Set<String> excluded = new java.util.HashSet<>();
+        for (String exclude : paths(unit[1])) {
+            unitClasses(exclude, excluded);
+        }
+        out.removeAll(excluded);
+        return out;
+    }
+
+    private static List<String> paths(String joined) {
+        return joined.isEmpty() ? List.of() : List.of(joined.split(","));
+    }
+
+    /** {@code path}'s classes: the class it names, or every class under the package it names (a sub-package's too:
+     *  each class's packages, its own and each one above it, are walked). */
+    private void unitClasses(String path, java.util.Set<String> out) {
+        if (findClass(path).isPresent()) {
+            out.add(path);
+            return;
+        }
+        classes().forEach(c -> {
+            for (String pkg = com.legend.protocol.Protocol.splitFqn(c.qualifiedName())[0]; !pkg.isEmpty();
+                    pkg = com.legend.protocol.Protocol.splitFqn(pkg)[0]) {
+                if (pkg.equals(path)) {
+                    out.add(c.qualifiedName());
+                    return;
+                }
+            }
+        });
     }
 
     /** Whether {@code fqn} names a MODEL-store connection (Json/Xml/
