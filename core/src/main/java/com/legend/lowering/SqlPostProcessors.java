@@ -253,6 +253,8 @@ public final class SqlPostProcessors {
             case SqlSource.Catalog c -> c;   // a leaf
             case SqlSource.Subselect sub -> new SqlSource.Subselect(
                     apply(sub.inner(), m), sub.alias(), sub.frameName());
+            case SqlSource.Unpivot up -> new SqlSource.Unpivot(apply(up.rows(), m), up.column(), up.value(), up.name(),
+                    up.alias());
             // TOTAL by construction — a Pivot's INNER source and a Values
             // row expression rename like any other (the old default arm
             // silently skipped both)

@@ -347,6 +347,13 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                                     field(sb, statement);
                                 }
                             }
+                            case LoadStep.Delivery.Copies c -> {
+                                field(sb.append("copies"), c.statement()).append("then").append(c.then().size())
+                                        .append(':');
+                                for (String statement : c.then()) {
+                                    field(sb, statement);
+                                }
+                            }
                         }
                     }
                     case LoadStep.Bound b -> {
@@ -1451,7 +1458,10 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         /** How a file's verified bytes reach its database: chosen at planning for the target's database, as every
          *  spelling is; no delivery edits a statement at run (the copy's path is bound). */
-        sealed interface Delivery permits Delivery.Reads {
+        sealed interface Delivery permits Delivery.Reads, Delivery.Copies {
+
+            /** What its statements raise. */
+            List<Site> sites();
 
             /**
              * THE DATABASE READS THE FILE ITSELF (the user's ruling, 2026-11-09: "reject options we cannot support
@@ -1482,6 +1492,27 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 /** The undoing statements, as the plan holds them. */
                 public List<PlannedSql> plannedAfter() {
                     return PlannedSql.allFromPlan(after);
+                }
+            }
+
+            /** THE FILE'S BYTES SENT TO THE DATABASE'S OWN READER, which is on another machine and reads no path of the
+             *  runner's (Postgres's {@code COPY ... FROM STDIN}): {@code statement}, the bytes as they are, and
+             *  {@code then}, what the database makes of what it read, whose raises {@code sites} are. */
+            record Copies(String statement, List<String> then, List<Site> sites) implements Delivery {
+                public Copies {
+                    Objects.requireNonNull(statement, "statement");
+                    then = List.copyOf(then);
+                    sites = Site.numbered(sites);
+                }
+
+                /** The statements after the bytes, as the plan holds them. */
+                public List<PlannedSql> plannedThen() {
+                    return then.stream().map(text -> PlannedSql.fromPlan(text, sites)).toList();
+                }
+
+                /** The statement, as the plan holds it: what a session sends ({@link PlannedSql}). */
+                public PlannedSql planned() {
+                    return PlannedSql.fromPlan(statement);
                 }
             }
         }

@@ -47,6 +47,8 @@ public final class AliasPrefix extends SqlRewriter {
                     c.columnPattern(), p(c.alias()), c.outputs());
             case SqlSource.Subselect sub ->
                     new SqlSource.Subselect(sub.inner(), p(sub.alias()), sub.frameName());
+            case SqlSource.Unpivot up -> new SqlSource.Unpivot(up.rows(), up.column(), up.value(), up.name(),
+                    p(up.alias()));
             case SqlSource.Values v ->
                     new SqlSource.Values(v.rows(), v.columns(), p(v.alias()), v.outputs(), v.payload());
             case SqlSource.Pivot pv -> new SqlSource.Pivot(pv.source(), pv.on(), pv.in(), pv.named(),

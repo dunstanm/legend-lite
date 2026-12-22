@@ -56,9 +56,24 @@ public record LoadSteps(List<ExecutionPlan.LoadStep> steps, Map<String, String> 
      *  sites, planned -- each one's kind, where and operands, no words (phase D's Phase 2, raises as SITES,
      *  2026-11-16; stage B's B1, 2026-11-20). */
     public static ExecutionPlan.LoadStep.Delivery.Reads reads(com.legend.sql.dialect.SqlDialect.CsvLoad load) {
-        return new ExecutionPlan.LoadStep.Delivery.Reads(load.statements(), load.after(), load.sites().stream()
-                .map(w -> new ExecutionPlan.Site(w.n(), w.kind(),
-                        w.operands().stream().map(com.legend.executionplan.Operand::of).toList())).toList());
+        return new ExecutionPlan.LoadStep.Delivery.Reads(load.statements(), load.after(), sites(load.sites()));
+    }
+
+    private static List<ExecutionPlan.Site> sites(List<com.legend.sql.dialect.RaiseSite> written) {
+        return written.stream().map(w -> new ExecutionPlan.Site(w.n(), w.kind(),
+                w.operands().stream().map(com.legend.executionplan.Operand::of).toList())).toList();
+    }
+
+    /** {@code file} read into the table {@code staging} makes for it: by its database's own reader from a copy the
+     *  runner keeps, or from the session its bytes are sent to; with no platform limit on its size. */
+    public static LoadSteps delivered(DataRef file, com.legend.sql.dialect.BatchLanding.Staging staging) {
+        Builder steps = new Builder();
+        staging.make().forEach(steps::statement);
+        return steps.add(of(List.of(new ExecutionPlan.LoadStep.File(file, switch (staging.reading()) {
+            case com.legend.sql.dialect.BatchLanding.Reading.AtItsPath p -> reads(p.load());
+            case com.legend.sql.dialect.BatchLanding.Reading.FromTheSession s ->
+                    new ExecutionPlan.LoadStep.Delivery.Copies(s.statement(), s.then(), sites(s.sites()));
+        }, Integer.MAX_VALUE)))).build();
     }
 
     /**

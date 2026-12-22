@@ -197,7 +197,16 @@ public final class PeRatchets {
                     + " access points over the tables each loads or does not; and a deployment on a connection that maps"
                     + " its tables);"
                     + " src/test/java/com/legend/planner/DuckDbIngestPlansTest.java 1 -> 2 (its stores with a"
-                    + " deployment and an access point, read where the ingest landed)");
+                    + " deployment and an access point, read where the ingest landed)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/PricingTablesTest.java 0 -> 1 (2026-12-22, PR #436, a"
+                    + " new test file): its connection and runtime, whose database type and seeded rows are %s the test"
+                    + " fills per database, which the reference parser cannot read, as TsDocumentsTest's; the model it"
+                    + " compiles is the projects' own files, and it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/exec/HistoryLoads.java 0 -> 1, a new test file (2026-12-22, step"
+                    + " 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day): its one model"
+                    + " template, whose ingest, datasets and database are each a %s a test fills, which the reference"
+                    + " parser cannot read; it lands a ###Lakehouse ingest on a Deployment's history target, lite's own"
+                    + " declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
