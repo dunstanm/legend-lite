@@ -121,7 +121,7 @@ export async function checkDeskSources(page, { ok, fail, outputs, context, deplo
   site.hash = '';
   site.searchParams.set('queryStore', `${site.origin}/api`);
   await page.route(`${site.origin}/api/lite/v1/queries/**`, (route) => {
-    const asked = new URL(route.request().url()).pathname.split('/').pop();
+    const asked = new URL(route.request().url()).pathname.split('/').pop(); // portable: an HTTP path, compared
     return route.fulfill({ json: asked === 'search' ? records : records.find((q) => q.id === asked) });
   });
   await page.goto(site.href);
