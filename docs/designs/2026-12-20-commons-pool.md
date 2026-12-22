@@ -260,8 +260,10 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     all done in 124 to 130 ms. While lite keeps a file it only read, a second process opening it `READ_ONLY` is
     refused ("Conflicting lock is held"); held read-only, as the keeper held a file it only read, it was read. The
     review's alternative, a file held as a named database is (the database borrowed, a connection of each request's
-    own, the holder given back at once), was not taken: two writers on one file would then meet DuckDB's write
-    conflicts, where the keeper made a write wait its turn (the contributor's choice, 2026-12-21).
+    own, the holder given back at once), was not taken (the contributor's choice, 2026-12-21): two writers on one file
+    would then meet DuckDB's write conflicts. They meet them on the keeper too, where a write waits only for read-only
+    sessions and two writes run at once: of 160 updates of one row, four at a time, 114 failed on `main` ("Conflict on
+    update!") and none here, where the second write waits for the first (2026-12-22, on macOS).
 - **(h) A run that borrows one in-memory database or file twice, on one thread, is refused at once.** The keeper's
   turn on an in-memory database is reentrant for a thread, and on `main` a run could hold two sessions on one file at
   once; the library's slot is neither, and the second borrow would wait on itself, with no bound where the door names
