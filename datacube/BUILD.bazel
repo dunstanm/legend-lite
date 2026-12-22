@@ -718,6 +718,8 @@ _WASM_TESTS = [
     "json-shape",
     "column-editor",
     "saved-queries",
+    # what a project offers a grid: a data space's classes and a deployment's tables, each planned where it runs
+    "project-sources",
     # the value list's question and a date range's ends, as the compiler prints them (docs/DATACUBE_BI_EXCEL_PARITY_2026_10_24.md P2)
     "value-filter",
     # a page's model: classes over relation functions, related by a ModelJoin (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §11)

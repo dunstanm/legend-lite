@@ -107,6 +107,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       // the page's own planner reads a saved query and its project's model -- and with it what each runtime runs on
       reading: {
         parse: (text) => o.planner.planner.parse(text), elements: (text) => engines.elements(text),
+        tables: (text) => o.planner.module.tables(text),
         // a series' #TS text: legend-lite's module, beside whichever planner the page chose (the one reader, A3)
         tsItem: (text) => o.planner.tsItem(text),
       },
@@ -191,8 +192,10 @@ function tabEngines(o: BrowserServicesOptions): {
       ?? { planner: o.planner.models.another(model, runtime, how), engine: o.duckdb.engine },
     live: {
       serve: (source) => {
-        if (served.has(source.runtime)) throw new Error(`${source.runtime} is live in this tab already`);
-        served.set(source.runtime, source);
+        for (const on of source.on) {
+          if (served.has(on)) throw new Error(`${on} is live in this tab already`);
+          served.set(on, source);
+        }
       },
     },
   };

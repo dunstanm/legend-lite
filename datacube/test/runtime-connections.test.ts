@@ -1,11 +1,13 @@
 // What a runtime runs on (src/runtime-connections.ts; docs/ONE_CONNECTION_DESK_2026_10_28.md step 5): each store a
 // runtime binds and its connection, read from the model's elements -- a pointer followed, a Deephaven server's address
-// and key reference read -- and where its grids run: the tab, one Deephaven server, or refused by name.
+// and key reference read -- and where its grids run: the tab, one Deephaven server, or refused by name. A deployment
+// runs on its live connection; in the tab, where a source loads it (src/runtime-engines.ts).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { engineOf, runtimeConnections, runtimesOf } from '../src/runtime-connections.ts';
+import { RuntimeEngines } from '../src/runtime-engines.ts';
 
 const connection = (name: string, value: unknown): unknown => ({ _type: 'connection', package: 'p', name, connectionValue: value });
 const relational = (databaseType: string, spec: unknown, auth: unknown = { _type: 'test' }): unknown =>
@@ -87,5 +89,42 @@ describe('what a runtime runs on', () => {
     assert.throws(() => runtimeConnections(of(noTls), 'p::R'), /p::Bad: a Deephaven server does not say whether it/);
     assert.throws(() => runtimeConnections(of(full, { _type: 'preSharedKey' }), 'p::R'), /names no vault reference/);
     assert.equal(runtimeConnections(of(full), 'p::R')[0]?.deephaven?.port, 1);
+  });
+});
+
+const deployment = (name: string, live?: string): unknown => ({
+  _type: 'lakehouseDeployment', package: 'p', name, deploys: [], sources: [],
+  ...(live === undefined ? {} : { live: { connection: live, keep: [] } }),
+});
+
+describe('what a deployment runs on', () => {
+  it('its live connection, or why it cannot be read', () => {
+    const all = runtimesOf([...elements, deployment('OnServer2', 'p::Live'), deployment('Archive'), deployment('Lost', 'p::Gone')]);
+    assert.deepEqual(all.get('p::OnServer2'), {
+      engine: { kind: 'deephaven', server: { host: 'localhost', port: 10000, useTls: true, keyVaultReference: 'dh.psk' } },
+      connections: [{ store: 'p::OnServer2', connection: 'p::Live', databaseType: 'Deephaven',
+        deephaven: { host: 'localhost', port: 10000, useTls: true, keyVaultReference: 'dh.psk' } }],
+      loads: true,
+    });
+    const why = (path: string): string => {
+      const on = all.get(path);
+      return on instanceof Error ? on.message : 'it runs';
+    };
+    assert.equal(why('p::Archive'), 'the deployment p::Archive has no live tables to read');
+    assert.equal(why('p::Lost'), 'the deployment p::Lost runs live on p::Gone, which the model does not declare');
+  });
+
+  it("in the tab, the source that loads it; one nothing loads is refused, never read as the project's own rows", async () => {
+    const source = { on: ['p::InTab', 'p::Loaded'], start: () => Promise.reject(new Error('not started here')) };
+    const engines = await new RuntimeEngines({
+      module: undefined as never, vault: {}, served: new Map(source.on.map((on) => [on, source])),
+      deephaven: () => Promise.reject(new Error('no server here')),
+    }).read([connection('Duck', relational('DuckDB', { _type: 'duckDB' })), runtime('InTab', [['s::DB', 'p::Duck']]),
+      runtime('Project', [['s::DB', 'p::Duck']]), deployment('Loaded', 'p::Duck'), deployment('Alone', 'p::Duck')]);
+    assert.ok(engines('model', 'p::InTab')?.live, 'a runtime the source serves');
+    assert.ok(engines('model', 'p::Loaded')?.live, 'the deployment the source loads');
+    assert.equal(engines('model', 'p::Project'), undefined, 'a runtime no source serves: the page plans and runs it');
+    assert.throws(() => engines('model', 'p::Alone'), /^Error: the deployment p::Alone lands its tables in this tab, and nothing here loads them$/);
+    assert.throws(() => engines('model', 'p::Nope'), /declares no runtime or deployment p::Nope/);
   });
 });

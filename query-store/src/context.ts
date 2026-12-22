@@ -63,6 +63,11 @@ export interface TableRef {
   readonly accessPoint: boolean;
 }
 
+/** A table, as a refusal names it: `the dataset T of I`, `the access point A of P`. */
+export function tableSaid(t: TableRef): string {
+  return `the ${t.accessPoint ? 'access point' : 'dataset'} ${t.name} of ${t.of}`;
+}
+
 /** A saved query over a table: it runs on a deployment that loads the table, which its record does not name. */
 export interface TableContext {
   readonly table: TableRef;

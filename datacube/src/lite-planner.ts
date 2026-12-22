@@ -113,6 +113,19 @@ export class PlannerUnavailableError extends Error {
   }
 }
 
+/** A table of a model read with no mapping: an ingest's dataset, or a data product's access point. */
+export interface ProjectTable {
+  /** The ingest's path, or the data product's. */
+  readonly of: string;
+  /** The dataset's name, or the access point's id. */
+  readonly name: string;
+  readonly accessPoint: boolean;
+  /** The deployments a query on it runs on. */
+  readonly on: readonly string[];
+  /** Why there is none; null where there is one. */
+  readonly why: string | null;
+}
+
 /** What a planner and the planners `withModel` made from it share. */
 interface Transport {
   module: Promise<PlannerModule> | undefined;
@@ -676,6 +689,11 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
    */
   deephaven(op: string, args: Readonly<Record<string, unknown>>): Promise<string> {
     return this.#call({ kind: 'deephaven', op, args: JSON.stringify(args) });
+  }
+
+  /** A model's tables -- its ingests' datasets, its data products' access points -- each with the deployments that load it. */
+  async tables(model: string): Promise<readonly ProjectTable[]> {
+    return (JSON.parse(decode(await this.deephaven('tables', { model }), model)) as { tables: ProjectTable[] }).tables;
   }
 
   /** Where this planner's queries are planned from: its model, and the runtime they run on. */

@@ -4,7 +4,7 @@
 // values kept as Pure text.
 
 import { findAll, isFunction, lambda as makeLambda, type Lambda } from '../../../pure-protocol/src/index.ts';
-import { contextOf as readContext, type QueryContext } from '../../../query-store/src/context.ts';
+import { contextOf as readContext, tableSaid, type QueryContext } from '../../../query-store/src/context.ts';
 import { buildLambda, valueSpec } from '../builder/build.ts';
 import { loadLambda, parametersOf, valueOf } from '../builder/load.ts';
 import { emptyQuery, type ClassSource, type Value } from '../builder/state.ts';
@@ -64,10 +64,7 @@ export async function toQuery(app: AppContext, session: Session, identity: { id:
 export function contextOf(project: LoadedProject, q: Query): QueryContext {
   const { dataSpaces, dataProducts } = project.graph;
   const context = readContext(q, (path) => dataSpaces.get(path), (path) => dataProducts.get(path));
-  if ('table' in context) {
-    const { of, name, accessPoint } = context.table;
-    throw new Error(`the query reads the ${accessPoint ? 'access point' : 'dataset'} ${name} of ${of}, a table with no model: open it in DataCube`);
-  }
+  if ('table' in context) throw new Error(`the query reads ${tableSaid(context.table)}, a table with no model: open it in DataCube`);
   return context;
 }
 
