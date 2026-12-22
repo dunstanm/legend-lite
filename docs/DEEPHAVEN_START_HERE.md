@@ -13,7 +13,8 @@ start. It is under the Deephaven Community License, not lite's licence; nothing 
 - `docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md`: the six phases, what landed and how (its close-out is at the end).
 - `docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md`: the run side, how a plan reaches the server and its rows come back.
 - The phase designs in `docs/designs/` whose names contain "deephaven": the answer loader, the statement request,
-  the base identity (superseded), and landing phases 1 to 5.
+  the base identity (superseded), and landing phases 1 to 5. Phase 6 is the Lakehouse end to end, on Deephaven and the
+  other databases: `docs/designs/2026-12-22-lakehouse-end-to-end.md`.
 
 ## The demos
 
