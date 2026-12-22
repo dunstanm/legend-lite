@@ -2253,6 +2253,17 @@ public final class Protocol {
         public PIngestFormat(String type) {
             this(type, new PIngestTimes(null, null, null), List.of());
         }
+
+        /** Whether it says anything of its dates and times. */
+        public boolean saysTimes() {
+            return !equals(new PIngestFormat(type));
+        }
+
+        /** How {@code column}'s dates and times are written: as its override says, else as every column's are. */
+        public PIngestTimes timesOf(String column) {
+            return columnOverrides.stream().filter(o -> o.column().equals(column)).findFirst()
+                    .map(o -> o.times().over(times)).orElse(times);
+        }
     }
 
     /** {@code dateFormat='dd/MM/yyyy', timestampFormat='dd/MM/yyyy HH:mm', timeZone='America/New_York'}, in Java's
@@ -2260,6 +2271,12 @@ public final class Protocol {
     public record PIngestTimes(@com.legend.base.Nullable String dateFormat,
                                @com.legend.base.Nullable String timestampFormat,
                                @com.legend.base.Nullable String timeZone) {
+
+        private PIngestTimes over(PIngestTimes every) {
+            return new PIngestTimes(dateFormat != null ? dateFormat : every.dateFormat,
+                    timestampFormat != null ? timestampFormat : every.timestampFormat,
+                    timeZone != null ? timeZone : every.timeZone);
+        }
     }
 
     /** What a CSV file's {@code column} writes otherwise than its format says of every column. */
