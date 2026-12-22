@@ -35,7 +35,8 @@ support". What `main` does today (read at `f1aae6aab1`; the partition row was al
 - **Signing lite's server in to a database** is a design of its own, "next" (the user, 2026-12-15): it cannot be parted
   from who is calling the server.
 - **Materialized views:** the user's answers of 2026-12-20, which stand for step 4: the author picks a view or an access
-  point; Deephaven's loader makes each view at every start; the tab recomputes a view after each batch it reads.
+  point; Deephaven's loader makes each view at every start; the tab recomputes a view after each batch that changes
+  what it reads.
 - **The reference is legend-engine's open-source loader,** its persistence component (Apache-2.0, read at the pin). The
   Lakehouse is closed, but its batch record, as legend-studio reads it (`#I{…|metadata}#`), has exactly the nine
   columns of this loader's, so the Lakehouse very likely runs it.
@@ -101,6 +102,8 @@ Batch 2 is a corrected Tuesday, in a snapshot partitioned by day:
 | Monday | A | 1 | 1 | 999999999 | untouched: batch 2 holds no Monday |
 | Tuesday | A | 3 | 1 | 1 | closed by batch 2 |
 | Tuesday | A | 30 | 2 | 999999999 | added by batch 2 |
+
+The browser tab's live target gets partitions too, keeping only the current rows.
 
 **A batch lands whole or not at all.** In one transaction it takes the ingest's lock, which gives its number; loads the
 files into temporary tables, each value converted to its column's type; checks that every key is there once; closes and
