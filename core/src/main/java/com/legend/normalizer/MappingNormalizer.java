@@ -1478,9 +1478,7 @@ public final class MappingNormalizer {
         if (innerFqn == null) return pb.expression();
         String setId = M2mRouteGuards.handedTo(pb, innerFqn);
         if (!md.writes(setId)) return pb.expression();
-        // audit 21a heads honored: the line's [targetSetId] route rides
-        // the cast — the whole-$src graph child dispatches by it. No
-        // recursion happens here (the cast DEFERS the child to the graph),
+        // No recursion happens here (the cast DEFERS the child to the graph),
         // so there is nothing to guard: the old class-keyed "cycle" check
         // could only trip on the OWNING class and rejected the legal
         // self-reference `Person.manager: Person` (audit 2026-09-15 P0-3);
@@ -1490,7 +1488,10 @@ public final class MappingNormalizer {
         ClassMapping set = md.set(setId);
         List<String> sources = new ArrayList<>();
         M2mTypings.sourceClasses(set, md, sources, new java.util.HashSet<>());
-        return new NewInstanceCast(innerFqn, List.of(), pb.expression(), pb.targetSetId(), sources.isEmpty() ? null
+        // the set's id rides the cast where its class alone names another: a set that is not the class's root
+        String route = pb.targetSetId() == null && (set == null || md.isRootOrSole(set)) ? null : setId;
+        return new NewInstanceCast(set == null ? innerFqn : set.className(), List.of(), pb.expression(), route,
+                sources.isEmpty() ? null
                 : new NewInstanceCast.Handoff(md.qualifiedName(), pb.propertyName(), sources,
                         set instanceof ClassMapping.Union));
     }

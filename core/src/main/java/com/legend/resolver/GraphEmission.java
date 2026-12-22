@@ -930,10 +930,10 @@ final class GraphEmission {
         if (cs.bindings().containsKey(node.property())) {
             TypedSpec b0 = cs.bindings().get(node.property());
             TypedSpec inner = b0;
-            TypedNewInstanceCast srcCast = null;
+            // the outermost M2M cast: the set this child is read through
+            TypedNewInstanceCast cast = Pipelines.unwrapToOne(b0) instanceof TypedNewInstanceCast outer ? outer : null;
             // Unwrap the M2M cast (^Target($src.assocProp)) and toOne.
             if (inner instanceof TypedNewInstanceCast nic) {
-                srcCast = nic;
                 inner = nic.source();
             }
             if (inner instanceof TypedNativeCall c1
@@ -942,7 +942,6 @@ final class GraphEmission {
                 inner = c1.args().get(0);
             }
             if (inner instanceof TypedNewInstanceCast nic2) {
-                srcCast = nic2;
                 inner = nic2.source();
             }
             if (inner instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
@@ -960,7 +959,7 @@ final class GraphEmission {
                     && v.name().equals(cs.rowVar())
                     && Type.asClassType(v.info().type()) instanceof Type.ClassType srcCls
                     && ctx.findAssociationOf(srcCls.fqn(), pa.property()).isPresent()) {
-                return m2mAssocChild(cs, node, srcCls.fqn(), pa.property(),
+                return m2mAssocChild(cs, node, cast, srcCls.fqn(), pa.property(),
                         context, parentRowVar, parentRowType);
             }
             // M2M MILESTONED-NAV marker ($src.<nav>(d)/<nav>AllVersions
@@ -993,7 +992,7 @@ final class GraphEmission {
                         dispatch, freshVar);
                 if (ctx.findAssociationOf(mSrc.fqn(), ma0.property())
                         .isPresent()) {
-                    return em0.m2mAssocChild(cs, node, mSrc.fqn(),
+                    return em0.m2mAssocChild(cs, node, cast, mSrc.fqn(),
                             ma0.property(), context, parentRowVar,
                             parentRowType);
                 }
@@ -1002,9 +1001,7 @@ final class GraphEmission {
                 var mNav = Pipelines.outerNavSteps(cs.pipeline())
                         .get(ma0.property());
                 if (mNav != null) {
-                    return em0.navSlotChild(cs, node, mNav,
-                            b0 instanceof TypedNewInstanceCast nicM
-                                    ? nicM.classFqn() : null,
+                    return em0.navSlotChild(cs, node, mNav, cast,
                             context, parentRowVar, parentRowType);
                 }
             }
@@ -1020,9 +1017,7 @@ final class GraphEmission {
                 var navSteps = Pipelines.outerNavSteps(cs.pipeline());
                 var nav = navSteps.get(pa2.property());
                 if (nav != null) {
-                    return navSlotChild(cs, node, nav,
-                            b0 instanceof TypedNewInstanceCast nic0
-                                    ? nic0.classFqn() : null,
+                    return navSlotChild(cs, node, nav, cast,
                             context, parentRowVar, parentRowType);
                 }
             }
@@ -1101,10 +1096,10 @@ final class GraphEmission {
      * λ(sourceRow, targetRow) correlates them.
      */
     TypedSerializeGraph.Child navSlotChild(ClassSource cs, TypedGraphTree node,
-            TypedNavigate nav, @com.legend.base.Nullable String castClassFqn,
+            TypedNavigate nav, @com.legend.base.Nullable TypedNewInstanceCast cast,
             StoreResolver.Context context, String parentRowVar,
             Type.RelationType parentRowType) {
-        return navSlotChild(cs, cs.classFqn(), node, nav, castClassFqn,
+        return navSlotChild(cs, cs.classFqn(), node, nav, cast,
                 context, parentRowVar, parentRowType);
     }
 
@@ -1113,7 +1108,7 @@ final class GraphEmission {
      * inside an embedded ctor (the pipeline/row stay the source's). */
     TypedSerializeGraph.Child navSlotChild(ClassSource cs,
             String ownerClassFqn, TypedGraphTree node,
-            TypedNavigate nav, @com.legend.base.Nullable String castClassFqn,
+            TypedNavigate nav, @com.legend.base.Nullable TypedNewInstanceCast cast,
             StoreResolver.Context context, String parentRowVar,
             Type.RelationType parentRowType) {
         String key = (context.explicitMapping() == null ? "" : context.explicitMapping())
@@ -1124,7 +1119,7 @@ final class GraphEmission {
                 () -> new IllegalStateException("resolver bug: graph child '"
                         + node.property() + "' is not a property of '"
                         + ownerClassFqn + "'"));
-        String childClass = castClassFqn != null ? castClassFqn
+        String childClass = cast != null ? cast.classFqn()
                 : Type.asClassType(prop.type()) instanceof Type.ClassType cc
                         ? cc.fqn() : null;
         if (childClass == null) {
@@ -1134,22 +1129,24 @@ final class GraphEmission {
         boolean toMany = node.sweep() || !(prop.multiplicity()
                 instanceof com.legend.compiler.element.type.Multiplicity.Bounded bm
                 && Integer.valueOf(1).equals(bm.upper()));
-        String setHint = null;   // an un-routed navigation lands on the class's root
-        ClassSource child = !nav.routes().isEmpty() && childClass.equals(rawTarget)
-                ? sources.routedUnionSource(cs.mappingFqn(), rawTarget, nav.routes(), context.constructedScope())   // a routed step's child IS its routed union
-                : childClass.equals(rawTarget)
-                ? sources.get(dispatch.apply(context, rawTarget), rawTarget, setHint,
-                        (target, excl) -> dispatch.apply(context, target), key, cs.scope())
-                : sources.get(cs.mappingFqn(), childClass, setHint,
-                        (target, excl) -> dispatch.apply(context, target), key,
-                        cs.scope());
-        // The slot predicate's right side reads the RAW TARGET's physical
-        // columns — the child's composed pipeline must bottom at that same
-        // row or the correlation filters the wrong relation (audit: the
-        // m2mAssocChild guard, applied to this sibling too).
-        if (!childClass.equals(rawTarget)) {
+        ClassSource child;
+        if (childClass.equals(rawTarget)) {
+            child = !nav.routes().isEmpty()
+                    ? sources.routedUnionSource(cs.mappingFqn(), rawTarget, nav.routes(), context.constructedScope())   // a routed step's child IS its routed union
+                    // an un-routed navigation lands on the class's root
+                    : sources.get(dispatch.apply(context, rawTarget), rawTarget,
+                            (target, excl) -> dispatch.apply(context, target), key, cs.scope());
+        } else {
+            // The slot predicate's right side reads the RAW TARGET's physical
+            // columns — the child's composed pipeline must bottom at that same
+            // row or the correlation filters the wrong relation (audit: the
+            // m2mAssocChild guard, applied to this sibling too).
             ClassSource rawSource = sources.get(dispatch.apply(context, rawTarget), rawTarget,
                     (target, excl) -> dispatch.apply(context, target), key, cs.scope());
+            child = cast != null
+                    ? sources.handedOn(cs, cast, rawSource, (target, excl) -> dispatch.apply(context, target), key)
+                    : sources.get(cs.mappingFqn(), childClass,
+                            (target, excl) -> dispatch.apply(context, target), key, cs.scope());
             if (!child.rowVar().equals(rawSource.rowVar())) {
                 throw new NotImplementedException("navigate-slot graph child '"
                         + node.property() + "': the child class '" + childClass
@@ -1279,7 +1276,8 @@ final class GraphEmission {
     }
 
     TypedSerializeGraph.Child m2mAssocChild(ClassSource cs, TypedGraphTree node,
-            String srcClassFqn, String assocProp, StoreResolver.Context context,
+            @com.legend.base.Nullable TypedNewInstanceCast cast, String srcClassFqn, String assocProp,
+            StoreResolver.Context context,
             String parentRowVar,
             Type.RelationType parentRowType) {
         String key = (context.explicitMapping() == null ? "" : context.explicitMapping())
@@ -1302,8 +1300,10 @@ final class GraphEmission {
             throw new IllegalStateException("resolver bug: M2M graph child '"
                     + node.property() + "' is not class-typed");
         }
-        ClassSource child = sources.get(cs.mappingFqn(), childCls.fqn(),
-                (target, excl) -> dispatch.apply(context, target), key, cs.scope());
+        ClassSource child = cast != null
+                ? sources.handedOn(cs, cast, aj.target(), (target, excl) -> dispatch.apply(context, target), key)
+                : sources.get(cs.mappingFqn(), childCls.fqn(),
+                        (target, excl) -> dispatch.apply(context, target), key, cs.scope());
         if (!child.rowVar().equals(aj.target().rowVar())) {
             throw new NotImplementedException("M2M graph child '" + node.property()
                     + "': the child class '" + childCls.fqn() + "' does not compose"

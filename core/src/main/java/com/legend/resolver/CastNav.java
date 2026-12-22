@@ -23,33 +23,31 @@ final class CastNav {
     private CastNav() {
     }
 
-    /** The cast TARGET class FQN when {@code drill} is a class-typed M2M
-     * cast on a composed source — null otherwise. */
-    static @com.legend.base.Nullable String castTarget(ClassSource cs,
+    /** {@code drill} when it is a class-typed M2M cast on a composed
+     * source — null otherwise. */
+    static @com.legend.base.Nullable TypedNewInstanceCast castOf(ClassSource cs,
             @com.legend.base.Nullable TypedSpec drill) {
         return unwrapToOne(drill) instanceof TypedNewInstanceCast nic
-                && cs.sourceClass() != null ? nic.classFqn() : null;
+                && cs.sourceClass() != null ? nic : null;
     }
 
     /** The cast's SOURCE expression (the upstream slot read). */
-    static TypedSpec castSource(@com.legend.base.Nullable TypedSpec drill) {
-        return java.util.Objects.requireNonNull(unwrapToOne(
-                ((TypedNewInstanceCast) java.util.Objects.requireNonNull(unwrapToOne(drill)))
-                        .source()));
+    static TypedSpec castSource(TypedNewInstanceCast cast) {
+        return java.util.Objects.requireNonNull(unwrapToOne(cast.source()));
     }
 
     /** The source whose bindings serve the head's LEAVES: the cast
      * target's composed source when the head is a cast (frame identity
      * guarded), else the slot target itself. */
     static ClassSource leafSource(ClassSources sources, ClassSource cs,
-            @com.legend.base.Nullable String castFqn, ClassSource target, String headKey) {
-        if (castFqn == null) {
+            @com.legend.base.Nullable TypedNewInstanceCast cast, ClassSource target, String headKey) {
+        if (cast == null) {
             return target;
         }
-        ClassSource child = sources.get(cs.mappingFqn(), castFqn, cs.scope());
+        ClassSource child = sources.handedOn(cs, cast, target, null, "");
         if (!child.rowVar().equals(target.rowVar())) {
             throw new NotImplementedException("M2M cast navigation '"
-                    + headKey + "': the target class '" + castFqn
+                    + headKey + "': the target class '" + cast.classFqn()
                     + "' does not compose the slot target '"
                     + target.classFqn() + "' — cross-source M2M navigation"
                     + " is not supported yet");

@@ -287,6 +287,8 @@ own_corpus.matched:src/test/java/com/legend/integration/M2MChainIntegrationTest.
 
 own_corpus.matched:src/test/java/com/legend/integration/M2MIntegrationTest.java	24
 
+own_corpus.matched:src/test/java/com/legend/integration/M2mHandedOnRowsTest.java	19
+
 own_corpus.matched:src/test/java/com/legend/integration/MappingFidelityIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelMappingStoreTest.java	21

@@ -296,7 +296,7 @@ public final class ClassSources {
         }
         try {
             ClassSource built = build(mappingFqn, classFqn, setId,
-                    upstreamMapping, contextKey);
+                    upstreamMapping, contextKey, null);
             if (scope != null) {
                 ClassSource unscoped = built;
                 built = scoped(built, scope);
@@ -718,10 +718,37 @@ public final class ClassSources {
         }
     }
 
+    /** The source an M2M line's value is read through: the set {@code cast} goes to, over {@code value}'s own source
+     *  ({@code raw}, or a cast's within it) where the set maps from a class above the value's: the set's own upstream
+     *  is another extent, whose rows are not the value. */
+    ClassSource handedOn(ClassSource parent, TypedNewInstanceCast cast, ClassSource raw,
+            @com.legend.base.Nullable java.util.function.BiFunction<String, String, String> upstreamMapping,
+            String contextKey) {
+        ClassSource child = get(parent.mappingFqn(), cast.classFqn(), cast.targetSetId(), upstreamMapping, contextKey,
+                parent.scope());
+        if (child.sourceClass() == null || child.sourceClass().equals(frameClass(raw))) {
+            return child;
+        }
+        ClassSource value = Pipelines.unwrapToOne(cast.source()) instanceof TypedNewInstanceCast within
+                ? handedOn(parent, within, raw, upstreamMapping, contextKey) : raw;
+        return handedOn.computeIfAbsent(child, k -> new java.util.IdentityHashMap<>()).computeIfAbsent(value,
+                k -> build(parent.mappingFqn(), cast.classFqn(), cast.targetSetId(), upstreamMapping, contextKey, value));
+    }
+
+    /** {@link #handedOn}'s answers, by the set's own source and the value's (each memoized, so one object each). */
+    private final java.util.IdentityHashMap<ClassSource, java.util.IdentityHashMap<ClassSource, ClassSource>> handedOn =
+            new java.util.IdentityHashMap<>();
+
+    /** The class whose rows {@code source} reads: the deepest a composition starts from, else its own. */
+    private static String frameClass(ClassSource source) {
+        return source.sourceClass() != null ? source.sourceClass() : source.classFqn();
+    }
+
+    /** {@code value}: the source an M2M set maps from here, null for the one it names. */
     private ClassSource build(String mappingFqn, String classFqn,
             @com.legend.base.Nullable String setId,
             @com.legend.base.Nullable java.util.function.BiFunction<String, String, String> upstreamMapping,
-            String contextKey) {
+            String contextKey, @com.legend.base.Nullable ClassSource value) {
         MappingDefinition mapping = ctx.findMapping(mappingFqn).orElseThrow(() ->
                 new MappingResolutionException(
                         "unknown mapping '" + mappingFqn + "'", mappingFqn));
@@ -822,10 +849,10 @@ public final class ClassSources {
                     // stamped here, where they are still the mapping's own code, before they are substituted into
                     // the source's rows
                     return composeModelToModel(mappingFqn, classFqn, binding, outsideStore(pipeline), mapper,
-                            (TypedNewInstance) outsideStore(ctor), src, upstreamMapping, contextKey);
+                            (TypedNewInstance) outsideStore(ctor), src, upstreamMapping, contextKey, value);
                 }
                 return composeModelToModel(mappingFqn, classFqn, binding,
-                        pipeline, mapper, ctor, src, upstreamMapping, contextKey);
+                        pipeline, mapper, ctor, src, upstreamMapping, contextKey, value);
             }
             throw new IllegalStateException("resolver bug: mapping pipeline for '"
                     + classFqn + "' in '" + mappingFqn + "' types as "
@@ -986,7 +1013,7 @@ public final class ClassSources {
             MappingDefinition.ClassBinding binding, TypedSpec pipeline,
             TypedLambda mapper, TypedNewInstance ctor, Type.ClassType srcType,
             @com.legend.base.Nullable java.util.function.BiFunction<String, String, String> upstreamMapping,
-            String contextKey) {
+            String contextKey, @com.legend.base.Nullable ClassSource value) {
         // Ops between the extent and the constructor: instance-space
         // FILTERS compose (their predicates substitute through the
         // upstream bindings like everything else); other ops are loud.
@@ -1013,7 +1040,14 @@ public final class ClassSources {
                 || binding.classFqn().equals(srcType.fqn());
         ClassSource inner;
         String jsonUrl = selfSourced ? jsonSources.get(srcType.fqn()) : null;
-        if (jsonUrl != null) {
+        if (value != null) {
+            if (!ctx.isSubtype(value.classFqn(), srcType.fqn())) {
+                throw new NotImplementedException("a value of '" + value.classFqn() + "' handed on to a set of '"
+                        + classFqn + "' that maps from '" + srcType.fqn() + "' in '" + mappingFqn
+                        + "' — cross-source children are not supported yet");
+            }
+            inner = value;
+        } else if (jsonUrl != null) {
             // SELF-SOURCED M2M whose upstream is the execution context's
             // JsonModelConnection (TradeLinkage cross-store golden): the
             // JSON frame IS the source layer — never this mapping again
@@ -1083,10 +1117,16 @@ public final class ClassSources {
                     || !sv.name().equals(inner.rowVar())) {
                 continue;
             }
-            ClassSource child = get(mappingFqn, nic.classFqn(), nic.targetSetId(),
-                    upstreamMapping, contextKey, null);
-            composedPipeline = wholeSourceStep(mappingFqn, composedPipeline, e.getKey(),
-                    inner, child, nic);
+            try {
+                ClassSource child = get(mappingFqn, nic.classFqn(), nic.targetSetId(),
+                        upstreamMapping, contextKey, null);
+                composedPipeline = wholeSourceStep(mappingFqn, composedPipeline, e.getKey(),
+                        inner, child, nic);
+            } catch (NotImplementedException wall) {
+                composed.remove(e.getKey());
+                deferred.put(e.getKey(), wall.getMessage());
+                continue;
+            }
             composed.put(e.getKey(), new TypedPropertyAccess(
                     new TypedVariable(inner.rowVar(), ExprType.one(inner.rowType())),
                     e.getKey(), nic.info()));
@@ -1468,7 +1508,7 @@ public final class ClassSources {
                                                        LinkedHashSet<String> visited) {
         List<MappingDefinition.ClassBinding> local = new ArrayList<>();
         for (MappingDefinition.ClassBinding cb : mapping.bindings().ofClass(classFqn)) {
-            if (setId == null || setId.equals(cb.setId())) {
+            if (setId == null || setId.equals(com.legend.model.SetId.of(cb))) {
                 local.add(cb);
             }
         }
