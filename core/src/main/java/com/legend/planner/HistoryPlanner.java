@@ -188,6 +188,10 @@ public final class HistoryPlanner {
                     ingest.qualifiedName(), d.dataset()).orElseThrow(), ingest.ingest().datasetGroup())).toList();
             landing.locks(ingest.qualifiedName(), Stream.concat(Stream.of(lock(), metadata()), tables.stream()
                     .map(Batch::kept)).toList()).forEach(s -> effect("a lock", s));
+            List<String> zones = WrittenTimes.zones(ingest);
+            if (!zones.isEmpty()) {
+                steps.add(new ExecutionPlan.Check(PlanMaker.sql(landing.known(zones), dialect, target)));
+            }
             numbered();
             for (int i = 0; i < tables.size(); i++) {
                 land(tables.get(i), delivered.get(i).file());

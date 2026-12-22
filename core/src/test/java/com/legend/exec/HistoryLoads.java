@@ -375,6 +375,25 @@ abstract class HistoryLoads {
         assertEquals(List.of("1,2026-12-22,2026-12-21 15:00:00", "2,null,2026-12-22 00:00:00.123456"), p.rows(DATED));
     }
 
+    /** A name the database's list has not is refused before a file is read, and never taken for a zone of its letters and
+     *  the number after them. */
+    @Test
+    void aZoneIsOneTheDatabaseHas() throws Exception {
+        String database = database();
+        for (String zone : List.of("Europe/London+1", "America/New_York5", "Etc/GMT+15", "Nowhere/Land")) {
+            for (String format : List.of("timeZone='" + zone + "'", "timeZone='UTC', columnOverrides=[ ColumnOverride("
+                    + "column='AT', timeZone='" + zone + "') ]")) {
+                Project p = new Project(database, "t::One", "CSV(" + format + ")", "[ T( AT: Timestamp ); ]");
+                String said = refused(zone, () -> p.load(null, "T", "AT\n"));
+                assertTrue(said.contains("the database has no time zone named " + zone), said);
+                assertEquals(List.of(), p.everything());
+            }
+        }
+        Project p = new Project(database, "t::One", "CSV(timeZone='Etc/GMT+5')", "[ T( AT: Timestamp ); ]");
+        p.load(null, "T", "AT\n2026-07-04 12:00\n");
+        assertEquals(List.of("2026-07-04 17:00:00"), p.rows("SELECT CAST(\"at\" AS VARCHAR) FROM t"));
+    }
+
     /** One database keeps a text whole that is longer than its column, another cuts the spaces past its end. */
     @Test
     void aTextLongerThanItsColumnIsRefused() throws Exception {

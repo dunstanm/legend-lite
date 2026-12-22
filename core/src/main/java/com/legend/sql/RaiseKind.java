@@ -77,6 +77,8 @@ public enum RaiseKind {
     FILE_DATE_WRITTEN_OTHERWISE,
     /** A delivered file's text that its column cannot hold. Operands: the column, the most characters it holds. */
     FILE_TEXT_TOO_LONG,
+    /** A time zone an ingest names that the database's own list has not. Operand: the zone. */
+    TIME_ZONE_NOT_KNOWN,
     /** A table a load lands in that holds another ingest's rows. Operand: the table. */
     TABLE_OF_ANOTHER_INGEST,
     /** A window frame whose computed start comes after its end (merged with #81's frame guard, 2026-11-14). */

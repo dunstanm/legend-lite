@@ -70,6 +70,15 @@ public abstract class BatchLanding {
         });
     }
 
+    /** The statement that raises where the database's own list has no time zone by a name in {@code zones}. A conversion
+     *  does not ask it: Postgres makes a zone of its own of any letters with a number after them. */
+    public final RenderedStatement known(List<String> zones) {
+        return dialect.collectingRaises(() -> new RenderedStatement("SELECT CASE" + zones.stream().map(z ->
+                " WHEN count(*) FILTER (WHERE name = " + literal(z) + ") = 0 THEN "
+                        + raise(RaiseKind.TIME_ZONE_NOT_KNOWN, z)).collect(Collectors.joining())
+                + " ELSE NULL END FROM pg_timezone_names()", List.of()));
+    }
+
     /** A raise of {@code kind}, its {@code facts} the model's own words. */
     final String raise(RaiseKind kind, String... facts) {
         return dialect.newWriter().expr(SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(kind,
