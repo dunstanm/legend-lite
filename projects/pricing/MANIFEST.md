@@ -1,0 +1,56 @@
+# pricing
+
+Layer 3. Depends on **core-calendar**, **core-instrument**, **market-data**, **risk-core** and **trade-capture**.
+Package root `pricing::`, prefixes `PR_` / `Pr_` / `pr`. Contracts as payouts, booked cashflows, and the calendars their
+dates roll on. Nothing is valued yet. The designs are `docs/designs/2026-12-22-pricing-data-model.md` for the tables, and
+`docs/designs/2026-12-21-pricing-and-risk-architecture.md` and `docs/designs/2026-12-20-pricing-v1-linear-rates.md`; the
+booked cashflows are dunstanm's, from #108.
+
+| element | kind | note |
+| --- | --- | --- |
+| pricing::PrTerms | class | one version of an instrument's terms, with Legend's business and processing dates, how many rows state it, and whether it has a term the tables do not hold; `instrument`, `payouts`, `cashflows` |
+| pricing::PrPayout | class | one payment obligation of an instrument: its kind and its direction (+1 received, -1 paid); `ratePayout`, `amountPayout` |
+| pricing::PrRatePayout | class | a leg of coupons: schedule, payment, day count and rate; `index` |
+| pricing::PrAmountPayout | class | a known amount on a date |
+| pricing::PrCashflow | class | a cashflow another system resolved; `index` |
+| pricing::PrJointCalendar | class | a joint calendar and one calendar it joins; `joinedCalendar` |
+| pricing::PrCalendarDay | class | one day of one calendar: its number among the business days, and its date under each convention |
+| pricing::PrPayoutKind | enum | RATE, AMOUNT |
+| pricing::PrFrequencyUnit | enum | WEEK, MONTH, TERM (one period from start to end) |
+| pricing::PrRollRule | enum | DAY, MONTH_END, IMM, NONE |
+| pricing::PrPaymentTiming | enum | PERIOD_END, PERIOD_START_DISCOUNTED (an FRA's), PERIOD_START_DISCOUNTED_AFMA* (an Australian one's) |
+| pricing::PrStubRate | enum | what sets an odd period's rate: INDEX, INTERPOLATED* |
+| pricing::PrOvernightMethod | enum | COMPOUNDED, COMPOUNDED_WITH_SPREAD*, AVERAGED* |
+| pricing::PrCouponType | enum | a booked cashflow's: FIXED, TERM_INDEX |
+| pricing::Store | store | PR_TERMS, PR_PAYOUT, PR_RATE_PAYOUT, PR_AMOUNT_PAYOUT, PR_CASHFLOW, PR_JOINT_CALENDAR, PR_CALENDAR_DAY; includes its five dependencies' stores |
+| pricing::Mapping | mapping | sets `prTerms`, `prPayout`, `prRatePayout`, `prAmountPayout`, `prCashflow`, `prJointCalendar`, `prCalendarDay`; includes its five dependencies' mappings |
+
+A value marked * can be stored, and version 1 of pricing refuses it by name.
+
+Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRate`, `Pr_PayoutAmount`, `Pr_RateIndex`,
+`Pr_CashflowIndex`, `Pr_JoinedCalendar`.
+
+## How a product is booked
+
+| Product | Payouts |
+| --- | --- |
+| swap | 2 rate, one of each direction |
+| FRA struck at K | 1 rate: frequency `TERM`, timing `PERIOD_START_DISCOUNTED`, fixed rate K and an index |
+| deposit | 1 rate (frequency `TERM`) and 2 amount: the principal out, and back |
+| bond | 1 rate and 1 amount: the principal back |
+
+## Conventions
+
+- **Terms belong to the instrument,** and a trade names it (`TC_TRADE_VERSION.INSTRUMENT_ID`), with its side and its
+  quantity. A swap trade is a quantity of 1 in its own instrument.
+- **A new version of the terms** corrects them, or states a change that binds everyone in the contract. What one trade's
+  parties agree is that trade's next version, which names a new instrument.
+- **Nothing defaults:** a payout states every convention it uses. A column is null only where another says it has no
+  meaning: a frequency's length at `TERM`, a roll day where the rule is not `DAY`, a spread on a fixed coupon, a
+  lookback on a rate that is not overnight.
+- **A term these tables do not hold** sets `HAS_OTHER_TERMS`, so the contract is refused and not mispriced.
+- **A payout's amounts are unsigned:** its direction is `PR_PAYOUT`'s, as the instrument's buyer sees it.
+- **A trade's CSA** is its own (`TC_TRADE_VERSION.SIDE_LETTER_CSA`), else its two entities' (`TC_ENTITY_CSA`), so no
+  table here holds one.
+- **`PR_CALENDAR_DAY`** is built once, from core-calendar's weekends and holidays. A date is unadjusted by not being
+  looked up.

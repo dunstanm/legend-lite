@@ -6,19 +6,21 @@ snow too after we fix all the other ones?"
 **In short:**
 
 - **Every rates, options, risk and curve statement now runs on Snowflake**, by hand, each as one statement, with
-  DuckDB's answers. As lite writes them, eight of the nine had to be cut off after 90 to 200 seconds.
+  DuckDB's answers. As lite wrote them that morning, eight of the nine had to be cut off after 90 to 200 seconds.
 - **The joins:** Snowflake multiplied two calendars together (500 million rows) before it looked at a single trade. A
   join key worked out from two tables has to be made one plain column first. Cluster keys have nothing to act on here.
 - **The curves:** Snowflake writes a shared part out again at every read inside a recursion, and the bootstrap came to
   107 million characters. Written as folds instead, it compiles.
 - **Nothing is stored in a table along the way.** That was tried, works, and is not needed.
-- **None of this is in lite yet.** The last section says what each piece would take. Version 1 of pricing needs the
-  joins only: it is given its curves.
+- **The joins are in lite since** (#429), **and so is a cheaper way to expand a list** (#444): 100,002 swaps in about
+  14 s ("What lite does now"). The curves are not, and version 1 of pricing does not need them: it is given its curves.
+- **Trees do not belong on Snowflake.** One American option takes 10 s there, and DuckDB prices 100 in a third of a
+  second ("Trees").
 
 ## Where each statement stands
 
-Snowflake's Small warehouse, a small book (63 legs), each statement alone. "Today" is lite's SQL with #423 and #429.
-Compile times move by up to 60% from run to run.
+Snowflake's Small warehouse, a small book (63 legs), each statement alone. "Today" is lite's SQL with #423 and the first
+version of #429, before the joins were in it. Compile times move by up to 60% from run to run.
 
 | Statement | Today | By hand: compile | By hand: run | DuckDB, everything |
 |---|---|---|---|---|
@@ -55,7 +57,7 @@ series statements have none, so they never showed it.
 **It depends on the size of the book.** Snowflake picks the order from the tables' row counts. With the 11 legs of the
 first spike, the same text of swap prices and of coupons picks the good order and finishes: 8 to 12 s of compiling and
 1.1 to 1.6 s of running. With 63 legs it does not finish in 100 s, and neither did the 157,146 legs of the big book.
-#423 and #429 change nothing here: the text before them behaves the same on both books.
+#423 and the first version of #429 changed nothing here: the text before them behaves the same on both books.
 
 **What fixes it:** make the key one plain column of a level that Snowflake cannot see through, the `UNPIVOT` level of
 #429:
@@ -169,12 +171,73 @@ is exact.
 over 100,000 rows took 3.7 s on one thread, and 0.6 s when the same rows came out of a larger table. The bootstrap's own
 folds do spread.
 
-## What lite would need
+## What lite does now
+
+Two changes, both written by lite itself from the same Pure programs:
+
+- **#429, on Snowflake** (`docs/designs/2026-12-22-snowflake-levels-computed-once.md`): a join key worked out from two
+  tables is kept as a column of its level, and so are the columns of a level that would make the statement too large.
+- **#444, on Snowflake and BigQuery:** a list is expanded itself. Lite had expanded the list's positions and read each
+  element at its position, and the database built the list again for every element.
+
+The spike's own programs over the big book, compiling and running, with DuckDB's answers:
+
+| 100,002 swaps' book | With #429 | With #444 too |
+|---|---|---|
+| Swap prices | 182 s (before it, cancelled at 10 minutes) | 17 s |
+| FX options | 125 s | 21 s |
+| Swaptions | 124 s | 11 s |
+| Caplets | 113 s | 10 s |
+
+**The better programs** (`spikes/README.md`, "by hand and in better programs"), as lite writes them for Snowflake. The
+prices were compared with DuckDB's row by row, and the scenarios by their count, sums, largest and smallest:
+
+| | Compile | Run | DuckDB, four threads | Largest relative difference |
+|---|---|---|---|---|
+| 100,002 swaps | 7 s | 7 s | 0.35 s | 1e-14 |
+| Their exact deltas, 1.13 million | 22 to 24 s | 8 s | 0.87 s | 2e-10 |
+| Them under 89 scenarios, 8.9 million prices | 26 to 33 s | 16 s | 2.2 s | 9e-14 |
+| European call, 1 million paths | 0.3 s | 0.7 s | 0.04 s | 1e-14 |
+| Asian call, 1 million paths | 5.8 s | 8.7 s | 0.52 s | 2e-15 |
+
+- **For the swaps, compiling is now half or more of the time,** and most of that is the joins: their statement has 66,
+  and reads the calendars 36 times. Two compiles in nine took about twice the time given here.
+- **Reading a large part once, not fifteen times, takes a third off the scenarios' compiling.** The program works out
+  fifteen scenarios side by side in one row, then reads that part once for each to turn them into rows: 25 to 31 s. Read
+  once, with the fifteen values made one list and expanded, it takes 16 to 21 s. That is the pricing program's to say;
+  lite need not change.
+- **The calendars' days read from a table made once** (version 1's `PR_CALENDAR_DAY`) help one statement of three. The
+  deltas compile in 11 to 17 s, the swaps as before, and the scenarios take 22 s to run where they took 16.
+- **The better options program is refused on Snowflake** until `erf` (#107) takes a worked-out argument there.
+- **The four time series pull requests still open** (#303, #304, #307, #308) would together take about 4% more off
+  compiling: 165 of 215 statements change, from 33.5 to 32.3 s in all. Their answers were not compared.
+- **BigQuery** had the same fault with lists. A Monte Carlo of a million paths takes 3 to 7 s there now, and over 63
+  legs the caplets, swaptions and FX options take 11, 13 and 36 s. The swaps' prices and coupons do not finish in 4
+  minutes, for another reason, not looked into.
+
+## Trees
+
+An American or Bermudan option is priced on a tree: a list of values, one for each price the stock may reach, worked
+back a step at a time, each value from two neighbours. The better programs say it as a recursion whose step reads the
+next row (a window function). Snowflake refuses it.
+
+**What a recursion's step may do with its own rows there,** of nine shapes tried: filter them in the step's own `WHERE`.
+A window function, a grouping and a derived table are each refused, so the filter written as `BUGS.md` 3 says would not
+be enough.
+
+**As a fold it runs, slowly.** By hand, an American put of 1,000 steps, its values one list that `REDUCE` carries from
+step to step: right to 9e-14, in 10 s for one trade and 23 to 25 s for ten. DuckDB prices 100 in 0.35 s. It is the list
+that costs, half a million values read out of arrays and put back: a fold of half a million plain steps takes 1.6 s.
+Snowflake's typed arrays were slower (15 s).
+
+**So trees stay on DuckDB,** and nothing is proposed for lite.
+
+## What lite would need for the rest
+
+The joins' two pieces, the key as a column and the columns listed, are in #429. The curves' are left:
 
 | Piece | Who changes | For which statements |
 |---|---|---|
-| A join key worked out from two or more tables is kept as a column of its level | lite, on Snowflake only, beside #429's rule | the first seven |
-| The columns that are read are listed instead of `*` | lite, on Snowflake only | the first seven: 12% less compiling alone, 30% with the keys |
 | The quote deltas solved by a fold | the pricing program, and lite's folds (below) | quote deltas, for every database |
 | The bootstrap as folds | the pricing program, and lite's folds (below) | the bootstrap, on Snowflake |
 
@@ -199,4 +262,5 @@ the same rows. `scripts/snowflake-by-hand/` holds three statements as they ran: 
 `bootstrap.sql` and `quote-deltas.sql` (the folds).
 
 The other forms, the small tests and the scripts that write and time them are on the branch `claude/pricing-spikes`,
-under `docs/records/pricing-2026-12-20/spikes/runs/snowflake-by-hand/`.
+under `docs/records/pricing-2026-12-20/spikes/runs/snowflake-by-hand/`. Those that time what lite writes now, and the tree
+by hand, are in `snowflake-now/` beside it.

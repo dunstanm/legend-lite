@@ -171,32 +171,28 @@ abstract class HistorySnapshots {
         return rows;
     }
 
-    /** A row's digest is one text's on every database, whatever its values; and a row that comes again is as it was. */
+    /** A row's digest is one text's on every database, whatever its values and in whatever order the model has its columns;
+     *  and a row that comes again is as it was. */
     @Test
     void aRowsDigestIsTheSameOnEveryDatabase() throws Exception {
-        HistoryLoads.Project p = project("""
-                datasetGroup=desk
-                [
-                  EVERY( ID: Varchar(20)[1], 'Free Text': String, N: BigInt, I: Int, S: SmallInt, T: TinyInt, F: Float4,
-                    D: Double, P: Decimal(10,2), Q: Numeric(12,3), AT: Timestamp, DAY: StrictDate, OK: Boolean ) pk=[ ID ];
-                ]
-                """);
-        String file = """
-                ID,Free Text,N,I,S,T,F,D,P,Q,AT,DAY,OK
-                a,"says ""hi"", twice",9223372036854775807,-2147483648,32767,1,1.5,0.1,12.3,1.125,2026-12-22T09:00:00.120,2026-12-22,true
-                b,é ünï,-9223372036854775808,0,0,0,-0.0,-1e300,-0.01,0,0001-01-01,9999-12-31,false
-                c,,,,,,,,,,,,
-                d,,,,,,NaN,-Infinity,,,,,
-                e,NULL,,,,,Infinity,5e-324,,,,,
-                """;
-        List<String> lines = List.of(
-                "\"a\",\"says \"\"hi\"\", twice\",9223372036854775807,-2147483648,32767,1,1.5000000000000000e+00,"
-                        + "1.0000000000000001e-01,12.30,1.125,2026-12-22 09:00:00.12,2026-12-22,true",
-                "\"b\",\"é ünï\",-9223372036854775808,0,0,0,0.0000000000000000e+00,-1.0000000000000001e+300,-0.01,0.000,"
-                        + "0001-01-01 00:00:00,9999-12-31,false",
-                "\"c\",,,,,,,,,,,,", "\"d\",,,,,,nan,-inf,,,,,",
-                "\"e\",\"NULL\",,,,,inf,4.9406564584124654e-324,,,,,");
-        assertEquals(List.of("EVERY,1,false,5,5,0,0"), p.load(null, "EVERY", file));
+        String database = on.database();
+        List<String> columns = List.of("ID: Varchar(20)[1]", "'Free Text': String", "N: BigInt", "I: Int", "S: SmallInt",
+                "T: TinyInt", "F: Float4", "D: Double", "P: Decimal(10,2)", "Q: Numeric(12,3)", "AT: Timestamp",
+                "DAY: StrictDate", "OK: Boolean");
+        String every = "datasetGroup=desk [ EVERY( %s ) pk=[ ID ]; ]";
+        HistoryLoads.Project p = project(database, every.formatted(String.join(", ", columns)), "");
+        List<String> file = List.of("ID,Free Text,N,I,S,T,F,D,P,Q,AT,DAY,OK",
+                "a,\"says \"\"hi\"\" twice\",9223372036854775807,-2147483648,32767,1,1.5,0.1,12.3,1.125,"
+                        + "2026-12-22T09:00:00.120,2026-12-22,true",
+                "b,é ünï,-9223372036854775808,0,0,0,-0.0,-1e300,-0.01,0,0001-01-01,9999-12-31,false",
+                "c,,,,,,,,,,,,", "d,,,,,,NaN,-Infinity,,,,,", "e,NULL,,,,,Infinity,5e-324,,,,,");
+        // by name: AT, D, DAY, F, Free Text, I, ID, N, OK, P, Q, S, T
+        List<String> lines = List.of("2026-12-22 09:00:00.12,1.0000000000000001e-01,2026-12-22,1.5000000000000000e+00,"
+                        + "\"says \"\"hi\"\" twice\",-2147483648,\"a\",9223372036854775807,true,12.30,1.125,32767,1",
+                "0001-01-01 00:00:00,-1.0000000000000001e+300,9999-12-31,0.0000000000000000e+00,\"é ünï\",0,\"b\","
+                        + "-9223372036854775808,false,-0.01,0.000,0,0",
+                ",,,,,,\"c\",,,,,,", ",-inf,,nan,,,\"d\",,,,,,", ",4.9406564584124654e-324,,inf,\"NULL\",,\"e\",,,,,,");
+        assertEquals(List.of("EVERY,1,false,5,5,0,0"), p.load(null, "EVERY", String.join("\n", file)));
         List<String> digests = new ArrayList<>();
         for (String line : lines) {
             digests.add(HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(line.getBytes(
@@ -204,8 +200,29 @@ abstract class HistorySnapshots {
         }
         String kept = "SELECT lake_digest, lake_in_id, lake_out_id FROM desk.every ORDER BY id";
         assertEquals(digests, p.rows(kept));
-        assertEquals(List.of("EVERY,2,false,5,0,0,0"), p.load("again", "EVERY", file));
+        assertEquals(List.of("EVERY,2,false,5,0,0,0"), p.load("again", "EVERY", String.join("\n", file)));
+        assertEquals(List.of("EVERY,3,false,5,0,0,0"), project(database, every.formatted(String.join(", ",
+                columns.reversed())), "").load("turned", "EVERY", file.stream().map(l -> String.join(",", List.of(
+                        l.split(",", -1)).reversed()) + "\n").collect(Collectors.joining())));
         assertEquals(digests, p.rows(kept));
+    }
+
+    /** A dataset may go from one way to the other: its table is the same, and where every row was overwritten none has a
+     *  digest, so the next snapshot that compares brings each again, once. */
+    @Test
+    void aDatasetMayChangeWhetherItCompares() throws Exception {
+        String database = on.database();
+        String columns = "[ T( ID: BigInt[1], NAME: Varchar(9) ) pk=[ ID ]%s; ]";
+        HistoryLoads.Project compares = project(database, columns.formatted(""), "");
+        HistoryLoads.Project overwrites = project(database, columns.formatted(OVERWRITE), "");
+        String file = "ID,NAME\n1,a\n2,b\n";
+        assertEquals(List.of("T,1,false,2,2,0,0"), compares.load("1", "T", file));
+        assertEquals(List.of("T,2,false,2,0,2,0"), overwrites.load("2", "T", file));
+        assertEquals(List.of("T,3,false,2,0,2,0"), overwrites.load("3", "T", file));
+        assertEquals(List.of("T,4,false,2,0,2,0"), compares.load("4", "T", file));
+        assertEquals(List.of("T,5,false,2,0,0,0"), compares.load("5", "T", file));
+        assertEquals(List.of("1,1,1,32", "1,2,2,0", "1,3,3,0", "1,4,999999999,32"), compares.rows(
+                "SELECT id, lake_in_id, lake_out_id, length(lake_digest) FROM t WHERE id = 1 ORDER BY lake_in_id"));
     }
 
     /** A row of more columns than one expression may be deep. */

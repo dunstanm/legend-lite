@@ -106,8 +106,9 @@ public final class HistoryPlanner {
                             : new Change.Snapshot(d.ingestPartitionColumns(), d.preprocessors().stream().anyMatch(
                                     Protocol.PIngestOverwriteOnSnapshot.class::isInstance), mayBeEmpty.contains(d.name())));
         }).toList();
-        String id = request != null ? request
-                : Hash.ofUtf8(String.join("\n", landings.stream().map(l -> l.file().digest()).toList())).hex();
+        // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
+        String id = request != null ? request : Hash.ofUtf8(String.join("\n", landings.stream().map(l ->
+                l.file().digest() + " " + l.name()).sorted().toList())).hex();
         SqlDialect dialect = Databases.dialect(connection.databaseType());
         return new Batch(ingest, landings, WrittenTimes.zones(declared), id, dialect, Targets.of(new ExecutionPlan.Database.Declared(
                 ConnectionPlans.of(connection), null), dialect)).plan();
@@ -127,19 +128,35 @@ public final class HistoryPlanner {
         List<SqlDdl.Column> key() {
             return own().stream().filter(SqlDdl.Column::primaryKey).toList();
         }
+
+        /** A column that being milestoned adds, by its name. */
+        SqlDdl.Column milestone(String name) {
+            return table.columns().stream().filter(c -> c.name().equals(name)).findFirst().orElseThrow();
+        }
     }
 
     /** What a batch does to the rows its table keeps. */
     private sealed interface Change {
 
+        /** Whether it compares its rows with those kept, by a digest of each. */
+        boolean compares();
+
         /** It adds its own and changes none. */
         record Append() implements Change {
+            @Override
+            public boolean compares() {
+                return false;
+            }
         }
 
         /** It is the whole set, or that of each of the {@code partitions} it has a row in: the open rows it does not hold
          *  just as they are are closed, and what it holds beside the others is added. {@code overwrite}: every open row
          *  is closed and every one of its own added, none compared. */
         record Snapshot(List<String> partitions, boolean overwrite, boolean mayBeEmpty) implements Change {
+            @Override
+            public boolean compares() {
+                return !overwrite;
+            }
         }
     }
 
@@ -185,7 +202,7 @@ public final class HistoryPlanner {
                     + " a history target lands so far";
         }
         List<String> names = columns.columns().stream().map(com.legend.protocol.TypeExpression.Column::name).toList();
-        List<String> added = appended ? IngestWords.APPENDED : IngestWords.MILESTONES;
+        List<String> added = appended ? IngestWords.BATCHES : IngestWords.MILESTONES;
         for (String name : names) {
             if (added.stream().anyMatch(name::equalsIgnoreCase)) {
                 return "declares the column " + name + ", which its history adds";
@@ -312,42 +329,43 @@ public final class HistoryPlanner {
             if (kept.schema() != null) {
                 ddl(new SqlDdl.CreateSchema(kept.schema(), kept.quoting().schema()));
             }
-            ddl(kept);
             SqlDdl.CreateTable model = temporary("__made", kept.columns());
-            ddl(model);
+            landing.making(kept, model, l.change() instanceof Change.Append ? null : new BatchLanding.OpenRows(l.key(),
+                    l.milestone(IngestWords.LAKE_OUT_ID), IngestWords.OPEN_BATCH_ID)).forEach(s ->
+                            effect("a table's making", s));
             steps.add(new ExecutionPlan.Check(PlanMaker.sql(landing.asDeclared(kept, model), dialect, target)));
             drop(model.table());
 
-            SqlDdl.Column digest = l.change() instanceof Change.Append ? null : kept.columns().stream()
-                    .filter(c -> c.name().equals(IngestWords.LAKE_DIGEST)).findFirst().orElseThrow();
             DataRef.Csv csv = csv(l.file());
+            SqlDdl.Column digest = l.change().compares() ? l.milestone(IngestWords.LAKE_DIGEST) : null;
             steps.add(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP, LoadSteps.delivered(l.file(), landing.staging(
                     temporary(STAGED, l.own()), digest, csv.delimiter(), csv.quote(), l.dates())), target));
-            SqlExpr number = column("b", "batch_id");
             switch (l.change()) {
-                case Change.Append a -> add(l, null, List.of(value(IngestWords.LAKE_BATCH_ID, SqlType.Scalar.BIGINT, number),
-                        value(IngestWords.LAKE_APPEND_TIME, SqlType.Scalar.TIMESTAMP, now())));
+                case Change.Append a -> add(l, null);
                 case Change.Snapshot s -> {
                     if (!s.mayBeEmpty()) {
                         refuseEmpty(l);
                     }
                     close(l, s);
-                    SqlExpr unchanged = new SqlExpr.Exists(select(kept(l, "t"), and(open(), same(l.key())), List.of(one())));
-                    add(l, s.overwrite() ? null : not(unchanged), List.of(
-                            value(IngestWords.LAKE_DIGEST, SqlType.Scalar.VARCHAR, staged(IngestWords.LAKE_DIGEST)),
-                            value(IngestWords.LAKE_IN_ID, SqlType.Scalar.BIGINT, number),
-                            value(IngestWords.LAKE_OUT_ID, SqlType.Scalar.BIGINT, new SqlExpr.IntLit(
-                                    IngestWords.OPEN_BATCH_ID))));
+                    add(l, !s.compares() ? null : not(new SqlExpr.Exists(select(kept(l, "t"), and(open(), same(l.key())),
+                            List.of(one())))));
                 }
             }
             recorded(l);
             drop(STAGED);
         }
 
-        /** The staged rows added to {@code l}'s table where {@code where}, each with {@code more} after its own columns. */
-        private void add(Landing l, @Nullable SqlExpr where, List<SqlSelect.Projection> more) {
-            List<SqlSelect.Projection> values = Stream.concat(l.own().stream().map(c -> new SqlSelect.Projection(
-                    staged(c.name()), c.name(), null)), more.stream()).toList();
+        /** The staged rows added to {@code l}'s table where {@code where}, each this batch's and open. */
+        private void add(Landing l, @Nullable SqlExpr where) {
+            List<SqlSelect.Projection> values = new ArrayList<>(l.own().stream().map(c -> new SqlSelect.Projection(
+                    staged(c.name()), c.name(), null)).toList());
+            if (l.change() instanceof Change.Snapshot) {
+                values.add(value(IngestWords.LAKE_DIGEST, SqlType.Scalar.VARCHAR, l.change().compares()
+                        ? staged(IngestWords.LAKE_DIGEST) : text("")));
+            }
+            values.add(value(IngestWords.LAKE_IN_ID, SqlType.Scalar.BIGINT, column("b", "batch_id")));
+            values.add(value(IngestWords.LAKE_OUT_ID, SqlType.Scalar.BIGINT, new SqlExpr.IntLit(
+                    IngestWords.OPEN_BATCH_ID)));
             write(new SqlDml.InsertSelect(l.table().schema(), l.table().table(), l.table().quoting(), values.stream().map(
                     SqlSelect.Projection::outputName).toList(), new LinkedHashSet<>(l.own().stream().filter(
                             SqlDdl.Column::declaredQuoted).map(SqlDdl.Column::name).toList()),
@@ -361,9 +379,9 @@ public final class HistoryPlanner {
             if (!s.partitions().isEmpty()) {
                 ended = and(ended, isStaged(l.own().stream().filter(c -> s.partitions().contains(c.name())).toList()));
             }
-            if (!s.overwrite()) {
-                ended = and(ended, not(isStaged(l.table().columns().stream().filter(c -> l.key().contains(c)
-                        || c.name().equals(IngestWords.LAKE_DIGEST)).toList())));
+            if (s.compares()) {
+                ended = and(ended, not(isStaged(Stream.concat(l.key().stream(), Stream.of(l.milestone(
+                        IngestWords.LAKE_DIGEST))).toList())));
             }
             write(new SqlDml.Update(l.table().schema(), l.table().table(), l.table().quoting(), "t", Map.of(), List.of(
                     new SqlDml.Update.Assignment(IngestWords.LAKE_OUT_ID, false, new SqlExpr.ScalarSubquery(select(number(),
@@ -529,9 +547,9 @@ public final class HistoryPlanner {
             return new SqlDdl.CreateTable(null, name, NameQuoting.BARE, columns, false, true);
         }
 
-        /** {@code l}'s table as its rows are kept: a milestoned one as the model declares it, a key's every version beside the
-         *  others; an appended one with each row's batch and time after its own columns, and no key, since a later batch
-         *  may bring one again. */
+        /** {@code l}'s table as its rows are kept: a milestoned one as the model declares it, every version of a key
+         *  beside the others; an appended one with the batch each row came in and the one it went out in after its own
+         *  columns, so that one rule reads any table as of a batch, and no key, since a later batch may bring one again. */
         private static SqlDdl.CreateTable kept(Landing l) {
             SqlDdl.CreateTable table = l.table();
             if (l.change() instanceof Change.Snapshot) {
@@ -539,10 +557,9 @@ public final class HistoryPlanner {
             }
             List<SqlDdl.Column> columns = new ArrayList<>(table.columns().stream().map(c -> new SqlDdl.Column(c.name(),
                     c.declaredQuoted(), c.type(), c.notNull() || c.primaryKey(), false)).toList());
-            columns.add(new SqlDdl.Column(IngestWords.LAKE_BATCH_ID, false, plain(SqlDdl.ColumnType.Kind.BIGINT), true,
-                    false));
-            columns.add(new SqlDdl.Column(IngestWords.LAKE_APPEND_TIME, false,
-                    plain(SqlDdl.ColumnType.Kind.TIMESTAMP), true, false));
+            for (String batch : IngestWords.BATCHES) {
+                columns.add(new SqlDdl.Column(batch, false, plain(SqlDdl.ColumnType.Kind.BIGINT), true, false));
+            }
             return new SqlDdl.CreateTable(table.schema(), table.table(), table.quoting(), columns, false, true);
         }
 

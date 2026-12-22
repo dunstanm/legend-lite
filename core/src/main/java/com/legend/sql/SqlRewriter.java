@@ -119,6 +119,11 @@ public abstract class SqlRewriter {
                 yield i == sub.inner() ? sub
                         : new SqlSource.Subselect(i, sub.alias(), sub.frameName());
             }
+            case SqlSource.Unpivot up -> {
+                SqlQuery rows = rewrite(up.rows());
+                yield rows == up.rows() ? up
+                        : new SqlSource.Unpivot(rows, up.column(), up.value(), up.name(), up.alias());
+            }
             case SqlSource.ListElements le -> {
                 SqlExpr list = rewriteExpr(le.list());
                 yield list == le.list() ? le : new SqlSource.ListElements(list, le.alias(), le.element(), le.ordinal());

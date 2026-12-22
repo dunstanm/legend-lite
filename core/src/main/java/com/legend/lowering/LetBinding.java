@@ -550,6 +550,8 @@ final class LetBinding {
             case SqlSource.Catalog c -> c;
             case SqlSource.GridReport g -> new SqlSource.GridReport(map(g.grid(), f), g.part(), g.alias(), g.outputs());
             case SqlSource.Subselect sub -> new SqlSource.Subselect(map(sub.inner(), f), sub.alias(), sub.frameName());
+            case SqlSource.Unpivot up -> new SqlSource.Unpivot(map(up.rows(), f), up.column(), up.value(), up.name(),
+                    up.alias());
             case SqlSource.Join j -> new SqlSource.Join(mapSource(j.left(), f), mapSource(j.right(), f), j.kind(),
                     opt(j.on(), f), j.outputs());
             case SqlSource.Values v -> new SqlSource.Values(v.rows().stream()

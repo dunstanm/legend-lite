@@ -155,6 +155,7 @@ public final class ScanColumns {
             case SqlSource.GridReport g -> out.add(g.alias());
             case SqlSource.Catalog c -> out.add(c.alias());
             case SqlSource.Subselect s -> out.add(s.alias());
+            case SqlSource.Unpivot up -> out.add(up.alias());
             case SqlSource.Pivot p -> rootSpine(p.source(), out);
             case SqlSource.Values v -> out.add(v.alias());
             case SqlSource.ListElements le -> out.add(le.alias());
@@ -223,6 +224,10 @@ public final class ScanColumns {
                 // the inner select's OWN clauses (filters, keys) are uses
                 // even when nothing outside reads its columns
                 scanQuery(s.inner(), outer, out, false);
+            }
+            case SqlSource.Unpivot up -> {
+                env.put(up.alias(), subResolver(up.rows(), outer, out));
+                scanQuery(up.rows(), outer, out, false);
             }
             case SqlSource.Values v -> env.put(v.alias(),
                     (col, ctx, o) -> { });

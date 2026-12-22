@@ -33,6 +33,24 @@ final class PostgresBatchLanding extends BatchLanding {
                         .map(t -> "to_regclass(" + literal(named(t)) + ") IS NULL").collect(Collectors.joining(" OR ")));
     }
 
+    /** {@inheritDoc} The current rows have an index of their own: among many versions they are few. It is made on
+     *  {@code made}, which {@code table} is made like: a statement of its own would lock {@code table} at every batch,
+     *  the index there already or not. */
+    @Override
+    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
+        List<String> all = new ArrayList<>(List.of(dialect.render(made)));
+        if (open != null) {
+            all.add("CREATE INDEX ON " + named(made) + " (" + open.key().stream().map(this::declared).collect(
+                    Collectors.joining(", ")) + ") WHERE " + declared(open.closedBy()) + " = " + open.never());
+        }
+        all.add("CREATE TABLE IF NOT EXISTS " + named(table) + " (LIKE " + named(made) + " INCLUDING ALL)");
+        return List.copyOf(all);
+    }
+
+    private String declared(SqlDdl.Column c) {
+        return dialect.ddlIdentifier(c.name(), c.declaredQuoted());
+    }
+
     @Override
     public String defaultSchema() {
         return "public";

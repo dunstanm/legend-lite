@@ -2,8 +2,8 @@
 
 The user, 2026-12-21: "We should definitely fix all of these bugs … Let's write down list of bugs so we don't lose
 them". Each is to be fixed in lite as a product change, with its own tests; the spike's workaround is named only to say
-how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 12, but for a recursion's
-step.
+how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 10, 12, 16 and 17, but for
+what each says is left.
 
 ## Wrong answers
 
@@ -42,7 +42,8 @@ step.
    - *Upstream:* worth reporting to ClickHouse as well.
 3. **Snowflake refuses a filter on a recursion's own rows.** Lite writes `$r->filter(...)` in a recursive step as a
    derived table over the recursive reference, which Snowflake refuses: "'__WALK0' is an invalid Recursive CTE".
-   - *Fix:* write the filter as the recursive step's own `WHERE`.
+   - *Fix:* write the filter as the recursive step's own `WHERE`. It would not be enough for the trees, whose step reads a
+     neighbouring row: Snowflake refuses a window function there too (`../snowflake-by-hand.md`, "Trees").
    - *Spike's workaround:* the round cap goes in the join's condition.
 4. **Databricks refuses a recursion past 100 rounds or a million rows.** These are its defaults, and both are
    refused by name.
@@ -92,6 +93,16 @@ step.
     expression over an aggregate whatever its test says.
     - *Fix:* the aggregate computed in a level of its own, over which MySQL reads the test (measured by hand). It is
       what `WindowsComputedBelow` does for a window.
+24. **On DuckDB, whole numbers read from an INTEGER column overflow at 32 bits.** `($x.trade * 100000) * 1000` stops
+    with "Overflow in multiplication of INT32 (99 * 100000000)!", where Pure's Integer holds the product.
+    - *Why:* lite writes the column as it is (`t0."trade" * 100000 * 1000`), and DuckDB multiplies two INTEGERs in 32
+      bits.
+    - *Spike's workaround:* lookup keys kept below 2^31.
+    - *Fix:* widen a column narrower than BIGINT where arithmetic reads it. Not measured: its cost, and the other
+      databases.
+
+27. **On Snowflake a query that answers a list of decimals is refused.** `range(1, 5)->map(x | $x * 1.50D)` stops with
+    "an UNNEST Snowflake cannot place reached the writer"; DuckDB and BigQuery answer it.
 
 ## Slow
 
@@ -99,6 +110,12 @@ step.
     `GET(list, INDEX)`, which builds the list again for each element; an overnight coupon's 250 days cost 250 x 250.
     - *Fix:* flatten the list itself and read `VALUE` (`scripts/snowflake-flatten-spike.diff`).
     - *Measured:* the staged book went from over 5 minutes to 18 to 25 s.
+    - *BigQuery did the same* (`xs[SAFE_OFFSET(position)]`): a Monte Carlo of 100,000 paths had not finished in 85 s.
+    - *It was never only ranges:* a query that answers a list of 100,000 numbers had not finished in a minute on either.
+    - *Fixed* on both: a list alone is expanded itself. Where one of its elements may be NULL, which Snowflake's FLATTEN
+      drops, each element is first put in a list of its own.
+    - *Left:* lists side by side on both, a list of structs on BigQuery, and every list on MariaDB and SQLite are still
+      read by position.
 11. **A let over a recursion's result, read twice, is written out at each read, and the recursion runs twice.**
     - *Spike's workaround:* spike 5 reads each recursion by name.
 12. **A row-level let, or a function's body, is written out at every read.**
@@ -113,6 +130,9 @@ step.
 14. **DuckDB misjudges sizes lite leaves it to guess.** These are not DuckDB bugs, but lite's SQL meets them.
     - It estimates `UNNEST(range(...))` at one row. Lookups that shared a calendar-name key were joined to each other
       first, filling 26 GB of temporary space. One integer key per lookup fixed it.
+    - *Fix for that one:* write a range whose bounds are constants as a table, `FROM range(0, 9000)`, which DuckDB sizes
+      right. The same two lookups then take 0.01 s, where the unnested list runs out of 4 GB in 6 s
+      (`scripts/duckdb_speed/micro_range.py`). It is for safety, not speed: README, "What did not help".
     - It cannot size a common table expression. Spike 5 joined 8 million discount factors to 2.3 million quotes on
       the quote set alone, making 184 million rows twice. Storing the lets as tables fixed it.
 16. **Snowflake compiles a formula at its written-out size, however short its SQL.** It writes a subquery's columns back
@@ -130,12 +150,21 @@ step.
     day from one table plus a lag from another) made it join two calendars first, 500 million rows. With 11 legs in the
     book it picked a better order by itself; with 63 it did not, in six of the seven rates, options and risk statements.
     - *Fix, by hand:* the key made a plain column of a level Snowflake cannot see through. All seven statements then
-      run in 0.5 to 2.0 s, and 100,002 swaps in 11 s (`../snowflake-by-hand.md`). Not built.
+      run in 0.5 to 2.0 s, and 100,002 swaps in 11 s (`../snowflake-by-hand.md`). Built in #429.
 18. **Inside a recursion, Snowflake writes a shared part out again at every read.** Spike 5's bootstrap comes to 107
     million characters and does not compile. Its quote deltas have no recursion, but square a matrix again and again,
     seven parts deep, most reading the ones before twice: 357 million.
     - *Fix, by hand:* both written with folds, in one statement each, with nothing stored: 12 to 23 s of compiling and
       1 to 2 s of running (`../snowflake-by-hand.md`). The Pure program changes, and 19 to 21 come first.
+25. **While it plans, lite walks a shared part of a program again at every read.** The better programs for the swaps'
+    deltas and scenarios (README, "How long lite takes to plan") take 2.9 s and 4.8 s to plan in a warm process, longer
+    than DuckDB takes to run them on four threads.
+    - *Why:* a `let` of a relation is one object that each of its reads points to. Some twenty of the planner's walks
+      follow every pointer and remember nothing, so the deltas' 5,669 nodes are visited 2.1 million times a walk. Lets
+      that read lets multiply. `Lowerer.cellGrids`, `StoreEscapees.check` and `RootComparison.over` are 60% of it.
+    - *Measured:* those three made to visit a node once (`scripts/plan-walks-once-spike.diff`) take the two programs
+      from 3.4 to 1.7 s and from 5.9 to 2.5 s, one sitting each, and lite writes the same SQL byte for byte.
+    - *Fix:* every walk visits a node once, or a shared `let` stays shared through the planner.
 
 ## To check
 
@@ -146,6 +175,11 @@ step.
 21. **A group's values gathered into one list.** `groupBy(~[dept], ~[v: r | $r.age : y | $y->toVariant()])` stops with
     an internal message ("an instance literal has no row scope for $y"). A fold over a curve's rows needs such a list.
     What upstream answers comes first.
+
+26. **A list inside another list, in `project` over written instances, stays a list.**
+    `[^P(kids=[^K(k=1, toys=['t', 'u'])])]->project(~[k: p | $p.kids.k, toy: p | $p.kids.toys])` answers one row whose
+    `toy` is the list `['t', 'u']` on DuckDB; Snowflake and BigQuery refuse it where another instance has no kids. Lite
+    expands only the first list on the way (`InstanceProjection`). What upstream answers comes first.
 
 ## Designs they point to
 
