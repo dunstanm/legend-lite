@@ -112,27 +112,7 @@ Mapping trade_capture::Mapping
       isBlock: [trade_capture::Store]TC_TRADE.IS_BLOCK,
       isCancelled: [trade_capture::Store]TC_TRADE.IS_CANCELLED,
       accruedInterest: [trade_capture::Store]TC_TRADE.ACCRUED_INTEREST,
-      comment: [trade_capture::Store]TC_TRADE.COMMENT_TEXT,
-      sideLetterCsa: [trade_capture::Store]TC_TRADE.SIDE_LETTER_CSA
-   }
-
-   *trade_capture::TradeLeg[tcTradeLeg]: Relational
-   {
-      ~primaryKey ( [trade_capture::Store]TC_TRADE_LEG.LEG_ID )
-      ~mainTable [trade_capture::Store]TC_TRADE_LEG
-      legId: [trade_capture::Store]TC_TRADE_LEG.LEG_ID,
-      legNumber: [trade_capture::Store]TC_TRADE_LEG.LEG_NUMBER,
-      legType: [trade_capture::Store]TC_TRADE_LEG.LEG_TYPE,
-      legSide: EnumerationMapping TcTradeSideMapping: [trade_capture::Store]TC_TRADE_LEG.LEG_SIDE,
-      legQuantity: [trade_capture::Store]TC_TRADE_LEG.LEG_QUANTITY,
-      legPrice: [trade_capture::Store]TC_TRADE_LEG.LEG_PRICE,
-      legCurrency: [trade_capture::Store]TC_TRADE_LEG.LEG_CURRENCY,
-      legStartDate: [trade_capture::Store]TC_TRADE_LEG.LEG_START_DATE,
-      legEndDate: [trade_capture::Store]TC_TRADE_LEG.LEG_END_DATE,
-      payReceive: [trade_capture::Store]TC_TRADE_LEG.PAY_RECEIVE,
-      fixedRate: [trade_capture::Store]TC_TRADE_LEG.FIXED_RATE,
-      floatingIndex: [trade_capture::Store]TC_TRADE_LEG.FLOATING_INDEX,
-      spread: [trade_capture::Store]TC_TRADE_LEG.SPREAD
+      comment: [trade_capture::Store]TC_TRADE.COMMENT_TEXT
    }
 
    *trade_capture::BlockTrade[tcBlockTrade]: Relational
@@ -223,16 +203,37 @@ Mapping trade_capture::Mapping
 
    *trade_capture::TradeVersion[tcTradeVersion]: Relational
    {
-      ~primaryKey ( [trade_capture::Store]TC_TRADE_VERSION.VERSION_ID )
+      ~primaryKey
+      (
+         [trade_capture::Store]TC_TRADE_VERSION.TRADE_ID,
+         [trade_capture::Store]TC_TRADE_VERSION.FROM_Z,
+         [trade_capture::Store]TC_TRADE_VERSION.IN_Z
+      )
       ~mainTable [trade_capture::Store]TC_TRADE_VERSION
-      versionId: [trade_capture::Store]TC_TRADE_VERSION.VERSION_ID,
       versionNumber: [trade_capture::Store]TC_TRADE_VERSION.VERSION_NUMBER,
+      versionStatus: EnumerationMapping TcTradeStatusMapping: [trade_capture::Store]TC_TRADE_VERSION.VERSION_STATUS,
+      side: EnumerationMapping TcTradeSideMapping: [trade_capture::Store]TC_TRADE_VERSION.SIDE,
       versionQuantity: [trade_capture::Store]TC_TRADE_VERSION.VERSION_QUANTITY,
       versionPrice: [trade_capture::Store]TC_TRADE_VERSION.VERSION_PRICE,
-      versionStatus: EnumerationMapping TcTradeStatusMapping: [trade_capture::Store]TC_TRADE_VERSION.VERSION_STATUS,
-      validFrom: [trade_capture::Store]TC_TRADE_VERSION.VALID_FROM,
-      validTo: [trade_capture::Store]TC_TRADE_VERSION.VALID_TO,
+      paymentCount: [trade_capture::Store]TC_TRADE_VERSION.PAYMENT_COUNT,
+      sideLetterCsa: [trade_capture::Store]TC_TRADE_VERSION.SIDE_LETTER_CSA,
       changedBy: [trade_capture::Store]TC_TRADE_VERSION.CHANGED_BY
+   }
+
+   *trade_capture::TradePayment[tcTradePayment]: Relational
+   {
+      ~primaryKey
+      (
+         [trade_capture::Store]TC_TRADE_PAYMENT.TRADE_ID,
+         [trade_capture::Store]TC_TRADE_PAYMENT.PAYMENT_ID,
+         [trade_capture::Store]TC_TRADE_PAYMENT.FROM_Z,
+         [trade_capture::Store]TC_TRADE_PAYMENT.IN_Z
+      )
+      ~mainTable [trade_capture::Store]TC_TRADE_PAYMENT
+      paymentId: [trade_capture::Store]TC_TRADE_PAYMENT.PAYMENT_ID,
+      paymentCurrency: [trade_capture::Store]TC_TRADE_PAYMENT.CCY,
+      paymentAmount: [trade_capture::Store]TC_TRADE_PAYMENT.AMOUNT,
+      payDate: [trade_capture::Store]TC_TRADE_PAYMENT.PAY_DATE
    }
 
    *trade_capture::TradeIdentifier[tcTradeIdentifier]: Relational
@@ -361,7 +362,9 @@ Mapping trade_capture::Mapping
       ~primaryKey
       (
          [trade_capture::Store]TC_ENTITY_CSA.BOOKING_ENTITY_ID,
-         [trade_capture::Store]TC_ENTITY_CSA.COUNTERPARTY_ENTITY_ID
+         [trade_capture::Store]TC_ENTITY_CSA.COUNTERPARTY_ENTITY_ID,
+         [trade_capture::Store]TC_ENTITY_CSA.FROM_Z,
+         [trade_capture::Store]TC_ENTITY_CSA.IN_Z
       )
       ~mainTable [trade_capture::Store]TC_ENTITY_CSA
       csa: [trade_capture::Store]TC_ENTITY_CSA.CSA
@@ -477,12 +480,12 @@ Mapping trade_capture::Mapping
       )
    }
 
-   trade_capture::LegInstrument: Relational
+   trade_capture::VersionInstrument: Relational
    {
       AssociationMapping
       (
-         legInstrument[tcTradeLeg, ciBase]: [trade_capture::Store]@Tc_LegInstrument,
-         instrumentLegs[ciBase, tcTradeLeg]: [trade_capture::Store]@Tc_LegInstrument
+         versionInstrument[tcTradeVersion, ciBase]: [trade_capture::Store]@Tc_VersionInstrument,
+         instrumentVersions[ciBase, tcTradeVersion]: [trade_capture::Store]@Tc_VersionInstrument
       )
    }
 
@@ -492,6 +495,15 @@ Mapping trade_capture::Mapping
       (
          book[tcTrade, cbBook]: [trade_capture::Store]@Tc_TradeBook,
          bookedTrades[cbBook, tcTrade]: [trade_capture::Store]@Tc_TradeBook
+      )
+   }
+
+   trade_capture::VersionBook: Relational
+   {
+      AssociationMapping
+      (
+         versionBook[tcTradeVersion, cbBook]: [trade_capture::Store]@Tc_VersionBook,
+         bookVersions[cbBook, tcTradeVersion]: [trade_capture::Store]@Tc_VersionBook
       )
    }
 
@@ -568,15 +580,6 @@ Mapping trade_capture::Mapping
       )
    }
 
-   trade_capture::TradeLegs: Relational
-   {
-      AssociationMapping
-      (
-         legs[tcTrade, tcTradeLeg]: [trade_capture::Store]@Tc_TradeLeg,
-         legTrade[tcTradeLeg, tcTrade]: [trade_capture::Store]@Tc_TradeLeg
-      )
-   }
-
    trade_capture::TradeBlockLink: Relational
    {
       AssociationMapping
@@ -637,6 +640,24 @@ Mapping trade_capture::Mapping
       (
          versions[tcTrade, tcTradeVersion]: [trade_capture::Store]@Tc_TradeVersionLink,
          versionTrade[tcTradeVersion, tcTrade]: [trade_capture::Store]@Tc_TradeVersionLink
+      )
+   }
+
+   trade_capture::TradePayments: Relational
+   {
+      AssociationMapping
+      (
+         payments[tcTrade, tcTradePayment]: [trade_capture::Store]@Tc_TradePayment,
+         paymentTrade[tcTradePayment, tcTrade]: [trade_capture::Store]@Tc_TradePayment
+      )
+   }
+
+   trade_capture::VersionCounterparty: Relational
+   {
+      AssociationMapping
+      (
+         versionCounterparty[tcTradeVersion, tcCounterparty]: [trade_capture::Store]@Tc_VersionCounterparty,
+         counterpartyVersions[tcCounterparty, tcTradeVersion]: [trade_capture::Store]@Tc_VersionCounterparty
       )
    }
 

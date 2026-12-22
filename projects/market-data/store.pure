@@ -16,7 +16,7 @@ Database market_data::Store
       INDEX_KIND VARCHAR(16) NOT NULL,
       TENOR_LENGTH INTEGER,
       TENOR_UNIT VARCHAR(8),
-      DAY_COUNT VARCHAR(16) NOT NULL,
+      DAY_COUNT VARCHAR(24) NOT NULL,
       BUSINESS_DAY_CONVENTION VARCHAR(24) NOT NULL,
       IS_END_OF_MONTH BIT NOT NULL,
       FIXING_CALENDAR_ID VARCHAR(40) NOT NULL,
@@ -24,13 +24,20 @@ Database market_data::Store
       FIXING_OFFSET_DAYS INTEGER NOT NULL
    )
 
-   // A correction is a later publication of the same fixing, never an update, so a past valuation reruns to the
-   // same answer.
+   // One day's snapshot. Its curves' rates and discount factors are measured from that day.
+   Table MD_MARKET
+   (
+      MARKET_ID VARCHAR(40) PRIMARY KEY,
+      MARKET_DATE DATE NOT NULL
+   )
+
+   // A correction is a later row for the same day, never an update, so a past valuation reruns to the same answer.
+   // RECEIVED_AT is when it reached us, not when its administrator published it: a valuation read what had arrived.
    Table MD_FIXING
    (
       RATE_INDEX VARCHAR(32) PRIMARY KEY,
       FIXING_DATE DATE PRIMARY KEY,
-      PUBLISHED_AT TIMESTAMP PRIMARY KEY,
+      RECEIVED_AT TIMESTAMP PRIMARY KEY,
       FIXING_RATE DOUBLE NOT NULL
    )
 
@@ -65,14 +72,17 @@ Database market_data::Store
       DISCOUNT_CURVE_ID VARCHAR(48) NOT NULL
    )
 
+   // By the CSA too, because one index has a different swap rate at each clearing house.
    Table MD_INDEX_BINDING
    (
       MODEL_ID VARCHAR(40) PRIMARY KEY,
+      CSA VARCHAR(40) PRIMARY KEY,
       RATE_INDEX VARCHAR(32) PRIMARY KEY,
       PROJ_CURVE_ID VARCHAR(48) NOT NULL
    )
 
    Join Md_FixingIndex(MD_FIXING.RATE_INDEX = MD_RATE_INDEX.RATE_INDEX)
+   Join Md_KnotMarket(MD_CURVE_KNOT.MARKET_ID = MD_MARKET.MARKET_ID)
    Join Md_KnotCurve(MD_CURVE_KNOT.MODEL_ID = MD_CURVE.MODEL_ID and MD_CURVE_KNOT.CURVE_ID = MD_CURVE.CURVE_ID)
    Join Md_DiscountCurve(MD_DISCOUNT_BINDING.MODEL_ID = MD_CURVE.MODEL_ID and MD_DISCOUNT_BINDING.DISCOUNT_CURVE_ID = MD_CURVE.CURVE_ID)
    Join Md_ProjectionCurve(MD_INDEX_BINDING.MODEL_ID = MD_CURVE.MODEL_ID and MD_INDEX_BINDING.PROJ_CURVE_ID = MD_CURVE.CURVE_ID)

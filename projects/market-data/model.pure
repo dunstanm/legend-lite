@@ -22,8 +22,10 @@ Enum market_data::MdDayCount
    ACT_365F,
    // ISDA's bond basis
    THIRTY_360,
-   // the Eurobond basis, not 30E/360 (ISDA)
+   // the Eurobond basis
    THIRTY_E_360,
+   // reads the contract's last date: the end of February counts as the 30th on every date but that one
+   THIRTY_E_360_ISDA,
    ACT_ACT_ISDA
 }
 
@@ -74,11 +76,19 @@ Class market_data::MdRateIndex
    fixings: market_data::MdFixing[*];
 }
 
+Class market_data::MdMarket
+{
+   marketId: String[1];
+   marketDate: StrictDate[1];
+
+   knots: market_data::MdCurveKnot[*];
+}
+
 Class market_data::MdFixing
 {
    rateIndex: String[1];
    fixingDate: StrictDate[1];
-   publishedAt: DateTime[1];
+   receivedAt: DateTime[1];
    fixingRate: Float[1];
 }
 
@@ -105,6 +115,7 @@ Class market_data::MdCurveKnot
    knotValue: Float[1];
 
    curve: market_data::MdCurve[0..1];
+   market: market_data::MdMarket[0..1];
 }
 
 Class market_data::MdDiscountBinding
@@ -120,6 +131,7 @@ Class market_data::MdDiscountBinding
 Class market_data::MdIndexBinding
 {
    modelId: String[1];
+   csa: String[1];
    rateIndex: String[1];
    projCurveId: String[1];
 

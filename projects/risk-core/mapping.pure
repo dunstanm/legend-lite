@@ -446,12 +446,18 @@ Mapping risk_core::Mapping
       isRegulatory: [risk_core::Store]RSK_STRESS_SCENARIO.IS_REGULATORY,
       ownerTeam: [risk_core::Store]RSK_STRESS_SCENARIO.OWNER_TEAM,
       approvedOn: [risk_core::Store]RSK_STRESS_SCENARIO.APPROVED_ON,
-      valuationDate: [risk_core::Store]RSK_STRESS_SCENARIO.VALUATION_DATE,
-      valuationTs: [risk_core::Store]RSK_STRESS_SCENARIO.VALUATION_TS,
-      marketId: [risk_core::Store]RSK_STRESS_SCENARIO.MARKET_ID,
       shocks[rskScenarioShock]: [risk_core::Store]@Rsk_ScenarioShock,
-      results[rskStressResult]: [risk_core::Store]@Rsk_ScenarioResult,
-      knots[mdCurveKnot]: [risk_core::Store]@Rsk_ScenarioKnot
+      results[rskStressResult]: [risk_core::Store]@Rsk_ScenarioResult
+   }
+
+   risk_core::RskValuation[rskValuation]: Relational
+   {
+      ~primaryKey ( [risk_core::Store]RSK_VALUATION.VALUATION_ID )
+      ~mainTable [risk_core::Store]RSK_VALUATION
+      valuationId: [risk_core::Store]RSK_VALUATION.VALUATION_ID,
+      marketId: [risk_core::Store]RSK_VALUATION.MARKET_ID,
+      valuationTs: [risk_core::Store]RSK_VALUATION.VALUATION_TS,
+      market[mdMarket]: [risk_core::Store]@Rsk_ValuationMarket
    }
 
    risk_core::RskScenarioSet[rskScenarioSet]: Relational
@@ -493,7 +499,6 @@ Mapping risk_core::Mapping
       shockType: [risk_core::Store]RSK_SCENARIO_SHOCK.SHOCK_TYPE,
       shockValue: [risk_core::Store]RSK_SCENARIO_SHOCK.SHOCK_VALUE,
       shockUnit: [risk_core::Store]RSK_SCENARIO_SHOCK.SHOCK_UNIT,
-      isRelative: [risk_core::Store]RSK_SCENARIO_SHOCK.IS_RELATIVE,
       scenario[rskScenario]: [risk_core::Store]@Rsk_ScenarioShock,
       factor[rskFactor]: [risk_core::Store]@Rsk_ShockFactor
    }

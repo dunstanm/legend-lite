@@ -1,6 +1,6 @@
 ###Pure
-// pricing -- trades as payouts: a product is a combination of a few kinds of payment obligation, so a new product is
-// new rows and not a new table.
+// pricing -- contracts as payouts: a product is a combination of a few kinds of payment obligation, so a new product
+// is new rows and not a new table.
 
 Enum pricing::PrPayoutKind
 {
@@ -15,21 +15,41 @@ Enum pricing::PrFrequencyUnit
    TERM
 }
 
-// Which period is not a whole one. NONE says every period is, and dates that do not fit are refused.
-Enum pricing::PrStub
+// The day each period rolls on, before it is moved to a business day.
+Enum pricing::PrRollRule
 {
-   NONE,
-   SHORT_FRONT,
-   LONG_FRONT,
-   SHORT_BACK,
-   LONG_BACK
+   // the roll day, or the month's last where the month is shorter
+   DAY,
+   // the month's last day
+   MONTH_END,
+   // the third Wednesday
+   IMM,
+   // a frequency in weeks, or a single period
+   NONE
 }
 
 Enum pricing::PrPaymentTiming
 {
    PERIOD_END,
    // at the period's start, discounted over it at its own rate, as an FRA settles
-   PERIOD_START_DISCOUNTED
+   PERIOD_START_DISCOUNTED,
+   // the Australian way: refused in version 1
+   PERIOD_START_DISCOUNTED_AFMA
+}
+
+// What sets an odd period's rate: the index itself, or two of its tenors, which version 1 refuses.
+Enum pricing::PrStubRate
+{
+   INDEX,
+   INTERPOLATED
+}
+
+// Version 1 prices the first and refuses the others.
+Enum pricing::PrOvernightMethod
+{
+   COMPOUNDED,
+   COMPOUNDED_WITH_SPREAD,
+   AVERAGED
 }
 
 Enum pricing::PrCouponType
@@ -38,42 +58,61 @@ Enum pricing::PrCouponType
    TERM_INDEX
 }
 
+// One version of an instrument's terms: all(time, day) reads the one in force.
+Class <<temporal.bitemporal>> pricing::PrTerms
+{
+   instrumentId: String[1];
+   termsVersion: Integer[1];
+   rowCount: Integer[1];
+   hasOtherTerms: Boolean[1];
+
+   instrument: core_instrument::Instrument[0..1];
+   payouts: pricing::PrPayout[*];
+   cashflows: pricing::PrCashflow[*];
+}
+
 Class pricing::PrPayout
 {
-   tradeId: String[1];
+   instrumentId: String[1];
+   termsVersion: Integer[1];
    payoutId: String[1];
    payoutKind: pricing::PrPayoutKind[1];
    direction: Integer[1];
 
-   trade: trade_capture::Trade[0..1];
    ratePayout: pricing::PrRatePayout[0..1];
    amountPayout: pricing::PrAmountPayout[0..1];
 }
 
 Class pricing::PrRatePayout
 {
-   tradeId: String[1];
+   instrumentId: String[1];
+   termsVersion: Integer[1];
    payoutId: String[1];
    currency: String[1];
    notional: Float[1];
    startDate: StrictDate[1];
-   endDate: StrictDate[0..1];
-   tenorLength: Integer[0..1];
-   tenorUnit: market_data::MdPeriodUnit[0..1];
+   firstRegularDate: StrictDate[1];
+   lastRegularDate: StrictDate[1];
+   endDate: StrictDate[1];
    frequencyUnit: pricing::PrFrequencyUnit[1];
    frequencyLength: Integer[0..1];
+   rollRule: pricing::PrRollRule[1];
    rollDay: Integer[0..1];
-   stub: pricing::PrStub[1];
    calendarId: String[1];
    businessDayConvention: market_data::MdBusinessDayConvention[1];
-   isEndOfMonth: Boolean[1];
+   startDateConvention: market_data::MdBusinessDayConvention[1];
+   endDateConvention: market_data::MdBusinessDayConvention[1];
    paymentTiming: pricing::PrPaymentTiming[1];
    paymentCalendarId: String[1];
+   paymentConvention: market_data::MdBusinessDayConvention[1];
    paymentLagDays: Integer[1];
    dayCount: market_data::MdDayCount[1];
    fixedRate: Float[0..1];
    rateIndex: String[0..1];
    spread: Float[0..1];
+   fixingOffsetDays: Integer[0..1];
+   stubRate: pricing::PrStubRate[0..1];
+   overnightMethod: pricing::PrOvernightMethod[0..1];
    lookbackDays: Integer[0..1];
    isObservationShift: Boolean[0..1];
    lockoutDays: Integer[0..1];
@@ -83,7 +122,8 @@ Class pricing::PrRatePayout
 
 Class pricing::PrAmountPayout
 {
-   tradeId: String[1];
+   instrumentId: String[1];
+   termsVersion: Integer[1];
    payoutId: String[1];
    currency: String[1];
    amount: Float[1];
@@ -94,7 +134,8 @@ Class pricing::PrAmountPayout
 
 Class pricing::PrCashflow
 {
-   tradeId: String[1];
+   instrumentId: String[1];
+   termsVersion: Integer[1];
    legId: String[1];
    cfIdx: Integer[1];
    currency: String[1];
@@ -113,7 +154,6 @@ Class pricing::PrCashflow
    spread: Float[1];
    payReceive: Float[1];
 
-   trade: trade_capture::Trade[0..1];
    index: market_data::MdRateIndex[0..1];
 }
 
