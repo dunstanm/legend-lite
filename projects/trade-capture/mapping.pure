@@ -112,7 +112,8 @@ Mapping trade_capture::Mapping
       isBlock: [trade_capture::Store]TC_TRADE.IS_BLOCK,
       isCancelled: [trade_capture::Store]TC_TRADE.IS_CANCELLED,
       accruedInterest: [trade_capture::Store]TC_TRADE.ACCRUED_INTEREST,
-      comment: [trade_capture::Store]TC_TRADE.COMMENT_TEXT
+      comment: [trade_capture::Store]TC_TRADE.COMMENT_TEXT,
+      sideLetterCsa: [trade_capture::Store]TC_TRADE.SIDE_LETTER_CSA
    }
 
    *trade_capture::TradeLeg[tcTradeLeg]: Relational
@@ -355,6 +356,17 @@ Mapping trade_capture::Mapping
       onboardedDate: [trade_capture::Store]TC_COUNTERPARTY.ONBOARDED_DATE
    }
 
+   *trade_capture::EntityCsa[tcEntityCsa]: Relational
+   {
+      ~primaryKey
+      (
+         [trade_capture::Store]TC_ENTITY_CSA.BOOKING_ENTITY_ID,
+         [trade_capture::Store]TC_ENTITY_CSA.COUNTERPARTY_ENTITY_ID
+      )
+      ~mainTable [trade_capture::Store]TC_ENTITY_CSA
+      csa: [trade_capture::Store]TC_ENTITY_CSA.CSA
+   }
+
    *trade_capture::ClearingBroker[tcClearingBroker]: Relational
    {
       ~primaryKey ( [trade_capture::Store]TC_CLEARING_BROKER.BROKER_ID )
@@ -489,6 +501,24 @@ Mapping trade_capture::Mapping
       (
          legalEntity[tcCounterparty, cpLegalEntity]: [trade_capture::Store]@Tc_CounterpartyEntity,
          counterpartyRoles[cpLegalEntity, tcCounterparty]: [trade_capture::Store]@Tc_CounterpartyEntity
+      )
+   }
+
+   trade_capture::EntityCsaBookingEntity: Relational
+   {
+      AssociationMapping
+      (
+         bookingEntity[tcEntityCsa, cpLegalEntity]: [trade_capture::Store]@Tc_CsaBookingEntity,
+         bookingCsas[cpLegalEntity, tcEntityCsa]: [trade_capture::Store]@Tc_CsaBookingEntity
+      )
+   }
+
+   trade_capture::EntityCsaCounterpartyEntity: Relational
+   {
+      AssociationMapping
+      (
+         counterpartyEntity[tcEntityCsa, cpLegalEntity]: [trade_capture::Store]@Tc_CsaCounterpartyEntity,
+         counterpartyCsas[cpLegalEntity, tcEntityCsa]: [trade_capture::Store]@Tc_CsaCounterpartyEntity
       )
    }
 

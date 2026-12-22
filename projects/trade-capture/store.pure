@@ -3,7 +3,7 @@
 //
 // It INCLUDES all three dependency stores. That is not decoration: a join whose far side is
 // CI_INSTRUMENT, CP_LEGAL_ENTITY or CB_BOOK can only be declared here if those tables are
-// in scope, and they are in scope only because of the includes. Six of the joins below
+// in scope, and they are in scope only because of the includes. Eight of the joins below
 // cross a project boundary and are the physical half of the cross-project associations in
 // model.pure.
 //
@@ -48,7 +48,9 @@ Database trade_capture::Store
       TRADER_ID VARCHAR(64),
       VENUE_ID VARCHAR(64),
       BLOCK_ID VARCHAR(64),
-      SOURCE_ID VARCHAR(64)
+      SOURCE_ID VARCHAR(64),
+      // the trade's own collateral terms, where it has some: they win over TC_ENTITY_CSA's
+      SIDE_LETTER_CSA VARCHAR(40)
    )
 
    Table TC_TRADE_LEG
@@ -276,6 +278,15 @@ Database trade_capture::Store
       ENTITY_ID VARCHAR(40)
    )
 
+   // The collateral terms two legal entities trade under. CSA is the label a discount curve is chosen by, not the
+   // agreement; a pair with no collateral still has a row, and a clearing house is a counterparty like any other.
+   Table TC_ENTITY_CSA
+   (
+      BOOKING_ENTITY_ID VARCHAR(40) PRIMARY KEY,
+      COUNTERPARTY_ENTITY_ID VARCHAR(40) PRIMARY KEY,
+      CSA VARCHAR(40) NOT NULL
+   )
+
    Table TC_CLEARING_BROKER
    (
       BROKER_ID VARCHAR(64) PRIMARY KEY,
@@ -363,7 +374,7 @@ Database trade_capture::Store
       TAGGED_TIME TIMESTAMP
    )
 
-   // ---- the six CROSS-PROJECT joins ----
+   // ---- the eight CROSS-PROJECT joins ----
    // Each far side is a table this project does not declare. They resolve only because of
    // the three `include` lines at the top, and a join condition must be on ONE line.
    Join Tc_TradeInstrument(TC_TRADE.INSTRUMENT_ID = CI_INSTRUMENT.INSTRUMENT_ID)
@@ -372,6 +383,8 @@ Database trade_capture::Store
    Join Tc_CounterpartyEntity(TC_COUNTERPARTY.ENTITY_ID = CP_LEGAL_ENTITY.ENTITY_ID)
    Join Tc_AllocationEntity(TC_ALLOCATION.ENTITY_ID = CP_LEGAL_ENTITY.ENTITY_ID)
    Join Tc_ClearingBrokerEntity(TC_CLEARING_BROKER.ENTITY_ID = CP_LEGAL_ENTITY.ENTITY_ID)
+   Join Tc_CsaBookingEntity(TC_ENTITY_CSA.BOOKING_ENTITY_ID = CP_LEGAL_ENTITY.ENTITY_ID)
+   Join Tc_CsaCounterpartyEntity(TC_ENTITY_CSA.COUNTERPARTY_ENTITY_ID = CP_LEGAL_ENTITY.ENTITY_ID)
 
    // ---- joins within this project ----
    Join Tc_TradeTrader(TC_TRADE.TRADER_ID = TC_TRADER.TRADER_ID)

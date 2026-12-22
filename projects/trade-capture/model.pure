@@ -145,6 +145,7 @@ Class trade_capture::Trade
    isCancelled: Boolean[1];
    accruedInterest: Float[0..1];
    comment: String[0..1];
+   sideLetterCsa: String[0..1];
 
    // Both operands are Float here, but `/` widens to Float even for two Integers, so a
    // dividing derived property must be declared Float[1] whatever it divides.
@@ -580,6 +581,25 @@ Association trade_capture::CounterpartyEntity
 {
    legalEntity: core_party::LegalEntity[0..1];
    counterpartyRoles: trade_capture::Counterparty[*];
+}
+
+// The collateral terms two legal entities trade under. A trade's CSA is its own sideLetterCsa where it has one, else
+// its pair's here; a trade with neither has none.
+Class trade_capture::EntityCsa
+{
+   csa: String[1];
+}
+
+Association trade_capture::EntityCsaBookingEntity
+{
+   bookingEntity: core_party::LegalEntity[0..1];
+   bookingCsas: trade_capture::EntityCsa[*];
+}
+
+Association trade_capture::EntityCsaCounterpartyEntity
+{
+   counterpartyEntity: core_party::LegalEntity[0..1];
+   counterpartyCsas: trade_capture::EntityCsa[*];
 }
 
 // Allocations point at the end client directly, not through the counterparty, because the

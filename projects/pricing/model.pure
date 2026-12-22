@@ -1,0 +1,139 @@
+###Pure
+// pricing -- trades as payouts: a product is a combination of a few kinds of payment obligation, so a new product is
+// new rows and not a new table.
+
+Enum pricing::PrPayoutKind
+{
+   RATE,
+   AMOUNT
+}
+
+Enum pricing::PrFrequencyUnit
+{
+   WEEK,
+   MONTH,
+   TERM
+}
+
+// Which period is not a whole one. NONE says every period is, and dates that do not fit are refused.
+Enum pricing::PrStub
+{
+   NONE,
+   SHORT_FRONT,
+   LONG_FRONT,
+   SHORT_BACK,
+   LONG_BACK
+}
+
+Enum pricing::PrPaymentTiming
+{
+   PERIOD_END,
+   // at the period's start, discounted over it at its own rate, as an FRA settles
+   PERIOD_START_DISCOUNTED
+}
+
+Enum pricing::PrCouponType
+{
+   FIXED,
+   TERM_INDEX
+}
+
+Class pricing::PrPayout
+{
+   tradeId: String[1];
+   payoutId: String[1];
+   payoutKind: pricing::PrPayoutKind[1];
+   direction: Integer[1];
+
+   trade: trade_capture::Trade[0..1];
+   ratePayout: pricing::PrRatePayout[0..1];
+   amountPayout: pricing::PrAmountPayout[0..1];
+}
+
+Class pricing::PrRatePayout
+{
+   tradeId: String[1];
+   payoutId: String[1];
+   currency: String[1];
+   notional: Float[1];
+   startDate: StrictDate[1];
+   endDate: StrictDate[0..1];
+   tenorLength: Integer[0..1];
+   tenorUnit: market_data::MdPeriodUnit[0..1];
+   frequencyUnit: pricing::PrFrequencyUnit[1];
+   frequencyLength: Integer[0..1];
+   rollDay: Integer[0..1];
+   stub: pricing::PrStub[1];
+   calendarId: String[1];
+   businessDayConvention: market_data::MdBusinessDayConvention[1];
+   isEndOfMonth: Boolean[1];
+   paymentTiming: pricing::PrPaymentTiming[1];
+   paymentCalendarId: String[1];
+   paymentLagDays: Integer[1];
+   dayCount: market_data::MdDayCount[1];
+   fixedRate: Float[0..1];
+   rateIndex: String[0..1];
+   spread: Float[0..1];
+   lookbackDays: Integer[0..1];
+   isObservationShift: Boolean[0..1];
+   lockoutDays: Integer[0..1];
+
+   index: market_data::MdRateIndex[0..1];
+}
+
+Class pricing::PrAmountPayout
+{
+   tradeId: String[1];
+   payoutId: String[1];
+   currency: String[1];
+   amount: Float[1];
+   payDate: StrictDate[1];
+   paymentCalendarId: String[1];
+   businessDayConvention: market_data::MdBusinessDayConvention[1];
+}
+
+Class pricing::PrCashflow
+{
+   tradeId: String[1];
+   legId: String[1];
+   cfIdx: Integer[1];
+   currency: String[1];
+   couponType: pricing::PrCouponType[1];
+   rateIndex: String[0..1];
+   accrualStartDate: StrictDate[1];
+   accrualEndDate: StrictDate[1];
+   fixingDate: StrictDate[0..1];
+   obsStartDate: StrictDate[0..1];
+   obsEndDate: StrictDate[0..1];
+   payDate: StrictDate[1];
+   dcf: Float[1];
+   obsDcf: Float[0..1];
+   notional: Float[1];
+   fixedRate: Float[1];
+   spread: Float[1];
+   payReceive: Float[1];
+
+   trade: trade_capture::Trade[0..1];
+   index: market_data::MdRateIndex[0..1];
+}
+
+Class pricing::PrJointCalendar
+{
+   calendarId: String[1];
+   joinedCalendarId: String[1];
+
+   joinedCalendar: core_calendar::CcCalendar[0..1];
+}
+
+Class pricing::PrCalendarDay
+{
+   calendarId: String[1];
+   calendarDate: StrictDate[1];
+   isBusinessDay: Boolean[1];
+   businessDayNumber: Integer[1];
+   followingDate: StrictDate[1];
+   modifiedFollowingDate: StrictDate[1];
+   precedingDate: StrictDate[1];
+   modifiedPrecedingDate: StrictDate[1];
+   monthEndBusinessDate: StrictDate[1];
+}
