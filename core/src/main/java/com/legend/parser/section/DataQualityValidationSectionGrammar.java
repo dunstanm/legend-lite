@@ -48,7 +48,7 @@ public final class DataQualityValidationSectionGrammar
 
     @Override
     public Protocol.Element parseOne(TokenStreamCursor c) {
-        String kind = c.safeText();
+        String kind = SectionParse.kind(c);
         return switch (kind) {
             case "DataQualityValidation" -> parseValidation(c);
             case "DataQualityRelationValidation" -> parseRelationValidation(c);
