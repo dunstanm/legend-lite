@@ -5,7 +5,7 @@
 // ui/project-sections.ts.
 
 import { parameterKind } from '../../engine-client/src/types.ts';
-import { accessPoint, dataset, type Lambda, type ValueSpecification } from '../../pure-protocol/src/index.ts';
+import { accessPoint, dataset, element, fn, lambda, type Lambda, type ValueSpecification } from '../../pure-protocol/src/index.ts';
 import {
   contextMapping, mappedClasses, tableSaid, type DataProductGroups, type DataSpaceContexts, type MappingClasses, type TableRef,
 } from '../../query-store/src/context.ts';
@@ -79,10 +79,10 @@ function versionDates(elements: readonly ClassElement[], cls: string): readonly 
 }
 
 /** The models: a place each data space's execution context, offering the classes its mapping maps. A class opens on the
- *  properties of it that are mapped, which `mapped`, the compiler, answers for a mapping whose queries run on a runtime:
- *  a query that read another would be refused. */
+ *  properties of it that are mapped, which `mapped`, the compiler, answers of its objects' query for a mapping whose
+ *  queries run on a runtime: a query that read another would be refused. */
 export function modelShelf(elements: readonly unknown[],
-  mapped: (mapping: string, runtime: string, cls: string) => Promise<readonly string[]>): Shelf {
+  mapped: (mapping: string, runtime: string, objects: Lambda) => Promise<readonly string[]>): Shelf {
   const all = elements as readonly ProjectElement[];
   const found = (type: string) => {
     const byPath = new Map(all.filter((e) => e._type === type).map((e) => [pathOf(e), e]));
@@ -111,7 +111,7 @@ export function modelShelf(elements: readonly unknown[],
           name: className(path), of: path.slice(0, -className(path).length - 2), kind: 'class' as const, asks,
           read: async (values, parse) => {
             const dates = await Promise.all(asks.map(async (a, i) => (await parse(`|${pureText(a, values[i]!)}`)).body[0]!));
-            const read = await mapped(mapping, runtime, path);
+            const read = await mapped(mapping, runtime, lambda([], fn('getAll', element(path), ...dates)));
             const shown = classProperties(all, path, true).shown.filter((p) => read.includes(p));
             if (shown.length === 0) throw new Error(`${mapping} maps no property of ${path} a grid can show`);
             return { query: classRelation(path, shown, undefined, dates), executionContext };

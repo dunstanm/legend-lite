@@ -696,9 +696,9 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
     return (JSON.parse(decode(await this.deephaven('tables', { model }), model)) as { tables: ProjectTable[] }).tables;
   }
 
-  /** The properties of a model's class that `mapping` maps, its queries run on `runtime`. */
-  async mapped(model: string, mapping: string, runtime: string, cls: string): Promise<readonly string[]> {
-    return (JSON.parse(decode(await this.deephaven('mapped', { model, mapping, runtime, class: cls }), model)) as { properties: string[] }).properties;
+  /** The properties of the class `objects` reads (`t::Order.all()`) that `mapping` maps, its queries run on `runtime`. */
+  async mapped(model: string, mapping: string, runtime: string, objects: Lambda): Promise<readonly string[]> {
+    return (JSON.parse(decode(await this.deephaven('mapped', { model, mapping, runtime, lambda: toJson(objects) }), model)) as { properties: string[] }).properties;
   }
 
   /** Where this planner's queries are planned from: its model, and the runtime they run on. */

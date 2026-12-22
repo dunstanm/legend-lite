@@ -3,8 +3,9 @@
 
 package com.legend.planner;
 
+import com.legend.TypedQuery;
 import com.legend.compiler.element.ModelContext;
-import com.legend.compiler.spec.SpecCompiler;
+import com.legend.compiler.element.type.Type;
 import com.legend.resolver.StampedCode;
 import com.legend.resolver.StoreResolver;
 
@@ -17,9 +18,16 @@ public final class MappedProperties {
     private MappedProperties() {
     }
 
-    /** The properties of {@code classFqn} that {@code mapping} maps, its queries run on {@code runtime}. */
-    public static List<String> of(ModelContext ctx, String mapping, String runtime, String classFqn) {
-        return new StoreResolver(ctx, new SpecCompiler(ctx), StampedCode.NONE,
-                read -> DataProducts.served(ctx, read, runtime)).mappedProperties(mapping, runtime, classFqn);
+    /** The properties of the class {@code objects} reads ({@code t::Order.all()}) that {@code mapping} maps, its
+     *  queries run on {@code runtime}. */
+    public static List<String> of(TypedQuery objects, String mapping, String runtime) {
+        Type read = objects.resultType().type();
+        if (!(read instanceof Type.ClassType cls)) {
+            throw new IllegalArgumentException("a class's mapped properties are asked of a query of its objects, and this"
+                    + " one answers " + read.typeName());
+        }
+        ModelContext ctx = objects.context();
+        return new StoreResolver(ctx, objects.specs(), StampedCode.NONE,
+                product -> DataProducts.served(ctx, product, runtime)).mappedProperties(mapping, runtime, cls.fqn());
     }
 }

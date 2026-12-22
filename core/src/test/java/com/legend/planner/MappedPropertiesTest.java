@@ -79,7 +79,7 @@ class MappedPropertiesTest {
 
     /** What the listing says of each property of {@code cls}, beside what a query that reads it is told. */
     private static void listed(String mapping, String cls, List<String> mapped, String... properties) {
-        List<String> listed = MappedProperties.of(CTX, mapping, "t::RT", cls);
+        List<String> listed = MappedProperties.of(Compiler.query(CTX, "|" + cls + ".all()"), mapping, "t::RT");
         Map<String, String> said = new TreeMap<>();
         Map<String, String> read = new TreeMap<>();
         for (String p : properties) {
@@ -101,7 +101,14 @@ class MappedPropertiesTest {
     @Test
     void aClassTheMappingDoesNotMapIsRefusedByName() {
         RuntimeException e = assertThrows(RuntimeException.class,
-                () -> MappedProperties.of(CTX, "t::Desks", "t::RT", "t::Label"));
+                () -> MappedProperties.of(Compiler.query(CTX, "|t::Label.all()"), "t::Desks", "t::RT"));
         assertTrue(String.valueOf(e.getMessage()).contains("t::Label"), e.getMessage());
+    }
+
+    @Test
+    void aQueryThatAnswersNoObjectsIsRefusedByName() {
+        RuntimeException e = assertThrows(RuntimeException.class,
+                () -> MappedProperties.of(Compiler.query(CTX, "|t::Desk.all()->size()"), "t::Desks", "t::RT"));
+        assertTrue(String.valueOf(e.getMessage()).contains("a query of its objects"), e.getMessage());
     }
 }

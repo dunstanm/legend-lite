@@ -822,9 +822,10 @@ public final class Boundary {
      * ({@code model}, {@code runtime}: each table a runtime's servers must hold when it connects, with the statement
      * that reads it), {@code validate} ({@code model}, {@code deployment}: every reason it cannot be landed),
      * {@code tables} ({@code model}: the datasets and access points a query opens, and the deployments each runs on),
-     * {@code mapped} ({@code model}, {@code mapping}, {@code runtime}, {@code class}: the class's properties the mapping
-     * maps, the columns a page offers of it). Planning alone: what a session sends and reads is its runtime's, from the
-     * plans (engine-client's deephaven.ts), never asked here. An operation not listed is refused by name.
+     * {@code mapped} ({@code model}, {@code lambda}, a query of a class's objects, {@code mapping}, {@code runtime}: the
+     * class's properties the mapping maps, the columns a page offers of it). Planning alone: what a session sends and
+     * reads is its runtime's, from the plans (engine-client's deephaven.ts), never asked here. An operation not listed
+     * is refused by name.
      */
     public static String deephaven(String op, String argsJson) {
         com.legend.json.Json.Obj a = com.legend.json.Json.parseObject(argsJson);
@@ -872,10 +873,11 @@ public final class Boundary {
             }
             // a class's properties its mapping maps, as a query on the runtime reads them
             case "mapped" -> {
-                only(a, "a class's mapped properties", "model", "mapping", "runtime", "class");
+                only(a, "a class's mapped properties", "model", "lambda", "mapping", "runtime");
                 yield MODELS.withText(a.getString("model"), ctx -> com.legend.json.Json.toCompact(java.util.Map.of(
-                        "properties", com.legend.planner.MappedProperties.of(ctx, a.getString("mapping"),
-                                a.getString("runtime"), a.getString("class")))));
+                        "properties", com.legend.planner.MappedProperties.of(com.legend.Compiler.query(ctx,
+                                com.legend.protocol.ProtocolReader.lambda(a.getString("lambda"))),
+                                a.getString("mapping"), a.getString("runtime")))));
             }
             default -> throw new IllegalArgumentException("no Deephaven planning operation '" + op
                     + "': topics, plan, holds, validate, tables, mapped");
