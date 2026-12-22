@@ -146,15 +146,30 @@ class ErfIntegrationTest extends AbstractDatabaseTest {
                 .rows().stream().map(r -> ((Number) r.get(0)).longValue()).toList());
     }
 
-    /** A draw made in the step before is one value, however often the formula reads it. */
+    /** A draw made in the step before is one value, however often the formula reads it: one of the row's own, one of a
+     *  union's branch, or one of a query. */
     @Test
     void itTakesARandomDrawOfTheStepBefore() {
-        String ids = IntStream.range(0, 64).mapToObj(String::valueOf).collect(Collectors.joining("\n"));
-        var rows = executeRelation("|#TDS{id\n" + ids + "}#->extend(~u: r|random())->extend(~e: r|erf($r.u))->select(~[id, u, e])")
-                .rows();
-        assertEquals(64, rows.size());
-        for (var r : rows) {
-            near(erf(((Number) r.get(1)).doubleValue()), r.get(2), 1e-15, "erf(" + r.get(1) + ")");
+        String ids = "#TDS{id\n" + IntStream.range(0, 64).mapToObj(String::valueOf).collect(Collectors.joining("\n")) + "}#";
+        String drawn = ids + "->extend(~u: r|random())";
+        for (String step : List.of(drawn, drawn + "->concatenate(" + drawn + ")",
+                ids + "->extend(~u: r|" + drawn + "->map(q|$q.u)->max()->toOne())")) {
+            var rows = executeRelation("|" + step + "->extend(~e: r|erf($r.u))->select(~[id, u, e])").rows();
+            assertEquals(step.contains("concatenate") ? 128 : 64, rows.size());
+            for (var r : rows) {
+                near(erf(((Number) r.get(1)).doubleValue()), r.get(2), 1e-15, "erf(" + r.get(1) + ")");
+            }
+        }
+    }
+
+    @Test
+    void itTakesAValueThatReadsAQuery() {
+        String sum = "#TDS{k\n1\n2\n3}#->map(q|$q.k * 0.1)->sum()";
+        for (String query : List.of("|erf(" + sum + ")", "{|let z = " + sum + "; erf($z);}")) {
+            near(erf(0.6), executeRelation(query).rows().getFirst().getFirst(), 1e-15, query);
+        }
+        for (var r : executeRelation("|#TDS{id\n1\n2}#->extend(~e: r|erf(" + sum + " - $r.id))").rows()) {
+            near(erf(0.6 - ((Number) r.get(0)).doubleValue()), r.get(1), 1e-15, "beside its row");
         }
     }
 

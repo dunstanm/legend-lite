@@ -93,16 +93,39 @@ class ErfSqlTest {
         }
     }
 
+    /** No rule moves a value that reads a query, so the formula reads it from a row of its own; one that reads its row too
+     *  is a column of the step before. */
+    @Test
+    void aValueThatReadsAQueryIsReadOnce() {
+        String sum = "#TDS{k\n1\n2}#->map(q|$q.k * 12.345)->sum()";
+        String rows = "|#TDS{id\n1\n2}#->extend(~z: r|$r.id * " + sum + ")";
+        for (DatabaseType type : Databases.relational()) {
+            for (List<String> q : List.of(List.of("|" + sum, "|erf(" + sum + ")"),
+                    List.of("{|let z = " + sum + "; $z;}", "{|let z = " + sum + "; erf($z);}"),
+                    List.of("|#TDS{id\n1\n2}#->extend(~e: r|" + sum + ")", "|#TDS{id\n1\n2}#->extend(~e: r|erf(" + sum + "))"),
+                    List.of(rows, rows + "->extend(~e: r|erf($r.z))"))) {
+                String sql = planned(type, q.get(1));
+                assertEquals(count("12\\.345|1\\.2345E1", planned(type, q.get(0))), count("12\\.345|1\\.2345E1", sql),
+                        type.name() + ": " + sql);
+            }
+        }
+    }
+
     @Test
     void aRandomDrawIsNeverReadTwice() {
         for (DatabaseType type : Databases.relational()) {
-            String direct = "|#TDS{id\n1\n2}#->extend(~e: r|erf(random() - 0.5))";
-            if (Databases.dialect(type).hasErf()) {
-                planned(type, direct);
-            } else {
-                NotImplementedException refused = assertThrows(NotImplementedException.class,
-                        () -> planned(type, direct), type.name());
-                assertTrue(refused.getMessage().contains("draw it in a step before"), refused.getMessage());
+            for (String direct : List.of("|#TDS{id\n1\n2}#->extend(~e: r|erf(random() - 0.5))",
+                    "|erf(#TDS{id\n1\n2}#->map(r|random())->sum())",
+                    "|erf(#TDS{id\n1\n2}#->extend(~u: r|random())->map(r|$r.u)->max()->toOne())",
+                    "{|let u = #TDS{id\n1\n2}#->map(r|random())->sum(); erf($u);}",
+                    "|#TDS{id\n1\n2}#->extend(~e: r|erf(#TDS{k\n1\n2}#->map(q|random())->sum()))")) {
+                if (Databases.dialect(type).hasErf()) {
+                    planned(type, direct);
+                } else {
+                    NotImplementedException refused = assertThrows(NotImplementedException.class,
+                            () -> planned(type, direct), type.name() + ": " + direct);
+                    assertTrue(refused.getMessage().contains("draw it in a step before"), refused.getMessage());
+                }
             }
             String drawn = planned(type, "|#TDS{id\n1\n2}#->extend(~u: r|random())->extend(~e: r|erf($r.u - 0.5))");
             String once = planned(type, "|#TDS{id\n1\n2}#->extend(~u: r|random())");

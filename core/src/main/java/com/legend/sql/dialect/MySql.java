@@ -62,7 +62,7 @@ public class MySql extends MariaDb {
     @Override
     protected SqlWriter subselectSource(SqlWriter writer, com.legend.sql.SqlSource.Subselect sub, int depth) {
         return super.subselectSource(writer, sub.inner() instanceof com.legend.sql.SqlSelect s && s.limit() == null
-                && drawsAfresh(s) ? new com.legend.sql.SqlSource.Subselect(s.withLimit(Long.MAX_VALUE), sub.alias(),
+                && com.legend.sql.Draws.inAColumnOf(s) ? new com.legend.sql.SqlSource.Subselect(s.withLimit(Long.MAX_VALUE), sub.alias(),
                         sub.frameName()) : sub, depth);
     }
 

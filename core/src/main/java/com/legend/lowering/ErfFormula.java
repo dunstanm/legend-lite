@@ -3,12 +3,17 @@
 
 package com.legend.lowering;
 
+import com.legend.sql.Draws;
+import com.legend.sql.OutputCol;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
+import com.legend.sql.SqlSelect;
+import com.legend.sql.SqlSource;
 import com.legend.sql.SqlType;
 import com.legend.sql.TypeFact;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * THE ERROR FUNCTION WRITTEN OUT, for a database that has none ({@code SqlDialect.hasErf}): a formula of functions every
@@ -44,12 +49,34 @@ final class ErfFormula {
     }
 
     /** erf of {@code argument}: NULL of NULL, NaN of NaN, 1 and -1 of the infinities. */
-    static SqlExpr of(SqlExpr argument) {
-        if (drawsAfresh(argument)) {
+    static SqlExpr of(SqlExpr argument, Supplier<String> alias) {
+        if (Draws.in(argument)) {
             throw new com.legend.error.NotImplementedException("erf of a value drawn at random: this database has no erf,"
                     + " and the formula in its place reads the value more than once; draw it in a step before,"
                     + " extend(~u: x|random())->extend(~e: x|erf($x.u))");
         }
+        SqlSelect row = select(new SqlExpr.Cast(argument, SqlType.Scalar.DOUBLE, SqlExpr.Reason.OPERATOR),
+                new SqlSource.Dual());
+        if (!readsAQuery(argument) || !ExprPool.ofNoRow(argument) || OncePerRow.readsOutside(row)) {
+            return formula(argument);
+        }
+        // no rule moves a value that reads a query, so the formula reads it from a row of its own
+        SqlSource.Subselect of = new SqlSource.Subselect(row, alias.get(), null);
+        return new SqlExpr.ScalarSubquery(select(formula(SqlExpr.Column.of(of.alias(), of.outputs().getFirst())), of));
+    }
+
+    private static SqlSelect select(SqlExpr value, SqlSource from) {
+        OutputCol column = new OutputCol("x", SqlType.Scalar.DOUBLE, true);
+        return new SqlSelect(List.of(new SqlSelect.Projection(value, column.name(), column)), false, from, null, List.of(),
+                null, null, List.of(), null, null, List.of());
+    }
+
+    private static boolean readsAQuery(SqlExpr e) {
+        return e instanceof SqlExpr.ScalarSubquery || e instanceof SqlExpr.Exists || e instanceof SqlExpr.InSubquery
+                || e instanceof SqlExpr.Quantified || e.children().stream().anyMatch(ErfFormula::readsAQuery);
+    }
+
+    private static SqlExpr formula(SqlExpr argument) {
         SqlExpr asDouble = new SqlExpr.Cast(argument, SqlType.Scalar.DOUBLE, SqlExpr.Reason.OPERATOR);
         SqlExpr x = argument.type() instanceof TypeFact.Typed t && t.type() == SqlType.Scalar.DOUBLE ? argument : asDouble;
         SqlExpr size = call(SqlFn.ABS, x);
@@ -83,10 +110,6 @@ final class ErfFormula {
             sum = call(SqlFn.PLUS, call(SqlFn.TIMES, sum, at), number(next));
         }
         return sum;
-    }
-
-    private static boolean drawsAfresh(SqlExpr e) {
-        return Fold.nondeterministic(e) || e.children().stream().anyMatch(ErfFormula::drawsAfresh);
     }
 
     /** A double, whatever the target's own Float literal is. */

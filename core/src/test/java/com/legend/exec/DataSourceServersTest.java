@@ -127,6 +127,10 @@ class DataSourceServersTest {
             for (int i = 0; i < expected.length; i++) {
                 assertEquals(expected[i], values.get(i), 1e-15, type + ": " + rows);
             }
+            // of a value that reads a query: erf(0.6)
+            String one = rows(type, "|erf(#TDS{k\n1\n2\n3}#->map(q|$q.k * 0.1)->sum())");
+            assertEquals(0.6038560908479259, Double.parseDouble(one.replaceAll("[^0-9.eE-]", "").replaceAll("^e+", "")), 1e-15,
+                    type + ": " + one);
         }
     }
 
@@ -135,9 +139,12 @@ class DataSourceServersTest {
     void aDrawnColumnIsDrawnOnceOnEachServer() throws Exception {
         for (DatabaseType type : java.util.List.of(DatabaseType.MariaDB, DatabaseType.MySQL, DatabaseType.Trino,
                 DatabaseType.ClickHouse, DatabaseType.MongoDB)) {
-            assertEquals("[{\"id\":1,\"d\":0.0},{\"id\":2,\"d\":0.0},{\"id\":3,\"d\":0.0}]", rows(type,
-                    "|#TDS{id\n1\n2\n3}#->extend(~u: r|random())->extend(~d: r|$r.u - $r.u)->select(~[id, d])"
-                            + "->sort(~id->ascending())"), type.toString());
+            String drawn = "#TDS{id\n1\n2\n3}#->extend(~u: r|random())";
+            for (String step : List.of(drawn, drawn + "->concatenate(#TDS{id, u\n4, 0.5}#)->filter(r|$r.id < 4)",
+                    "#TDS{id\n1\n2\n3}#->extend(~u: r|" + drawn + "->map(q|$q.u)->max()->toOne())")) {
+                assertEquals("[{\"id\":1,\"d\":0.0},{\"id\":2,\"d\":0.0},{\"id\":3,\"d\":0.0}]", rows(type, "|" + step
+                        + "->extend(~d: r|$r.u - $r.u)->select(~[id, d])->sort(~id->ascending())"), type + ": " + step);
+            }
             assertEquals("[{\"value\":3}]", rows(type, "|#TDS{id\n1\n2\n3}#->extend(~u: r|random())->select(~u)->distinct()"
                     + "->size()"), type.toString());
         }

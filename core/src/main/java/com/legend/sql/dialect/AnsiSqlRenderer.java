@@ -750,17 +750,6 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         return nl(writer, depth).append(") AS ").append(aliasIdent(sub.alias()));
     }
 
-    /** Whether a column of {@code s} draws at random. Some databases write a derived table's columns into what reads them,
-     *  and each read of such a column would then draw again. */
-    protected static boolean drawsAfresh(SqlSelect s) {
-        return s.projections().stream().anyMatch(p -> drawsAfresh(p.expr()));
-    }
-
-    private static boolean drawsAfresh(SqlExpr e) {
-        return e instanceof SqlExpr.Call c && c.fn().drawsAfresh()
-                || e.children().stream().anyMatch(AnsiSqlRenderer::drawsAfresh);
-    }
-
     /** A list's elements with their places ({@link SqlSource.ListElements}): each dialect writes its own form, none
      *  inherited (the landing audit of C3: an inherited form is a default); one that has none refuses by name. */
     protected SqlWriter listElementsSource(SqlWriter writer, SqlSource.ListElements le) {

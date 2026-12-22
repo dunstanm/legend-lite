@@ -4,6 +4,7 @@
 package com.legend.sql.dialect;
 
 import com.legend.sql.DialectCapability;
+import com.legend.sql.Draws;
 
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
@@ -1753,7 +1754,7 @@ public class Postgres extends AnsiSqlRenderer {
      * draws afresh at each reading (random(), a uuid) is refused by name, since it would draw again.
      */
     private SqlWriter exactRemainder(SqlWriter writer, List<SqlExpr> a) {
-        if (a.stream().anyMatch(Postgres::drawsAfresh)) {
+        if (a.stream().anyMatch(Draws::in)) {
             throw new DialectCapability("REM over a Float of random() or a uuid reached Postgres: its exact remainder"
                     + " writes each operand where it reads it, which would draw it again");
         }
@@ -1830,19 +1831,6 @@ public class Postgres extends AnsiSqlRenderer {
      *  its own (exact: a numeric power of two of a non-negative exponent). */
     private static SqlWriter.Piece scaled(SqlWriter.Piece m, SqlWriter.Piece k, SqlWriter.Piece kv) {
         return w -> w.piece(m).append(" * power(CAST(2 AS NUMERIC), ").piece(k).append(" - ").piece(kv).append(")");
-    }
-
-    /** Whether {@code e} holds a call that draws afresh at each reading (the database's random, a uuid). */
-    private static boolean drawsAfresh(SqlExpr e) {
-        if (e instanceof SqlExpr.Call c && (c.fn() == SqlFn.RANDOM || c.fn() == SqlFn.GUID)) {
-            return true;
-        }
-        for (SqlExpr k : e.children()) {
-            if (drawsAfresh(k)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** The {@code ACOS}, {@code ASIN} arm of {@link #call}, and their {@code _IN_DOMAIN} forms': the function alone

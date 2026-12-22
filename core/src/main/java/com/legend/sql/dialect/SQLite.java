@@ -6,6 +6,7 @@ package com.legend.sql.dialect;
 import com.legend.sql.DialectCapability;
 
 import com.legend.sql.DateFmt;
+import com.legend.sql.Draws;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -14,6 +15,7 @@ import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
 import com.legend.sql.SqlType;
 import com.legend.sql.SqlUnion;
+import com.legend.sql.SqlWith;
 
 import static com.legend.sql.dialect.ExplosionMarkers.explodedRead;
 import static com.legend.sql.dialect.ExplosionMarkers.isMarker;
@@ -299,11 +301,21 @@ public class SQLite extends AnsiSqlRenderer {
      *  reads them, so that each read of a drawn one would draw again; one with an OFFSET it computes first. */
     @Override
     protected SqlWriter subselectSource(SqlWriter writer, SqlSource.Subselect sub, int depth) {
-        if (sub.inner() instanceof SqlSelect s && s.offset() == null && drawsAfresh(s)) {
-            SqlSelect first = s.withLimit(s.limit() == null ? Long.valueOf(-1) : s.limit()).withOffset(0L);
-            return super.subselectSource(writer, new SqlSource.Subselect(first, sub.alias(), sub.frameName()), depth);
-        }
-        return super.subselectSource(writer, sub, depth);
+        return super.subselectSource(writer, Draws.inAColumnOf(sub.inner())
+                ? new SqlSource.Subselect(computedFirst(sub.inner(), sub.alias()), sub.alias(), sub.frameName()) : sub,
+                depth);
+    }
+
+    /** {@code q} ending in an OFFSET. A branch of a UNION takes none here, so one that draws reads itself as a derived
+     *  table, under {@code alias}. */
+    private static SqlQuery computedFirst(SqlQuery q, String alias) {
+        return switch (q) {
+            case SqlSelect s -> s.offset() != null ? s
+                    : s.withLimit(s.limit() == null ? Long.valueOf(-1) : s.limit()).withOffset(0L);
+            case SqlUnion u -> new SqlUnion(u.branches().stream().map(b -> Draws.inAColumnOf(b)
+                    ? SqlSelect.starOf(new SqlSource.Subselect(b, alias, null)) : b).toList(), u.all(), u.outputs());
+            case SqlWith w -> w.with(w.ctes(), computedFirst(w.body(), alias));
+        };
     }
 
     /** A CTE is evaluated once when the plan says so (MATERIALIZED, SQLite 3.35). */

@@ -402,7 +402,7 @@ public final class Lowerer {
     private SqlExpr written(TypedNativeCall call, List<SqlExpr> args) {
         SqlExpr e = Scalars.lower(call, args, implementations);
         if (e instanceof SqlExpr.Call erf && erf.fn() == SqlFn.ERF && !targetFor("erf").erf()) {
-            return ErfFormula.of(erf.args().getFirst());
+            return ErfFormula.of(erf.args().getFirst(), this::nextAlias);
         }
         if (verbatimEquality) {
             return EqNot.verbatim(true, e);

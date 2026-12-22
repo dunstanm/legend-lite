@@ -320,6 +320,16 @@ class PostgresDialectTest {
     }
 
     @Test
+    void aRemainderOfADrawIsRefused() {
+        // its exact remainder writes each operand at every read, the draw of a query it reads too
+        for (String drawn : java.util.List.of("random()", "#>{pg::DB.trades}#->map(t|random())->sum()")) {
+            var refused = org.junit.jupiter.api.Assertions.assertThrows(com.legend.sql.DialectCapability.class,
+                    () -> plan("->extend(~m: r|rem(" + drawn + ", 0.25))->select(~[id, m])"), drawn);
+            assertTrue(refused.getMessage().contains("would draw it again"), refused.getMessage());
+        }
+    }
+
+    @Test
     void aRaiseInARangesArgumentIsNoPlannersToEvaluate() {
         // Postgres estimates generate_series's rows from its arguments when it plans, so a raise written as a constant
         // there fires before any row asks for it: within those arguments it carries a volatile piece, as a raise an

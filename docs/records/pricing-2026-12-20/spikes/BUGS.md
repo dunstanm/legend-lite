@@ -127,6 +127,8 @@ how the spike got past it. Evidence is in this folder's README and scripts. Fixe
       exponentials (README, "How fast DuckDB can go").
     - *Fixed* outside a recursion's step by step 1 of `docs/designs/2026-12-21-compute-once-per-row.md`; step 3 is
       the recursion's.
+    - *Left there:* a value that reads both the row and a query, as `$r.x / $total` does, is written at each read
+      (`erf`'s formula has 44). Computed in the step before, it is a column.
 13. **A once-used let inside a recursive step is recomputed every round.** The Hull-White tree's first form took 38 s.
 14. **DuckDB misjudges sizes lite leaves it to guess.** These are not DuckDB bugs, but lite's SQL meets them.
     - It estimates `UNNEST(range(...))` at one row. Lookups that shared a calendar-name key were joined to each other
@@ -192,7 +194,7 @@ how the spike got past it. Evidence is in this folder's README and scripts. Fixe
     a formula that reads `$x.u` twice read two numbers: both databases write a derived table's columns into what reads
     them. `erf`'s formula reads its argument 44 times, so there `erf($x.u)` came out as nonsense.
     - *Fix:* such a derived table ends in `OFFSET 0` on SQLite and in a `LIMIT` on MySQL, which each then computes
-      first.
+      first. On SQLite so does a union's branch that draws; MySQL computes a union first by itself.
     - *Measured:* DuckDB, H2, Postgres, MariaDB, Trino, ClickHouse and MongoDB drew once without it. MariaDB must not
       have it: `SELECT DISTINCT RAND() .. LIMIT n` answers one row there, not one a draw.
     - *Not checked:* Snowflake, Databricks and BigQuery.
