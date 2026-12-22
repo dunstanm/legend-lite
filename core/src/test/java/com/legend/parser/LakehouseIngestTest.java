@@ -121,7 +121,7 @@ class LakehouseIngestTest {
     @Test
     void litesDialectReadsLegendsForm() {
         Protocol.PIngest i = ingest(LEGENDS, "test::IngestDefinition");
-        assertEquals(new Protocol.PIngestReadMode("Snapshot", "CSV", null), i.readMode());
+        assertEquals(new Protocol.PIngestReadMode("Snapshot", new Protocol.PIngestFormat("CSV"), null), i.readMode());
         assertEquals(new Protocol.PIngestOwner("297484", null), i.owner());
         Protocol.PIngestDataset d = i.datasets().get(0);
         assertEquals("TEST_TABLE", d.name());
@@ -134,7 +134,7 @@ class LakehouseIngestTest {
     @Test
     void litesDialectReadsUpstreamsWordsAndLitesAdditions() {
         Protocol.PIngest feed = ingest(DESK, "desk::Feed");
-        assertEquals(new Protocol.PIngestReadMode("Delta", "JSON", null), feed.readMode());
+        assertEquals(new Protocol.PIngestReadMode("Delta", new Protocol.PIngestFormat("JSON"), null), feed.readMode());
         assertEquals(null, feed.schedule());
         assertEquals(new Protocol.PIngestOwner("111111", "222222"), feed.owner());
         assertEquals("append_only", feed.datasets().get(0).writeMode());
@@ -152,7 +152,7 @@ class LakehouseIngestTest {
         assertEquals(new Protocol.PIngestLastRows(200000), position.retention());
         assertEquals("DP10", position.privacyClassification());
         assertEquals(List.of("OPENED"), position.storageLayoutClusterColumns());
-        assertEquals(new Protocol.PIngestReadMode("Delta", "JSON",
+        assertEquals(new Protocol.PIngestReadMode("Delta", new Protocol.PIngestFormat("JSON"),
                 new Protocol.PIngestDeleteIndicator("gone", List.of("true", "Y"))), ingest(DESK, "desk::Status").readMode());
     }
 
@@ -179,7 +179,7 @@ class LakehouseIngestTest {
      *  records: the same records, spans aside (compared as their JSON without spans, which the emitter writes whole). */
     @Test
     void theRecordsGoToJsonAndTextAndBack() {
-        for (String text : List.of(LEGENDS, DESK)) {
+        for (String text : List.of(LEGENDS, DESK, WRITTEN)) {
             for (Protocol.Element e : parse(text)) {
                 String json = ProtocolEmitter.emitElement(e);
                 Protocol.Element read = ModelReader.readElement(json);
@@ -193,6 +193,53 @@ class LakehouseIngestTest {
                     assertEquals(spanless, SourceInformation.stripAll(ProtocolEmitter.emitElement(again)), printed);
                 }
             }
+        }
+    }
+
+    private static final String WRITTEN = """
+            ###Lakehouse
+            Ingest test::Written Delta<CSV(dateFormat='dd/MM/yyyy', timestampFormat='yyyy-MM-dd\\'T\\'HH:mm', timeZone='UTC',
+              columnOverrides=[ColumnOverride(column='DAY', dateFormat='yyyyMMdd'), ColumnOverride(column='AT',
+              timestampFormat='d MMM yyyy', timeZone='Asia/Tokyo'), ColumnOverride(column='ID')])> writeMode=AppendOnly
+            [
+              TRADES( ID: BigInt, DAY: StrictDate, AT: Timestamp );
+            ]
+            """;
+
+    /** How a CSV file writes its dates and times: read from its text, and from Legend's JSON, where a setting left out may
+     *  be a null. */
+    @Test
+    void aFormatSaysHowItsFilesWriteDatesAndTimes() {
+        Protocol.PIngest written = ingest(WRITTEN, "test::Written");
+        Protocol.PIngestFormat format = new Protocol.PIngestFormat("CSV",
+                new Protocol.PIngestTimes("dd/MM/yyyy", "yyyy-MM-dd'T'HH:mm", "UTC"),
+                List.of(new Protocol.PIngestColumnOverride("DAY", new Protocol.PIngestTimes("yyyyMMdd", null, null)),
+                        new Protocol.PIngestColumnOverride("AT", new Protocol.PIngestTimes(null, "d MMM yyyy", "Asia/Tokyo")),
+                        new Protocol.PIngestColumnOverride("ID", new Protocol.PIngestTimes(null, null, null))));
+        assertEquals(new Protocol.PIngestReadMode("Delta", format, null), written.readMode());
+        String json = SourceInformation.stripAll(ProtocolEmitter.emitElement(written));
+        String said = "{\"_type\":\"CSV\",\"columnOverrides\":[{\"column\":\"DAY\",\"dateFormat\":\"yyyyMMdd\"},"
+                + "{\"column\":\"AT\",\"timeZone\":\"Asia/Tokyo\",\"timestampFormat\":\"d MMM yyyy\"},{\"column\":\"ID\"}],"
+                + "\"dateFormat\":\"dd/MM/yyyy\",\"timeZone\":\"UTC\",\"timestampFormat\":\"yyyy-MM-dd'T'HH:mm\"}";
+        assertTrue(json.contains(said), json);
+        assertEquals(new Protocol.PIngestReadMode("Delta", new Protocol.PIngestFormat("CSV"), null), ((Protocol.PIngest)
+                ModelReader.readElement(json.replace(said, "{\"_type\":\"CSV\",\"columnOverrides\":[],\"dateFormat\":null,"
+                        + "\"timeZone\":null,\"timestampFormat\":null}"))).readMode());
+        for (String unread : List.of("{\"_type\":\"CSV\",\"headerRowsToSkipCount\":1}",
+                "{\"_type\":\"Parquet\",\"dateFormat\":\"yyyyMMdd\"}",
+                "{\"_type\":\"CSV\",\"columnOverrides\":[{\"dateFormat\":\"yyyyMMdd\"}]}",
+                "{\"_type\":\"CSV\",\"columnOverrides\":[{\"column\":\"DAY\",\"timeFormat\":\"HH\"}]}")) {
+            assertThrows(IllegalArgumentException.class, () -> ModelReader.readElement(json.replace(said, unread)), unread);
+        }
+        for (String[] wrong : new String[][] {
+                {"CSV(timeFormat='HH')", "unknown CSV field 'timeFormat'"},
+                {"CSV(timeZone='UTC', timeZone='UTC')", "timeZone"},
+                {"CSV(columnOverrides=[ColumnOverride(timeZone='UTC')])", "a column override names its column"},
+                {"CSV(columnOverrides=[Override(column='DAY')])", "unknown column override 'Override'"},
+                {"Parquet(timeZone='UTC')", "expected GREATER_THAN"}}) {
+            String text = "###Lakehouse\nIngest test::I Delta<" + wrong[0] + "> [ T( DAY: StrictDate ); ]\n";
+            String message = String.valueOf(assertThrows(ParseException.class, () -> parse(text), text).getMessage());
+            assertTrue(message.contains(wrong[1]), wrong[1] + " in: " + message);
         }
     }
 
@@ -210,7 +257,7 @@ class LakehouseIngestTest {
         assertEquals(2, ingests.items().size());
         for (Json.Node n : ingests.items()) {
             Protocol.PIngest read = (Protocol.PIngest) ModelReader.readElement(n);
-            assertEquals(new Protocol.PIngestReadMode("Delta", "Parquet", null), read.readMode());
+            assertEquals(new Protocol.PIngestReadMode("Delta", new Protocol.PIngestFormat("Parquet"), null), read.readMode());
             assertEquals("batch_milestoned", read.writeMode());
             assertEquals(new Protocol.PIngestOwner("111111", "222222"), read.owner());
             String written = SourceInformation.stripAll(ProtocolEmitter.emitElement(read));

@@ -859,6 +859,15 @@ class JavaEvalLedgerTest {
                     // its live target keeps of each dataset -- its sources, landings and keep, read from the model's
                     // declarations; model text alone, no row and no value
                     "DeploymentPlanner.java",
+                    // 2026-12-22 (docs/designs/2026-12-22-lakehouse-end-to-end.md step 2, signed by the user that day): one
+                    // batch of an ingest as one writing plan -- lite's two tables, the batch's number, each dataset's file
+                    // loaded and its rows added, its record; the statements' trees and the files' digests in, no row and no
+                    // value: the database numbers, converts, checks, counts and dates everything
+                    "HistoryPlanner.java",
+                    // 2026-12-22 (the same design, its dates and times added that day; the user: "Why not do it properly
+                    // right now"): how an ingest's files write their dates and times, read from its format's own settings
+                    // into the fields a dialect writes; model text alone, no row and no value: the database reads every one
+                    "WrittenTimes.java",
                     // 2026-11-15 (docs/DEPLOYMENT_DESIGN_2026_11_14.md step 2): what a deployed data product reads --
                     // its model groups' mappings' main tables as the compiled bindings stamp them, and its access
                     // points' table reads -- each found among the ingests its store includes; model text alone, no row

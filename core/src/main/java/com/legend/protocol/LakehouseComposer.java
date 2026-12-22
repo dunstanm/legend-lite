@@ -74,7 +74,7 @@ final class LakehouseComposer {
         if (g.readMode() != null) {
             b.append(' ').append(g.readMode().kind());
             if (g.readMode().format() != null) {
-                b.append('<').append(g.readMode().format()).append('>');
+                b.append('<').append(format(g.readMode().format())).append('>');
             }
         }
         if (g.owner() != null) {
@@ -110,6 +110,34 @@ final class LakehouseComposer {
             b.append(TAB).append(dataset(d, style)).append('\n');
         }
         return b.append(']').toString();
+    }
+
+    private static String format(Protocol.PIngestFormat f) {
+        List<String> said = times(f.times());
+        if (!f.columnOverrides().isEmpty()) {
+            List<String> overrides = new ArrayList<>();
+            for (Protocol.PIngestColumnOverride o : f.columnOverrides()) {
+                List<String> its = times(o.times());
+                its.addFirst("column=" + quoted(o.column()));
+                overrides.add("ColumnOverride(" + String.join(", ", its) + ")");
+            }
+            said.add("columnOverrides=[" + String.join(", ", overrides) + "]");
+        }
+        return f.type() + (said.isEmpty() ? "" : "(" + String.join(", ", said) + ")");
+    }
+
+    private static List<String> times(Protocol.PIngestTimes t) {
+        List<String> said = new ArrayList<>();
+        if (t.dateFormat() != null) {
+            said.add("dateFormat=" + quoted(t.dateFormat()));
+        }
+        if (t.timestampFormat() != null) {
+            said.add("timestampFormat=" + quoted(t.timestampFormat()));
+        }
+        if (t.timeZone() != null) {
+            said.add("timeZone=" + quoted(t.timeZone()));
+        }
+        return said;
     }
 
     private static String dataset(Protocol.PIngestDataset d, PureComposer.Style style) {

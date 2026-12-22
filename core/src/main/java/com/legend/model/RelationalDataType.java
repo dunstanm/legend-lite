@@ -93,7 +93,12 @@ public sealed interface RelationalDataType permits
     record Json()           implements RelationalDataType { }
 
     // ---- Sized core types ----
-    record Varchar(int size)   implements RelationalDataType { }
+    record Varchar(int size)   implements RelationalDataType {
+        /** Whether it is declared with no size ({@link #fromName}). */
+        public boolean anyLength() {
+            return size == Integer.MAX_VALUE;
+        }
+    }
     record Char_(int size)     implements RelationalDataType { }
     record Binary(int size)    implements RelationalDataType { }
     record Varbinary(int size) implements RelationalDataType { }
