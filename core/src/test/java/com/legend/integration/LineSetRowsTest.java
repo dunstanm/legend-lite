@@ -335,6 +335,39 @@ class LineSetRowsTest {
     }
 
     @Test
+    @DisplayName("several lines of a property reach the class's root: a line that names no set is one to the default "
+            + "id's, a set that extends a member of the root counts as the member")
+    void severalLinesReachTheRoot() {
+        Join k = new Join();
+        String sets = k.e("t::E[one]", "one", null) + k.e("t::E[two]", "two", null) + "*" + k.g("t::G", "own");
+        String union = "*t::E[both]: Operation { meta::pure::router::operations::"
+                + "union_OperationSetImplementation_1__SetImplementation_MANY_(%s) }\n";
+        String ids = "t::T.all()->filter(x|$x.k == 1)->project(~[id: x|$x.es.id])->sort(~id->ascending())";
+        String tree = "t::T.all()->filter(x|$x.k == 3)->graphFetch(#{t::T{es{id}}}#)->serialize(#{t::T{es{id}}}#)";
+
+        String unnamed = twoLines("es", "es[two]") + sets + k.e("t::E", "own", null);
+        answers("[[own:a], [two:a], [two:c]]", k.model() + mapping("M", "", unnamed + union.formatted("t_E, two")), ids);
+        answers("[[{\"es\":[{\"id\":\"own:c\"}]}]]", k.model() + mapping("M", "",
+                unnamed + union.formatted("t_E, two")), tree);
+        answers("[[own:a]]", k.model() + mapping("M", "", unnamed.replace("t::E:", "*t::E:")), ids);
+
+        String extending = twoLines("es[first]", "es[second]") + sets + "t::E[first] extends [one]: Relational { }\n"
+                + "t::E[second] extends [two]: Relational { }\n" + union.formatted("one, two");
+        answers("[[one:a], [two:a], [two:c]]", k.model() + mapping("M", "", extending), ids);
+
+        String outside = twoLines("es[one]", "es[two]") + sets + k.e("t::E[third]", "third", null)
+                + k.e("t::E[fourth]", "fourth", null) + union.formatted("third, fourth");
+        refuses("pins a set outside the class's root", k.model() + mapping("M", "", outside), ids);
+        refuses("pins a set outside the class's root", k.model() + mapping("M", "", outside), tree);
+    }
+
+    /** The set of T whose {@code es} has two lines, the {@code P} it points to and those that point to it. */
+    private static String twoLines(String first, String second) {
+        return "*t::T: Relational { ~mainTable [t::DB]S k: [t::DB]S.K, e: [t::DB]@SP, " + first + ": [t::DB]@SP, "
+                + second + ": [t::DB]@SPS }\n";
+    }
+
+    @Test
     @DisplayName("an association's line is its source set's: another set of the class has no such property")
     void anAssociationsLineIsItsSourceSets() {
         Association k = new Association();
