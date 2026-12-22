@@ -273,7 +273,7 @@ public final class UserCallInliner {
                         || !java.util.Collections.disjoint(FreeVars.of(value), fragments) || readsAStoreItself(reduced);
         if (inside) {
             if (let != null && com.legend.compiler.element.type.Type.isRelation(value.info().type())
-                    && !holds(value, n -> n instanceof com.legend.compiler.spec.typed.TypedFrom)) {
+                    && !value.anyNode(n -> n instanceof com.legend.compiler.spec.typed.TypedFrom)) {
                 fragments.add(let.name());
             }
             return reduced;
@@ -406,18 +406,6 @@ public final class UserCallInliner {
                         && c.children().stream().allMatch(UserCallInliner::isCodeAlone);
     }
 
-    private static boolean holds(TypedSpec n, java.util.function.Predicate<TypedSpec> what) {
-        if (what.test(n)) {
-            return true;
-        }
-        for (TypedSpec c : n.children()) {
-            if (holds(c, what)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /** Whether {@code n}, a reduced statement, reads a store in code of its own: a store read standing in it, or
      *  reached through a function it still calls. A value an earlier {@code let} bound stands by reference and is not
      *  this statement's code (it was read, or its {@code let} is a fragment, named); a function value is, where it
@@ -531,7 +519,11 @@ public final class UserCallInliner {
      *  every function the query reaches stands in it now, each argument in its parameter's place, so the types the
      *  comparison's sides have here are the types they have. */
     private TypedSpec atTheCall(TypedSpec n) {
-        TypedSpec kids = n.mapChildren(this::atTheCall);
+        return n.rewriteNodes(c -> true, this::answeredAtTheCall);
+    }
+
+    /** {@code kids}, a node whose children are answered. */
+    private TypedSpec answeredAtTheCall(TypedSpec kids) {
         // answered, it is still its author's: a function's, by the function it was written in, or the query's own where
         // it names none (an upcast side, a lambda the query handed to a generic function)
         if (!(kids instanceof com.legend.compiler.spec.typed.TypedRunTimeComparison c)) {
@@ -593,8 +585,7 @@ public final class UserCallInliner {
 
     /** The calls in {@code t} that draw afresh at each place they are written, into {@code out}. */
     private static void draws(TypedSpec t, List<TypedSpec> out) {
-        if (t instanceof TypedNativeCall c && (com.legend.builtin.Pure.AT_MATH_RANDOM.contains(c.callee().id())
-                || com.legend.builtin.Pure.AT_STRING_GENERATION_GENERATE_GUID.contains(c.callee().id()))) {
+        if (isADraw(t)) {
             out.add(t);
             return;
         }
@@ -623,16 +614,12 @@ public final class UserCallInliner {
 
     /** Whether {@code t} holds a call that draws afresh at each place it is written. */
     public static boolean drawsAfresh(TypedSpec t) {
-        if (t instanceof TypedNativeCall c && (com.legend.builtin.Pure.AT_MATH_RANDOM.contains(c.callee().id())
-                || com.legend.builtin.Pure.AT_STRING_GENERATION_GENERATE_GUID.contains(c.callee().id()))) {
-            return true;
-        }
-        for (TypedSpec k : t.children()) {
-            if (drawsAfresh(k)) {
-                return true;
-            }
-        }
-        return false;
+        return t.anyNode(UserCallInliner::isADraw);
+    }
+
+    private static boolean isADraw(TypedSpec t) {
+        return t instanceof TypedNativeCall c && (com.legend.builtin.Pure.AT_MATH_RANDOM.contains(c.callee().id())
+                || com.legend.builtin.Pure.AT_STRING_GENERATION_GENERATE_GUID.contains(c.callee().id()));
     }
 
     /** The places {@code term} stands in {@code t} (by reference), and whether one is under a lambda. */

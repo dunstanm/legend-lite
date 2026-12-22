@@ -8,12 +8,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -185,6 +187,40 @@ class LetSharingTest extends AbstractDatabaseTest {
         assertEquals(List.of(List.of(1, 30), List.of(2, 28), List.of(3, 45)),
                 result.rows().stream().map(r -> List.of(((Number) r.get(0)).intValue(),
                         ((Number) r.get(1)).intValue())).toList());
+    }
+
+    /** Each a let's value that reads the let before it, {@code $P}, twice: joined, grouped, windowed, in a union. */
+    private static final List<String> READ_TWICE = List.of(
+            "$P->join($P->rename(~ID, ~ID2)->select(~[ID2]), INNER, {a, b|$a.ID == $b.ID2})->select(~[ID, AGE_VAL])",
+            "$P->join($P->groupBy(~[ID], ~n:x|$x.AGE_VAL:y|$y->count())->rename(~ID, ~ID2), INNER,"
+                    + " {a, b|$a.ID == $b.ID2})->select(~[ID, AGE_VAL])",
+            "$P->extend(over(~ID), ~s:{p,w,r|$r.AGE_VAL}:y|$y->plus())->join($P->rename(~ID, ~ID2)->select(~[ID2]),"
+                    + " INNER, {a, b|$a.ID == $b.ID2})->select(~[ID, AGE_VAL])",
+            "$P->concatenate($P)->distinct()");
+
+    /** {@code depth} lets, each {@code step} over the one before it. */
+    private static String lets(String step, int depth) {
+        StringBuilder q = new StringBuilder("{|let a0 = " + PEOPLE + "->filter(r|$r.AGE_VAL > 0);\n");
+        for (int i = 1; i <= depth; i++) {
+            q.append("let a").append(i).append(" = ").append(step.replace("$P", "$a" + (i - 1))
+                    .replace("INNER", "meta::pure::functions::relation::JoinKind.INNER")).append(";\n");
+        }
+        return q.append("$a").append(depth).append("->sort(ascending(~ID))->from(test::TestRuntime);}").toString();
+    }
+
+    @Test
+    @DisplayName("lets that read lets, each twice, are planned and written once each, forty deep")
+    void aDeepChainOfLetsIsPlannedOncePerLet() {
+        for (String step : READ_TWICE) {
+            // a planner pass that enters a let at each of its reads takes 2^40 steps here, so it never ends
+            String sql = assertTimeoutPreemptively(Duration.ofSeconds(60), () -> generateSql(lets(step, 40)),
+                    "a planner pass walks a shared let again at each of its reads (TypedSpec.anyNode): " + step);
+            assertEquals(1, tableReads(sql), step);
+            assertTrue(sql.length() < 40 * 500, step + ": " + sql.length() + " characters");
+            assertEquals(List.of(List.of(1, 30), List.of(2, 28), List.of(3, 45)),
+                    executeRelation(lets(step, 3)).rows().stream().map(r -> List.of(((Number) r.get(0)).intValue(),
+                            ((Number) r.get(1)).intValue())).toList(), step);
+        }
     }
 
     @Test

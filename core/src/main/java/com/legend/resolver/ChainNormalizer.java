@@ -49,9 +49,14 @@ public final class ChainNormalizer {
 
     private static final String LAST_FQN = "meta::pure::functions::collection::last";
 
-    static TypedSpec normalize(TypedSpec n, ModelContext ctx,
+    static TypedSpec normalize(TypedSpec stmt, ModelContext ctx,
             Function<TypedPackageableRef, java.util.Optional<String>> trackedElementClass) {
-        TypedSpec r = n.mapChildren(c -> normalize(c, ctx, trackedElementClass));
+        return stmt.rewriteNodes(n -> true, n -> normalized(n, ctx, trackedElementClass));
+    }
+
+    /** {@code r}, its children normalized. */
+    private static TypedSpec normalized(TypedSpec r, ModelContext ctx,
+            Function<TypedPackageableRef, java.util.Optional<String>> trackedElementClass) {
         if (r instanceof TypedNativeCall c && c.args().size() == 1
                 && LAST_FQN.equals(c.callee().qualifiedName())) {
             TypedSpec flipped = flipNearestSort(c.args().get(0));

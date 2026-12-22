@@ -269,18 +269,11 @@ final class ChainDispatch {
      * nor an object-space if (no branch reads the store: {@code ^C(...)}
      * instances evaluate on the constructed-instance route). */
     TypedSpec runtimeIfsAsUnions(TypedSpec n, java.util.function.Predicate<TypedSpec> readsStore) {
-        if (n instanceof TypedLambda) {
-            return n;
-        }
-        TypedSpec r = n.mapChildren(c -> runtimeIfsAsUnions(c, readsStore));
-        if (r instanceof TypedIf i
+        return n.rewriteNodes(c -> !(c instanceof TypedLambda), r -> r instanceof TypedIf i
                 && Type.asClassType(i.info().type()) instanceof Type.ClassType
                 && LiteralFolds.staticBool(i.condition()) == null
                 && i.elseBranch().isPresent()
-                && (readsStore.test(i.thenBranch()) || readsStore.test(i.elseBranch().get()))) {
-            return ifAsUnion(i);
-        }
-        return r;
+                && (readsStore.test(i.thenBranch()) || readsStore.test(i.elseBranch().get())) ? ifAsUnion(i) : r);
     }
 
     /** {@code if(c, |A, |B)} whose branches are CLASS values and whose

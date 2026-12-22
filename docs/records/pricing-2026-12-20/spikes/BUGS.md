@@ -146,15 +146,22 @@ step.
     seven parts deep, most reading the ones before twice: 357 million.
     - *Fix, by hand:* both written with folds, in one statement each, with nothing stored: 12 to 23 s of compiling and
       1 to 2 s of running (`../snowflake-by-hand.md`). The Pure program changes, and 19 to 21 come first.
-25. **While it plans, lite walks a shared part of a program again at every read.** The better programs for the swaps'
-    deltas and scenarios (README, "How long lite takes to plan") take 2.9 s and 4.8 s to plan in a warm process, longer
-    than DuckDB takes to run them on four threads.
+25. **While it planned, lite walked a shared part of a program again at every read.** *Fixed.* The better programs for
+    the swaps' deltas and scenarios (README, "How long lite takes to plan") took 2.9 s and 4.8 s to plan in a warm
+    process, longer than DuckDB takes to run them on four threads.
     - *Why:* a `let` of a relation is one object that each of its reads points to. Some twenty of the planner's walks
-      follow every pointer and remember nothing, so the deltas' 5,669 nodes are visited 2.1 million times a walk. Lets
-      that read lets multiply. `Lowerer.cellGrids`, `StoreEscapees.check` and `RootComparison.over` are 60% of it.
-    - *Measured:* those three made to visit a node once (`scripts/plan-walks-once-spike.diff`) take the two programs
-      from 3.4 to 1.7 s and from 5.9 to 2.5 s, one sitting each, and lite writes the same SQL byte for byte.
-    - *Fix:* every walk visits a node once, or a shared `let` stays shared through the planner.
+      followed every pointer and remembered nothing, so the deltas' 5,669 nodes were visited 2.1 million times a walk.
+      Lets that read lets multiply.
+    - *Fix:* each of those walks visits a node once (`docs/designs/2026-12-22-planning-visits-once.md`). The two
+      programs plan in 0.18 and 0.38 s, and lite writes the same SQL byte for byte.
+26. **A let over a class query, or one read inside a filter, is written out again at every read.** A let over a table
+    or a list is not: it is one common table expression, however often it is read.
+    - *Measured (2026-12-22):* twelve lets over `Person.all()`, each joining the one before it to itself, came to
+      1,139,867 characters and read the table 4,096 times. Twelve over a table, each filtering the one before it by a
+      count of its own rows (`$a->filter(r | $a->filter(q | $q.id == $r.id)->size() > 0)`), came to 384,754.
+    - *Why:* the class query is turned into a query of its table at each read, so each read is a different object, and
+      only one object read twice is shared. What a filter reads is written inside that filter.
+    - *Fix:* a design of its own, since it changes the SQL.
 
 ## To check
 
