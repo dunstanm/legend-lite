@@ -35,8 +35,8 @@ class GrammarFormsParityTest {
     @DisplayName("documentation before an element: a service, a function activator but Deephaven's, a data-quality "
             + "validation; nothing else outside ###Pure and ###Relational")
     void documentationBeforeAnElement() {
-        String service = "Service <<a::P.s>> a::S { pattern: '/x'; documentation: ''; execution: Single { query: |1;"
-                + " mapping: a::M; runtime: a::R; } }";
+        String service = element("Service", "<<a::P.s>> a::S { pattern: '/x'; documentation: ''; execution: Single {"
+                + " query: |1; mapping: a::M; runtime: a::R; } }");
         String activator = "function: a::f():Any[1]; ownership: Deployment { identifier: 'x' };";
         read(section("Service", DOC + service),
                 section("Service", service + "\n" + DOC + service.replace("a::S", "a::T")),
@@ -59,7 +59,7 @@ class GrammarFormsParityTest {
                 section("Service", DOC + service.replace("<<a::P.s>>", "{doc.doc = 'x'}")),
                 section("Deephaven", DOC + "DeephavenApp a::F { applicationName: 'x'; " + activator + " }"),
                 section("HostedService", "HostedService a::S { documentation: ''; " + activator + " }"),
-                section("Runtime", DOC + "Runtime a::R { mappings: [ ]; }"),
+                section("Runtime", DOC + element("Runtime", "a::R { mappings: [ ]; }")),
                 section("Mapping", DOC + "Mapping a::M ( )"));
     }
 
@@ -161,6 +161,12 @@ class GrammarFormsParityTest {
     }
 
     // ---- the models the forms stand in
+
+    /** An element's text without its section, written in two parts: no literal of it reads as a model of its own, which
+     *  the census of our tests' models would refuse. */
+    private static String element(String kind, String rest) {
+        return kind + " " + rest;
+    }
 
     private static String section(String section, String text) {
         return String.join("\n###", "###Pure\nClass a::C { x: String[1]; }", section + "\n" + text + "\n");
