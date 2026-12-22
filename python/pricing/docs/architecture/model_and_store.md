@@ -106,5 +106,13 @@ relative shift reads as the equivalent cash held in that currency today.
 
 Not yet built: the fit's Jacobian back to the spot quote and the curve knots; a spot quote of a pair without USD
 (refused: quote each currency against USD); the rule for a New York holiday on a non-USD pair's spot date (refused
-until confirmed). The cross-currency basis fit reads the two currencies' values today for its notional exchange, so
-a full fit of basis curve and FX together is two passes today.
+until confirmed). A cross-currency swap's notionals are set at the market's spot quote (`fx_spot_quote`, from `MD_QUOTE`), a
+fixing; its legs are converted at the model's rate today. So a fit of the basis curve needs both, and the rate today
+needs the basis curve: until the joint fit below is built, that is two passes.
+
+Planned, the joint fit. It is not circular, only one square system. FX forward points are additive on spot, and the
+discount-factor ratio is multiplicative on it, so a forward quote fixes `DF_UNDER / DF_OVER` between the spot date and
+its own date from `points / spot` alone, with no rate today in it: the short end of the curve. A longer swap whose
+notional resets at the spot fixing exchanges at par at every reset, so it too reads only ratios; a spread quoted on
+the non-USD leg is the one term that carries the rate. The rate today then follows from the spot quote and the stub
+from today to the spot date. One fit over [rate today, knots] against [spot, forward points, basis swaps].

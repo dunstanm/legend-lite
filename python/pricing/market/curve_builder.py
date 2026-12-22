@@ -37,7 +37,7 @@ from pricing.market.data import (
     IndexBinding,
     MarketData,
     QuoteRow,
-    fx_today_rate,
+    fx_spot_quote,
     ScenarioRow,
     LAYER_INTERP_METHODS,
 )
@@ -747,8 +747,9 @@ def calibrate_xccy_basis_curve(
                 f"expected {valuation_date}; pass a distinct scenario_id"
             )
 
-    # the notionals exchange at the two currencies' values today (MM_FX_TODAY), the model's own rate
-    fx_spot = fx_today_rate(base_market, non_csa_ccy, csa_ccy, scenario_id=scenario_id, model_id=model_id)
+    # the notionals are set at the market's spot quote (MD_QUOTE, MD~FX~<PAIR>~SPOT), a fixing, not a model value;
+    # the legs are then converted at the model's rate today (MM_FX_TODAY) by the database
+    fx_spot = fx_spot_quote(base_market, non_csa_ccy, csa_ccy, market_id=scenario_id)
 
     expanded: list[tuple[date, XccyBasisQuote, list[CashflowRow], list[OisObsRow]]] = []
     all_cashflows: list[CashflowRow] = []

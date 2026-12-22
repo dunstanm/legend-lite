@@ -45,6 +45,7 @@ from pricing import (
     JointCalendar,
     MARKET_CUTS,
     MarketData,
+    QuoteRow,
     OisFutureSpec,
     OisQuote,
     OisSwapSpec,
@@ -1803,6 +1804,8 @@ class FraAndXccyTest(unittest.TestCase):
             curve_knots=eur_res.market_data.curve_knots,
             discount_bindings=eur_res.market_data.discount_bindings,
             index_bindings=eur_res.market_data.index_bindings,
+            # the market quotes spot USD/EUR, which sets a swap's notionals; the model holds each currency's rate today
+            quotes=(QuoteRow("BASE", "MD~FX~EURUSD~SPOT", 1.10),),
             fx_todays=(FxTodayRow("EUR", 1.10), FxTodayRow("USD", 1.0)),
         )
         # Calibrate EUR_DISC_USD from 1Y and 2Y EUR/USD XCCY OIS basis swaps (-15bp and -18bp on EUR leg)

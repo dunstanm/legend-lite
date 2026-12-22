@@ -519,3 +519,22 @@ def fx_today_rate(market: MarketData, from_ccy: str, to_ccy: str, *, scenario_id
 
     a, b = normalize_ccy(from_ccy), normalize_ccy(to_ccy)
     return 1.0 if a == b else value(a) / value(b)
+
+
+def fx_spot_quote(market: MarketData, under_ccy: str, over_ccy: str, *, market_id: str = "BASE") -> float:
+    """The market's spot rate OVER/UNDER of a pair, the amount of ``over_ccy`` for one ``under_ccy``, read from the
+    market's quotes (``MD_QUOTE``): ``MD~FX~<UNDER><OVER>~SPOT``, or one over ``MD~FX~<OVER><UNDER>~SPOT`` when the market
+    quotes the pair the other way. It is the rate a trade's notional is set at, settling on the spot date; a PV is
+    converted at the model's rate today (:func:`fx_today_rate`), never at this. No quote, or both, is refused."""
+    from pricing.market.names import market_name
+
+    a, b = normalize_ccy(under_ccy), normalize_ccy(over_ccy)
+    held = {q.name: q.value for q in market.quotes if q.market_id == market_id}
+    direct, inverse = market_name("FX", f"{a}{b}", "SPOT"), market_name("FX", f"{b}{a}", "SPOT")
+    if direct in held and inverse in held:
+        raise ValueError(f"market {market_id!r} quotes both {direct} and {inverse}; a pair is quoted one way")
+    if direct in held:
+        return held[direct]
+    if inverse in held:
+        return 1.0 / held[inverse]
+    raise KeyError(f"MD_QUOTE holds no {direct} (or {inverse}) in market {market_id!r}")
