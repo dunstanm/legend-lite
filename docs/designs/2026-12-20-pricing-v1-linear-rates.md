@@ -16,7 +16,8 @@ cashflows. Signed off by the user, 2026-12-22: "Yes sign off with swaps first an
 off #442 with swaps priced first, and shall I post its five questions to dunstanm there?"
 
 **Amended 2026-12-22** with what building the first part showed: H2 cannot run the library ("Where it runs"), a
-valuation whose market is not on file is `MISSING_MARKET`, and `MISSING_VERSION` says what #446 built. Waiting for the
+valuation whose market is not on file is `MISSING_MARKET`, `MISSING_VERSION` says what #446 built, a fixing no days
+before a closed day is on the last open one, and `DUPLICATE_KEY` covers any row that is there twice. Waiting for the
 user's word.
 
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
@@ -134,7 +135,8 @@ matched the QuantLib-checked hand-written SQL to rounding. On DuckDB 1.5.6, lite
    - A payout's periods come from a range over its periods, flattened (`lateral` and `flatten`), and rolled by months.
    - Each date is adjusted by an equality join to `PR_CALENDAR_DAY`. A date n business days later is an equality join
      on its business-day number, among business days alone. One n business days earlier is counted from the date itself
-     where it is a business day, else from the next one. A lookback is counted from the day whose fixing it replaces.
+     where it is a business day, else from the next one; and none earlier than a closed day is the last open one, as
+     QuantLib has it. A lookback is counted from the day whose fixing it replaces.
    - Accruals are date arithmetic, one formula per day count, over the period: its dates, and whether it ends on the
      contract's termination date, which is the last end of any of its payouts.
    - A stub is the period before the first regular date, or the one after the last.
@@ -268,7 +270,9 @@ Six are added, and each names the row that asked:
 - **`INVALID_SHOCK`:** a shock version 1 cannot apply, one that names a pillar the market's curve lacks, or a second one
   on a pillar already moved.
 
-The data-model page adds five, and `DUPLICATE_KEY` covers two rows in force at once:
+`DUPLICATE_KEY` was #108's for a market, a curve or a binding that is there twice, as a database that declares keys and
+enforces none can hold it. It covers an index, a fixing, a calendar's day, a book and a counterparty too, and two rows
+of a trade or a contract in force at once. The data-model page adds five:
 - **`MISSING_VERSION`:** a trade in `TC_TRADE` with no version in force that should have one. Its rows on record by then
   were all closed, or leave the day out. Or it was done by the market's day and captured by the valuation's time, and it
   has no row on record, or its first days are missing.

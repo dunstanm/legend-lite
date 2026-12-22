@@ -205,6 +205,7 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A calendar with a day lost|FIXED|MISSING_CALENDAR_DAY|GAPPED leaves out a day
             A calendar with a day twice|FIXED|DUPLICATE_KEY|DOUBLED has a day twice, or two open days with one number
             A calendar with no days|FIXED|MISSING_CALENDAR_DAY|TOKYO has no days
+            A calendar with one day lost and one twice|FIXED|MISSING_CALENDAR_DAY|MUDDLED leaves out a day
             A contract of no rows|A contract of no rows|MISSING_TERMS|A contract of no rows counts 0 rows and has 0
             A convention not known|FIXED|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
             A currency with no curve|FIXED|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
@@ -214,6 +215,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A fee lost|A fee lost|MISSING_PAYMENT|it counts 1 payments and has 0
             A fee not counted|A fee not counted|MISSING_PAYMENT|it counts 0 payments and has 1
             A fixing missing|FLOATING|MISSING_FIXING|EUR-EURIBOR-3M on 2026-10-06
+            A fixing there twice today|FLOATING|DUPLICATE_KEY|EUR-SPLIT has two fixings on 2026-12-21
+            A fixing there twice|FLOATING|DUPLICATE_KEY|EUR-SPLIT has two fixings on 2026-10-06
             A kind not known|FIXED|INVALID_PAYOUT|its kind, OPTION, is not on the list
             A leg lost|A leg lost|MISSING_TERMS|A leg lost counts 2 rows and has 1
             A leg twice|A leg twice|MISSING_TERMS|A leg twice counts 1 rows and has 2
@@ -237,6 +240,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
             An odd rate between two tenors|FLOATING|UNPRICED_TERMS|the rate of an odd period is INTERPOLATED
             An odd rate not said|FLOATING|INVALID_PAYOUT|it does not say what sets the rate of an odd period
             An overnight fixing missing|FLOATING|MISSING_FIXING|USD-FED-FUNDS on 2026-11-27
+            An overnight fixing there twice today|FLOATING|DUPLICATE_KEY|USD-SPLIT has two fixings on 2026-12-21
+            An overnight fixing there twice|FLOATING|DUPLICATE_KEY|USD-FED-FUNDS has two fixings on 2026-10-15
             Booked cashflows|Booked cashflows|UNPRICED_TERMS|Booked cashflows has booked cashflows
             Compounding not said|FLOATING|INVALID_PAYOUT|it does not say how its overnight rate compounds
             Dates off the roll|FIXED|INVALID_PAYOUT|its dates make no schedule
@@ -315,6 +320,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
             Read from broken curves|KIND|INVALID_CURVE|KIND names a method that is not on the list
             Read from broken curves|LAYER|CURVE_KNOT_INVALID|LAYER has a knot it cannot use in market NOON
             Read from broken curves|NOWHERE|INVALID_CURVE|NOWHERE has no definition
+            Read from broken curves|ONE PILLAR TWICE|CURVE_KNOT_INVALID|ONE PILLAR TWICE has a knot it cannot use in market NOON
+            Read from broken curves|TODAY ONLY|MISSING_CURVE_KNOTS|TODAY ONLY has none after the day of market NOON
             SOFR leg under way|FLOATING|CURVE_KNOT_INVALID|DOUBLE has a knot it cannot use in market NOON
             SONIA swap 5y|FIXED|MISSING_DISCOUNT_BINDING|the model has no curve for GBP under GBP_SONIA
             SONIA swap 5y|FLOATING|MISSING_DISCOUNT_BINDING|the model has no curve for GBP under GBP_SONIA
@@ -337,8 +344,9 @@ class PricingValuesTest extends AbstractDatabaseTest {
                     At its par rate|At its par rate|MISSING_MARKET|SUNDAY is not on file
                     """, lines(book.rows("|pricing::refusals(" + VALUATIONS + "->filter(v|$v.VALUATION_ID->in(['MONDAY', 'SUNDAY'])), "
                     + good + ", 'MAIN')" + shown)));
-            // the list of trades has it twice here, and what a trade is comes from its versions alone
-            assertWorth(quantLib(l -> l.startsWith("NOON|MAIN|At its par rate|")), book.values(AT_NOON, good, "MAIN"));
+            // one of these is twice in the list of trades, and the other's fixing is on file twice, the same: each is worth what it was
+            assertWorth(quantLib(l -> l.startsWith("NOON|MAIN|At its par rate|") || l.startsWith("NOON|MAIN|Small EURIBOR swap|")),
+                    book.values(AT_NOON, TRADES + "->filter(t|$t.TRADE_ID->in(['At its par rate', 'Small EURIBOR swap']))", "MAIN"));
 
             // asked for its value, a refused trade stops the query, with the same words
             Exception e = assertThrows(Exception.class, () -> book.values(AT_NOON,
