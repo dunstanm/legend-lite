@@ -3,6 +3,7 @@
 
 package com.legend.exec;
 
+import com.legend.executionplan.DataRef;
 import com.legend.executionplan.PlannedSql;
 
 import java.io.IOException;
@@ -31,8 +32,9 @@ public interface DriverCells {
 
     /** A plan's statement and the bytes after it, sent on one connection. */
     interface Copying {
-        /** {@code statement}, then {@code bytes} to their end; a failure of either leaves nothing of them. */
-        void send(PlannedSql statement, InputStream bytes) throws SQLException, IOException;
+        /** {@code statement}, then {@code file}'s {@code bytes} to their end; a failure of either leaves nothing of
+         *  them. Where the database would read one of the file's lines as another, the file is refused by name. */
+        void send(PlannedSql statement, DataRef file, InputStream bytes) throws SQLException, IOException;
 
         /** The driver signalled to stop, from another thread. */
         void cancel() throws SQLException;

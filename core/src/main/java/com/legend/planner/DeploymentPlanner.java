@@ -586,13 +586,22 @@ public final class DeploymentPlanner {
                         + " keeps no history yet");
                 return null;
             }
-            if (com.legend.executionplan.ConnectionSpecification.madeInProcess(ConnectionPlans.of(c.get())
-                    .specification())) {
+            if (inMemory(ConnectionPlans.of(c.get()).specification(), c.get().databaseType())) {
                 problems.add(where + "'s " + target + " is a database in the memory of the program that opens it, gone"
                         + " when it ends: name the file it is kept in (path: '...')");
                 return null;
             }
             return d.live() != null || queried("history target") ? c.get().databaseType() : null;
+        }
+
+        /** Whether {@code on} is a database in the memory of the program that opens it: one that names no file, or a
+         *  path that its database reads as none. */
+        private static boolean inMemory(com.legend.executionplan.ConnectionSpecification on,
+                ConnectionDefinition.DatabaseType type) {
+            String path = com.legend.database.Databases.dialect(type).inMemoryPath();
+            return com.legend.executionplan.ConnectionSpecification.madeInProcess(on)
+                    || on instanceof com.legend.executionplan.ConnectionSpecification.LocalFile file
+                    && (file.path().strip().isEmpty() || path != null && file.path().startsWith(path));
         }
 
         /** What the history target, a database of {@code type}, keeps: every row and every version, each dataset one it

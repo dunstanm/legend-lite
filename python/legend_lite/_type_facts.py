@@ -183,6 +183,12 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     'FILE_NUMBER_NOT_WHOLE': [
         {'arity': 1, 'emptySlot': -1, 'template': 'a number in its column %1$s is not a whole one', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'FILE_DATE_WITHOUT_YEAR': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'a date in its column %1$s does not start with its year in four digits, as 2026-12-22 does', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'TABLE_OF_ANOTHER_INGEST': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the table %1$s holds another ingest\'s rows: give this one a dataset group of its own (datasetGroup=...)', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'WINDOW_FRAME_INVERTED': [
         {'arity': -1, 'emptySlot': -1, 'template': 'Invalid window frame boundary - lower bound of window frame cannot be greater than the upper bound!', 'slots': [], 'shape': 'TEMPLATE'},
     ],

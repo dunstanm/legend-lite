@@ -135,6 +135,12 @@ public enum ErrorKind implements ErrorCode {
     FILE_HEADER_DIFFERS(Form.of(1, "its header is not the columns the model declares, in order: %1$s")),
     /** [the column]: lite's own. */
     FILE_NUMBER_NOT_WHOLE(Form.of(1, "a number in its column %1$s is not a whole one")),
+    /** [the column]: lite's own. */
+    FILE_DATE_WITHOUT_YEAR(Form.of(1, "a date in its column %1$s does not start with its year in four digits, as"
+            + " 2026-12-22 does")),
+    /** [the table]: lite's own. */
+    TABLE_OF_ANOTHER_INGEST(Form.of(1, "the table %1$s holds another ingest's rows: give this one a dataset group of its"
+            + " own (datasetGroup=...)")),
     /** legend-engine's rows()/_range() assert, verbatim (#81's frame guard). */
     WINDOW_FRAME_INVERTED(Form.any("Invalid window frame boundary - lower bound of window frame cannot be greater than"
             + " the upper bound!")),

@@ -83,9 +83,10 @@ public interface Statements {
     void readsFile(PlannedSql statement, String path);
 
     /** A file's load statement whose database, on another machine, reads the file's bytes from this session
-     *  ({@code ExecutionPlan.LoadStep.Delivery.Copies}): {@code statement} sent once, then {@code bytes} to their end.
-     *  Refused by name where the database has no such reader. */
-    default void copies(PlannedSql statement, java.io.InputStream bytes) throws IOException {
+     *  ({@code ExecutionPlan.LoadStep.Delivery.Copies}): {@code statement} sent once, then {@code file}'s {@code bytes}
+     *  to their end. Refused by name where the database has no such reader. */
+    default void copies(PlannedSql statement, com.legend.executionplan.DataRef file, java.io.InputStream bytes)
+            throws IOException {
         throw new com.legend.error.NotImplementedException("a file's bytes sent to a session whose database reads none"
                 + " from it");
     }
@@ -218,8 +219,9 @@ public interface Statements {
         }
 
         @Override
-        public void copies(PlannedSql statement, java.io.InputStream bytes) throws IOException {
-            inner.copies(statement, bytes);
+        public void copies(PlannedSql statement, com.legend.executionplan.DataRef file, java.io.InputStream bytes)
+                throws IOException {
+            inner.copies(statement, file, bytes);
         }
 
         @Override

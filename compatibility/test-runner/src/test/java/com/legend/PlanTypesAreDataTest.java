@@ -215,9 +215,10 @@ class PlanTypesAreDataTest {
                     "SqlTextAtTheDoor$Judged.golden", "DateFmt$Text.s", "EffectTexts$Statement.text",
                     "ExecutionPlan$DatabaseSettings.readBack", "ExecutionPlan$Effect$Script.abort",
                     "ExecutionPlan$Effect$Script.bracketed", "ExecutionPlan$Effect$Script.statements",
-                    // the statement a delivered file's bytes are sent after (2026-12-22, plan JSON v65 -- a new
-                    // component, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md signed by the user that day)
-                    "ExecutionPlan$LoadStep$Delivery$Copies.statement",
+                    // the statement a delivered file's bytes are sent after, and those after them (2026-12-22, plan JSON v65
+                    // -- new components, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md signed by the user that
+                    // day)
+                    "ExecutionPlan$LoadStep$Delivery$Copies.statement", "ExecutionPlan$LoadStep$Delivery$Copies.then",
                     "ExecutionPlan$LoadStep$Bound.sql", "ExecutionPlan$LoadStep$Delivery$Reads.after",
                     "ExecutionPlan$LoadStep$Delivery$Reads.statements", "ExecutionPlan$LoadStep$Statement.sql",
                     "ExecutionPlan$LoadStep$Stream.count", "ExecutionPlan$LoadStep$Stream.prepare",

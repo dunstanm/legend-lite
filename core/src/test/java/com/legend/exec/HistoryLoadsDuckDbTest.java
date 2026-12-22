@@ -34,8 +34,8 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
 
     @Test
     void itsReaderTakesTheReadersOwn() throws Exception {
-        for (String file : READERS_OWN) {
-            assertEquals(List.of(file.contains("long") ? "a long name,1" : "a,1"), readersOwn(file), file);
+        for (var file : READERS_OWN.entrySet()) {
+            assertEquals(file.getValue(), readersOwn(file.getKey()), file.getKey());
         }
     }
 }

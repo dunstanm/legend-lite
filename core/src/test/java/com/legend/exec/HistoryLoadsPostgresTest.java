@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link HistoryLoads} on a Postgres server, which is sent each file's bytes. */
 class HistoryLoadsPostgresTest extends HistoryLoads {
@@ -57,9 +58,21 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
 
     @Test
     void itsReaderRefusesTheReadersOwn() {
-        for (String file : READERS_OWN) {
-            assertThrows(DataError.class, () -> readersOwn(file), file);
+        for (String file : READERS_OWN.keySet()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> readersOwn(file), file).getMessage());
+            assertTrue(said.startsWith("the file 'T-"), said);
         }
+        String said = String.valueOf(assertThrows(DataError.class, () -> readersOwn("ID\na\nb\n\\.\nc\n")).getMessage());
+        assertTrue(said.contains("line 4 is only \\."), said);
+    }
+
+    /** A decimal that is no number, which a Postgres column would keep and no query could answer. */
+    @Test
+    void aDecimalThatIsNoNumberIsRefused() {
+        Project p = new Project(database(), "t::One", "[ T( PX: Decimal(10,2) ); ]");
+        assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.load(null, "T", "PX\n1.5\nNaN\n")).getMessage())
+                .startsWith("the file 'T-"));
+        assertEquals(List.of(), p.everything());
     }
 
     /** A run stopped while the server is reading its file's bytes: the copy is cancelled, nothing is left, and the
