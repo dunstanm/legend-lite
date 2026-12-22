@@ -90,6 +90,27 @@ class KeptDuckDbFilesTest {
         return ConnectionPool.inUse().open(Sessions.KEPT_FILES, f.toString());
     }
 
+    /** A program's own SQL on the file's session (an effect's script, {@code executeInDb}'s) may leave anything on it
+     *  (a variable, a temporary table, a transaction it opened): the session is closed as its request ends, never lent
+     *  again, and the next request opens the file afresh, none of it there; what was committed is (the Fable review of
+     *  2026-12-21, should-fix 5: the next request read the program's variable, its temporary table and its uncommitted
+     *  delete). */
+    @Test
+    void aSessionAProgramSentItsOwnSqlOnIsNotLentAgain() {
+        Path f = file("own.duckdb");
+        try (Sessions.Session first = open(f)) {
+            first.state().programsOwnSqlSent();
+            on(first).execute("SET VARIABLE v = 7");
+            assertEquals("7", on(first).texts("SELECT getvariable('v')").get(0).get(0));
+        }
+        assertEquals(0, kept(f), "closed as its request ended");
+        try (Sessions.Session next = open(f)) {
+            assertNull(on(next).texts("SELECT getvariable('v')").get(0).get(0), "the program's variable is gone");
+            assertEquals(1000, count(next));
+        }
+        assertEquals(1, kept(f), "the next request's session is kept");
+    }
+
     @Test
     void aFileIsKeptOpenReadWriteAfterItsRequestEnds_andLetGoWhenReleased() {
         Path f = file("kept.duckdb");

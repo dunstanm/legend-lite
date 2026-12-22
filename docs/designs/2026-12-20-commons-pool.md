@@ -6,7 +6,8 @@ proposes to reverse these of the owner's rulings, each named where it is departe
 - **D35** (ruled 2026-12-13, "3 - okay": one keeper in exec for files and in-memory databases, no library) and the
   serving path's step 6, which put the server database's pool in that keeper: `exec.Keeper` is deleted, and everything
   it kept is kept in one Apache Commons Pool in exec (departure (b)).
-- **D12's cap** (64 things kept at once, the one unused longest closed first): gone (departure (f)). D12's idle close
+- **D12's cap** (64 things kept at once, the one unused longest closed first) is kept, as a bound of exec's own beside
+  the library, never the library's `maxTotal` (departure (f), changed 2026-12-21: it was gone). D12's idle close
   (10 minutes) stays.
 - **D27's file holder** (ruled 2026-12-13: "a file kept open across requests, closed when idle, opened read-only where
   lite only reads"): a file is still kept open and closed when idle, but as one read-write session, kept and lent one
@@ -19,6 +20,14 @@ proposes to reverse these of the owner's rulings, each named where it is departe
 
 Draft PR #410 patches the keeper's sweep (below). If this lands, the keeper and #410's patches go with it; #410 is left
 as it is.
+
+**A review of 2026-12-21** (an independent read on Fable at high effort, from the owner's side, not the audit of
+record) found a wait with no wake-up on a failed open, threads run out with no cap, a kept file's session carrying a
+program's own SQL into the next request, and a thread waiting on itself. Each is fixed here, with a test that fails
+without its fix: places are given back empty, never dropped (item 3); the cap is back (departure (f)); a session a
+program's own SQL ran on is not lent again (departure (g)); a thread asking again for what it holds is refused
+(departure (h)). The one wait left without a wake-up, the evictor's, is departure (j). Its measurements of a file's
+one session are in departure (g).
 
 ## The problem
 
@@ -90,11 +99,19 @@ Fixing these one at a time means owning a pool implementation. The contributor p
    - With empty slots, `reuseCapacity()` opens nothing: it makes an empty slot that a waiter takes and opens into on its
      own thread. So both reuse flags are on. The one on eviction matters: the evictor can drop a slot that a borrower
      had just polled (its `allocate()` refused while the slot was under test), and that borrower then parks with no
-     place coming; the reuse after the eviction run makes it one.
-   - A thing given back not to be kept is closed on the giving thread, and its slot dropped (`invalidateObject`). So no
-     empty slot waits idle ahead of live ones (the idle deque is LIFO).
-   - A failed open's slot is dropped the same way. For an in-memory database, that means the request that waited makes
-     it in its turn, as the keeper did.
+     place coming; the reuse after the eviction run makes it one, if the borrower parked by then (departure (j)).
+   - A thing given back not to be kept is closed on the giving thread, and its slot given back EMPTY (`returnObject`),
+     never dropped. A dropped slot (`invalidateObject`: `destroy`, then `reuseCapacity()`) is made again only for a key
+     with a borrower already parked (`getTakeQueueLength() > 0`). A borrower whose `create()` was refused (the key's
+     `createCount` at its most) but which had not yet parked in `pollFirst(timeout)` is in no queue, and parked with no
+     slot coming, until the evictor's next run (the Fable review of 2026-12-21, must-fix 1: two reads of a missing file
+     hung, and about one failed open in two thousand was answered busy). A slot given back wakes a key's waiter
+     whether it is parked or about to park: the idle deque itself is what it waits on.
+   - The cost, for connections: an empty slot given back is lent first (the idle deque is LIFO), so a borrower may open
+     a connection while a live one sits idle behind it. One more open, never a wrong answer; the live one is closed
+     when idle. For the `DATABASE` kinds, one slot a key, there is no such case.
+   - A failed open's slot is given back empty the same way. For an in-memory database, that means the request that
+     waited is woken and makes it in its turn, as the keeper did.
    - A slot found dead or past its lifetime in `validateObject` is emptied, and the borrower opens a new thing into it.
 4. **The direction for many databases.** A connector names a `Kind` for what it opens (alive, close) and an opener. A
    connector with a client of its own (MongoDB, an HTTP warehouse client) would declare a `Kind<ItsClient>` and keep the
@@ -113,15 +130,15 @@ Fixing these one at a time means owning a pool implementation. The contributor p
 | an in-memory database: one, lent one request at a time (`Sessions#lent`'s turn) | `DATABASE`: `maxTotalPerKey` 1, `maxIdlePerKey` 1; the borrow is the turn |
 | a named in-memory database: made once, joined by many sessions at once | `DATABASE`, borrowed to make or join it, given back at once |
 | a file: one holder, many sessions beside it; a write waits for read-only sessions to drain; reads join a read-write holder | `DATABASE`: one read-write session, lent one request at a time, as an in-memory database; departure (g) |
-| no bound across keys for connections; 64 kept things for files and databases (D12's cap) | `maxTotal` -1 for every kind, so the library's `clearOldest` never runs; departure (f) |
+| no bound across keys for connections; 64 kept things for files and databases (D12's cap) | `maxTotal` -1 for every kind, so the library's `clearOldest` never runs; the cap is exec's own (`ConnectionPool.capped`, `Settings.most`); departure (f) |
 | the most recently given back is lent first | `lifo` true |
 | waiters served in the order they asked | `fairness` true (a fair lock on the key's idle deque) |
 | a connection idle more than 500 ms: asked `isValid(1)` before it is lent; a dead one closed and replaced | `testOnBorrow`; `validateObject` skips the check within 500 ms of a give-back, empties a dead slot, and the borrower opens again |
 | an in-memory database: a dead one (connection closed) made again | `validateObject` asks the kind every borrow; a dead one emptied and made again by the borrower |
 | a connection past its 30-minute lifetime: closed when given back or found idle | checked in the give-back, in `validateObject` and in the eviction policy (`Expired`) |
 | idle 10 minutes: closed by the sweep, every minute | the evictor: `minEvictableIdleDuration` 10 min, `timeBetweenEvictionRuns` 1 min, `numTestsPerEvictionRun` -1 |
-| idle files closed now, for a test that deletes its file (`Keeper.releaseIdle`) | `ConnectionPool.closeIdle(KEPT_FILES)` (the library's `clear()`), behind the same `Sessions.releaseKeptFiles` |
-| given back reusable: kept; else closed (a spoiled database: never lent again, closed with its last loan) | `returnObject`; else the thing closed and its slot dropped (`invalidateObject`) |
+| idle files closed now, for a test that deletes its file (`Keeper.releaseIdle`) | `ConnectionPool.closeIdle(KEPT_FILES)`: each idle file borrowed at once, closed, its slot given back empty; behind the same `Sessions.releaseKeptFiles` |
+| given back reusable: kept; else closed (a spoiled database: never lent again, closed with its last loan) | `returnObject`; else the thing closed and its slot given back empty (`returnObject`), never dropped |
 | busy after the door's wait (`RunControl.busy`) | `borrowObject(key, busy)`; the library's timeout becomes `com.legend.error.Busy`, in the keeper's words for each shape |
 | a wait stopped with its run | see departure (c) |
 | JMX | off (`jmxEnabled` false) |
@@ -176,10 +193,18 @@ Fixing these one at a time means owning a pool implementation. The contributor p
   a named database too, whose make the keeper never answered busy. At lite's own door (30 s by default, departure (i)), a request arriving during
   a long load is answered 503 `busy` and asks again. At legend-engine's door, which names no busy wait, nothing
   changes.
-- **(f) No cap on what is kept (D12's 64).** `maxTotal` -1 for every kind, as the contributor pinned for in-memory
-  databases on 2026-12-11, with the count bound left open. With a bound, the library's `create()` runs `clearOldest()`,
-  which closes 15% + 1 of all idle things, even for a borrower waiting on a busy key; with every thing lent, it refuses
-  the borrower as busy, where the keeper never refused for the count. What is idle is still closed after 10 minutes.
+- **(f) D12's cap, kept outside the library.** Changed 2026-12-21 (proposed by the contributor, awaiting the owner's
+  ruling); until then there was no cap. The Fable review measured what none costs (must-fix 2, on a 16-core macOS
+  machine, N requests on N in-memory DuckDB databases, each ended): 64 kept, 5,082 threads and 563 MB; 200 kept,
+  15,826 threads and 1.5 GB; 400, `OutOfMemoryError: unable to create native thread` (macOS's 16,384 threads a
+  process). A project database's key hashes its model's loads, so each edited model is a new key.
+  - The bound is the keeper's: at most `Settings.most` (64) things of the `DATABASE` kinds kept at once, lent or idle;
+    when a borrower opens one more past it, the idle one unused longest is closed (borrowed at once, emptied, its slot
+    given back empty, never dropped), and one lent meanwhile is passed over. Where every one is lent, more stay kept
+    until one is not: no request is refused for the count. Connections are outside it, as on the keeper.
+  - Not the library's `maxTotal`, which stays -1: with a bound, its `create()` runs `clearOldest()`, which closes
+    15% + 1 of all idle things, even for a borrower waiting on a busy key; with every thing lent, it refuses the
+    borrower as busy, where the keeper never refused for the count.
 - **(g) A kept file is one read-write session, lent to one request at a time (D27).** Proposed by the contributor on
   2026-12-20, awaiting the owner's ruling: no path of its own for files, which are kept databases, tuned later where a
   measurement asks (the contributor's production deployment reads no DuckDB).
@@ -203,15 +228,30 @@ Fixing these one at a time means owning a pool implementation. The contributor p
       each session was a connection of its own. A seed step's memo now holds across requests on the file, as on an
       in-memory database, and is accurate: every write to the file goes through its one session. A target's loads run
       on each query, as before (they are not memoed).
-  - Not measured: throughput and latency on one file under concurrent requests.
-- **(h) A run that borrows one in-memory database or file twice, on one thread, waits on itself.** The keeper's turn on
-  an in-memory database is reentrant for a thread, and on `main` a run could hold two sessions on one file at once; the
-  library's slot is neither. A probe on 2026-12-20, before files and named databases moved to the pool, planted a throw
+    - A session a program's own SQL ran on (an effect's script, `executeInDb`'s) is closed as its request ends, never
+      lent again, as a server database's pooled connection is: such SQL may leave anything on the session. Kept, the
+      next request read the program's variable, its temporary table and its uncommitted delete (the Fable review of
+      2026-12-21, should-fix 5: a count of 10 for 1,000 rows committed). This holds for every kept database
+      (`Sessions.Lent`), in memory too: there, the next request makes the database again, its loads run again, where
+      the keeper lent it on.
+  - Measured by the Fable review, 2026-12-21, on macOS: eight reads of one file at once took 83 to 667 ms each, all
+    done in 615 to 668 ms, where the keeper's shape (one read-only holder, a connection a read) took 104 to 130 ms,
+    all done in 124 to 130 ms. While lite keeps a file it only read, a second process opening it `READ_ONLY` is
+    refused ("Conflicting lock is held"); held read-only, as the keeper held a file it only read, it was read. The
+    review's alternative, a file held as a named database is (the database borrowed, a connection of each request's
+    own, the holder given back at once), was not taken: two writers on one file would then meet DuckDB's write
+    conflicts, where the keeper made a write wait its turn (the contributor's choice, 2026-12-21).
+- **(h) A run that borrows one in-memory database or file twice, on one thread, is refused at once.** The keeper's
+  turn on an in-memory database is reentrant for a thread, and on `main` a run could hold two sessions on one file at
+  once; the library's slot is neither, and the second borrow would wait on itself, with no bound where the door names
+  no busy wait (the Fable review of 2026-12-21, should-fix 6). The pool records which thread each `DATABASE` key is
+  lent to, cleared at its give-back on whatever thread gives it back, and refuses that thread's second borrow at once,
+  a defect (`IllegalStateException`), naming the kind and the key. A probe on 2026-12-20, before files and named databases moved to the pool, planted a throw
   where a run would re-take its own turn through `Sessions#lent`, and ran `//core:core_tests_exec`,
   `core_tests_server`, `core_edge_tests`, `core_tests_integration` and `core_tests_planner` (3,403 tests): none did.
   With files and named databases on the pool, the suites run locally pass with no hang (below); compatibility's suites,
-  the corpus, the engine runner and PCT are not run locally for it. If a run ever does, at lite's door it is refused
-  busy after its wait; at legend-engine's door it waits until its run's deadline.
+  the corpus, the engine runner and PCT are not run locally for it. If a run ever does, it fails at once, naming the
+  defect.
 - **(i) The wait before busy is 30 seconds by default (D13: a second).** Proposed by the contributor on 2026-12-20,
   awaiting the owner's ruling. It is still the server's `--busy-wait`, 0 to 3600 seconds; legend-engine's door names
   none and waits its turn. A request of lite's own API behind another's query of up to 30 s is served, not refused; a
@@ -221,6 +261,15 @@ Fixing these one at a time means owning a pool implementation. The contributor p
   `BusyTest` checks the default is 30 and runs its server with a wait of two seconds, its answer still
   `Retry-After: 1`; three exec tests no longer assert that the refusal carries the wait (`CommonsConnectionPoolTest`,
   `KeptSessionTurnTest`, `WaitTest`).
+
+- **(j) The evictor's close can still leave one borrower without a wake-up, for one evictor period at most.** The
+  evictor drops the slots it closes (`destroy`, then `reuseCapacityOnMaintenance`), and the library makes a slot again
+  only for a borrower already parked. A borrower on that key whose `create()` was refused while the slot was under the
+  evictor's test, and which had not parked when the run ended, waits until the evictor's next run (a minute), or is
+  answered busy at lite's door's wait if that comes first. It needs a key idle for the idle close (10 minutes) and a
+  borrow on it within the evictor's few instructions; not reproduced. With no evictor (`evictEvery` zero: tests only)
+  and no busy wait, it would not end. Every other close gives the slot back empty: a give-back, the cap and
+  `closeIdle`. Closing idle things without the library's evictor, which would end it, is left for the owner's ruling.
 
 ## The one-seam goal
 
@@ -240,8 +289,9 @@ database, connections), never by who is asking, so it is no flag by the ruling's
   `CommonsConnectionPoolTest`: a key made once and two keys two databases; a failed make forgotten and a dead one made
   again; a make that fails is its maker's and the request that waited makes it in its turn; one make for a key while
   its requests wait and another key is not held up; a waiter stopped with its run; an idle one closed and made again,
-  a lent one never; a spoiled one not lent again. Three have no exact counterpart:
-  - `pastTheMostKept_theOneUnusedLongestIsClosed`, with the cap it tested (departure (f));
+  a lent one never; a spoiled one not lent again; past the most kept, the one unused longest closed
+  (`pastTheMostKept_theOneUnusedLongestIsClosed`, restored with the cap, departure (f), on 2026-12-21). Two have no
+  exact counterpart:
   - in `aSpoiledOneIsNotLentAgain_andClosesWithItsLastLoan`, a spoiled database staying open until its last loan:
     one borrower at a time leaves no second loan, and a spoiled one is closed as it is given back;
   - in `aWaiterIsStoppedWithItsRun_andTheMakeGoesOn`, the make going on after the waiter's stop: the pool's case stops
@@ -265,9 +315,26 @@ database, connections), never by who is asking, so it is no flag by the ruling's
   busy refusal's retry time is the wait; the refusal carries none.
 - **`DuckDbEngineBudgetTest`** reads the engine's memory from `DuckDbConnector`, unchanged.
 - **New in `CommonsConnectionPoolTest`:** a kept database is lent again as it is, one a key; idle ones are closed on
-  demand and a lent one is not.
+  demand and a lent one is not. From the Fable review, 2026-12-21: two failed opens on a key nobody held, 20,000
+  times, each answered its own failure and never busy (item 3); a thread asking again for a database it holds refused
+  at once, and lent it again once it is given back on another thread (departure (h)).
+- **New in `KeptDuckDbFilesTest`** (the Fable review, 2026-12-21): a session a program's own SQL ran on is closed as
+  its request ends, and the next request does not see the program's variable (departure (g)).
+- **`CommonsConnectionPoolTest`'s busy and stop cases** (`aWaitForADatabaseEndsBusyOrStopped`,
+  `aStopBeforeTheBorrowOrABoundPassingInTheWaitEndsIt`) hold the database on another thread, where they held it on
+  the test's own: a thread asking again for one it holds is refused now (departure (h)). Their answers are unchanged.
 
 ## Evidence (the spike, 2026-12-20)
+
+- **After the Fable review's fixes** (2026-12-21, run uncached, three tests at a time): `//core:core_tests_exec`,
+  `core_tests_server`, `core_edge_tests`, `//core:commons_connection_pool_test` (15),
+  `//core:server_pool_postgres_test` (14), `//core:guardrails`, `//core:census` and
+  `//compatibility/test-runner:guardrails`: all passing. One revision before, whose only differences were the cap's
+  sort (now a scan) and two catches since folded into one, `core_tests_integration` and every `//test-runner` suite
+  passed too. The failed-open test, run once
+  against the old give-back (the place dropped), failed with 20 of its 20,000 trials answered busy; with the fix, none.
+  No guard pin moved: the cap finds the unused longest by a scan, not a sort, and the give-back's one broad catch is
+  shared by the cap's close (`ErrorShapeGuardrailTest`'s note on `ConnectionPool.java`, still 3).
 
 - **On the one pool, a kept file a kept database, in every suite run locally** (2026-12-20, three tests at a time:
   the machine was loaded by other builds, and at full concurrency three suites ran out of time together, then passed
@@ -281,7 +348,7 @@ database, connections), never by who is asking, so it is no flag by the ruling's
 - A probe of a file this process may not write (2026-12-20): opened read-write, DuckDB refused it ("Permission
   denied"); hence the read-only opening (departure (g)). In a folder it may not write, the file was read and an insert
   failed at its commit.
-- `//core:commons_connection_pool_test`: 12 tests pass.
+- `//core:commons_connection_pool_test`: 12 tests pass (15 since 2026-12-21, above).
   - On the in-process database its JDBC driver reads, as `SERVER_CONNECTIONS`: the keeper pool's three cases moved
     from `KeeperTest` (a pool per identity and per setup, a dead idle connection replaced, waiters in order with busy
     past the wait), a stop during a failing alive check (no open after it, no interrupt left), and a connection closed

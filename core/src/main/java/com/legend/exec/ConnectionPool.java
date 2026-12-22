@@ -35,17 +35,24 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p><b>What the library pools is a place, not the thing</b> ({@link Slot}): the library makes an empty place, cheaply,
  * and the borrower opens the thing into it on its own thread, after the library's wait, inside its run (an in-memory
  * database's make runs its loads, which need the run). So the library never opens a thing itself, on any thread: where
- * it makes a place for a waiter on the thread that freed one ({@code reuseCapacity}, after an {@code invalidateObject},
- * a return or an eviction), the place is empty, and the waiter opens into it. A thing given back not to be kept is
- * closed and its place dropped ({@code invalidateObject}), so no empty place waits idle ahead of live ones.
+ * it makes a place for a waiter on the thread that freed one ({@code reuseCapacity}, after a return or an eviction),
+ * the place is empty, and the waiter opens into it. A thing given back not to be kept is closed and its place given
+ * back EMPTY ({@code returnObject}), never dropped: the library wakes a key's waiter by a place that comes back to its
+ * idle ones, while a dropped place is made again only for a borrower already parked, so one between its refused make
+ * and its park would wait with no place coming (the Fable review of 2026-12-21, must-fix 1). For connections, an empty
+ * place may be lent ahead of a live idle one (the last given back is lent first): one more open, never a wrong
+ * answer. The evictor still drops the places it closes, the one way left for that wait (a period of the evictor's at
+ * most; the design page's departure (j)).
  *
  * <p>The rules, by the kind's shape: a {@link Shape#DATABASE} one a key, lent one request at a time (the borrow is the
  * request's turn), alive where it answers so, never closed for its age; a {@link Shape#CONNECTIONS} up to
  * {@link Settings#connections} a key, each closed past {@link Settings#lifetime} when it comes back or is found idle,
  * and asked whether it is alive only when idle longer than {@link #ALIVE_WITHOUT_CHECK}. Either: one idle past
  * {@link Settings#idle} closed by the evictor (the library's daemon thread); a dead one closed and opened again by its
- * borrower; no bound across keys ({@code maxTotal} -1: at a bound the library closes others' idle things for a
- * borrower whose own key is full).
+ * borrower. At most {@link Settings#most} things of the {@link Shape#DATABASE} kinds are kept at once, a bound of
+ * this class's own, never the library's ({@code maxTotal} stays -1: at its bound the library closes 15% + 1 of every
+ * idle thing for a borrower whose own key is full): past it, the idle one unused longest is closed, its place given
+ * back empty; where every one is lent, more stay kept until one is not, and no request is refused for the count.
  */
 public final class ConnectionPool {
 
@@ -127,19 +134,20 @@ public final class ConnectionPool {
         void giveBack(boolean reusable);
     }
 
-    /** How many connections a key holds, how long a thing stays idle, how long a connection serves, and how often the
-     *  evictor runs (none: zero). */
-    public record Settings(int connections, Duration idle, Duration lifetime, Duration evictEvery) {
+    /** How many connections a key holds, how long a thing stays idle, how long a connection serves, how often the
+     *  evictor runs (none: zero), and how many things of the {@link Shape#DATABASE} kinds are kept at once. */
+    public record Settings(int connections, Duration idle, Duration lifetime, Duration evictEvery, int most) {
 
-        /** 8 connections a key, 10 minutes idle, 30 minutes a connection (the keeper's limits on main, D12; HikariCP's
-         *  lifetime), evicted every minute. */
+        /** 8 connections a key, 10 minutes idle, 30 minutes a connection, 64 databases kept (the keeper's limits on
+         *  main, D12; HikariCP's lifetime), evicted every minute. */
         public static final Settings DEFAULT = new Settings(8, Duration.ofMinutes(10), Duration.ofMinutes(30),
-                Duration.ofMinutes(1));
+                Duration.ofMinutes(1), 64);
 
         public Settings {
-            if (connections < 1 || idle.isNegative() || lifetime.isNegative() || evictEvery.isNegative()) {
-                throw new IllegalArgumentException("a pool's settings: one connection a key at least, and no duration"
-                        + " less than none; not " + connections + ", " + idle + ", " + lifetime + ", " + evictEvery);
+            if (connections < 1 || most < 1 || idle.isNegative() || lifetime.isNegative() || evictEvery.isNegative()) {
+                throw new IllegalArgumentException("a pool's settings: one connection a key and one database kept at"
+                        + " least, and no duration less than none; not " + connections + ", " + most + ", " + idle
+                        + ", " + lifetime + ", " + evictEvery);
             }
         }
     }
@@ -186,8 +194,53 @@ public final class ConnectionPool {
     void closeIdle(Kind<?> kind) {
         Pooled<?> pooled = pools.get(kind);
         if (pooled != null) {
-            pooled.pool.clear();
+            for (Key key : pooled.idleKeys()) {
+                pooled.closedIdle(key);
+            }
         }
+    }
+
+    /** While more than {@link Settings#most} things of the {@link Shape#DATABASE} kinds are kept, lent or idle, the
+     *  idle one unused longest closed, its place given back empty (main's {@code Keeper.capped}, D12); one lent
+     *  meanwhile passed over for the next. Where every one is lent, more stay kept until one is not: a request is never
+     *  refused for the count (the server's {@code --max-queries} bounds the requests that hold one). */
+    private void capped() {
+        while (keptDatabases() > settings.most()) {
+            List<Idle> idle = new java.util.ArrayList<>();
+            for (Pooled<?> pooled : pools.values()) {
+                pooled.idle(idle);
+            }
+            boolean closed = false;
+            // the one unused longest first; one lent meanwhile (it does not close) passed over for the next
+            while (!closed && !idle.isEmpty()) {
+                int oldest = 0;
+                for (int i = 1; i < idle.size(); i++) {
+                    if (idle.get(i).since() - idle.get(oldest).since() < 0) {
+                        oldest = i;
+                    }
+                }
+                Idle next = idle.remove(oldest);
+                closed = next.pooled().closedIdle(next.key());
+            }
+            if (!closed) {
+                return;
+            }
+        }
+    }
+
+    /** How many things of the {@link Shape#DATABASE} kinds are kept, lent or idle. */
+    private int keptDatabases() {
+        int kept = 0;
+        for (Pooled<?> pooled : pools.values()) {
+            if (pooled.kind.shape() == Shape.DATABASE) {
+                kept += pooled.open();
+            }
+        }
+        return kept;
+    }
+
+    /** A key with a thing idle in {@code pooled}, given back at {@code since} ({@link System#nanoTime}). */
+    private record Idle(Pooled<?> pooled, Key key, long since) {
     }
 
     /** How many things of {@code kind} whose key's first part is {@code first} are open, lent and kept together: a
@@ -217,7 +270,7 @@ public final class ConnectionPool {
 
     @SuppressWarnings("unchecked")
     private <T> Pooled<T> pooled(Kind<T> kind) {
-        return (Pooled<T>) pools.computeIfAbsent(kind, k -> new Pooled<>(kind, settings));
+        return (Pooled<T>) pools.computeIfAbsent(kind, k -> new Pooled<>(kind, settings, this::capped));
     }
 
     /** One kind's library pool, and how many of its things each key has open. */
@@ -227,10 +280,18 @@ public final class ConnectionPool {
         private final @Nullable Duration lifetime;
         private final GenericKeyedObjectPool<Borrowing, Slot<T>> pool;
         private final ConcurrentHashMap<Key, Integer> open = new ConcurrentHashMap<>();
+        /** A {@link Shape#DATABASE} kind's keys with a thing idle, and when it was given back ({@link System#nanoTime}):
+         *  the count's candidates ({@link ConnectionPool#capped}); one lent meanwhile is passed over. */
+        private final ConcurrentHashMap<Key, Long> idleSince = new ConcurrentHashMap<>();
+        /** A {@link Shape#DATABASE} kind's keys lent, and the thread each was lent to: a thread that asks again for a
+         *  key it holds would wait for itself, and is refused at once. */
+        private final ConcurrentHashMap<Key, Thread> holders = new ConcurrentHashMap<>();
+        private final Runnable capped;
 
-        Pooled(Kind<T> kind, Settings settings) {
+        Pooled(Kind<T> kind, Settings settings, Runnable capped) {
             this.kind = kind;
             this.settings = settings;
+            this.capped = capped;
             boolean connections = kind.shape() == Shape.CONNECTIONS;
             this.lifetime = connections ? settings.lifetime() : null;
             int perKey = connections ? settings.connections() : 1;
@@ -261,9 +322,18 @@ public final class ConnectionPool {
         }
 
         <X extends Exception> Lent<T> borrow(Key key, Opener<T, X> opener, @Nullable RunControl control) throws X {
+            boolean database = kind.shape() == Shape.DATABASE;
+            if (database && holders.get(key) == Thread.currentThread()) {
+                throw new IllegalStateException("a defect: this thread already holds the " + kind.name() + " '"
+                        + key.parts().get(0) + "' and would wait for itself");
+            }
             Borrowing borrowing = new Borrowing(key, new Waiter());
             Duration busy = control == null ? null : control.busy();
             Slot<T> slot = borrowed(borrowing, busy, control);
+            if (database) {
+                idleSince.remove(key);
+                holders.put(key, Thread.currentThread());
+            }
             boolean lent = false;
             try {
                 if (borrowing.waiter().stopped() && control != null) {
@@ -275,6 +345,9 @@ public final class ConnectionPool {
                     opened = new Opened<>(opener.open(), Instant.now());
                     slot.fill(opened);
                     open.merge(key, 1, Integer::sum);
+                    if (database) {
+                        capped.run();   // one more kept: the idle one unused longest closed, where past the most
+                    }
                 }
                 T held = opened.held();
                 lent = true;
@@ -294,7 +367,7 @@ public final class ConnectionPool {
                 };
             } finally {
                 if (!lent) {
-                    givenBack(borrowing, slot, true);   // a failed open's place is empty: dropped
+                    givenBack(borrowing, slot, true);   // a failed open's place: given back empty
                 }
             }
         }
@@ -367,24 +440,68 @@ public final class ConnectionPool {
         }
 
         /** {@code slot} given back: what it holds kept for the key's next borrower where {@code keeps} and within its
-         *  lifetime; else closed (on this thread, no stop's interrupt can reach it now) and its place dropped, as is an
-         *  empty one (a failed open's): the library makes a waiter of the key a place of its own, empty, to open into.
+         *  lifetime; else closed (on this thread, no stop's interrupt can reach it now). Either way the place goes back
+         *  to the library ({@code returnObject}), empty where nothing is kept (a failed open's, a spoiled or expired
+         *  thing's), never dropped: a waiter of the key is woken by it, parked or about to park, and opens into it.
          *  Any failure dropped: a give-back never fails the request, whose answer is produced by now. */
         private void givenBack(Borrowing borrowing, Slot<T> slot, boolean keeps) {
+            Key key = borrowing.key();
             Opened<T> opened = slot.opened();
             boolean kept = opened != null && keeps && !opened.expired(Instant.now(), lifetime);
-            if (!kept) {
-                emptied(borrowing.key(), slot, null);
+            if (kind.shape() == Shape.DATABASE) {
+                holders.remove(key, borrowing.waiter().thread);
             }
+            if (!kept) {
+                emptied(key, slot, null);
+            } else if (kind.shape() == Shape.DATABASE) {
+                idleSince.put(key, System.nanoTime());
+            }
+            back(borrowing, slot);
+        }
+
+        /** {@code slot} given back to the library, a failure dropped (the library frees the place's count in its own
+         *  finally): a give-back never fails the request. */
+        private void back(Borrowing borrowing, Slot<T> slot) {
             try {
-                if (kept) {
-                    pool.returnObject(borrowing, slot);
-                } else {
-                    pool.invalidateObject(borrowing, slot);
-                }
+                pool.returnObject(borrowing, slot);
             } catch (Exception e) {
                 // dropped: the library frees the place's count in its own finally
             }
+        }
+
+        /** {@code key}'s idle thing closed, its place given back empty: true where one was closed; false where the key
+         *  is lent (it is not waited for) or holds nothing now. */
+        boolean closedIdle(Key key) {
+            Borrowing borrowing = new Borrowing(key, new Waiter());
+            Slot<T> slot;
+            try {
+                slot = borrowed(borrowing, Duration.ZERO, null);
+            } catch (com.legend.error.Busy e) {
+                return false;   // lent meanwhile: the library's refusal at once
+            }
+            boolean had = slot.opened() != null;
+            emptied(key, slot, null);
+            back(borrowing, slot);
+            return had;
+        }
+
+        /** This kind's keys with a thing idle. */
+        List<Key> idleKeys() {
+            return new java.util.ArrayList<>(idleSince.keySet());
+        }
+
+        /** This kind's idle things, as the count's candidates, added to {@code into}. */
+        void idle(List<Idle> into) {
+            idleSince.forEach((key, since) -> into.add(new Idle(this, key, since)));
+        }
+
+        /** How many things this kind keeps, lent or idle. */
+        int open() {
+            int sum = 0;
+            for (int n : open.values()) {
+                sum += n;
+            }
+            return sum;
         }
 
         /** {@code slot}'s thing closed, its close's failure dropped, and its key's count taken down; in an alive check
@@ -394,6 +511,7 @@ public final class ConnectionPool {
             if (opened == null) {
                 return;
             }
+            idleSince.remove(key);
             open.computeIfPresent(key, (k, n) -> n > 1 ? n - 1 : null);
             Waiter.inDriver(waiter, () -> {
                 try {

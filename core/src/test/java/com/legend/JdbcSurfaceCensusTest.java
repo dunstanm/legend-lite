@@ -212,7 +212,8 @@ class JdbcSurfaceCensusTest {
                     + " version is read; a handed session's database is its connector's product read",
                     Act.OPENS, Act.TRANSACTS, Act.CLOSES),
             // (Keeper.java's row left 2026-12-20, SPIKE, docs/designs/2026-12-20-commons-pool.md: its file holder is
-            // DuckDB's C library, and a server database's pool, its one JDBC, is a library's in the server now)
+            // DuckDB's C library, and a server database's pool, its one JDBC, is a library's now, exec's, in every
+            // process)
             // (exec's pool, ConnectionPool, Commons Pool's, holds no JDBC: what is kept is checked and closed by its
             // kind, a connection's named by Sessions, 2026-12-20, SPIKE)
             row("core/src/main/java/com/legend/exec/Connectors.java",

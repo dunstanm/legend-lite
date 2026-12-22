@@ -59,8 +59,12 @@ class CommonsConnectionPoolTest {
     }
 
     private static ConnectionPool.Settings settings(int connections, Duration idle) {
+        return settings(connections, idle, ConnectionPool.Settings.DEFAULT.most());
+    }
+
+    private static ConnectionPool.Settings settings(int connections, Duration idle, int most) {
         return new ConnectionPool.Settings(connections, idle, ConnectionPool.Settings.DEFAULT.lifetime(),
-                Duration.ZERO);
+                Duration.ZERO, most);
     }
 
     private void repooled(ConnectionPool.Settings settings) {
@@ -417,7 +421,7 @@ class CommonsConnectionPoolTest {
     @Test
     void aWaitForADatabaseEndsBusyOrStopped() throws Exception {
         ConnectionPool.Key key = ConnectionPool.Key.of("held", List.of());
-        ConnectionPool.Lent<Handle> held = pool.borrow(DATABASES, key, new Handles(), null);
+        ConnectionPool.Lent<Handle> held = heldElsewhere(key);
         try {
             try (var serving = RunScope.serving(new RunControl().busyAfter(Duration.ofMillis(200)))) {
                 com.legend.error.Busy busy = assertThrows(com.legend.error.Busy.class,
@@ -443,7 +447,7 @@ class CommonsConnectionPoolTest {
     @Test
     void aStopBeforeTheBorrowOrABoundPassingInTheWaitEndsIt() throws Exception {
         ConnectionPool.Key key = ConnectionPool.Key.of("bounded", List.of());
-        ConnectionPool.Lent<Handle> held = pool.borrow(DATABASES, key, new Handles(), null);
+        ConnectionPool.Lent<Handle> held = heldElsewhere(key);
         try {
             RunControl stopped = new RunControl();
             stopped.stop(RunControl.Reason.GONE);
@@ -488,7 +492,117 @@ class CommonsConnectionPoolTest {
         assertEquals(0, pool.open(DATABASES, "file"));
     }
 
+    /** A place given back empty (a failed open's) wakes the key's other borrower whether it is parked or about to
+     *  park: two requests for one key nobody holds, each open failing, are each answered their own open's failure at
+     *  once, never busy. With the place dropped ({@code invalidateObject}), the library made a place again only for a
+     *  borrower already parked, and one between its refused make and its park waited with no place coming (the Fable
+     *  review of 2026-12-21, must-fix 1: about one trial in two thousand answered busy). */
+    @Test
+    void twoFailedOpensOnAKeyNobodyHeldAreEachAnsweredTheirFailure_neverBusy() throws Exception {
+        java.util.concurrent.ExecutorService two = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            int busy = 0;
+            for (int trial = 0; trial < 20_000; trial++) {
+                ConnectionPool.Key key = ConnectionPool.Key.of("failing " + trial, List.of());
+                java.util.concurrent.CyclicBarrier together = new java.util.concurrent.CyclicBarrier(2);
+                List<java.util.concurrent.Future<Boolean>> answers = new ArrayList<>();
+                for (int t = 0; t < 2; t++) {
+                    answers.add(two.submit(() -> {
+                        together.await();
+                        try {
+                            pool.<Handle, RuntimeException>borrow(DATABASES, key, () -> {
+                                throw new IllegalStateException("the open failed");
+                            }, new RunControl().busyAfter(Duration.ofMillis(300)));
+                            throw new AssertionError("an open that fails lent a database");
+                        } catch (com.legend.error.Busy e) {
+                            return true;
+                        } catch (IllegalStateException e) {
+                            assertEquals("the open failed", e.getMessage());
+                            return false;
+                        }
+                    }));
+                }
+                for (java.util.concurrent.Future<Boolean> answer : answers) {
+                    if (answer.get(60, TimeUnit.SECONDS)) {
+                        busy++;
+                    }
+                }
+            }
+            assertEquals(0, busy, "requests on a key nobody held answered busy, not their open's failure");
+        } finally {
+            two.shutdownNow();
+        }
+    }
+
+    /** Past the most kept (D12's 64, here 2), the idle one unused longest is closed to keep another, its place given
+     *  back empty, and one lent is never closed: the count runs over until one is free (main's KeeperTest case,
+     *  restored with the bound, the Fable review of 2026-12-21, must-fix 2). */
+    @Test
+    void pastTheMostKept_theOneUnusedLongestIsClosed() throws Exception {
+        repooled(settings(8, Duration.ofHours(1), 2));
+        Handles handles = new Handles();
+        List<Handle> made = new ArrayList<>();
+        for (String name : List.of("a", "b")) {
+            ConnectionPool.Lent<Handle> lent = pool.borrow(DATABASES, ConnectionPool.Key.of(name, List.of()), handles,
+                    null);
+            made.add(lent.held());
+            lent.giveBack(true);
+            Thread.sleep(5);
+        }
+        ConnectionPool.Lent<Handle> c = pool.borrow(DATABASES, ConnectionPool.Key.of("c", List.of()), handles, null);
+        assertTrue(made.get(0).closed, "past the most kept: the one unused longest closed");
+        assertFalse(made.get(1).closed, "only as many as the count is over");
+        ConnectionPool.Lent<Handle> d = pool.borrow(DATABASES, ConnectionPool.Key.of("d", List.of()), handles, null);
+        assertTrue(made.get(1).closed, "the next unused one closed for the next kept");
+        ConnectionPool.Lent<Handle> e = pool.borrow(DATABASES, ConnectionPool.Key.of("e", List.of()), handles, null);
+        assertFalse(c.held().closed || d.held().closed || e.held().closed,
+                "every one lent: none closed, the count over the most until one is free");
+        e.giveBack(true);
+        Thread.sleep(5);
+        d.giveBack(true);
+        Thread.sleep(5);
+        c.giveBack(true);
+        assertEquals(3, pool.open(DATABASES, "c") + pool.open(DATABASES, "d") + pool.open(DATABASES, "e"),
+                "given back: kept over the most until another is kept");
+        ConnectionPool.Lent<Handle> a = pool.borrow(DATABASES, ConnectionPool.Key.of("a", List.of()), handles, null);
+        assertNotSame(made.get(0), a.held(), "a closed one is made again by its next request");
+        assertTrue(e.held().closed && d.held().closed, "the idle ones unused longest closed, down to the most");
+        assertFalse(c.held().closed, "the one used last kept");
+        a.giveBack(true);
+        assertEquals(2, pool.open(DATABASES, "a") + pool.open(DATABASES, "c"));
+    }
+
+    /** A thread that asks for a database it holds would wait for itself (one a key, lent one request at a time): it
+     *  is refused at once, a defect. Given back, on any thread, the database is lent to it again (the Fable review of
+     *  2026-12-21, should-fix 6). */
+    @Test
+    void aThreadAskingAgainForADatabaseItHoldsIsRefusedAtOnce() throws Exception {
+        ConnectionPool.Key key = ConnectionPool.Key.of("held twice", List.of());
+        ConnectionPool.Lent<Handle> held = pool.borrow(DATABASES, key, new Handles(), null);
+        try {
+            IllegalStateException twice = assertThrows(IllegalStateException.class,
+                    () -> pool.borrow(DATABASES, key, new Handles(), null));
+            assertTrue(twice.getMessage().startsWith("a defect: this thread already holds the database"),
+                    twice.getMessage());
+        } finally {
+            Thread other = Thread.ofPlatform().start(() -> held.giveBack(true));
+            other.join(10_000);
+        }
+        ConnectionPool.Lent<Handle> again = pool.borrow(DATABASES, key, new Handles(), null);
+        assertSame(held.held(), again.held(), "given back on another thread: lent to this one again");
+        again.giveBack(true);
+    }
+
     // ------------------------------------------------------------------------- helpers
+
+    /** {@code key}'s database, lent to another thread: another request's, which this thread then waits for (a thread
+     *  asking again for one it holds is refused at once). */
+    private ConnectionPool.Lent<Handle> heldElsewhere(ConnectionPool.Key key) throws InterruptedException {
+        AtomicReference<ConnectionPool.Lent<Handle>> lent = new AtomicReference<>();
+        Thread other = Thread.ofPlatform().start(() -> lent.set(pool.borrow(DATABASES, key, new Handles(), null)));
+        other.join(10_000);
+        return java.util.Objects.requireNonNull(lent.get(), "the other request's borrow");
+    }
 
     private static Thread stopsAfter(RunControl control, long millis) {
         return Thread.ofPlatform().start(() -> {

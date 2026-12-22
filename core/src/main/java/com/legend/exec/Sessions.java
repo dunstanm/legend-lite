@@ -422,7 +422,10 @@ public final class Sessions {
     }
 
     /** {@link #lent}'s view: the borrowed database's connection and state; its close gives it back, to be kept unless
-     *  it was spoiled ({@link #spoil}). */
+     *  it was spoiled ({@link #spoil}) or a program's own SQL ran on it ({@link SessionState#sentProgramsOwnSql}: it
+     *  may leave anything on the session, a temporary table, a variable, a transaction it opened, and the next request
+     *  would read it), as a server database's pooled connection is closed then (the Fable review of 2026-12-21,
+     *  should-fix 5). */
     private static final class Lent extends Session {
         private final ConnectionPool.Lent<Session> borrowed;
         private final java.util.concurrent.atomic.AtomicBoolean spoiled = new java.util.concurrent.atomic.AtomicBoolean();
@@ -463,7 +466,7 @@ public final class Sessions {
 
         @Override
         public void close() {
-            borrowed.giveBack(!spoiled.get());
+            borrowed.giveBack(!spoiled.get() && !state().sentProgramsOwnSql());
         }
     }
 

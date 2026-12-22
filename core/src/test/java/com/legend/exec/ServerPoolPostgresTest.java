@@ -60,7 +60,7 @@ class ServerPoolPostgresTest {
     /** The keeper's limits, the evictor run by the test. */
     private static final ConnectionPool.Settings LIMITS = new ConnectionPool.Settings(
             ConnectionPool.Settings.DEFAULT.connections(), ConnectionPool.Settings.DEFAULT.idle(),
-            ConnectionPool.Settings.DEFAULT.lifetime(), Duration.ZERO);
+            ConnectionPool.Settings.DEFAULT.lifetime(), Duration.ZERO, ConnectionPool.Settings.DEFAULT.most());
 
     private ConnectionPool was;
     private ConnectionPool pool;
@@ -302,7 +302,7 @@ class ServerPoolPostgresTest {
 
     @Test
     void aFullPoolAnswersBusyAfterItsWait() throws SQLException {
-        pooled(new ConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO));
+        pooled(new ConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO, LIMITS.most()));
         String url = database();
         // the request's door names its wait before busy on its run's control (D13, ruled 2026-12-15)
         try (Sessions.Session held = borrow(url);
@@ -322,7 +322,8 @@ class ServerPoolPostgresTest {
 
     @Test
     void aConnectionPastItsLifetimeIsClosedWhenGivenBack() throws SQLException {
-        pooled(new ConnectionPool.Settings(LIMITS.connections(), LIMITS.idle(), Duration.ZERO, Duration.ZERO));
+        pooled(new ConnectionPool.Settings(LIMITS.connections(), LIMITS.idle(), Duration.ZERO, Duration.ZERO,
+                LIMITS.most()));
         String url = database();
         int first;
         try (Sessions.Session b = borrow(url)) {
@@ -337,7 +338,7 @@ class ServerPoolPostgresTest {
     @Test
     void theEvictorClosesAConnectionIdlePastTheIdleClose() throws Exception {
         pooled(new ConnectionPool.Settings(LIMITS.connections(), Duration.ofMillis(300), LIMITS.lifetime(),
-                Duration.ZERO));
+                Duration.ZERO, LIMITS.most()));
         String url = database();
         try (Sessions.Session b = borrow(url)) {
             assertEquals("1", one(b.connection(), "SELECT 1"));
@@ -355,7 +356,7 @@ class ServerPoolPostgresTest {
      *  driver's NIO channel); the connection held is untouched. */
     @Test
     void aStopEndsABorrowsWaitAndLeavesNoInterrupt() throws Exception {
-        pooled(new ConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO));
+        pooled(new ConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO, LIMITS.most()));
         String url = database();
         com.legend.base.RunControl control = new com.legend.base.RunControl();
         try (Sessions.Session held = borrow(url);
@@ -418,7 +419,7 @@ class ServerPoolPostgresTest {
     /** Requests waiting for a full pool are served in the order they asked. */
     @Test
     void waitersAreServedInTheOrderTheyAsked() throws Exception {
-        pooled(new ConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO));
+        pooled(new ConnectionPool.Settings(1, LIMITS.idle(), LIMITS.lifetime(), Duration.ZERO, LIMITS.most()));
         String url = database();
         List<Integer> served = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         List<Thread> waiters = new java.util.ArrayList<>();

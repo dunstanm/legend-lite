@@ -139,7 +139,9 @@ class ErrorShapeGuardrailTest {
             // Pool in exec, one pool for every process): the library's borrowObject declares Exception (the unchecked
             // rethrown as they are, the rest wrapped; nothing checked comes from the factory); its invalidateObject
             // declares Exception, dropped on a give-back; and a kind's close, whose failure, checked or not, is dropped,
-            // since a give-back never fails the request, whose answer is produced by then. No value is made.
+            // since a give-back never fails the request, whose answer is produced by then. No value is made. (Still 3,
+            // 2026-12-21, the Fable review's must-fix 1: a place is given back, never dropped, so the give-back's
+            // catch is returnObject's, one helper the cap's close shares; the cap's borrow is refused as Busy.)
             Map.entry("ConnectionPool.java", 3),
             Map.entry("StaticFold.java", 1),
             // 3 -> 4 (2026-08-28 V7 batch 1): the dual channel's decline

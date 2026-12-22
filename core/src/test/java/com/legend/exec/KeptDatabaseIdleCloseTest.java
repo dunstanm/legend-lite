@@ -46,7 +46,8 @@ class KeptDatabaseIdleCloseTest {
     @BeforeEach
     void pooled() {
         pool = new ConnectionPool(new ConnectionPool.Settings(ConnectionPool.Settings.DEFAULT.connections(),
-                Duration.ofMillis(1), ConnectionPool.Settings.DEFAULT.lifetime(), Duration.ZERO));
+                Duration.ofMillis(1), ConnectionPool.Settings.DEFAULT.lifetime(), Duration.ZERO,
+                ConnectionPool.Settings.DEFAULT.most()));
         was = ConnectionPool.use(pool);
     }
 
