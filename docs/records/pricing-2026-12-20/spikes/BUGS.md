@@ -100,12 +100,21 @@ step.
     - *Fix:* widen a column narrower than BIGINT where arithmetic reads it. Not measured: its cost, and the other
       databases.
 
+27. **On Snowflake a query that answers a list of decimals is refused.** `range(1, 5)->map(x | $x * 1.50D)` stops with
+    "an UNNEST Snowflake cannot place reached the writer"; DuckDB and BigQuery answer it.
+
 ## Slow
 
 10. **Snowflake's flatten of one list is quadratic.** Lite flattens the list's positions and reads each element with
     `GET(list, INDEX)`, which builds the list again for each element; an overnight coupon's 250 days cost 250 x 250.
     - *Fix:* flatten the list itself and read `VALUE` (`scripts/snowflake-flatten-spike.diff`).
     - *Measured:* the staged book went from over 5 minutes to 18 to 25 s.
+    - *BigQuery did the same* (`xs[SAFE_OFFSET(position)]`): a Monte Carlo of 100,000 paths had not finished in 85 s.
+    - *It was never only ranges:* a query that answers a list of 100,000 numbers had not finished in a minute on either.
+    - *Fixed* on both: a list alone is expanded itself. Where one of its elements may be NULL, which Snowflake's FLATTEN
+      drops, each element is first put in a list of its own.
+    - *Left:* lists side by side on both, a list of structs on BigQuery, and every list on MariaDB and SQLite are still
+      read by position.
 11. **A let over a recursion's result, read twice, is written out at each read, and the recursion runs twice.**
     - *Spike's workaround:* spike 5 reads each recursion by name.
 12. **A row-level let, or a function's body, is written out at every read.**
@@ -165,6 +174,11 @@ step.
 21. **A group's values gathered into one list.** `groupBy(~[dept], ~[v: r | $r.age : y | $y->toVariant()])` stops with
     an internal message ("an instance literal has no row scope for $y"). A fold over a curve's rows needs such a list.
     What upstream answers comes first.
+
+26. **A list inside another list, in `project` over written instances, stays a list.**
+    `[^P(kids=[^K(k=1, toys=['t', 'u'])])]->project(~[k: p | $p.kids.k, toy: p | $p.kids.toys])` answers one row whose
+    `toy` is the list `['t', 'u']` on DuckDB; Snowflake and BigQuery refuse it where another instance has no kids. Lite
+    expands only the first list on the way (`InstanceProjection`). What upstream answers comes first.
 
 ## Designs they point to
 
