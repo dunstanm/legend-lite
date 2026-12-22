@@ -86,6 +86,20 @@ final class BusyTest {
     }
 
     @Test
+    @DisplayName("--max-connections: a whole number from 1 to 10000, 100 where none is named")
+    void theMostConnectionsIsASetting() {
+        assertEquals(100, LegendHttpServer.maxConnections(null));
+        assertEquals(1, LegendHttpServer.maxConnections("1"));
+        assertEquals(10_000, LegendHttpServer.maxConnections(" 10000 "));
+        for (String refused : new String[] {"0", "-1", "10001", "ten", ""}) {
+            IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalArgumentException.class, () -> LegendHttpServer.maxConnections(refused), refused);
+            assertTrue(e.getMessage().startsWith("--max-connections takes a whole number from 1 to 10000"),
+                    e.getMessage());
+        }
+    }
+
+    @Test
     @DisplayName("--busy-wait: a whole number of seconds from 0 to 3600, 30 where none is named")
     void theWaitBeforeBusyIsASetting() {
         assertEquals(Duration.ofSeconds(30), LegendHttpServer.busyWait(null));

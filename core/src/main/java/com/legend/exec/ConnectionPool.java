@@ -138,12 +138,13 @@ public final class ConnectionPool {
      *  evictor runs (none: zero), and how many things of the {@link Shape#DATABASE} kinds are kept at once. */
     public record Settings(int connections, Duration idle, Duration lifetime, Duration evictEvery, int most) {
 
-        /** 100 connections a key (legend-engine's pool size, {@code legend.relational.maxPoolSize}; the keeper's 8 on
-         *  main until 2026-12-22, SPIKE, docs/designs/2026-12-20-commons-pool.md departure (k), awaiting the owner's
-         *  ruling), 10 minutes idle, 30 minutes a connection, 64 databases kept (the keeper's limits on main, D12;
-         *  HikariCP's lifetime), evicted every minute. */
-        public static final Settings DEFAULT = new Settings(100, Duration.ofMinutes(10), Duration.ofMinutes(30),
-                Duration.ofMinutes(1), 64);
+        /** The process's connections a key ({@link com.legend.base.ServerConnections}; 100 by default, legend-engine's
+         *  pool size, {@code legend.relational.maxPoolSize}; the keeper's 8 on main until 2026-12-22, SPIKE,
+         *  docs/designs/2026-12-20-commons-pool.md departure (k), awaiting the owner's ruling), 10 minutes idle, 30
+         *  minutes a connection, 64 databases kept (the keeper's limits on main, D12; HikariCP's lifetime), evicted
+         *  every minute. */
+        public static final Settings DEFAULT = new Settings(com.legend.base.ServerConnections.most(),
+                Duration.ofMinutes(10), Duration.ofMinutes(30), Duration.ofMinutes(1), 64);
 
         public Settings {
             if (connections < 1 || most < 1 || idle.isNegative() || lifetime.isNegative() || evictEvery.isNegative()) {
