@@ -23,3 +23,7 @@ for n in (0, 1, 2, 5):
     lg = ql.OvernightLeg(nominals=[1e7], schedule=ql.Schedule([D("2027-02-01"), D("2027-03-01")]), index=qindex("SOFR"), lockoutDays=n)
     f = [d.ISO() for d in ql.as_overnight_indexed_coupon(lg[0]).fixingDates()]
     print("  QuantLib's lockoutDays", n, "uses its last fixing", f.count(f[-1]), "times")
+print("\na 5-day shift on a period from Good Friday 26 March 2027: its first fixing day")
+c = ql.as_overnight_indexed_coupon(ql.OvernightLeg(nominals=[1e7], schedule=ql.Schedule([D("2027-03-26"), D("2027-06-28")]), index=qindex("SOFR"),
+                                                   paymentDayCounter=DC["ACT/360"], lookbackDays=5, applyObservationShift=True)[0])
+print("  QuantLib's %s; five fixing days before the 26th is %s" % (c.valueDates()[0].ISO(), USNY.advance(D("2027-03-26"), -5, ql.Days).ISO()))

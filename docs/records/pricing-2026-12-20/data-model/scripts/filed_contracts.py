@@ -21,7 +21,7 @@ def compare(name, r, want):
     try: got = dates(r)
     except Exception as e: print("%-62s refused: %s" % (name, e)); return
     print("%-62s %d of %d dates as printed; differ: %s" % (name, len(set(got) & set(want)), len(want), sorted(set(got) ^ set(want))[:6]))
-M = dict(unit="MONTH", length=1, first=None, last=None, bdc="MF")
-compare("contract 1: month end, end date not adjusted", dict(M, start=D("2022-04-30"), end=D("2027-04-30"), roll="EOM", day=30, sbdc="MF", ebdc="U"), C1)
-compare("contract 2: from 5 Sep, on the 1st, to 1 Sep unadjusted", dict(M, start=D("2025-09-05"), end=D("2030-09-01"), roll="DAY", day=1, first=D("2025-10-01"), sbdc="MF", ebdc="MF"), C2)
-compare("contract 2, but from its printed (adjusted) end date, 3 Sep", dict(M, start=D("2025-09-05"), end=D("2030-09-03"), roll="DAY", day=3, first=D("2025-10-03"), sbdc="MF", ebdc="MF"), C2)
+M = dict(unit="MONTH", length=1, bdc="MF")
+compare("contract 1: month end, end date not adjusted", dict(M, start=D("2022-04-30"), first=D("2022-04-30"), last=D("2027-04-30"), end=D("2027-04-30"), roll="EOM", day=30, sbdc="MF", ebdc="U"), C1)
+compare("contract 2: from 5 Sep, on the 1st, to 1 Sep unadjusted", dict(M, start=D("2025-09-05"), first=D("2025-10-01"), last=D("2030-09-01"), end=D("2030-09-01"), roll="DAY", day=1, sbdc="MF", ebdc="MF"), C2)
+compare("contract 2, but from its printed (adjusted) end date, 3 Sep", dict(M, start=D("2025-09-05"), first=D("2025-10-03"), last=D("2030-09-03"), end=D("2030-09-03"), roll="DAY", day=3, sbdc="MF", ebdc="MF"), C2)

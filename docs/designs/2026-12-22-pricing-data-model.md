@@ -1,42 +1,47 @@
-# The pricing data model, rethought: each fact in one place, stored as the contract states it (2026-12-22)
+# The pricing data model, rethought: each fact in one place, and its history kept (2026-12-22)
 
 **Signed off:** Not yet signed off.
 
 This page changes the tables of the two signed pricing pages, `2026-12-21-pricing-and-risk-architecture.md` and
 `2026-12-20-pricing-v1-linear-rates.md`. Their products, phases, risk and speed rules stay. #436 put the signed tables
-on
-`main`. Nothing reads them yet, so changing them now costs one PR.
+on `main`. Nothing reads them yet, so changing them now costs one PR.
 
 The user, 2026-12-22: "Deep review or step back and rethink holistically so we get to good expert outcome that is
 designed correctly and expertly".
 
 ## The problem
 
-#436 built what the two pages ask for. Its tables were then tested against real trades, and compared with how five other
-systems describe the same things: CDM, FpML, OpenGamma's Strata, ORE and QuantLib. The tables have six faults. The
-evidence is in `docs/records/pricing-2026-12-20/data-model/`.
+#436 built what the two pages ask for. Its tables were then tested against real trades, and compared with how CDM, FpML,
+OpenGamma's Strata, ORE and QuantLib describe the same things. A first draft of this page was reviewed by two agents,
+one as a rates trader and one as a data architect. These are the faults. Every amount is on a notional of 10 million,
+and the evidence is in `docs/records/pricing-2026-12-20/data-model/`.
 
-1. **Some ordinary trades would get a wrong price, and nothing would say so.** 32 kinds of trade were booked as well as
-   the table allows, and priced from its columns alone. QuantLib agrees on 22. The other 10 are off by 6 to 25,155 on a
-   notional of 10 million, because the table has no column for what makes them different.
-2. **A market has no date.** A curve's zero rates and discount factors are measured from the day it was built, and no
-   table says which day that was. Friday's curve read on Monday is off by 1,851 on a 5-year swap of 10 million.
+1. **Some ordinary trades get a wrong price, and nothing says so.** Of 32 kinds of trade, booked a payout a leg and
+   priced from the table alone, QuantLib agrees on 22. The other 10 are off by 6 to 25,155. Four of those come right if
+   a person splits a leg into a payout for each period. The other six cannot be told at all.
+2. **A market has no date.** A curve's rates are measured from the day it was built, and no table says which day that
+   was. Friday's curve read on Monday is off by 1,851 on a 5-year swap.
 3. **A swap's terms have three homes:** `core_instrument::InterestRateSwap`, `trade_capture::TradeLeg` and pricing's
    payouts. Nothing says which is right.
-4. **A scenario belongs to one day and one market.** A standing stress, such as rates up 1%, must be entered again every
-   day.
-5. **A past valuation cannot be run again once a trade is changed.** Payouts are keyed by trade, with no version, so the
-   old terms are overwritten.
-6. **Results have no home.** The pages name `RSK_SENSITIVITY`, `RSK_STRESS_RESULT` and `PPR_PRODUCT_PRICE`. None of them
+4. **A stress belongs to one day, one market and that day's curve points.** It must be entered again every day. Once the
+   curve gains a 4-year point, "rates up 1%" moves a 4-year swap by 21,710 and not 373,175.
+5. **A past valuation cannot be run again once something has changed.** A trade's payouts are overwritten, and
+   collateral terms have no dates.
+6. **A lost row is not noticed.** A swap whose floating payout is missing is worth −3,070,375 and not −180,128.
+7. **A rate index has one curve, whichever clearing house a swap is cleared at.** The same ten-year swap traded 3.3
+   basis points apart at two of them in dollars, and 1.35 in euros, in 2018. A swap done at the right rate for its own
+   clearing house, 2 basis points above the curve, looks 17,507 out.
+8. **Results have no home.** The pages name `RSK_SENSITIVITY`, `RSK_STRESS_RESULT` and `PPR_PRODUCT_PRICE`. None of them
    can hold one trade's value under one curve model and one scenario.
 
 ## The rulings it rests on
 
 - **Invariant 4:** no fallbacks. What version 1 cannot price is refused by name, so a table must be able to say it.
 - **G10, determinism:** a past valuation reruns to the same answer.
-- **The project contract** (`projects/CONTRACT.md`): one project a folder, its own prefix, and no cycles.
 - **The signed pages:** products as combinations of payouts, conventions as data from closed lists, and "what is stored
   is what is priced".
+- **History as Legend keeps it,** which lite runs today and its own loads now follow
+  (`2026-12-22-lakehouse-end-to-end.md`): a changed row is closed, and the new one added.
 - It changes no ruling, and adds no difference from legend-engine. It changes two signed designs, so it needs the user's
   word.
 
@@ -44,135 +49,172 @@ evidence is in `docs/records/pricing-2026-12-20/data-model/`.
 
 ### Five rules
 
-1. **Each fact has one home,** in the lowest project that owns it. An *instrument* is the contract or the security
-   itself: a swap, a deposit, a bond. Its terms belong to it. Who traded it, when and how much belongs to the trade.
-   Pricing owns no facts: it is functions over the other projects' tables.
-2. **Terms are stored as the contract states them.** Dates are the unadjusted ones, with the roll and each date's own
-   convention. What a booking tool can work out, such as an end date from a tenor, it works out before storing.
-3. **A table can say what version 1 cannot price.** A choice that every such contract makes has a column, whose closed
-   list includes the values version 1 refuses. Anything else sets one flag: this contract has a term these columns do
-   not hold. CDM has the same flag. Both are refused by name, never mispriced.
-4. **A row that prices is never edited.** A changed contract is a new instrument, and the trade's next version names it.
-   A corrected fixing is a later publication. A changed market or curve model is a new id. New collateral terms start
-   on a date.
-5. **A valuation is not a scenario.** A valuation is a day, a time and a market. A scenario is shocks alone, and can be
-   used on any valuation.
+1. **Each fact has one home.** A contract's terms belong to the *instrument*: the swap, the deposit or the bond itself.
+   Who traded it, when and how much belongs to the trade.
+2. **Terms are stored as the contract states them.** Dates are the ones before any is moved, with the roll and each
+   date's own convention. A booking tool works the rest out before storing, such as an end date from a tenor.
+3. **A table can say what version 1 cannot price.** A choice every such contract makes has a column, whose closed list
+   includes the values version 1 refuses. Anything else sets one flag: this contract has a term these tables do not
+   hold. CDM has the same flag. Both are refused by name, never mispriced.
+4. **Nothing that prices is overwritten.**
+   - Trades, their payments, contracts' terms and collateral terms do change. Each of their rows carries Legend's two
+     pairs of dates: the days it applies, and the times it was on record.
+   - Everything else never changes under its id. A changed market, curve model, curve, index, risk factor, scenario or
+     valuation is a new id. So is a book or a counterparty that moves to another legal entity.
+5. **A valuation is not a scenario.** A valuation is a market and a time. A scenario is shocks alone, and serves every
+   valuation.
 
 ### The tables
 
-| Project | Its tables for pricing | What changes from #436 |
-|---|---|---|
-| `market-data` | indices, fixings, curves, knots and bindings; **`MD_MARKET`**; `MD_CALENDAR_DAY`, `MD_JOINT_CALENDAR` | `MD_MARKET` holds each market's day, which its knots are measured from. The calendar tables move here from pricing, because an index's fixing calendar can be a joint one and market-data cannot read pricing |
-| **`instrument-terms`** (new, prefix `IT_`; reads core-instrument and market-data) | `IT_PAYOUT`, `IT_RATE_PAYOUT`, `IT_AMOUNT_PAYOUT`, `IT_CASHFLOW` | Pricing's payouts and booked cashflows move here, keyed by `INSTRUMENT_ID` in place of `TRADE_ID` |
-| `trade-capture` | `TC_TRADE_VERSION`, `TC_ENTITY_CSA` | Each version of a trade names its instrument, side, book, counterparty and own CSA. A pair's CSA has the date it starts from, in its key. `TC_TRADE_LEG` keeps packages of several instruments, and loses its start and end dates, rate, index, spread and direction |
-| `risk-core` | **`RSK_VALUATION`**; scenarios, their sets and shocks | `RSK_VALUATION` takes the day, the time and the market back from the scenario: it is #108's `PR_SCENARIO` under a truer name. A scenario's severity, horizon and owner become optional, since a bump has none. A shock's `IS_RELATIVE` goes, since `SHOCK_TYPE` says the same |
-| `core-book` | a book's legal entity | none |
-| `pricing` | none | The library's functions only |
+Four are new, in bold. One goes. No project is added.
 
-**Why the terms go with the instrument.** CDM and Strata both keep a contract's terms with the product, and the
- quantity, price and parties with the trade. This repository half does already: a trade must name its instrument, and a
- swap is one.
-- A bond's terms are entered once, not once for every trade in it.
+| Project | What changes from #436 |
+|---|---|
+| `market-data` | **`MD_MARKET`** holds each market's day, which its curves are measured from. A projection curve is bound by the CSA as well as the index, as a discount curve is by the CSA and the currency. Strata's curve groups and ORE's market configurations choose the two together in the same way. A fixing's time is when it reached us |
+| `pricing` | **`PR_TERMS`** says which version of a contract's terms applies when, how many rows state it, and the flag. The payouts and booked cashflows are keyed by `INSTRUMENT_ID` and `TERMS_VERSION` in place of `TRADE_ID` |
+| `trade-capture` | `TC_TRADE_VERSION` names the trade's instrument, side, quantity, book, counterparty and own CSA, with its dates. **`TC_TRADE_PAYMENT`** holds money that is the trade's own, such as an upfront price or a fee. `TC_ENTITY_CSA` gets its dates. `TC_TRADE_LEG` goes: a swap's legs are its payouts, and a package is several trades |
+| `risk-core` | **`RSK_VALUATION`** is a market and a time, which scenarios lose. A shock names a curve's point, or `ALL` for every point it has that day; a factor with one level, such as an FX spot, has only `ALL`. Its `IS_RELATIVE` goes, since `SHOCK_TYPE` says the same. A scenario's severity, horizon and owner become optional, since a bump has none |
+
+**Why the terms go with the contract.** CDM and Strata keep them there, and this repository half does already: a trade
+must name its instrument, and a swap is one.
+- A bond's terms are entered once, not once for every trade in it, and corrected once.
 - A swap that is cleared, transferred or shared between funds keeps its terms. Only its trades change.
-- Phase 2 builds curves from quotes on instruments that nobody has traded, and an option's underlying is an instrument.
-- A swap trade needs no made-up values. It is a quantity of 1 in its own instrument, at the price paid for it, usually
-  0. Ending 40% of it early is a new version with a quantity of 0.6. This settles the architecture page's open decision
-  on the trade's columns.
+- A swap trade is a quantity of 1 in its own instrument, so it needs no made-up values. This settles the architecture
+  page's open decision on the trade's columns.
 
-A payout's direction is as the trade's buyer sees it. So a trade's value is its side, times its quantity, times its
-instrument's value.
-
-### A leg of coupons: `IT_RATE_PAYOUT`
+### A leg of coupons: `PR_RATE_PAYOUT`
 
 New columns are in bold. Values marked * can be stored, and version 1 refuses them by name.
 
 | It says | Columns |
 |---|---|
 | What | currency, notional |
-| Its dates | start, **first regular date**, **last regular date**, end. They replace the stub's kind and the tenor |
-| Its periods | frequency; **roll rule** (a day of the month, the month's end, or IMM's third Wednesday); roll day. The rule replaces the end-of-month flag |
+| Its dates | start, **first regular date**, **last regular date**, end: always all four. They replace the stub's kind and the tenor |
+| Its periods | frequency; **roll rule** (a day of the month, the month's end, or IMM's third Wednesday), which replaces the end-of-month flag; roll day |
 | How it accrues | calendar, convention, **start date's convention**, **end date's convention**, day count (with **30E/360 (ISDA)**) |
-| When it pays | timing, lag, calendar, **convention** |
-| Its rate | a fixed rate; or an index, a spread, **a fixing offset** and **the stub's rate** (the index's own, or interpolated*) |
+| When it pays | timing (**an Australian FRA's***), lag, calendar, **convention** |
+| Its rate | a fixed rate; or an index, a spread, **a fixing offset**, and **what sets an odd period's rate** (the index, or two tenors*); an FRA has a fixed rate and an index |
 | An overnight rate | **method** (compounded, compounded with its spread*, averaged*), lookback, observation shift, lock-out |
 
-- **The flag is `IT_PAYOUT`'s `HAS_OTHER_TERMS`.** On any payout, it refuses the whole instrument. A falling notional, a
-  floor, a rate set at a period's end and a right to end the swap early all set it, until their phases give them
-  columns.
-- **The roll day is always stated,** so an adjusted end date entered by mistake does not fit the roll, and is refused.
-- **An FRA stores its fixed rate as a fixed rate,** beside its index. #436's page books it as a negative spread.
+A falling notional, a floor, a rate set at a period's end and a right to end the swap early all set the flag, until
+their phases give them columns.
+
+### How history works
+
+A swap's rate is changed on 10 December at 15:00, so its terms get a version 2:
+
+| Terms | Applies from | until | On record from | until |
+|---|---|---|---|---|
+| version 1 | 1 December | open | 1 December, 09:00 | 10 December, 15:00 |
+| version 1 | 1 December | 10 December | 10 December, 15:00 | open |
+| version 2 | 10 December | open | 10 December, 15:00 | open |
+
+- **A valuation reads the row for its market's day, as on record at its time:** four plain comparisons. One of 4
+  December reads version 1 whenever it is run. One of 10 December reads version 1 at noon, and version 2 at the close.
+  A class query can ask the same, with Legend's own `all(time, day)`.
+- **A change to a trade or a contract applies from the day it was agreed,** even where it takes effect later: from then
+  on the trade is worth its new terms. A new trade's first day is its trade date. A correction applies from the first
+  day it was wrong, and a pair's collateral terms from the day they start.
+- **Both pairs are needed.** With the time alone, 4 December run again on the 14th read four trades wrongly, one of them
+  not yet done on the 4th.
+- **Ending a swap early** changes its terms' end date, and the fee is a payment. Ending part of it is a falling
+  notional, so version 1 refuses it. Leaving a trade, by assigning it to another bank, is a version with a quantity of
+  0, so what is still owed is still valued.
+- **Every time is UTC,** as the platform's DateTime already is, and is stamped by the load.
 
 ### How a valuation reads them
 
 ```
- a valuation: day, time, market --+
- a scenario: shocks --------------+--> each curve's knots, shocked --> discount factors, forward rates --+
- a curve model: curves, bindings -+                                                                      |
-                                                                                                         v
- the trades in force at that time --> instruments --> payouts --> coupons (dates only) --------------> values
-                                  --> the CSA: the trade's own, else its two entities' --> the discount curve
+ a valuation: a market and its day, a time --+
+ a scenario: shocks -------------------------+--> each curve, shocked --> discount factors, forward rates --+
+ a curve model: curves, bindings ------------+                                                              |
+                                                                                                            v
+ the trades --> their contracts' terms --> coupons (dates only) ----------------------------------------> values
+      |                                                                                                     ^
+      +--> their own payments, still to come ---------------------------------------------------------------+
+      |
+      +--> the CSA: the trade's own, else its two entities' --> which curves discount and project
 ```
 
-- **A value is keyed by valuation, curve model, scenario, trade and currency.** A book in several currencies is not
-  summed until phase 2 brings FX rates.
-- **A valuation's day must be its market's day,** or it is refused by name (`MARKET_DATE_MISMATCH`). Carrying a market
-  to a later day needs a rule, and different rules give different values. The rule comes with phase 2's P&L explain.
-- **Every time is UTC,** as the platform's DateTime already is.
-- **Two shocks that move one curve's same pillar are refused** (`INVALID_SHOCK`), whichever risk factors they name.
+- **A trade's value** is its side, times its quantity, times its contract's value, plus its own payments still to come.
+  A contract's payouts are stated as its buyer sees them, for a quantity of 1. A cancelled trade has no value, its
+  payments included.
+- **Results are keyed by** valuation, curve model, scenario, trade, payout and currency. A trade's value is the sum of
+  its payouts' and payments', and currencies are not summed until phase 2 brings FX rates. The library returns these
+  rows and stores nothing. The pages' three result tables are not their home; one that fits comes when someone stores
+  them.
+- **Every trade gets a value or is refused by name.** Refused are a trade with no version or no terms, one with two rows
+  in force, a lost row, the flag, and a price with no payment. One query lists a book's refusals, so that a bad trade
+  does not stop the rest.
+- **A shock is refused** where one curve's point is moved twice, or where the market's curve lacks the point it names.
+- **Pricing reads trades from `TC_TRADE_VERSION` alone.** `TC_TRADE` holds a trade as it is now, for people.
+
+### What version 1's formulas gain
+
+- **An overnight coupon's growth is P(start)/P(end) only when its index fixes on both days.** Otherwise it is compounded
+  by days. The shortcut is off by up to 0.34 where dates move to New York bank days, and 65 where they do not move,
+  against the 0.001 version 1 promises. A first day with no fixing takes the one before it, as ISDA has it.
+- **A lock-out of n days uses the frozen rate n times,** as ISDA's memorandum and Strata have it. QuantLib uses it n + 1
+  times, so a contract's n is QuantLib's n − 1.
+- **30E/360 (ISDA) reads the contract's last date,** not a payout's own.
+- **Counting business days back from a closed day starts at the next open one.** Two days before Saturday 15 May 2027 is
+  Thursday the 13th. The number of open days so far, less two, gives Wednesday.
+- **Side and status are read through trade-capture's mapping,** which knows their spellings (`B`, `BOT`), and an unknown
+  one is refused. A short sale is a sale: trade-capture's `signedQuantity` has it as a purchase, and is fixed.
 
 ### Later phases add tables and columns, and change no key
 
 | Phase | What it adds |
 |---|---|
-| 2 | a table of dated steps, for a notional, a rate or a spread that changes; bonds, in the same payout tables; FX settlements; quotes, by market and instrument |
+| 2 | a table of dated steps, for a notional, a rate or a spread that changes; bonds, in the same payout tables; FX settlements; quotes, by market, curve and point; a day later than the market's, with the rule that carries a market to it |
 | 3 | an option payout and its exercise times; volatility points, keyed as knots are |
 | 4 | a credit payout; credit and inflation curves |
 | 5 | several exercise times for one option |
 | 6 | a scripted payout; a trade's netting set, from legal-netting |
 
-### Three corrections to version 1
-
-- **An overnight coupon's growth is P(start)/P(end) only when its index fixes on both days.** Otherwise it is compounded
-  by days. SOFR does not fix on Good Friday, when New York banks are open, and the shortcut is then off by up to 0.28 on
-  10 million, against the 0.001 version 1 promises.
-- **A lock-out of n days uses the frozen rate n times,** as ISDA's memorandum and Strata have it. QuantLib uses it n + 1
-  times, so a contract's n is QuantLib's n − 1.
-- **30E/360 (ISDA) is on version 1's list.** dunstanm's frozen cases (#441) cover it.
-
 ## What it will not do
 
-- **Price more than version 1's products.** Averaging, interpolated stubs and falling notionals can be stored or
+- **Price more than version 1's products.** Averaging, interpolated odd periods and falling notionals can be stored or
   flagged, and are refused.
-- **Keep a calendar's history.** A holiday announced later moves a past valuation: up to 43 on 10 million in one test.
+- **Notice a term nobody recorded.** The flag is only as good as the booking.
+- **Keep a calendar's history.** A holiday announced later moves a past valuation: by up to 64 on a 10-year swap, and
+  976 on its fixed leg alone. That falls short of G10, so it is the user's call. The dates of rule 4 can be added later.
+- **Reshape a stress.** `ALL` covers a curve's new points. A steepener names its points, so one added later does not
+  move until the stress is restated, nor does a curve that no shock names.
 - **Say whether a shock moves a zero rate or a quote.** Version 1's rates factors are zero rates. Phase 2 adds quotes,
   and a column to tell them apart.
-- **Design the result tables.** Version 1's risk PR does, at the key above.
 - **Change `core-instrument`.** The compiler's stress model is linked to it. Its swap columns stay as a headline, and
   pricing never reads them.
 
 ## Considered, and not chosen
 
-- **Payouts by trade and version.** It works for swaps, and one of the two researchers preferred it. But every trade in
-  a bond would copy the bond's terms, and an instrument that is quoted and never traded would have nowhere to go.
+- **Payouts by trade and version.** It works for swaps, but every trade in a bond would copy the bond's terms, and a
+  corrected bond would be corrected in each.
+- **One time on each row,** when it was recorded. Simpler, but it reads the past wrongly (above).
+- **Rows that are only ever added, the last one winning.** Simpler to write. But every reader must first find the last,
+  and one that picks a book before that counts a moved trade in both. It also takes 64 ms and not 6 to find a book's
+  trades among a million.
+- **A project of its own for terms,** as the first draft had. Only pricing reads them. The calendar tables stay in
+  pricing for the same reason.
 - **A column for each of the 35 or so terms the other systems hold.** Version 1 would only refuse most of them. The flag
   does that now, and each gets its column in the phase that prices it.
-- **Legend's milestoned tables, for history.** The library reads tables directly, for speed, and milestoning applies to
-  classes. Only two tables need history by time, and a trade's versions already have it.
-- **Payouts left in `pricing`.** Settlement, trade events and phase 2's curves need terms and not the pricing library.
+- **Refusing a trade that has legs,** and keeping `TC_TRADE_LEG`. A swap's terms would still have a second home.
 
 ## The proof
 
-- **Before building,** in the record: 27 of the 32 trades priced exactly from the proposed columns, the other 5 refused,
-  and none wrong; the dates two filed contracts print (61 of 61, and 60 of 61, where the bank's own calendar differs);
-  and all 12 of dunstanm's frozen schedules.
+- **Before building,** in the record:
+  - 73 kinds of trade, the 32 and 41 more from the trader's review: 66 priced exactly from these columns, 7 refused by
+    name, none wrong;
+  - the dates two filed contracts print (61 of 61, and 60 of 61, where the bank's own calendar differs), and all 12 of
+    dunstanm's frozen schedules (#441);
+  - these tables, built in a scratch copy of `projects/`: all 58 projects compile together. The history cases, a lost
+    row, a stress on a curve with a new point, and one index at two clearing houses come out right through lite, and the
+    same on DuckDB, H2 and SQLite.
 - **In the tables' PR:**
   - every project compiles alone, and all of them together;
-  - `PricingTablesTest` books those trades, and reads every column back with a value of its own, on DuckDB, H2 and
-    SQLite;
-  - a changed trade is read as it was before the change and after it;
-  - one stress is used on two days.
-- **In version 1's PRs:** the 27 trades against QuantLib, the 5 refusals, and dunstanm's frozen cases.
-- No existing test's expected answer changes.
+  - `PricingTablesTest` books those trades, reads every column back with a value of its own, and runs the history cases;
+  - its own expected answers change, since its tables do. No other test's does.
+- **In version 1's PRs:** the 66 trades against QuantLib, the 7 refusals, and dunstanm's frozen cases.
 
 ## Tier and landing
 
@@ -182,8 +224,9 @@ New columns are in bold. Values marked * can be stored, and version 1 refuses th
 
 ## Questions for dunstanm
 
-1. Terms by instrument: does anything on a desk need them by trade?
-2. The names, here and in #436.
+1. Terms by contract and not by trade: does anything on a desk need them by trade?
+2. Projection curves by CSA: is that how a desk tells clearing houses apart?
 3. Lock-out: is ISDA's count of days the one to store? #441's `LOCKOUT_3B` would then be a contract's 4 days.
 4. All three filed contracts we found have a falling notional or an averaged rate. Should either come before phase 2?
-5. Is a stub's rate between two tenors common enough to be in version 1?
+   Should an Australian FRA, or an odd period's rate between two tenors?
+5. The names, here and in #436.

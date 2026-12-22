@@ -22,8 +22,8 @@ good = 0
 for (case, scen), a in sorted(ans.items()):
     j = json.load(open(S + "cases/" + case + ".json")); s = next(x for x in j["scenarios"] if x["name"] == scen); t = {**j["base"], **s["overrides"]}
     k = dict(BOOK.get(case, EOM.get(scen, {})))
-    r = dict(start=D(t["effective_date"]), end=D(k.get("end", t["termination_date"])), first=D(k["first"]) if "first" in k else None,
-             last=D(k["last"]) if "last" in k else None, unit="MONTH", length=int(t["frequency"][:-1]), roll=k.get("roll", "DAY"), day=k["day"])
+    r = dict(start=D(t["effective_date"]), end=D(k.get("end", t["termination_date"])), first=D(k.get("first", t["effective_date"])),
+             last=D(k.get("last", k.get("end", t["termination_date"]))), unit="MONTH", length=int(t["frequency"][:-1]), roll=k.get("roll", "DAY"), day=k["day"])
     c = cal_of(j["holidays"]); conv = Q[B[t["convention"]]]
     got = [c.adjust(d, conv) for d in boundaries(r)]
     body = a.get("answer", a); per = body.get("periods") or body.get("rows") or []

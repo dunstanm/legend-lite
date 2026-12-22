@@ -1,6 +1,9 @@
 """Can a table hold a real trade well enough to price it?  Each trade is written as its contract states it and priced by
 QuantLib (the truth).  It is then booked, as well as it can be, into a table's columns, and a separate pricer that
-reads ONLY those columns prices it again.  usage: trades.py [merged|proposed]   (needs QuantLib 1.44.1)"""
+reads ONLY those columns prices it again.  The two share the curves, the calendars, and QuantLib's date moves and day
+counts; the schedules, the rates, the compounding and the discounting are each done twice.
+usage: trades.py [merged|by-hand|proposed]   (needs QuantLib 1.44.1)
+merged: #436's table, one payout a leg.  by-hand: the same table, a leg split into as many payouts as it takes."""
 import sys, math, copy
 import QuantLib as ql
 
@@ -160,8 +163,9 @@ class Refused(Exception):
 
 
 def boundaries(r):
-    """The unadjusted period boundaries, from a row's dates, frequency and roll."""
-    a, b = r["first"] or r["start"], r["last"] or r["end"]
+    """The unadjusted period boundaries, from a row's dates, frequency and roll.  Whole periods run from the first regular
+    date to the last; with no odd period those are the start and the end."""
+    a, b = r["first"], r["last"]
     if r["unit"] == "TERM":
         return [r["start"], r["end"]]
     out, k = [], 0
@@ -177,7 +181,7 @@ def boundaries(r):
         k += 1
     if out[0] != a or out[-1] != b:
         raise Refused("the dates do not fit the frequency and the roll")
-    return ([r["start"]] if r["first"] else []) + out + ([r["end"]] if r["last"] else [])
+    return ([r["start"]] if a != r["start"] else []) + out + ([r["end"]] if b != r["end"] else [])
 
 
 def read_leg(r):
@@ -224,7 +228,7 @@ def read_leg(r):
                 g, avg = 1.0, 0.0
                 for j in range(n):
                     o = min(j, n - 1 - r["lockout"])
-                    f0 = ical.advance(days[o], -r["lookback"], ql.Days)
+                    f0 = ical.advance(days[o] if r["shift"] else ical.adjust(days[o], ql.Preceding), -r["lookback"], ql.Days)
                     f1 = ical.advance(f0, 1, ql.Days)
                     rate = (P(f0) / P(f1) - 1) / idcc.yearFraction(f0, f1)
                     if r["shift"]:
@@ -251,6 +255,7 @@ def common(L):
     unit = "WEEK" if L["weeks"] else ("MONTH" if L["months"] else "TERM")
     return dict(dir=L["dir"], kind=L["kind"], ccy=L["ccy"], n=L["n"], start=L["start"], end=L["end"], unit=unit,
                 length=L["weeks"] or L["months"], cal=L["cal"], bdc=L["bdc"], pcal=L["pcal"], lag=L["lag"], dc=L["dc"],
+                first=L["first"] or L["start"], last=L["last"] or L["end"],
                 fixed=L["rate"] if fixed or L["kind"] == "FRA" else None, index=L["index"], spread=None if fixed else L["rate"],
                 lookback=L["lookback"], shift=L["shift"], lockout=L["lockout"],
                 timing="START_DISCOUNTED" if L["kind"] == "FRA" else "END")
@@ -263,11 +268,11 @@ def book_merged(L):
     lost = []
     r = common(L)
     both = L["first"] and L["last"]
-    r.update(first=L["first"], last=L["last"], ebdc=L["bdc"], pbdc=L["bdc"], method="COMPOUNDED", spread_in=False, stub=None,
+    r.update(ebdc=L["bdc"], pbdc=L["bdc"], method="COMPOUNDED", spread_in=False, stub=None,
              fixdays=None, day=(L["last"] or L["end"]).dayOfMonth(), roll="EOM" if L["roll"] == "EOM" else "DAY")
     if both:                # room for one stub: the first period as a payout of its own, and the rest
-        r1 = copy.copy(r); r1.update(end=L["first"], unit="TERM", first=None, last=None)
-        r2 = copy.copy(r); r2.update(start=L["first"], first=None)
+        r1 = copy.copy(r); r1.update(end=L["first"], unit="TERM", first=L["start"], last=L["first"])
+        r2 = copy.copy(r); r2.update(start=L["first"], first=L["first"])
         return [[r1, r2]], ["booked as two payouts"]
     tries = [r]
     if L["pbdc"] != L["bdc"]:
@@ -297,16 +302,33 @@ def book_merged(L):
     return tries, lost
 
 
+def book_by_hand(L):
+    """#436's table again, by someone who will write a payout for each period where one payout a leg goes wrong: each with
+    its dates already moved, no convention, and a day more of lag where the period ends on a closed day."""
+    tries, lost = book_merged(L)
+    if not lost or L["kind"] in ("AMOUNT", "FRA") or L["stub"]:
+        return tries, lost
+    raw = boundaries(dict(common(L), roll=L["roll"], day=(L["last"] or L["end"]).dayOfMonth()))
+    c, p = CALS[L["cal"]], CALS[L["pcal"]]
+    ds = [c.adjust(d, BDC[L["sbdc"] if i == 0 else L["ebdc"] if i == len(raw) - 1 else L["bdc"]]) for i, d in enumerate(raw)]
+    each = []
+    for a, b in zip(ds, ds[1:]):
+        r = common(L)
+        r.update(start=a, end=b, first=a, last=b, unit="TERM", length=0, bdc="U", ebdc="U", pbdc="U", method="COMPOUNDED", spread_in=False,
+                 stub=None, fixdays=None, day=b.dayOfMonth(), roll="DAY", lag=L["lag"] + (0 if p.isBusinessDay(b) else 1))
+        each.append(r)
+    return tries + [each], lost + ["tried as %d payouts" % len(each)]
+
 
 def book_proposed(L):
-    """The proposed table: explicit first and last regular dates, a roll convention (a day, month end, IMM), the end
-    date's and the payment's own conventions, the trade's own fixing offset, and one flag: the contract has a term these
-    columns do not hold.  A row with the flag is refused by name."""
+    """The proposed table: the first and last regular dates, a roll rule (a day, month end, IMM), the start date's, the end
+    date's and the payment's own conventions, a fixing offset of its own, and one flag a contract: it has a term these
+    columns do not hold.  A contract with the flag is refused by name."""
     r = common(L)
     named = ["overnight method " + ("AVERAGED" if L["method"] == "AVERAGED" else "COMPOUNDED_WITH_SPREAD")] if (
         L["method"] != "COMPOUNDED" or L["spread_in"]) else ["stub rate INTERPOLATED"] if L["stub"] and L["stub"][0] != "FIXED" else []
     other = named or L["resets"] > 1 or L["arrears"] or L["other"]
-    r.update(first=L["first"], last=L["last"], roll=L["roll"], day=(L["last"] or L["end"]).dayOfMonth(), ebdc=L["ebdc"],
+    r.update(roll=L["roll"], day=(L["last"] or L["end"]).dayOfMonth(), ebdc=L["ebdc"],
              pbdc=L["pbdc"], method="COMPOUNDED", spread_in=False, stub=None, fixdays=L["fixdays"], sbdc=L["sbdc"])
     if other:
         return "REFUSED", named or ["the flag: " + (L["other"] or ("several resets to a payment" if L["resets"] > 1 else "set at the period's end"))]
@@ -316,7 +338,7 @@ def book_proposed(L):
         pay = CALS[L["pcal"]].advance(e, L["lag"], ql.Days, BDC[L["pbdc"]])
         r0 = dict(kind="AMOUNT", ccy=L["ccy"], dir=L["dir"], pcal=L["pcal"], pbdc="F", start=pay,
                   n=L["n"] * (L["stub"][1] + L["rate"]) * DC[L["dc"]].yearFraction(s, e))
-        r.update(start=L["first"], first=None)
+        r.update(start=L["first"])
         return [[r0, r]], ["booked as a known amount and the rest"]
     return [r], []
 
@@ -407,5 +429,5 @@ def score(book):
 
 
 if __name__ == "__main__":
-    for w in (sys.argv[1:] or ["merged", "proposed"]):
-        print("\n==== " + w); score({"merged": book_merged, "proposed": book_proposed}[w])
+    for w in (sys.argv[1:] or ["merged", "by-hand", "proposed"]):
+        print("\n==== " + w); score({"merged": book_merged, "by-hand": book_by_hand, "proposed": book_proposed}[w])
