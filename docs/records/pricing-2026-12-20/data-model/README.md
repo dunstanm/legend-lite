@@ -62,8 +62,8 @@ coupons paid around the valuation day, deposits over a year end, FRAs, and rates
 refused:** an Australian FRA, and a month-end swap booked from a start date already moved, whose dates do not fit its
 roll. By the first draft's rules, 6 of the 41 came out wrong.
 
-**14 things that happen to a trade,** in the same script. The trade's value is its side, times its quantity, times its
-contract's value, plus its own payments still to come. **10 are exact and 4 are refused.**
+**19 things that happen to a trade,** in the same script. The trade's value is its side, times its quantity, times its
+contract's value, plus its own payments still to come. **14 are exact and 5 are refused.**
 
 | What happens | Right | From the tables |
 |---|---|---|
@@ -76,6 +76,11 @@ contract's value, plus its own payments still to come. **10 are exact and 4 are 
 | Agreed today to end on 23 March 2027 | 40,129 | exact |
 | Agreed today: 3.5% from 23 March 2027 | 25,189 | exact |
 | A steepener, as its two trades | 277,798 | exact |
+| A block given today to two funds | 366,652 | exact |
+| We step into a swap at a fair fee; last week's coupon stays with the bank that leaves | 0 | exact |
+| Bought on Friday and ended today, both still to be paid | 69 | exact |
+| Ended on Friday and moved to another book today, its fee still to be paid | 232,372 | exact |
+| The same, its fee forgotten in the move | 232,372 | refused: a payment too many |
 | Agreed today to end 40% on 23 March 2027 | 155,460 | refused: the notional falls |
 | Ended today, its fee's row lost | 232,348 | refused: a payment is missing |
 | A fixed leg loaded twice | 366,652 | refused: a row too many |
@@ -139,26 +144,27 @@ dollars, LCH and Eurex 1.35bp in euros. The article is old, and does not say how
 
 ## 6. Which rows does a valuation read, once some have changed?
 
-`history.py`, on DuckDB. Twelve trades are amended (one on the day it was done), ended, cancelled, moved, booked late,
-or booked wrongly and put right after a later change. A bond's terms are corrected, and a pair's collateral terms are
-entered late. One rule writes every change: close each row on record whose days it touches, put back the days it leaves
-alone, add the new row. The answers were written by hand first.
+`history.py`, on DuckDB. Fourteen trades are amended (one on the day it was done), ended, cancelled, moved, booked
+late, or booked wrongly and put right after a later change, some with payments still to come. A bond's terms are
+corrected, and a pair's collateral terms are entered late. One rule writes every change: close each row on record
+whose days it touches, put back the days it leaves alone, add the new row. The answers were written by hand first.
 
 | Valuation | Trades | Read wrongly with one time a row | With Legend's two pairs of dates |
 |---|---|---|---|
-| 2 December, run again on the 14th | 7 | 7 | 0 |
-| 4 December, as first run | 9 | 0 | 0 |
-| 4 December, run again on the 14th | 9 | 5 | 0 |
-| 10 December, at noon | 10 | 0 | 0 |
-| 10 December, at the close | 9 | 0 | 0 |
-| 21 December, New York's close | 10 | 1: a trade done in Tokyo on the 22nd | 0 |
+| 2 December, run again on the 14th | 8 | 9 | 0 |
+| 4 December, as first run | 10 | 0 | 0 |
+| 4 December, run again on the 14th | 10 | 7 | 0 |
+| 10 December, at noon | 12 | 0 | 0 |
+| 10 December, at the close | 11 | 0 | 0 |
+| 21 December, New York's close | 12 | 1: a trade done in Tokyo on the 22nd | 0 |
 
 "Read wrongly" counts trades that should not be there at all. A second query starts from the list of trades and finds
-those that would be lost without a word: one whose rows never arrived, one closed with nothing put back, one with a day
-left out, one in force twice, and one in an unknown book. It refuses those and no other.
+those that would be lost, or priced wrongly, without a word: one whose rows never arrived, one closed with nothing put
+back, one with a day left out, one in force twice, one in an unknown book, and one whose fee was lost or forgotten. It
+refuses those and no other.
 
-The same rows, in the proposed tables, gave the same answers through lite on DuckDB, H2 and SQLite: all 54 readings, the
-refusals, a lost fee among them, and by class with Legend's own `all(time, day)`.
+The same rows, in the proposed tables, gave the same answers through lite on DuckDB, H2 and SQLite: all 63 readings, the
+refusals, and by class with Legend's own `all(time, day)`.
 
 ## 7. How five other systems describe it
 
@@ -312,6 +318,14 @@ which every trade in the contract reads.
 | A correction made behind a later change was half applied (architect) | each later row with the mistake is corrected too |
 | A trade amended on the day it was done breaks the three-row recipe (architect) | one rule for writing any change |
 | Lite's own loads cannot write both pairs of dates (architect) | said so |
+
+On the third, both said to build it, with no change to a key. What they found was in the rules for writing rows:
+
+| Finding on the third draft | What the page now does |
+|---|---|
+| Each version of a trade listed its payments again, and one left out was not noticed (both) | a payment is stated once, with its own dates, and the version only counts them |
+| Stepping into a swap, part-ending one and sharing out a block were not described, or not exactly (trader) | a line each in the table of what is written |
+| A trade done later whose rows have not arrived was refused on days before it (architect) | refused from its trade date on |
 
 ## What was not checked
 

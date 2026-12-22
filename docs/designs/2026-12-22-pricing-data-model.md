@@ -12,8 +12,8 @@ designed correctly and expertly".
 ## The problem
 
 #436 built what the two pages ask for. Its tables were then tested against real trades, and compared with how CDM, FpML,
-OpenGamma's Strata, ORE and QuantLib describe the same things. Two agents reviewed this page twice, one as a rates
-trader and one as a data architect. These are the faults. Every amount is on a notional of 10 million,
+OpenGamma's Strata, ORE and QuantLib describe the same things. Two agents reviewed this page three times, one as a
+rates trader and one as a data architect. These are the faults. Every amount is on a notional of 10 million,
 and the evidence is in `docs/records/pricing-2026-12-20/data-model/`.
 
 1. **Some ordinary trades get a wrong price, and nothing says so.** Of 32 kinds of trade, booked a payout a leg and
@@ -57,10 +57,10 @@ and the evidence is in `docs/records/pricing-2026-12-20/data-model/`.
    includes the values version 1 refuses. Anything else sets one flag: this contract has a term these tables do not
    hold. CDM has the same flag. Both are refused by name, never mispriced.
 4. **Nothing that prices is overwritten.**
-   - Trades, contracts' terms and collateral terms do change. Each of their rows carries Legend's two pairs of dates:
-     the days it applies, and the times it was on record.
-   - A version of a trade lists its payments, and a version of a contract's terms its payouts. Those rows are counted,
-     so that a lost one is found, and never change.
+   - Trades, their payments, contracts' terms and collateral terms do change. Each of their rows carries Legend's two
+     pairs of dates: the days it applies, and the times it was on record.
+   - Rows are counted where a lost one would not show. A trade's version says how many payments the trade has had, and a
+     contract's terms how many payouts state them.
    - Everything else never changes under its id. A changed market, curve model, curve, index, risk factor, scenario or
      valuation is a new id. So is a book or a counterparty that moves to another legal entity.
 5. **A valuation is not a scenario.** A valuation is a market and a time. A scenario is shocks alone, and serves every
@@ -74,7 +74,7 @@ Four are new, in bold. One goes. No project is added.
 |---|---|
 | `market-data` | **`MD_MARKET`** holds each market's day, which its curves are measured from. A projection curve is bound by the CSA as well as the index, as a discount curve is by the CSA and the currency. Strata's curve groups and ORE's market configurations choose the two together in the same way. A fixing's time is when it reached us |
 | `pricing` | **`PR_TERMS`** says which version of a contract's terms applies when, how many rows state it, and the flag. The payouts and booked cashflows are keyed by `INSTRUMENT_ID` and `TERMS_VERSION` in place of `TRADE_ID` |
-| `trade-capture` | `TC_TRADE_VERSION` names the trade's instrument, side, quantity, book, counterparty and own CSA, with its dates and how many payments it has. **`TC_TRADE_PAYMENT`** holds those: money that is the trade's own, such as an upfront price or a fee, positive where we receive it. `TC_ENTITY_CSA` gets its dates. `TC_TRADE_LEG` goes: a swap's legs are its payouts, and a package is several trades |
+| `trade-capture` | `TC_TRADE_VERSION` names the trade's instrument, side, quantity, book, counterparty and own CSA, with its dates and how many payments the trade has had. **`TC_TRADE_PAYMENT`** holds money that is the trade's own, such as an upfront price or a fee, positive where we receive it. Each is stated once, with its dates. `TC_ENTITY_CSA` gets its dates. `TC_TRADE_LEG` goes: a swap's legs are its payouts, and a package is several trades |
 | `risk-core` | **`RSK_VALUATION`** is a market and a time, which scenarios lose. A shock names a curve's point, or `ALL` for every point it has that day; a factor with one level, such as an FX spot, has only `ALL`. Its `IS_RELATIVE` goes, since `SHOCK_TYPE` says the same. A scenario's severity, horizon and owner become optional, since a bump has none |
 
 **Why the terms go with the contract.** CDM and Strata keep them there, and this repository half does already: a trade
@@ -119,8 +119,8 @@ A swap's rate is changed on 10 December at 15:00. That is a new contract, and th
   the new row.
 - **A change applies from the day it was agreed,** even where it takes effect later: from then on the trade is worth its
   new terms. A new trade's first day is its trade date, and a pair's collateral terms apply from the day they start.
-- **Both pairs are needed.** With the recording time alone, 4 December run again on the 14th reads five of nine trades
-  wrongly, one of them not yet done on the 4th.
+- **Both pairs are needed.** With the recording time alone, 4 December run again on the 14th reads seven trades wrongly,
+  two of them not yet done on the 4th.
 - **The trade feed writes these rows,** and stamps each time in UTC, as the platform's DateTime already is. Lite's own
   loads keep only the recording pair so far (`2026-12-22-lakehouse-end-to-end.md`).
 
@@ -129,12 +129,14 @@ What is written, and where:
 | What happens | What is written |
 |---|---|
 | The parties change the terms, or agree to end it later | the trade's next version, naming a new contract that states everything still to come |
-| It ends today, or is assigned to another bank | the trade's next version, with a quantity of 0. The fee, and a coupon earned and not yet paid, are its payments |
-| Part of it ends today | the same, with the quantity that is left |
+| It ends today, or is assigned to another bank | the next version, with a quantity of 0. The fee, and a coupon earned and not yet paid, are payments |
+| Part of it ends today | the next version, with the quantity that is left. The fee, and the ended part's share of a coupon earned and not yet paid, are payments |
 | Part of it will end later | a new contract whose notional falls: the flag, so it is refused until phase 2 |
-| It moves to another book | the trade's next version |
-| The trade was booked wrongly | the trade's next version, from the first day it was wrong; and again for each later row with the same mistake |
-| It should never have been booked | the trade's next version, cancelled, from its first day |
+| We step into another bank's trade | a new trade. A coupon earned before and not yet paid stays with that bank, so it is a payment out |
+| A block is shared out to funds | a trade for each fund, and the block's next version with a quantity of 0 |
+| It moves to another book | the next version. Its payments are not written again |
+| It was booked wrongly | the next version, from the first day it was wrong; and again for each later row with the same mistake |
+| It should never have been booked | the next version, cancelled, from its first day |
 | A contract was entered wrongly, or a change binds everyone in it | a new version of the contract's terms |
 
 ### How a valuation reads them
@@ -161,8 +163,8 @@ What is written, and where:
 - **Every trade gets a value or is refused by name.** The check starts from `TC_TRADE`'s list, so that a trade whose
   rows never arrived is found too. One query lists a book's refusals, so that a bad trade does not stop the rest.
   Refused are:
-  - a trade with no version, with a day its rows leave out, or with two rows in force;
-  - a version whose payments, or terms whose payouts, are not as many as it counts, and a price with no payment;
+  - a trade done and captured by then with no version, one with a day its rows leave out, or one with two rows in force;
+  - a trade whose payments, or a contract whose rows, are not as many as it counts, and a price with no payment;
   - a contract with no terms, with the flag, or with a value on a list that version 1 does not price;
   - a book, a counterparty, a side or a status that is not known.
 - **A shock is refused** where one curve's point is moved twice, or where the market's curve lacks the point it names.
@@ -228,18 +230,18 @@ What is written, and where:
 ## The proof
 
 - **Before building,** in the record:
-  - 73 kinds of trade, and 14 things that happen to one, such as being ended, cleared or half loaded: 76 priced exactly
-    from these columns, 11 refused by name, none wrong;
+  - 73 kinds of trade, and 19 things that happen to one, such as being ended, cleared or half loaded: 80 priced exactly
+    from these columns, 12 refused by name, none wrong;
   - the dates two filed contracts print (61 of 61, and 60 of 61, where the bank's own calendar differs), and all 12 of
     dunstanm's frozen schedules (#441);
-  - these tables, built in a scratch copy of `projects/`: all 60 projects compile together. Twelve trades that change,
+  - these tables, built in a scratch copy of `projects/`: all 60 projects compile together. Fourteen trades that change,
     read by six valuations, come out right through lite, and so do the refusals, a stress on a curve with a new point,
     and one index at two clearing houses: the same rows on DuckDB, H2 and SQLite.
 - **In the tables' PR:**
   - every project compiles alone, and all of them together;
   - `PricingTablesTest` books those trades, reads every column back with a value of its own, and runs the history cases;
   - its own expected answers change, since its tables do. No other test's does.
-- **In version 1's PRs:** those 76 against QuantLib, the 11 refusals, and dunstanm's frozen cases.
+- **In version 1's PRs:** those 80 against QuantLib, the 12 refusals, and dunstanm's frozen cases.
 
 ## Tier and landing
 

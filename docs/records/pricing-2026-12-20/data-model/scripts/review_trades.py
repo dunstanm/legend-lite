@@ -1,7 +1,7 @@
 """41 more kinds of trade, from the trader's review, each entered in the PROPOSED columns by hand and priced from them alone,
 as trades.py does, but with fixings: trades under way, coupons paid around the valuation day, accrual calendars unlike
-the index's, odd rolls, FRAs.  Then 14 things that happen to a trade: bought at a price, ended, part-ended, changed,
-cleared, or with a row lost.  The truth is QuantLib's own coupons on dates written out here, or a formula where QuantLib
+the index's, odd rolls, FRAs.  Then 19 things that happen to a trade: bought at a price, ended, part-ended, changed,
+cleared, assigned, shared out, or with a row lost.  The truth is QuantLib's own coupons on dates written out here, or a formula where QuantLib
 has none or approximates.  usage: review_trades.py   (needs QuantLib 1.44.1)"""
 import math
 from collections import Counter
@@ -244,7 +244,7 @@ def contract(name, rows, count=None, flag=False): CONTRACTS[name] = (len(rows) i
 
 
 def trade(side, quantity, name, payments=(), count=None):
-    """What a trade version says.  A payment is (day, amount), positive where we receive it."""
+    """What a trade's version says, and the trade's payments so far: (day, amount), positive where we receive it."""
     n, flag, rows = CONTRACTS[name]
     if flag: raise Refused("a term the tables do not hold")
     if len(rows) != n: raise Refused("%d rows where the terms count %d" % (len(rows), n))
@@ -296,6 +296,11 @@ contract("40% less from March", swap(.03, *S), flag=True)
 life("agreed today to end 40% on 23 March 2027", lambda: sum(x * CV[U].discount(d) * (1 if d <= D("2027-03-25") else .6) for d, x in flows(.03, *S)), ("BUY", 1, "40% less from March"))
 contract("two years", swap(.036, "2026-12-23", "2028-12-23", "12M"))
 life("a steepener, as its two trades", lambda: -4.8 * pv(flows(.036, "2026-12-23", "2028-12-23", "12M"), U) + worth["ten years"], ("SELL", 4.8, "two years"), ("BUY", 1, "ten years"))
+life("a block, given today to two funds", lambda: pv(flows(.03, *ten), U), ("BUY", 0, "ten years"), ("BUY", .3, "ten years"), ("BUY", .7, "ten years"))
+life("we step into it today at a fair fee; last week's coupon stays with the bank that leaves", lambda: 0.0, ("BUY", 1, "under way", [("2026-12-22", -earned), ("2026-12-23", -rest)]))
+life("bought on Friday and ended today, both still to be paid", lambda: -300000 * P("2026-12-22") + 300100 * P("2026-12-23"), ("BUY", 0, "shared", [("2026-12-22", -300000), ("2026-12-23", 300100)], 2))
+life("ended on Friday and moved to another book today, its fee still to be paid", lambda: 232396 * P("2026-12-22"), ("BUY", 0, "shared", [("2026-12-22", 232396)], 1))
+life("  the same, its fee forgotten in the move", lambda: 232396 * P("2026-12-22"), ("BUY", 0, "shared", [("2026-12-22", 232396)], 0))
 life("ended today, its fee's row lost", lambda: worth["shared"], ("BUY", 0, "shared", [], 1))
 contract("fixed leg twice", swap(.03, *ten) + swap(.03, *ten)[:1], count=2); contract("floating leg lost", swap(.03, *ten)[:1], count=2)
 life("a fixed leg loaded twice", lambda: worth["ten years"], ("BUY", 1, "fixed leg twice"))

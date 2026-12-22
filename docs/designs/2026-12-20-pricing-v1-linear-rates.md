@@ -261,14 +261,15 @@ Six are added, and each names the row that asked:
 - **`INVALID_SHOCK`:** a shock version 1 cannot apply, one that names a pillar the market's curve lacks, or a second one
   on a pillar already moved.
 
-The data-model page adds four, and `DUPLICATE_KEY` covers two rows in force at once:
-- **`MISSING_VERSION`:** a trade in `TC_TRADE` with no version at all; one whose rows recorded by the valuation's time
-  have all been closed; or one whose rows on record leave its day out, although they start before it.
-- **`MISSING_TERMS`:** a contract with no terms in force, or a contract or a trade's version with more or fewer rows
-  than it counts.
+The data-model page adds five, and `DUPLICATE_KEY` covers two rows in force at once:
+- **`MISSING_VERSION`:** a trade in `TC_TRADE`, done by the market's day and captured by the valuation's time, with no
+  version at all; one whose rows recorded by then have all been closed; or one whose rows on record leave the day out,
+  although they start before it.
+- **`MISSING_TERMS`:** a contract with no terms in force, or with more or fewer rows than its terms count.
+- **`MISSING_PAYMENT`:** a trade with more or fewer payments than its version counts, or with a price and no payment.
 - **`UNPRICED_TERMS`:** a contract with a term version 1 does not price, whether flagged or on a list.
 - **`INVALID_TRADE`:** a trade whose side or status trade-capture's mapping does not know, whose book or counterparty is
-  not on file, or that has a price and no payment.
+  not on file.
 
 ## What it will not do
 
