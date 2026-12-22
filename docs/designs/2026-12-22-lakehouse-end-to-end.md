@@ -1,0 +1,209 @@
+# Phase 6: the Lakehouse end to end, reads first, then history (2026-12-22)
+
+Not yet signed off.
+
+This page sets the order of the whole phase and details its first two steps. Each later step gets a page of its own
+when it is reached. It replaces the draft of 2026-12-20, which held only `#I{}`, `#P{}` and materialized views.
+
+## The problem
+
+The user, 2026-12-22: phase 6 is "getting all the Lakehouse constructs working end to end on most of the databases we
+support". What `main` does today (read at `f1aae6aab1`; the partition row was also run):
+
+| Construct | Today |
+|---|---|
+| Reading `#I{ingest.dataset}#` and `#P{product.accessPoint}#` | not read; `#P{}` is a parked draft (#397) |
+| Append only | lands in the browser tab and on Deephaven |
+| Snapshot | the new rows replace the old ones, and no history is kept |
+| Incremental by key | the new row replaces the old one, and no history is kept |
+| Partitions (`ingestPartitionColumns`) | accepted, then ignored: a snapshot holding only Tuesday removed Monday's rows |
+| Loading a batch into any other database | nothing does it; a deployment's `history` target is refused by name |
+| Signing in to a database | lite's own runner refuses a connection that names a password, and does not open Snowflake, BigQuery or Databricks at all; CI hands it a connection opened elsewhere |
+| Materialized views; access points as views | refused by name; not built |
+| Barriers and availability | not read |
+| Data quality rules | read and kept, never run |
+
+## The rulings it rests on
+
+- **The scope and the order:** the user, 2026-12-22. The scope is their list: write modes, matviews, access points as
+  views or functions, barriers, data quality, `#I` and `#P`; "I think we start with #I and #P". The order below: "Yes
+  seems like good plan".
+- **How data lands:** `docs/DEPLOYMENT_DESIGN_2026_11_14.md`, agreed 2026-11-15 (§5: a version closes at the batch
+  before; §8: a deployment's `live` and `history` targets). Questions 1 and 2 below change it.
+- **`#P{}`:** `docs/designs/2026-12-18-querying-data-products.md`, signed 2026-12-19.
+- **Files:** a database reads a file with its own reader, never through Java (the user, 2026-11-09).
+- **Signing lite's server in to a database** is a design of its own, "next" (the user, 2026-12-15): it cannot be parted
+  from who is calling the server.
+- **Materialized views:** the user's answers of 2026-12-20, which stand for step 4: the author picks a view or an access
+  point; Deephaven's loader makes each view at every start; the tab recomputes a view after each batch it reads.
+- **The reference is legend-engine's open-source loader,** its persistence component (Apache-2.0, read at the pin). The
+  Lakehouse is closed, but its batch record, as legend-studio reads it (`#I{…|metadata}#`), has exactly the nine
+  columns of this loader's, so the Lakehouse very likely runs it.
+
+## The order
+
+1. **Reads:** `#I{}` with `latest()`, and `#P{}` with parameters.
+2. **History on DuckDB and Postgres:** append only, snapshots, incremental and partitions, with a load command, safe
+   re-runs and reads of the past.
+3. **Access points as views,** or as functions where they take parameters.
+4. **Materialized views.**
+5. **Snowflake, BigQuery and Databricks:** steps 2 to 4 in one go. It needs lite's server to sign in to a database
+   first: the design named above, which nobody has started and which can be built beside steps 2 to 4.
+6. **Barriers, availability and schedules.**
+7. **Data quality rules,** run as ordinary queries.
+
+Steps 2 to 4 are built on two databases from the start, so that neither one's habits become the design. Deephaven takes
+part in steps 1, 3 and 4; it keeps current rows only, as ruled in November.
+
+## Step 1: reads
+
+- **`#P{product.accessPoint}#`** is built as its signed design says, from #397, and gains parameters: their values in
+  brackets, in the order of the access point's function, `#P{trades::Desk.positions(%2026-12-22, 'C1')}#`. A value can
+  be a variable of the query around it. Legend-studio prints the brackets with the parameters' names and says "Replace
+  each parameter with a value"; how it spells a value is not shown, so lite takes Pure's own spelling.
+- **`#I{ingest.dataset}#`** gives every version the database keeps, with the milestoning columns, as upstream's does:
+  legend-studio's own checklist for a real Lakehouse adds a filter for the current rows
+  (`docs/wip/legend-cube/PLAN.md` §11.2). In the tab and on Deephaven, that is the current rows.
+- **`->latest()`** keeps the current rows (`LAKE_OUT_ID = 999999999`). It is upstream's function, called by its name;
+  its declaration is not public, so lite writes its own. A relation without that column is refused by name.
+- **The qualifiers** are read and written back. Each is refused by name when it is compiled, until its step: `|metadata`
+  in step 2, `|incoming` and `|incomingMilestoned` in step 4, `|milestoned` once its meaning is known.
+- **Partitions are refused by name** where a deployment would land them, until step 2. The model still compiles.
+- **Query, DataCube and saved queries** list and open a project's datasets and access points, on the runtimes that hold
+  them. A read is an ordinary query, so it needs nothing new from any database.
+
+## Step 2: history on DuckDB and Postgres
+
+A deployment turns history on with the `history` target it already has. On it, `keep` takes only these two words:
+
+```
+Deployment trades::OnPostgres
+{
+  deploys: [ trades::Trades ];
+  history: trades::Postgres keep [ appended: all, milestoned: versions ];
+}
+```
+
+**What a batch does.** To close a row is to set its `LAKE_OUT_ID` to the batch before.
+
+| The dataset | The batch |
+|---|---|
+| Append only | adds its rows and changes none |
+| Snapshot | compares: closes the rows that changed or are gone, adds the changed and new ones, leaves the rest alone |
+| Snapshot with `OverwriteOnSnapshot` | closes every open row and adds every row, with no compare |
+| Snapshot with partitions | does either of those, but only within the partitions its rows hold |
+| Incremental, with partitions or without | matches by key, whichever partition the old row is in: closes and adds what changed, only closes what is marked deleted, touches no other key |
+
+Batch 2 is a corrected Tuesday, in a snapshot partitioned by day:
+
+| DAY | ID | QTY | LAKE_IN_ID | LAKE_OUT_ID | |
+|---|---|---|---|---|---|
+| Monday | A | 1 | 1 | 999999999 | untouched: batch 2 holds no Monday |
+| Tuesday | A | 3 | 1 | 1 | closed by batch 2 |
+| Tuesday | A | 30 | 2 | 999999999 | added by batch 2 |
+
+**A batch lands whole or not at all.** In one transaction it takes the ingest's lock, which gives its number; loads the
+files into temporary tables, each value converted to its column's type; checks that every key is there once; closes and
+adds; and records itself. Any failure undoes everything and names the cause.
+
+**Two loads never mix.** On Postgres the second waits for the first. DuckDB lets one program at a time write a file, so
+there the second is refused at once, and so is a load into a file that a running lite server has open: the server lets
+go ten minutes after its last query.
+
+**Lite's own two tables** sit beside the data: `batch_metadata`, with the nine columns `#I{…|metadata}#` returns, a row
+for each dataset in each batch; and `batch_lock`, a row for each ingest, with its last batch number.
+
+**The same load twice lands once.** A load has a request id: the caller's (`eod-2026-12-22`), or else the SHA-256 of its
+files. An id that has landed does nothing and says which batch it was; the same id with other files is refused. Two
+deliveries that really are alike, byte for byte, each need an id of their own.
+
+**A key now has many rows.** Lite's class queries match rows by a table's declared key, so over every version they could
+mix a key's versions together. The table's key becomes the dataset's key with `LAKE_IN_ID`, as legend-engine's own
+tests declare theirs.
+
+**Reading the past.** `->forVectorJSON('{"trades__Trades": {"batchId": 102}}')`, upstream's, gives the rows as they were
+at batch 102: `LAKE_IN_ID <= 102 AND LAKE_OUT_ID >= 102`. An append-only table keeps each row's batch and time in
+upstream's `LAKE_BATCH_ID` and `LAKE_APPEND_TIME`, which a plain read does not show, so it reads the same way.
+
+**The load command** is `load`, in the server's own program. It takes the model, the deployment, the ingest, a file for
+each dataset and an optional request id, and prints the batch's number and its counts. The planner writes the plan, SQL
+and data only; exec opens the session and runs it.
+- *Signing in:* the model names the user and the password (`auth: UserNamePassword`), and the command reads each from
+  the environment variable of that name, as legend-engine's environment vault does. Whoever runs it is the caller.
+- *Files:* DuckDB reads the file itself, as today. Postgres is on another machine, so the plan gains one kind of step:
+  lite hands the file's bytes to Postgres's own reader (`COPY`) and parses nothing.
+
+**Upstream's cleaning settings** (`preprocessors`: drop exact duplicates, the highest version wins, trim spaces, keep
+the times beside the batch numbers) come last in the step. Until then they are refused by name, as today.
+
+## The later steps: what is known, and what each page must settle
+
+- **Step 3:** whether lite's own `#P{}` reads use the deployed view. Recommended: no, so that an answer never depends on
+  what is deployed. The views and functions are for other tools.
+- **Step 4:** the loader's stage is tested (`docs/records/deephaven-matview-spike-2026-12-20.md`). On a history target a
+  view's rows land as a batch: a snapshot of its function, or only what `|incoming` holds.
+- **Step 5:** one small partitioned load was tried on each cloud database on 2026-12-22, and a batch that broke halfway
+  left nothing behind on any of them (`docs/records/lakehouse-cloud-trial-2026-12-22.md`). Snowflake and BigQuery do it
+  in one transaction. Databricks' ordinary tables cannot join one, so there a batch is one `MERGE` a table, and its
+  record is a second statement: a re-run must notice a batch that landed unrecorded.
+- **Step 6:** only the shape of a barrier and of an availability is public, not how they run. Watermarks, which
+  `asReproducible` and `forWatermarkId` name, belong here.
+- **Step 7:** upstream has three kinds of rule: on classes, on relations, and a comparison of two relations.
+
+## What it will not do
+
+- **History on Deephaven,** topics landing into history, partitions on Deephaven, or Deephaven reading history.
+- **Lite's server signing in to a database:** until its own design, it goes on refusing a connection with a password.
+- **Business time:** `batch_milestoned_business_temporal`, `asOf` and time-based retention stay refused by name.
+- **Changing a table once it is made:** a table whose columns differ from the model's is refused by name.
+- **Avro files,** and Parquet files on Postgres, which cannot read them.
+- **The SQL forms** `i('…')` and `p('…')`, and a product's tests, sample values and secure views.
+
+## The proof
+
+- **Step 1:** an access point's rows are its function's; `#I{}` answers what `#>{ingest.DATASET}#` answers; `latest()`
+  over a table holding closed rows; each refusal by name; one dataset and one access point opened as a grid and as a
+  saved query, in the tab and on a real Deephaven server.
+- **Step 2, on both databases:**
+  - legend-engine's own cases, its input files landed by lite and compared with its expected rows (every column but the
+    digest, which its files name): append only, snapshots with and without partitions, incremental with and without
+    deletes;
+  - the two snapshot options give the same current rows, and so do a history target and the tab's live target given the
+    same deliveries;
+  - after every batch the current rows are saved, and at the end a read at each batch gives them back;
+  - a class read over every version, with a total over its children, gives each version its own total;
+  - a batch that breaks at each stage leaves nothing; the same load twice lands once; two loads at once never mix;
+  - a load of 1,000,000 rows, its time reported in the pull request.
+- **No test's answer moves:** each of these reads and loads is new.
+
+## Questions for the user, each with the recommendation
+
+1. **The dataset's own setting picks how a snapshot lands.** With `OverwriteOnSnapshot`, everything is closed and
+   written. Without it, lite compares, and an unchanged row is left alone; an incremental batch always compares.
+   November's default closed everything, with the compare as an option. That the setting means this is read from two
+   public sources, not seen on a real Lakehouse: legend-studio drops the digest for such a dataset, and the loader needs
+   a digest only to compare. Downside: a large snapshot that does not set it loads more slowly.
+2. **Batches are numbered for each ingest, not for each table,** as November had it. Upstream reads the past by one
+   batch number for each ingest, and its loader can number several datasets together. Downside: two datasets of one
+   ingest cannot load at the same moment.
+3. **An empty snapshot is refused,** unless the command says it is meant. legend-engine's loader closes every row, and
+   an empty file is more often a broken delivery. Downside: a day that is really empty needs a flag.
+4. **Loading is a command, not a web address.** Lite's server does not know who is calling, so anyone who could reach it
+   could write to the database. Downsides: whoever runs the command needs the model and the database's password on that
+   machine, and a DuckDB file must not be open in a running lite server.
+5. **A snapshot keeps history only in a dataset declared `BatchMilestoned`.** The user's words of 2026-12-18 gave an
+   append-only one the same. It has no columns to close a row with, so a history target refuses the pair by name and
+   says which word to write. Downside: a model that pairs them must change that word; none of the demos does.
+
+## Tier and landing
+
+This page lands on the user's word. Its ten pull requests are tier 2, in order:
+
+- **Step 1:** (a) partitions refused; (b) `#P{}` in core, with parameters; (c) `#I{}` and `latest()` in core; (d) both
+  in Query, DataCube, saved queries and the demo.
+- **Step 2:** (a) the history target, its two tables and append only, from CSV files; (b) the `load` command, its
+  sign-in and safe re-runs; (c) snapshots, both options, with partitions and the wider key; (d) incremental; (e)
+  reading the past and `|metadata`; (f) Parquet and JSON files, and the cleaning settings.
+
+None needs `run-cloud`. New register rows: `#I{}`, `latest()`, the history target and the empty snapshot. Amended:
+`data-product-shape`, `batch-milestoned-digest`, `ingest-read-modes`, `lakehouse-ingest-grammar`, `deployment-element`.

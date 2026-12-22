@@ -1,8 +1,8 @@
 # Spike: materialized views on Deephaven, made by the loader (2026-12-20)
 
-A record for phase 6 (`docs/designs/2026-12-20-deephaven-landing-phase-6.md`). Written from Deephaven's public
+A record for step 4 of phase 6 (`docs/designs/2026-12-22-lakehouse-end-to-end.md`). Written from Deephaven's public
 documentation, the `.proto` definitions lite's code was written from, and experiments on the pinned server; no
-Deephaven source code was read. The spike's scripts were scratch and are not kept: phase 6's fourth unit builds the
+Deephaven source code was read. The spike's scripts were scratch and are not kept: that step builds the
 loader's stage from this record.
 
 ## The question
