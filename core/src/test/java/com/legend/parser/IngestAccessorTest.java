@@ -206,8 +206,8 @@ class IngestAccessorTest {
         List<Qualifier> all = new ArrayList<>(Arrays.asList(Qualifier.values()));
         all.add(null);
         for (Qualifier q : all) {
-            String json = json("{" + path + ",\"metadata\":" + (q == Qualifier.METADATA)
-                    + (q == null ? "" : ",\"accessorQualifier\":\"" + q.word() + "\"") + "}");
+            String json = json("{" + (q == null ? "" : "\"accessorQualifier\":\"" + q.word() + "\",")
+                    + "\"metadata\":" + (q == Qualifier.METADATA) + "," + path + "}");
             IngestAccessor read = new IngestAccessor("demo::Feed", "TRADES", q, null);
             assertEquals(read, ProtocolReader.lambda(json).body().get(0), json);
             assertEquals(json, ProtocolEmitter.emitLambda(ProtocolReader.lambda(json)));

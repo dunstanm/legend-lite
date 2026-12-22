@@ -1298,45 +1298,47 @@ public final class ProtocolEmitter {
 
     /** {@code #P{product.accessPoint}#}: a classInstance of type {@code P} whose value is legend-studio's
      *  {@code V1_DataProductAccessor} ({@code dataProductAccessorModelSchema}, read at {@code d0dd7ee}): its
-     *  {@code path}, the product's full name then the access point's id, and its {@code parameters}, each value's
-     *  text. */
+     *  {@code parameters}, each value's text, and its {@code path}, the product's full name then the access point's
+     *  id. */
     private static void dataProductAccessor(StringBuilder b,
             com.legend.protocol.spec.DataProductAccessor dp,
             @com.legend.base.Nullable SourceInfo span) {
         b.append("{\"_type\":\"classInstance\",\"sourceInformation\":");
         srcInfo(b, span != null ? span : dp.pos());
-        b.append(",\"type\":\"P\",\"value\":{\"path\":[");
-        str(b, dp.product());
-        b.append(',');
-        str(b, dp.accessPoint());
-        b.append("],\"parameters\":[");
+        b.append(",\"type\":\"P\",\"value\":{\"parameters\":[");
         for (int i = 0; i < dp.values().size(); i++) {
             b.append(i > 0 ? "," : "");
             str(b, PureComposer.valueSpecification(dp.values().get(i), PureComposer.Style.STANDARD));
         }
+        b.append("],\"path\":[");
+        str(b, dp.product());
+        b.append(',');
+        str(b, dp.accessPoint());
         b.append("]}}");
     }
 
     /** {@code #I{ingest.DATASET}#}: a classInstance of type {@code I} whose value is legend-studio's
      *  {@code V1_IngestDefinitionAccessor} ({@code ingestAccessorModelSchema}, read at {@code d0dd7ee}): its
-     *  {@code path}, the ingest's full name then the dataset's; {@code metadata}, whether it reads the dataset's batch
-     *  record; and its {@code accessorQualifier}, where it has one. */
+     *  {@code accessorQualifier}, where it has one; {@code metadata}, whether it reads the dataset's batch record; and
+     *  its {@code path}, the ingest's full name then the dataset's. */
     private static void ingestAccessor(StringBuilder b,
             com.legend.protocol.spec.IngestAccessor in,
             @com.legend.base.Nullable SourceInfo span) {
         b.append("{\"_type\":\"classInstance\",\"sourceInformation\":");
         srcInfo(b, span != null ? span : in.pos());
-        b.append(",\"type\":\"I\",\"value\":{\"path\":[");
+        b.append(",\"type\":\"I\",\"value\":{");
+        if (in.qualifier() != null) {
+            b.append("\"accessorQualifier\":");
+            str(b, in.qualifier().word());
+            b.append(',');
+        }
+        b.append("\"metadata\":")
+                .append(in.qualifier() == com.legend.protocol.spec.IngestAccessor.Qualifier.METADATA)
+                .append(",\"path\":[");
         str(b, in.ingest());
         b.append(',');
         str(b, in.dataset());
-        b.append("],\"metadata\":")
-                .append(in.qualifier() == com.legend.protocol.spec.IngestAccessor.Qualifier.METADATA);
-        if (in.qualifier() != null) {
-            b.append(",\"accessorQualifier\":");
-            str(b, in.qualifier().word());
-        }
-        b.append("}}");
+        b.append("]}}");
     }
 
     private static void sqlIsland(StringBuilder b,
