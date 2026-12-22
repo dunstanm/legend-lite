@@ -49,8 +49,8 @@ final class LoadCommand {
               --deployment NAME    the deployment whose history target the delivery lands on
               --ingest NAME        the ingest it is a delivery of, one the deployment deploys
               --file DATASET=PATH  a dataset's CSV file; one for each dataset the deployment lands of the ingest
-              --may-be-empty DATASET  a dataset whose snapshot may have no rows, which ends every row it keeps; any other
-                                   snapshot of no rows is refused; repeatable
+              --may-be-empty DATASET  a dataset whose snapshot may have no rows: it ends every row kept, or, of a
+                                   partitioned dataset, none. Any other snapshot of no rows is refused; repeatable
               --request ID         the delivery's id, 1 to 64 characters. An id lands once: given again with the same
                                    files it lands nothing and is answered with the batch it was, and with other files it
                                    is refused. None given, the files are their own id, each with its dataset, so two

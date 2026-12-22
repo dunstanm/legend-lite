@@ -278,19 +278,24 @@ class DeploymentPlannerTest {
         assertTrue(e.getMessage().contains(message), e.getMessage());
     }
 
-    /** A partitioned dataset compiles, and a deployment that would land it is refused by name, on a tab and on a server;
-     *  one that does not land it is not. */
+    /** A partitioned dataset lands in a tab, where a milestoned one's partitions are part of its key, and on no Deephaven
+     *  server; a deployment that lands none of what it cannot is not refused. */
     @Test
-    void aPartitionedDatasetIsRefusedWhereItWouldLand() {
-        String stores = STORES.replace("pk=[ ID ] writeMode=AppendOnly;",
+    void aPartitionedDatasetIsRefusedWhereItCannotLand() {
+        String partitions = "'s ingest t::Feed's dataset %s is partitioned by [%s] (ingestPartitionColumns), ";
+        String trades = STORES.replace("pk=[ ID ] writeMode=AppendOnly;",
                 "pk=[ ID ] writeMode=AppendOnly ingestPartitionColumns=[ DAY ];");
-        String refusal = "'s ingest t::Feed's dataset TRADES is partitioned by [DAY] (ingestPartitionColumns), and lite"
-                + " lands no dataset by partition yet";
-        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(stores + DEPLOYMENT + ON_DEEPHAVEN);
-        for (String deployment : List.of("t::InTabDeployment", "t::OnDeephaven")) {
-            assertEquals(List.of("the deployment " + deployment + refusal), DeploymentPlanner.validate(ctx, deployment));
-        }
-        assertEquals(List.of(), DeploymentPlanner.validate(Compiler.compileModel(stores + PRODUCT.replace(
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(trades + DEPLOYMENT + ON_DEEPHAVEN);
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::InTabDeployment"));
+        assertEquals(List.of("the deployment t::OnDeephaven" + partitions.formatted("TRADES", "DAY")
+                + "and a Deephaven server's loader lands no dataset by partition"), DeploymentPlanner.validate(ctx,
+                        "t::OnDeephaven"));
+        String quotes = STORES.replace("pk=[ SYM ] writeMode=BatchMilestoned;",
+                "pk=[ SYM ] writeMode=BatchMilestoned ingestPartitionColumns=[ BID ];");
+        assertEquals(List.of("the deployment t::InTabDeployment" + partitions.formatted("QUOTES", "BID") + "which its key"
+                + " [SYM] does not hold: a key could be current in two partitions at once (add it to pk)"),
+                DeploymentPlanner.validate(Compiler.compileModel(quotes + DEPLOYMENT), "t::InTabDeployment"));
+        assertEquals(List.of(), DeploymentPlanner.validate(Compiler.compileModel(quotes + PRODUCT.replace(
                 "t::DB.TRADES", "t::DB.NEWS") + deploysTheProduct()), "t::InTabDeployment"));
     }
 

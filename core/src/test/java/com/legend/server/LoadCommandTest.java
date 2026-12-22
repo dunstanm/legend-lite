@@ -61,7 +61,9 @@ class LoadCommandTest {
                 """);
         file("model/history.pure", """
                 ###Lakehouse
-                Deployment desk::OnFile { deploys: [ desk::Trades ]; history: desk::File; }
+                Ingest desk::Held Snapshot<CSV> writeMode=BatchMilestoned
+                [ LONG( ID: BigInt[1] ) pk=[ ID ]; SHORT( ID: BigInt[1] ) pk=[ ID ]; ]
+                Deployment desk::OnFile { deploys: [ desk::Trades, desk::Held ]; history: desk::File; }
                 Deployment desk::OnServer { deploys: [ desk::Trades ]; history: desk::Server; }
 
                 ###Relational
@@ -111,6 +113,30 @@ class LoadCommandTest {
                 monday));
         refused(LoadCommand.REFUSED, "the request eod has landed with other files", Map.of(), args("desk::OnFile",
                 "ID,QTY\nc,3\n", "ID\n", "--request", "eod"));
+    }
+
+    /** A snapshot without a row lands where the command says that its dataset may have none, each by its name. */
+    @Test
+    void anEmptySnapshotLandsWhereItMay() throws Exception {
+        String some = file("some.csv", "ID\n1\n2\n").toString();
+        String none = file("none.csv", "ID\n").toString();
+        List<String> held = List.of("--model", model.toString(), "--deployment", "desk::OnFile", "--ingest", "desk::Held");
+        String said = "dataset,batch,already_landed,incoming,inserted,updated,terminated\r\n";
+        assertEquals(new Answer(LoadCommand.LANDED, said + "LONG,1,false,2,2,0,0\r\nSHORT,1,false,2,2,0,0\r\n", ""),
+                load(Map.of(), and(held, "--file", "LONG=" + some, "--file", "SHORT=" + some)));
+        List<String> empty = and(held, "--file", "LONG=" + none, "--file", "SHORT=" + none);
+        refused(LoadCommand.REFUSED, "the snapshot of LONG is empty: say that it may be (--may-be-empty LONG)", Map.of(),
+                empty);
+        refused(LoadCommand.REFUSED, "the snapshot of SHORT is empty", Map.of(), and(empty, "--may-be-empty", "LONG"));
+        refused(LoadCommand.REFUSED, "was told that [WIDE] may be empty", Map.of(), and(empty, "--may-be-empty", "WIDE"));
+        assertEquals(new Answer(LoadCommand.LANDED, said + "LONG,2,false,0,0,0,2\r\nSHORT,2,false,0,0,0,2\r\n", ""),
+                load(Map.of(), and(empty, "--may-be-empty", "LONG", "--may-be-empty", "SHORT")));
+    }
+
+    private static List<String> and(List<String> args, String... more) {
+        List<String> all = new ArrayList<>(args);
+        all.addAll(List.of(more));
+        return all;
     }
 
     @Test
