@@ -178,6 +178,10 @@ active rows and simply insert all new records with new batch and 99999999"); del
 business temporal refused ("7, 8 okay"). What step 0 built is the live column; the history column is the history
 tier's, after the filter fix.
 
+**Amended 2026-12-22** by `docs/designs/2026-12-22-lakehouse-end-to-end.md`, for the history column: the dataset's own
+`OverwriteOnSnapshot` says whether a snapshot closes everything or compares; an unchanged row of an incremental batch
+adds nothing; batches are numbered for each ingest, not for each table.
+
 **What stays lite's** (ingest-read-modes shrinks to these): a function source may read stores, not only datasets; a pull's
 schedule; a delivered ingest's records on a topic, not only as files; the deployment (§8).
 

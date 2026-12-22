@@ -44,12 +44,13 @@ shared datasets and loading data". A feature is removed only after it is discuss
 | 3. DataCube on Deephaven | The engine chosen by the connection, grids, windows, live; the data space's Deephaven context runs | Port | The desk's 23 screens equal DuckDB's; Run on pressed in a real page |
 | 4. Loading data into Deephaven | Deployment to Deephaven, the loader, topics, check on connect, input tables, the market demo from models | Port; build D8's setting | The market, feed and door lanes |
 | 5. Shared datasets | A grid's base kept once on the server and read by every grid over it; a grid runs the whole plan | Build, as ruled 2026-11-16 | Cube 22/22, board 23/23, the gesture budgets |
-| 6. Materialized views | A dataset shared by everyone and lasting, which the model's author declares and deploys to the server | Build; a design of its own, after phase 5 | What its design names |
+| 6. The Lakehouse end to end | `#I{}` and `#P{}` reads, history, access points as views, materialized views, the cloud databases, barriers, data quality rules | Build; its design is `docs/designs/2026-12-22-lakehouse-end-to-end.md` | What its design names |
 
 Phases 1 and 2 run in parallel, then 3, then 4 and 5 in parallel. Between phases 3 and 5 a grid reads its base inline,
 which the branch's lanes already pass. Phase 6 was added on 2026-12-19 (the user: "1-4 yes", its third item): what
 phase 5 shares lives in one tab's session, and a dataset everyone reads is the model's to declare, so it is a phase,
-with its own design, after phase 5.
+with its own design, after phase 5. The user widened it on 2026-12-22 to every Lakehouse construct, on most databases
+(`docs/designs/2026-12-22-lakehouse-end-to-end.md`); the materialized views are its step 4.
 
 **Two units of their own after phase 1**, neither the Deephaven line's (the user, 2026-12-18), each from its own
 design: querying a data product, its model access group and its access points, from a query, Query and DataCube
@@ -116,7 +117,7 @@ the open rows, for a keyed table and an appended one. **No phase of this plan bu
 (§15.7 of that design, 2026-11-16; the end-to-end plan's D13) puts the lake and history last of the phases after this
 plan: after the Java Deephaven runtime, materialized views, data products served and production readiness. **It is
 built sooner,** as a unit of its own after phase 1 lands, from its own design (the user, 2026-12-18: "Snapshot follow
-up yes").
+up yes"). Since 2026-12-22 it is step 2 of phase 6 (`docs/designs/2026-12-22-lakehouse-end-to-end.md`).
 
 ## 6. Four things questioned, and their defaults
 
@@ -435,10 +436,8 @@ our demo to only do the right things we want users to do". Their "Okay" to the p
   list of what it holds.
 
 **Still open:**
-- Phase 6, on hold: the design #396 and the `#P` core #397. It takes up querying data products
-  (`docs/designs/2026-12-18-querying-data-products.md`; the user, 2026-12-20: "#i, #p, matview, all the lakehouse
-  bits we have not implemented"), materialized views and `#I{...}#`.
-- Snapshot history (§5a).
+- Phase 6, the Lakehouse end to end (`docs/designs/2026-12-22-lakehouse-end-to-end.md`): it takes up querying data products
+  (`docs/designs/2026-12-18-querying-data-products.md`, begun as #397), snapshot history (§5a) and materialized views.
 - A live JS client of lite's own, starting with a proof, if it is ever needed
   (`docs/records/deephaven-live-client-2026-12-20.md`).
 - The grids' tick budgets, 12 ms and 50 ms: the nightly's readings are read as they come in.
