@@ -169,7 +169,12 @@ public final class PeRatchets {
                     + " whose empty connection is a %s the test fills from its backend and which declares a"
                     + " ###DataProduct with access points reading #P{...}#, which the reference parser cannot read"
                     + " (legend-engine 4.145.0 has no data product grammar and no P accessor; register:"
-                    + " data-product-shape); it has no other element");
+                    + " data-product-shape); it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/parser/IngestAccessorTest.java 0 -> 1, a new test file"
+                    + " (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that"
+                    + " day): its one model, two ###Lakehouse ingests whose datasets it reads by name, lite's own"
+                    + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
+                    + " LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

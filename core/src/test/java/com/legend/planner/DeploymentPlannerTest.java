@@ -225,6 +225,21 @@ class DeploymentPlannerTest {
                 few.toString());
     }
 
+    /** An access point that names the ingest itself ({@code #I{ingest.DATASET}#}) reads that dataset, as one that reads
+     *  its table through a store does. */
+    @Test
+    void aDeployedDataProductLandsTheDatasetsItReadsByName() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#I{t::Feed.TRADES}#)") + deploysTheProduct());
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::InTabDeployment"));
+        assertEquals(500L, DeploymentPlanner.keptRows(ctx, "t::InTabDeployment",
+                ctx.findIngest("t::Feed").orElseThrow(), "TRADES"));
+        List<String> missing = DeploymentPlanner.validate(Compiler.compileModel(STORES + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#I{t::Feed.NOPE}#)") + deploysTheProduct()), "t::InTabDeployment");
+        assertTrue(missing.stream().anyMatch(p -> p.contains("the table NOPE of t::Feed, which no ingest makes")),
+                missing.toString());
+    }
+
     /** A product the deployment does not deploy, whose access points another's functions read. */
     private static final String OTHER = """
             ###DataProduct

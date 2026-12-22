@@ -396,6 +396,7 @@ read modes and its `LatestByKey` write mode are retired, each refused by name wi
 | (per the census, 2026-12-10; on main 2026-12-18) | server/PureV1ApiTest | lite's own `Kafka` connection read as lite's own JSON; the engine refuses it in its own words ("Unknown database type 'Kafka'") |
 | (per the census, 2026-12-18; phase 4's unit 1) | planner/BoundaryRequestsAreClosedTest | the model of the planner's `deephaven` door: a topic landed on a Deephaven server (§15) by a `Deployment`, lite's own `Kafka` connection beside it (deployment-element) |
 | (per the census, 2026-12-18) | planner/SourceConnectionsInARuntimeTest | a runtime that binds lite's own `Kafka` connection beside a database: which connection a query runs on, and the refusal of a query that reads the topic store |
+| (per the census, 2026-12-22) | parser/IngestAccessorTest | two ingests whose datasets are read by name, `#I{ingest.DATASET}#` (ingest-accessor) |
 
 - **Surfaces:** LEGEND_LITE and LEGEND_PLATFORM read the section (the registry's `LakehouseSectionGrammar`);
   LEGEND_ENGINE refuses it as an unknown section, in the engine's own words ("'Lakehouse' is not a known section

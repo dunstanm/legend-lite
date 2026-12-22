@@ -107,6 +107,9 @@ public enum CoreFn {
      *  {@code sliceAsTheDatabase}, the type-checker's choice for a list's slice in its edition (L4 of the one-edition
      *  program, 2026-12-02), is the same construct ({@code TypedSlice.function}). */
     SLICE("slice", "sliceAsTheDatabase"),
+    /** {@code latest()} &mdash; the current rows of a relation that keeps versions: a filter on the column its
+     *  versions close by. */
+    LATEST("latest"),
     /** Relation {@code extend(~newCol:x|…)} &mdash; adds computed columns ({@code T+Z}). */
     EXTEND("extend"),
     /** {@code groupBy(~keys, ~agg:map:reduce)} &mdash; grouped aggregation ({@code Z+R}); relation + class source. */
@@ -336,6 +339,8 @@ public enum CoreFn {
                 "meta::legend::lite::sliceAsTheDatabase",
                 "meta::pure::functions::collection::slice",
                 "meta::pure::functions::relation::slice"));
+        m.put(LATEST, java.util.Set.of(
+                "meta::external::catalog::dataProduct::transformation::latest"));
         m.put(EXTEND, java.util.Set.of(
                 "meta::pure::functions::relation::extend",
                 "meta::pure::tds::extend"));

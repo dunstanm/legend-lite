@@ -594,9 +594,9 @@ public final class NameResolver {
      *  platform prelude JOINS the union rather than being shadowed: real pure has no user/platform tiering for
      *  function matching — legend-pure's platform schema(db, name) coexists with core_relational's relation::
      *  schema(rel) and the call's shape picks (the global corpus compile made both visible at once). One exception:
-     *  a name lite invented ({@code meta::legend::lite::}) does not join a FUNCTION the scope's tiers found, since
-     *  upstream has no such function to pool; beside a class, an enumeration, a store or a profile of that name,
-     *  which is no function, it joins as ever (docs/designs/2026-12-18-lite-names-yield.md). {@code known} is the
+     *  a name upstream has no function of ({@link Pure#unknownUpstream}) does not join a FUNCTION the scope's tiers
+     *  found; beside a class, an enumeration, a store or a profile of that name, which is no function, it joins as
+     *  ever (docs/designs/2026-12-18-lite-names-yield.md). {@code known} is the
      *  scope's universe, which says which of {@code matches} are functions. THE RECORD
      *  (L7 "resolve once", step 2; the ledger's PARK-5): for a bare call the tiers left bare, the platform's names
      *  at the call's arity are recorded, once ({@code ResolvedNames.referents} computed exactly this list at every
@@ -608,7 +608,7 @@ public final class NameResolver {
         boolean bare = !name.contains("::");
         if (captured && prelude && bare) {
             List<String> merged = null;
-            // whether the scope's own tiers found a FUNCTION of the name: asked once, and only for a name lite has
+            // whether the scope's own tiers found a FUNCTION of the name: asked once, and only for a name upstream lacks
             Boolean scopesFunction = null;
             for (var tier : BareNames.catalogTiered(name)) {
                 if (tier.getValue().isEmpty()) {
@@ -617,16 +617,16 @@ public final class NameResolver {
                 // every native at a tier's FQN is named by it (the catalog files each native under its own name):
                 // the tier adds that one name
                 String nfq = tier.getKey().fqn();
-                // a name lite invented (meta::legend::lite::) never joins a function the caller's scope already sees:
-                // upstream has no such function, so there the call is the scope's own, and it is here too. Lite's is
+                // a name upstream has no function of (lite's own, the lakehouse's) never joins a function the caller's
+                // scope already sees: upstream the call is the scope's own, and it is here too. The platform's is
                 // called by its full name from such a scope (docs/designs/2026-12-18-lite-names-yield.md). A match
-                // that is no function (a class of the name) takes no call, so lite's joins beside it
-                if (nfq.startsWith(Pure.Lite.PKG)) {
+                // that is no function (a class of the name) takes no call, so the platform's joins beside it
+                if (Pure.unknownUpstream(nfq)) {
                     if (scopesFunction == null) {
                         scopesFunction = false;
                         for (String m : matches) {
-                            // lite's own name among the matches (its package imported) is the call's, not a rival
-                            if (!m.startsWith(Pure.Lite.PKG) && known.isFunction(m)) {
+                            // such a name among the matches (its package imported) is the call's, not a rival
+                            if (!Pure.unknownUpstream(m) && known.isFunction(m)) {
                                 scopesFunction = true;
                                 break;
                             }
@@ -1967,6 +1967,7 @@ public final class NameResolver {
             case com.legend.protocol.spec.DataProductAccessor dp -> dp.withProduct(resolveName(dp.product(), scope))
                     .withValues(dp.values().stream()
                             .map(v -> java.util.Objects.requireNonNull(resolveVs(v, scope))).toList());
+            case com.legend.protocol.spec.IngestAccessor in -> in.withIngest(resolveName(in.ingest(), scope));
             // a TDS literal dissolves into its desugared tds(...) call
             case com.legend.protocol.spec.TdsLiteral tl ->
                     resolveVs(tl.desugared(), scope);

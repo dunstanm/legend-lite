@@ -341,7 +341,10 @@ class CatalogUpstreamDiffTest {
     // 187 -> 188 (2026-12-17, lite's ema; register: ema-moving-average, its design, docs/designs/2026-12-11-ema.md,
     // signed by the user 2026-12-18): meta::legend::lite::ema, an exponential moving average over an ordered
     // window -- upstream has none, a window's average over a frame its only moving average
-    private static final int NOT_UPSTREAM_MAX = 188;
+    // 188 -> 189 (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day;
+    // register: lakehouse-latest): meta::external::catalog::dataProduct::transformation::latest, the lakehouse's
+    // function as legend-studio calls it, its declaration lite's own -- no open upstream source declares it
+    private static final int NOT_UPSTREAM_MAX = 189;
     private static final int MISSING_MAX = 191;
     private static final int UNREADABLE_MAX = 16;
 

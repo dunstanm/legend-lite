@@ -1317,6 +1317,28 @@ public final class ProtocolEmitter {
         b.append("]}}");
     }
 
+    /** {@code #I{ingest.DATASET}#}: a classInstance of type {@code I} whose value is legend-studio's
+     *  {@code V1_IngestDefinitionAccessor} ({@code ingestAccessorModelSchema}, read at {@code d0dd7ee}): its
+     *  {@code path}, the ingest's full name then the dataset's; {@code metadata}, whether it reads the dataset's batch
+     *  record; and its {@code accessorQualifier}, where it has one. */
+    private static void ingestAccessor(StringBuilder b,
+            com.legend.protocol.spec.IngestAccessor in,
+            @com.legend.base.Nullable SourceInfo span) {
+        b.append("{\"_type\":\"classInstance\",\"sourceInformation\":");
+        srcInfo(b, span != null ? span : in.pos());
+        b.append(",\"type\":\"I\",\"value\":{\"path\":[");
+        str(b, in.ingest());
+        b.append(',');
+        str(b, in.dataset());
+        b.append("],\"metadata\":")
+                .append(in.qualifier() == com.legend.protocol.spec.IngestAccessor.Qualifier.METADATA);
+        if (in.qualifier() != null) {
+            b.append(",\"accessorQualifier\":");
+            str(b, in.qualifier().word());
+        }
+        b.append("}}");
+    }
+
     private static void sqlIsland(StringBuilder b,
             com.legend.protocol.spec.SqlIsland si,
             @com.legend.base.Nullable SourceInfo span) {
@@ -2418,6 +2440,7 @@ public final class ProtocolEmitter {
             case com.legend.protocol.spec.SqlIsland si -> sqlIsland(b, si, null);
             case com.legend.protocol.spec.GqlIsland gi -> gqlIsland(b, gi, null);
             case com.legend.protocol.spec.DataProductAccessor dp -> dataProductAccessor(b, dp, null);
+            case com.legend.protocol.spec.IngestAccessor in -> ingestAccessor(b, in, null);
             case com.legend.protocol.spec.TdsLiteral tl -> tdsLiteral(b, tl, null);
             // %10:10:10 -> strictTime, value VERBATIM without the '%' (probe "time literal")
             case com.legend.protocol.spec.CTime t -> literal(b, "strictTime",
@@ -2577,6 +2600,7 @@ public final class ProtocolEmitter {
             case com.legend.protocol.spec.SqlIsland si -> sqlIsland(b, si, span);
             case com.legend.protocol.spec.GqlIsland gi -> gqlIsland(b, gi, span);
             case com.legend.protocol.spec.DataProductAccessor dp -> dataProductAccessor(b, dp, span);
+            case com.legend.protocol.spec.IngestAccessor in -> ingestAccessor(b, in, span);
             case com.legend.protocol.spec.TdsLiteral tl -> tdsLiteral(b, tl, span);
             case com.legend.protocol.spec.LambdaFunction lam ->
                     valueSpec(b, new com.legend.protocol.spec.LambdaFunction(
