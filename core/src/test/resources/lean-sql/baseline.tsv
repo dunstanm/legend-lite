@@ -3003,7 +3003,7 @@ channel_a	Snowflake	meta::pure::functions::math::minus_Number_MANY__Number_1_	6	
 channel_a	Snowflake	meta::pure::functions::math::mod_Integer_1__Integer_1__Integer_1_	4	166	6456	0	0	0
 channel_a	Snowflake	meta::pure::functions::math::mode_Float_MANY__Float_1_	3	5410	12038	0	2686	0
 channel_a	Snowflake	meta::pure::functions::math::mode_Integer_MANY__Integer_1_	3	5081	11446	0	2571	0
-channel_a	Snowflake	meta::pure::functions::math::mode_Number_MANY__Number_1_	2	7114	42622	4	2714	0
+channel_a	Snowflake	meta::pure::functions::math::mode_Number_MANY__Number_1_	2	7240	42764	4	2714	0
 channel_a	Snowflake	meta::pure::functions::math::percentile_Number_MANY__Float_1__Boolean_1__Boolean_1__Number_$0_1$_	4	7785	38637	6	4692	0
 channel_a	Snowflake	meta::pure::functions::math::percentile_Number_MANY__Float_1__Number_$0_1$_	1	1234	3674	0	477	0
 channel_a	Snowflake	meta::pure::functions::math::pi__Float_1_	1	22	1361	0	0	0

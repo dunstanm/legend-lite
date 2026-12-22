@@ -704,6 +704,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 yield nl(writer, depth).append(") AS ").append(aliasIdent(u.alias()));
             }
             case SqlSource.Pivot p -> pivotSource(writer, p, depth);
+            case SqlSource.Unpivot up -> throw new DialectCapability("an UNPIVOT reached " + getClass().getSimpleName()
+                    + ", whose passes write none");
             case SqlSource.Join j -> {
                 source(writer, j.left(), depth);
                 nl(writer, depth);

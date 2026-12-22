@@ -148,6 +148,8 @@ public final class ColumnFacts {
             case SqlSource.Table t -> false;
             case SqlSource.Held h -> false;   // a table the session holds: its columns typed by the statement that made it
             case SqlSource.Pivot p -> false;
+            case SqlSource.Unpivot up -> (alias == null || alias.equals(up.alias()))
+                    && rawGridCell(up.rows(), col, ctes);
             case SqlSource.Values v -> false;
             case SqlSource.ListElements le -> false;
             case SqlSource.Dual d -> false;
@@ -178,6 +180,7 @@ public final class ColumnFacts {
                 pivotTemplates(p.source(), out);
             }
             case SqlSource.Subselect sub -> out.addAll(pivotTemplates(sub.inner()));
+            case SqlSource.Unpivot up -> out.addAll(pivotTemplates(up.rows()));
             case SqlSource.Join j -> {
                 pivotTemplates(j.left(), out);
                 pivotTemplates(j.right(), out);
@@ -341,6 +344,8 @@ public final class ColumnFacts {
             }
             case SqlSource.Pivot p -> alias == null || alias.equals(p.alias())
                     ? storedInSource(p.source(), null, col, ctes) : null;
+            case SqlSource.Unpivot up -> alias == null || alias.equals(up.alias())
+                    ? stored(up.rows(), col, ctes) : null;
             case SqlSource.Values v -> null;
             // a table the session holds: its provenance is the statement that made it, another step of the plan
             case SqlSource.Held h -> null;

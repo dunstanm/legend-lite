@@ -187,6 +187,7 @@ public final class SubselectPrune {
             case SqlSource.Held h -> r.starred().add(h.alias());
             case SqlSource.SourceUrl u -> r.starred().add(u.alias());
             case SqlSource.Subselect sub -> r.starred().add(sub.alias());
+            case SqlSource.Unpivot up -> r.starred().add(up.alias());
             case SqlSource.Values v -> r.starred().add(v.alias());
             case SqlSource.ListElements le -> r.starred().add(le.alias());
             case SqlSource.RawSql raw -> r.starred().add(raw.alias());
@@ -223,6 +224,7 @@ public final class SubselectPrune {
             case SqlSource.Catalog c -> {
             }
             case SqlSource.Subselect sub -> collectQuery(sub.inner(), r);
+            case SqlSource.Unpivot up -> collectQuery(up.rows(), r);
             case SqlSource.Join j -> {
                 if (j.on() != null) {   // CROSS / LATERAL-ON-TRUE joins
                     collectExpr(j.on(), r);
@@ -602,6 +604,7 @@ public final class SubselectPrune {
                         : new SqlSource.Pivot(inner, p.on(), p.in(), p.named(), p.usings(),
                                 p.alias(), p.outputs());
             }
+            case SqlSource.Unpivot up -> up;
             case SqlSource.Values v -> v;
             case SqlSource.ListElements le -> le;
         };

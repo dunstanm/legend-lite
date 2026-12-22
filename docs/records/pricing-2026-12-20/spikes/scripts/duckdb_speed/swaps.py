@@ -1,6 +1,6 @@
 """The linear-rates spike's SQL by hand: 100,002 swaps, an FRA and a deposit. VERSIONS: name to (tables, SQL)."""
 import os
-from common import DATA, swaps
+from common import DATA, better, mixed_swaps, ranges_as_tables, swaps
 from rates import CALENDARS, CURVES, FORWARDS, INDICES, LEGS, MONTHS, OVERNIGHT, PAYS, PERIODS, YEAR_FRACTION
 
 BOOK = CALENDARS.strip() + CURVES + MONTHS + INDICES + LEGS.replace("{COLUMNS}", "l.dir, l.rate, l.lookback, l.lockout,").replace("{JOINS}", "")
@@ -143,11 +143,24 @@ def lite(name=""):
 
 def for_deltas(c):   # swaps' twin: bench.py compares the versions that name the same tables
     swaps(c)
-VERSIONS = {"lite": (swaps, lite), "by_day": (swaps, lambda: npv(GROWTH_BY_DAY)), "hand": (swaps, npv), "deltas_lite": (for_deltas, lambda: lite("_deltas")), "deltas_hand": (for_deltas, deltas)}
 def slice_of_8(c):
     swaps(c, shards=8)
-VERSIONS["scenarios_lite"] = (slice_of_8, lambda: lite("_scenarios"))
-for B in (1, 10, 15, 30, 45, 89): VERSIONS["scenarios_%d" % B] = (slice_of_8, lambda B=B: scenarios(B))
 def whole(c):
     swaps(c)
-for B in (10, 15, 30, 45): VERSIONS["whole_%d" % B] = (whole, lambda B=B: scenarios(B))
+def mixed(c):
+    mixed_swaps(c)
+def mixed_for_deltas(c):
+    mixed_swaps(c)
+def mixed_slice(c):
+    mixed_swaps(c, 12000)
+VERSIONS = {"by_day": (swaps, lambda: npv(GROWTH_BY_DAY)), "whole_better": (whole, lambda: better("scenarios")),
+    "lite_tables": (swaps, lambda: ranges_as_tables(lite())), "better_tables": (swaps, lambda: ranges_as_tables(better("swaps"))),
+    "deltas_lite_tables": (for_deltas, lambda: ranges_as_tables(lite("_deltas"))), "deltas_better_tables": (for_deltas, lambda: ranges_as_tables(better("deltas")))}
+for book, name in ((swaps, ""), (mixed, "mixed_")):
+    VERSIONS.update({name + "lite": (book, lite), name + "better": (book, lambda: better("swaps")), name + "hand": (book, npv)})
+for book, name in ((for_deltas, ""), (mixed_for_deltas, "mixed_")):
+    VERSIONS.update({name + "deltas_lite": (book, lambda: lite("_deltas")), name + "deltas_better": (book, lambda: better("deltas")), name + "deltas_hand": (book, deltas)})
+for book, name in ((slice_of_8, ""), (mixed_slice, "mixed_")):
+    VERSIONS.update({name + "scenarios_lite": (book, lambda: lite("_scenarios")), name + "scenarios_better": (book, lambda: better("scenarios"))})
+    for B in (1, 10, 15, 30, 45): VERSIONS[name + "scenarios_%d" % B] = (book, lambda B=B: scenarios(B))
+for B in (10, 15, 30): VERSIONS["whole_%d" % B] = (whole, lambda B=B: scenarios(B))

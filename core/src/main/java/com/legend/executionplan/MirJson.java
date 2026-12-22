@@ -238,6 +238,8 @@ public final class MirJson {
                     o.put("payload", source(named));
                 }
             }
+            case SqlSource.Unpivot up -> throw new IllegalStateException("an UNPIVOT (SqlSource.Unpivot) is written by"
+                    + " a dialect's own pass, after the plan's tree is made: none is in a plan");
             case SqlSource.ListElements le -> {
                 o.put("_type", SourceTag.listElements.name());
                 o.put("list", expr(le.list()));
