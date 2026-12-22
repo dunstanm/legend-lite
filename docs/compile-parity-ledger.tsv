@@ -12,14 +12,6 @@
 # To regenerate after a fix: run the test and replace the rows below this header with its output file,
 # compile-parity-ledger.tsv (the output has no header; it keeps each row's fifth column).
 # id	kind	legend-engine's test	legend-engine's answer	the register row that rules it, if any
-engine-fixture#07f095f76d2e	missing-check	?	COMPILATION error at [4:1-36:1]: Duplicated element 'test::MyPersistence'
-engine-fixture#17387a48e3a7	missing-check	?	COMPILATION error at [5:1-8:1]: Duplicated element 'anything::class'
-engine-fixture#8373b87e4059	missing-check	?	COMPILATION error at [5:1-27:1]: Duplicated element 'anything::class'
-engine-fixture#8c6ea90a0d8d	missing-check	?	COMPILATION error at [3:1-7:5]: Duplicated element 'model::element'
-engine-fixture#a8ef5fe28d90	missing-check	?	COMPILATION error at [7:1-29:1]: Duplicated element 'test::TestPersistence'
-engine-fixture#c84b34a14412	missing-check	?	COMPILATION error at [5:1-7:1]: Duplicated element 'anything::somethingelse'
-engine-fixture#d58b91f895c3	missing-check	?	COMPILATION error at [5:1-9:1]: Duplicated element 'anything::class'
-engine-fixture#f51578c75f09	missing-check	?	COMPILATION error at [5:1-8:1]: Duplicated element 'test::TestPersistenceContext'
 engine-fixture#84d9cb7dcd6a	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewModelOperationAggregateFunction$5	COMPILATION error at [45:61-69]: Function does not exist 'summation(Float[*])'
 engine-fixture#5bdb771b1f79	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewModelOperationGroupByFunction$4	COMPILATION error at [42:19-39]: Can't find property 'salesDate_NonExistent' in class 'test::Sales'
 engine-fixture#e11c0a7988f2	missing-check	TestAggregationAwareCompilationFromGrammar#lambda$testAggregationAwareMappingErrorInAggregateViewProperty$3	COMPILATION error at [51:11-31]: Can't find property 'salesDate_NonExistent' in [Sales, Any]

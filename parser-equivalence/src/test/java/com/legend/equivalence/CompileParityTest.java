@@ -62,7 +62,10 @@ final class CompileParityTest {
     /** Models legend-engine refuses and lite compiles, no ruling. Down-only. */
     // 145 -> 139 (2026-12-20): a table's milestoning names columns the table declares, the model's error as both
     // upstream compilers hold it (testMissingColumnOnMilestoning's six models)
-    private static final int MISSING_CHECKS = 139;
+    // 139 -> 131 (2026-12-22): every element's name takes its slot, whatever its kind (PARK-25's element kinds, the
+    // user's word): eight models of two elements of one name, persistences and their contexts among them, are
+    // "Duplicated element" as legend-engine answers them
+    private static final int MISSING_CHECKS = 131;
 
     /** Models legend-engine compiles and lite refuses, no ruling. Down-only. */
     private static final int TURNED_AWAY = 64;
