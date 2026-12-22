@@ -1125,6 +1125,10 @@ final class ArchitectureTest {
             "lowering.PlatformRegistrations#current()", "com.legend.Compiler",
             "planner.CrossStoreGuard#check(java.util.List, com.legend.compiler.element.ModelContext, "
                     + "java.lang.String)", "com.legend.Compiler",
+            // the same road's data product access points, each served on the runtime or refused by name (2026-12-22, step
+            // 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md)
+            "planner.DataProducts#served(com.legend.compiler.element.ModelContext, "
+                    + "com.legend.compiler.spec.typed.TypedAccessPointRead, java.lang.String)", "com.legend.Compiler",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",

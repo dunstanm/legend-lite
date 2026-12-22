@@ -7,6 +7,7 @@ import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.CompiledFunction;
 import com.legend.compiler.spec.SpecCompiler;
+import com.legend.compiler.spec.typed.TypedAccessPointRead;
 import com.legend.compiler.spec.typed.TypedCBoolean;
 import com.legend.compiler.spec.typed.TypedCDate;
 import com.legend.compiler.spec.typed.TypedCDecimal;
@@ -95,6 +96,9 @@ public final class ClassSources {
      *  resolver's: {@link StampedCode}). */
     private final StampedCode outside;
 
+    /** Serves each data product's access point the mappings' and the classes' code reads (its resolver's). */
+    private final java.util.function.@com.legend.base.Nullable Consumer<TypedAccessPointRead> served;
+
     /** The classes this resolution made through a model-to-model mapping (the stamp's: a qualified property a graph
      *  fetch reads off such a class is the audience's own Java's, as its transforms are). */
     private final java.util.Set<String> composedClasses = new java.util.HashSet<>();
@@ -175,11 +179,14 @@ public final class ClassSources {
 
     /** {@code outside}: the code stamped as outside any store query as it is brought into a statement (its resolver's,
      *  the planner's decision from the statement's shape, {@code planner.Placement}: {@code StampedCode.NONE} where the
-     *  door's programs run whole in the store or the road plans no program's own code). */
-    public ClassSources(ModelContext ctx, SpecCompiler specs, StampedCode outside) {
+     *  door's programs run whole in the store or the road plans no program's own code). {@code served}: its
+     *  resolver's, too. */
+    public ClassSources(ModelContext ctx, SpecCompiler specs, StampedCode outside,
+            java.util.function.@com.legend.base.Nullable Consumer<TypedAccessPointRead> served) {
         this.ctx = Objects.requireNonNull(ctx, "ctx");
         this.specs = Objects.requireNonNull(specs, "specs");
         this.outside = Objects.requireNonNull(outside, "outside");
+        this.served = served;
         this.stacks = new StackBuilder(ctx, this);
     }
 
@@ -216,7 +223,26 @@ public final class ClassSources {
                     + " function '" + fqn + "' has " + fns.size()
                     + " overloads; synthesized FQNs are unique");
         }
-        return specs.compile(fns.get(0));
+        return broughtIn(fns.get(0));
+    }
+
+    /** {@code fn}, a mapping's or a class's, compiled and brought into the statement: each data product's access point
+     *  it reads served and inlined, as the statement's own are, before anything reads its shape. */
+    private CompiledFunction broughtIn(TypedFunction fn) {
+        CompiledFunction cf = specs.compile(fn);
+        return served == null ? cf
+                : new CompiledFunction(cf.signature(), cf.body().stream().map(this::accessPointsInlined).toList());
+    }
+
+    private TypedSpec accessPointsInlined(TypedSpec n) {
+        return n instanceof TypedAccessPointRead ? inlined(n) : n.mapChildren(this::accessPointsInlined);
+    }
+
+    /** {@code n}, a call to a function or an access point's read, inlined as the statement's own are. */
+    private TypedSpec inlined(TypedSpec n) {
+        return (served == null ? new com.legend.compiler.spec.UserCallInliner(specs)
+                : new com.legend.compiler.spec.UserCallInliner(specs, null, served))
+                .inlineBody(new ArrayList<>(List.of(n))).get(0);
     }
 
     private CompiledFunction stamped(CompiledFunction cf) {
@@ -228,9 +254,7 @@ public final class ClassSources {
      *  stamped with it and no later expansion brings them in unstamped. */
     private TypedSpec outsideStore(TypedSpec n) {
         if (n instanceof TypedUserCall uc && uc.callee().body().isPresent()) {
-            TypedSpec expanded = new com.legend.compiler.spec.UserCallInliner(specs)
-                    .inlineBody(new ArrayList<>(List.of(n))).get(0);
-            return com.legend.compiler.spec.edition.OutsideAStoreQuery.all(expanded, specs.ctx());
+            return com.legend.compiler.spec.edition.OutsideAStoreQuery.all(inlined(n), specs.ctx());
         }
         return com.legend.compiler.spec.edition.OutsideAStoreQuery.node(n.mapChildren(this::outsideStore), specs.ctx());
     }
@@ -869,7 +893,7 @@ public final class ClassSources {
                     + binding.functionFqn() + "' for class '" + classFqn
                     + "' has " + fns.size() + " overloads; synthesized FQNs are unique");
         }
-        CompiledFunction cf = specs.compile(fns.get(0));
+        CompiledFunction cf = broughtIn(fns.get(0));
 
         // The terminal contract: a single-statement body whose last statement
         // is map(pipeline, row | ^Class(...)). Anything else is a normalizer
@@ -1047,7 +1071,7 @@ public final class ClassSources {
         // across instances — no corpus shape does; a cycle dies by stack,
         // loudly, not silently.
         if (anchoredInFlow(pipeline)) {
-            var nested = new StoreResolver(ctx, specs, outside)
+            var nested = new StoreResolver(ctx, specs, outside, served)
                     .resolve(java.util.List.of(pipeline), null, mappingFqn);
             pipeline = nested.get(0);
         }

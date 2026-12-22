@@ -600,7 +600,7 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
             /** An EMBEDDED block: {@code prop ( sub: COL, ... )} — the
              * property is class-typed, its sub-bindings share this row. */
             public boolean isEmbedded() {
-                return !embedded.isEmpty();
+                return column == null && expr == null && inlineSetId == null;   // of no lines too: prop ( )
             }
         }
     }

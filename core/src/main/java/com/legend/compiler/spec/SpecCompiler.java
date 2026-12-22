@@ -458,7 +458,8 @@ public final class SpecCompiler {
      *       property the typer refuses there reported ({@link TypedRefusal}); but the functions of a class mapping
      *       the structure rules refused, whose line the typer would refuse again in its own words.</li>
      *   <li>lite's alone, too: a store view's lifted function (a view's columns are written in the relational
-     *       language, which neither upstream compiler types).</li>
+     *       language, which neither upstream compiler types), and the function of a data product's access point
+     *       (neither upstream has a data product).</li>
      * </ul>
      * {@code bootIds}, {@code boot}: the boot layer's functions and names, typed once at boot and no part of a
      * model's check.
@@ -583,6 +584,16 @@ public final class SpecCompiler {
                     ofRefusedClasses.add(fd.qualifiedName());
                 }
             }));
+        }
+        // a data product's access points, each a function of its own: lite's edition alone, neither upstream has one
+        if (everyFunction) {
+            ctx.index().ifPresent(index -> index.dataProducts().forEach(product ->
+                    product.dataProduct().accessPointGroups().stream().flatMap(g -> g.accessPoints().stream())
+                            .forEach(point -> refusalOf(product.qualifiedName() + "." + point.id(), mappingFailures,
+                                    everyFunction, () -> typeBody(
+                                            com.legend.protocol.spec.DataProductAccessor.withItsOwnParameters(
+                                                    product.qualifiedName(), point.id(), point.func().parameters()),
+                                            Env.empty(), Expected.infer())))));
         }
         // the mappings a function of whose the typer refused
         java.util.Set<String> refusedMappings = new java.util.HashSet<>();

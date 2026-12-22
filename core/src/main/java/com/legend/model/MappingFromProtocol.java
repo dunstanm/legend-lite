@@ -670,24 +670,8 @@ public final class MappingFromProtocol {
         if (f.joins().isEmpty()) {
             return new FilterMapping.Direct(new FilterPointer.Cross(f.db(), f.name()));
         }
-        // `~filter [DB] (INNER) @J | [DB] F` — engine's joinSequence puts the
-        // LEADING join type on the first pointer; the model hangs it on the
-        // FilterMapping itself (RelationalGrammarParser:341-357), and only a
-        // `> (INNER) @Next` type rides its own hop. Leaving it on hop 0 made
-        // the filter and the chain BOTH wrong at once.
-        List<JoinChainElement> chain = new ArrayList<>();
-        List<Protocol.PJoinPtr> hops = f.joins();
-        String filterJoinType = hops.get(0).joinType();
-        for (int i = 0; i < hops.size(); i++) {
-            Protocol.PJoinPtr p = hops.get(i);
-            String hopType = i == 0 ? null : p.joinType();
-            chain.add(new JoinChainElement(p.name(),
-                    hopType == null ? null : JoinType.fromIdentifier(hopType),
-                    p.db(), false));
-        }
-        return new FilterMapping.JoinMediated(
-                require(hops.get(0).db(), "join-mediated filter source database"),
-                chain, new FilterPointer.Cross(f.db(), f.name()), filterJoinType);
+        require(f.joins().get(0).db(), "join-mediated filter source database");
+        return FromProtocol.joinMediated(f.joins(), new FilterPointer.Cross(f.db(), f.name()));
     }
 
     /** The wire splits schema from table; the model carries the name as

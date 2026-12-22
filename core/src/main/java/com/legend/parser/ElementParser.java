@@ -1778,7 +1778,7 @@ public final class ElementParser implements TokenStreamCursor {
             int idx = params.size();
             params.add(new com.legend.protocol.Protocol.PTestParam(
                     idx < sig.params().size() ? sig.params().get(idx).name() : null,
-                    SpecParser.parse(tokens.slice(vStart, pos), dialect),
+                    SpecParser.parseTestValue(tokens.slice(vStart, pos), dialect),
                     spanOf(vStart, pos - 1)));
         }
         expect(TokenType.PAREN_CLOSE);
@@ -1827,7 +1827,7 @@ public final class ElementParser implements TokenStreamCursor {
                 advance();
             }
             assertion = new com.legend.protocol.Protocol.PAssertion.EqualTo(
-                    SpecParser.parse(tokens.slice(eStart, pos), dialect), spanOf(eStart, pos - 1));
+                    SpecParser.parseTestValue(tokens.slice(eStart, pos), dialect), spanOf(eStart, pos - 1));
         }
         expect(TokenType.SEMI_COLON);
         return new com.legend.protocol.Protocol.PFunctionTest(testId,
@@ -2274,15 +2274,7 @@ public final class ElementParser implements TokenStreamCursor {
                 // refusal-asymmetry INVESTIGATE row TestDefaultValue#41)
                 throw error("a lambda is not a legal property default value");
             }
-            // the engine's shared span helper ends a MULTI-LINE token on its
-            // start line (start column + text length - 1): a '''...''' default
-            // value keeps that arithmetic (pure TestDocumentation, 4.145.0)
-            com.legend.protocol.SourceInfo defSpan = tokens.type(pos - 1) == TokenType.DOC_STRING
-                    ? new com.legend.protocol.SourceInfo(spanSourceId(),
-                            tokens.startLine(defStart), tokens.startColumn(defStart),
-                            docStringSpan(pos - 1).endLine(), docStringSpan(pos - 1).endColumn())
-                    : spanOf(defStart, pos - 1);
-            defaultValue = new com.legend.protocol.Protocol.PDefaultValue(value, defSpan);
+            defaultValue = new com.legend.protocol.Protocol.PDefaultValue(value, spanOf(defStart, pos - 1));
         }
         expect(TokenType.SEMI_COLON);
         // Positions are captured HERE, at construction, because this is the only point where the
@@ -2424,22 +2416,16 @@ public final class ElementParser implements TokenStreamCursor {
             // '''...''' tagged-value VALUE (4.138, ZMissedRowsProbe): shared
             // strip rule; the tv span ends by the token's single-line
             // column arithmetic
-            int dTok = pos;
             String raw = text();
             String value = TokenStreamCursor.docStringValue(raw);
             advance();
-            com.legend.protocol.SourceInfo d = docStringSpan(dTok);
-            com.legend.protocol.SourceInfo s = spanOf(start, start);
             // the engine's toCString: a block-shaped literal is flagged
             // multiLine (4.145.0) and rides the wire as an object
             return new com.legend.protocol.Protocol.PTaggedValue(
                     new com.legend.protocol.Protocol.PTag(profile, tag,
                             spanOf(profStart, profEnd),
                             spanOf(tagStart, tagEnd)),
-                    value, TokenStreamCursor.isTextBlock(raw),
-                    new com.legend.protocol.SourceInfo(s.sourceId(),
-                            s.startLine(), s.startColumn(), d.endLine(),
-                            d.endColumn()));
+                    value, TokenStreamCursor.isTextBlock(raw), spanOf(start, pos - 1));
         }
         String rawValue = consume(TokenType.STRING);
         // Unquote AND unescape: the wire carries the LOGICAL string ("it's", not "it\\'s") —

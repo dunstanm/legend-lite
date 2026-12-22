@@ -129,7 +129,12 @@ class DataProductTest {
                       latest: LH(Deephaven, |1)
                     ],
                     other [
-                      x: LH(|2)internal
+                      x: LH(|2)internal,
+                      since: LH(day: StrictDate[1]|#>{desk::DB.TRADES}#->filter(t|$t.DAY >= $day)),
+                      daily: LH({day: StrictDate[1], books: String[*]|
+                        #>{desk::DB.TRADES}#->filter(t|$t.DAY == $day && $t.BOOK->in($books))}),
+                      live: LH(Deephaven, {day: StrictDate[1]|#P{desk::Desk.since($day)}#}),
+                      today: LH(|#P{desk::Desk.daily(%2026-12-22, ['A', 'B'])}#)
                     ]
                   ]
                 }
@@ -145,6 +150,10 @@ class DataProductTest {
         Protocol.PAccessPointGroup model = parse(lite).get(0).accessPointGroups().get(0);
         assertEquals("desk::DeskMapping", model.mapping());
         assertEquals(null, model.accessPoints().get(0).targetEnvironment(), "LH(|...): served wherever deployed");
+        List<Protocol.PLakehouseAccessPoint> other = parse(lite).get(0).accessPointGroups().get(1).accessPoints();
+        assertEquals(java.util.Arrays.asList(null, null, null, "Deephaven", null),
+                other.stream().map(Protocol.PLakehouseAccessPoint::targetEnvironment).toList());
+        assertEquals(List.of(0, 1, 2, 1, 0), other.stream().map(a -> a.func().parameters().size()).toList());
         assertTrue(ProtocolEmitter.emitElement(parse(lite).get(0)).contains("\"_type\":\"modelAccessPointGroup\""));
     }
 

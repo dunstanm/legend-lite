@@ -65,7 +65,7 @@ part in steps 1, 3 and 4; it keeps current rows only, as ruled in November.
   each parameter with a value"; how it spells a value is not shown, so lite takes Pure's own spelling.
 - **`#I{ingest.dataset}#`** gives every version the database keeps, with the milestoning columns, as upstream's does:
   legend-studio's own checklist for a real Lakehouse adds a filter for the current rows
-  (`docs/wip/legend-cube/PLAN.md` §11.2). In the tab and on Deephaven, that is the current rows.
+  (`docs/wip/legend-cube/PLAN.md` §11.2 at `d0dd7ee`). In the tab and on Deephaven, that is the current rows.
 - **`->latest()`** keeps the current rows (`LAKE_OUT_ID = 999999999`). It is upstream's function, called by its name;
   its declaration is not public, so lite writes its own. A relation without that column is refused by name.
 - **The qualifiers** are read and written back. Each is refused by name when it is compiled, until its step: `|metadata`
@@ -123,7 +123,7 @@ deliveries that really are alike, byte for byte, each need an id of their own.
 
 **A key now has many rows.** Lite's class queries match rows by a table's declared key, so over every version they could
 mix a key's versions together. The table's key becomes the dataset's key with `LAKE_IN_ID`, as legend-engine's own
-tests declare theirs.
+tests declare theirs. A live landing, which keeps one row a key, goes on matching by the dataset's own key.
 
 **Reading the past.** `->forVectorJSON('{"trades__Trades": {"batchId": 102}}')`, upstream's, gives the rows as they were
 at batch 102: `LAKE_IN_ID <= 102 AND LAKE_OUT_ID >= 102`. An append-only table keeps each row's batch and time in
@@ -178,7 +178,10 @@ the times beside the batch numbers) come last in the step. Until then they are r
   - a class read over every version, with a total over its children, gives each version its own total;
   - a batch that breaks at each stage leaves nothing; the same load twice lands once; two loads at once never mix;
   - a load of 1,000,000 rows, its time reported in the pull request.
-- **No test's answer moves:** each of these reads and loads is new.
+- **A test's answer moves** in step 2's third pull request, for the wider key, and goes to the user with it:
+  `LakehouseIngestTest.aStoreIncludingAnIngestReadsItsDatasetsAsTables` says today that `LAKE_IN_ID` is no part of a
+  dataset table's key. Any other that a step moves goes to the user the same way. (Corrected 2026-12-22: this page
+  first said that no test's answer moves; its review found this one.)
 
 ## Answered by the user
 
