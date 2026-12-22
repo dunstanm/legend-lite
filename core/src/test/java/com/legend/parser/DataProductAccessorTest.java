@@ -122,7 +122,8 @@ class DataProductAccessorTest {
                   x: LH(|#>{m::DB.T}#->filter(r|$r.N > 5))
                 ],
                 again [
-                  x: LH(|#>{m::DB.T}#->filter(r|$r.N > 1))
+                  x: LH(|#>{m::DB.T}#->filter(r|$r.N > 1)),
+                  'x (above)': LH(n: Integer[1]|#P{m::Product.above($n)}#->select(~[ID]))
                 ],
                 given [
                   positions: LH({day: StrictDate[1], client: String[1]|
@@ -180,6 +181,24 @@ class DataProductAccessorTest {
                     SpecParser.parse("#P{a::b::Product.daily}#", door), door.name());
             assertEquals(new DataProductAccessor("Product", "daily", List.of(), null),
                     SpecParser.parse("#P{Product.daily}#", door), door.name());
+        }
+    }
+
+    /** A name that is no identifier is quoted, as the data product declares it: a name JSON holds is written as text
+     *  that reads back. */
+    @Test
+    void aNameThatIsNoIdentifierIsQuoted() {
+        assertEquals(List.of(List.of(3L)), run("|#P{m::Product.'x (above)'(5)}#", true));
+        assertEquals("#P{m::'my product'.'my point'('C1')}#", PureComposer.valueSpecification(
+                new DataProductAccessor("m::my product", "my point", List.of(new CString("C1")), null),
+                PureComposer.Style.STANDARD));
+        for (String name : List.of("my point", "x.y", "a|b", "a(1)", "it's", "a}#b", "#{a", "a::b", "4x", "Größe",
+                "A$B", "true story")) {
+            DataProductAccessor read = new DataProductAccessor("m::my product", name, List.of(new CString("C1")), null);
+            String text = PureComposer.valueSpecification(read, PureComposer.Style.STANDARD);
+            for (GrammarLevel door : GrammarLevel.values()) {
+                assertEquals(read, SpecParser.parse(text, door), text + " at " + door);
+            }
         }
     }
 
@@ -441,31 +460,31 @@ class DataProductAccessorTest {
     }
 
     /** legend-studio's JSON ({@code V1_DataProductAccessor}: a classInstance of type P, its path the product's full
-     *  name then the access point's id, its parameters), read, and the engine's form (no {@code multiplicity} key)
-     *  written back byte for byte: Studio's {@code multiplicity} [1] is read and not written back; printed as
-     *  legend-cube's IRPrinter writes it. */
+     *  name then the access point's id, its parameters), read in either order, and the engine's form (its fields
+     *  alphabetical, no {@code multiplicity} key) written back byte for byte: Studio's {@code multiplicity} [1] is read
+     *  and not written back; printed as legend-cube's IRPrinter writes it. */
     @Test
     void legendStudiosJsonReadsAndWritesBack() {
         String json = "{\"_type\":\"lambda\",\"body\":[{\"_type\":\"classInstance\",\"type\":\"P\",\"value\":"
-                + "{\"path\":[\"demo::Product\",\"trades\"],\"parameters\":[]}}],\"parameters\":[]}";
+                + "{\"parameters\":[],\"path\":[\"demo::Product\",\"trades\"]}}],\"parameters\":[]}";
         assertEquals(json, ProtocolEmitter.emitLambda(ProtocolReader.lambda(json)));
         assertEquals(new DataProductAccessor("demo::Product", "trades", List.of(), null),
                 ProtocolReader.lambda(json).body().get(0));
         assertEquals("|#P{demo::Product.trades}#", PureComposer.lambda(json, PureComposer.Style.STANDARD));
-        // Studio's own JSON, its multiplicity [1] on the classInstance, read as the same read
+        // Studio's own JSON, its path first and its multiplicity [1] on the classInstance, read as the same read
+        String empty = "{\"parameters\":[],\"path\":[\"demo::Product\",\"trades\"]}";
         String studio = json.replace("\"type\":\"P\",", "\"multiplicity\":{\"lowerBound\":1,\"upperBound\":1},"
-                + "\"type\":\"P\",");
+                + "\"type\":\"P\",").replace(empty, "{\"path\":[\"demo::Product\",\"trades\"],\"parameters\":[]}");
         assertEquals(new DataProductAccessor("demo::Product", "trades", List.of(), null),
                 ProtocolReader.lambda(studio).body().get(0));
         // text to JSON and back, its spans kept
         String parsed = ProtocolEmitter.emitLambda(SpecParser.parseLambda("|#P{demo::Product.trades}#->limit(11)"));
-        assertTrue(parsed.contains("\"type\":\"P\",\"value\":{\"path\":[\"demo::Product\",\"trades\"],"
-                + "\"parameters\":[]}"), parsed);
+        assertTrue(parsed.contains("\"type\":\"P\",\"value\":" + empty), parsed);
         assertEquals(parsed, ProtocolEmitter.emitLambda(ProtocolReader.lambda(parsed)));
         assertEquals(SourceInformation.stripAll(parsed),
                 ProtocolEmitter.emitLambda(ProtocolReader.lambda(SourceInformation.stripAll(parsed))));
         // its values, each its Pure text
-        String given = json.replace("\"parameters\":[]}}", "\"parameters\":[\"%2026-12-22\",\"'C1'\"]}}");
+        String given = json.replace(empty, empty.replace("[]", "[\"%2026-12-22\",\"'C1'\"]"));
         assertEquals(given, ProtocolEmitter.emitLambda(ProtocolReader.lambda(given)));
         assertEquals("|#P{demo::Product.trades(%2026-12-22, 'C1')}#",
                 PureComposer.lambda(given, PureComposer.Style.STANDARD));
@@ -474,7 +493,7 @@ class DataProductAccessorTest {
                 "{\"path\":[\"demo::Product\",\"trades\"],\"parameters\":[\"1, 2\"]}",
                 "{\"path\":[\"demo::Product\",\"trades\"],\"parameters\":[\"\"]}",
                 "{\"path\":[\"demo::Product\"],\"parameters\":[]}", "{\"path\":[\"demo::Product\",\"trades\"]}")) {
-            String bad = json.replace("{\"path\":[\"demo::Product\",\"trades\"],\"parameters\":[]}", value);
+            String bad = json.replace(empty, value);
             assertInstanceOf(IllegalArgumentException.class,
                     assertThrows(RuntimeException.class, () -> ProtocolReader.lambda(bad)), value);
         }

@@ -362,7 +362,11 @@ class OwnCorpusConformanceTest {
                 // claude/deephaven-3-browser 2026-11-15), and the deephaven
                 // door's model in BoundaryRequestsAreClosedTest, new
                 // (OWN_CORPUS_DECISIONS §16)
-                Map.entry("LITE-DESIGN-lakehouse", 10),
+                // 10 -> 11 (2026-12-22, step 1 of
+                // docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by
+                // the user that day): IngestAccessorTest's model, whose
+                // datasets are read by name (OWN_CORPUS_DECISIONS §16)
+                Map.entry("LITE-DESIGN-lakehouse", 11),
                 // 0 -> 1 (2026-12-18, phase 2 of
                 // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
                 // REVIEWED on claude/deephaven-3-browser 2026-10-29):

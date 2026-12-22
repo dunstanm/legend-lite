@@ -11,6 +11,7 @@ import com.legend.model.LegacyMappingDefinition;
 import com.legend.protocol.Protocol;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.DataProductAccessor;
+import com.legend.protocol.spec.IngestAccessor;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.ArrayDeque;
@@ -27,10 +28,10 @@ import java.util.Set;
  * WHAT A DATA PRODUCT READS (docs/DEPLOYMENT_DESIGN_2026_11_14.md §7, step 2): the datasets a deployment of it lands --
  * upstream's deploy artifact's {@code dependencyDatasets} (legend-studio {@code V1_DataProductArtifact.ts}) -- each
  * an ingest's dataset: the tables its model groups' mappings map their classes onto (each relational class binding's
- * main table, through the mapping's includes, as the compiled mapping stamps it), and the tables its access points' functions read
- * ({@code #>{db.table}#}, written there or read through another access point, {@code #P{product.accessPoint}#}), each
- * found among the ingests its store includes. A table no ingest makes is named, never
- * passed over: nothing would land it.
+ * main table, through the mapping's includes, as the compiled mapping stamps it), and the tables its access points'
+ * functions read ({@code #>{db.table}#} or {@code #I{ingest.DATASET}#}, written there or read through another access
+ * point, {@code #P{product.accessPoint}#}), each found among the ingests its store includes. A table no ingest makes is
+ * named, never passed over: nothing would land it.
  */
 public final class DataProducts {
 
@@ -113,11 +114,11 @@ public final class DataProducts {
         }
     }
 
-    /** Every table a function reads ({@code #>{db.table}#}), in order: wherever the read is written (the one walk
-     *  every reader of a specification shares, {@link ValueSpecification#children}), through the functions of the
-     *  model it calls and through the access points it reads ({@code #P{product.accessPoint}#}, found as a query's
-     *  read finds them, {@code AccessPointReads.lookup}, a problem it names added to {@code unlanded}), each entered
-     *  once (an access point by {@code product.accessPoint}). */
+    /** Every table a function reads ({@code #>{db.table}#}, {@code #I{ingest.DATASET}#}), in order: wherever the read
+     *  is written (the one walk every reader of a specification shares, {@link ValueSpecification#children}), through
+     *  the functions of the model it calls and through the access points it reads ({@code
+     *  #P{product.accessPoint}#}, found as a query's read finds them, {@code AccessPointReads.lookup}, a problem it
+     *  names added to {@code unlanded}), each entered once (an access point by {@code product.accessPoint}). */
     private static void scan(ModelContext ctx, ValueSpecification v, List<IngestDefinition.TableRead> out,
             Set<String> entered, List<String> unlanded) {
         if (v instanceof AppliedFunction f) {
@@ -141,6 +142,8 @@ public final class DataProducts {
             } else if (entered.add(name)) {
                 scan(ctx, point.func(), out, entered, unlanded);
             }
+        } else if (v instanceof IngestAccessor read) {
+            out.add(new IngestDefinition.TableRead(read.ingest(), null, read.dataset()));
         }
         v.children().forEach(c -> scan(ctx, c, out, entered, unlanded));
     }

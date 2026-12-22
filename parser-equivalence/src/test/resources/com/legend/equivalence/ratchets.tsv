@@ -28,6 +28,7 @@
 # own_corpus.rejected:src/test/java/com/legend/normalizer/IncludeRulesTest.java 0 -> 1 (2026-12-21, PR #416, the user's "2 yes fix"): a function-form mapping defined twice, beside a DSL mapping of its name and under a class's name, each refused as "Duplicated element", lite's own grammar (LITE-DESIGN-mapping-as-function), declared an extension host (OwnDialectCensusTest); its other new models match (its matched 36 -> 40)
 # own_corpus.rejected:src/test/java/com/legend/testdatagen/TestDataPlannerTest.java 2 -> 4 (2026-12-22, PR #424, PARK-25's element kinds): its connection took a name of its own (t::C -> t::Conn), as a connection named like the model's class is a duplicated element now; two string pieces of its connection, rejected alone as they were in TimestampUnitDuckDbTest.java whose identical text held them, are this file's own snippets now: no parser changed
 # own_corpus.rejected:src/test/java/com/legend/parser/DataProductAccessorTest.java 0 -> 1, a new test file (2026-12-20, the first pull request of docs/designs/2026-12-18-querying-data-products.md: a data product's access point read as a relation, #P{product.accessPoint}#): its model template, whose empty connection is a %s the test fills from its backend and which declares a ###DataProduct with access points reading #P{...}#, which the reference parser cannot read (legend-engine 4.145.0 has no data product grammar and no P accessor; register: data-product-shape); it has no other element
+# own_corpus.rejected:src/test/java/com/legend/parser/IngestAccessorTest.java 0 -> 1, a new test file (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day): its one model, two ###Lakehouse ingests whose datasets it reads by name, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)
 mutation.deck	950
 
 own_corpus.matched:src/test/java/com/legend/AssertVerdictSpliceTest.java	17
@@ -96,7 +97,7 @@ own_corpus.matched:src/test/java/com/legend/compiler/KnowledgeLayerTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/compiler/LeniencyD6Test.java	21
 
-own_corpus.matched:src/test/java/com/legend/compiler/LiteNamesYieldTest.java	27
+own_corpus.matched:src/test/java/com/legend/compiler/LiteNamesYieldTest.java	34
 
 own_corpus.matched:src/test/java/com/legend/compiler/ModelBuilderTest.java	27
 
@@ -899,6 +900,8 @@ own_corpus.rejected:src/test/java/com/legend/parser/DeephavenConnectionTest.java
 own_corpus.rejected:src/test/java/com/legend/parser/DocumentationTest.java	3
 
 own_corpus.rejected:src/test/java/com/legend/parser/ElementParserTest.java	61
+
+own_corpus.rejected:src/test/java/com/legend/parser/IngestAccessorTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/parser/KafkaConnectionTest.java	1
 
