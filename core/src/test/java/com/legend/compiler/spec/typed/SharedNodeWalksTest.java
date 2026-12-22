@@ -64,6 +64,16 @@ class SharedNodeWalksTest {
     }
 
     @Test
+    void aNodeRefusedIsPassedOverWithAllBeneathIt() {
+        TypedSpec lambda = new TypedLambda(List.of("p"), List.of(X), INT);
+        TypedSpec both = new TypedCollection(List.of(lambda, Y), INT);
+        assertFalse(both.anyNode(n -> n != lambda, n -> n == X || n == lambda));
+        List<TypedSpec> met = new java.util.ArrayList<>();
+        both.eachNode(n -> n != lambda, met::add);
+        assertEquals(List.of(both, Y), met);
+    }
+
+    @Test
     void aSharedNodeRewrittenIsSharedStill() {
         TypedSpec rewritten = chain().rewriteNodes(n -> true, n -> n == X ? Y : n);
         assertEquals(LETS + 1, nodes(rewritten));

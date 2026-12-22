@@ -140,19 +140,25 @@ public sealed interface TypedSpec permits
      * read twice, are a million visits). A pass every query goes through walks by these three.
      */
     default boolean anyNode(java.util.function.Predicate<TypedSpec> what) {
-        return any(this, what, nodeSet());
+        return anyNode(n -> true, what);
     }
 
-    private static boolean any(TypedSpec n, java.util.function.Predicate<TypedSpec> what,
-            java.util.Set<TypedSpec> seen) {
-        if (!seen.add(n)) {
+    /** {@link #anyNode(java.util.function.Predicate)}, a node {@code enter} refuses passed over with all beneath it. */
+    default boolean anyNode(java.util.function.Predicate<TypedSpec> enter,
+            java.util.function.Predicate<TypedSpec> what) {
+        return any(this, enter, what, nodeSet());
+    }
+
+    private static boolean any(TypedSpec n, java.util.function.Predicate<TypedSpec> enter,
+            java.util.function.Predicate<TypedSpec> what, java.util.Set<TypedSpec> seen) {
+        if (!seen.add(n) || !enter.test(n)) {
             return false;
         }
         if (what.test(n)) {
             return true;
         }
         for (TypedSpec c : n.children()) {
-            if (any(c, what, seen)) {
+            if (any(c, enter, what, seen)) {
                 return true;
             }
         }
@@ -161,7 +167,13 @@ public sealed interface TypedSpec permits
 
     /** This node and every one beneath it, each once ({@link #anyNode}), a node before its children. */
     default void eachNode(java.util.function.Consumer<TypedSpec> visit) {
-        anyNode(n -> {
+        eachNode(n -> true, visit);
+    }
+
+    /** {@link #eachNode(java.util.function.Consumer)}, a node {@code enter} refuses passed over with all beneath it. */
+    default void eachNode(java.util.function.Predicate<TypedSpec> enter,
+            java.util.function.Consumer<TypedSpec> visit) {
+        anyNode(enter, n -> {
             visit.accept(n);
             return false;
         });

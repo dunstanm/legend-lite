@@ -250,16 +250,7 @@ final class ChainDispatch {
      * over a discriminated row (a match no arm accepts, a cast the row's
      * run-time type does not satisfy: pure raises, so does the SQL). */
     static boolean containsRowMatch(TypedSpec n) {
-        if (n instanceof com.legend.compiler.spec.typed.TypedMatchRuntime mr
-                && rowArms(mr)) {
-            return true;
-        }
-        for (TypedSpec c : n.children()) {
-            if (containsRowMatch(c)) {
-                return true;
-            }
-        }
-        return false;
+        return n.anyNode(c -> c instanceof com.legend.compiler.spec.typed.TypedMatchRuntime mr && rowArms(mr));
     }
 
     /** A class-valued {@code if} with a RUN-TIME condition, outside any

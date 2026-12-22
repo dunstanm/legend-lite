@@ -320,15 +320,12 @@ public final class UserCallInliner {
      *  instance holds as a property's value (itself, or an element of a collection of lambdas). Read from the tree's
      *  shape where the statement is placed, and walked at once ({@link #isABoundary}). */
     private java.util.Set<TypedSpec> handedAsCode(TypedSpec n) {
-        java.util.Set<TypedSpec> out = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        collectHandedAsCode(n, out);
+        java.util.Set<TypedSpec> out = TypedSpec.nodeSet();
+        n.eachNode(c -> !boundEarlier(c), c -> collectHandedAsCode(c, out));
         return out;
     }
 
     private void collectHandedAsCode(TypedSpec n, java.util.Set<TypedSpec> out) {
-        if (reducedTerms.containsKey(n) && !holdsCode(n.info().type())) {
-            return;
-        }
         java.util.Collection<TypedSpec> stored = n instanceof com.legend.compiler.spec.typed.TypedNewInstance ni
                 ? ni.properties().values()
                 : n instanceof com.legend.compiler.spec.typed.TypedCopyInstance ci ? ci.overrides().values()
@@ -343,53 +340,40 @@ public final class UserCallInliner {
                 }
             }
         }
-        for (TypedSpec c : n.children()) {
-            collectHandedAsCode(c, out);
-        }
+    }
+
+    /** Whether {@code n} is the value an earlier {@code let} bound, standing by reference: it was placed where it was
+     *  bound, and is not this statement's code. A function value is, where it stands. */
+    private boolean boundEarlier(TypedSpec n) {
+        return reducedTerms.containsKey(n) && !holdsCode(n.info().type());
     }
 
     /** Whether {@code n}, a reduced statement, holds a boundary in code of its own (a value an earlier let bound stands
      *  by reference and was placed where it was bound); {@code handed} its queries handed as code. */
     private boolean holdsABoundary(TypedSpec n, java.util.Set<TypedSpec> handed) {
-        if (reducedTerms.containsKey(n) && !holdsCode(n.info().type())) {
-            return false;
-        }
-        if (isABoundary(n) || handed.contains(n)) {
-            return true;
-        }
-        for (TypedSpec c : n.children()) {
-            if (holdsABoundary(c, handed)) {
-                return true;
-            }
-        }
-        return false;
+        return n.anyNode(c -> !boundEarlier(c), c -> isABoundary(c) || handed.contains(c));
     }
 
     /** {@link #readsAStoreItself}, no boundary read into: what a boundary's query reads is the boundary's. */
     private boolean readsAStoreOutsideBoundaries(TypedSpec n, java.util.Set<TypedSpec> handed) {
-        if (reducedTerms.containsKey(n) && !holdsCode(n.info().type()) || isABoundary(n) || handed.contains(n)) {
-            return false;
-        }
-        if (isAStoreRead(n) || n instanceof com.legend.compiler.spec.typed.TypedUserCall
-                && StatementEffects.reaches(n, UserCallInliner::isAStoreRead, specs, storeReach)) {
-            return true;
-        }
-        for (TypedSpec c : n.children()) {
-            if (readsAStoreOutsideBoundaries(c, handed)) {
-                return true;
-            }
-        }
-        return false;
+        return n.anyNode(c -> !boundEarlier(c) && !isABoundary(c) && !handed.contains(c), this::reachesAStore);
+    }
+
+    private boolean reachesAStore(TypedSpec n) {
+        return isAStoreRead(n) || n instanceof com.legend.compiler.spec.typed.TypedUserCall
+                && StatementEffects.reaches(n, UserCallInliner::isAStoreRead, specs, storeReach);
     }
 
     /** {@link #stampOutside}, every boundary left as it is: its query is the store's. A node the walk leaves alone
      *  keeps its identity, so a frame's query pasted twice is still one query. */
     private TypedSpec stampAroundBoundaries(TypedSpec n, java.util.Set<TypedSpec> handed) {
-        if (isABoundary(n) || handed.contains(n) || reducedTerms.containsKey(n) && !holdsCode(n.info().type())) {
-            return n;
-        }
-        return com.legend.compiler.spec.edition.OutsideAStoreQuery.node(
-                n.mapChildren(c -> stampAroundBoundaries(c, handed)), specs.ctx());
+        return stamped(n, c -> !boundEarlier(c) && !isABoundary(c) && !handed.contains(c));
+    }
+
+    /** {@code n} with each call the walk reaches stamped; one {@code enter} refuses stays as it is, all of it. */
+    private TypedSpec stamped(TypedSpec n, java.util.function.Predicate<TypedSpec> enter) {
+        return n.rewriteNodes(enter, c -> enter.test(c)
+                ? com.legend.compiler.spec.edition.OutsideAStoreQuery.node(c, specs.ctx()) : c);
     }
 
     /** Whether {@code t} is a function's type, or holds one (a collection or a pair of functions). */
@@ -411,29 +395,14 @@ public final class UserCallInliner {
      *  this statement's code (it was read, or its {@code let} is a fragment, named); a function value is, where it
      *  stands here. */
     private boolean readsAStoreItself(TypedSpec n) {
-        if (reducedTerms.containsKey(n) && !holdsCode(n.info().type())) {
-            return false;
-        }
-        if (isAStoreRead(n) || n instanceof com.legend.compiler.spec.typed.TypedUserCall
-                && StatementEffects.reaches(n, UserCallInliner::isAStoreRead, specs, storeReach)) {
-            return true;
-        }
-        for (TypedSpec c : n.children()) {
-            if (readsAStoreItself(c)) {
-                return true;
-            }
-        }
-        return false;
+        return n.anyNode(c -> !boundEarlier(c), this::reachesAStore);
     }
 
     /** {@code n} with every call in it stamped. A value an earlier {@code let} bound is left as it was stamped when it
      *  was bound (it stands here by reference, and may read a store); a function value an earlier {@code let} holds is
      *  stamped here, a copy of its own, because its code runs where it is applied. */
     private TypedSpec stampOutside(TypedSpec n) {
-        if (reducedTerms.containsKey(n) && !holdsCode(n.info().type())) {
-            return n;
-        }
-        return com.legend.compiler.spec.edition.OutsideAStoreQuery.node(n.mapChildren(this::stampOutside), specs.ctx());
+        return stamped(n, c -> !boundEarlier(c));
     }
 
     public List<TypedSpec> inlineBody(List<TypedSpec> body) {
@@ -1713,20 +1682,7 @@ public final class UserCallInliner {
      * NormalizeFolds.foldInlined — engine parity keeps user-authored
      * query ifs; inlined platform plumbing folds). */
     private static TypedSpec deepFoldInlined(TypedSpec n) {
-        java.util.List<TypedSpec> kids = n.children();
-        if (!kids.isEmpty()) {
-            java.util.List<TypedSpec> out = new java.util.ArrayList<>(kids.size());
-            boolean changed = false;
-            for (TypedSpec k : kids) {
-                TypedSpec f = deepFoldInlined(k);
-                changed |= f != k;
-                out.add(f);
-            }
-            if (changed) {
-                n = n.withChildren(out);
-            }
-        }
-        return NormalizeFolds.foldInlined(n);
+        return n.rewriteNodes(c -> true, NormalizeFolds::foldInlined);
     }
 
     private TypedSpec rewrite(TypedSpec n) {
