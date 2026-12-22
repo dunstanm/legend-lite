@@ -562,7 +562,7 @@ public record MappingDefinition(
      * @param associationFqn       the mapped association
      * @param predicateFunctionFqn the function that realizes its predicate
      * @param ends                 the sets its rows pair; null where it pairs the two classes' roots (a clean-sheet
-     *                             mapping's)
+     *                             mapping's, a model join's)
      */
     public record AssociationBinding(String associationFqn, String predicateFunctionFqn,
             @com.legend.base.Nullable Ends ends) {

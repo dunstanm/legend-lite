@@ -357,10 +357,10 @@ final class UnionSynthesis {
                     lines.add(new PropertyMapping.Join(prop, j.database(), j.joins(), defaultId));
                 }
             }
-            // the un-routed navigation reads a set of the property's class: a line to a subclass's set is a route
-            boolean ofTheClass = lines.stream().allMatch(j -> md.set(j.targetSetId()) instanceof ClassMapping named
-                    && named.className().equals(targetClass));
-            if (lines.size() == 1 && withoutSet.isEmpty() && ofTheClass) {
+            // ONE line to a set of the property's class: the navigation reads that set itself (its id rides the step)
+            if (lines.size() == 1 && withoutSet.isEmpty()
+                    && md.set(lines.get(0).targetSetId()) instanceof ClassMapping named
+                    && named.className().equals(targetClass)) {
                 continue;
             }
             List<UnionRoute> routes = new ArrayList<>();
@@ -438,7 +438,7 @@ final class UnionSynthesis {
                                 + "; the property is dropped from this synthesis");
                 continue;
             }
-            if (ofTheClass && dead.isEmpty() && routes.stream().allMatch(r -> r.targetOrdinal() == -1)) {
+            if (!routes.isEmpty() && routes.stream().allMatch(r -> r.targetOrdinal() == -1)) {
                 continue;   // root routes = the un-routed navigation
             }
             p.unionRoutes.put(prop, routes.isEmpty() ? dead : routes);

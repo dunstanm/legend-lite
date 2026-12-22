@@ -591,8 +591,10 @@ final class AssociationSynthesis {
                 endAnchor(md, ad.property2().targetClassFqn(), ends.second(), model));
     }
 
-    /** The two sets {@code am} pairs: those its first line goes between, the line the predicate is made of. */
-    static MappingDefinition.AssociationBinding.Ends ends(AssociationDefinition ad, AssociationMapping am) {
+    /** The two sets {@code am} pairs: those its first line goes between, the line the predicate is made of. Null for a
+     *  model join, which pairs every set of the two classes. */
+    static MappingDefinition.AssociationBinding.@com.legend.base.Nullable Ends ends(AssociationDefinition ad,
+            AssociationMapping am) {
         return switch (am) {
             case AssociationMapping.Relational r when !r.propertyMappings().isEmpty() -> {
                 AssociationPropertyMapping line = r.propertyMappings().get(0);
@@ -602,7 +604,7 @@ final class AssociationSynthesis {
                 AssociationMapping.Cross.XStoreProperty line = x.propertyMappings2().get(0);
                 yield ends(ad, line.propertyName(), line.sourceSetId(), line.targetSetId());
             }
-            default -> ends(ad, ad.property1().propertyName(), null, null);
+            default -> null;
         };
     }
 

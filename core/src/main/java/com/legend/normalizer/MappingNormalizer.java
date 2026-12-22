@@ -1206,9 +1206,9 @@ public final class MappingNormalizer {
             AssociationMapping.Cross xs, ModelBuilder model,
             String classA, String classB) {
         AssociationDefinition ad = model.findAssociation(xs.associationName()).orElseThrow();
-        MappingDefinition.AssociationBinding.Ends ends = AssociationSynthesis.ends(ad, xs);
-        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, ends.first(), model);
-        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, ends.second(), model);
+        MappingDefinition.AssociationBinding.@com.legend.base.Nullable Ends ends = AssociationSynthesis.ends(ad, xs);
+        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, ends == null ? null : ends.first(), model);
+        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, ends == null ? null : ends.second(), model);
         if (endA.pure() || endB.pure() || endA.lossyView() || endB.lossyView()) {
             // route A (docs/XSTORE_LEG.md): a Pure-set end has no relation
             // at normalize time — property-space emission, sets pinned by id.
@@ -1311,9 +1311,8 @@ public final class MappingNormalizer {
         // ends resolve like the XStore path: a Relation(~func) set
         // directly, or a TABLE-backED Relational set converted to its
         // column view (the testRelational*/mixed sub-family)
-        MappingDefinition.AssociationBinding.Ends ends = AssociationSynthesis.ends(ad2, mj);
-        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, ends.first(), model);
-        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, ends.second(), model);
+        XStorePureEnds.XEnd endA = XStorePureEnds.xstoreEndOf(md, classA, null, model);
+        XStorePureEnds.XEnd endB = XStorePureEnds.xstoreEndOf(md, classB, null, model);
         if (endA.pure() || endB.pure()) {
             throw new NotImplementedException(
                     "ModelJoin association '" + mj.associationName()
