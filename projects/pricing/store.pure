@@ -1,0 +1,126 @@
+###Relational
+// Trades as payouts, booked cashflows, and the calendars their dates roll on.
+//
+// Every key and join column is NOT NULL or part of the primary key, but a rate payout's index, which a fixed
+// coupon has none of. A column is null only where another says it has no meaning; the notes say which.
+Database pricing::Store
+(
+   include core_calendar::Store
+   include market_data::Store
+   include risk_core::Store
+   include trade_capture::Store
+
+   // One row a payment obligation. Its terms are the one row of its kind's table with the same key.
+   Table PR_PAYOUT
+   (
+      TRADE_ID VARCHAR(64) PRIMARY KEY,
+      PAYOUT_ID VARCHAR(24) PRIMARY KEY,
+      PAYOUT_KIND VARCHAR(16) NOT NULL,
+      // +1 received, -1 paid
+      DIRECTION INTEGER NOT NULL
+   )
+
+   // A leg of coupons: fixed (FIXED_RATE), or floating (RATE_INDEX and SPREAD), never both.
+   Table PR_RATE_PAYOUT
+   (
+      TRADE_ID VARCHAR(64) PRIMARY KEY,
+      PAYOUT_ID VARCHAR(24) PRIMARY KEY,
+      CCY CHAR(3) NOT NULL,
+      NOTIONAL DOUBLE NOT NULL,
+
+      // the schedule: START_DATE to END_DATE, or for a tenor from START_DATE; one of the two is null
+      START_DATE DATE NOT NULL,
+      END_DATE DATE,
+      TENOR_LENGTH INTEGER,
+      TENOR_UNIT VARCHAR(8),
+      // TERM is one period from start to end, and has no length
+      FREQUENCY_UNIT VARCHAR(8) NOT NULL,
+      FREQUENCY_LENGTH INTEGER,
+      // the day of the month a period rolls on, for a frequency in months
+      ROLL_DAY INTEGER,
+      STUB VARCHAR(16) NOT NULL,
+      CALENDAR_ID VARCHAR(40) NOT NULL,
+      BUSINESS_DAY_CONVENTION VARCHAR(24) NOT NULL,
+      IS_END_OF_MONTH BIT NOT NULL,
+
+      // the payment: PAYMENT_LAG_DAYS business days after the period, on a calendar of its own
+      PAYMENT_TIMING VARCHAR(24) NOT NULL,
+      PAYMENT_CALENDAR_ID VARCHAR(40) NOT NULL,
+      PAYMENT_LAG_DAYS INTEGER NOT NULL,
+
+      DAY_COUNT VARCHAR(16) NOT NULL,
+      FIXED_RATE DOUBLE,
+      RATE_INDEX VARCHAR(32),
+      SPREAD DOUBLE,
+      // an overnight index's compounding, in business days; null for any other rate
+      LOOKBACK_DAYS INTEGER,
+      IS_OBSERVATION_SHIFT BIT,
+      LOCKOUT_DAYS INTEGER
+   )
+
+   Table PR_AMOUNT_PAYOUT
+   (
+      TRADE_ID VARCHAR(64) PRIMARY KEY,
+      PAYOUT_ID VARCHAR(24) PRIMARY KEY,
+      CCY CHAR(3) NOT NULL,
+      AMOUNT DOUBLE NOT NULL,
+      PAY_DATE DATE NOT NULL,
+      PAYMENT_CALENDAR_ID VARCHAR(40) NOT NULL,
+      BUSINESS_DAY_CONVENTION VARCHAR(24) NOT NULL
+   )
+
+   // Cashflows another system resolved, their dates adjusted and their year fractions computed.
+   Table PR_CASHFLOW
+   (
+      TRADE_ID VARCHAR(64) PRIMARY KEY,
+      LEG_ID VARCHAR(24) PRIMARY KEY,
+      CF_IDX SMALLINT PRIMARY KEY,
+      CCY CHAR(3) NOT NULL,
+      COUPON_TYPE VARCHAR(20) NOT NULL,
+      RATE_INDEX VARCHAR(32),
+      ACCRUAL_START_DATE DATE NOT NULL,
+      ACCRUAL_END_DATE DATE NOT NULL,
+      FIXING_DATE DATE,
+      OBS_START_DATE DATE,
+      OBS_END_DATE DATE,
+      PAY_DATE DATE NOT NULL,
+      DCF DOUBLE NOT NULL,
+      OBS_DCF DOUBLE,
+      NOTIONAL DOUBLE NOT NULL,
+      FIXED_RATE DOUBLE NOT NULL,
+      SPREAD DOUBLE NOT NULL,
+      PAY_RECEIVE DOUBLE NOT NULL
+   )
+
+   // A joint calendar and the calendars it joins: its business days are the days open in all of them.
+   Table PR_JOINT_CALENDAR
+   (
+      CALENDAR_ID VARCHAR(40) PRIMARY KEY,
+      JOINED_CALENDAR_ID VARCHAR(8) PRIMARY KEY
+   )
+
+   // Each calendar's days, single and joint, with what every convention makes of them, so rolling a date is an
+   // equality join on it, and moving n business days is one on the number.
+   Table PR_CALENDAR_DAY
+   (
+      CALENDAR_ID VARCHAR(40) PRIMARY KEY,
+      CALENDAR_DATE DATE PRIMARY KEY,
+      IS_BUSINESS_DAY BIT NOT NULL,
+      // the calendar's business days counted up to this date, itself included
+      BUSINESS_DAY_NUMBER INTEGER NOT NULL,
+      FOLLOWING_DATE DATE NOT NULL,
+      MODIFIED_FOLLOWING_DATE DATE NOT NULL,
+      PRECEDING_DATE DATE NOT NULL,
+      MODIFIED_PRECEDING_DATE DATE NOT NULL,
+      // the last business day of this date's month, for the end-of-month rule
+      MONTH_END_BUSINESS_DATE DATE NOT NULL
+   )
+
+   Join Pr_PayoutTrade(PR_PAYOUT.TRADE_ID = TC_TRADE.TRADE_ID)
+   Join Pr_PayoutRate(PR_PAYOUT.TRADE_ID = PR_RATE_PAYOUT.TRADE_ID and PR_PAYOUT.PAYOUT_ID = PR_RATE_PAYOUT.PAYOUT_ID)
+   Join Pr_PayoutAmount(PR_PAYOUT.TRADE_ID = PR_AMOUNT_PAYOUT.TRADE_ID and PR_PAYOUT.PAYOUT_ID = PR_AMOUNT_PAYOUT.PAYOUT_ID)
+   Join Pr_RateIndex(PR_RATE_PAYOUT.RATE_INDEX = MD_RATE_INDEX.RATE_INDEX)
+   Join Pr_CashflowTrade(PR_CASHFLOW.TRADE_ID = TC_TRADE.TRADE_ID)
+   Join Pr_CashflowIndex(PR_CASHFLOW.RATE_INDEX = MD_RATE_INDEX.RATE_INDEX)
+   Join Pr_JoinedCalendar(PR_JOINT_CALENDAR.JOINED_CALENDAR_ID = CC_CALENDAR.CALENDAR_ID)
+)
