@@ -215,6 +215,10 @@ class PlanTypesAreDataTest {
                     "SqlTextAtTheDoor$Judged.golden", "DateFmt$Text.s", "EffectTexts$Statement.text",
                     "ExecutionPlan$DatabaseSettings.readBack", "ExecutionPlan$Effect$Script.abort",
                     "ExecutionPlan$Effect$Script.bracketed", "ExecutionPlan$Effect$Script.statements",
+                    // the statement a delivered file's bytes are sent after, and those after them (2026-12-22, plan JSON v65
+                    // -- new components, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md signed by the user that
+                    // day)
+                    "ExecutionPlan$LoadStep$Delivery$Copies.statement", "ExecutionPlan$LoadStep$Delivery$Copies.then",
                     "ExecutionPlan$LoadStep$Bound.sql", "ExecutionPlan$LoadStep$Delivery$Reads.after",
                     "ExecutionPlan$LoadStep$Delivery$Reads.statements", "ExecutionPlan$LoadStep$Statement.sql",
                     "ExecutionPlan$LoadStep$Stream.count", "ExecutionPlan$LoadStep$Stream.prepare",
@@ -392,6 +396,9 @@ class PlanTypesAreDataTest {
                     "SqlSource$Pivot$Using.alias", "SqlSource$Pivot.alias", "SqlSource$RawSql.alias",
                     "SqlSource$SourceUrl.alias", "SqlSource$SourceUrl.url", "SqlSource$Subselect.alias",
                     "SqlSource$Subselect.frameName", "SqlSource$Table.alias", "SqlSource$Table.name",
+                    // (2026-12-22, Snowflake's levels computed once: a level with one column unpivoted, the labels of the
+                    // value and of the column's name, and its alias as every other source's)
+                    "SqlSource$Unpivot.alias", "SqlSource$Unpivot.name", "SqlSource$Unpivot.value",
                     "SqlSource$Values.alias", "SqlSource$Values.columns", "SqlType$Struct$Field.name",
                     "SqlWith$Cte.name", "TestPlan$Verdict.name")));
 

@@ -62,6 +62,14 @@ public final class ProductRun {
     public static ExecutionPlan run(ExecutionPlan plan, SessionSource sessions, PlanSessions.Source planSessions,
             Establish establish, Map<String, ?> values, Output output, int batchRows, java.util.UUID execution,
             com.legend.base.RunControl control) throws IOException {
+        return run(plan, sessions, planSessions, establish, values, null, output, batchRows, execution, control);
+    }
+
+    /** The one run: {@code files} those its own loads name, null where its caller handed it none. */
+    private static ExecutionPlan run(ExecutionPlan plan, SessionSource sessions, PlanSessions.Source planSessions,
+            Establish establish, Map<String, ?> values,
+            com.legend.executionplan.@com.legend.base.Nullable DataStores files, Output output, int batchRows,
+            java.util.UUID execution, com.legend.base.RunControl control) throws IOException {
         // the run bounded by its connections' query timeouts before any session of it is opened, so a wait for one is
         // bounded too (the serving path's follow-up, ruled 2026-12-13: "1 - B yes")
         PlanRunner.bound(plan, control);
@@ -71,7 +79,7 @@ public final class ProductRun {
         try (var serving = com.legend.base.RunScope.serving(control);
                 var callbacks = com.legend.base.RunScope.callingBack()) {
             ResultSink sink = output.writerFor(plan, execution);
-            runCalledBack(plan, sessions, planSessions, establish, values, sink, batchRows, execution, control);
+            runCalledBack(plan, sessions, planSessions, establish, values, files, sink, batchRows, execution, control);
         }
         return plan;
     }
@@ -112,10 +120,25 @@ public final class ProductRun {
                 com.legend.result.Batcher.DEFAULT_CAPACITY, execution, control);
     }
 
+    /** {@code plan}, a load's ({@code planner.HistoryPlanner}), run on a session of {@code planSessions} opened to change
+     *  its database: {@code files} the delivered files it names, each by its digest. Whole or not at all, its answer
+     *  written in {@code output} once it has landed. */
+    public static ExecutionPlan load(ExecutionPlan plan, com.legend.executionplan.DataStores files,
+            PlanSessions.Source planSessions, Output output, java.util.UUID execution,
+            com.legend.base.RunControl control) throws IOException {
+        if (!plan.writes()) {
+            throw new IllegalStateException("a load's plan writes, and this one says it does not");
+        }
+        // a plan that writes runs on its statements' own sessions: the reads' source is not asked
+        return run(plan, PlanSessions.PROJECT_DATABASES, planSessions, Establish.DECLARED_SETUP, Map.of(), files,
+                output, com.legend.result.Batcher.DEFAULT_CAPACITY, execution, control);
+    }
+
     /** {@link #run} inside the scope that refuses planning while the caller's sessions are opened. */
     private static void runCalledBack(ExecutionPlan plan, SessionSource sessions, PlanSessions.Source planSessions,
-            Establish establish, Map<String, ?> values, ResultSink sink, int batchRows, java.util.UUID execution,
-            com.legend.base.RunControl control) throws IOException {
+            Establish establish, Map<String, ?> values,
+            com.legend.executionplan.@com.legend.base.Nullable DataStores files, ResultSink sink, int batchRows,
+            java.util.UUID execution, com.legend.base.RunControl control) throws IOException {
         // a write on the caller's session, its declared setup established, is established as a read is: the program's
         // target's acquisition loads run on the session first (A5, 2026-11-10: until then the caller's session refused
         // them, so a write never read its declared test data)
@@ -128,7 +151,7 @@ public final class ProductRun {
         ExecutionPlan.Target target = plan.writes() ? home(plan) : plan.answerSql().target();
         if (plan.writes() && !establishedOnTheCallers
                 && !(target.database() instanceof ExecutionPlan.Database.System)) {
-            PlanRunner.stream(plan, values, planSessions, sink, batchRows, execution, control);
+            PlanRunner.stream(plan, values, planSessions, files, sink, batchRows, execution, control);
             return;
         }
         if (target.database() instanceof ExecutionPlan.Database.System) {

@@ -47,8 +47,8 @@ public record DataRef(Namespace namespace, String name, String digest, long size
         /** A HOST'S OWN FILES (B3, 2026-11-11, the orchestrator's go for the design's "a dropped file is a pointer
          *  DuckDB reads"): a person's file picked in the browser tab, DataCube or Python, by the name the host keeps it
          *  under -- its store maps the name to what its database reads it by (a registered buffer, a path) and verifies
-         *  the bytes against the digest. A host's alone: exec is given no store for it, so a plan naming it is refused by
-         *  name there. */
+         *  the bytes against the digest. Exec finds one by its digest among the files its run was handed
+         *  ({@link DataStores#files}), and refuses it by name in a run that was handed none. */
         HOST
     }
 

@@ -106,7 +106,7 @@ public final class CrossStoreGuard {
     }
 
     /** A deployment holds the datasets it loads and nothing else: a read of any other table is refused by name, since its
-     *  live target may hold one of that name with other rows. */
+     *  database may hold one of that name with other rows. */
     private static void onDeployment(List<TypedSpec> body, ModelContext ctx, String deployment) {
         var tables = new java.util.LinkedHashSet<TypedTableReference>();
         for (TypedSpec n : body) {

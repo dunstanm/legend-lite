@@ -183,14 +183,16 @@ public final class ProgramRunner {
 
     /** A product plan's {@code sequence} (its declared {@code parameters}): a program of its nodes, in order, with no
      *  callback; its one answer streamed to {@code sink} in batches of up to {@code capacity} rows once its changes have
-     *  committed. Run inside the plan's run ({@link PlanRunner#stream}), which entered its execution's scope. */
+     *  committed. Its loads' files are found in {@code stores}. Run inside the plan's run ({@link PlanRunner#stream}),
+     *  which entered its execution's scope. */
     static void sequence(List<ExecutionPlan.Parameter> parameters, ExecutionPlan.Sequence sequence,
-            Map<String, ?> values, PlanSessions.Source sessions, ResultSink sink, int capacity) throws IOException {
+            Map<String, ?> values, PlanSessions.Source sessions, com.legend.executionplan.DataStores stores,
+            ResultSink sink, int capacity) throws IOException {
         List<Step> steps = new ArrayList<>(sequence.steps().size());
         for (ExecutionPlan.Node n : sequence.steps()) {
             steps.add(new Node(n, null));
         }
-        programRun(new Program(parameters, steps), values, sessions, com.legend.executionplan.DataStores.none(),
+        programRun(new Program(parameters, steps), values, sessions, stores,
                 (id, open) -> {
                     throw new IllegalStateException("a product plan's sequence holds no callback (step " + id + ")");
                 }, new Through(sink), capacity);
@@ -466,8 +468,8 @@ public final class ProgramRunner {
                             sqls.add(e.sql());
                         }
                         case ExecutionPlan.Load u -> {
-                            // a load brackets itself, whole or not at all (PlanRunner.seed): not the program's change
-                            // (step 9's S8, 2026-11-30; no product planner writes a load into a sequence)
+                            // a load brackets itself, whole or not at all (PlanRunner.seed), or joins the transaction
+                            // of the program's own changes: not the program's change
                             refuseTargetCadence(u);
                             if (u.target().database() instanceof ExecutionPlan.Database.System) {
                                 // the graph's system store's own seeds: the one write its database takes, once per

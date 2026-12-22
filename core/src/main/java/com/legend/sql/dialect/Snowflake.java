@@ -228,8 +228,9 @@ public class Snowflake extends AnsiSqlRenderer {
      * cast to their declared types. QUALIFY and star exclusion are native. A select over one subselect merged into it
      * where the answer is kept (SelectMerge), and a chain of windowed levels laid out again, each value once
      * (SelectLayers), after the explosions as SQLite has them (the user, 2026-11-06: "Enable and run in the warm
-     * session that can connect to snowflake" -- rendered here, its answers checked on the account). Last, a window
+     * session that can connect to snowflake" -- rendered here, its answers checked on the account). Then a window
      * of a ROWS frame past Snowflake's 1000 rows as a RANGE frame over its rows' numbers (LongRowsFramesAsRanges).
+     * Last, over the levels as they are written, the two kinds it is to compute once (LevelsComputedOnce).
      */
     @Override
     protected List<com.legend.sql.SqlRewriter> passes() {
@@ -244,7 +245,8 @@ public class Snowflake extends AnsiSqlRenderer {
                 new SelectMerge(n -> n.toUpperCase(java.util.Locale.ROOT), SelectMerge.IN_PLACE),
                 new SelectLayers(n -> n.toUpperCase(java.util.Locale.ROOT)),
                 new LongRowsFramesAsRanges("Snowflake", 1000, OVER_NUMBERS),
-                new ConstantKeysAsExpressions(), new RootNumericTypes());
+                new ConstantKeysAsExpressions(), new RootNumericTypes(),
+                new LevelsComputedOnce(n -> quotedIdentifier(n, '"') ? n : n.toUpperCase(java.util.Locale.ROOT)));
     }
 
     /** The aggregates a window over a RANGE frame of the rows' numbers is written with (LongRowsFramesAsRanges):
@@ -3350,6 +3352,14 @@ public class Snowflake extends AnsiSqlRenderer {
         if (src instanceof SqlSource.Subselect sub && isMarker(sub.inner())) {
             return writer.append("TABLE(FLATTEN(INPUT => ").piece(markerPositions((SqlSelect) sub.inner()))
                     .append(")) AS ").append(aliasIdent(sub.alias()));
+        }
+        if (src instanceof SqlSource.Unpivot up) {
+            nl(writer.append("("), depth + 1);
+            query(writer, up.rows(), depth + 1);
+            // without INCLUDE NULLS an outer join that pads these rows fails, or answers wrong
+            return nl(writer, depth).append(") UNPIVOT INCLUDE NULLS (" + aliasIdent(up.value()) + " FOR "
+                    + aliasIdent(up.name()) + " IN (" + aliasIdent(up.column().name()) + ")) AS ")
+                    .append(aliasIdent(up.alias()));
         }
         if (src instanceof SqlSource.Join j && (j.kind() == SqlSource.Join.Kind.LEFT_LATERAL)) {
             throw new DialectCapability("a LEFT JOIN LATERAL of a subquery reached Snowflake (only FLATTEN joins"

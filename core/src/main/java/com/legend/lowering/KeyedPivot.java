@@ -93,6 +93,7 @@ public final class KeyedPivot {
                 collect(p.source(), out);
             }
             case SqlSource.Subselect sub -> collect(sub.inner(), out);
+            case SqlSource.Unpivot up -> collect(up.rows(), out);
             case SqlSource.Join j -> {
                 collect(j.left(), out);
                 collect(j.right(), out);

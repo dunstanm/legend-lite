@@ -2806,6 +2806,10 @@ public class MongoDb extends AnsiSqlRenderer {
                     throw new DialectCapability("a temporary table reached MongoDb, which has no temporary"
                             + " collection");
                 }
+                if (ct.ifNotExists()) {
+                    throw new DialectCapability("a table made only if it is missing (" + ct.table() + ") reached"
+                            + " MongoDb, whose create command refuses a collection that is there");
+                }
                 yield "{\"create\": " + MongoJson.string(collection(ct.schema(), ct.table())) + "}";
             }
             case com.legend.sql.SqlDdl.DropTable dt -> "{\"drop\": "
