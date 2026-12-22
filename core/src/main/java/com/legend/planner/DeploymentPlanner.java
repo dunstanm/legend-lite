@@ -452,6 +452,12 @@ public final class DeploymentPlanner {
                 problems.add(of + ": " + e.getMessage());
                 return;
             }
+            for (Protocol.PIngestDataset dataset : ingest.ingest().datasets()) {
+                String unlanded = IngestPlanner.unlanded(dataset);
+                if (unlanded != null && deployed.datasetNames().contains(dataset.name())) {
+                    problems.add(of + "'s dataset " + dataset.name() + " " + unlanded);
+                }
+            }
             Map<String, Protocol.PKeepRule> keep = keepByScope(live);
             for (Landing t : landings) {
                 if (target == Target.TAB) {

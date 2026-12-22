@@ -263,6 +263,22 @@ class DeploymentPlannerTest {
         assertTrue(e.getMessage().contains(message), e.getMessage());
     }
 
+    /** A partitioned dataset compiles, and a deployment that would land it is refused by name, on a tab and on a server;
+     *  one that does not land it is not. */
+    @Test
+    void aPartitionedDatasetIsRefusedWhereItWouldLand() {
+        String stores = STORES.replace("pk=[ ID ] writeMode=AppendOnly;",
+                "pk=[ ID ] writeMode=AppendOnly ingestPartitionColumns=[ DAY ];");
+        String refusal = "'s ingest t::Feed's dataset TRADES is partitioned by [DAY] (ingestPartitionColumns), and lite"
+                + " lands no dataset by partition yet";
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(stores + DEPLOYMENT + ON_DEEPHAVEN);
+        for (String deployment : List.of("t::InTabDeployment", "t::OnDeephaven")) {
+            assertEquals(List.of("the deployment " + deployment + refusal), DeploymentPlanner.validate(ctx, deployment));
+        }
+        assertEquals(List.of(), DeploymentPlanner.validate(Compiler.compileModel(stores + PRODUCT.replace(
+                "t::DB.TRADES", "t::DB.NEWS") + deploysTheProduct()), "t::InTabDeployment"));
+    }
+
     /** A source is read by its specification and a target by its type: a connection written with one kind's type and
      *  another's specification is named, as a runtime's is (database.Databases). */
     @Test
