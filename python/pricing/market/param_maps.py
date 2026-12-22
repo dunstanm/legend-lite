@@ -24,7 +24,7 @@ from pricing.market.curves import (
 from pricing.market.data import CurveKnot, MarketData
 from pricing.market.names import market_name, model_name, pillar_labels, tenor_label
 from pricing.market.params import MarketPatch
-from pricing.market.symbols import BUMP_LAYER_ID, DEFAULT_MODEL_ID, require_finite
+from pricing.market.symbols import BUMP_LAYER_ID, DEFAULT_MODEL_ID, NUMERAIRE_CCY, require_finite
 from pricing.maths.solvers import LinearConstraint, QuadraticPenalty
 
 
@@ -622,13 +622,16 @@ def sabr_param_map(market: MarketData, measure: str = "ALPHA", *, scenario_id: s
 
 
 def fx_today_map(market: MarketData, *, scenario_id: str = "BASE", model_id: str = DEFAULT_MODEL_ID) -> RowFieldMap:
-    """Each currency's value today in one model, shifted relatively: ``MM~FX~<CCY>~TODAY``.
+    """Each currency's value today in one model, shifted relatively: ``MM~FX~<CCY>USD~TODAY``.
+
+    The name carries the pair, UNDER then OVER, so it says which way up the rate is held: ``MM~FX~JPYUSD~TODAY`` is
+    USD/JPY, the amount of USD for one yen.
 
     These are the points FX risk is taken to. A relative shift of one is a move of the whole value, so the
     sensitivity to it is the position's worth in that currency today: the equivalent cash held.
     """
     return RowFieldMap(
         market, table="fx_todays", field="today_value", scenario_id=scenario_id, relative=True, lower=1e-300,
-        name_of=lambda r: model_name("FX", r.ccy, "TODAY"),
+        name_of=lambda r: model_name("FX", f"{r.ccy}{NUMERAIRE_CCY}", "TODAY"),
         where=lambda r: r.model_id == model_id,
     )

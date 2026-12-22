@@ -75,8 +75,8 @@ class SessionAndScenarioTest(unittest.TestCase):
         alpha = sabr_param_map(mkt, "ALPHA")
         self.assertAlmostEqual(sess.shift(alpha, {alpha.param_ids[0]: 5e-4}).market_data.sabr_points[0].alpha, 0.0085, places=12)
         fx = fx_today_map(mkt, model_id="M1")
-        self.assertEqual(set(fx.param_ids), {"MM~FX~USD~TODAY", "MM~FX~EUR~TODAY"})  # model values, shifted relatively
-        moved = {f.ccy: f.today_value for f in sess.shift(fx, {"MM~FX~EUR~TODAY": 0.01}).market_data.fx_todays}
+        self.assertEqual(set(fx.param_ids), {"MM~FX~USDUSD~TODAY", "MM~FX~EURUSD~TODAY"})  # model values, shifted relatively
+        moved = {f.ccy: f.today_value for f in sess.shift(fx, {"MM~FX~EURUSD~TODAY": 0.01}).market_data.fx_todays}
         self.assertAlmostEqual(moved["EUR"], 1.01 / 0.92, places=12)
         self.assertEqual(moved["USD"], 1.0)
         # A3: a shift that leaves the domain is refused by name, never clamped

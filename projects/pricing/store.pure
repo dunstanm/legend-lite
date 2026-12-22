@@ -103,7 +103,7 @@ Database pricing::Store
       QUOTE_VALUE FLOAT NOT NULL
    )
 
-   // what one unit of a currency is worth for exchange TODAY, in the model's one numeraire currency (USD): a model
+   // the rate today USD/CCY, the amount of USD for one unit of CCY exchanged TODAY (OVER is always USD): a model
    // value, fitted from the market's spot quote (MD_QUOTE, MD~FX~<PAIR>~SPOT, which settles on the spot date) and the
    // two discount curves. One row per currency, the numeraire's own included; a cross rate is the ratio of two rows.
    Table MM_FX_TODAY

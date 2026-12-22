@@ -93,12 +93,15 @@ wants something simpler, what a currency is worth for exchange today. So FX has 
 
 | Layer | Value | Where |
 | --- | --- | --- |
-| market data | the spot rate, in the market's direction | `MD~FX~EURUSD~SPOT`, a row of `MD_QUOTE` |
-| market model | each currency's value today in USD | `MM~FX~EUR~TODAY`, a row of `MM_FX_TODAY` |
+| market data | the spot rate OVER/UNDER, in the market's direction | `MD~FX~EURUSD~SPOT` (USD/EUR), a row of `MD_QUOTE` |
+| market model | each currency's rate today, USD/CCY | `MM~FX~EURUSD~TODAY` (USD/EUR), a row of `MM_FX_TODAY` |
 
-`fx_today_rows` fits the second from the first: `today = spot * DF_USD(spot date) / DF_ccy(spot date)`, both curves
-under one collateral. Pricing reads only the model rows, one per currency (USD's own is 1), so no pair is held in two
-directions and a cross is a ratio. FX risk is taken to the `MM~FX~<CCY>~TODAY` points (`fx_today_map`), where a
+Every rate is labelled OVER/UNDER and a pair is written UNDER then OVER: `USDJPY` is JPY/USD, yen per dollar. A rate
+OVER/UNDER is an amount of OVER for one UNDER, so units check like dimensions. Spot, for date T, and the rate today
+are tied by `FX(T) = FX(0) * DF_UNDER(0, T) / DF_OVER(0, T)`: one UNDER at T is DF_UNDER of UNDER today, FX(0) turns it
+into OVER, and dividing by DF_OVER carries it up to T. `fx_today_rows` fits `FX(0) = FX(T) * DF_OVER / DF_UNDER` with
+OVER = USD, both curves under one collateral. Pricing reads only the model rows, one per currency (USD's own is 1), so no pair is held in two
+directions and a cross is a ratio. FX risk is taken to the `MM~FX~<CCY>USD~TODAY` points (the name carries the pair, so it says which way up the rate is held) (`fx_today_map`), where a
 relative shift reads as the equivalent cash held in that currency today.
 
 Not yet built: the fit's Jacobian back to the spot quote and the curve knots; a spot quote of a pair without USD

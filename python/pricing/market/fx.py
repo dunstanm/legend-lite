@@ -1,16 +1,23 @@
 """FX: the market's spot quote, its spot date, and the model's value of a currency today.
 
-The market quotes spot FX (``MD~FX~<PAIR>~SPOT``), which settles on the spot date, two business days on for most
-pairs. A pricing model wants something simpler: what one unit of a currency is worth for exchange TODAY, in one
-numeraire currency (USD). That is a model value (``MM~FX~<CCY>~TODAY``, a row of ``MM_FX_TODAY``), fitted from the
-spot quote and the two discount curves under one collateral::
+Every rate here is labelled OVER/UNDER, and a pair is written UNDER then OVER: ``USDJPY`` is JPY/USD, yen per
+dollar; ``EURUSD`` is USD/EUR, dollars per euro. A rate OVER/UNDER is an amount of OVER for one unit of UNDER, so
+units check like dimensions: it turns an amount of UNDER into an amount of OVER.
 
-    today(ccy) = spot(ccy in numeraire) * DF_numeraire(spot date) / DF_ccy(spot date)
+The market quotes spot FX (``MD~FX~<UNDER><OVER>~SPOT``), which settles on the spot date T, two business days on
+for most pairs. A pricing model wants the rate for exchange TODAY, FX(0). The two are tied by the two discount
+curves under one collateral::
 
-since the spot quote is the forward to the spot date, ``today * DF_ccy / DF_numeraire``. Pricing reads only the model
-value: a rate between two currencies is the ratio of their rows, so no pair is held in two directions, and FX risk is
-taken to the ``MM~FX~<CCY>~TODAY`` points (:func:`pricing.market.param_maps.fx_today_map`), where it reads as the
-equivalent cash held today.
+    FX(T) = FX(0) * DF_UNDER(0, T) / DF_OVER(0, T)
+
+Read it by units: one UNDER at T is worth DF_UNDER of UNDER today, FX(0) turns that into OVER today, and dividing by
+DF_OVER carries the OVER amount up to T. So the fit is ``FX(0) = FX(T) * DF_OVER(0, T) / DF_UNDER(0, T)``.
+
+The model holds FX(0) one way only, USD/CCY, the amount of USD for one unit of each currency
+(``MM~FX~<CCY>USD~TODAY``, a row of ``MM_FX_TODAY``: the name carries the pair, UNDER then OVER, so nobody has to
+remember which way up it is stored; ``MM~FX~JPYUSD~TODAY`` is USD/JPY). A rate between two currencies is the ratio of
+their rows, so no pair is held in two directions, and FX risk is taken to those points
+(:func:`pricing.market.param_maps.fx_today_map`), where it reads as the equivalent cash held today.
 
 It imports the pricing engine, so ``pricing.market`` does not import it: use ``pricing.market.fx``.
 """
@@ -27,9 +34,8 @@ from pricing.dates.calendars import Calendar, resolve_calendar
 from pricing.engines.pure_runner import run_pure_discount_factors
 from pricing.market.data import DfTarget, FxTodayRow, MarketData
 from pricing.market.names import market_name
-from pricing.market.symbols import DEFAULT_MODEL_ID, DEFAULT_PAYMENT_CALENDAR_BY_CCY, normalize_ccy, normalize_csa, require_finite
+from pricing.market.symbols import DEFAULT_MODEL_ID, DEFAULT_PAYMENT_CALENDAR_BY_CCY, NUMERAIRE_CCY, normalize_ccy, normalize_csa, require_finite
 
-NUMERAIRE_CCY = "USD"
 _US_CALENDAR = "USNY"
 # business days from the trade date to the spot date; a pair not listed here settles in two
 FX_SPOT_LAG_DAYS: dict[frozenset[str], int] = {frozenset(("USD", "CAD")): 1}
@@ -37,26 +43,27 @@ FX_SPOT_LAG_DAYS: dict[frozenset[str], int] = {frozenset(("USD", "CAD")): 1}
 
 @dataclass(frozen=True, slots=True)
 class FxSpotQuote:
-    """The market's spot rate of a pair, in the market's direction: 1 ``base_ccy`` = ``rate`` ``quote_ccy`` on the spot date."""
+    """The market's spot rate OVER/UNDER of the pair UNDER-OVER, in the market's direction: ``rate`` of ``over_ccy`` for one
+    ``under_ccy``, settling on the spot date. ``FxSpotQuote("S", "USD", "JPY", 150.0)`` is USDJPY, JPY/USD, 150 yen per dollar."""
 
     quote_id: str
-    base_ccy: str
-    quote_ccy: str
+    under_ccy: str
+    over_ccy: str
     rate: float
 
     def __post_init__(self) -> None:
         if not self.quote_id.strip():
             raise ValueError("quote_id must not be empty")
-        object.__setattr__(self, "base_ccy", normalize_ccy(self.base_ccy))
-        object.__setattr__(self, "quote_ccy", normalize_ccy(self.quote_ccy))
-        if self.base_ccy == self.quote_ccy:
-            raise ValueError(f"FxSpotQuote {self.quote_id!r} is of one currency, {self.base_ccy}")
+        object.__setattr__(self, "under_ccy", normalize_ccy(self.under_ccy))
+        object.__setattr__(self, "over_ccy", normalize_ccy(self.over_ccy))
+        if self.under_ccy == self.over_ccy:
+            raise ValueError(f"FxSpotQuote {self.quote_id!r} is of one currency, {self.under_ccy}")
         if require_finite("rate", self.rate) <= 0.0:
             raise ValueError(f"rate must be > 0, got {self.rate}")
 
     def name_at(self, valuation_date: dt.date | None = None) -> str:
-        """The quote's market-data name, ``MD~FX~<BASE><QUOTE>~SPOT``; it has no tenor, so the date is not read."""
-        return market_name("FX", f"{self.base_ccy}{self.quote_ccy}", "SPOT")
+        """The quote's market-data name, ``MD~FX~<UNDER><OVER>~SPOT``; it has no tenor, so the date is not read."""
+        return market_name("FX", f"{self.under_ccy}{self.over_ccy}", "SPOT")
 
     @property
     def name(self) -> str:
@@ -74,7 +81,7 @@ def _calendar_of(ccy: str, calendars: Mapping[str, Calendar]) -> Calendar:
     return resolve_calendar(code, calendars)
 
 
-def fx_spot_date(trade_date: dt.date, base_ccy: str, quote_ccy: str, calendars: Mapping[str, Calendar]) -> dt.date:
+def fx_spot_date(trade_date: dt.date, under_ccy: str, over_ccy: str, calendars: Mapping[str, Calendar]) -> dt.date:
     """The date a spot trade of the pair done on ``trade_date`` settles.
 
     The lag (two business days, one for the pairs in :data:`FX_SPOT_LAG_DAYS`) is counted for each currency on its
@@ -86,7 +93,7 @@ def fx_spot_date(trade_date: dt.date, base_ccy: str, quote_ccy: str, calendars: 
     not yet confirmed against a primary source, 2026-12-22), so a spot date that lands on one is refused here, never
     silently taken or rolled.
     """
-    a, b = normalize_ccy(base_ccy), normalize_ccy(quote_ccy)
+    a, b = normalize_ccy(under_ccy), normalize_ccy(over_ccy)
     if a == b:
         raise ValueError(f"a spot date needs two currencies, got {a} twice")
     lag = FX_SPOT_LAG_DAYS.get(frozenset((a, b)), 2)
@@ -116,7 +123,8 @@ def fx_today_rows(
     scenario_id: str = "BASE",
     pricing_dir: Path | None = None,
 ) -> tuple[FxTodayRow, ...]:
-    """The rows of ``MM_FX_TODAY`` the spot quotes give in one model and scenario: each currency's value today in USD.
+    """The rows of ``MM_FX_TODAY`` the spot quotes give in one model and scenario: each currency's rate today USD/CCY, the amount of USD
+    for one unit of it, ``FX(0) = FX(T) * DF_OVER(0, T) / DF_UNDER(0, T)`` with OVER = USD and UNDER = the currency.
 
     Each quote must have USD on one side (a cross is the ratio of two rows, never a quote of its own here). Both
     currencies are discounted from the spot date on the curves the model binds for them under the one collateral
@@ -127,16 +135,16 @@ def fx_today_rows(
     curve_of = {b.ccy: b.discount_curve_id for b in market.discount_bindings if b.model_id == model_id and b.csa == collateral}
     if NUMERAIRE_CCY not in curve_of:
         raise KeyError(f"model {model_id!r} binds no {NUMERAIRE_CCY} discount curve under CSA {collateral}")
-    legs: list[tuple[str, float, dt.date]] = []  # currency, its spot value in the numeraire, the spot date
+    legs: list[tuple[str, float, dt.date]] = []  # the currency (UNDER), its spot rate USD/CCY, the spot date
     for q in spots:
-        if NUMERAIRE_CCY not in (q.base_ccy, q.quote_ccy):
+        if NUMERAIRE_CCY not in (q.under_ccy, q.over_ccy):
             raise ValueError(f"{q.name} is a cross: quote each currency against {NUMERAIRE_CCY}")
-        ccy, in_numeraire = (q.base_ccy, q.rate) if q.quote_ccy == NUMERAIRE_CCY else (q.quote_ccy, 1.0 / q.rate)
+        ccy, in_numeraire = (q.under_ccy, q.rate) if q.over_ccy == NUMERAIRE_CCY else (q.over_ccy, 1.0 / q.rate)
         if any(ccy == seen for seen, _v, _d in legs):
             raise ValueError(f"{ccy} is quoted against {NUMERAIRE_CCY} twice; a currency has one value today")
         if ccy not in curve_of:
             raise KeyError(f"model {model_id!r} binds no {ccy} discount curve under CSA {collateral}")
-        legs.append((ccy, in_numeraire, fx_spot_date(valuation_date, q.base_ccy, q.quote_ccy, calendars)))
+        legs.append((ccy, in_numeraire, fx_spot_date(valuation_date, q.under_ccy, q.over_ccy, calendars)))
     targets = {
         DfTarget(curve_of[c], d, scenario_id, model_id)
         for ccy, _v, d in legs
