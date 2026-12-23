@@ -851,6 +851,7 @@ test_suite(
         "//core:arrow_scorecard_timing_test",
         # an ingest's files landed as history on a Snowflake account: its credentials and its cost
         "//core:history_loads_snowflake_test",
+        "//core:history_milestoned_loads_snowflake_test",
         # the identifier escaping measured on a live cloud (core/BUILD.bazel's identifier_escaping_cloud_probe, the
         # orchestrator's item 4, 2026-11-13): manual, external and local, a measurement run by hand -- an account's
         # credentials (LEGENDLITE_PCT_CLOUD_PROPERTIES) and its cost; found in no lane by CI's lane guard on PR #101
@@ -1226,11 +1227,14 @@ test_suite(
     ],
 )
 
-# an ingest's files landed as history on Snowflake, its shards at once
+# an ingest's files landed as history on Snowflake, its cases at once
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],
-    tests = ["//core:history_loads_snowflake_test"],
+    tests = [
+        "//core:history_loads_snowflake_test",
+        "//core:history_milestoned_loads_snowflake_test",
+    ],
 )
 
 # by hand only: legend-engine's stress corpus (hours; engine-verdict.yml), the two corpora kept out of the repository, the answer snapshot, the probes that need a variable naming their database, and the shrink-only check (gate.yml's own job)

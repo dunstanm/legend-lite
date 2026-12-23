@@ -68,13 +68,47 @@ final class SnowflakeBatchLanding extends BatchLanding {
         return 255;
     }
 
-    /** {@inheritDoc} The batch is in the table's schema ({@link #enters}). */
+    /** {@inheritDoc} The table is described last, for {@link #columnsOf}: its catalog's view takes seconds to answer. */
+    @Override
+    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
+        return List.of(dialect.render(table), "DESC TABLE " + named(table));
+    }
+
+    @Override
+    public boolean comparesTwoTables() {
+        return false;
+    }
+
+    /** {@inheritDoc} A table it keeps is the one the statement before described. */
     @Override
     String columnsOf(SqlDdl.CreateTable table) {
-        String name = table.quoting().table() ? table.table() : table.table().toUpperCase(Locale.ROOT);
-        return "SELECT column_name AS name, data_type || COALESCE('(' || character_maximum_length || ')', '') || COALESCE('('"
-                + " || numeric_precision || ',' || numeric_scale || ')', '') AS type, ordinal_position AS place FROM"
-                + " information_schema.columns WHERE table_schema = CURRENT_SCHEMA() AND table_name = " + literal(name);
+        if (!table.temporary()) {
+            return "SELECT \"name\" AS name, \"type\" AS type FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))";
+        }
+        return "SELECT column1 AS name, column2 AS type, column3 AS place FROM VALUES " + IntStream.range(0,
+                table.columns().size()).mapToObj(i -> {
+                    SqlDdl.Column c = table.columns().get(i);
+                    String name = c.declaredQuoted() ? c.name() : c.name().toUpperCase(Locale.ROOT);
+                    return "(" + literal(name) + ", " + literal(described(c.type())) + ", " + (i + 1) + ")";
+                }).collect(Collectors.joining(", "));
+    }
+
+    /** {@code type} as the database describes a column of it. */
+    private static String described(SqlDdl.ColumnType type) {
+        return switch (type) {
+            case SqlDdl.ColumnType.Sized s -> "VARCHAR(" + s.size() + ")";
+            case SqlDdl.ColumnType.Scaled s -> "NUMBER(" + s.precision() + "," + s.scale() + ")";
+            case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
+                case VARCHAR -> "VARCHAR(16777216)";
+                case BIGINT, INTEGER, SMALLINT, TINYINT -> "NUMBER(38,0)";
+                case FLOAT, DOUBLE, REAL -> "FLOAT";
+                case BIT -> "BOOLEAN";
+                case DATE -> "DATE";
+                case TIMESTAMP -> "TIMESTAMP_NTZ(9)";
+                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, OTHER, DISTINCT, ARRAY, OBJECT ->
+                        throw new IllegalStateException("no dataset has a column of the type " + p.kind());
+            };
+        };
     }
 
     /** {@inheritDoc} It has no list to ask: a conversion by a zone it has not is refused. */

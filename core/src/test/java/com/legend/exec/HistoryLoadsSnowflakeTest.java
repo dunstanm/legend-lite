@@ -130,7 +130,7 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     /** {@inheritDoc} Fewer: each takes seconds here. */
     @Override
     int sent(int random) {
-        return random / 5 + 2;
+        return Math.min(random / 5 + 2, 11);
     }
 
     @Override

@@ -366,7 +366,9 @@ public final class HistoryPlanner {
                         l.milestone(IngestWords.LAKE_OUT_ID), IngestWords.OPEN_BATCH_ID)).forEach(s ->
                                 effect("a table's making", s));
                 steps.add(new ExecutionPlan.Check(PlanMaker.sql(landing.asDeclared(kept, model), dialect, target)));
-                drop(model.table());
+                if (landing.comparesTwoTables()) {
+                    drop(model.table());
+                }
             }
             ddl(temporary(NUMBER, List.of(new SqlDdl.Column("batch_id", false, plain(SqlDdl.ColumnType.Kind.BIGINT), true,
                     false))));

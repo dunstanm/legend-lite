@@ -463,57 +463,72 @@ abstract class HistorySnapshots {
     /** Files with no id, most of them sent before: each is refused, or its table holds just the rows it has. */
     @Test
     void aFileThatIsNotRefusedIsWhatItsTableHolds() throws Exception {
-        notRefusedIsWhatItHolds("", OVERWRITE);
+        notRefusedIsWhatItHolds("");
+    }
+
+    @Test
+    void aFileThatIsNotRefusedIsWhatItsOverwrittenTableHolds() throws Exception {
+        notRefusedIsWhatItHolds(OVERWRITE);
     }
 
     @Test
     void aFileThatIsNotRefusedIsWhatItsPartitionsHold() throws Exception {
-        notRefusedIsWhatItHolds(PARTITIONED, PARTITIONED + OVERWRITE);
+        notRefusedIsWhatItHolds(PARTITIONED);
     }
 
-    private void notRefusedIsWhatItHolds(String... each) throws Exception {
+    @Test
+    void aFileThatIsNotRefusedIsWhatItsOverwrittenPartitionsHold() throws Exception {
+        notRefusedIsWhatItHolds(PARTITIONED + OVERWRITE);
+    }
+
+    private void notRefusedIsWhatItHolds(String options) throws Exception {
         Random random = new Random(20261223);
-        for (String options : each) {
-            HistoryLoads.Project p = project("[ T" + COLUMNS + options + "; ]");
-            List<Map<String, String>> sent = new ArrayList<>();
-            Map<String, String> open = new TreeMap<>();
-            Map<String, Integer> answers = new TreeMap<>();
-            for (int i = 0; i < on.sent(30); i++) {
-                Map<String, String> file = i % 3 == 0 ? snapshot(random) : sent.get(random.nextInt(sent.size()));
-                sent.add(file);
-                String answer;
-                try {
-                    answer = p.loadMaybeEmpty(null, "T", csv(file)).getFirst().split(",")[2];
-                    open.keySet().removeIf(k -> !options.startsWith(PARTITIONED) || file.keySet().stream().anyMatch(f ->
-                            f.charAt(0) == k.charAt(0)));
-                    open.putAll(file);
-                } catch (DataError e) {
-                    answer = "refused";
-                }
-                answers.merge(answer, 1, Integer::sum);
-                assertEquals(open.values().stream().sorted().toList(), sorted(p.rows(rows("T", OPEN))), options + " after " + i
-                        + ", " + answer);
+        HistoryLoads.Project p = project("[ T" + COLUMNS + options + "; ]");
+        List<Map<String, String>> sent = new ArrayList<>();
+        Map<String, String> open = new TreeMap<>();
+        Map<String, Integer> answers = new TreeMap<>();
+        for (int i = 0; i < on.sent(30); i++) {
+            Map<String, String> file = i % 3 == 0 ? snapshot(random) : sent.get(random.nextInt(sent.size()));
+            sent.add(file);
+            String answer;
+            try {
+                answer = p.loadMaybeEmpty(null, "T", csv(file)).getFirst().split(",")[2];
+                open.keySet().removeIf(k -> !options.startsWith(PARTITIONED) || file.keySet().stream().anyMatch(f ->
+                        f.charAt(0) == k.charAt(0)));
+                open.putAll(file);
+            } catch (DataError e) {
+                answer = "refused";
             }
-            assertEquals(List.of("false", "refused", "true"), List.copyOf(answers.keySet()), options + answers);
+            answers.merge(answer, 1, Integer::sum);
+            assertEquals(open.values().stream().sorted().toList(), sorted(p.rows(rows("T", OPEN))), "after " + i + ", "
+                    + answer);
         }
+        assertEquals(List.of("false", "refused", "true"), List.copyOf(answers.keySet()), answers.toString());
     }
 
     /** A batch that breaks once another dataset's rows are closed and added leaves every row as it was. */
     @Test
     void aSnapshotThatBreaksLeavesNothing() throws Exception {
-        String columns = "( ID: Varchar(8)[1], N: BigInt ) pk=[ ID ]";
-        for (String option : List.of("", OVERWRITE)) {
-            HistoryLoads.Project p = project("[ FIRST" + columns + option + "; SECOND" + columns + option + "; ]");
-            String first = "ID,N\na,1\nb,1\n";
-            p.load(null, "FIRST", first, "SECOND", first);
-            List<String> landed = p.everything();
-            for (String second : List.of("ID,N\n", "ID,N\na,1\na,2\n", "ID,N\n,1\n", "ID,N\na,x\n", "N,ID\n1,a\n", "")) {
-                HistoryLoads.refused(second, () -> p.load(null, "FIRST", "ID,N\na,2\nc,1\n", "SECOND", second));
-                assertEquals(landed, p.everything(), second);
-            }
-            assertEquals(List.of("FIRST,2,false,2,1,1,1", "SECOND,2,false,2," + (option.isEmpty() ? "0,0,0" : "0,2,0")),
-                    p.load(null, "FIRST", "ID,N\na,2\nc,1\n", "SECOND", first));
+        whatBreaksLeavesNothing("", "0,0,0");
+    }
+
+    @Test
+    void anOverwritingSnapshotThatBreaksLeavesNothing() throws Exception {
+        whatBreaksLeavesNothing(OVERWRITE, "0,2,0");
+    }
+
+    private void whatBreaksLeavesNothing(String option, String again) throws Exception {
+        String columns = "( ID: Varchar(8)[1], N: BigInt ) pk=[ ID ]" + option + "; ";
+        HistoryLoads.Project p = project("[ FIRST" + columns + "SECOND" + columns + "]");
+        String first = "ID,N\na,1\nb,1\n";
+        p.load(null, "FIRST", first, "SECOND", first);
+        List<String> landed = p.everything();
+        for (String second : List.of("ID,N\n", "ID,N\na,1\na,2\n", "ID,N\n,1\n", "ID,N\na,x\n", "N,ID\n1,a\n", "")) {
+            HistoryLoads.refused(second, () -> p.load(null, "FIRST", "ID,N\na,2\nc,1\n", "SECOND", second));
+            assertEquals(landed, p.everything(), second);
         }
+        assertEquals(List.of("FIRST,2,false,2,1,1,1", "SECOND,2,false,2," + again), p.load(null, "FIRST",
+                "ID,N\na,2\nc,1\n", "SECOND", first));
     }
 
     // ---- what reads it

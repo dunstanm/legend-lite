@@ -1879,11 +1879,12 @@ junit_test(
 )
 
 # The same cases on a Snowflake account, each database a test asks for a schema of its own there, dropped after it. Manual,
-# in //gates:heavy: a run needs the account and costs money. A small load takes some seconds, so its shards run at once.
-junit_test(
-    name = "history_loads_snowflake_test",
-    memory_mb = 768,
-    shard_count = 50,
+# in //gates:heavy: a run needs the account and costs money. A small load takes some seconds, so each case is a shard of its
+# own, a Bazel test has 50 of them at most, and the milestoned cases are a test apart.
+[junit_test(
+    name = name,
+    memory_mb = 320,
+    shard_count = shards,
     size = "enormous",
     srcs = [
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
@@ -1898,7 +1899,10 @@ junit_test(
         "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
         "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
     ],
-    select = ["--select-class=com.legend.exec.HistoryLoadsSnowflakeTest"],
+    select = [
+        "--select-class=com.legend.exec.HistoryLoadsSnowflakeTest",
+        its,
+    ],
     runtime_deps = [
         ":drivers",
         "@snowflake_jdbc//jar",
@@ -1917,7 +1921,10 @@ junit_test(
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
     visibility = ["//gates:__pkg__"],
-)
+) for name, its, shards in [
+    ("history_loads_snowflake_test", "--exclude-tag=milestoned", 30),
+    ("history_milestoned_loads_snowflake_test", "--include-tag=milestoned", 40),
+]]
 
 # (THE DATA DELIVERY MATRIX ON POSTGRES, :data_delivery_matrix_postgres_test (A1, 2026-11-10): the matrix runs every door,
 # the test door among them, so it is compatibility/test-runner's since step 9, 2026-11-30, with this leg)

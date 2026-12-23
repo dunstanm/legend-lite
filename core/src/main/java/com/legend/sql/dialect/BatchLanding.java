@@ -55,6 +55,12 @@ public abstract class BatchLanding {
         return List.of(dialect.render(table), dialect.render(made));
     }
 
+    /** Whether {@link #making} makes {@code made}. It need not where the database's names for the types are known:
+     *  {@link #asDeclared} then says the model's columns itself. */
+    public boolean comparesTwoTables() {
+        return true;
+    }
+
     /** The current rows among the versions a table keeps: one for each {@code key}, whose {@code closedBy} is
      *  {@code never}. */
     public record OpenRows(List<SqlDdl.Column> key, SqlDdl.Column closedBy, long never) {
@@ -87,19 +93,21 @@ public abstract class BatchLanding {
      *  the database writes it, and its {@code place} from 1. */
     abstract String columnsOf(SqlDdl.CreateTable table);
 
-    /** The statement that raises where {@code table}'s columns are not {@code made}'s, in name or in type:
-     *  {@code made} is a temporary table of the model's own columns, so the database compares two tables of its own,
-     *  and no type's spelling is read back. */
+    /** The statement that raises where {@code table}'s columns are not {@code made}'s, in name or in type, sent right after
+     *  {@link #making}'s: {@code made} is a temporary table of the model's own columns, so the database compares two tables
+     *  of its own, and no type's spelling is read back, unless {@link #comparesTwoTables} says otherwise. */
     public final RenderedStatement asDeclared(SqlDdl.CreateTable table, SqlDdl.CreateTable made) {
         String name = table.schema() == null ? table.table() : table.schema() + "." + table.table();
         return dialect.collectingRaises(() -> {
-            StringBuilder sql = new StringBuilder("SELECT CASE");
-            for (int i = 0; i < made.columns().size(); i++) {
-                SqlDdl.Column c = made.columns().get(i);
-                sql.append(" WHEN count(CASE WHEN m.place = ").append(i + 1).append(" AND t.name IS NULL THEN 1 END) > 0 THEN ")
-                        .append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name, c.name(), dialect.ddlType(c.type())));
+            int past = made.columns().size() + 1;
+            StringBuilder sql = new StringBuilder("SELECT CASE min(CASE WHEN t.name IS NULL THEN m.place WHEN m.name IS NULL"
+                    + " THEN ").append(past).append(" END)");
+            for (int i = 1; i < past; i++) {
+                SqlDdl.Column c = made.columns().get(i - 1);
+                sql.append(" WHEN ").append(i).append(" THEN ").append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name, c.name(),
+                        dialect.ddlType(c.type())));
             }
-            return new RenderedStatement(sql.append(" WHEN count(CASE WHEN m.name IS NULL THEN 1 END) > 0 THEN ")
+            return new RenderedStatement(sql.append(" WHEN ").append(past).append(" THEN ")
                     .append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name)).append(" ELSE NULL END FROM (")
                     .append(columnsOf(made)).append(") m FULL JOIN (").append(columnsOf(table))
                     .append(") t ON m.name = t.name AND m.type = t.type").toString(), List.of());
