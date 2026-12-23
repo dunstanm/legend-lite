@@ -955,8 +955,8 @@ function gauge(
   const v = numberOf(raw, c?.type);
   const target = spec.options.target!;
   // the value and its target as headlines, as a KPI writes them ("$35.7m of $40m")
-  const written = measureText(first, v, rows, label, true);
-  const goal = measureText(first, target, rows, label, true);
+  const written = measureText(first, v, rows, label, 'headline');
+  const goal = measureText(first, target, rows, label, 'headline');
   const reached = v !== null && target > 0 ? Math.round((v / target) * 100) : null;
   const notes: string[] = [];
   // past the scale's end the needle stops there: said, not hidden
@@ -982,7 +982,7 @@ function gauge(
     pointer: { length: '60%', width: 4, itemStyle: { color: theme.ink } },
     anchor: { show: true, size: 10, itemStyle: { color: theme.ink } },
     splitLine: { length: 8, lineStyle: { color: theme.axis } }, axisTick: { show: false },
-    axisLabel: { color: theme.muted, distance: 18, formatter: (n: number) => label(n, first.column, c?.type, true) },
+    axisLabel: { color: theme.muted, distance: 18, formatter: (n: number) => label(n, first.column, c?.type, 'headline') },
     title: { offsetCenter: [0, '32%'], color: theme.muted, fontSize: 12 },
     detail: { offsetCenter: [0, '62%'], color: theme.ink, fontSize: 26, fontWeight: 600, formatter: () => written },
     data: [{ value: v, name: measureTitle(first) }],
