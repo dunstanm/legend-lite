@@ -282,6 +282,9 @@ class DuckDbIngestPlansTest {
                         + " ingestPartitionColumns=[ QTY ];\n  MARKS"), "HELD"));
         assertTrue(parts.getMessage().contains("the ingest t::StartOfDay's dataset HELD is partitioned by [QTY]"
                 + " (ingestPartitionColumns), which its key [ID] does not hold"), parts.getMessage());
+        var beside = assertThrows(IllegalArgumentException.class, () -> plans(MODEL.replace(", GONE: Boolean", ""), "NAMES"));
+        assertTrue(beside.getMessage().contains("the ingest t::Masters's dataset NAMES has no column 'GONE', the field its"
+                + " ingest's delete indicator reads"), beside.getMessage());
         var own = assertThrows(IllegalArgumentException.class, () -> plans(MODEL, "OWN"));
         assertTrue(own.getMessage().contains("is the Database t::DB's own, not an ingest's dataset"), own.getMessage());
         var none = assertThrows(IllegalArgumentException.class, () -> plans(MODEL, "NOPE"));

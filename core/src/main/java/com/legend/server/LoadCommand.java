@@ -48,14 +48,18 @@ final class LoadCommand {
               --model PATH         the model: a .pure file, or a folder with every .pure file under it; repeatable
               --deployment NAME    the deployment whose history target the delivery lands on
               --ingest NAME        the ingest it is a delivery of, one the deployment deploys
-              --file DATASET=PATH  a dataset's CSV file; one for each dataset the deployment lands of the ingest
+              --file DATASET=PATH  a dataset's CSV file; one for each dataset the deployment lands of the ingest. Its header
+                                   is the dataset's columns, in their order, and after them the field that marks a row
+                                   deleted, where that is none of them
               --may-be-empty DATASET  a dataset whose snapshot may have no rows: it ends every row kept, or, of a
                                    partitioned dataset, none. Any other snapshot of no rows is refused; repeatable
               --request ID         the delivery's id, 1 to 64 characters. An id lands once: given again with the same
                                    files it lands nothing and is answered with the batch it was, and with other files it
                                    is refused. None given, the files are their own id, each with its dataset, so two
-                                   deliveries of the very same files need an id each, and a snapshot that landed before
-                                   is refused where its rows have changed since: it may come late, or go back to them
+                                   deliveries of the very same files need an id each, and a milestoned dataset's file
+                                   that landed before is refused where its rows have changed since: it may come late, or
+                                   go back to them. So is one that lands nothing though the model now has it read another
+                                   way: its key, its deletes or its dates
               --duckdb-library FILE  as the server's
             The delivery is the ingest's next batch, and lands whole or not at all. Prints, as CSV, a line for each
             dataset: its batch's number, whether the delivery had landed already, its file's rows, and the rows it added,

@@ -74,6 +74,11 @@ class HistoryPlannerTest {
         return "Ingest t::Trades Snapshot<CSV> writeMode=BatchMilestoned [ " + datasets + " ]";
     }
 
+    private static String deltas(String datasets) {
+        return "Ingest t::Trades Delta<CSV> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y'])"
+                + " writeMode=BatchMilestoned [ " + datasets + " ]";
+    }
+
     private static List<String> problems(String ingest, String history) {
         return DeploymentPlanner.validate(model(ingest, "t::Trades", history), "t::D");
     }
@@ -103,24 +108,38 @@ class HistoryPlannerTest {
 
     @Test
     void whatNoHistoryTargetLandsYetIsRefusedByName() {
-        String only = "is neither an appended delta (Delta<CSV>, writeMode=AppendOnly) nor a milestoned snapshot"
-                + " (Snapshot<CSV>, writeMode=BatchMilestoned) of CSV files with its columns written out";
-        refused(appended(TRADES).replace("AppendOnly", "BatchMilestoned"), "t::File", only);
+        String only = "is not one a history target lands so far: CSV files (Delta<CSV>, Snapshot<CSV>), appended or"
+                + " milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
         refused(appended(TRADES).replace("<CSV>", "<JSON>"), "t::File", only);
         refused(snapshots(TRADES).replace("<CSV>", "<Parquet>"), "t::File", only);
+        refused(deltas(TRADES).replace("<CSV>", "<Parquet>"), "t::File", only);
+        for (String ingest : List.of(appended(TRADES), snapshots(TRADES))) {
+            refused(ingest.replaceFirst("writeMode=\\w+", ""), "t::File", only);
+        }
         refused(appended(TRADES).replace("Delta<CSV>", "Snapshot<CSV>"), "t::File",
                 "a snapshot keeps its history in a dataset declared BatchMilestoned");
         String partitioned = TRADES.replace(";", " ingestPartitionColumns=[ QTY ];");
-        refused(snapshots(partitioned), "t::File", "is partitioned by [QTY] (ingestPartitionColumns), which its key [ID]"
-                + " does not hold: a key could be current in two partitions at once (add it to pk)");
+        for (String ingest : List.of(snapshots(partitioned), deltas(partitioned))) {
+            refused(ingest, "t::File", "is partitioned by [QTY] (ingestPartitionColumns), which its key [ID] does not hold: a"
+                    + " key could be current in two partitions at once (add it to pk)");
+            for (String on : List.of("t::File", "t::Server")) {
+                assertEquals(List.of(), problems(ingest.replace("[ ID ]", "[ ID, QTY ]"), on));
+            }
+        }
         for (String on : List.of("t::File", "t::Server")) {
-            assertEquals(List.of(), problems(snapshots(partitioned.replace("[ ID ]", "[ ID, QTY ]")), on));
             // a batch that is appended ends no row, whatever its partitions
             assertEquals(List.of(), problems(appended(partitioned), on));
         }
         for (String added : List.of("lake_in_id", "LAKE_OUT_ID")) {
             refused(appended(TRADES.replace("QTY", added)), "t::File",
                     "declares the column " + added + ", which its history adds");
+            refused(deltas(TRADES).replace("GONE", added), "t::File",
+                    "declares the column " + added + ", which its history adds");
+        }
+        for (String on : List.of("t::File", "t::Server")) {
+            refused(deltas(TRADES.replace("QTY", "'Gone'")), on, "has no column 'GONE', the field its ingest's delete indicator"
+                    + " reads, but Gone, the same name to a database: write the field as the column is");
+            assertEquals(List.of(), problems(deltas(TRADES.replace("QTY", "GONE")), on));
         }
         for (String group : List.of("", " datasetGroup=main")) {
             refused(appended(TRADES.replace("TRADES", "BATCH_LOCK")).replace(" [", group + " ["), "t::File",
@@ -132,7 +151,7 @@ class HistoryPlannerTest {
         }
         assertEquals(List.of(), problems(appended(TRADES).replace(" [", " datasetGroup=main ["), "t::Server"));
         for (String ingest : List.of(appended(TRADES.replace("TRADES", "'" + "A".repeat(62) + "é'")),
-                appended(TRADES.replace("QTY", "A".repeat(64))),
+                appended(TRADES.replace("QTY", "A".repeat(64))), deltas(TRADES).replace("GONE", "A".repeat(64)),
                 appended(TRADES).replace(" [", " datasetGroup=" + "A".repeat(64) + " ["))) {
             refused(ingest, "t::Server", ", of which a Postgres database keeps the first 63 bytes");
             assertEquals(List.of(), problems(ingest, "t::File"));
@@ -221,7 +240,7 @@ class HistoryPlannerTest {
     void theSamePlanForTheSameDelivery() {
         String trades = TRADES.replace("QTY: BigInt", "DAY: StrictDate");
         for (String on : List.of("t::File", "t::Server")) {
-            for (String ingest : List.of(appended(trades), snapshots(trades), snapshots(trades.replace(";",
+            for (String ingest : List.of(appended(trades), deltas(trades), snapshots(trades), snapshots(trades.replace(";",
                     " preprocessors=[ OverwriteOnSnapshot ];")))) {
                 ModelContext ctx = model(ingest, "t::Trades", on);
                 ExecutionPlan plan = load(ctx, "a", Set.of());
