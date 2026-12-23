@@ -50,6 +50,10 @@ public final class SpecCompiler {
     /** The functions whose body holds a property the typer refused ({@link #refusals}). */
     private final java.util.Set<TypedFunction> refusing =
             java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    /** The set functions whose typing raised when a set that extends theirs asked for it ({@link #checkSet}): asked
+     *  once, however many sets extend one. */
+    private final java.util.Set<TypedFunction> raised =
+            java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
     private final ModelContext ctx;
 
@@ -117,8 +121,18 @@ public final class SpecCompiler {
      * variant built on top of it.
      */
     public CompiledFunction compile(TypedFunction fn) {
+        return compile(fn, true);
+    }
+
+    /** {@link #compile(TypedFunction)} with every part of {@code fn} typed from its own code: what a set that extends
+     *  another must type the same as ({@link #checkSet}; the comparison is {@code ExtendedSetTest}'s). */
+    CompiledFunction compileWhole(TypedFunction fn) {
+        return compile(fn, false);
+    }
+
+    private CompiledFunction compile(TypedFunction fn, boolean fromParent) {
         com.legend.base.RunScope.planning("type a spec");
-        CompiledFunction cached = memo.get(fn);
+        CompiledFunction cached = fromParent ? memo.get(fn) : null;
         if (cached != null) {
             return cached;
         }
@@ -133,7 +147,8 @@ public final class SpecCompiler {
         // each added here as it is written
         List<TypedRefusal> refused = relationalSetFunction(fn) ? new java.util.ArrayList<>() : null;
         try {
-            cf = check(fn, refused);   // flat: check() never re-enters compile()
+            // flat: check() never re-enters compile(); a set that extends another asks for its parent's first
+            cf = refused != null && fromParent ? checkSet(fn, refused) : check(fn, refused);
         } catch (TypeInferenceException e) {
             // Positions stopgap: name the ENCLOSING FUNCTION (synth FQNs
             // encode owner+property, e.g. test::Person$prop$age) — the
@@ -176,8 +191,45 @@ public final class SpecCompiler {
                 refusing.add(fn);
             }
         }
-        memo.put(fn, cf);
+        if (fromParent) {
+            memo.put(fn, cf);
+        }
         return cf;
+    }
+
+    /**
+     * A relational set's function typed. Where its set extends another of its mapping, the parts of its function that
+     * are its parent's stand as the parent's function typed them ({@link ExtendedSet}), and the rest is typed as any
+     * function's is. It is typed whole, from its own code, where there is no such parent or no such part; where the
+     * parent's function raises or holds a property the typer refused; where typing it with the parent's parts raises
+     * (the error it then reports is its own code's); and where the rows it reads are of another type than its parent's.
+     */
+    private CompiledFunction checkSet(TypedFunction fn, List<TypedRefusal> refused) {
+        TypedFunction parent = ExtendedSet.parentOf(fn, ctx);
+        CompiledFunction typedParent = null;
+        if (parent != null && !raised.contains(parent)) {
+            try {
+                typedParent = compile(parent);
+            } catch (RuntimeException e) {
+                raised.add(parent);
+            }
+        }
+        if (parent != null && typedParent != null && !refusing.contains(parent)) {
+            Map<ValueSpecification, TypedSpec> shared = ExtendedSet.shared(fn, parent, typedParent);
+            if (!shared.isEmpty()) {
+                List<TypedRefusal> met = new ArrayList<>();
+                try {
+                    CompiledFunction typed = typer.withPretyped(shared, () -> check(fn, met));
+                    if (ExtendedSet.sameRows(typed, typedParent)) {
+                        refused.addAll(met);
+                        return typed;
+                    }
+                } catch (RuntimeException e) {
+                    // typed whole below
+                }
+            }
+        }
+        return check(fn, refused);
     }
 
     /** Whether {@code fn} is a relational set's function: the one body the typer leaves a refused property in
