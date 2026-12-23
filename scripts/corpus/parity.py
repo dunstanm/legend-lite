@@ -22,7 +22,8 @@ The verdicts:
   same      lite's answer is the calculator's
   wrong     lite answers other rows, or the database raises where there is an answer
   refused   lite says it cannot: the product, the test runner, or a test no runner here starts
-The cause is read from lite's own message by CAUSES below, until a refusal carries its feature's id.
+The cause is read from lite's own message by CAUSES below, until a refusal carries its feature's id. A cause says
+what lite's message says, never what is thought to lie behind it.
 """
 from __future__ import annotations
 
@@ -36,12 +37,13 @@ PINNED = Path(__file__).resolve().parent / "parity"
 ROWS_HEADER = ["test", "engine", "duckdb", "cause", "features"]
 FEATURES_HEADER = ["id", "family", "scope", "name", "engine", "duckdb", "blocked by"]
 
-# lite's message -> (verdict, cause), first match. A message none matches is refused under its own first words, so a
-# new refusal shows as a new cause and never joins an old one.
-CAUSES: list[tuple[str, str, str]] = [
+# lite's message -> (verdict, cause), first match. A message none matches, or one whose pattern names no cause, is
+# refused under its own words from the match on, so a new refusal shows as a new cause and never joins an old one.
+CAUSES: list[tuple[str, str, str | None]] = [
     (r"^matchesOracle: \$\S* expected \d+ elements, got \d+", "wrong", "a different number of rows"),
     (r"^matchesOracle", "wrong", "a value differs"),
-    (r"Out of Range Error", "wrong", "the database raises"),
+    # DuckDB's own error, as its driver words every class of it
+    (r"^execute: [A-Z][A-Za-z ]* Error: ", "wrong", "the database raises"),
     (r"^refused by name: assertion .* is not judged by this runner", "refused",
      "the test runner: an assertion kind it does not judge"),
     (r"^provisioning spans several stores", "refused", "the test runner: test data for several stores"),
@@ -49,17 +51,26 @@ CAUSES: list[tuple[str, str, str]] = [
     (r"^a mapping's (legacy )?test$", "refused", "the test runner: a mapping's tests"),
     (r"^a function's test$", "refused", "the test runner: a function's tests"),
     (r", a file lite leaves out$", "refused", "a file lite leaves out"),
-    (r"^harness: ", "refused", "the test runner: its own refusal"),
+    (r"^harness: (?:\w+: )?", "refused", None),
     (r"no class admits the body", "refused", "a service whose query takes a parameter"),
-    (r"class-query dispatch needs exactly one", "refused", "several mappings of the runtime bind the class"),
+    # a class the mapping could not be read for says why after the dispatch's own words: the reason is the cause
+    (r"failed to normalize this class: engine dynafunction '[^']*' is not supported", "refused",
+     "a mapping whose dynafunction lite does not have"),
+    (r"failed to normalize this class: \(INNER\) mapping ~filter '[^']*' has a NULL-TOLERANT condition", "refused",
+     "an inner-joined mapping ~filter whose condition is true of an absent value"),
+    (r"failed to normalize this class: ", "refused", None),
+    (r"has 0 mappings binding class .*class-query dispatch needs exactly one", "refused",
+     "no mapping of the test runtime binds the class"),
+    (r"has \d+ mappings binding class .*class-query dispatch needs exactly one", "refused",
+     "several mappings of the runtime bind the class"),
     (r"closing quote and the next comma", "refused", "test data: a quoted CSV cell"),
     (r"^execute: derived graph leaf", "refused", "a graph fetch leaf that is a derived property over another class"),
     (r"is mapped through multiple set IDs", "refused", "all() over a class mapped by several sets"),
     (r"^execute: property '[^']*' of class '[^']*' is not mapped in mapping", "refused",
-     "a property the mapping maps another way"),
-    (r"expected StrictTime, got String", "refused", "a StrictTime literal"),
-    (r"does not bind to a connection", "refused", "a query over two stores"),
-    (r"an instance literal has no row scope", "refused", "an instance literal in a query"),
+     "a property lite finds no mapping for"),
+    (r"expected StrictTime, got String", "refused", "a StrictTime property over a column lite reads as text"),
+    (r"does not bind to a connection", "refused", "the query reads a store the test runtime does not bind"),
+    (r"an instance literal has no row scope", "refused", "an instance literal with no row scope"),
     (r"unknown function", "refused", "a function lite does not have"),
     (r"Collection element must have a multiplicity", "refused", "a collection of optional values"),
 ]
@@ -69,11 +80,15 @@ _CAUSES = [(re.compile(rx), v, c) for rx, v, c in CAUSES]
 def classify(kind: str, reason: str) -> tuple[str, str]:
     if kind == "pass":
         return "same", ""
+    words = reason
     for rx, verdict, cause in _CAUSES:
-        if rx.search(reason):
+        m = rx.search(reason)
+        if m and cause is not None:
             return verdict, cause
-    words = re.sub(r"\d+", "N", re.sub(r"'[^']*'", "'…'", reason))
-    return "refused", "unnamed: " + words[:80].strip()
+        if m:
+            words = reason[m.end():]
+            break
+    return "refused", "unnamed: " + re.sub(r"\d+", "N", words)[:80].strip()
 
 
 def read_ledgers(directory: Path) -> list[tuple[str, str, str]]:

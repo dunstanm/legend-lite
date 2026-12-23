@@ -29,8 +29,8 @@ The design: `docs/designs/2026-12-23-parity-program.md`, signed off by the user 
     tests 6283: same 5813, refused 405, wrong 65
 
 The work list, largest first: a service whose query takes a parameter (171 tests, 4 features); a mapping's tests
-(60, 1); several mappings of the runtime bind the class (54, 12); a value differs (47, 5); an assertion kind the
-runner does not judge (36, 3); a file lite leaves out (17, 4); test data with a quoted CSV cell (15, 6).
+(60, 1); a value differs (47, 5); an assertion kind the runner does not judge (36, 3); no mapping of the test runtime binds
+the class (35, 8: the model-to-model services); a file lite leaves out (17, 4); test data with a quoted CSV cell (15, 6).
 
 Two runs of the corpus on DuckDB gave the same three ledgers byte for byte, messages included.
 
@@ -48,5 +48,15 @@ Two runs of the corpus on DuckDB gave the same three ledgers byte for byte, mess
 - **`executed.py`'s and `stacking.py`'s own gates still count on legend-engine's verdicts.** Lite's side is
   `features.tsv`, pinned, which `parity.py` computes by running their reports with the tests lite does not answer
   the same taken out.
+- **The design's other failing conditions are not built.** Its part 6 also fails a pull request when a `wrong` row
+  names no register row, when the refused rows grow, and when a feature in scope has no test. Today the gate is the
+  diff alone: any move passes once the files are written again and committed, so a reviewer reads the moved rows.
+  33 rows are `wrong` where legend-engine is `same`, and none names a register row yet.
+- **Step 0 named two causes wrongly,** and this step's first rows repeated them; the review caught it. Of the 54
+  tests under "several mappings of the runtime bind the class", 3 are that: 35 are no mapping of the test runtime
+  binding the class (the model-to-model services), 10 an inner-joined mapping `~filter` whose condition is true of an absent value, 6 a mapping's
+  dynafunction lite does not have. "A StrictTime literal" is a StrictTime property over a column lite reads as
+  text. A class the mapping could not be read for now takes its cause from the reason lite gives. `STEP-0.md` is
+  corrected.
 - **Step 0 said 6,286 tests.** The run lists 6,283: 17 tests in the files lite leaves out, not 20. `STEP-0.md` is
   corrected.

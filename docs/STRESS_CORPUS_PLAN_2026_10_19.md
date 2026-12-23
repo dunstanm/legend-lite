@@ -103,9 +103,11 @@ where its static resolution can't see the reach.
 4. **A new service expects rows.** An empty or hollow expected result is allowed only in a declared emptiness family:
    empty subtypes, `isEmpty` ends, dates before the first version, and filters built to exclude everything. From
    Phase 2 on, a `build.py` check enforces this.
-5. **Lite's failures don't block a landing.** Raise `MIN_PASS` in `StressServiceSuitesTest` and
-   `StressServiceSuitesH2Test` by what passes, with a dated note (guard files move only with a dated justification).
-   Record new failures by bucket in [Progress](#progress).
+5. **Lite's failures don't block a landing.** On DuckDB every test has a pinned row
+   (`scripts/corpus/parity/stress-rows.tsv`, since 2026-12-23: `docs/designs/2026-12-23-parity-program.md`): write
+   the rows again (`bazel run //scripts/corpus:update_parity`), so a new service's row, `same` or not, is in the
+   diff. On H2, raise `MIN_PASS` in `StressServiceSuitesH2Test` by what passes, with a dated note (guard files move
+   only with a dated justification). Record new failures by bucket in [Progress](#progress).
 6. **Each feature a phase makes executable gets a predicate in `scripts/corpus/executed.py`,** so that `build.py`'s
    "feature no longer executed" check holds it.
 7. **Regenerate and prove.** Regenerate with `bazel run //core:update_stress_corpus`. Prove with

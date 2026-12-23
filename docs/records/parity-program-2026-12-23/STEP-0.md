@@ -52,14 +52,14 @@ verdict, its cause and lite's own message.
 | 171 | refused | a service whose query takes a parameter: 151 services, every one in the corpus but one |
 | 87 | refused | H2 alone: a platform function H2's dialect does not write (bit operations, list functions, 12 others) |
 | 64 | never run | mapping-suite and function tests: no runner |
-| 54 | refused | several mappings of the runtime bind the class (the model-to-model services) |
+| 54 | refused | the class-query dispatch finds no one mapping: 35 where no mapping of the test runtime binds the class (the model-to-model services, whose model chain's mapping the test runtime loses), 10 an inner-joined mapping `~filter` whose condition is true of an absent value, 6 a mapping's dynafunction lite does not have, 3 where several mappings of the runtime bind the class. (Corrected by step 1's review: this page first named all 54 by the last.) |
 | 36 | not judged | an `EqualTo` assertion |
 | 17 | never run | services in two of the eight files lite leaves out (model-to-model gaps, the Money measure) |
 | 15 | refused | test data with a quoted CSV cell (the semi-structured documents) |
 | 12 | skipped | test data for several stores (10), a multi-execution service (2) |
 | 10 | refused | a graph fetch leaf that is a derived property over another class (the checked fetches) |
 | 8 | refused | a property the mapping maps another way |
-| 6 | refused | a StrictTime literal |
+| 6 | refused | a StrictTime property over a column lite reads as text (first named "a StrictTime literal") |
 | 12 | refused | six smaller causes |
 | 65 | wrong | below |
 
