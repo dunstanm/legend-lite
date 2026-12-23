@@ -756,7 +756,8 @@ final class AssociationSynthesis {
             if (!targetTable.equals(sourceTable)) condScope.put(targetTable, targetSide);
             // translate the SAME view-resolved tree the target was picked
             // from — raw refs name pre-resolution tables (T1.10)
-            return RelOpTranslator.translate(cond2, condScope, targetSide, /*rowBind*/ null, RelOpTranslator.PipelineView.NONE);
+            return RelOpTranslator.translate(cond2, condScope, targetSide, /*rowBind*/ null,
+                    RelOpTranslator.PipelineView.outside(true, md.names()));
         }
         // Unreachable: multi-hop associations are intercepted in
         // synthesizeAssociationMapping (returns null) and realized as per-end

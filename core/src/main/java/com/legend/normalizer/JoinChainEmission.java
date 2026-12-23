@@ -394,8 +394,7 @@ final class JoinChainEmission {
                     ? s : new AppliedProperty(s, prevAlias));
             if (!targetTable.equals(prevTable)) condScope.put(targetTable, t);
             ValueSpecification cond = RelOpTranslator.translate(joinCond, condScope, t,
-                    /*rowBind*/ null, md == null ? RelOpTranslator.PipelineView.LIFT
-                            : RelOpTranslator.PipelineView.NONE);
+                    /*rowBind*/ null, RelOpTranslator.PipelineView.outside(md != null, p.names));
             LambdaFunction condLambda = new LambdaFunction(List.of(s, t), List.of(cond));
 
             if (emitNavigate) {
@@ -559,7 +558,7 @@ final class JoinChainEmission {
                 scope.put(landing.table(), new AppliedProperty(t, landing.alias()));
                 cond = RelOpTranslator.translate(
                         ViewRelation.declaredSpelling(jd.operation(), db, model),
-                        scope, t, null, RelOpTranslator.PipelineView.NONE);
+                        scope, t, null, RelOpTranslator.PipelineView.outside(true, p.names));
             } else {
                 String rPrev = java.util.Objects.requireNonNull(prevTable);
                 Set<String> tables = new LinkedHashSet<>();
@@ -582,7 +581,7 @@ final class JoinChainEmission {
                 }
                 cond = RelOpTranslator.translate(
                         ViewRelation.declaredSpelling(jd.operation(), db, model),
-                        scope, t, null, RelOpTranslator.PipelineView.NONE);
+                        scope, t, null, RelOpTranslator.PipelineView.outside(true, p.names));
             }
             // a ROOT route beside others names the root set's own function
             // (its class-level function); the queried mapping resolves it
@@ -943,7 +942,7 @@ final class JoinChainEmission {
         // must gate that threading by the failing assemblies' shapes.
         // the main relation: a table, or a VIEW's frame (the engine's
         // ViewSelectSQLQuery — the filter chain departs from the view's row)
-        Pipeline p = new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views());
+        Pipeline p = new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names());
         JoinChainEmission.emitJoinChain(p, jm.joins(), jm.sourceDb(),
                 /* propName */ null, rcm.className(), mainDb, mainTable,
                 r, model, md, /* classTypedTerminus */ false);

@@ -909,7 +909,7 @@ final class UnionSynthesis {
             }
             ValueSpecification midCond = RelOpTranslator.translate(
                     mjd.operation(), midScope, mt, null,
-                    RelOpTranslator.PipelineView.NONE);
+                    RelOpTranslator.PipelineView.outside(true, md.names()));
             String midAlias = "nl__" + prop + "__inb__" + midHop.joinName();
             steps.add(new LiftMidStep(midAlias, midDb, midTgt,
                     new LambdaFunction(List.of(ms, mt),
