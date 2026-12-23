@@ -69,7 +69,7 @@ class M2MRefusedTransformTest {
                 {
                     ~src model::RawPerson
                     name: $src.name,
-                    loudNick: $src.nick->map(n | $n->toUpper()),
+                    loudNick: ^model::RawPerson(name = $src.name, nick = $src.nick).nick,
                     note: $src.note,
                     shout: $src.note->toOne() + '!'
                 }
@@ -96,7 +96,7 @@ class M2MRefusedTransformTest {
                     ~src model::RawPerson
                     ~filter $src.name == 'Bob'
                     name: $src.name,
-                    loudNick: $src.nick->map(n | $n->toUpper())
+                    loudNick: ^model::RawPerson(name = $src.name, nick = $src.nick).nick
                 }
             )
 

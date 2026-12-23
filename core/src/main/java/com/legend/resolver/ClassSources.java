@@ -1529,6 +1529,16 @@ public final class ClassSources {
                             i.elseBranch().map(e2 -> substituteSourceReads(e2,
                                     srcVar, inner, classFqn, mappingFqn, false)),
                             i.info());
+            // a derived property of the source, or a function, reads what its body reads
+            case TypedUserCall uc when uc.callee().body().isPresent() ->
+                    substituteSourceReads(inlined(uc), srcVar, inner, classFqn, mappingFqn, bindingPosition);
+            case TypedMap m ->
+                    new TypedMap(
+                            substituteSourceReads(m.source(), srcVar, inner,
+                                    classFqn, mappingFqn, false),
+                            (TypedLambda) substituteSourceReads(m.mapper(), srcVar, inner,
+                                    classFqn, mappingFqn, false),
+                            m.info());
             case TypedLambda l -> {
                 if (l.parameters().contains(srcVar)) {
                     yield l;   // shadowing: substitution stops (capture rule)

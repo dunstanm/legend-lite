@@ -133,6 +133,13 @@ final class ListEncodings {
         // requireBounded: a VAR stamp surviving to lowering stays LOUD
         // (the Lowerer.isMany contract this call replaced)
         boolean mToOne = !mult.requireBounded("lowering").isMany();
+        boolean optional = mult instanceof com.legend.compiler.element.type.Multiplicity.Bounded sb && sb.lower() == 0;
+        boolean resultOne = m.info().multiplicity() instanceof com.legend.compiler.element.type.Multiplicity.Bounded rb
+                && rb.upper() != null && rb.upper() == 1;
+        if (mToOne && resultOne && m.mapper().parameters().size() == 1 && mSrc instanceof SqlExpr.Column read
+                && readAgain(read)) {
+            return ofOneColumn(lw, m, read, optional, columns);
+        }
         // pure's map concatenates the per-element results: a mapper whose value is many (a spelled collection, a
         // many-valued property, an inner map or filter) flattens -- by the body's multiplicity, which a List<T>[1]
         // value (one object, an array in SQL) does not have
@@ -141,12 +148,28 @@ final class ListEncodings {
         return map(mSrc,
                 LambdaBinding.mapMapper(lw, m, mSrc, mToOne, columns),
                 mToOne,
-                mult instanceof com.legend.compiler.element.type
-                        .Multiplicity.Bounded sb && sb.lower() == 0,
-                m.info().multiplicity() instanceof com.legend.compiler
-                        .element.type.Multiplicity.Bounded rb
-                        && rb.upper() != null && rb.upper() == 1,
+                optional,
+                resultOne,
                 ValueCollections.isCollectionMapper(m.mapper()) || manyValued);
+    }
+
+    /** Whether {@code read}'s column holds one plain value, so that reading it again costs nothing. */
+    private static boolean readAgain(SqlExpr.Column read) {
+        return read.type() instanceof com.legend.sql.TypeFact.Typed t
+                && (t.type() instanceof SqlType.Decimal
+                        || t.type() instanceof SqlType.Scalar s && s != SqlType.Scalar.JSON);
+    }
+
+    /** {@code map} over one column's value: the function written over the column itself, with no list to hold it. */
+    private static SqlExpr ofOneColumn(Lowerer lw, com.legend.compiler.spec.typed.TypedMap m, SqlExpr.Column read,
+            boolean optional, com.legend.lowering.Resolvers.ColumnResolver columns) {
+        String param = m.mapper().parameters().get(0);
+        SqlExpr applied = lw.scalar(LambdaBinding.last(m.mapper()),
+                (var, prop) -> param.equals(var) && prop == null ? read : columns.resolve(var, prop));
+        return optional
+                ? new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.IS_NULL, read),
+                        new SqlExpr.NullLit())), applied, SqlExpr.Reason.CARRIER)
+                : applied;
     }
 
     static SqlExpr map(SqlExpr src, SqlExpr lam, boolean srcOne,

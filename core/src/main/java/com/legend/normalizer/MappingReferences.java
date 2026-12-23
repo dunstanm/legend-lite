@@ -841,11 +841,10 @@ final class MappingReferences {
     }
 
     /** MappingNormalizer.synthM2M's binding walk, up to the first binding it cannot expand yet (a local colliding
-     *  with a declared property, an explosion, an enumeration transformer); no {@code ~src} expands nothing. */
+     *  with a declared property, an explosion); no {@code ~src} expands nothing. */
     private static void m2m(ClassMapping.Pure pcm, ResolvedMapping md, ModelBuilder model) {
         // a property's enumeration mapping is one the mapping or its includes hold, by its id (legend-engine's
-        // "Can't find enumeration mapping"). The transformer itself is a gap of lite's, refused when a query needs
-        // the set; the name was let through until 2026-12-19 (legend-engine's own compile tests, testMappingIncludes)
+        // "Can't find enumeration mapping")
         for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
             String id = pb.enumMappingId();
             if (id != null && md.enumerationMappingsWithIncludes().stream()
@@ -866,8 +865,11 @@ final class MappingReferences {
                 }
                 continue;
             }
-            if (pb.explode() || pb.enumMappingId() != null) {
+            if (pb.explode()) {
                 return;
+            }
+            if (pb.enumMappingId() != null) {
+                enumMapped(pb.propertyName(), pb.enumMappingId(), pcm.className(), md, model);
             }
             String undeclared = M2mRouteGuards.undeclaredBinding(pb, tgt, md,
                     b -> model.knowledge().propertyType(tgt, b) != null);
