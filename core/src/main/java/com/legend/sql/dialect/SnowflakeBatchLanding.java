@@ -22,6 +22,19 @@ import java.util.stream.Stream;
  *  of the file's rows. */
 final class SnowflakeBatchLanding extends BatchLanding {
 
+    private static final List<SqlDdl.ColumnType.Kind> FLOATING = List.of(SqlDdl.ColumnType.Kind.FLOAT,
+            SqlDdl.ColumnType.Kind.DOUBLE, SqlDdl.ColumnType.Kind.REAL);
+
+    private static final String DIGITS = "\"lite_digits\"";
+
+    /** JavaScript rounds a tie away from zero, where the other databases round it to the even digit. */
+    private static final String MAKE_DIGITS = "CREATE OR REPLACE TEMPORARY FUNCTION " + DIGITS + "(X DOUBLE) RETURNS VARCHAR"
+            + " LANGUAGE JAVASCRIPT STRICT IMMUTABLE AS $$"
+            + " var x = X + 0; if (!isFinite(x)) return isNaN(x) ? 'nan' : x > 0 ? 'inf' : '-inf';"
+            + " var s = x.toExponential(16), all = x.toExponential(100), n = s.indexOf('e') - 1, e = s.slice(n + 2);"
+            + " if (/^50*e/.test(all.slice(n + 1)) && '02468'.includes(all[n])) s = all.slice(0, n + 1) + 'e' + e;"
+            + " return e.length < 3 ? s.slice(0, n + 3) + '0' + e[1] : s; $$";
+
     SnowflakeBatchLanding(Snowflake dialect) {
         super(dialect);
     }
@@ -105,10 +118,15 @@ final class SnowflakeBatchLanding extends BatchLanding {
             }
             return new Reading.FromTheSession("@" + file, then, List.of());
         }, (made, sites) -> new Reading.FromTheSession(made.statement(), made.then(), sites));
-        return new Staging(List.of("CREATE TEMPORARY STAGE " + file + " FILE_FORMAT = " + format + "0)", dialect.render(read),
-                dialect.render(new SqlDdl.CreateTable(null, staged.table(), staged.quoting(), Stream.concat(columns.stream(),
-                        digest == null ? Stream.of() : Stream.of(digest.column())).map(c -> column(c, c.type(),
-                                c.primaryKey() || c.notNull())).toList(), true))), reading);
+        List<String> make = new ArrayList<>(List.of("CREATE TEMPORARY STAGE " + file + " FILE_FORMAT = " + format + "0)",
+                dialect.render(read), dialect.render(new SqlDdl.CreateTable(null, staged.table(), staged.quoting(),
+                        Stream.concat(columns.stream(), digest == null ? Stream.of() : Stream.of(digest.column())).map(c ->
+                                column(c, c.type(), c.primaryKey() || c.notNull())).toList(), true))));
+        if (digest != null && digest.of().stream().anyMatch(c -> c.type() instanceof SqlDdl.ColumnType.Plain p
+                && FLOATING.contains(p.kind()))) {
+            make.add(MAKE_DIGITS);
+        }
+        return new Staging(make, reading);
     }
 
     /** A column of the session's own, its name's case kept. */
@@ -164,11 +182,11 @@ final class SnowflakeBatchLanding extends BatchLanding {
         };
     }
 
-    /** {@inheritDoc} It writes a double in too few digits: what they leave out follows them. */
+    /** {@inheritDoc} By a function of the session's own ({@link #DIGITS}): its own formats write a double in fewer digits, or
+     *  round one already rounded. */
     @Override
     String digits(String x) {
-        String text = "CAST(" + x + " + 0 AS VARCHAR)";
-        return text + " || COALESCE('+' || CAST(" + x + " - TRY_TO_DOUBLE(" + text + ") AS VARCHAR), '')";
+        return DIGITS + "(" + x + ")";
     }
 
     @Override

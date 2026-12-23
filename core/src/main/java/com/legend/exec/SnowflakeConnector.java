@@ -3,11 +3,21 @@
 
 package com.legend.exec;
 
+import com.legend.base.Nullable;
+import com.legend.executionplan.AuthenticationSpec;
+import com.legend.executionplan.ConnectionSpecification;
 import com.legend.executionplan.DatabaseType;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
+import java.util.Properties;
+import java.util.function.UnaryOperator;
 
-/** Snowflake's sessions: the platform opens no declared connection to it yet (its sessions are the test harnesses');
- *  a session handed to execution is checked against its driver's product name. */
+/** Snowflake's sessions: signed in to at its account's address, or a test harness's; a session handed to execution is
+ *  checked against its driver's product name. */
 final class SnowflakeConnector implements DatabaseConnector {
 
     static final SnowflakeConnector INSTANCE = new SnowflakeConnector();
@@ -25,9 +35,69 @@ final class SnowflakeConnector implements DatabaseConnector {
         return "Snowflake";
     }
 
+    /** {@inheritDoc} The address legend-engine makes of the account's parts ({@code SnowflakeManager.buildURL}); one the
+     *  model leaves out is not in it. */
     @Override
     public Sessions.Opening opening(com.legend.executionplan.Connection def) {
-        return DatabaseConnector.notOpened(def);
+        if (!(def.specification() instanceof ConnectionSpecification.Snowflake s)) {
+            return DatabaseConnector.refused(def);
+        }
+        String type = s.accountType();
+        List<@Nullable String> parts = type == null ? Arrays.asList(s.accountName(), s.region(), s.cloudType())
+                : switch (type) {
+                    case "VPS" -> Arrays.asList(s.accountName(), s.organization(), s.region(), s.cloudType(), "privatelink");
+                    case "MultiTenant" -> Arrays.asList(s.accountName(), s.region(), "privatelink");
+                    default -> throw new IllegalArgumentException("connection '" + def.qualifiedName()
+                            + "' names the account type " + type + ": Snowflake's are VPS and MultiTenant");
+                };
+        StringBuilder url = new StringBuilder("jdbc:snowflake://");
+        for (String part : parts) {
+            if (part != null) {
+                url.append(part).append('.');
+            }
+        }
+        // the driver writes an underscore of the address as a hyphen unless it is told not to
+        url.append("snowflakecomputing.com/?allowUnderscoresInHost=true");
+        with(url, "db", s.databaseName());
+        with(url, "warehouse", s.warehouseName());
+        with(url, "role", s.role());
+        return new Sessions.Opening.Url(url.toString());
+    }
+
+    private static void with(StringBuilder url, String property, @Nullable String value) {
+        if (value != null) {
+            url.append('&').append(property).append('=').append(URLEncoder.encode(value, StandardCharsets.UTF_8));
+        }
+    }
+
+    /** {@inheritDoc} Its rows sent as JSON: the driver reads the format it sends them in otherwise only in a Java started with
+     *  an option for it. */
+    @Override
+    public Properties serverAccess() {
+        Properties access = new Properties();
+        access.setProperty("JDBC_QUERY_RESULT_FORMAT", "JSON");
+        return access;
+    }
+
+    /** {@inheritDoc} With a user and the private key of the public one Snowflake holds for it, the key's text encrypted
+     *  under a pass phrase. */
+    @Override
+    public @Nullable Properties signsIn(AuthenticationSpec auth, UnaryOperator<String> secret) {
+        if (!(auth instanceof AuthenticationSpec.SnowflakePublic names)) {
+            return null;
+        }
+        Properties signed = new Properties();
+        signed.setProperty("user", names.publicUserName());
+        signed.setProperty("private_key_base64", Base64.getEncoder().encodeToString(pem(secret.apply(
+                names.privateKeyVaultReference())).getBytes(StandardCharsets.US_ASCII)));
+        signed.setProperty("private_key_pwd", secret.apply(names.passPhraseVaultReference()));
+        return signed;
+    }
+
+    /** {@code key} between the lines a key's file has: legend-engine takes a key without them too. */
+    private static String pem(String key) {
+        return key.contains("-----BEGIN ") ? key : "-----BEGIN ENCRYPTED PRIVATE KEY-----\n"
+                + key.replaceAll("\\s", "").replaceAll("(.{64})", "$1\n") + "\n-----END ENCRYPTED PRIVATE KEY-----\n";
     }
 
     /** {@inheritDoc} No: {@code Snowflake} is a server. */

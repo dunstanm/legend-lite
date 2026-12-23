@@ -174,13 +174,18 @@ public interface DatabaseConnector {
 
     /** Who a connection to a SERVER database this connector opens by URL opens as (the serving path's end-to-end
      *  design, the database contract's "who is asking": nothing kept or pooled is lent from one identity to another):
-     *  the user its {@link #serverAccess} names, or none of its own, the process's, where it names none. A declared
-     *  connection carries no credential today ({@code Sessions.openingFor} refuses one), so every connector answers
-     *  none; a pool's key holds the answer ({@link Keeper#borrow}), so two identities never share a pool when one
-     *  does. */
+     *  the user its {@link #serverAccess} names, or none of its own, the process's, where it names none. A pool's key
+     *  holds the answer ({@link Keeper#borrow}), so two identities never share a pool. */
     default String identity() {
         String user = serverAccess().getProperty("user");
         return user == null ? "" : user;
+    }
+
+    /** The driver's properties that sign in to a SERVER database this connector opens by URL as {@code auth} says, each
+     *  secret {@code secret}'s of the name the model gives it. Null, by default: no session signs in to this database so. */
+    default java.util.@com.legend.base.Nullable Properties signsIn(com.legend.executionplan.AuthenticationSpec auth,
+            java.util.function.UnaryOperator<String> secret) {
+        return null;
     }
 
     /** Whether a connection to a SERVER database this connector opens by URL is kept in a pool between requests

@@ -778,8 +778,7 @@ public final class Sessions {
     }
 
     /** The opening for {@code def}: its database's connector's, from its specification, with its authentication
-     *  checked first: one that carries a credential is refused by name, never ignored (no session the platform opens
-     *  reads one yet). */
+     *  checked first: one that carries a credential is refused by name, never ignored. */
     public static Opening openingFor(com.legend.executionplan.Connection def) {
         if (!def.authentication().credentialFree()) {
             throw new com.legend.error.NotImplementedException(def.authentication().getClass().getSimpleName()
@@ -828,15 +827,14 @@ public final class Sessions {
         }
     }
 
-    /** A session on a connection to the server {@code url} reaches, signed in as {@code user}, for this session alone:
-     *  never pooled, so nothing signed in outlives it. */
-    static Session signedIn(Opening.Url url, DatabaseConnector connector, String user, String password,
+    /** A session on a connection to the server {@code url} reaches, signed in with {@code credentials} (the connector's
+     *  {@link DatabaseConnector#signsIn}), for this session alone: never pooled, so nothing signed in outlives it. */
+    static Session signedIn(Opening.Url url, DatabaseConnector connector, java.util.Properties credentials,
             com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {
         com.legend.base.RunScope.opening("a session opened");
         asDeclared(connector, settings);
         java.util.Properties access = connector.serverAccess();
-        access.setProperty("user", user);
-        access.setProperty("password", password);
+        access.putAll(credentials);
         try {
             return opened(DriverManager.getConnection(url.url(), access), settings);
         } catch (SQLException e) {

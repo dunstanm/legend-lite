@@ -384,7 +384,7 @@ public final class HistoryPlanner {
                             List.of())))), "n", null);
             write(new SqlDml.InsertSelect(null, NUMBER, NameQuoting.BARE, List.of("batch_id"), Set.of(), select(last,
                     not(landed(named())), List.of(value("batch_id", SqlType.Scalar.BIGINT, SqlExpr.Call.of(SqlFn.PLUS,
-                            column("n", "batch_id"), new SqlExpr.IntLit(1)))))));
+                            inner("n", "batch_id"), new SqlExpr.IntLit(1)))))));
             write(new SqlDml.Update(lock.schema(), LOCK, lock.quoting(), "l", Map.of(), List.of(new SqlDml.Update.Assignment(
                     "batch_id", false, new SqlExpr.ScalarSubquery(select(number(), null, List.of(value("batch_id",
                             SqlType.Scalar.BIGINT, column("b", "batch_id"))))))), and(ofIngest(), numbered())));
@@ -515,12 +515,12 @@ public final class HistoryPlanner {
                     SqlType.Scalar.BIGINT, column("m", "table_batch_id")), value(FILE_READ, SqlType.Scalar.VARCHAR,
                             member("batch_source_info", FILE_READ)))).withOrderBy(List.of(SqlSelect.SortKey.desc(
                                     column("m", "table_batch_id")))).withLimit(1L), "f", null);
-            SqlExpr batch = column("f", "batch");
+            SqlExpr batch = inner("f", "batch");
             SqlExpr added = SqlExpr.Call.of(SqlFn.GREATER, column("t", IngestWords.LAKE_IN_ID), batch);
             SqlExpr ended = and(SqlExpr.Call.of(SqlFn.GREATER_EQUAL, column("t", IngestWords.LAKE_OUT_ID), batch),
                     not(open()));
             SqlExpr changed = or(new SqlExpr.Exists(select(read(kept(l), "t"), inScope(l, m, or(added, ended)), List.of(one()))),
-                    and(not(numbered()), not(EqSame.ofThePlansOwn(column("f", FILE_READ), text(l.read(m))))));
+                    and(not(numbered()), not(EqSame.ofThePlansOwn(inner("f", FILE_READ), text(l.read(m))))));
             return new SqlExpr.Case.When(new SqlExpr.Exists(select(last, changed, List.of(one()))), SqlExpr.Call.of(
                     SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.FILE_LANDED_BEFORE, List.of(text(l.table().table())))));
         }
@@ -570,28 +570,28 @@ public final class HistoryPlanner {
          *  terminated; the rest of what it holds is inserted. An append ends none. */
         private void recorded(Landing l) {
             List<SqlSelect.Projection> brought = new ArrayList<>(List.of(counted("n")));
-            SqlExpr inserted = column("c", "n");
+            SqlExpr inserted = inner("c", "n");
             SqlExpr none = new SqlExpr.IntLit(0);
             SqlExpr updated = none;
             SqlExpr terminated = none;
             SqlSource changes = null;
             if (l.change() instanceof Change.Milestoned m) {
-                SqlExpr again = column("k", "again");
+                SqlExpr again = inner("k", "again");
                 List<SqlSelect.Projection> kept = new ArrayList<>(List.of(counted("kept"), counted("again", staged(
                         l.key().getFirst().name()))));
                 updated = again;
                 if (m.compares()) {
                     kept.add(counted("same", oneWhere(same(List.of(l.milestone(IngestWords.LAKE_DIGEST))))));
-                    updated = SqlExpr.Call.of(SqlFn.MINUS, again, column("k", "same"));
+                    updated = SqlExpr.Call.of(SqlFn.MINUS, again, inner("k", "same"));
                 }
                 if (m.deletes() != null) {
                     brought.add(counted("held", oneWhere(not(marked(m.deletes())))));
-                    inserted = column("c", "held");
+                    inserted = inner("c", "held");
                 }
                 changes = tally("k", new SqlSource.Join(read(kept(l), "t"), staged(l), SqlSource.Join.Kind.LEFT,
                         held(m, same(l.key()))), inScope(l, m, open()), kept);
                 inserted = SqlExpr.Call.of(SqlFn.MINUS, inserted, again);
-                terminated = SqlExpr.Call.of(SqlFn.MINUS, column("k", "kept"), again);
+                terminated = SqlExpr.Call.of(SqlFn.MINUS, inner("k", "kept"), again);
             }
             List<SqlExpr> file = new ArrayList<>(List.of(text("file_paths"), new SqlExpr.JsonArray(List.of(text(
                     l.file().name()))), text(FILE_DIGEST), text(l.file().digest())));
@@ -610,7 +610,7 @@ public final class HistoryPlanner {
                     value("additional_metadata", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(text(INGEST),
                             text(ingest), text(DATASET), text(l.table().table())))),
                     value("batch_statistics", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(
-                            text("incomingRecordCount"), column("c", "n"), text("rowsInserted"), inserted,
+                            text("incomingRecordCount"), inner("c", "n"), text("rowsInserted"), inserted,
                             text("rowsUpdated"), updated, text("rowsDeleted"), none, text("rowsTerminated"),
                             terminated))));
             write(new SqlDml.InsertSelect(metadata.schema(), METADATA, metadata.quoting(), row.stream().map(
@@ -794,6 +794,11 @@ public final class HistoryPlanner {
 
         private static SqlExpr column(String alias, String name) {
             return SqlExpr.Column.physical(alias, name);
+        }
+
+        /** A column of the inner query {@code alias}. */
+        private static SqlExpr inner(String alias, String name) {
+            return SqlExpr.Column.derived(alias, name);
         }
 
         private static SqlExpr text(String text) {
