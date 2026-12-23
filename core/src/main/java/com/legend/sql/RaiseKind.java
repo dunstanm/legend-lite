@@ -77,6 +77,8 @@ public enum RaiseKind {
     FILE_DATE_WRITTEN_OTHERWISE,
     /** A delivered file's text that its column cannot hold. Operands: the column, the most characters it holds. */
     FILE_TEXT_TOO_LONG,
+    /** A delivered file's row with nothing in a column that must have a value. Operand: the column. */
+    FILE_VALUE_MISSING,
     /** A delivered file with one key in two of its rows. Operand: the key's columns. */
     FILE_KEY_TWICE,
     /** A time zone an ingest names that the database has not. Operand: the zone. */

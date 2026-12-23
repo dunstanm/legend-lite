@@ -434,7 +434,7 @@ public final class HistoryPlanner {
         private void land(Landing l) {
             if (l.change() instanceof Change.Milestoned m) {
                 List<SqlExpr.Case.When> why = Stream.concat(m.mayBeEmpty() ? Stream.of() : Stream.of(empty(l)),
-                        callersId ? Stream.of() : Stream.of(changedSince(l, m))).toList();
+                        callersId ? Stream.of() : changedSince(l, m)).toList();
                 if (!why.isEmpty()) {
                     refuse(why);
                 }
@@ -509,8 +509,9 @@ public final class HistoryPlanner {
 
         /** {@code l}'s file landed before, and a batch since the last time has added or ended a row in its scope: it does not
          *  say whether it comes late or the data has gone back to it. Or its delivery would land nothing, and the model had
-         *  it read another way that last time: its rows are not what it says now. */
-        private SqlExpr.Case.When changedSince(Landing l, Change.Milestoned m) {
+         *  it read another way that last time: its rows are not what it says now. Two questions, as not every database asks
+         *  one of another table's rows under an "or". */
+        private Stream<SqlExpr.Case.When> changedSince(Landing l, Change.Milestoned m) {
             SqlSource last = new SqlSource.Subselect(select(read(metadata, "m"), itsFile(l), List.of(value("batch",
                     SqlType.Scalar.BIGINT, column("m", "table_batch_id")), value(FILE_READ, SqlType.Scalar.VARCHAR,
                             member("batch_source_info", FILE_READ)))).withOrderBy(List.of(SqlSelect.SortKey.desc(
@@ -519,10 +520,11 @@ public final class HistoryPlanner {
             SqlExpr added = SqlExpr.Call.of(SqlFn.GREATER, column("t", IngestWords.LAKE_IN_ID), batch);
             SqlExpr ended = and(SqlExpr.Call.of(SqlFn.GREATER_EQUAL, column("t", IngestWords.LAKE_OUT_ID), batch),
                     not(open()));
-            SqlExpr changed = or(new SqlExpr.Exists(select(read(kept(l), "t"), inScope(l, m, or(added, ended)), List.of(one()))),
-                    and(not(numbered()), not(EqSame.ofThePlansOwn(inner("f", FILE_READ), text(l.read(m))))));
-            return new SqlExpr.Case.When(new SqlExpr.Exists(select(last, changed, List.of(one()))), SqlExpr.Call.of(
-                    SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.FILE_LANDED_BEFORE, List.of(text(l.table().table())))));
+            SqlExpr readOtherwise = and(not(numbered()), not(EqSame.ofThePlansOwn(inner("f", FILE_READ), text(l.read(m)))));
+            return Stream.of(select(cross(last, read(kept(l), "t")), inScope(l, m, or(added, ended)), List.of(one())),
+                    select(last, readOtherwise, List.of(one()))).map(q -> new SqlExpr.Case.When(new SqlExpr.Exists(q),
+                            SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.FILE_LANDED_BEFORE, List.of(text(
+                                    l.table().table()))))));
         }
 
         /** The kept row {@code t} is one no batch has ended. */

@@ -134,7 +134,14 @@ final class SnowflakeBatchLanding extends BatchLanding {
         return new SqlDdl.Column(c.name(), true, type, notNull, false);
     }
 
+    /** A staged column's value. Of one that has none and must, the database does not always say which column it is. */
     private String value(SqlDdl.Column c, Map<String, Written> dates) {
+        String value = typed(c, dates);
+        return c.primaryKey() || c.notNull() ? either(name(c) + " IS NOT NULL", value, c, RaiseKind.FILE_VALUE_MISSING)
+                : value;
+    }
+
+    private String typed(SqlDdl.Column c, Map<String, Written> dates) {
         String value = fromText(c, dates);
         if (value != null) {
             return value;

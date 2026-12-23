@@ -116,10 +116,11 @@ class JdbcSurfaceCensusTest {
         CHECKS("\\.getDatabaseProduct\\w*\\(|\\.getDatabaseM\\w+Version\\(|\\.getDriver\\w*\\("
                 + "|\\.get(Tables|Columns|Schemas|Catalogs|URL)\\("),
         /** Sends a statement (created, prepared or a call; executed in any form), a pipeline or a command, or a file's
-         *  bytes after one (Postgres's own driver call, 2026-12-22: JDBC has none). */
+         *  bytes (Postgres's own driver call after a statement, 2026-12-22, and Snowflake's to a stage, 2026-12-23: JDBC
+         *  has none). */
         SENDS("\\.createStatement\\(|\\.prepareStatement\\(|\\.prepareCall\\("
                 + "|\\.execute(Query|Update|Batch|LargeUpdate|LargeBatch)?\\(|\\.aggregate\\(|\\.runCommand\\("
-                + "|\\.copyIn\\("),
+                + "|\\.copyIn\\(|\\.uploadStream\\("),
         /** Takes part in a bulk load: declares it, finds the engine's loader, performs it (an appender), hands rows
          *  to it -- or refuses it by name (the seam's method spelled: a refusal is this act's spelling too, so the
          *  row says which). */
@@ -287,6 +288,11 @@ class JdbcSurfaceCensusTest {
                     + " connection beneath the session's and stopped from the run's control (2026-12-22,"
                     + " docs/designs/2026-12-22-lakehouse-end-to-end.md step 2: Postgres is on another machine)",
                     Act.DECODES, Act.OPENS, Act.SENDS, Act.CANCELS),
+            row("core/src/main/snowflake/com/legend/exec/SnowflakeCells.java",
+                    "a file's bytes sent to a stage by the driver's own call beneath the session's connection, on"
+                    + " Snowflake's sessions alone, and ended from the run's control by closing what it reads (2026-12-23,"
+                    + " docs/designs/2026-12-22-lakehouse-end-to-end.md; DriverCells)",
+                    Act.CHECKS, Act.OPENS, Act.SENDS, Act.CLOSES),
             row("core/src/main/java/com/legend/exec/DuckDbDecode.java",
                     "DuckDB's cells read from its C library's vectors by the plan's columns, one carrier conversion"
                     + " each (the serving path's step 8, 2026-12-14; JdbcDecode's reads, held equal by"

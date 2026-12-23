@@ -35,6 +35,8 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -54,8 +56,41 @@ abstract class HistoryLoads {
 
     abstract DatabaseType type();
 
-    /** A new, empty database of the test's own, as a connection's body in the model says it. */
-    abstract String database() throws Exception;
+    /** A new, empty database of the test's own. */
+    abstract Db database() throws Exception;
+
+    /** A database, which a connection's {@code body} in the model says. {@code own}: where every test is on one database,
+     *  the schema that stands for this one's default one, and begins each other's name; else null. */
+    record Db(String body, @com.legend.base.Nullable String own) {
+
+        /** {@code datasets}, an ingest's, in this database's schemas. */
+        String placed(String datasets) {
+            String group = "datasetGroup=";
+            if (own == null || datasets.startsWith(group + own)) {
+                return datasets;
+            }
+            return datasets.startsWith(group) ? group + own + "_" + datasets.substring(group.length())
+                    : group + own + " " + datasets;
+        }
+
+        /** {@code table}, of its default schema, as a store names it. */
+        String table(String table) {
+            return own == null ? table : own + "." + table;
+        }
+
+        /** This one as it would be where every test has a database of its own. */
+        Db alone() {
+            return new Db(body, null);
+        }
+    }
+
+    /** How a schema of a test's own begins ({@link Db#own}); its number follows, in hexadecimal. */
+    static final String OWN = "LITE_HL_";
+
+    /** {@code said} of a table in a schema of a test's own as it is said of one in a database of its own. */
+    static String said(String said) {
+        return said.replaceAll("(?i)" + OWN + "[0-9a-f]+[._]", "");
+    }
 
     @AfterEach
     void letGo() {
@@ -68,17 +103,18 @@ abstract class HistoryLoads {
      *  a load of it does there. */
     final class Project {
         final ModelContext ctx;
-        private final ExecutionPlan.Target target;
+        final Db database;
+        final ExecutionPlan.Target target;
 
-        Project(String database, String ingest, String datasets) {
+        Project(Db database, String ingest, String datasets) {
             this(database, ingest, "CSV", datasets);
         }
 
-        Project(String database, String ingest, String format, String datasets) {
+        Project(Db database, String ingest, String format, String datasets) {
             this(database, ingest, "Delta<" + format + "> writeMode=AppendOnly", datasets, "");
         }
 
-        Project(String database, String ingest, String lands, String datasets, String more) {
+        Project(Db database, String ingest, String lands, String datasets, String more) {
             ctx = Compiler.compileModel("""
                     ###Lakehouse
                     Ingest %s %s %s
@@ -91,7 +127,8 @@ abstract class HistoryLoads {
                     ###Connection
                     RelationalDatabaseConnection t::History { store: t::DB; %s }
                     %s
-                    """.formatted(ingest, lands, datasets, ingest, database, more));
+                    """.formatted(ingest, lands, database.placed(datasets), ingest, database.body(), more));
+            this.database = database;
             this.ingest = ingest;
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan("t::Deployed").root()).sql()
                     .target();
@@ -114,7 +151,8 @@ abstract class HistoryLoads {
                 named.put(delivery[i], ref);
                 delivered.put(ref.digest(), file);
             }
-            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, named, mayBeEmpty, request), delivered);
+            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, named, mayBeEmpty, request), delivered,
+                    environment());
         }
 
         /** What the load of {@code delivery} says it did, a line for each dataset. */
@@ -139,43 +177,83 @@ abstract class HistoryLoads {
         /** {@code query}'s rows, as a server answers it in {@code runtime}. */
         List<String> query(String query, String runtime) throws IOException {
             StringWriter out = new StringWriter();
-            Execution.runOnProjectDatabases(Compiler.query(ctx, query), runtime, new Output.Csv(out));
+            answer(this, query, runtime, new Output.Csv(out));
             return out.toString().lines().toList();
         }
 
         /** The database asked directly: {@code sql}'s rows, their cells joined by commas. */
         List<String> rows(String sql) {
-            return answered(PlanSessions.shared().open(target), sql);
+            return texts(sql).stream().map(r -> String.join(",", r.stream().map(c -> cell(String.valueOf(c))).toList()))
+                    .toList();
         }
 
-        /** The database changed by hand: {@code sql}, a change that returns rows. */
+        /** {@code sql}'s rows as the database writes them. */
+        private List<List<String>> texts(String sql) {
+            try (Sessions.Session session = session(this, false)) {
+                return Fixture.on(session, type()).texts(sql);
+            }
+        }
+
+        /** The database changed by hand. */
         void change(String sql) {
-            answered(PlanSessions.shared().openToChange(target), sql);
-        }
-
-        private List<String> answered(Sessions.Session session, String sql) {
-            try (session) {
-                return Fixture.on(session, type()).texts(sql).stream().map(r -> String.join(",", r.stream()
-                        .map(String::valueOf).toList())).toList();
+            try (Sessions.Session session = session(this, true)) {
+                Fixture.on(session, type()).execute(sql);
             }
         }
 
         /** Every table the database holds, with its every row. */
         List<String> everything() {
             List<String> all = new ArrayList<>();
-            for (String table : rows("SELECT '\"' || table_schema || '\".\"' || table_name || '\"' FROM"
-                    + " information_schema.tables WHERE table_schema NOT IN ('information_schema', 'pg_catalog')"
-                    + " ORDER BY 1")) {
-                all.add(table);
-                all.addAll(rows("SELECT * FROM " + table).stream().sorted().toList());
+            for (List<String> table : texts("SELECT '\"' || table_schema || '\".\"' || table_name || '\"' FROM"
+                    + " information_schema.tables WHERE " + (database.own() == null
+                            ? "table_schema NOT IN ('information_schema', 'pg_catalog')"
+                            : "table_schema LIKE '" + database.own() + "%'") + " ORDER BY 1")) {
+                all.addAll(held(table.getFirst(), rows("SELECT * FROM " + table.getFirst()).stream().sorted().toList()));
             }
             return all;
         }
     }
 
-    record Planned(ExecutionPlan plan, Map<String, Path> files) {
+    // ---- what a database does its own way
+
+    /** What a load's environment holds. */
+    Map<String, String> environment() throws IOException {
+        return Map.of();
+    }
+
+    /** {@code query} answered in {@code runtime}, as a server answers it. */
+    void answer(Project p, String query, String runtime, Output output) throws IOException {
+        Execution.runOnProjectDatabases(Compiler.query(p.ctx, query), runtime, output);
+    }
+
+    /** A session on {@code p}'s database, to ask it or {@code toChange} it by hand. */
+    Sessions.Session session(Project p, boolean toChange) {
+        return toChange ? PlanSessions.shared().openToChange(p.target) : PlanSessions.shared().open(p.target);
+    }
+
+    /** The member {@code name} of {@code column}, which holds an object, as a text. */
+    String member(String column, String name) {
+        return column + " ->> '" + name + "'";
+    }
+
+    /** {@code text}, a cell as the database writes it, as every other writes it. */
+    String cell(String text) {
+        return text;
+    }
+
+    /** {@code table} and its {@code rows}, as they count among what the database holds. */
+    List<String> held(String table, List<String> rows) {
+        return Stream.concat(Stream.of(table), rows.stream()).toList();
+    }
+
+    /** How many of {@code random} deliveries a case sends. */
+    int sent(int random) {
+        return random;
+    }
+
+    record Planned(ExecutionPlan plan, Map<String, Path> files, Map<String, String> environment) {
         List<String> run(RunControl control) throws IOException {
-            return run(control, Map.of());
+            return run(control, environment);
         }
 
         List<String> run(RunControl control, Map<String, String> environment) throws IOException {
@@ -243,7 +321,7 @@ abstract class HistoryLoads {
     /** What a batch says of itself, and that each ingest's batches are numbered by themselves. */
     @Test
     void aBatchIsRecorded() throws Exception {
-        String database = database();
+        Db database = database();
         Project p = new Project(database, "t::Two", "[ A( ID: BigInt ); B( ID: BigInt ); ]");
         Project other = new Project(database, "t::Other", "[ C( ID: BigInt ); ]");
         assertEquals(List.of("A,1,false,2,2,0,0", "B,1,false,1,1,0,0"), p.load("eod-1", "A", "ID\n1\n2\n", "B", "ID\n3\n"));
@@ -253,14 +331,19 @@ abstract class HistoryLoads {
         assertEquals(List.of("a,1,DONE,eod-1,t::Two,A", "a,2,DONE,64,t::Two,A", "b,1,DONE,eod-1,t::Two,B",
                         "b,2,DONE,64,t::Two,B", "c,1,DONE,64,t::Other,C"),
                 p.rows("SELECT table_name, table_batch_id, batch_status, CASE WHEN length(ingest_request_id) = 64 THEN '64'"
-                        + " ELSE ingest_request_id END, additional_metadata ->> 'ingest', additional_metadata ->>"
-                        + " 'dataset' FROM batch_metadata ORDER BY 1, 2"));
-        assertEquals(List.of("[\"A-1.csv\"],2,2,0,0,0"), p.rows("SELECT batch_source_info ->> 'file_paths',"
-                + " batch_statistics ->> 'incomingRecordCount', batch_statistics ->> 'rowsInserted',"
-                + " batch_statistics ->> 'rowsUpdated', batch_statistics ->> 'rowsDeleted', batch_statistics ->>"
-                + " 'rowsTerminated' FROM batch_metadata WHERE table_name = 'a' AND table_batch_id = 1"));
+                        + " ELSE ingest_request_id END, " + members("additional_metadata", "ingest", "dataset")
+                        + " FROM batch_metadata ORDER BY 1, 2"));
+        assertEquals(List.of("[\"A-1.csv\"],2,2,0,0,0"), p.rows("SELECT " + members("batch_source_info", "file_paths") + ", "
+                + members("batch_statistics", "incomingRecordCount", "rowsInserted", "rowsUpdated", "rowsDeleted",
+                        "rowsTerminated") + " FROM batch_metadata WHERE " + members("additional_metadata", "dataset")
+                + " = 'A' AND table_batch_id = 1"));
         assertEquals(List.of("0"), p.rows("SELECT count(*) FROM batch_metadata WHERE batch_start_ts_utc IS NULL OR"
                 + " batch_start_ts_utc <> batch_end_ts_utc"));
+    }
+
+    /** The {@code names} of a column that holds an object, each as a text. */
+    private String members(String column, String... names) {
+        return Stream.of(names).map(n -> member(column, n)).collect(Collectors.joining(", "));
     }
 
     /** An appended row says the batch it came in and stays open, whatever its key, so the rule that reads a milestoned
@@ -285,7 +368,7 @@ abstract class HistoryLoads {
      *  was, whatever has landed since. */
     @Test
     void theSameDeliveryLandsOnce() throws Exception {
-        String database = database();
+        Db database = database();
         Project p = new Project(database, "t::Two", "datasetGroup=desk [ A( ID: BigInt ); B( ID: BigInt ); ]");
         String[] named = {"A", "ID\n1\n2\n", "B", "ID\n3\n"};
         String[] unnamed = {"A", "ID\n4\n", "B", "ID\n"};
@@ -306,7 +389,7 @@ abstract class HistoryLoads {
      *  them. */
     @Test
     void aDeliveryIsEachFileWithItsDataset() throws Exception {
-        String database = database();
+        Db database = database();
         assertEquals(List.of("A,1,false,1,1,0,0", "B,1,false,2,2,0,0"), new Project(database, "t::Two",
                 "[ A( ID: BigInt ); B( ID: BigInt ); ]").load(null, "A", "ID\n1\n", "B", "ID\n2\n3\n"));
         Project turned = new Project(database, "t::Two", "[ B( ID: BigInt ); A( ID: BigInt ); ]");
@@ -317,7 +400,7 @@ abstract class HistoryLoads {
 
     @Test
     void anIdThatLandedWithOtherFilesIsRefused() throws Exception {
-        String database = database();
+        Db database = database();
         Project p = new Project(database, "t::Two", "[ A( ID: BigInt ); B( ID: BigInt ); ]");
         p.load("eod", "A", "ID\n1\n", "B", "ID\n2\n");
         List<String> landed = p.everything();
@@ -348,7 +431,7 @@ abstract class HistoryLoads {
                     .contains("the file 'SECOND-"));
             assertEquals(List.of(), empty.everything(), second);
         }
-        String database = database();
+        Db database = database();
         Project p = new Project(database, "t::Two", datasets);
         p.load(null, "FIRST", first, "SECOND", "ID,N,AT\na,1,2026-12-22 09:00:00\n");
         List<String> landed = p.everything();
@@ -364,13 +447,12 @@ abstract class HistoryLoads {
     /** A table holds one ingest's rows, however another spells its name and whatever its own batches' numbers are. */
     @Test
     void aTableIsOneIngests() throws Exception {
-        String database = database();
+        Db database = database();
         String columns = "( ID: BigInt ); ]";
         Project first = new Project(database, "t::First", "[ Trades" + columns);
         first.load(null, "Trades", "ID\n1\n");
         first.load(null, "Trades", "ID\n2\n");
-        String schema = first.rows("SELECT table_schema FROM information_schema.tables WHERE table_name = 'batch_lock'")
-                .getFirst();
+        String schema = first.rows("SELECT current_schema()").getFirst();
         List<String> landed = first.everything();
         for (String datasets : List.of("[ Trades", "[ TRADES", "datasetGroup=" + schema + " [ trades",
                 "datasetGroup=" + schema.toUpperCase(java.util.Locale.ROOT) + " [ 'TRADES'")) {
@@ -397,7 +479,7 @@ abstract class HistoryLoads {
         assertEquals(List.of("Trades,1,false,1,1,0,0"), new Project(database, "t::Other2", "datasetGroup=other [ Trades" + columns)
                 .load(null, "Trades", "ID\n3\n"));
         // a table whose batches do not say whose they are, as another program would leave them
-        first.change("UPDATE batch_metadata SET additional_metadata = NULL RETURNING table_name");
+        first.change("UPDATE batch_metadata SET additional_metadata = NULL");
         assertTrue(refused("nobody's", () -> first.load(null, "Trades", "ID\n9\n")).contains(
                 "the table trades holds another ingest's rows"));
     }
@@ -439,7 +521,7 @@ abstract class HistoryLoads {
                 "2026-12-22\n2026-12-22T00:00Z", "");
     }
 
-    private static final String DATED = "SELECT id, CAST(\"day\" AS VARCHAR), CAST(\"at\" AS VARCHAR) FROM t ORDER BY id";
+    private static final String DATED = "SELECT id, CAST(t.day AS VARCHAR), CAST(t.at AS VARCHAR) FROM t ORDER BY id";
 
     /** Each column as its ingest says its files write it, for the file or for the column alone, a time by the clock of the
      *  zone it names; a value written any other way is refused. */
@@ -474,7 +556,7 @@ abstract class HistoryLoads {
         assertEquals(List.of("1,2026-07-04,2026-07-04,2026-07-04 17:05:09,2026-07-04 03:05:09.12",
                 "2,2026-12-22,0001-01-01,2026-12-22 05:00:00,2026-12-22 00:00:00.001",
                 "3,null,null,2026-03-08 07:30:00,null", "4,null,null,2026-11-01 06:30:00,null"),
-                p.rows("SELECT id, CAST(\"day\" AS VARCHAR), CAST(booked AS VARCHAR), CAST(\"at\" AS VARCHAR), CAST(seen AS"
+                p.rows("SELECT id, CAST(t.day AS VARCHAR), CAST(booked AS VARCHAR), CAST(t.at AS VARCHAR), CAST(seen AS"
                         + " VARCHAR) FROM t ORDER BY id"));
     }
 
@@ -496,7 +578,7 @@ abstract class HistoryLoads {
      *  the number after them. */
     @Test
     void aZoneIsOneTheDatabaseHas() throws Exception {
-        String database = database();
+        Db database = database();
         for (String zone : List.of("Europe/London+1", "America/New_York5", "Etc/GMT+15", "Nowhere/Land")) {
             for (String format : List.of("timeZone='" + zone + "'", "timeZone='UTC', columnOverrides=[ ColumnOverride("
                     + "column='AT', timeZone='" + zone + "') ]")) {
@@ -508,7 +590,7 @@ abstract class HistoryLoads {
         }
         Project p = new Project(database, "t::One", "CSV(timeZone='Etc/GMT+5')", "[ T( AT: Timestamp ); ]");
         p.load(null, "T", "AT\n2026-07-04 12:00\n");
-        assertEquals(List.of("2026-07-04 17:00:00"), p.rows("SELECT CAST(\"at\" AS VARCHAR) FROM t"));
+        assertEquals(List.of("2026-07-04 17:00:00"), p.rows("SELECT CAST(t.at AS VARCHAR) FROM t"));
     }
 
     /** One database keeps a text whole that is longer than its column, another cuts the spaces past its end. */
@@ -528,12 +610,12 @@ abstract class HistoryLoads {
     }
 
     static String refused(String what, Callable<?> load) {
-        return String.valueOf(assertThrows(RuntimeException.class, load::call, what).getMessage());
+        return said(String.valueOf(assertThrows(RuntimeException.class, load::call, what).getMessage()));
     }
 
     @Test
     void aTableWhoseColumnsAreNotTheModelsIsRefused() throws Exception {
-        String database = database();
+        Db database = database();
         new Project(database, "t::One", "[ T( ID: BigInt, NAME: Varchar(20) ); ]").load(null, "T", "ID,NAME\n1,a\n");
         Map<String, String> changed = Map.of(
                 "ID: BigInt", "the table T has a column the model does not declare",

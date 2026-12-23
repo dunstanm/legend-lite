@@ -139,6 +139,8 @@ public enum ErrorKind implements ErrorCode {
     FILE_DATE_WRITTEN_OTHERWISE(Form.of(2, "a value in its column %1$s is not written as %2$s")),
     /** [the column, the characters]: lite's own. */
     FILE_TEXT_TOO_LONG(Form.of(2, "a text in its column %1$s has more than %2$s characters")),
+    /** [the column]: lite's own. */
+    FILE_VALUE_MISSING(Form.of(1, "a row has no value for its column %1$s")),
     /** [the key's columns]: lite's own. */
     FILE_KEY_TWICE(Form.of(1, "two of its rows have the same %1$s")),
     /** [the zone]: lite's own. */

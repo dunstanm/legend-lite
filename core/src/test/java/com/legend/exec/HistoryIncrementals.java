@@ -39,7 +39,7 @@ abstract class HistoryIncrementals {
         return project(on.database(), deletes, datasets);
     }
 
-    private HistoryLoads.Project project(String database, String deletes, String datasets) {
+    private HistoryLoads.Project project(HistoryLoads.Db database, String deletes, String datasets) {
         return on.new Project(database, "t::Delta", "Delta<CSV>" + deletes + " writeMode=BatchMilestoned", datasets, "");
     }
 
@@ -67,11 +67,12 @@ abstract class HistoryIncrementals {
      *  that is as it was keeps its version; at the end each batch still reads back as it was. */
     @Test
     void eachBatchReadsBackAsItWas() throws Exception {
-        HistoryLoads.Project p = project(DELETES, "[ DECLARED" + MARKED + "; PARTS" + MARKED + PARTITIONED + "; UNDECLARED"
-                + COLUMNS + "; ]");
+        HistoryLoads.Db database = on.database();
+        String all = "[ DECLARED" + MARKED + "; PARTS" + MARKED + PARTITIONED + "; UNDECLARED" + COLUMNS + "; ]";
+        HistoryLoads.Project p = project(database, DELETES, all);
         List<String> datasets = List.of("DECLARED", "PARTS", "UNDECLARED");
-        HistorySnapshots.Tab tab = new HistorySnapshots.Tab(p, "t::Delta", datasets.subList(0, 2), on.dir.resolve("tab.csv"),
-                ", 'GONE': 'VARCHAR'");
+        HistorySnapshots.Tab tab = new HistorySnapshots.Tab(project(database.alone(), DELETES, all), "t::Delta",
+                datasets.subList(0, 2), on.dir.resolve("tab.csv"), ", 'GONE': 'VARCHAR'");
         Random random = new Random(20261223);
         Map<String, Map<String, String>> open = new TreeMap<>();
         Map<String, Integer> versions = new TreeMap<>();
@@ -79,7 +80,7 @@ abstract class HistoryIncrementals {
         List<Map<String, List<String>>> was = new ArrayList<>();
         int delivered = 0;
         int ended = 0;
-        for (int batch = 1; batch <= 12; batch++) {
+        for (int batch = 1; batch <= on.sent(12); batch++) {
             Map<String, String> delta = delta(random);
             delivered += delta.size();
             String file = HistorySnapshots.csv(",GONE", delta);
@@ -171,7 +172,7 @@ abstract class HistoryIncrementals {
      *  the first that does brings it again, once. */
     @Test
     void anIngestMayGoFromSnapshotsToDeltasAndBack() throws Exception {
-        String database = on.database();
+        HistoryLoads.Db database = on.database();
         String t = "[ T( ID: BigInt[1], NAME: Varchar(9) ) pk=[ ID ]%s; ]";
         String snapshots = "Snapshot<CSV> writeMode=BatchMilestoned";
         HistoryLoads.Project deltas = project(database, DELETES, t.formatted(""));
@@ -289,7 +290,7 @@ abstract class HistoryIncrementals {
      *  a row deleted, how its times are written or what it is the whole of put right, only an id puts its rows right. */
     @Test
     void aFileTheModelReadsOtherwiseSinceNeedsAnId() throws Exception {
-        String database = on.database();
+        HistoryLoads.Db database = on.database();
         String t = "[ T( ID: BigInt[1], SEEN: Timestamp, GONE: Varchar(1) ) pk=[ ID ]; ]";
         String file = "ID,SEEN,GONE\n1,2026-12-23 09:00:00,D\n2,,\n";
         String mark = " deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['%s'])";
@@ -321,7 +322,7 @@ abstract class HistoryIncrementals {
      *  new for another dataset's file: that one lands, and puts the rows right. */
     @Test
     void aFileThatWouldLandAsItIsReadNeedsNone() throws Exception {
-        String database = on.database();
+        HistoryLoads.Db database = on.database();
         String two = "[ A( ID: BigInt[1], GONE: Varchar(1) ) pk=[ ID ]%1$s; B( ID: BigInt[1], GONE: Varchar(1) ) pk=[ ID ]%1$s; ]";
         String file = "ID,GONE\n1,D\n2,\n";
         String mark = "Delta<CSV> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['%s'])"
@@ -331,7 +332,7 @@ abstract class HistoryIncrementals {
         assertEquals(List.of("A,2,false,2,0,0,1", "B,2,false,0,0,0,0"), corrected.load(null, "A", file, "B", "ID,GONE\n"));
 
         String snapshots = "Snapshot<CSV> writeMode=BatchMilestoned";
-        String again = on.database();
+        HistoryLoads.Db again = on.database();
         on.new Project(again, "t::Two", snapshots, two.formatted(""), "").load(null, "A", file, "B", file);
         assertEquals(List.of("A,1,true,2,2,0,0", "B,1,true,2,2,0,0"), on.new Project(again, "t::Two", snapshots, two.formatted(
                 " preprocessors=[ OverwriteOnSnapshot ]"), "").load(null, "A", file, "B", file));
@@ -345,7 +346,7 @@ abstract class HistoryIncrementals {
         List<Map<String, String>> sent = new ArrayList<>();
         Map<String, String> open = new TreeMap<>();
         Map<String, Integer> answers = new TreeMap<>();
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < on.sent(60); i++) {
             Map<String, String> file = i % 3 == 0 ? delta(random) : sent.get(random.nextInt(sent.size()));
             file.keySet().removeIf(k -> file.size() > 3);
             sent.add(file);

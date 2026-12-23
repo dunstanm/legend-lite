@@ -53,7 +53,7 @@ abstract class HistorySnapshots {
         return project(on.database(), datasets, "");
     }
 
-    private HistoryLoads.Project project(String database, String datasets, String more) {
+    private HistoryLoads.Project project(HistoryLoads.Db database, String datasets, String more) {
         return on.new Project(database, "t::Snap", "Snapshot<CSV> writeMode=BatchMilestoned", datasets, more);
     }
 
@@ -112,16 +112,18 @@ abstract class HistorySnapshots {
      *  keeps its version; at the end each batch still reads back as it was. */
     @Test
     void eachBatchReadsBackAsItWas() throws Exception {
-        HistoryLoads.Project p = project("[ COMPARED" + COLUMNS + "; OVERWRITTEN" + COLUMNS + OVERWRITE + "; PARTS" + COLUMNS
-                + PARTITIONED + "; PARTS_OVERWRITTEN" + COLUMNS + PARTITIONED + OVERWRITE + "; ]");
+        HistoryLoads.Db database = on.database();
+        String all = "[ COMPARED" + COLUMNS + "; OVERWRITTEN" + COLUMNS + OVERWRITE + "; PARTS" + COLUMNS + PARTITIONED
+                + "; PARTS_OVERWRITTEN" + COLUMNS + PARTITIONED + OVERWRITE + "; ]";
+        HistoryLoads.Project p = project(database, all, "");
         List<String> datasets = List.of("COMPARED", "OVERWRITTEN", "PARTS", "PARTS_OVERWRITTEN");
-        Tab tab = new Tab(p, "t::Snap", datasets, on.dir.resolve("tab.csv"), "");
+        Tab tab = new Tab(project(database.alone(), all, ""), "t::Snap", datasets, on.dir.resolve("tab.csv"), "");
         Random random = new Random(20261222);
         Map<String, Map<String, String>> open = new TreeMap<>();
         Map<String, Integer> versions = new TreeMap<>();
         datasets.forEach(d -> open.put(d, new TreeMap<>()));
         List<Map<String, List<String>>> was = new ArrayList<>();
-        for (int batch = 1; batch <= 12; batch++) {
+        for (int batch = 1; batch <= on.sent(12); batch++) {
             Map<String, String> snapshot = snapshot(random);
             String file = csv(snapshot);
             List<String> delivery = new ArrayList<>();
@@ -177,7 +179,8 @@ abstract class HistorySnapshots {
     /** {@link #rows}, with the columns {@code more} after its own. */
     static String rows(String dataset, String more, String where) {
         return "SELECT p, id, n, CASE WHEN name LIKE '%,%' OR name LIKE '%\"%' THEN '\"' || replace(name, '\"', '\"\"')"
-                + " || '\"' ELSE name END, CAST(\"at\" AS VARCHAR), px" + more + " FROM " + dataset + " WHERE " + where;
+                + " || '\"' ELSE name END, CAST(" + dataset + ".at AS VARCHAR), px" + more + " FROM " + dataset + " WHERE "
+                + where;
     }
 
     /** Several snapshots at once, the first ever among them: each replaces the one that landed before it, whichever that
@@ -301,11 +304,11 @@ abstract class HistorySnapshots {
      *  and a row that comes again is as it was. */
     @Test
     void aRowsDigestIsTheSameOnEveryDatabase() throws Exception {
-        String database = on.database();
+        HistoryLoads.Db database = on.database();
         List<String> columns = List.of("ID: Varchar(20)[1]", "'Free Text': String", "N: BigInt", "I: Int", "S: SmallInt",
                 "T: TinyInt", "F: Float4", "D: Double", "P: Decimal(10,2)", "Q: Numeric(12,3)", "AT: Timestamp",
                 "DAY: StrictDate", "OK: Boolean");
-        String every = "datasetGroup=desk [ EVERY( %s ) pk=[ ID ]; ]";
+        String every = "[ EVERY( %s ) pk=[ ID ]; ]";
         HistoryLoads.Project p = project(database, every.formatted(String.join(", ", columns)), "");
         List<String> file = List.of("ID,Free Text,N,I,S,T,F,D,P,Q,AT,DAY,OK",
                 "a,\"says \"\"hi\"\" twice\",9223372036854775807,-2147483648,32767,1,1.5,0.1,12.3,1.125,"
@@ -324,7 +327,7 @@ abstract class HistorySnapshots {
             digests.add(HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(line.getBytes(
                     StandardCharsets.UTF_8))) + ",1,999999999");
         }
-        String kept = "SELECT lake_digest, lake_in_id, lake_out_id FROM desk.every ORDER BY id";
+        String kept = "SELECT lake_digest, lake_in_id, lake_out_id FROM every ORDER BY id";
         assertEquals(digests, p.rows(kept));
         assertEquals(List.of("EVERY,2,false,5,0,0,0"), p.load("again", "EVERY", String.join("\n", file)));
         assertEquals(List.of("EVERY,3,false,5,0,0,0"), project(database, every.formatted(String.join(", ",
@@ -337,7 +340,7 @@ abstract class HistorySnapshots {
      *  digest, so the next snapshot that compares brings each again, once. */
     @Test
     void aDatasetMayChangeWhetherItCompares() throws Exception {
-        String database = on.database();
+        HistoryLoads.Db database = on.database();
         String columns = "[ T( ID: BigInt[1], NAME: Varchar(9) ) pk=[ ID ]%s; ]";
         HistoryLoads.Project compares = project(database, columns.formatted(""), "");
         HistoryLoads.Project overwrites = project(database, columns.formatted(OVERWRITE), "");
@@ -449,7 +452,7 @@ abstract class HistorySnapshots {
             List<Map<String, String>> sent = new ArrayList<>();
             Map<String, String> open = new TreeMap<>();
             Map<String, Integer> answers = new TreeMap<>();
-            for (int i = 0; i < 30; i++) {
+            for (int i = 0; i < on.sent(30); i++) {
                 Map<String, String> file = i % 3 == 0 ? snapshot(random) : sent.get(random.nextInt(sent.size()));
                 sent.add(file);
                 String answer;
@@ -492,7 +495,7 @@ abstract class HistorySnapshots {
     /** A key has a row for each of its versions, so a class read over them all gives each version its own total. */
     @Test
     void aClassOverEveryVersionTotalsEachAlone() throws Exception {
-        String database = on.database();
+        HistoryLoads.Db database = on.database();
         HistoryLoads.Project p = project(database, "[ BOOKS( ID: BigInt[1], NAME: Varchar(20) ) pk=[ ID ]; LINES( ID:"
                 + " BigInt[1], BOOK: BigInt, QTY: BigInt ) pk=[ ID ]; ]", """
 
@@ -521,7 +524,8 @@ abstract class HistorySnapshots {
 
                 ###Runtime
                 Runtime t::OnHistory { mappings: [ t::Books ]; connections: [ t::Store: [ kept: t::Kept ] ]; }
-                """.formatted(database));
+                """.formatted(database.body()).replace("BOOKS", database.table("BOOKS")).replace("LINES",
+                        database.table("LINES")));
         String lines = "ID,BOOK,QTY\n1,1,10\n2,1,5\n3,2,7\n";
         p.load(null, "BOOKS", "ID,NAME\n1,rates\n2,fx\n", "LINES", lines);
         p.load(null, "BOOKS", "ID,NAME\n1,Rates\n2,fx\n", "LINES", lines);

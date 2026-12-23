@@ -30,15 +30,15 @@ public final class SnowflakeCells implements DriverCells {
     @Override
     public @Nullable Copying copying(Connection c) throws SQLException {
         return SnowflakeConnector.INSTANCE.jdbcProduct().equals(c.getMetaData().getDatabaseProductName())
-                ? new Upload(c.unwrap(SnowflakeConnection.class)) : null;
+                ? new Upload(c) : null;
     }
 
     private static final class Upload implements Copying {
 
-        private final SnowflakeConnection c;
+        private final Connection c;
         private volatile @Nullable InputStream sending;
 
-        Upload(SnowflakeConnection c) {
+        Upload(Connection c) {
             this.c = c;
         }
 
@@ -50,7 +50,8 @@ public final class SnowflakeCells implements DriverCells {
                     Path.of(copy.path()))) {
                 sending = upload;
                 RunScope.control().check();
-                c.uploadStream(statement.text(), "file.csv", upload, UploadStreamConfig.builder().setCompressData(true).build());
+                c.unwrap(SnowflakeConnection.class).uploadStream(statement.text(), "file.csv", upload,
+                        UploadStreamConfig.builder().setCompressData(true).build());
             }
         }
 
