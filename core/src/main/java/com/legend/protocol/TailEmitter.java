@@ -3,6 +3,10 @@
 
 package com.legend.protocol;
 
+import com.legend.protocol.spec.AppliedProperty;
+import com.legend.protocol.spec.LambdaFunction;
+import com.legend.protocol.spec.Variable;
+
 import java.util.List;
 
 
@@ -503,12 +507,29 @@ final class TailEmitter {
         b.append("{\"appDirId\":").append(id).append(",\"level\":\"DEPLOYMENT\"}");
     }
 
+    /** A dataset's columns, each by the function that reads it. */
+    private static void columnReads(StringBuilder b, List<String> names) {
+        b.append('[');
+        for (int i = 0; i < names.size(); i++) {
+            b.append(i > 0 ? "," : "");
+            Variable row = new Variable("x");
+            ProtocolEmitter.lambda(b, new LambdaFunction(List.of(row), List.of(new AppliedProperty(row, names.get(i)))));
+        }
+        b.append(']');
+    }
+
     private static void ingestDataset(StringBuilder b, Protocol.PIngestDataset d) {
         b.append("{\"ingestPartitionColumns\":");
-        strings(b, d.ingestPartitionColumns());
+        columnReads(b, d.ingestPartitionColumns());
         b.append(",\"name\":");
         ProtocolEmitter.str(b, d.name());
-        b.append(",\"preprocessors\":[],\"primaryKey\":");
+        b.append(",\"preprocessors\":[");
+        for (int i = 0; i < d.preprocessors().size(); i++) {
+            b.append(i > 0 ? "," : "").append("{\"_type\":");
+            ProtocolEmitter.str(b, IngestWords.wordOf(d.preprocessors().get(i)));
+            b.append('}');
+        }
+        b.append("],\"primaryKey\":");
         strings(b, d.primaryKey());
         if (d.privacyClassification() != null) {
             b.append(",\"privacyClassification\":{\"sensitivity\":");
@@ -555,9 +576,9 @@ final class TailEmitter {
             }
         }
         b.append(",\"storageLayoutClusterColumns\":");
-        strings(b, d.storageLayoutClusterColumns());
+        columnReads(b, d.storageLayoutClusterColumns());
         b.append(",\"storageLayoutPartitionColumns\":");
-        strings(b, d.storageLayoutPartitionColumns());
+        columnReads(b, d.storageLayoutPartitionColumns());
         if (d.writeMode() != null) {
             b.append(",\"writeMode\":{\"_type\":");
             ProtocolEmitter.str(b, d.writeMode());

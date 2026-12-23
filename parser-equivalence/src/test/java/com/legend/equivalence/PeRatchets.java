@@ -211,6 +211,11 @@ public final class PeRatchets {
                     + " template, whose ingest, datasets and database are each a %s a test fills, which the reference"
                     + " parser cannot read; it lands a ###Lakehouse ingest on a Deployment's history target, lite's own"
                     + " declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/exec/HistorySnapshots.java 0 -> 1, a new test file (2026-12-22, the"
+                    + " snapshots of step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that"
+                    + " day): the class, the mapping and the runtime a test reads its history by, over a database that"
+                    + " includes the ingest of HistoryLoads's template, its connection a %s the test fills; lite's own"
+                    + " declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
             "own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java 0 -> 2, a new test file (2026-12-22,"
                     + " the load command, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user"
                     + " that day): its model's two files, a ###Lakehouse ingest and the Deployments that land it, lite's"

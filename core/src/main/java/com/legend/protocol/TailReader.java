@@ -5,6 +5,9 @@ package com.legend.protocol;
 
 import com.legend.json.Json;
 import com.legend.json.JsonCursor;
+import com.legend.protocol.spec.AppliedProperty;
+import com.legend.protocol.spec.LambdaFunction;
+import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -850,29 +853,53 @@ final class TailReader {
         List<String> ingestPartition = null;
         List<String> layoutPartition = null;
         List<String> layoutCluster = null;
+        List<Protocol.PIngestPreprocessor> preprocessors = null;
         for (String k; (k = d.next()) != null; ) {
             switch (k) {
-                case "preprocessors" -> {
-                    if (d.count() > 0) {
-                        throw Fields.refuse("an ingest dataset's preprocessors: lite does not read them yet");
-                    }
-                    d.skip();
-                }
+                case "preprocessors" -> preprocessors = d.objects("ingest preprocessor", TailReader::ingestPreprocessor);
                 case "privacyClassification" -> privacy = d.obj(TailReader::sensitivity);
                 case "retention" -> retention = d.obj(TailReader::ingestRetention);
                 case "source" -> source = d.obj(TailReader::ingestSource);
                 case "name" -> name = d.str();
                 case "primaryKey" -> primaryKey = d.strings();
                 case "writeMode" -> writeMode = d.obj(TailReader::ingestWriteMode);
-                case "ingestPartitionColumns" -> ingestPartition = d.strings();
-                case "storageLayoutPartitionColumns" -> layoutPartition = d.strings();
-                case "storageLayoutClusterColumns" -> layoutCluster = d.strings();
+                case "ingestPartitionColumns" -> ingestPartition = columns(d);
+                case "storageLayoutPartitionColumns" -> layoutPartition = columns(d);
+                case "storageLayoutClusterColumns" -> layoutCluster = columns(d);
                 default -> throw d.unknown();
             }
         }
         return new Protocol.PIngestDataset(d.need(name, "name"), d.need(primaryKey, "primaryKey"),
                 d.need(source, "source"), writeMode, retention, privacy, DomainReader.orEmpty(ingestPartition),
-                DomainReader.orEmpty(layoutPartition), DomainReader.orEmpty(layoutCluster), null);
+                DomainReader.orEmpty(layoutPartition), DomainReader.orEmpty(layoutCluster),
+                DomainReader.orEmpty(preprocessors), null);
+    }
+
+    /** A dataset's columns, each by the function that reads it, {@code x|$x.NAME}, or by its name alone, as the spec first
+     *  had them. */
+    private static List<String> columns(Fields d) {
+        return d.list(c -> c.kind() == JsonCursor.STRING ? c.string() : columnRead(ProtocolReader.lambda(c)));
+    }
+
+    private static String columnRead(LambdaFunction f) {
+        if (f.parameters().size() == 1 && f.body().size() == 1 && f.body().getFirst() instanceof AppliedProperty p
+                && p.receiver() instanceof Variable v && v.name().equals(f.parameters().getFirst().name())) {
+            return p.property();
+        }
+        throw Fields.refuse("a dataset's partition by a function that does more than read a column (x|$x.DAY): lite does"
+                + " not read it yet");
+    }
+
+    /** What is done to a delivery as it lands, {@code {_type}}. */
+    private static Protocol.PIngestPreprocessor ingestPreprocessor(Fields p) {
+        String type = p.type();
+        if (!IngestWords.OVERWRITE_ON_SNAPSHOT.equals(type)) {
+            throw Fields.refuse("the ingest preprocessor " + type + ": lite does not read it yet");
+        }
+        if (p.next() != null) {
+            throw p.unknown();
+        }
+        return new Protocol.PIngestOverwriteOnSnapshot();
     }
 
     /** A dataset's privacy classification, {@code {sensitivity}}: its word. */

@@ -322,7 +322,8 @@ java -jar server_deploy.jar load --model my-model --deployment trades::OnPostgre
   --file TRADES=trades.csv
 ```
 
-`java -jar server_deploy.jar load --help` says the rest: a delivery's id, how a load signs in, what it answers.
+`java -jar server_deploy.jar load --help` says the rest: a delivery's id, a snapshot that may have no rows, how a load
+signs in, what it answers.
 
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who

@@ -179,6 +179,9 @@ final class LakehouseComposer {
         if (!d.storageLayoutClusterColumns().isEmpty()) {
             b.append(" storageLayoutClusterColumns=").append(columns(d.storageLayoutClusterColumns()));
         }
+        if (!d.preprocessors().isEmpty()) {
+            b.append(" preprocessors=").append(columns(d.preprocessors().stream().map(IngestWords::wordOf).toList()));
+        }
         return b.append(';').toString();
     }
 
