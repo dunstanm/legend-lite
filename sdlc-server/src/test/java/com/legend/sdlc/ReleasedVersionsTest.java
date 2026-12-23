@@ -121,6 +121,22 @@ class ReleasedVersionsTest {
     }
 
     @Test
+    void aFunctionMayNestDeeperThanARequest_inAReleasedVersionAndInTheWorkspaceStartedFromIt() {
+        String deep = "function demo::deep(x: Integer[1]): Integer[1] { " + "abs(".repeat(100) + "$x" + ")".repeat(100) + " }";
+        ReleasedVersions r = new ReleasedVersions(new CoreGrammar());
+        r.add("demo", "deep", "1.0.0", List.of(new ReleasedVersions.File("deep.pure", deep)));
+        String entities = r.release("demo", "deep", "1.0.0").entitiesJson();
+        assertTrue(entities.contains("\"path\":\"demo::deep_Integer_1__Integer_1_\""), entities);
+        Sdlc sdlc = new Sdlc(new MemoryStorage(), "me", "Me", new CoreGrammar(), () -> 0L);
+        sdlc.released(r);
+        Sdlc.Response made = sdlc.handle("POST", "/projects/demo:deep/workspaces/w", "{\"releasedVersion\":\"1.0.0\"}");
+        assertEquals(200, made.status(), made.body());
+        Sdlc.Response read = sdlc.handle("GET", "/projects/demo:deep/workspaces/w/entities", null);
+        assertEquals(200, read.status(), read.body());
+        assertTrue(read.body().contains("\"path\":\"demo::deep_Integer_1__Integer_1_\""), read.body());
+    }
+
+    @Test
     void anElementWhoseSectionImportsWhatTheCompilerDoesNotIsRefusedByName() {
         ReleasedVersions r = new ReleasedVersions(new CoreGrammar());
         r.add("demo", "imports", "1.0.0", List.of(new ReleasedVersions.File("m.pure", """
