@@ -353,7 +353,9 @@ class WriterCarriageGuardTest {
                     Map.entry("scale", 1),
                     Map.entry("setScale", 1))),
             // a raised error's planned position (line:column) read from the sentinel-delimited message the plan wrote
-            Map.entry("RaisedErrors.java", Map.of("Integer.parseInt", 2)),
+            // (startsWith 1, 2026-12-23, the keepalive that ends a read on a lost network: a failure's SQLSTATE class,
+            // 08 a connection's, never a cell -- PgJDBC raises none of JDBC's types for it)
+            Map.entry("RaisedErrors.java", Map.of("Integer.parseInt", 2, "startsWith(\"\")", 1)),
             // a list parameter's date-time finer than its database keeps refused, never cut (S181)
             Map.entry("JdbcStatements.java", Map.of("getNano", 1)),
             // a date-time parameter finer than milliseconds refused (S181) (Integer.parseInt x1 GONE 2026-11-12: the

@@ -654,6 +654,10 @@ class JavaEvalLedgerTest {
                     "SqliteConnector.java", "PostgresConnector.java", "MariaDbConnector.java",
                     "MySqlConnector.java", "SnowflakeConnector.java", "DatabricksConnector.java",
                     "BigQueryConnector.java", "TrinoConnector.java", "ClickHouseConnector.java",
+                    // 2026-12-23 (docs/records/commons-pool-2026-12-20.md, departure (n)): the sockets PgJDBC connects,
+                    // each with the times of its keepalive, by which a read on a lost network ends. It opens a
+                    // socket and connects none; nothing is evaluated, produced or compared
+                    "KeepAliveSockets.java",
                     // EffectSink.java deleted 2026-11-07 (I2: never constructed once the walk's effect sends went)
                     // lean ladder (2026-09-20): env-switched diagnostics (LEGEND_LITE_PREP_TRACE) writing the
                     // verdict batch's branch sizes; no value a verdict reads is produced (its timed prepare/execute

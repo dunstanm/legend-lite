@@ -54,6 +54,15 @@ class DriverTimeoutsTest {
             DatabaseType.Snowflake, "its login ends only with loginTimeout and HTTP_CLIENT_SOCKET_TIMEOUT both set, and"
                     + " the second bounds every read: to be set once run on an account");
 
+    /** The databases whose connector sets no keepalive, and what tells each driver its server is gone. An entry is a
+     *  decision, never a way past a failure. */
+    private static final Map<DatabaseType, String> SETS_NO_KEEPALIVE = Map.of(
+            DatabaseType.H2, "nothing: its driver has no setting for one; an H2 server is a test's database",
+            DatabaseType.Trino, "its requests: its driver asks for a query's state again and again, each request with a"
+                    + " timeout of its own",
+            DatabaseType.MongoDB, "its driver's own keepalive: asked after 2 minutes, 9 times, 10 seconds apart",
+            DatabaseType.Snowflake, "its requests, once HTTP_CLIENT_SOCKET_TIMEOUT is set (WAITS)");
+
     /** A session on {@code type}'s server at {@code port} of this machine, or null where no connector opens one over a
      *  network. */
     private static Supplier<Sessions.Session> server(DatabaseType type, int port) {
@@ -150,6 +159,43 @@ class DriverTimeoutsTest {
             for (Silent silent : servers.values()) {
                 silent.close();
             }
+        }
+    }
+
+    /** A server lost under a long query sends what one still working sends, nothing: each driver has what tells them
+     *  apart, its connector's keepalive or what {@link #SETS_NO_KEEPALIVE} names. One switched on without its times asks
+     *  after the system's own, hours, so it is none. */
+    @Test
+    void everyConnectionLearnsItsServerIsGone() {
+        Map<DatabaseType, String> without = new TreeMap<>();
+        for (DatabaseType type : DatabaseType.values()) {
+            if (server(type, 1) == null) {
+                continue;
+            }
+            java.util.Properties access = connector(type).serverAccess();
+            boolean timed = KeepAliveSockets.class.getName().equals(access.getProperty("socketFactory"))
+                    || access.containsKey("tcpKeepIdle") && access.containsKey("tcpKeepInterval")
+                            && access.containsKey("tcpKeepCount");
+            if (!timed || !"true".equals(access.getProperty("tcpKeepAlive"))) {
+                without.put(type, SETS_NO_KEEPALIVE.getOrDefault(type, "its connector sets no keepalive, or not its"
+                        + " times (DatabaseConnector.serverAccess): what tells its driver that its server is gone?"));
+            }
+        }
+        assertEquals(new TreeMap<>(SETS_NO_KEEPALIVE), without);
+    }
+
+    /** MariaDB's driver, MySQL's too, takes the keepalive's times from its connector: it ignores a property it does not
+     *  know, so they are read back from it. PostgreSQL's are read off its socket ({@code ServerPoolPostgresTest}). */
+    @Test
+    void mariaDbsDriverTakesTheKeepalivesTimes() throws ReflectiveOperationException {
+        Class<?> configuration = Class.forName("org.mariadb.jdbc.Configuration");
+        for (DatabaseType type : List.of(DatabaseType.MariaDB, DatabaseType.MySQL)) {
+            Object read = configuration.getMethod("parse", String.class, java.util.Properties.class)
+                    .invoke(null, "jdbc:mariadb://127.0.0.1/app", connector(type).serverAccess());
+            assertEquals(true, configuration.getMethod("tcpKeepAlive").invoke(read));
+            assertEquals(10, configuration.getMethod("tcpKeepIdle").invoke(read));
+            assertEquals(5, configuration.getMethod("tcpKeepInterval").invoke(read));
+            assertEquals(3, configuration.getMethod("tcpKeepCount").invoke(read));
         }
     }
 

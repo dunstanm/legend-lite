@@ -31,6 +31,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -564,6 +565,53 @@ class ServerPoolPostgresTest {
             try (Sessions.Session next = borrow(through)) {
                 assertNotEquals(lost, backend(next.connection()));
             }
+        }
+    }
+
+    /** The socket under a connection, as the driver left it once open, asks a silent server for a sign of life. */
+    @Test
+    void aConnectionsOwnSocketIsKeptAlive() throws Exception {
+        try (Sessions.Session s = borrow(database())) {
+            Object executor = s.connection().getClass().getMethod("getQueryExecutor").invoke(s.connection());
+            Class<?> declares = executor.getClass();
+            while (!declares.getSimpleName().equals("QueryExecutorBase")) {
+                declares = declares.getSuperclass();
+            }
+            java.lang.reflect.Field stream = declares.getDeclaredField("pgStream");
+            stream.setAccessible(true);
+            Object under = stream.get(executor);
+            java.net.Socket socket = (java.net.Socket) under.getClass().getMethod("getSocket").invoke(under);
+            assertTrue(socket.getOption(java.net.StandardSocketOptions.SO_KEEPALIVE));
+            assertEquals(10, socket.getOption(jdk.net.ExtendedSocketOptions.TCP_KEEPIDLE));
+            assertEquals(5, socket.getOption(jdk.net.ExtendedSocketOptions.TCP_KEEPINTERVAL));
+            assertEquals(3, socket.getOption(jdk.net.ExtendedSocketOptions.TCP_KEEPCOUNT));
+        }
+    }
+
+    /** A connection that ends under a read (its server gone, a keepalive nothing answered) is a connection's failure,
+     *  not the query's, and is not kept. */
+    @Test
+    void aConnectionLostUnderAReadIsAConnectionsFailure() throws Exception {
+        String url = database();
+        try (SilentNetwork network = new SilentNetwork(EmbeddedPostgres.shared().port());
+                Connection admin = DriverManager.getConnection(url)) {
+            String through = url.replace(":" + EmbeddedPostgres.shared().port() + "/", ":" + network.port() + "/");
+            FutureTask<Void> read = started(() -> {
+                try (Sessions.Session s = borrow(through)) {
+                    com.legend.testbackend.Fixture.on(s, ConnectionDefinition.DatabaseType.Postgres)
+                            .execute("SELECT pg_sleep(60)");
+                }
+                return null;
+            });
+            while (!read.isDone() && one(admin, "SELECT count(*) FROM pg_stat_activity WHERE datname ="
+                    + " current_database() AND wait_event = 'PgSleep'").equals("0")) {
+                Thread.onSpinWait();
+            }
+            network.close();
+            Throwable failed = assertThrows(ExecutionException.class, () -> read.get(20, TimeUnit.SECONDS)).getCause();
+            assertEquals(com.legend.error.ErrorKind.CONNECTION_ERROR,
+                    assertInstanceOf(com.legend.error.DataError.class, failed).kind(), failed.getMessage());
+            assertEquals(0, pool.open(Sessions.SERVER_CONNECTIONS, through), "it is not kept");
         }
     }
 
