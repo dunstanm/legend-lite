@@ -198,7 +198,10 @@ export class WasmGrammar {
    * make it, point a connection at it, fill it from the model's Data elements, and drop it.
    */
   async projectData(model: string, databaseType: string): Promise<ProjectDataStatements> {
-    return plannedProjectData(JSON.parse(unfold(await this.#port.ask({ kind: 'projectData', model, databaseType }))));
+    // asked while this planner holds the model (#held): the planner reads a text it holds as the one held, so the
+    // model is compiled once for its database and the queries run on it, not once for each
+    return this.#withHeld(model, async () =>
+      plannedProjectData(JSON.parse(unfold(await this.#port.ask({ kind: 'projectData', model, databaseType })))));
   }
 
   /** A host's named operations on a database of that type (D5, Boundary.hostOperations): each one's statements. */

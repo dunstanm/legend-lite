@@ -8,9 +8,9 @@ import { afterEach, before, describe, it } from 'node:test';
 
 import { DuckDbEngine, type ArrowishConnection } from '../src/duckdb.ts';
 import { runLoad } from '../src/plan-runner.ts';
-import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
+import { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import type { HostOperation } from '../src/host-operations.ts';
-import { loadPlanner } from './planner.ts';
+import { loadPlanner, loadPlannerPort } from './planner.ts';
 import { dataTables } from '../src/model-data.ts';
 import { ProjectDoor } from '../src/doors/project-data.ts';
 import { ProjectRunner } from '../src/project-data.ts';
@@ -680,5 +680,24 @@ describe("a project's own database (C5), the planner's statements run in DuckDB-
 
   it('is refused by name on a database without it', async () => {
     await assert.rejects(planner.projectData(partyText(V1), 'Postgres'), /a project's own database on Postgres is not built/);
+  });
+
+  it("a model's database and a query's type are asked of the one model the planner holds for the text", async () => {
+    const asked: string[] = [];
+    const port = await loadPlannerPort();
+    const counted = new WasmGrammar({ ask: (r) => { asked.push(r.kind); return port.ask(r); } });
+    const text = partyText(V1);
+    const query = await counted.queryParse('|#>{demo::party::PartyDB.PARTY.PARTY}#->select(~[NAME])');
+    asked.length = 0;
+    const first = await counted.projectData(text, 'DuckDB');
+    assert.deepEqual((await counted.queryType(text, query)).map((c) => c.name), ['NAME']);
+    assert.equal((await counted.projectData(text, 'DuckDB')).name, first.name);
+    assert.deepEqual(asked, ['hold', 'projectData', 'queryTypeHeld', 'projectData']);
+    // a model that does not compile is refused by its error, and nothing holds it: asked again, it is compiled again
+    const broken = `${text}\n###Pure\nClass demo::party::Broken { missing: demo::party::Nowhere[1]; }\n`;
+    asked.length = 0;
+    await assert.rejects(counted.projectData(broken, 'DuckDB'), /Nowhere/);
+    await assert.rejects(counted.queryType(broken, query), /Nowhere/);
+    assert.deepEqual(asked, ['hold', 'hold']);
   });
 });
