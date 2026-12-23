@@ -103,6 +103,8 @@ export interface HeldConnection {
    * remote plane, in the step's transaction). A connection without the import refuses it by name.
    */
   insertArrow(bytes: Uint8Array, target: { readonly schema?: string; readonly table: string }, create: boolean): Promise<void>;
+  /** A query's answer made a table as the database wrote it, no value of it read here: how many rows. */
+  answerInto(sql: PlannedSql, table: string): Promise<number>;
 }
 
 /**

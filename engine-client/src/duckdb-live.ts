@@ -26,7 +26,7 @@
 import { arrowIpcStream } from './arrow-ipc.ts';
 import type { DuckDbEngine, HeldConnection } from './duckdb.ts';
 import type { MadeColumn } from './made-columns.ts';
-import type { RawTable } from './engine.ts';
+import { sentAsText, type RawTable } from './engine.ts';
 import type { IngestPlans } from './requests.ts';
 import { runLoad, type PlanValue } from './plan-runner.ts';
 import { inRun } from './run-frame.ts';
@@ -34,7 +34,6 @@ import type { PlannedSql, PlanText } from './planned-sql.ts';
 import type { LiveEvent, LiveReader } from './live.ts';
 import type { Plan } from './relation-type.ts';
 import type { ResultTable } from './result.ts';
-import { parameterKind } from './types.ts';
 
 /** A table the live engine writes and follows: as the model declares it (MARKET_TRADE), and the plans its ingest lands
  *  its rows by (requests.ts IngestPlans, the planner's: Boundary.ingestPlans), each batch held under `held`. */
@@ -167,7 +166,10 @@ export class LiveDuckDb {
   async write(table: string, count: number, rows: LiveRows): Promise<number> {
     const state = this.#declared(table);
     const ipc = arrowIpcStream(count, rows);
-    return this.#write(() => this.#land(state, count, ipc));
+    return this.#write(() => this.#land(state, async (conn, as) => {
+      await conn.insertArrow(ipc, { table: as }, true);
+      return count;
+    }));
   }
 
   /**
@@ -176,10 +178,8 @@ export class LiveDuckDb {
    */
   async fill(table: string, plan: Plan): Promise<number> {
     const state = this.#declared(table);
-    return this.#write(async () => {
-      const answer = await inRun('a live table computed', () => this.#writer.execute(plan, 0));
-      return this.#land(state, answer.rowCount, arrowIpcStream(answer.rowCount, landed(answer)));
-    });
+    if ((plan.params ?? []).length > 0) throw new Error(`${table} is not filled from a query that binds values`);
+    return this.#write(() => this.#land(state, (conn, as) => conn.answerInto(sentAsText(plan), as)));
   }
 
   /** A grid's reader: its own connection, its followed results told as they change. */
@@ -242,8 +242,13 @@ export class LiveDuckDb {
     return state;
   }
 
-  async #land(state: TableState, count: number, ipc: Uint8Array): Promise<number> {
-    await this.#run(state.table.plans.land, { [state.table.held]: ipc });
+  /** A batch landed: `held` makes it the table its land plan attaches it as, and says how many rows it holds. */
+  async #land(state: TableState, held: (conn: HeldConnection, as: string) => Promise<number>): Promise<number> {
+    let count = 0;
+    await this.#run(state.table.plans.land, async (conn, name, as) => {
+      if (name !== state.table.held) throw new Error(`the plan attaches '${name}', which this write does not hold`);
+      count = await held(conn, as);
+    });
     state.arrived += count;
     this.#changed(state, count);
     return count;
@@ -256,19 +261,17 @@ export class LiveDuckDb {
     return next;
   }
 
-  /** `plan`'s load on the writer's connection, held for it alone; an attach step puts in the value `held` names (the
-   *  batch, as Arrow IPC, by the database's own Arrow import). Its last statement's first cell answered: a keep's rows
-   *  deleted. */
-  #run(plan: PlanText, held: Readonly<Record<string, Uint8Array>> = {}): Promise<number> {
+  /** `plan`'s load on the writer's connection, held for it alone; an attach step's value put in by `attach` (the batch, by
+   *  the database's own Arrow import). Its last statement's first cell answered: a keep's rows deleted. */
+  #run(plan: PlanText, attach?: (conn: HeldConnection, name: string, as: string) => Promise<void>): Promise<number> {
     // a write is a run of its own (C5-T: on Node every statement is a run's): its plan's load, held for it alone
     return inRun('a live table write', () => this.#writer.exclusive(async (conn: HeldConnection) => {
       let last: unknown[][] = [];
       await runLoad(plan, async (sql: PlannedSql, params: readonly PlanValue[]) => { last = await conn.rows(sql, params); }, {
         values: {
           attach: async (name, as) => {
-            const bytes = Object.hasOwn(held, name) ? held[name] : undefined;
-            if (bytes === undefined) throw new Error(`the plan attaches '${name}', which this write does not hold`);
-            await conn.insertArrow(bytes, { table: as }, true);
+            if (attach === undefined) throw new Error(`the plan attaches '${name}', which this write does not hold`);
+            await attach(conn, name, as);
           },
         },
       });
@@ -454,28 +457,6 @@ async function connected(options: LiveDuckDbOptions): Promise<DuckDbEngine> {
     for (const statement of options.setup ?? []) await engine.run(statement, 0);
   });
   return engine;
-}
-
-/** An answer's columns as rows to land, each value as its column's Pure type holds one (a day the database's own text). */
-function landed(answer: ResultTable): LiveRows {
-  return Object.fromEntries(answer.columns.map(({ name, type, values }): [string, MadeColumn] => {
-    const at = <T>(as: (v: string | number | bigint | boolean) => T) => (row: number): T | null => {
-      const v = values[row] ?? null;
-      return v === null ? null : as(v);
-    };
-    switch (parameterKind(type)) {
-      case 'string': {
-        const text = [...new Set(values)].filter((v) => v !== null).map(String);
-        const place = new Map(text.map((v, i) => [v, i]));
-        return [name, { text, pick: at((v) => place.get(String(v))!) }];
-      }
-      case 'float': return [name, { doubles: at(Number) }];
-      case 'integer': return [name, { integers: at(Number) }];
-      case 'boolean': return [name, { truths: at((v) => v === true) }];
-      case 'day': return [name, { days: at((v) => Date.parse(String(v)) / 86_400_000) }];
-      default: throw new Error(`a live table is not filled from a column of type ${type} (${name})`);
-    }
-  }));
 }
 
 function escaped(name: string): string {

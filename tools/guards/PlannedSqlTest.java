@@ -230,7 +230,9 @@ class PlannedSqlTest {
             Map.entry("datacube/demo/widget-loader.ts", List.of("model.send(")),
             // 2026-11-15 (C5-T step 4): the bridge's connection moved out of host.ts into its own run module, the same send
             Map.entry("datacube/src/headless/connection.ts", List.of("calls.query(")),
-            Map.entry("engine-client/src/duckdb.ts", List.of("conn.insertArrowFromIPCStream", "conn.query(", "prepared.query(", "prepared.query(", "prepared.send(", "this.#conn.prepare(", "this.#conn.query(")),
+            // 2026-12-23 (the swaps desk's start): a planned query's answer made the table a land plan attaches, as DuckDB
+            // wrote it (HeldConnection.answerInto): its send, a PlannedSql, and its import
+            Map.entry("engine-client/src/duckdb.ts", List.of("conn.insertArrowFromIPCStream", "conn.insertArrowTable", "conn.insertArrowTable", "conn.query(", "conn.query(", "prepared.query(", "prepared.query(", "prepared.send(", "this.#conn.prepare(", "this.#conn.query(")),
             Map.entry("query/src/app/app.ts", List.of("recent.query(")),
             Map.entry("query/src/ui/queries.ts", List.of("recent.query(")));
     /** Each worker the product starts, by call site (2026-11-15, the C5-T last round's T4). */
