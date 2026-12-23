@@ -8,13 +8,12 @@ import com.legend.sql.SqlDdl;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Postgres's {@link BatchLanding}: the file's bytes are sent to its reader ({@code COPY}), whose {@code HEADER match}
  *  is Postgres 15's. */
-final class PostgresBatchLanding extends BatchLanding {
+final class PostgresBatchLanding extends LandingInSteps {
 
     /** What sets lite's locks apart from any other program's in the database. */
     private static final long LOCKS = 7417001;
@@ -77,14 +76,13 @@ final class PostgresBatchLanding extends BatchLanding {
      *  and one pass is quicker than a row at a time. {@code OFFSET 0} keeps Postgres from working a conversion out again for
      *  the digest. A decimal column would keep {@code NaN}, which no reader of it can answer: refused. */
     @Override
-    public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, char delimiter, char quote,
-            Map<String, Written> dates) {
+    public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered file) {
         List<SqlDdl.Column> columns = staged.columns();
         List<String> read = new ArrayList<>();
         Reading.FromTheSession reading = dialect.collectingSites(() -> {
             List<String> values = new ArrayList<>();
             for (SqlDdl.Column c : columns) {
-                String value = fromText(c, dates);
+                String value = fromText(c, name(c), file);
                 read.add(name(c) + " " + (value != null ? "TEXT" : dialect.ddlType(c.type()))
                         + (c.type() instanceof SqlDdl.ColumnType.Scaled ? " CHECK (" + name(c) + " <> 'NaN')" : "")
                         + dialect.ddlNullability(c.primaryKey() || c.notNull()));
@@ -100,7 +98,7 @@ final class PostgresBatchLanding extends BatchLanding {
             }
             then.add("DROP TABLE " + READ);
             return new Reading.FromTheSession("COPY " + READ + " FROM STDIN WITH (FORMAT csv, HEADER match, DELIMITER "
-                    + literal(String.valueOf(delimiter)) + ", QUOTE " + literal(String.valueOf(quote)) + ", FORCE_NULL ("
+                    + literal(String.valueOf(file.delimiter())) + ", QUOTE " + literal(String.valueOf(file.quote())) + ", FORCE_NULL ("
                     + columns.stream().map(this::name).collect(Collectors.joining(", ")) + "))", then, List.of());
         }, (made, sites) -> new Reading.FromTheSession(made.statement(), made.then(), sites));
         return new Staging(List.of("CREATE TEMPORARY TABLE " + READ + " (" + String.join(", ", read) + ")",

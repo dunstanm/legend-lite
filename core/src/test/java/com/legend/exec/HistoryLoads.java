@@ -250,6 +250,16 @@ abstract class HistoryLoads {
         return Stream.concat(Stream.of(table), rows.stream()).toList();
     }
 
+    /** Whether {@code said} refuses {@code words}, which name a column, of the one row of a file of the dataset T. */
+    boolean says(String said, String words) {
+        return said.contains("the file 'T-") && said.contains(words);
+    }
+
+    /** Each of {@code ingests}, all that landed in {@code p}'s default schema, and its last batch's number. */
+    List<String> last(Project p, String... ingests) {
+        return p.rows("SELECT ingest, batch_id FROM batch_lock ORDER BY 1");
+    }
+
     /** How many of {@code random} deliveries a case sends. */
     int sent(int random) {
         return random;
@@ -333,7 +343,7 @@ abstract class HistoryLoads {
         assertEquals(List.of("A,1,false,2,2,0,0", "B,1,false,1,1,0,0"), p.load("eod-1", "A", "ID\n1\n2\n", "B", "ID\n3\n"));
         assertEquals(List.of("C,1,false,1,1,0,0"), other.load(null, "C", "ID\n9\n"));
         assertEquals(List.of("A,2,false,1,1,0,0", "B,2,false,0,0,0,0"), p.load(null, "A", "ID\n1\n", "B", "ID\n"));
-        assertEquals(List.of("t::Other,1", "t::Two,2"), p.rows("SELECT ingest, batch_id FROM batch_lock ORDER BY 1"));
+        assertEquals(List.of("t::Other,1", "t::Two,2"), last(p, "t::Two", "t::Other"));
         assertEquals(List.of("a,1,DONE,eod-1,t::Two,A", "a,2,DONE,64,t::Two,A", "b,1,DONE,eod-1,t::Two,B",
                         "b,2,DONE,64,t::Two,B", "c,1,DONE,64,t::Other,C"),
                 p.rows("SELECT table_name, table_batch_id, batch_status, CASE WHEN length(ingest_request_id) = 64 THEN '64'"
@@ -450,7 +460,8 @@ abstract class HistoryLoads {
         for (String second : List.of("N,ID,AT\n1,a,\n", "ID,N\na,1\n", "", "ID,N,AT\na,1\n", "ID,N,AT\na,1,,x\n",
                 "ID,N,AT\na,x,\n", "ID,N,AT\na,1.7,\n", "ID,N,AT\na,9223372036854775808,\n", "ID,N,AT\na,1,2026-02-30\n",
                 "ID,N,AT\n,1,\n", "ID,N,AT\na,1,\na,2,\n")) {
-            assertTrue(refused(second, () -> p.load(null, "FIRST", "ID\n1\n", "SECOND", second)).contains("the file 'SECOND-"));
+            String said = refused(second, () -> p.load(null, "FIRST", "ID\n1\n", "SECOND", second));
+            assertTrue(names(said, "SECOND"), said);
             assertEquals(landed, p.everything(), second);
         }
     }
@@ -498,7 +509,7 @@ abstract class HistoryLoads {
         }
         assertEquals(List.of("Trades,1,false,1,1,0,0"), new Project(database, "t::Other2", "datasetGroup=other [ Trades" + columns)
                 .load(null, "Trades", "ID\n3\n"));
-        assertEquals(List.of("t::First", "t::Other"), first.rows("SELECT ingest FROM batch_lock ORDER BY 1"),
+        assertEquals(List.of("t::First,2", "t::Other,3"), last(first, "t::First", "t::Other"),
                 "each schema keeps its own ingests' numbers");
     }
 
@@ -642,7 +653,7 @@ abstract class HistoryLoads {
     }
 
     /** Each of {@code rows} refused with its words, alone in a file: some at once, for a file refused waits for no other. */
-    private static void refused(Project p, String header, Map<String, String> rows) throws Exception {
+    private void refused(Project p, String header, Map<String, String> rows) throws Exception {
         Map<String, Future<List<String>>> loads = new LinkedHashMap<>();
         try (ExecutorService several = Executors.newFixedThreadPool(8)) {
             for (String row : rows.keySet()) {
@@ -653,8 +664,13 @@ abstract class HistoryLoads {
         loads.forEach((row, load) -> {
             String words = String.valueOf(rows.get(row));
             String said = said(String.valueOf(assertThrows(ExecutionException.class, load::get, row).getCause().getMessage()));
-            assertTrue(said.contains("the file 'T-") && said.contains(words), words + " of " + row + " in: " + said);
+            assertTrue(says(said, words), words + " of " + row + " in: " + said);
         });
+    }
+
+    /** {@code said} names the file delivered for {@code dataset}, in lite's words or its database's. */
+    static boolean names(String said, String dataset) {
+        return said.toUpperCase(java.util.Locale.ROOT).contains("FILE '" + dataset + "-");
     }
 
     static String refused(String what, Callable<?> load) {

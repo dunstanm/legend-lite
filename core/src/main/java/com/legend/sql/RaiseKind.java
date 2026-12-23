@@ -69,17 +69,19 @@ public enum RaiseKind {
     /** A table a load lands in whose columns are not the model's. Operands: the table, the declared column it has not
      *  and that column's type; the table alone where it has a column the model does not declare. */
     TABLE_NOT_AS_DECLARED,
-    /** A delivered file whose header is not its dataset's columns. Operand: those columns. */
+    /** A delivered file whose header is not its dataset's columns. Operands: the file, those columns. */
     FILE_HEADER_DIFFERS,
-    /** A delivered file's value that is no whole number of its column's size. Operand: the column. */
+    /** A delivered file's row with more values than its header has, or fewer. Operand: the file. */
+    FILE_ROW_WIDTH_DIFFERS,
+    /** A delivered file's value that is no whole number of its column's size. Operands: the file, the column. */
     FILE_NUMBER_NOT_WHOLE,
-    /** A delivered file's date or time that is not written as its ingest says. Operands: the column, how it says. */
+    /** A delivered file's date or time that is not written as its ingest says. Operands: the file, the column, how it
+     *  says. */
     FILE_DATE_WRITTEN_OTHERWISE,
-    /** A delivered file's text that its column cannot hold. Operands: the column, the most characters it holds. */
+    /** A delivered file's text that its column cannot hold. Operands: the file, the column, the most characters it
+     *  holds. */
     FILE_TEXT_TOO_LONG,
-    /** A delivered file's row with nothing in a column that must have a value. Operand: the column. */
-    FILE_VALUE_MISSING,
-    /** A delivered file with one key in two of its rows. Operand: the key's columns. */
+    /** A delivered file with one key in two of its rows. Operands: the file, the key's columns. */
     FILE_KEY_TWICE,
     /** A time zone an ingest names that the database has not. Operand: the zone. */
     TIME_ZONE_NOT_KNOWN,

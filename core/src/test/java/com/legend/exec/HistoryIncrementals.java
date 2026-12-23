@@ -247,8 +247,8 @@ abstract class HistoryIncrementals {
         p.load(null, "T", "ID,N,GONE\n1,1,\n2,1,N\n");
         assertEquals(List.of("T,2,false,2,0,0,1"), p.load(null, "T", "ID,N,GONE\n1,1,anything\n2,1,Y\n"));
         for (String header : List.of("ID,N", "GONE,ID,N", "ID,N,gone")) {
-            assertTrue(HistoryLoads.refused(header, () -> p.load(null, "T", header + "\n7,7" + (header.length() > 4 ? ",7" : "")
-                    + "\n")).contains("the file 'T-"), header);
+            assertTrue(HistoryLoads.names(HistoryLoads.refused(header, () -> p.load(null, "T", header + "\n7,7"
+                    + (header.length() > 4 ? ",7" : "") + "\n")), "T"), header);
         }
         assertEquals(List.of("1,1,1,999999999", "2,1,1,1"), p.rows("SELECT id, n, lake_in_id, lake_out_id FROM t ORDER BY id"));
         // its own two columns and its history's three

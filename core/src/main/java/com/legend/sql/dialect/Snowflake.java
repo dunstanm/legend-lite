@@ -206,7 +206,7 @@ public class Snowflake extends AnsiSqlRenderer {
 
     @Override
     public BatchLanding batchLanding() {
-        return new SnowflakeBatchLanding(new Snowflake());
+        return new SnowflakeBatchLanding();
     }
 
     /** {@inheritDoc} The standard spelling. */

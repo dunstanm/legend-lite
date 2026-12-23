@@ -7,6 +7,9 @@ import com.legend.Compiler;
 import com.legend.Execution;
 import com.legend.base.RunControl;
 import com.legend.error.DataError;
+import com.legend.executionplan.DataRef;
+import com.legend.executionplan.DataStores;
+import com.legend.executionplan.PlanJson;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.result.Output;
 import com.legend.testbackend.Fixture;
@@ -32,8 +35,10 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -123,8 +128,24 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
      *  ingest that no batch of it has landed. */
     @Override
     List<String> held(String table, List<String> rows) {
-        List<String> landed = rows.stream().filter(r -> !table.endsWith("\"BATCH_LOCK\"") || !r.endsWith(",0")).toList();
+        List<String> landed = rows.stream().filter(r -> !table.contains("\"BATCH_LOCK_") || !r.equals("0")).toList();
         return landed.isEmpty() ? List.of() : super.held(table, landed);
+    }
+
+    /** {@inheritDoc} What the server cannot read as its column's type it refuses itself, by the file, its line and the
+     *  column. */
+    @Override
+    boolean says(String said, String words) {
+        Matcher column = Pattern.compile("its column (\\w+) ").matcher(words);
+        return super.says(said, words) || Pattern.compile("File 'T-\\d+\\.csv', line 2, character \\d+\\s+Row 1, column"
+                + " \"T\"\\[\"" + (column.find() ? column.group(1) : "\\w+") + "\":\\d+\\]").matcher(said).find();
+    }
+
+    /** {@inheritDoc} Each has a table of its own. */
+    @Override
+    List<String> last(Project p, String... ingests) {
+        return p.rows(Arrays.stream(ingests).map(i -> "SELECT '" + i + "', batch_id FROM batch_lock_" + i.replace("::", "__"))
+                .collect(Collectors.joining(" UNION ALL ")) + " ORDER BY 1");
     }
 
     /** {@inheritDoc} Fewer: each takes seconds here. */
@@ -146,10 +167,120 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
             if (refused.contains(file.getKey())) {
                 String said = String.valueOf(assertThrows(DataError.class, () -> readersOwn(file.getKey()), file.getKey())
                         .getMessage());
-                assertTrue(said.startsWith("the file 'T-"), said);
+                assertTrue(names(said, "T"), said);
             } else {
                 assertEquals(file.getValue(), readersOwn(file.getKey()), file.getKey());
             }
+        }
+    }
+
+    /** A table its owner has given a cluster key takes what another does, and refuses what it does. */
+    @Test
+    void aTableWithAClusterKeyIsLoaded() throws Exception {
+        Project p = new Project(database(), "t::One", "CSV(columnOverrides=[ColumnOverride(column='HERE',"
+                + " timestampFormat='dd-MMM-yyyy hh:mm:ss a', timeZone='America/New_York')])", "[ T( ID: Varchar(9)[1], N: BigInt,"
+                + " PX: Decimal(10,2), D: Double, AT: Timestamp, HERE: Timestamp, DAY: StrictDate, OK: Boolean ); ]");
+        String file = "ID,N,PX,D,AT,HERE,DAY,OK\na,7,1.50,0.1,2026-12-22T09:00:00.5Z,04-Jul-2026 01:05:09 PM,2026-12-22,true\n"
+                + "b,,,,,,,\n";
+        assertEquals(List.of("T,1,false,2,2,0,0"), p.load("1", "T", file));
+        p.change("ALTER TABLE t CLUSTER BY (day)");
+        assertEquals(List.of("T,2,false,2,2,0,0"), p.load("2", "T", file));
+        String said = refused("clustered", () -> p.load("3", "T", file.replace(",7,", ",1.7,")));
+        assertTrue(said.contains("a value in its column N is not a whole number"), said);
+        assertEquals(List.of("a,7,1.50,0.1,2026-12-22 09:00:00.5,2026-07-04 17:05:09,2026-12-22,TRUE,2"), p.rows("SELECT id, n, px, d, at,"
+                + " here, day, ok, count(*) FROM t WHERE id = 'a' GROUP BY ALL"));
+    }
+
+    /** A file sent in parts lands as the one it is, and is refused by the line it has in it. */
+    @Test
+    void aFileOfSeveralPartsIsOneFile() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( ID: BigInt[1], NAME: String ); ]");
+        StringBuilder file = new StringBuilder("ID,NAME\n");
+        int rows = 0;
+        for (; file.length() < 17_000_000; rows++) {
+            file.append(rows).append(rows % 2 == 0 ? ",\"two\nlines, a comma and a \"\"quote\"\"\"\n" : ",one line of about as many letters\n");
+        }
+        assertEquals(List.of("T,1,false," + rows + "," + rows + ",0,0"), p.load(null, "T", file.toString()));
+        assertEquals(List.of(rows + "," + rows + ",0," + (rows - 1) + "," + (rows + 1) / 2), p.rows("SELECT count(*), count(DISTINCT id),"
+                + " min(id), max(id), count(CASE WHEN name = 'two\nlines, a comma and a \"quote\"' THEN 1 END) FROM t"));
+        String said = refused("its last line", () -> p.load(null, "T", file + ",x\n"));
+        Matcher line = Pattern.compile("File 'T-2\\.csv-after-line-(\\d+)', line (\\d+), character 1\\s").matcher(said);
+        assertTrue(line.find(), said);
+        assertEquals(file.chars().filter(c -> c == '\n').count() + 1, Long.parseLong(line.group(1)) + Long.parseLong(line.group(2)));
+        assertEquals(List.of("1"), p.rows("SELECT DISTINCT lake_in_id FROM t"));
+    }
+
+    /** A load waits for one of its own ingest that is landing, and for no other's, whatever schema they share. */
+    @Test
+    void aLoadWaitsForItsOwnIngestAlone() throws Exception {
+        Db database = database();
+        Project one = new Project(database, "t::One", "[ A( ID: BigInt ); ]");
+        Project other = new Project(database, "t::Other", "[ B( ID: BigInt ); ]");
+        assertEquals(List.of("A,1,false,1,1,0,0"), one.load(null, "A", "ID\n1\n"));
+        Planned second = one.planned(null, "A", "ID\n2\n");
+        Fixture landing = landing(database);
+        CompletableFuture<List<String>> waits = CompletableFuture.supplyAsync(() -> {
+            try {
+                return second.run(new RunControl());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        untilOneWaits(landing, database);
+        assertEquals(List.of("B,1,false,1,1,0,0"), other.load(null, "B", "ID\n9\n"));
+        assertFalse(waits.isDone());
+        landing.execute("ROLLBACK");
+        assertEquals(List.of("A,2,false,1,1,0,0"), waits.get(60, TimeUnit.SECONDS));
+    }
+
+    /** A load whose program dies once its batch is sent is the server's to finish: it holds back no other, and its rows are
+     *  there whole. */
+    @Test
+    void aLoadWhoseProgramIsKilledLands() throws Exception {
+        Db database = database();
+        Project p = new Project(database, "t::One", "[ T( ID: BigInt ); ]");
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.load(null, "T", "ID\n1\n"));
+        Planned load = p.planned(null, "T", "ID\n2\n3\n");
+        ProcessBuilder program = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Xmx192m", "-cp", System.getProperty("java.class.path"), Loads.class.getName(), Files.writeString(
+                        dir.resolve("plan.json"), PlanJson.write(load.plan())).toString(),
+                load.files().values().iterator().next().toString()).inheritIO();
+        program.environment().putAll(load.environment());
+        Fixture landing = landing(database);
+        Process loading = program.start();
+        try {
+            untilOneWaits(landing, database);
+        } finally {
+            loading.destroyForcibly().waitFor();
+        }
+        landing.execute("ROLLBACK");
+        assertEquals(List.of("T,3,false,1,1,0,0"), p.load(null, "T", "ID\n4\n"));
+        assertEquals(List.of("1,1", "2,2", "3,2", "4,3"), p.rows("SELECT id, lake_in_id FROM t ORDER BY id"));
+    }
+
+    /** A program that runs the plan its first argument's file holds, of the file its second names. */
+    static final class Loads {
+        public static void main(String[] args) throws IOException {
+            Path file = Path.of(args[1]);
+            new Planned(PlanJson.read(Files.readString(Path.of(args[0]))), Map.of(DataStores.reference(file, DataRef.Csv.DEFAULT)
+                    .digest(), file), System.getenv()).run(new RunControl());
+        }
+    }
+
+    /** The suite's session, in the middle of a batch of the ingest t::One. */
+    private static Fixture landing(Db database) {
+        Fixture landing = account();
+        landing.execute("BEGIN");
+        landing.execute("UPDATE " + database.own() + ".batch_lock_t__one SET batch_id = batch_id");
+        return landing;
+    }
+
+    private static void untilOneWaits(Fixture landing, Db database) throws InterruptedException {
+        long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+        while (landing.texts("SHOW LOCKS").stream().noneMatch(lock -> lock.getFirst().contains("." + database.own() + ".")
+                && lock.contains("WAITING"))) {
+            assertTrue(System.nanoTime() < limit, "no load waits");
+            Thread.sleep(200);
         }
     }
 
