@@ -145,8 +145,10 @@ export async function openLiveSwaps(o: LiveSwapsOptions): Promise<LiveSwaps> {
   let moved = clock();
   const move = async (): Promise<void> => {
     const now = clock();
-    await land(world.tick(now, Math.max(1, (now - moved) / 1000)));
+    const seconds = Math.max(1, (now - moved) / 1000);
+    // before anything lands, so that a move that fails is tried again no sooner than the next is due
     moved = now;
+    await land(world.tick(now, seconds));
     counts.moves++;
     if (counts.moves % (o.deals ?? 5) === 0) {
       await land(world.deal(now));

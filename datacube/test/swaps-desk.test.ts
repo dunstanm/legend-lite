@@ -240,6 +240,14 @@ describe('the swaps desk in the tab', () => {
     assert.ok(days.slice(4).every((d) => String(d['date']) < TODAY), 'and one day of each');
   });
 
+  it('says what a bad day would cost the desk it has become, once asked again', async () => {
+    await desk.stress();
+    assert.equal(desk.counts.stresses, 2);
+    const sum = (of: readonly Row[], column: string): number => of.reduce((all, r) => all + number(r, column), 0);
+    const up = await rows(`${STRESS}->filter(s|($s.scenario == 'All rates +100bp') && ($s.point != 'Convexity'))`);
+    near(sum(up, 'pnl'), 100 * sum(await rows(RISK), 'dv01'), 0.01, 'after five moves of the market and a new deal');
+  });
+
   it('says why at every moment of a move: the rates landed, the values not yet priced from them', async () => {
     await explained();
     const conn = db.connect() as { query(sql: string): { toArray(): Record<string, unknown>[] } };
