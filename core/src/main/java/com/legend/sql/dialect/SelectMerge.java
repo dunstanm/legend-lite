@@ -282,7 +282,7 @@ final class SelectMerge extends SqlRewriter {
 
     /** Whether {@code e} holds an aggregate, a window or an UNNEST: a value of its select's level, not of a row of its
      *  source. */
-    private static boolean levelled(SqlExpr e) {
+    static boolean levelled(SqlExpr e) {
         if (e instanceof SqlExpr.WindowCall || SqlAgg.aggregatesSelect(e)
                 || e instanceof SqlExpr.Call c && c.fn() == SqlFn.UNNEST) {
             return true;
