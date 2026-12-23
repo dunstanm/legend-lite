@@ -1883,7 +1883,7 @@ junit_test(
 # own, a Bazel test has 50 of them at most, and the milestoned cases are a test apart.
 [junit_test(
     name = name,
-    memory_mb = 320,
+    memory_mb = 192,
     shard_count = shards,
     size = "enormous",
     srcs = [
@@ -1894,7 +1894,10 @@ junit_test(
     ],
     data = _HISTORY_LOADS_DATA,
     env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    # most of a case is a program starting, for a minute of waiting: compiled quickly, not well
     jvm_flags = [
+        "-XX:TieredStopAtLevel=1",
+        "-XX:+UseSerialGC",
         "-Dlegend.engine.appended=$(rlocationpath %s)" % _APPENDED_CASE,
         "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
         "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,

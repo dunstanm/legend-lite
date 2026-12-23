@@ -69,7 +69,7 @@ final class LoadCommand {
             environment variables of those names, its baseVaultReference before each. On Snowflake one names its user and
             its key (auth: SnowflakePublic), and signs in with the values of the environment variables its
             privateKeyVaultReference and its passPhraseVaultReference name. The user must be allowed to make tables, and
-            the datasets' groups as schemas, in the database; on Snowflake, functions too.
+            the datasets' groups as schemas, in the database; on Snowflake, views and functions too.
             Snowflake's JDBC driver is not part of this program: put its jar on the class path after this one's
             (java -cp THIS.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...).
             A DuckDB file is one program's at a time: a load is refused while another program has the file open, as a

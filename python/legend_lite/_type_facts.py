@@ -178,22 +178,22 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
         {'arity': 3, 'emptySlot': -1, 'template': 'the table %1$s has no column %2$s of type %3$s, which the model declares', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'FILE_HEADER_DIFFERS': [
-        {'arity': 1, 'emptySlot': -1, 'template': 'its header is not the columns the model declares, in order: %1$s', 'slots': [], 'shape': 'TEMPLATE'},
+        {'arity': 2, 'emptySlot': -1, 'template': 'the file \'%1$s\': its header is not the columns the model declares, in order: %2$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'FILE_ROW_WIDTH_DIFFERS': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the file \'%1$s\': one of its rows has more values than its header, or fewer', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'FILE_NUMBER_NOT_WHOLE': [
-        {'arity': 1, 'emptySlot': -1, 'template': 'a value in its column %1$s is not a whole number the column holds', 'slots': [], 'shape': 'TEMPLATE'},
+        {'arity': 2, 'emptySlot': -1, 'template': 'the file \'%1$s\': a value in its column %2$s is not a whole number the column holds', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'FILE_DATE_WRITTEN_OTHERWISE': [
-        {'arity': 2, 'emptySlot': -1, 'template': 'a value in its column %1$s is not written as %2$s', 'slots': [], 'shape': 'TEMPLATE'},
+        {'arity': 3, 'emptySlot': -1, 'template': 'the file \'%1$s\': a value in its column %2$s is not written as %3$s', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'FILE_TEXT_TOO_LONG': [
-        {'arity': 2, 'emptySlot': -1, 'template': 'a text in its column %1$s has more than %2$s characters', 'slots': [], 'shape': 'TEMPLATE'},
-    ],
-    'FILE_VALUE_MISSING': [
-        {'arity': 1, 'emptySlot': -1, 'template': 'a row has no value for its column %1$s', 'slots': [], 'shape': 'TEMPLATE'},
+        {'arity': 3, 'emptySlot': -1, 'template': 'the file \'%1$s\': a text in its column %2$s has more than %3$s characters', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'FILE_KEY_TWICE': [
-        {'arity': 1, 'emptySlot': -1, 'template': 'two of its rows have the same %1$s', 'slots': [], 'shape': 'TEMPLATE'},
+        {'arity': 2, 'emptySlot': -1, 'template': 'the file \'%1$s\': two of its rows have the same %2$s', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'TIME_ZONE_NOT_KNOWN': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the database has no time zone named %1$s', 'slots': [], 'shape': 'TEMPLATE'},
