@@ -151,6 +151,50 @@ class ReferenceIntegrityTest {
     }
 
     @Test
+    void aModuleBuildWallsTheMappingOfAClassWithNoSuchSupertypeBesideTheClass() {
+        // the error is the class's, and the mapping is absent for it: both are walled, and the mapping beside it stands
+        Compiler.BuiltModule built = Compiler.buildModule(Compiler.parseSources(List.of(
+                new Compiler.ModelSource("m.pure", """
+                        Class a::B extends a::Missing
+                        {
+                          y: String[1];
+                        }
+                        Class a::C
+                        {
+                          y: String[1];
+                        }
+                        ###Relational
+                        Database a::DB
+                        (
+                          Table T (ID VARCHAR(10) PRIMARY KEY, Y VARCHAR(10))
+                        )
+                        ###Mapping
+                        Mapping a::M
+                        (
+                          *a::B: Relational
+                          {
+                            ~mainTable [a::DB]T
+                            y: [a::DB]T.Y
+                          }
+                        )
+                        Mapping a::N
+                        (
+                          *a::C: Relational
+                          {
+                            ~mainTable [a::DB]T
+                            y: [a::DB]T.Y
+                          }
+                        )
+                        """))).model());
+        String reason = "Unknown type: 'a::Missing' is not a known primitive, class, or enum";
+        assertEquals(reason, built.walls().get("a::B"), built.walls().toString());
+        assertEquals(reason, built.walls().get("a::M"), built.walls().toString());
+        assertTrue(built.context().findMapping("a::M").isEmpty());
+        assertTrue(built.context().findMapping("a::N").isPresent());
+        assertEquals(java.util.Set.of("a::B", "a::M"), built.walls().keySet());
+    }
+
+    @Test
     void aMappedClassWhoseSupertypeIsNotAClassIsRefusedAsAnyOther() {
         refused("""
                 Class a::B extends a::E
