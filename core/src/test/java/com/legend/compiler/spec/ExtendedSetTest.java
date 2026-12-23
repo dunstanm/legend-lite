@@ -153,7 +153,7 @@ class ExtendedSetTest {
     }
 
     @Test
-    void aSetWhoseParentHoldsARefusedPropertyIsTypedFromItsOwnCode() {
+    void aPropertyRefusedInTheParentIsRefusedInTheChildsOwnWords() {
         // the parent maps a string column to a StrictTime property: refused there, and in the child in the child's words
         String model = """
                 Class m::Account { id: String[1]; kind: String[1]; cutoff: StrictTime[0..1]; }
@@ -178,7 +178,42 @@ class ExtendedSetTest {
                 && e.contains("property 'cutoff' of 'm::Account': expected StrictTime, got String")), errors.toString());
         assertTrue(errors.stream().anyMatch(e -> e.contains("m::M$class$m::Cash")
                 && e.contains("property 'cutoff' of 'm::Cash': expected StrictTime, got String")), errors.toString());
-        assertNoDifference(Compiler.compileModel(model), 1);
+
+        ModelContext ctx = Compiler.compileModel(model);
+        SpecCompiler compiler = new SpecCompiler(ctx);
+        TypedNewInstance parent = made(typed(compiler, set(ctx, "m::M$class$m::Account")));
+        TypedNewInstance child = made(typed(compiler, set(ctx, "m::M$class$m::Cash")));
+        // the values the parent's function typed are still the child's
+        assertSame(parent.properties().get("id"), child.properties().get("id"));
+        assertNotSame(parent.properties().get("cutoff"), child.properties().get("cutoff"));
+        assertNoDifference(ctx, 1);
+    }
+
+    @Test
+    void aSetWhoseParentRaisesIsTypedFromItsOwnCode() {
+        // the parent's filter calls a function nothing defines: its function raises, and the child, which has a filter
+        // of its own, compiles
+        String model = CLASSES + STORE.replace("Filter Open(", "Filter Broken(noSuchFn(ACCOUNT.KIND) = 1)\n   Filter Open(")
+                + """
+                ###Mapping
+                Mapping m::M
+                (
+                   *m::Account[base]: Relational
+                   {
+                      ~filter [m::DB]Broken
+                      ~mainTable [m::DB]ACCOUNT
+                      id: [m::DB]ACCOUNT.ID,
+                      kind: [m::DB]ACCOUNT.KIND,
+                      balance: [m::DB]ACCOUNT.BALANCE
+                   }
+                   m::Cash[cash] extends [base]: Relational { ~filter [m::DB]CashRows }
+                   m::Margin[margin] extends [base]: Relational { ~filter [m::DB]MarginRows }
+                )
+                """;
+        List<String> errors = Compiler.compileErrors(model);
+        assertEquals(1, errors.size(), errors.toString());
+        assertTrue(errors.get(0).contains("m::M$class$m::Account") && errors.get(0).contains("noSuchFn"), errors.toString());
+        assertNoDifference(Compiler.compileModel(model), 2);
     }
 
     @Test

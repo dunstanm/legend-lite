@@ -53,9 +53,10 @@ Three steps, each landing alone, each proven by the typed trees being today's.
    function is, with the rows it reads and the value of each property it inherits standing as the parent's function
    typed them (`Typer.withPretyped`, which exists), each identity in them replaced by one of the child's own. Its
    filter, its own lines and its construction are typed from its own code, the construction against its own class, so
-   every rule of a construction still runs for it. It is typed whole, as today, where its parent's function raises or
-   holds a refused property, and where typing it with the parent's parts raises: an error is always its own code's.
-   No new mechanism in the type-checker: one class finds the parts (`compiler.spec.ExtendedSet`).
+   every rule of a construction still runs for it. A value the parent's function refused is typed again in the
+   child, and a child whose parent's function raises is typed whole: an error is always the child's own code's, in its
+   own words. Nothing catches an error to try again. No new mechanism in the type-checker: one class finds the parts
+   (`compiler.spec.ExtendedSet`).
 
    The second half: nothing copied or written for the child. The pre-pass keeps the parent by reference, and the
    normalizer writes only the child's filter and its own lines.

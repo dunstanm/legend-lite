@@ -139,16 +139,18 @@ final class ExtendedSet {
         return shared;
     }
 
-    /** Whether {@code typed}, the child's function typed with its parent's parts, maps rows of the type its parent's
-     *  function maps: what makes a property's value in the parent's function the value in the child's. */
-    static boolean sameRows(CompiledFunction typed, CompiledFunction typedParent) {
-        if (typed.body().size() != 1 || !(typed.body().get(0) instanceof TypedMap map)
-                || !(typedParent.body().get(0) instanceof TypedMap parentMap)) {
-            return false;
+    /** {@code typed}, the child's function typed with its parent's parts, maps rows of the type its parent's function
+     *  maps: what makes a property's value in the parent's function the value in the child's. It holds by how
+     *  {@link #shared} picks the rows; a child it did not hold for would carry values typed for other rows. */
+    static void requireSameRows(CompiledFunction typed, CompiledFunction typedParent) {
+        List<Type.Param> rows = typed.body().size() == 1 && typed.body().get(0) instanceof TypedMap map
+                ? rowsOf(map) : null;
+        List<Type.Param> parentRows = typedParent.body().get(0) instanceof TypedMap map ? rowsOf(map) : null;
+        if (rows == null || !rows.equals(parentRows)) {
+            throw new IllegalStateException("the set function '" + typed.signature().qualifiedName()
+                    + "', typed with the parts of '" + typedParent.signature().qualifiedName()
+                    + "', maps rows of another type than it: " + rows + " against " + parentRows);
         }
-        List<Type.Param> rows = rowsOf(map);
-        return rows != null && rows.equals(rowsOf(parentMap))
-                && map.mapper().parameters().equals(parentMap.mapper().parameters());
     }
 
     /** The types of the rows {@code map}'s function takes; null where its function's type is not read here. */
@@ -185,8 +187,8 @@ final class ExtendedSet {
      *  the same identity by the same one. {@link #none} is set where the part cannot be another function's. */
     private static final class Own {
         private final Map<Object, Object> identities = new IdentityHashMap<>();
-        /** The part holds what is the parent function's alone: a property the typer refused there, whose error is in
-         *  the parent's frame, or a comparison that names the function it was written in. */
+        /** The part holds what is the parent function's alone: a property the typer refused there, whose error
+         *  names the parent's class and frame, or a comparison that names the function it was written in. */
         boolean none;
 
         TypedSpec of(TypedSpec typed) {

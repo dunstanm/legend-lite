@@ -200,36 +200,28 @@ public final class SpecCompiler {
     /**
      * A relational set's function typed. Where its set extends another of its mapping, the parts of its function that
      * are its parent's stand as the parent's function typed them ({@link ExtendedSet}), and the rest is typed as any
-     * function's is. It is typed whole, from its own code, where there is no such parent or no such part; where the
-     * parent's function raises or holds a property the typer refused; where typing it with the parent's parts raises
-     * (the error it then reports is its own code's); and where the rows it reads are of another type than its parent's.
+     * function's is. It is typed whole, from its own code, where there is no such parent or no such part, and where
+     * the parent's function raises: a parent's error is no error of a set that extends it.
      */
     private CompiledFunction checkSet(TypedFunction fn, List<TypedRefusal> refused) {
         TypedFunction parent = ExtendedSet.parentOf(fn, ctx);
-        CompiledFunction typedParent = null;
-        if (parent != null && !raised.contains(parent)) {
-            try {
-                typedParent = compile(parent);
-            } catch (RuntimeException e) {
-                raised.add(parent);
-            }
+        if (parent == null || raised.contains(parent)) {
+            return check(fn, refused);
         }
-        if (parent != null && typedParent != null && !refusing.contains(parent)) {
-            Map<ValueSpecification, TypedSpec> shared = ExtendedSet.shared(fn, parent, typedParent);
-            if (!shared.isEmpty()) {
-                List<TypedRefusal> met = new ArrayList<>();
-                try {
-                    CompiledFunction typed = typer.withPretyped(shared, () -> check(fn, met));
-                    if (ExtendedSet.sameRows(typed, typedParent)) {
-                        refused.addAll(met);
-                        return typed;
-                    }
-                } catch (RuntimeException e) {
-                    // typed whole below
-                }
-            }
+        CompiledFunction typedParent;
+        try {
+            typedParent = compile(parent);
+        } catch (RuntimeException e) {
+            raised.add(parent);
+            return check(fn, refused);
         }
-        return check(fn, refused);
+        Map<ValueSpecification, TypedSpec> shared = ExtendedSet.shared(fn, parent, typedParent);
+        if (shared.isEmpty()) {
+            return check(fn, refused);
+        }
+        CompiledFunction typed = typer.withPretyped(shared, () -> check(fn, refused));
+        ExtendedSet.requireSameRows(typed, typedParent);
+        return typed;
     }
 
     /** Whether {@code fn} is a relational set's function: the one body the typer leaves a refused property in
