@@ -112,12 +112,9 @@ class OneWaitGuardTest {
         // a waiter reads its run's control every 100 ms and ends got, busy, stopped or with the server's stop.
         r.put("core/src/main/java/com/legend/exec/Wait.java", row("the one place that waits",
                 "ReentrantLock", "Condition", "await", "lock()"));
-        // 2026-12-15, the serving path's phase 3 (keeping on the one wait): the keeper's own sweep thread sleeps a
-        // minute between sweeps. It is the server's thread and serves no request; a request's every wait for a kept
-        // file's holder, another request's make of a database or a pooled connection is exec.Wait's (the keeper names
-        // no lock, no condition and no future).
-        r.put("core/src/main/java/com/legend/exec/Keeper.java", row("the keeper's sweep thread, idle between sweeps:"
-                + " the server's own, no request's", "Thread.sleep"));
+        // (Keeper.java's row, the keeper's sweep thread, the serving path's phase 3: left 2026-12-20 with the keeper,
+        // docs/designs/2026-12-20-commons-pool.md; the idle close is Commons
+        // Pool's evictor, a daemon thread of the library's, and a wait for a kept file or database is the pool's)
         // The rows below are 2026-12-15's too, the guard's first measure: what stood in exec, the server and the
         // transport when the kept session's and the catalog's turns moved onto exec.Wait. One is a request's wait
         // with NO BOUND, and says so: LegendHttpServer's (the language server's). PlanSessions' second, another
@@ -143,6 +140,14 @@ class OneWaitGuardTest {
         r.put("core/src/main/java/com/legend/server/QueryLog.java", row("the log's own writer thread takes lines from"
                 + " its queue (no request's thread); sync() is a test's and the capture's, bounded at a minute; close()"
                 + " joins the writer at the server's stop", "LinkedBlockingQueue", "CountDownLatch", "await", "join()"));
+        // 2026-12-20 (docs/designs/2026-12-20-commons-pool.md): a request's wait for
+        // a pooled thing is the library's (Commons Pool's borrowObject, bounded by the run's busy wait and bound and
+        // ended by its stop's interrupt, confined to the wait), the design's departure (c) from exec.Wait; the one
+        // primitive here is the Waiter's lock, held to set or read two flags, never across a wait or a driver call
+        // (the server's module until 2026-12-20, exec's since: one pool for every process that runs exec)
+        r.put("core/src/main/java/com/legend/exec/ConnectionPool.java", row("a borrow's waiter: whether"
+                + " its thread is in a driver, and whether its run's stop came; held for a flag, never across a wait",
+                "synchronized"));
         r.put("core/src/main/jetty/com/legend/server/jetty/Runs.java", row("a run's stop: the scheduled stop's own"
                 + " fields under a monitor that calls nothing blocking; a virtual thread of the server's that asks the"
                 + " database to cancel again, at most four times; the scheduler's thread joined for 5 s at the"

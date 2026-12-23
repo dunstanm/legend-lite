@@ -41,7 +41,7 @@ class ConnectorsTest {
     private static final String Q = "q::C";
 
     /** One of each specification. */
-    private static final Map<Class<?>, ConnectionSpecification> SPECIFICATIONS = specifications();
+    static final Map<Class<?>, ConnectionSpecification> SPECIFICATIONS = specifications();
 
     /** Every database a plan runs on: a topic store's brokers (Kafka) are none ({@code Databases.answersQueries}; the
      *  desk roadmap's B2), so no connector opens them and {@code ConnectionPlans} refuses them by name. */

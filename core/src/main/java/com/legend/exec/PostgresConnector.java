@@ -50,7 +50,7 @@ final class PostgresConnector implements DatabaseConnector {
     @Override
     public java.util.Properties serverAccess() {
         java.util.Properties access = new java.util.Properties();
-        access.setProperty("loginTimeout", "10");
+        access.setProperty("loginTimeout", String.valueOf(OPENS_WITHIN.toSeconds()));
         return access;
     }
 

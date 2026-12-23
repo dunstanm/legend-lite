@@ -411,7 +411,7 @@ public final class LiteV1Api {
          *  a client that closed its request, so the request's log line says so. */
         GONE(499, "gone"),
         /** The kept database the run needs was in another request's use past the server's wait (the serving path's
-         *  step 6, D13): nothing ran; a 503 with {@code Retry-After}, so a client asks again after it. */
+         *  step 6, D13): nothing ran; a 503 with {@code Retry-After: 1}, so a client asks again after a second. */
         BUSY(503, "busy"),
         /** Anything else: a defect, said as one. */
         INTERNAL(500, "internal");
@@ -463,12 +463,10 @@ public final class LiteV1Api {
             return new Answer(kind.status(), json());
         }
 
-        /** {@link #answer}, telling the client when to ask again ({@code Retry-After}, whole seconds, one at least):
-         *  a {@code busy} refusal's. */
-        public Answer answer(java.time.Duration retryAfter) {
-            long seconds = Math.max(1L, (retryAfter.toMillis() + 999L) / 1000L);
-            return new Answer(kind.status(), json(), "application/json", null,
-                    Map.of("Retry-After", Long.toString(seconds)));
+        /** {@link #answer}, telling the client to ask again after a second ({@code Retry-After: 1}): a {@code busy}
+         *  refusal's, whatever the wait the request was given. */
+        public Answer busyAnswer() {
+            return new Answer(kind.status(), json(), "application/json", null, Map.of("Retry-After", "1"));
         }
     }
 
@@ -494,7 +492,7 @@ public final class LiteV1Api {
             if (r.kind() == Kind.INTERNAL) {
                 e.printStackTrace();
             }
-            return e instanceof com.legend.error.Busy busy ? r.answer(busy.retryAfter()) : r.answer();
+            return e instanceof com.legend.error.Busy ? r.busyAnswer() : r.answer();
         }
     }
 

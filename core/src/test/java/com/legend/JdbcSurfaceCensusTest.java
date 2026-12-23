@@ -216,19 +216,11 @@ class JdbcSurfaceCensusTest {
                     + " version is read; a handed session's database is its connector's product read. CHECKS again"
                     + " 2026-12-23: whether a driver takes an address, as not every database's is part of the program",
                     Act.CHECKS, Act.OPENS, Act.TRANSACTS, Act.CLOSES),
-            row("core/src/main/java/com/legend/exec/Keeper.java",
-                    "a database file kept open across requests (2026-12-13, the serving path's D27, ruled that day;"
-                    + " PR #276): the file's holder, which its connector makes (DuckDB's through its C library since"
-                    + " step 8, 2026-12-14: Holder), and each session beside it opened from it, the holder closed when"
-                    + " idle, past the most kept or when a test lets it go, a session closed with its lease; and the"
-                    + " pool of a server database's JDBC connections (PR #276): each opened by its connector, asked"
-                    + " whether still valid when lent, closed past its lifetime or when idle. It sends nothing. Renamed"
-                    + " from KeptFiles.java 2026-12-13 (PR #276, step 6, D35: one keeper for files and in-memory"
-                    + " databases; its in-memory half opens nothing, its owners' makers do). Since layer 4 of the"
-                    + " serving path (2026-12-15) it also keeps a server database's pooled connections: each opened"
-                    + " by the opener its caller hands it, asked whether it is alive (isValid) when taken, and"
-                    + " closed when dead, idle, past its lifetime or spoiled",
-                    Act.OPENS, Act.CLOSES),
+            // (Keeper.java's row left 2026-12-20, docs/designs/2026-12-20-commons-pool.md: its file holder is
+            // DuckDB's C library, and a server database's pool, its one JDBC, is a library's now, exec's, in every
+            // process)
+            // (exec's pool, ConnectionPool, Commons Pool's, holds no JDBC: what is kept is checked and closed by its
+            // kind, a connection's named by Sessions, 2026-12-20)
             row("core/src/main/java/com/legend/exec/Connectors.java",
                     "which database a session is on, the driver's product name (the dialect program's Phase 5,"
                     + " 2026-10-16); the connectors found by ServiceLoader",

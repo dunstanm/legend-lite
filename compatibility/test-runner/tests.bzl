@@ -235,6 +235,7 @@ GENERIC_ARCHITECTURE_RULES = [
     "rawSqlSourceIsConstructedOnlyAtTheCharteredSeam",
     "staticFieldsAreFinal",
     "textTheTabWritesDifferentlyIsWrittenPortably",
+    "theConnectionPoolAloneReachesItsLibrary",
     "theMongoDbDriverSendsAtOneChokePoint",
     "theProductBorrowsNoConnection",
     # run again over the system's jars (the audit of step 9's S11, 2026-11-30, S1: the core's run reads the core's edge

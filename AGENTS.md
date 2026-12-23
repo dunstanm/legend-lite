@@ -230,7 +230,7 @@ the end. `[ENFORCED]` means a test fails if you break it; `[CONVENTION]` means n
 - **3. The dialect owns ALL SQL rendering** `[CONVENTION]`. Type names, keywords, function names and quirks live in
   the dialect (`SqlDialect`, base `AnsiSqlRenderer`, built by `com.legend.database.Databases`), written into ONE
   `SqlWriter` with each bound parameter at its `?`; a render method returns the writer, never a string a caller
-  pastes. Never edit rendered SQL; exec does exactly three things beyond
+  pastes. Never edit rendered SQL; exec does exactly four things beyond
   sending a plan's text (`docs/TENET_CHARTER.md` A3). `[ENFORCED]`: a session's statements take a `PlannedSql`, never
   a `String`. Render methods are switch expressions with **no `default ->` arm**; a variant a
   dialect cannot express gets an arm that throws.

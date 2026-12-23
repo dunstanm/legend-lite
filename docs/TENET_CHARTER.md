@@ -234,10 +234,11 @@ wins.
   bound to one. This is the user's ruling of 2026-10-30, "it's okay to join CONSTANT strings only". It is pinned by
   `JavaEvalLedgerTest.theCompilersLiteralFoldJoinsConstantsAlone`, and `LiteralsParityTest` proves it equal to the
   database's answer. It has no run-time effect.
-- **A3 — C1.4, what exec may do beyond sending statements and streaming rows, named.** Three cases are allowed, each
-  because the alternative would make exec plan, or would put the database's work in Java (ratified as one list by the
-  user, 2026-11-12: "agree with the wording of the 3 exceptions"; the same list, in the same words, in AGENTS.md
-  invariant 3 and the total wall's start-here §5.5).
+- **A3 — C1.4, what exec may do beyond sending statements and streaming rows, named.** Four cases are allowed. The first
+  three are there because the alternative would make exec plan, or would put the database's work in Java (ratified as one
+  list by the user, 2026-11-12: "agree with the wording of the 3 exceptions"). The fourth, (d), sends the plan's own
+  statements again (added on the user's word, 2026-12-23). The same list is in AGENTS.md invariant 3 (in full in
+  `docs/decisions/the-invariants.md`) and the total wall's start-here §5.5.
   - **(a) Keyed regions: a statement whose shape depends on the data.**
     - What: the dynamic pivot's columns are the distinct values of a column, unknown until the data is read. The plan
       holds two statements: one reads the keys; the other holds a REGION, a fragment the dialect wrote at planning
@@ -283,6 +284,22 @@ wins.
       - Plan text, counted as the session's (C4, 2026-11-12). Code: `SqlDialect.databaseSettings`,
         `JdbcStatements.verifySettings`.
       - Whether the product needs these settings at all is being measured in D (the edge may own them).
+  - **(d) A clashed write's rerun: the plan's own statements, sent again from the first.**
+    - What: requests share one open DuckDB file, and DuckDB makes no write wait for another. Where two change the same
+      row at once, it refuses the second and rolls its transaction back whole. Exec then runs that plan again from its
+      start, in a new transaction, after a short pause: six times at most, 0.3 to 1.3 s of pauses in all. A write still
+      clashing then is refused in DuckDB's words.
+    - Only this: a plan that changes its database, in a transaction exec opened, refused by DuckDB for a clash, told by
+      DuckDB's own kind for the error and, since a COMMIT that failed for any reason carries that kind, by the words it
+      opens with, from a closed list (`DuckException.clash`; proposed by the contributor, awaiting the owner's ruling).
+      Not a read, not another failure, not a transaction its caller holds.
+    - Nothing is applied twice or told twice: the refused transaction left nothing behind, and an answer is held until
+      its commit. Exec writes no text for it: what is sent again is the plan's.
+    - Why: the alternatives are worse. Refusing at once fails a request for another's timing, and lending the file to one
+      request at a time makes every request wait for every other. DuckDB's documentation names the rerun as the remedy
+      (https://duckdb.org/docs/2.0/connect/concurrency).
+    - The user ruled it on 2026-12-23. Code: `ProgramRunner.bracketed`, `Statements.clashed`; design:
+      `docs/designs/2026-12-20-commons-pool.md`, departure (l).
 
   Nothing else is allowed. A bound parameter is not an exception: it is a value the plan names, bound at its
   placeholder. Exec writes no other SQL text:
