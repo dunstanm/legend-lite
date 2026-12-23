@@ -1883,7 +1883,7 @@ junit_test(
 junit_test(
     name = "history_loads_snowflake_test",
     memory_mb = 768,
-    shard_count = 24,
+    shard_count = 50,
     size = "enormous",
     srcs = [
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
