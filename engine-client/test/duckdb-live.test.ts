@@ -331,8 +331,18 @@ describe('the live DuckDB', () => {
     assert.deepEqual(await book(), [['AAPL', 'MSFT', 'NVDA'], [100, 101, 102], [106, 104, 105]]);
     await live.emit();
     assert.equal(told.length, 1);
-    await assert.rejects(live.fill('QUOTES', plan("SELECT 'IBM' AS SYMBOL, 1.5 AS BID", ['SYMBOL', 'String'], ['BID', 'Decimal'])),
-      /a live table is not filled from a column of type Decimal \(BID\)/);
+    // each value goes in as the database holds it, whatever its type: none is read here on the way
+    await live.fill('QUOTES', plan("SELECT 'IBM' AS SYMBOL, 1.25 AS BID, CAST(NULL AS DOUBLE) AS ASK", ['SYMBOL', 'String'], ['BID', 'Decimal'], ['ASK', 'Float']));
+    assert.deepEqual((await look("SELECT BID, ASK FROM QUOTES WHERE SYMBOL = 'IBM'")).columns.map((c) => c.values), [[1.25], [null]]);
+    assert.equal(await live.fill('QUOTES', plan('SELECT SYMBOL, BID, ASK FROM QUOTES WHERE false', ['SYMBOL', 'String'], ['BID', 'Float'], ['ASK', 'Float'])), 0);
+    // a query that fails says why, and the table keeps what it had: so does one whose answer lacks a column it lands
+    const was = await book();
+    await assert.rejects(live.fill('QUOTES', plan("SELECT SYMBOL, error('no price for ' || SYMBOL) AS BID, ASK FROM QUOTES WHERE SYMBOL = 'IBM'",
+      ['SYMBOL', 'String'], ['BID', 'Float'], ['ASK', 'Float'])), /no price for IBM/);
+    await assert.rejects(live.fill('QUOTES', plan("SELECT 'IBM' AS SYMBOL", ['SYMBOL', 'String'])), /BID/);
+    assert.deepEqual(await book(), was);
+    assert.equal(await live.fill('QUOTES', range), 3, 'and the next one lands');
+    await assert.rejects(live.fill('QUOTES', { ...range, params: ['AAPL'] }), /QUOTES is not filled from a query that binds values/);
     await assert.rejects(live.fill('NOPE', range), /NOPE is not a live table: declare it first/);
     await live.close();
   });
