@@ -85,7 +85,8 @@ public enum RaiseKind {
     REQUEST_LANDED_OTHERWISE,
     /** A snapshot of no rows whose load does not say that it may be. Operand: its dataset. */
     SNAPSHOT_EMPTY,
-    /** A milestoned dataset's file, sent with no id, that landed before, its rows changed since. Operand: the dataset. */
+    /** A milestoned dataset's file, sent with no id, that landed before, its rows or how the model reads it changed since.
+     *  Operand: the dataset. */
     FILE_LANDED_BEFORE,
     /** A window frame whose computed start comes after its end (merged with #81's frame guard, 2026-11-14). */
     WINDOW_FRAME_INVERTED,

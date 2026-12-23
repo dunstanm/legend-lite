@@ -435,7 +435,8 @@ abstract class HistorySnapshots {
     static void refusesTheOld(String dataset, HistoryLoads.Project p, String... delivery) {
         List<String> landed = p.everything();
         assertTrue(HistoryLoads.refused(dataset, () -> p.loadMaybeEmpty(null, delivery)).contains("the file for " + dataset
-                + " landed before and its rows have changed since: to land it again, give it an id of its own (--request)"));
+                + " landed before, and its rows or how it is read have changed since: to land it again, give it an id of its"
+                + " own (--request)"));
         assertEquals(landed, p.everything());
     }
 

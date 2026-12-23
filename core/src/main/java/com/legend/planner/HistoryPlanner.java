@@ -11,6 +11,7 @@ import com.legend.compiler.element.type.Type;
 import com.legend.database.Databases;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.ExecutionPlan;
+import com.legend.json.Json;
 import com.legend.lowering.EqSame;
 import com.legend.model.ConnectionDefinition;
 import com.legend.model.IngestDefinition;
@@ -35,6 +36,7 @@ import com.legend.sql.dialect.SqlDialect;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -69,6 +71,10 @@ public final class HistoryPlanner {
      *  SHA-256. */
     private static final String FILE_DIGEST = "file_digest";
 
+    /** How the model had a milestoned dataset's file read ({@link Landing#read}), beside its digest: read another way, the
+     *  same file says other rows. */
+    private static final String FILE_READ = "file_read";
+
     private HistoryPlanner() {
     }
 
@@ -76,8 +82,8 @@ public final class HistoryPlanner {
      *  name -- as the ingest's next batch. {@code mayBeEmpty}: the datasets whose snapshot may have no rows, which is
      *  refused of any other. {@code request}: the caller's id for this delivery, or null for the SHA-256 of its files'
      *  digests; one that has landed lands nothing, and one that landed with other files is refused. With none of the
-     *  caller's, so is a milestoned dataset's file that landed before and whose rows have changed since. Refused by name
-     *  where the deployment cannot land it or a file is missing. */
+     *  caller's, so is a milestoned dataset's file that landed before and whose rows, or whose reading, have changed since.
+     *  Refused by name where the deployment cannot land it or a file is missing. */
     public static ExecutionPlan load(ModelContext ctx, String deployment, String ingest, Map<String, DataRef> files,
             Set<String> mayBeEmpty, @Nullable String request) {
         ConnectionDefinition connection = DeploymentPlanner.history(ctx, deployment);
@@ -140,6 +146,18 @@ public final class HistoryPlanner {
 
         List<SqlDdl.Column> key() {
             return own().stream().filter(SqlDdl.Column::primaryKey).toList();
+        }
+
+        /** How the model has its file read, as one text: within which columns the file is all there is, what marks a row of
+         *  it deleted, and how each date and time is written. Its columns are its table's: other ones are refused. */
+        String read(Change.Milestoned m) {
+            List<Object> read = new ArrayList<>(List.of(m.scope()));
+            if (m.deletes() != null) {
+                read.add(List.of(m.deletes().deleteField(), m.deletes().deleteValues()));
+            }
+            dates.forEach((column, its) -> read.add(Arrays.asList(column, its.format() == null ? null : its.words(),
+                    its.zone())));
+            return Json.toCompact(read);
         }
 
         /** A column that being milestoned adds, by its name. */
@@ -230,8 +248,15 @@ public final class HistoryPlanner {
             return "is not one a history target lands so far: CSV files (Delta<CSV>, Snapshot<CSV>), appended or milestoned"
                     + " (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
         }
-        List<String> names = Stream.concat(columns.columns().stream().map(com.legend.protocol.TypeExpression.Column::name),
-                read.deleteIndicator() == null ? Stream.of() : Stream.of(read.deleteIndicator().deleteField())).toList();
+        List<String> own = columns.columns().stream().map(com.legend.protocol.TypeExpression.Column::name).toList();
+        String field = read.deleteIndicator() == null ? null : read.deleteIndicator().deleteField();
+        for (String column : own) {
+            if (field != null && !own.contains(field) && column.equalsIgnoreCase(field)) {
+                return "has no column '" + field + "', the field its ingest's delete indicator reads, but " + column
+                        + ", the same name to a database: write the field as the column is";
+            }
+        }
+        List<String> names = Stream.concat(own.stream(), field == null ? Stream.of() : Stream.of(field)).toList();
         List<String> added = appended ? IngestWords.BATCHES : IngestWords.MILESTONES;
         for (String name : names) {
             if (added.stream().anyMatch(name::equalsIgnoreCase)) {
@@ -450,16 +475,19 @@ public final class HistoryPlanner {
         }
 
         /** {@code l}'s file landed before, and a batch since the last time has added or ended a row in its scope: it does not
-         *  say whether it comes late or the data has gone back to it. */
+         *  say whether it comes late or the data has gone back to it. Or its delivery would land nothing, and the model had
+         *  it read another way that last time: its rows are not what it says now. */
         private static SqlExpr.Case.When changedSince(Landing l, Change.Milestoned m) {
             SqlSource last = new SqlSource.Subselect(select(read(METADATA, "m"), itsFile(l), List.of(value("batch",
-                    SqlType.Scalar.BIGINT, column("m", "table_batch_id")))).withOrderBy(List.of(SqlSelect.SortKey.desc(
-                            column("m", "table_batch_id")))).withLimit(1L), "f", null);
+                    SqlType.Scalar.BIGINT, column("m", "table_batch_id")), value(FILE_READ, SqlType.Scalar.VARCHAR,
+                            member("batch_source_info", FILE_READ)))).withOrderBy(List.of(SqlSelect.SortKey.desc(
+                                    column("m", "table_batch_id")))).withLimit(1L), "f", null);
             SqlExpr batch = column("f", "batch");
             SqlExpr added = SqlExpr.Call.of(SqlFn.GREATER, column("t", IngestWords.LAKE_IN_ID), batch);
             SqlExpr ended = and(SqlExpr.Call.of(SqlFn.GREATER_EQUAL, column("t", IngestWords.LAKE_OUT_ID), batch),
                     not(open()));
-            SqlExpr changed = new SqlExpr.Exists(select(kept(l, "t"), inScope(l, m, or(added, ended)), List.of(one())));
+            SqlExpr changed = or(new SqlExpr.Exists(select(kept(l, "t"), inScope(l, m, or(added, ended)), List.of(one()))),
+                    and(not(numbered()), not(EqSame.ofThePlansOwn(column("f", FILE_READ), text(l.read(m))))));
             return new SqlExpr.Case.When(new SqlExpr.Exists(select(last, changed, List.of(one()))), SqlExpr.Call.of(
                     SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.FILE_LANDED_BEFORE, List.of(text(l.table().table())))));
         }
@@ -532,6 +560,11 @@ public final class HistoryPlanner {
                 inserted = SqlExpr.Call.of(SqlFn.MINUS, inserted, again);
                 terminated = SqlExpr.Call.of(SqlFn.MINUS, column("k", "kept"), again);
             }
+            List<SqlExpr> file = new ArrayList<>(List.of(text("file_paths"), new SqlExpr.JsonArray(List.of(text(
+                    l.file().name()))), text(FILE_DIGEST), text(l.file().digest())));
+            if (l.change() instanceof Change.Milestoned m) {
+                file.addAll(List.of(text(FILE_READ), text(l.read(m))));
+            }
             SqlSource counts = tally("c", read(STAGED, "s"), null, brought);
             List<SqlSelect.Projection> row = List.of(
                     value("table_name", SqlType.Scalar.VARCHAR, text(l.name())),
@@ -540,9 +573,7 @@ public final class HistoryPlanner {
                     value("batch_status", SqlType.Scalar.VARCHAR, text("DONE")),
                     value("table_batch_id", SqlType.Scalar.BIGINT, column("b", "batch_id")),
                     value("ingest_request_id", SqlType.Scalar.VARCHAR, text(request)),
-                    value("batch_source_info", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(text("file_paths"),
-                            new SqlExpr.JsonArray(List.of(text(l.file().name()))), text(FILE_DIGEST),
-                            text(l.file().digest())))),
+                    value("batch_source_info", SqlType.Scalar.JSON, new SqlExpr.JsonObject(file)),
                     value("additional_metadata", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(text(INGEST),
                             text(ingest), text(DATASET), text(l.table().table())))),
                     value("batch_statistics", SqlType.Scalar.JSON, new SqlExpr.JsonObject(List.of(

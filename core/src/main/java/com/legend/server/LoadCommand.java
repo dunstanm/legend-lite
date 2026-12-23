@@ -58,7 +58,8 @@ final class LoadCommand {
                                    is refused. None given, the files are their own id, each with its dataset, so two
                                    deliveries of the very same files need an id each, and a milestoned dataset's file
                                    that landed before is refused where its rows have changed since: it may come late, or
-                                   go back to them
+                                   go back to them. So is one that lands nothing though the model now has it read another
+                                   way: its key, its deletes or its dates
               --duckdb-library FILE  as the server's
             The delivery is the ingest's next batch, and lands whole or not at all. Prints, as CSV, a line for each
             dataset: its batch's number, whether the delivery had landed already, its file's rows, and the rows it added,

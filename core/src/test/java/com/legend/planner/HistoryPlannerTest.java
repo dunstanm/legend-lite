@@ -136,6 +136,11 @@ class HistoryPlannerTest {
             refused(deltas(TRADES).replace("GONE", added), "t::File",
                     "declares the column " + added + ", which its history adds");
         }
+        for (String on : List.of("t::File", "t::Server")) {
+            refused(deltas(TRADES.replace("QTY", "'Gone'")), on, "has no column 'GONE', the field its ingest's delete indicator"
+                    + " reads, but Gone, the same name to a database: write the field as the column is");
+            assertEquals(List.of(), problems(deltas(TRADES.replace("QTY", "GONE")), on));
+        }
         for (String group : List.of("", " datasetGroup=main")) {
             refused(appended(TRADES.replace("TRADES", "BATCH_LOCK")).replace(" [", group + " ["), "t::File",
                     "is named as a table of lite's own");

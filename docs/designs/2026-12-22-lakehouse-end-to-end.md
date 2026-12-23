@@ -153,11 +153,14 @@ deliveries that really are alike, byte for byte, each need an id of their own.
 A snapshot's file that landed before and comes again with no id of the caller's does nothing while its rows are as it
 left them. Once a later batch has changed them, in its partitions where it has any, its delivery is refused: it may come
 late, or the data may have gone back to it, and only its sender knows which. An incremental's file is the same for the
-keys it holds. Downside: a script that sends no ids can stop at an old file.
+keys it holds. So is either's where its delivery would do nothing, and the model has since changed how it is read: its key
+or partitions, what marks a row deleted, or how it writes its dates. Its rows are then not what it says now. Downside: a
+script that sends no ids can stop at an old file, or after such a change.
 (Added 2026-12-22; this page had such a snapshot do nothing, which left the table wrong where the data had gone back.
 The user: "Okay", asked "Want me to build option 5 into #448, and then merge it into main once its checks and the second
 review pass?", option 5 being this, the narrowest of five put with their downsides. Amended 2026-12-23: it was said of
-snapshots alone, and of a whole delivery, so an old file sent beside another dataset's new one still landed.)
+snapshots alone, and of a whole delivery, so an old file sent beside another dataset's new one still landed; and a file
+sent again once the model's reading of it was put right did nothing.)
 
 **A key now has many rows.** Lite's class queries match rows by a table's declared key, so over every version they could
 mix a key's versions together. The table's key becomes the dataset's key with `LAKE_IN_ID`, as legend-engine's own

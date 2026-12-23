@@ -285,6 +285,58 @@ abstract class HistoryIncrementals {
         assertEquals(List.of("1,10", "2,10", "3,10"), p.rows("SELECT id, n FROM t WHERE " + OPEN + " ORDER BY id"));
     }
 
+    /** A file with no id that landed before lands nothing, so it is refused where the model read it otherwise then: what marks
+     *  a row deleted, how its times are written or what it is the whole of put right, only an id puts its rows right. */
+    @Test
+    void aFileTheModelReadsOtherwiseSinceNeedsAnId() throws Exception {
+        String database = on.database();
+        String t = "[ T( ID: BigInt[1], SEEN: Timestamp, GONE: Varchar(1) ) pk=[ ID ]; ]";
+        String file = "ID,SEEN,GONE\n1,2026-12-23 09:00:00,D\n2,,\n";
+        String mark = " deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['%s'])";
+        List<List<String>> readings = List.of(List.of("Delta<CSV>" + mark.formatted("Y"), "2,0,0", "1,9", "2,null", "3,null"),
+                List.of("Delta<CSV>" + mark.formatted("D"), "0,0,1", "2,null", "3,null"),
+                List.of("Delta<CSV>", "1,0,0", "1,9", "2,null", "3,null"),
+                List.of("Delta<CSV(timeZone='America/New_York')>", "0,1,0", "1,14", "2,null", "3,null"),
+                // all there is, no longer some keys' rows: that alone is another reading
+                List.of("Snapshot<CSV(timeZone='America/New_York')>", "0,0,1", "1,14", "2,null"),
+                // the first again: the last to land read the file otherwise
+                List.of("Delta<CSV>" + mark.formatted("Y"), "0,1,0", "1,9", "2,null"));
+        for (int batch = 1; batch <= readings.size(); batch++) {
+            List<String> reading = readings.get(batch - 1);
+            HistoryLoads.Project p = on.new Project(database, "t::Delta", reading.get(0) + " writeMode=BatchMilestoned", t, "");
+            if (batch == 1) {
+                p.load("another file", "T", "ID,SEEN,GONE\n3,,\n");
+            } else {
+                refusesTheOld("T", p, "T", file);
+            }
+            assertEquals(List.of("T," + (batch + 1) + ",false,2," + reading.get(1)), p.load(batch == 1 ? null : "read again, "
+                    + batch, "T", file));
+            assertEquals(List.of("T,2,true,2,2,0,0"), p.load(null, "T", file), reading.get(0));
+            assertEquals(reading.subList(2, reading.size()), p.rows("SELECT id, extract(hour FROM seen) FROM t WHERE " + OPEN
+                    + " ORDER BY id"), reading.get(0));
+        }
+    }
+
+    /** What the model says otherwise since that is no other reading of the file asks for no id, nor does a delivery that is
+     *  new for another dataset's file: that one lands, and puts the rows right. */
+    @Test
+    void aFileThatWouldLandAsItIsReadNeedsNone() throws Exception {
+        String database = on.database();
+        String two = "[ A( ID: BigInt[1], GONE: Varchar(1) ) pk=[ ID ]%1$s; B( ID: BigInt[1], GONE: Varchar(1) ) pk=[ ID ]%1$s; ]";
+        String file = "ID,GONE\n1,D\n2,\n";
+        String mark = "Delta<CSV> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['%s'])"
+                + " writeMode=BatchMilestoned";
+        on.new Project(database, "t::Two", mark.formatted("Y"), two.formatted(""), "").load(null, "A", file, "B", file);
+        HistoryLoads.Project corrected = on.new Project(database, "t::Two", mark.formatted("D"), two.formatted(""), "");
+        assertEquals(List.of("A,2,false,2,0,0,1", "B,2,false,0,0,0,0"), corrected.load(null, "A", file, "B", "ID,GONE\n"));
+
+        String snapshots = "Snapshot<CSV> writeMode=BatchMilestoned";
+        String again = on.database();
+        on.new Project(again, "t::Two", snapshots, two.formatted(""), "").load(null, "A", file, "B", file);
+        assertEquals(List.of("A,1,true,2,2,0,0", "B,1,true,2,2,0,0"), on.new Project(again, "t::Two", snapshots, two.formatted(
+                " preprocessors=[ OverwriteOnSnapshot ]"), "").load(null, "A", file, "B", file));
+    }
+
     /** Files with no id, most of them sent before: each is refused, or its keys hold just the rows it has. */
     @Test
     void aFileThatIsNotRefusedIsWhatItsKeysHold() throws Exception {
