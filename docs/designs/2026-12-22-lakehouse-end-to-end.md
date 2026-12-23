@@ -51,7 +51,7 @@ support". What `main` does today (read at `f1aae6aab1`; the partition row was al
 4. **Materialized views.**
 5. **Snowflake, BigQuery and Databricks:** steps 3 and 4 there. It needs lite's server to sign in to a database first:
    the design named above, which nobody has started and which can be built beside steps 2 to 4. Step 2's loads need no
-   server, and go there now, one database a pull request. (Amended 2026-12-23; this had step 2 wait with the others. The
+   server, so they do not wait for it: one database a pull request. (Amended 2026-12-23; this had step 2 wait with the others. The
    user: "We need to also run these on the cloud databases", "Append and snapshot too, everything we built needs to run on
    those".)
 6. **Barriers, availability and schedules.**
@@ -213,7 +213,8 @@ by ingest spec".)
   the transaction, since a statement that makes one ends the one it is in: a first batch refused after that, an empty
   snapshot say, leaves them behind, with no rows.
 - *Each ingest has a lock of its own,* a table `batch_lock_` and its path, with its last batch's number, since an update
-  there locks its whole table. Loads of one ingest take turns for the last step. Loads of different ones do not wait.
+  there locks its whole table. Loads of one ingest take turns for the last step. Loads of different ones wait for each
+  other only as they commit, since all of them write a row to `batch_metadata`: a second or two, with eight at once.
 - *A cluster key:* a table whose rows are compared is made `CLUSTER BY (LAKE_OUT_ID)`, which keeps its current rows
   together. Closing and adding 10,000 rows among 27 million took 4 seconds with it and 8 without. Downside: Snowflake
   sorts the table again after loads, and bills for that.
@@ -223,7 +224,11 @@ by ingest spec".)
   its pass phrase from the environment, as it reads a password.
 - *The driver,* Snowflake's own, is about 100 MB, so it is not part of the program. Whoever loads there puts its jar on
   the class path, and a load without it is refused in those words.
-- *Time:* TIMES
+- *Time,* with the program as shipped, its start and its signing in included: two rows took 11 to 15 seconds. A million
+  rows of four columns took 15 to 17 appended, and 20 to 21 as a snapshot, the first or one with 1% changed; of 50
+  columns (495 MB), 23 appended, 30 as a first snapshot and 26 as a later one. Eight loads of eight ingests, sent at the
+  same moment by one running program, were all in after 14 seconds, where the first version took 76. A load killed in
+  its last step was finished by Snowflake, and the next one took its usual time.
 
 **Upstream's cleaning settings** (`preprocessors`: drop exact duplicates, the highest version wins, trim spaces, keep
 the times beside the batch numbers) come last in the step. Until then they are refused by name, as today.
