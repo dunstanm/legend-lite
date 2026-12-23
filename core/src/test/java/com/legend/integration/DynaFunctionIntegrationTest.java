@@ -589,6 +589,33 @@ class DynaFunctionIntegrationTest extends AbstractDatabaseTest {
             }
         }
 
+        /** legend-engine's answers. */
+        @Test
+        @DisplayName("nullSafeEqual() is true of two nulls")
+        void testNullSafeEqual() {
+            sql("CREATE TABLE TEQ (ID INT, A VARCHAR(10), B VARCHAR(10))",
+                "INSERT INTO TEQ VALUES (1, 'x', 'x'), (2, 'x', 'y'), (3, 'x', NULL), (4, NULL, NULL), (5, NULL, 'y')");
+            for (Map.Entry<String, String> filter : Map.of(
+                    "nullSafeEqual(TEQ.A, TEQ.B)", "[[1], [4]]",
+                    "nullSafeEqual(toLower(TEQ.A), TEQ.B)", "[[1], [4]]",
+                    "nullSafeEqual(TEQ.A, 'x')", "[[1], [2], [3]]",
+                    "not(nullSafeEqual(TEQ.A, 'x'))", "[[4], [5]]").entrySet()) {
+                assertEquals(filter.getValue(), rows(withRuntime("""
+                        ###Pure
+                        Class model::R { id: Integer[1]; }
+                        ###Relational
+                        Database store::DB
+                        (
+                            Table TEQ ( ID INTEGER PRIMARY KEY, A VARCHAR(10), B VARCHAR(10) )
+                            Filter Same(TEQ.A = TEQ.B)
+                        )
+                        ###Mapping
+                        Mapping model::M ( model::R: Relational { ~filter [store::DB]Same id: [store::DB]TEQ.ID } )
+                        """.replace("TEQ.A = TEQ.B", filter.getKey()), "store::DB", "model::M"),
+                        "model::R.all()->project(~[id: x|$x.id])"), filter.getKey());
+            }
+        }
+
         @Test
         @DisplayName("isDistinct() uses IS DISTINCT FROM")
         void testIsDistinct() {

@@ -40,7 +40,7 @@ public final class DynaFnArms {
             DynaFn.DAY_OF_WEEK_NUMBER, DynaFn.EXTRACT_FROM_SEMI_STRUCTURED,
             DynaFn.GROUP, DynaFn.IF, DynaFn.INDEX_OF,
             DynaFn.IS_NOT_NULL, DynaFn.IS_NULL,
-            DynaFn.MD5, DynaFn.OR,
+            DynaFn.MD5, DynaFn.NULL_SAFE_EQUAL, DynaFn.OR,
             DynaFn.PARSE_DATE, DynaFn.POSITION,
             DynaFn.SHA1, DynaFn.SHA256, DynaFn.SPLIT_PART, DynaFn.SUB,
             DynaFn.SUBSTRING, DynaFn.TO_TIMESTAMP));

@@ -753,7 +753,7 @@ final class MappingReferences {
      *  ({@code MappingExpansion.structure}); the chain's names are the record's, checked where the model is built. */
     static void filterJoinFromItsTable(ClassMapping.Relational rcm, ResolvedMapping md, ModelBuilder model) {
         if (rcm.sourceUrl() != null || !(rcm.filter() instanceof FilterMapping.JoinMediated jm)
-                || jm.joinType() != null) {
+                || jm.inner()) {
             return;
         }
         LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
@@ -1001,7 +1001,7 @@ final class MappingReferences {
         void run() {
             // an (INNER) ~filter's row-exploding source comes first (JoinChainEmission.innerFilteredSource): its
             // chain from the main table as written, its filter, its main table
-            if (rcm.filter() instanceof FilterMapping.JoinMediated inner && inner.joinType() != null) {
+            if (rcm.filter() instanceof FilterMapping.JoinMediated inner && inner.inner()) {
                 chain(inner.joins(), inner.sourceDb(), null, main == null ? null : main.table(), true, true);
                 filter(inner);
                 if (main != null && model.findView(main.database(), main.table()).isEmpty()
@@ -1053,7 +1053,7 @@ final class MappingReferences {
             }
             // pass 3: a join-mediated ~filter's chain. That it starts at the set's table is legend-pure's rule
             // alone (legend-engine compiles the probe j1): an edition's check, filterJoinFromItsTable
-            if (rcm.filter() instanceof FilterMapping.JoinMediated jm && jm.joinType() == null) {
+            if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {
                 chain(jm.joins(), jm.sourceDb(), null, mainTable, true, false);
             }
             // the ~filter (applyFilter); a direct one's condition is translated with no join target
@@ -1063,7 +1063,7 @@ final class MappingReferences {
                 }
                 directFilterTarget(direct, directDb);
             }
-            if (rcm.filter() instanceof FilterMapping.JoinMediated jm && jm.joinType() == null) {
+            if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {
                 filter(jm);
             }
             if (!rcm.groupBy().isEmpty()) {

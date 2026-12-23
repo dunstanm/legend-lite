@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -1344,12 +1345,14 @@ class MappingNormalizerTest {
         AppliedFunction tableRef = (AppliedFunction) joinCall.parameters().get(0);
         assertEquals("tableReference", fn(tableRef));
 
-        // Filter condition: $row.Person_Firm.IS_ACTIVE == 1
+        // Filter condition: $row.Person_Firm.IS_ACTIVE == 1, the column an SQL scalar as in a direct filter
         LambdaFunction filterLambda = (LambdaFunction) filterCall.parameters().get(1);
         assertEquals(List.of(new Variable("row")), filterLambda.parameters());
         AppliedFunction eq = (AppliedFunction) sole(filterLambda.body());
         assertEquals("equal", fn(eq));
-        AppliedProperty leftCol = (AppliedProperty) eq.parameters().get(0);
+        AppliedFunction leftToOne = (AppliedFunction) eq.parameters().get(0);
+        assertEquals(Pure.Lite.TRUST_ONE, leftToOne.function());
+        AppliedProperty leftCol = (AppliedProperty) leftToOne.parameters().get(0);
         assertEquals("IS_ACTIVE", leftCol.property());
         AppliedProperty filterAlias = (AppliedProperty) leftCol.receiver();
         assertEquals("Person_Firm", filterAlias.property(),
@@ -4336,27 +4339,37 @@ class MappingNormalizerTest {
     }
 
     @Test
-    @DisplayName("P5-4: an (INNER) ~filter whose condition is NULL-TOLERANT is loud")
-    void innerMappingFilterWithNullTolerantConditionIsLoud() {
-        ParsedModel parsed = com.legend.testing.Own.model(
-                "Class model::Firm { legalName: String[1]; } "
-                        + "\n###Relational\nDatabase db::DB ( "
-                        + "  Table FT (ID INTEGER PRIMARY KEY, NAME VARCHAR(50)) "
-                        + "  Table PT (ID INTEGER PRIMARY KEY, FIRM_ID INTEGER, ACTIVE INTEGER) "
-                        + "  Join F_P (FT.ID = PT.FIRM_ID) "
-                        + "  Filter MaybeActive ( isNull(PT.ACTIVE) ) "
-                        + ") "
-                        + "\n###Mapping\nMapping my::M ( "
-                        + "  *model::Firm: Relational { "
-                        + "    ~filter [db::DB] (INNER) @F_P | [db::DB] MaybeActive "
-                        + "    ~mainTable [db::DB] FT "
-                        + "    legalName: FT.NAME "
-                        + "  } "
-                        + ")");
-        String reasons = poisonReasons(parsed);
-        assertTrue(reasons.contains("NULL-TOLERANT"),
-                () -> "a null-tolerant (INNER) condition must be loud (LEFT+WHERE would keep"
-                        + " parents the engine's INNER join drops); got: " + reasons);
+    @DisplayName("an (INNER) ~filter a null passes keeps its join's condition; one a null fails needs none")
+    void innerMappingFilterKeepsToTheRowsItsJoinFinds() {
+        for (Map.Entry<String, String> filter : Map.of("isNull(PT.ACTIVE)", "and", "PT.ACTIVE is null", "and",
+                "coalesce(PT.ACTIVE, 1) = 1", "and", "PT.ACTIVE = 1 or PT.ID is null", "and", "PT.ACTIVE = 1", "equal",
+                "PT.ACTIVE <> 1", "notEqualAnsi", "PT.ACTIVE = 1 or PT.ID = 2", "or").entrySet()) {
+            ParsedModel parsed = com.legend.testing.Own.model("""
+                    Class model::Firm { legalName: String[1]; }
+                    ###Relational
+                    Database db::DB
+                    (
+                        Table FT (ID INTEGER PRIMARY KEY, NAME VARCHAR(50))
+                        Table PT (ID INTEGER PRIMARY KEY, FIRM_ID INTEGER, ACTIVE INTEGER)
+                        Join F_P (FT.ID = PT.FIRM_ID)
+                        Filter Kept (PT.ACTIVE = 1)
+                    )
+                    ###Mapping
+                    Mapping my::M
+                    (
+                        *model::Firm: Relational
+                        {
+                            ~filter [db::DB] (INNER) @F_P | [db::DB] Kept
+                            ~mainTable [db::DB] FT
+                            legalName: FT.NAME
+                        }
+                    )
+                    """.replace("PT.ACTIVE = 1", filter.getKey()));
+            AppliedFunction kept = spine(soleSynth(normalizeViaPipeline(parsed))).get(2);
+            assertEquals("filter", simpleName(kept.function()));
+            AppliedFunction condition = (AppliedFunction) ((LambdaFunction) kept.parameters().get(1)).body().get(0);
+            assertEquals(filter.getValue(), simpleName(condition.function()), filter.getKey());
+        }
     }
 
     @Test

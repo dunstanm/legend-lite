@@ -163,6 +163,7 @@ public final class DynaFnDecisions {
             Map.entry(DynaFn.NOW, PURE),
             Map.entry(DynaFn.NTH, PURE),
             Map.entry(DynaFn.NTILE, PURE),
+            Map.entry(DynaFn.NULL_SAFE_EQUAL, TRANSLATED),
             Map.entry(DynaFn.OBJECT_REFERENCE_IN, PURE),
             Map.entry(DynaFn.OR, PURE),
             Map.entry(DynaFn.PARSE_BOOLEAN, PURE),

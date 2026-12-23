@@ -25,6 +25,8 @@ final class Pipeline {
     // "A__B") AND the lookup readers use to recover the slot name,
     // rather than re-flattening the hop list (which is lossy).
     final Map<List<String>, String> pathToSlot = new LinkedHashMap<>();
+    /** The join of each physical sub-row slot. */
+    final Map<String, JoinChainEmission.Joined> joined = new LinkedHashMap<>();
     /** Class-typed navigate slots: property name -> MINTED alias (differs
      * when the property name collides with a physical main-table column
      * — the milestoningmap 'exchange' case). */
