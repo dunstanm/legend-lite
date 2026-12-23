@@ -12,7 +12,9 @@ package com.legend.base;
  * scope). {@link #stop} carries no row and
  * sends no statement: it marks the run stopped ({@link #mark}) and calls each {@link Cancel} the run's thread
  * registered for the statements it has open ({@link #cancelOpen}), which only signal the driver (JDBC's
- * {@code Statement.cancel}).
+ * {@code Statement.cancel}). One act goes further: a connection the run holds to itself ({@link #hold}) is closed
+ * under it ({@link #cutHeld}) where the run has not ended long after its cancels, since a cancel has to cross the
+ * network that lost the database.
  * The two are apart so that a transport marks a stop on its own thread at once and sends the cancels from another: a
  * driver's cancel can open a connection of its own (MariaDB's sends {@code KILL QUERY}), which no transport thread
  * waits on (the audit of PR #274, should-fix a). The run's
@@ -72,6 +74,31 @@ public final class RunControl {
         void cancel() throws Exception;
     }
 
+    /** What closes a connection the run holds, whatever its thread waits for on it: called at most once, from the
+     *  stopping thread. */
+    @FunctionalInterface
+    public interface Cut {
+        void cut() throws Exception;
+    }
+
+    /** A connection the run holds to itself ({@link #hold}), until the run lets it go. */
+    public final class Held {
+        private final Cut cut;
+        private boolean wasCut;
+
+        private Held(Cut cut) {
+            this.cut = cut;
+        }
+
+        /** The run lets the connection go: nothing cuts it from here on. Answers whether it was cut while held. */
+        public boolean letGo() {
+            synchronized (RunControl.this) {
+                held.remove(this);
+                return wasCut;
+            }
+        }
+    }
+
     /** A statement's registration ({@link #watch}), ended when the statement closes. */
     public interface Watch extends AutoCloseable {
         @Override
@@ -110,7 +137,9 @@ public final class RunControl {
     /** The cancels of the run's open statements, in the order they opened (one, unless a statement is sent while
      *  another's rows are read); guarded by this. */
     private final java.util.ArrayList<Cancel> open = new java.util.ArrayList<>(2);
-    /** A cancel that failed, kept for the run's stop to carry; guarded by this. */
+    /** The connections the run holds to itself; guarded by this. */
+    private final java.util.ArrayList<Held> held = new java.util.ArrayList<>(1);
+    /** A cancel or a cut that failed, kept for the run's stop to carry; guarded by this. */
     private @Nullable Exception cancelFailed;
     /** How deep the run's thread is in {@link #undoing}: read and written by the run's thread alone. */
     private int undoing;
@@ -226,14 +255,53 @@ public final class RunControl {
                 try {
                     open.get(i).cancel();
                 } catch (Exception failed) {
-                    if (cancelFailed == null) {
-                        cancelFailed = failed;
-                    } else {
-                        cancelFailed.addSuppressed(failed);
-                    }
+                    failedToStop(failed);
                 }
             }
             return !open.isEmpty();
+        }
+    }
+
+    /**
+     * A connection the run holds to itself, which {@code cut} closes: one that no other run and no kept database is
+     * reached by, since whatever is on it ends with it. Held from its opening until {@link Held#letGo}, so a cut
+     * reaches what no cancel does: a transaction's end, what undoes the run's work.
+     */
+    public Held hold(Cut cut) {
+        Held taken = new Held(cut);
+        synchronized (this) {
+            held.add(taken);
+        }
+        return taken;
+    }
+
+    /**
+     * Each connection the run holds closed under it, once the run is marked stopped: the last act of a stop, for a run
+     * its cancels did not end. A cut that fails is kept, as a cancel's failure is.
+     */
+    public void cutHeld() {
+        if (reason.get() == null) {
+            throw new IllegalStateException("connections cut on a run that was not stopped");
+        }
+        synchronized (this) {
+            for (Held connection : held) {
+                if (!connection.wasCut) {
+                    connection.wasCut = true;
+                    try {
+                        connection.cut.cut();
+                    } catch (Exception failed) {
+                        failedToStop(failed);
+                    }
+                }
+            }
+        }
+    }
+
+    private void failedToStop(Exception failed) {
+        if (cancelFailed == null) {
+            cancelFailed = failed;
+        } else {
+            cancelFailed.addSuppressed(failed);
         }
     }
 

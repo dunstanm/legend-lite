@@ -147,11 +147,18 @@ public final class Sessions {
         private final boolean owning;
         private final SessionState state = new SessionState();
         private final @com.legend.base.Nullable FileFolder folder;
+        private final com.legend.base.RunControl.@com.legend.base.Nullable Held held;
 
         Jdbc(Connection c, boolean owning, @com.legend.base.Nullable FileFolder folder) {
+            this(c, owning, folder, null);
+        }
+
+        Jdbc(Connection c, boolean owning, @com.legend.base.Nullable FileFolder folder,
+                com.legend.base.RunControl.@com.legend.base.Nullable Held held) {
             this.c = c;
             this.owning = owning;
             this.folder = folder;
+            this.held = held;
         }
 
         @Override
@@ -178,8 +185,25 @@ public final class Sessions {
                 c.close();
             } catch (SQLException e) {
                 throw RaisedErrors.connectionError(e);
+            } finally {
+                letGo(held);
             }
         }
+    }
+
+    /**
+     * {@code c}, a connection to a database a URL reaches, held by the run on this thread ({@link
+     * com.legend.base.RunControl#hold}): what the run's stop closes where a cancel cannot reach the database. Null
+     * where nothing stops the run. Never a connection an in-memory database lives by: it would end with it.
+     */
+    private static com.legend.base.RunControl.@com.legend.base.Nullable Held heldByItsRun(Connection c) {
+        com.legend.base.RunControl control = com.legend.base.RunScope.waitControl();
+        return control == null ? null : control.hold(() -> c.abort(Runnable::run));
+    }
+
+    /** {@code held} let go by its run; answers whether its connection was closed under the run meanwhile. */
+    private static boolean letGo(com.legend.base.RunControl.@com.legend.base.Nullable Held held) {
+        return held != null && held.letGo();
     }
 
     /**
@@ -805,7 +829,7 @@ public final class Sessions {
                 session.state().settingsHeld(settings);
                 return session;
             }
-            return opened(DriverManager.getConnection(url.url(), connector.serverAccess()), settings);
+            return openedAt(DriverManager.getConnection(url.url(), connector.serverAccess()), settings);
         } catch (SQLException e) {
             throw RaisedErrors.connectionError(e);
         }
@@ -821,7 +845,7 @@ public final class Sessions {
         access.setProperty("user", user);
         access.setProperty("password", password);
         try {
-            return opened(DriverManager.getConnection(url.url(), access), settings);
+            return openedAt(DriverManager.getConnection(url.url(), access), settings);
         } catch (SQLException e) {
             throw RaisedErrors.connectionError(e);
         }
@@ -885,12 +909,14 @@ public final class Sessions {
     private static Connection openedForPool(String url, DatabaseConnector connector,
             java.util.List<com.legend.executionplan.PlannedSql> opening) throws SQLException {
         Connection made = DriverManager.getConnection(url, connector.serverAccess());
+        com.legend.base.RunControl.Held held = heldByItsRun(made);
         boolean setUp = false;
         try {
             JdbcStatements.setUp(made, opening);
             setUp = true;
             return made;
         } finally {
+            letGo(held);
             if (!setUp) {
                 closeAfterFailure(made);
             }
@@ -913,10 +939,12 @@ public final class Sessions {
      *  it ({@link SessionState#sentProgramsOwnSql}). */
     private static final class OnPooled extends Session {
         private final ConnectionPool.Lent<Connection> borrowed;
+        private final com.legend.base.RunControl.@com.legend.base.Nullable Held held;
         private final Jdbc session;
 
         OnPooled(ConnectionPool.Lent<Connection> borrowed) {
             this.borrowed = borrowed;
+            this.held = heldByItsRun(borrowed.held());
             this.session = new Jdbc(borrowed.held(), false, null);
         }
 
@@ -936,7 +964,8 @@ public final class Sessions {
         }
 
         /** The connection's transaction ended, then the connection given back to be kept; given back to be closed
-         *  where that failed (a connection gone dead, a database restarted) or a program's own SQL ran on it. */
+         *  where that failed (a connection gone dead, a database restarted), its run's stop closed it, or a program's
+         *  own SQL ran on it. Let go before it is given back, so no stop of this run closes it under the next. */
         @Override
         public void close() {
             boolean ended = false;
@@ -947,7 +976,8 @@ public final class Sessions {
                 // not as it was lent: never lent again (dropped, as a close's failure is: the product writes no log of
                 // its own, and the next request opens another)
             } finally {
-                borrowed.giveBack(ended && !state().sentProgramsOwnSql());
+                boolean cut = letGo(held);
+                borrowed.giveBack(ended && !cut && !state().sentProgramsOwnSql());
             }
         }
     }
@@ -957,6 +987,13 @@ public final class Sessions {
      *  ({@code JdbcStatements.check}; the C checkpoint's SHOULD-FIX 3, 2026-11-12). */
     private static Session opened(Connection connection, com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {
         Session session = owned(connection);
+        session.state().settingsHeld(settings);
+        return session;
+    }
+
+    /** {@link #opened}, for a connection to a database a URL reaches: held by its run until the session closes. */
+    private static Session openedAt(Connection connection, com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {
+        Session session = new Jdbc(connection, true, null, heldByItsRun(connection));
         session.state().settingsHeld(settings);
         return session;
     }

@@ -92,6 +92,28 @@ final class RunControlTest {
     }
 
     @Test
+    @DisplayName("a connection the run holds is cut once, only once the run is marked; one it let go is not")
+    void whatTheRunHoldsIsCutOnce() {
+        RunControl control = new RunControl();
+        List<String> cut = new ArrayList<>();
+        IllegalStateException cutFailed = new IllegalStateException("the cut failed");
+        RunControl.Held kept = control.hold(() -> cut.add("kept"));
+        RunControl.Held gone = control.hold(() -> cut.add("gone"));
+        control.hold(() -> {
+            throw cutFailed;
+        });
+        assertThrows(IllegalStateException.class, control::cutHeld, "no cut before the run is marked");
+        assertEquals(false, gone.letGo());
+        control.stop(RunControl.Reason.GONE);
+        assertEquals(List.of(), cut, "a stop's cancels cut nothing");
+        control.cutHeld();
+        control.cutHeld();
+        assertEquals(List.of("kept"), cut);
+        assertEquals(true, kept.letGo(), "the run learns that it was cut");
+        assertEquals(List.of(cutFailed), List.of(control.stoppedBy(new IllegalStateException()).getSuppressed()));
+    }
+
+    @Test
     @DisplayName("what undoes the run's own work is neither refused nor watched once stopped; outside it, the stop holds")
     void undoingOnceStopped() {
         RunControl control = new RunControl();

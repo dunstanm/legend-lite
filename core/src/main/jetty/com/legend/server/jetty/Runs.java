@@ -47,12 +47,17 @@ import java.util.concurrent.TimeoutException;
  *       moment Jetty stops its connector, every run still inside is stopped, before the connections close and before
  *       a thread still inside is interrupted.</li>
  * </ul>
- * The stopping thread only signals: it marks the run stopped at once ({@link RunControl#mark}), and the run's open
- * statements' cancels are sent from a thread of their own ({@link #stop}), so no transport thread waits on a driver's
- * cancel (MariaDB's opens a connection of its own to send {@code KILL QUERY}; the audit of PR #274, should-fix a). It
- * carries no row and sends no statement of the run's.
+ * The stopping thread marks the run stopped at once ({@link RunControl#mark}), and the run's open statements' cancels
+ * are sent from a thread of their own ({@link #stop}), so no transport thread waits on a driver's cancel (MariaDB's
+ * opens a connection of its own to send {@code KILL QUERY}; the audit of PR #274, should-fix a). That thread then
+ * closes the connections a run that has not ended still holds. It carries no row and sends no statement of the run's.
  */
 final class Runs {
+
+    /** How long after its stop a run keeps a connection of its own to a database before it is closed under it: far
+     *  longer than a cancelled statement and what undoes a run's work take, and no longer than the PostgreSQL driver
+     *  waits on a cancel the network lost. */
+    private static final Duration CUT_AFTER = Duration.ofSeconds(10);
 
     private final Duration deadline;
     private final Scheduler scheduler;
@@ -92,24 +97,27 @@ final class Runs {
      * {@code run} marked stopped, for {@code why}, on the calling thread, and its open statements' cancels sent from a
      * thread of their own, then sent again while a statement stays open, after waits of 50, 100, 200 and 400 ms (at
      * 50, 150, 350 and 750 ms): a cancel that reached a statement before its driver began to run it is lost (DuckDB's
-     * and MariaDB's return when no query runs; the audit of PR #274, should-fix b), and the next reaches it running. A
-     * second stop of the same run is a no-op.
+     * and MariaDB's return when no query runs; the audit of PR #274, should-fix b), and the next reaches it running.
+     * What the run holds {@link #CUT_AFTER} its stop is closed ({@link RunControl#cutHeld}). A second stop of the same
+     * run is a no-op.
      */
     static void stop(RunControl run, RunControl.Reason why) {
         if (!run.mark(why)) {
             return;
         }
         Thread.ofVirtual().name("legend-run-stop").start(() -> {
-            long again = 50;
-            while (run.cancelOpen() && again <= 400) {
-                try {
+            long cutAt = System.nanoTime() + CUT_AFTER.toNanos();
+            try {
+                // a cancel can itself wait on the lost network, so the time is read after each
+                for (long again = 50; run.cancelOpen() && again <= 400 && System.nanoTime() - cutAt < 0; again *= 2) {
                     Thread.sleep(again);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return;
                 }
-                again *= 2;
+                Thread.sleep(Duration.ofNanos(Math.max(0, cutAt - System.nanoTime())));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
             }
+            run.cutHeld();
         });
     }
 

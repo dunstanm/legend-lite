@@ -45,7 +45,8 @@ that the contributor should decide the two "with our facts - and our suggestion 
   under each.
 
 Changed by the contributor since, awaiting the owner's ruling: how a clash is told from another failure (departure (l)),
-and how the closing past the most kept is shared (departure (f)).
+how the closing past the most kept is shared (departure (f)), and what a run's stop does on a network gone silent
+(departure (m)).
 
 The list of what exec may do beyond sending a plan's statements names the rerun as its fourth case, (d), on the owner's
 word of the same day: `docs/TENET_CHARTER.md` (A3), `AGENTS.md` (invariant 3) and its ruling
@@ -407,6 +408,37 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     `main`.
   - What it does not promise: turns. Under many clients on one row a write may run out of tries (Evidence, "Requests
     sharing one open file"), where one session lent in turn refuses none.
+
+- **(m) A run's stop closes the connections the run still holds, ten seconds after it (D21: the stopping thread "only
+  signals").** Asked for on the pull request from the owner's side, 2026-12-23; how it is done, and the wording below, are
+  the contributor's, awaiting the owner's ruling.
+  - Why: on a network that carries nothing and closes nothing, the driver's cancel never arrives, and the run's thread
+    waits in the driver's read with no bound. The request passes its deadline unanswered and keeps its `--max-queries`
+    place. `main` has it too.
+  - What is done: a session on a database a URL reaches has its run hold its connection from the opening to the
+    give-back (`RunControl.hold`), and the transport, ten seconds after a stop, closes each one still held
+    (`RunControl.cutHeld`, JDBC's `Connection.abort`, from `Runs.stop`). The run's thread meets the failure, the request
+    is answered as stopped, its place is free, and the pool closes the connection rather than keep it. One given back is
+    held no longer, so no stop reaches the next request's. An in-memory database's connection is never held: the database
+    would end with it.
+  - Proposed for D21, and for its amendment of Q4 in `docs/PLAN_AND_RESULT_MODEL_2026_10_18.md`: "A thread that is not the
+    run's may call the driver's cancel of a statement the run has open, and, once ten seconds have passed since the stop,
+    close a connection the run opened for itself alone and still holds. It carries no row, sends no statement and decides
+    nothing."
+  - Why the connection and not, as in the trial on the pull request, a statement's third cancel: a transaction's end at
+    the give-back, a connection's setup and a file's bytes wait on the same network, and the first two have no statement
+    that a cancel of this run's reaches. The third cancel also comes 150 ms after a stop, on a healthy network too.
+  - Why ten seconds: the PostgreSQL driver's own cancel waits as long for a network that does not answer, and a shorter
+    time would cut a run that is undoing its work.
+  - What it does not cover: a thread stuck writing over TLS (a file's bytes on their way as the network goes silent),
+    which Java's TLS socket waits for before it closes, so that load ends only when the operating system gives the
+    connection up (tried on PostgreSQL 17: a read over TLS ends at once, a write not within 15 seconds); MongoDB's
+    sessions, which hold no JDBC connection; and a driver whose own cancel waits longer than ten seconds, which the close
+    waits for.
+  - `SilentNetworkPostgresTest`: two requests that hold every place, the network silent under them, each answered 504, the
+    next request on another road answered while it is still silent. `ServerPoolPostgresTest` and
+    `HistoryLoadsPostgresTest`: a read, a transaction's end, a setup and a file's bytes each end once cut, the connection
+    not kept, and one given back not cut.
 
 ## The one-seam goal
 
