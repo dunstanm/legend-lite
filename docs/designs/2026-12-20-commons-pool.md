@@ -64,8 +64,9 @@ facts - and our suggestion and why".
   driver's open is bounded by its connector, and `DriverTimeoutsTest` holds every driver to both. To rule: the ten
   seconds, and the two drivers that test names as still waiting.
 - **(n)** *New, to rule:* a connection to PostgreSQL, MariaDB or MySQL that has been silent for 10 seconds is asked for a
-  sign of life every 5 (TCP keepalive), and is lost after 3 that nothing answers: a read on a dead network fails in
-  about 25 seconds instead of at (m)'s bound, and a slow query is not cut, since the server's system answers for it. A
+  sign of life every 5 (TCP keepalive), and is lost after 6 that nothing answers: a read on a dead network fails in
+  about 40 seconds instead of at (m)'s bound, and a slow query is not cut, since the server's system answers for it.
+  *What it costs:* an outage of more than 25 seconds can now end the queries running through it, which used to finish. A
   connection lost under a query is then the connection's failure, 500 `internal`, not the query's (422) nor a stop's
   (504). To rule: the three numbers, and that answer for every error of SQLSTATE class 08 and for 57P, the codes with
   which PostgreSQL ends a session itself.

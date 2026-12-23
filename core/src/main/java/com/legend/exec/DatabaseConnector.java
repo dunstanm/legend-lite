@@ -186,8 +186,10 @@ public interface DatabaseConnector {
     /** How long one that did not answer is given before it is asked again. */
     static final java.time.Duration ASKED_EVERY = java.time.Duration.ofSeconds(5);
 
-    /** How many go unanswered before the connection is lost, and a read on it fails. */
-    static final int UNANSWERED = 3;
+    /** How many go unanswered before the connection is lost, and a read on it fails. A network that is out for as long
+     *  as they span, 25 seconds, and comes back loses no query: fewer would find a dead server sooner, and end healthy
+     *  queries in a shorter outage. */
+    static final int UNANSWERED = 6;
 
     /** The driver's properties a connection to a SERVER database this connector's opening names ({@link
      *  Sessions.Opening.Url}) is opened with, pooled or not (the serving path's step 6, pooling): the bounds of its

@@ -473,15 +473,16 @@ Fixing these one at a time means owning a pool implementation. The contributor p
   - Why: (m) counts from the last byte, and a server at work on a long query sends none, so it cannot be shorter than the
     longest run. A read lost at its start waits 10 minutes at the default deadline, 20 over TLS. TCP keepalive tells the
     two apart: the server's system answers it, however long the query.
-  - What is done: 10 seconds without a byte and the connection is asked, then every 5, and after 3 that nothing answers
+  - What is done: 10 seconds without a byte and the connection is asked, then every 5, and after 6 that nothing answers
     the system fails the read (`DatabaseConnector.ASKED_AFTER`, `ASKED_EVERY`, `UNANSWERED`). The three numbers are
     proposed by the contributor. Linux's own are 2 hours, 75 seconds and 9. PostgreSQL's driver leaves it off; MariaDB's
     turns it on with the system's times, so it asked nothing for 2 hours.
   - MariaDB's driver, MySQL's too, takes the three as properties. PostgreSQL's takes only on or off (`tcpKeepAlive`), so
     its sockets are made by a class of exec's that sets them (`KeepAliveSockets`, its `socketFactory`). Both are needed:
-    without `tcpKeepAlive` the driver turns it off on the socket it was given.
-  - Measured on Linux (Ubuntu 24.04, PostgreSQL 16, the runner's MySQL), packets dropped both ways by `iptables` a few
-    seconds into a query, from the drop:
+    without `tcpKeepAlive` the driver turns it off on the socket it was given, and that read, or one with `tcpKeepAlive`
+    alone, was still waiting at 100 seconds.
+  - Measured on one connection, on Linux (Ubuntu 24.04, PostgreSQL 16, the runner's MySQL), packets dropped both ways by
+    `iptables` a few seconds into a query, from the drop, with 3 unanswered, where 6 waits 15 seconds more:
 
     | The read | With keepalive | As before |
     |---|---|---|
@@ -489,10 +490,30 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     | PostgreSQL, TLS | failed at 22.5 s | not run |
     | MySQL | failed at 20.8 s | still waiting at 65 s |
     | MySQL, TLS | failed at 22.3 s | not run |
-    | PostgreSQL, `tcpKeepAlive` alone, or the sockets alone | still waiting at 100 s | |
     | A healthy 60 s query (PostgreSQL, its TLS, MySQL) | answered | |
 
     Over TLS the close took no time, where (m)'s is waited twice: the socket has failed already.
+  - **Why 6: what it costs a healthy query.** `main` sends nothing while a query runs, so a network that goes out under
+    one and comes back loses nothing. With a keepalive, an outage longer than its questions span (5 seconds times one
+    less than their number) ends queries that were well. Measured through lite's server on PostgreSQL, 40 queries of 90
+    seconds for each case, begun over 10 seconds:
+
+    | Unanswered | A dead read failed at | No query lost in an outage of | Lost in a longer one | At 20 % of packets lost each way | At 30 % |
+    |---|---|---|---|---|---|
+    | 3 | 16 to 26 s | 9 s | 14 at 14 s, 38 at 20 s | 9 | 17 |
+    | **6** | 31 to 41 s | 24 s | 10 at 28 s, 33 at 34 s | 1 | 2 |
+    | 10 | 52 to 61 s | 44 s | 8 at 48 s | 0 | 0 |
+    | `main` | at (m)'s bound | 30 s, the longest tried | none | 0 | 0 |
+
+    `main`'s row is from a run of 70-second queries. At 10 % of packets lost, 3 unanswered lost 1 of 40 and 6 none.
+  - Under load, `main` beside this change with 3 unanswered, on a runner of 4 cores:
+    - 100 clients asking short queries, three rounds each: 794 to 1,027 requests a second on `main`, 918 to 941 here,
+      none failed; the rounds differ by more than the two do. 100 connections opened at once: 0.31 s and 0.32 s (the
+      median of 20).
+    - The network dropped under 60 running queries and 40 idle connections to one database, `--run-deadline` 60 seconds:
+      the 60 were answered at 21 seconds here, 65 on `main`. A second database went on being answered in both, none
+      failed. A request that came for the lost one ended in 10 to 11 seconds in both, by the open's own bound. All 100
+      asked once the network was back were answered, and neither server held more descriptors than before.
   - What the request gets, where its answer has not begun: 500 `internal`, the connection's failure, not 504. One whose
     rows are on their way ends as any failure in the middle does. The pool closes the connection rather than keep it.
   - *To rule, with the numbers:* PostgreSQL's driver raises a plain `SQLException` with SQLSTATE 08006 for a lost

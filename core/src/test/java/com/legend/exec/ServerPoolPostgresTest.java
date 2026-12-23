@@ -584,7 +584,7 @@ class ServerPoolPostgresTest {
             assertTrue(socket.getOption(java.net.StandardSocketOptions.SO_KEEPALIVE));
             assertEquals(10, socket.getOption(jdk.net.ExtendedSocketOptions.TCP_KEEPIDLE));
             assertEquals(5, socket.getOption(jdk.net.ExtendedSocketOptions.TCP_KEEPINTERVAL));
-            assertEquals(3, socket.getOption(jdk.net.ExtendedSocketOptions.TCP_KEEPCOUNT));
+            assertEquals(6, socket.getOption(jdk.net.ExtendedSocketOptions.TCP_KEEPCOUNT));
         }
     }
 

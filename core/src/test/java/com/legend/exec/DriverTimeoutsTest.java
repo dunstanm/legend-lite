@@ -195,7 +195,7 @@ class DriverTimeoutsTest {
             assertEquals(true, configuration.getMethod("tcpKeepAlive").invoke(read));
             assertEquals(10, configuration.getMethod("tcpKeepIdle").invoke(read));
             assertEquals(5, configuration.getMethod("tcpKeepInterval").invoke(read));
-            assertEquals(3, configuration.getMethod("tcpKeepCount").invoke(read));
+            assertEquals(6, configuration.getMethod("tcpKeepCount").invoke(read));
         }
     }
 
