@@ -26,7 +26,9 @@ user, 2026-12-23: "Yes risk on swaps next, let's get swaps working end to end th
 "Shall I build risk on swaps next, before the other products?"
 
 **Amended 2026-12-23** with what building it showed: values and deltas come from one run (`results`), a book's deltas are
-its trades' summed, and QuantLib's own bumps are the check.
+its trades' summed, QuantLib's own bumps are the check, and SQLite is not asked for deltas. Signed off by the user,
+2026-12-23: "Yes accept", to "Do you accept these four changes to the pricing page, so I can record your yes there and
+merge risk on swaps (PR #460) into main?"
 
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that

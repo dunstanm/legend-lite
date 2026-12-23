@@ -16,7 +16,8 @@ contracts' terms apart from trades, valuations apart from scenarios, and the his
 2026-12-22: "Yes sign off with swaps first and ask Dunstan", to "Do you sign off #442 with swaps priced first, and
 shall I post its five questions to dunstanm there?"
 
-**Amended 2026-12-23** with version 1's page: sensitivities come by trade, and a book's are its trades' summed.
+**Amended 2026-12-23** with version 1's page: sensitivities come by trade, and a book's are its trades' summed. Signed off
+by the user, 2026-12-23, with that page's: "Yes accept".
 
 This page is the shape of pricing and risk in lite for every product a bank trades, and the order to build it in.
 Version 1, linear rates, is its first phase: `2026-12-20-pricing-v1-linear-rates.md`, revised to match. The work starts

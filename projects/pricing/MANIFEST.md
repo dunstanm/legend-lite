@@ -61,6 +61,8 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
 
 - **A delta is exact:** the derivative of the trade's value by that point's zero rate, times 0.0001, whether the curve
   holds zero rates or discount factors. No curve is moved and priced again.
+- **Traders know it as DV01 by tenor** (bucketed DV01). The sign is what the trade gains when the rate rises, as in ISDA's
+  margin model, which calls it PV01. Some quote DV01 for a fall, with the opposite sign.
 - **A book's deltas are its trades', added up,** as above. Added over every point, a trade's are what it gains if every
   point's zero rate rises by a basis point, to first order.
 - **Ask `results` where you want both.** Values and deltas share all but the last step: on 10,000 swaps in a DuckDB file
