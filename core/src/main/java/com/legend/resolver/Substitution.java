@@ -1993,11 +1993,8 @@ final class Substitution {
             }
         }
         List<String> path = pathOf(n, target.userVar());
-        if (path != null && path.size() == 2) {
-            return rewritePath(path.get(0), path.get(1), n);
-        }
-        if (path != null && path.size() > 2) {
-            return rewriteMultiHop(path, n);
+        if (path != null && path.size() >= 2) {
+            return absentWith(n, path.size() == 2 ? rewritePath(path.get(0), path.get(1), n) : rewriteMultiHop(path, n));
         }
         String prop = propertyOnUserVar(n, target.userVar());
         if (prop != null) {
@@ -2470,6 +2467,14 @@ final class Substitution {
                     ni.properties().get(rp.property())));
         }
         return rebuilt;
+    }
+
+    /** {@code read}, what {@code navigation} is read as, absent where the navigation is: its column says only that
+     *  its own table has a value on every row, not that every row reaches one. */
+    private static TypedSpec absentWith(TypedSpec navigation, TypedSpec read) {
+        return navigation.info().multiplicity().equals(Multiplicity.Bounded.ZERO_ONE)
+                && read.info().multiplicity().equals(Multiplicity.Bounded.ONE)
+                ? read.withInfo(new ExprType(read.info().type(), Multiplicity.Bounded.ZERO_ONE)) : read;
     }
 
     /** {@code $p.head.leaf}: embedded ctor look-through, or association leaf. */
