@@ -34,9 +34,9 @@ const START = Date.parse(`${TODAY}T14:00:00Z`);
 
 type Row = Readonly<Record<string, unknown>>;
 
-/** The desk's page, the saved file as it is, and the three queries its grids read. */
+/** The desk's page, the saved file as it is, and the four queries its grids read. */
 const file = readFileSync(runfileFromEnv('SWAPS_PAGE'), 'utf8');
-const [BOOK, QUOTES, HISTORY] = ['book', 'quotes', 'history'].map((name) => readsOf(file).find((q) => q === `swaps::screens::${name}()`)!) as [string, string, string];
+const [BOOK, RISK, QUOTES, HISTORY] = ['book', 'risk', 'quotes', 'history'].map((name) => readsOf(file).find((q) => q === `swaps::screens::${name}()`)!) as [string, string, string, string];
 
 let db: NodeDuckDb;
 let desk: LiveSwaps;
@@ -68,11 +68,11 @@ describe('the swaps desk in the tab', () => {
   });
   after(async () => { await desk?.close(); });
 
-  it('prices both legs of every swap it dealt and every one it quotes: now, as the day opened, and a basis point up', async () => {
+  it('prices both legs of every swap it dealt and every one it quotes: now, and as the day opened', async () => {
     const legs = await rows('swaps::SwapValue.all()->project(~[at: v|$v.valuationId, trade: v|$v.tradeId])');
     const trades = (at: string) => new Set(legs.filter((l) => l['at'] === at).map((l) => l['trade'])).size;
-    assert.deepEqual({ now: trades('NOW'), up: trades('UP'), open: trades('OPEN'), legs: legs.length },
-      { now: SWAPS + QUOTED, up: SWAPS + QUOTED, open: SWAPS + QUOTED - MORNING, legs: 2 * (3 * (SWAPS + QUOTED) - MORNING) });
+    assert.deepEqual({ now: trades('NOW'), open: trades('OPEN'), legs: legs.length },
+      { now: SWAPS + QUOTED, open: SWAPS + QUOTED - MORNING, legs: 2 * (2 * (SWAPS + QUOTED) - MORNING) });
   });
 
   it('shows every swap in its book: who it is with, what it is worth and what a basis point is', async () => {
@@ -81,21 +81,46 @@ describe('the swaps desk in the tab', () => {
     assert.deepEqual([...new Set(book.map((s) => s['currency']))].sort(), ['EUR', 'GBP', 'USD']);
     for (const s of book) {
       const at = String(s['trade']);
-      for (const name of ['book', 'trader', 'client', 'index', 'bucket']) assert.ok(s[name], `${at} has no ${name}`);
+      for (const name of ['book', 'trader', 'client', 'index', 'maturityBucket']) assert.ok(s[name], `${at} has no ${name}`);
       // paying the fixed rate is worth something where a new swap's is higher, and gains when rates rise
       const pays = s['direction'] === 'Pays fixed' ? 1 : -1;
-      assert.equal(Math.sign(number(s, 'value')), pays * Math.sign(number(s, 'par') - number(s, 'rate')), at);
-      if (number(s, 'years') > 2) assert.equal(Math.sign(number(s, 'point')), pays, at);
+      assert.equal(Math.sign(number(s, 'npv')), pays * Math.sign(number(s, 'parRate') - number(s, 'fixedRate')), at);
+      if (number(s, 'yearsToMaturity') > 2) assert.equal(Math.sign(number(s, 'dv01')), pays, at);
     }
     // a swap dealt today opened at nothing: all it is worth, it made today
     const today = book.filter((s) => s['today'] === true);
     assert.equal(today.length, MORNING);
     for (const s of today) {
-      assert.equal(s['change'], s['value'], String(s['trade']));
+      assert.equal(s['dayPnl'], s['npv'], String(s['trade']));
       // and is worth a basis point for each its rate is away from a new swap's
-      const away = (number(s, 'par') - number(s, 'rate')) * 10_000;
-      near(number(s, 'value') / number(s, 'point'), away, 0.06 * Math.abs(away), String(s['trade']));
+      const away = (number(s, 'parRate') - number(s, 'fixedRate')) * 10_000;
+      near(number(s, 'npv') / number(s, 'dv01'), away, 0.06 * Math.abs(away), String(s['trade']));
     }
+  });
+
+  it('shows what moves each swap: what it gains as the rate at each point of its curves rises by a basis point', async () => {
+    const book = new Map((await rows(BOOK)).map((s) => [String(s['trade']), s]));
+    const points = new Map<string, Row[]>();
+    for (const r of await rows(RISK)) points.set(String(r['trade']), [...points.get(String(r['trade'])) ?? [], r]);
+    assert.deepEqual([...points.keys()].sort(), [...book.keys()].sort());
+    const of = (r: Row): number => Math.abs(number(r, 'dv01'));
+    for (const [at, all] of points) {
+      const s = book.get(at)!;
+      // together, what the book says a basis point is worth to it
+      near(all.reduce((sum, r) => sum + number(r, 'dv01'), 0), number(s, 'dv01'), 0.01, at);
+      // most of it at the point before its end or the one after, and none of them more than five years apart
+      const most = all.reduce((a, b) => of(b) > of(a) ? b : a);
+      if (number(s, 'yearsToMaturity') > 2) near(number(most, 'tenorYears'), number(s, 'yearsToMaturity'), 5, at);
+      for (const r of all) {
+        const opened = s['today'] === true ? 0 : number(r, 'dv01AtOpen');
+        assert.deepEqual([r['dv01AtOpen'], r['book'], r['currency']], [opened, s['book'], s['currency']], at);
+        near(number(r, 'dv01Change'), number(r, 'dv01') - opened, 0.01, at);
+      }
+    }
+    // each point is named so that they sort along the curve
+    const along = [...new Map([...points.values()].flat().map((r) => [String(r['tenor']), number(r, 'tenorYears')]))].sort(([a], [b]) => a < b ? -1 : 1);
+    assert.deepEqual(along.map(([, years]) => years), along.map(([, years]) => years).sort((a, b) => a - b));
+    assert.ok(along.length > 15 && along.some(([name]) => name === '00Y 6M') && along.some(([name]) => name === '10Y'), along.map(([name]) => name).join(', '));
   });
 
   it('quotes a new swap at the rate that makes it worth nothing', async () => {
@@ -105,7 +130,7 @@ describe('the swaps desk in the tab', () => {
     // library's rate, from its every date, is within a basis point of it
     const struck = new Map((await rows("swaps::Swap.all()->filter(s|$s.book.bookType == 'QUOTES')->project(~[index: s|$s.floatingIndex, years: s|dateDiff($s.startDate, $s.maturityDate, DurationUnit.YEARS), rate: s|$s.fixedRate])"))
       .map((s) => [`${s['index']} ${s['years']}`, number(s, 'rate') * 100]));
-    for (const q of quotes) near(number(q, 'opened'), struck.get(`${q['index']} ${q['years']}`)!, 0.01, `${q['index']} ${q['tenor']}`);
+    for (const q of quotes) near(number(q, 'parRateAtOpen'), struck.get(`${q['index']} ${q['years']}`)!, 0.01, `${q['index']} ${q['tenor']}`);
   });
 
   it('moves with the market, a client dealing every few moves', async () => {
@@ -115,11 +140,11 @@ describe('the swaps desk in the tab', () => {
       await desk.move();
     }
     assert.deepEqual({ moves: desk.counts.moves, deals: desk.counts.deals, failed: desk.counts.lastFailure }, { moves: 5, deals: 1, failed: null });
-    const book = await rows(`${BOOK}->sort(~dealt->descending())`);
+    const book = await rows(`${BOOK}->sort(~tradeTime->descending())`);
     assert.equal(book.length, SWAPS + 1, 'the new swap is in the book');
-    assert.deepEqual([book[0]!['today'], book[0]!['change']], [true, book[0]!['value']], 'and is the last dealt, priced');
+    assert.deepEqual([book[0]!['today'], book[0]!['dayPnl']], [true, book[0]!['npv']], 'and is the last dealt, priced');
     const after = await rows(QUOTES);
-    assert.ok(after.every((q, i) => q['rate'] !== before[i]!['rate'] && q['opened'] === before[i]!['opened']), 'every rate moved, and none the day opened with');
+    assert.ok(after.every((q, i) => q['parRate'] !== before[i]!['parRate'] && q['parRateAtOpen'] === before[i]!['parRateAtOpen']), 'every rate moved, and none the day opened with');
     // the last day of each curve's past is today's, as it stands
     const days = await rows(`${HISTORY}->filter(h|$h.tenor == '10Y')->sort(~date->descending())->limit(8)`);
     assert.deepEqual(days.slice(0, 4).map((d) => String(d['date']).slice(0, 10)), [TODAY, TODAY, TODAY, TODAY]);
@@ -128,12 +153,14 @@ describe('the swaps desk in the tab', () => {
 
   it('answers its tables on its deployment, as its data product publishes them', async () => {
     const values = await rows('#P{swaps::Desk.swap_values}#', deployed);
-    assert.equal(values.length, 3 * (SWAPS + QUOTED) - MORNING + 2);
+    assert.equal(values.length, 2 * (SWAPS + QUOTED) - MORNING + 1);
+    const deltas = await rows('#P{swaps::Desk.swap_deltas}#', deployed);
+    assert.equal(new Set(deltas.map((d) => `${d['VALUATION_ID']} ${d['TRADE_ID']}`)).size, values.length, 'each has its deltas');
     const fixings = await rows("#P{swaps::Desk.fixings_of('USD-SOFR')}#", deployed);
     assert.ok(fixings.length > 250 && fixings.every((f) => number(f, 'FIXING_RATE') > 0), `${fixings.length} fixings`);
     const tables = await planner.tables(model);
     const loaded = tables.filter((t) => t.on.includes(SWAPS_DEPLOYMENT));
-    assert.ok(loaded.some((t) => !t.accessPoint && t.of === 'swaps::PricingFeed' && t.name === 'SWAP_VALUE'), loaded.map((t) => `${t.of}.${t.name}`).join(', '));
+    assert.ok(loaded.some((t) => !t.accessPoint && t.of === 'swaps::PricingFeed' && t.name === 'SWAP_RESULT'), loaded.map((t) => `${t.of}.${t.name}`).join(', '));
   });
 
   it('keeps its tables in a database of its own, so another desk in the tab has its own of the same names', async () => {
@@ -146,7 +173,7 @@ describe('the swaps desk in the tab', () => {
   });
 
   it('has a page saved as any is: its queries the model\'s own functions, over its data space, of the columns the compiler gives', async () => {
-    assert.deepEqual(readPage(file).sheets.map((s) => s.name), ['Book', 'Swaps', 'Rates', 'Clients', 'History']);
+    assert.deepEqual(readPage(file).sheets.map((s) => s.name), ['Book', 'Risk', 'Swaps', 'Rates', 'Clients', 'History']);
     await checkDeskFile(file, planner, { of: /^swaps::screens::\w+\(\)$/, project: SWAPS_PROJECT, space: SWAPS_SPACE, context: SWAPS_IN_TAB.name });
   });
 
@@ -154,7 +181,7 @@ describe('the swaps desk in the tab', () => {
     const models = modelShelf(await planner.modelElements(model), (...of) => planner.mapped(model, ...of));
     const at = models.places.find((p) => p.title === 'Swaps desk: In this tab (DuckDB)');
     const classes = models.at(at!.id).map((o) => `${o.of}::${o.name}`);
-    for (const name of ['swaps::Swap', 'swaps::SwapValue', 'curves::CurvePoint', 'counterparty::Counterparty', 'positions::Book']) {
+    for (const name of ['swaps::Swap', 'swaps::SwapValue', 'swaps::SwapDelta', 'curves::CurvePoint', 'counterparty::Counterparty', 'positions::Book']) {
       assert.ok(classes.includes(name), `${name} among ${classes.join(', ')}`);
     }
   });
