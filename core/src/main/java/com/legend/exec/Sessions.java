@@ -821,10 +821,23 @@ public final class Sessions {
                 session.state().settingsHeld(settings);
                 return session;
             }
-            return opened(DriverManager.getConnection(url.url(), connector.serverAccess()), settings);
+            return opened(connection(url, connector, connector.serverAccess()), settings);
         } catch (SQLException e) {
             throw RaisedErrors.connectionError(e);
         }
+    }
+
+    /** A connection to {@code url}, or a refusal that says its database's driver is missing: not every one is part of the
+     *  program. */
+    private static Connection connection(Opening.Url url, DatabaseConnector connector, java.util.Properties access)
+            throws SQLException {
+        try {
+            DriverManager.getDriver(url.url());
+        } catch (SQLException e) {
+            throw new SQLException("the class path has no JDBC driver for " + connector.type() + ": add its jar",
+                    e.getSQLState(), e);
+        }
+        return DriverManager.getConnection(url.url(), access);
     }
 
     /** A session on a connection to the server {@code url} reaches, signed in with {@code credentials} (the connector's
@@ -836,7 +849,7 @@ public final class Sessions {
         java.util.Properties access = connector.serverAccess();
         access.putAll(credentials);
         try {
-            return opened(DriverManager.getConnection(url.url(), access), settings);
+            return opened(connection(url, connector, access), settings);
         } catch (SQLException e) {
             throw RaisedErrors.connectionError(e);
         }

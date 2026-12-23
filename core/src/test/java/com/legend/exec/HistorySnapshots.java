@@ -415,7 +415,13 @@ abstract class HistorySnapshots {
             // one with an id is that delivery whatever has landed since
             assertEquals("T,3,true", p.load("back to Monday's", "T", monday).getFirst().substring(0, 8));
             assertEquals(List.of("1,10"), p.rows("SELECT id, n FROM t WHERE lake_out_id = 999999999"));
+        }
+    }
 
+    /** Of a partitioned dataset, once its own partitions' rows have changed. */
+    @Test
+    void anOldPartitionNeedsAnIdOnceItsRowsHaveChanged() throws Exception {
+        for (String option : List.of("", OVERWRITE)) {
             HistoryLoads.Project parts = project("[ T( DAY: Int[1], N: BigInt ) pk=[ DAY ] ingestPartitionColumns=[ DAY ]"
                     + option + "; ]");
             parts.load(null, "T", "DAY,N\n1,10\n");
@@ -425,7 +431,11 @@ abstract class HistorySnapshots {
             refusesTheOld("T", parts, "T", "DAY,N\n1,10\n");
             assertEquals(List.of("T,2,true,1,1,0,0"), parts.load(null, "T", "DAY,N\n2,10\n"));
         }
-        // each file for itself, whatever it comes with and whether or not it had an id before
+    }
+
+    /** Each file for itself, whatever it comes with and whether or not it had an id before. */
+    @Test
+    void anOldFileNeedsAnIdWhateverItComesWith() throws Exception {
         HistoryLoads.Project two = project("[ A( ID: BigInt[1] ) pk=[ ID ]; B( ID: BigInt[1] ) pk=[ ID ]; ]");
         two.load("Monday's", "A", "ID\n1\n", "B", "ID\n1\n");
         two.load(null, "A", "ID\n1\n", "B", "ID\n2\n");

@@ -213,8 +213,9 @@ class JdbcSurfaceCensusTest {
                     + " connection enters as an owned session (closed with it) or a borrowed one, a session is shared"
                     + " as a view, and the handle stores ask it whether a kept session is still open. It executes"
                     + " nothing. CHECKS left 2026-11-05: no plan names a server version (one H2), so no session's"
-                    + " version is read; a handed session's database is its connector's product read",
-                    Act.OPENS, Act.TRANSACTS, Act.CLOSES),
+                    + " version is read; a handed session's database is its connector's product read. CHECKS again"
+                    + " 2026-12-23: whether a driver takes an address, as not every database's is part of the program",
+                    Act.CHECKS, Act.OPENS, Act.TRANSACTS, Act.CLOSES),
             row("core/src/main/java/com/legend/exec/Keeper.java",
                     "a database file kept open across requests (2026-12-13, the serving path's D27, ruled that day;"
                     + " PR #276): the file's holder, which its connector makes (DuckDB's through its C library since"
