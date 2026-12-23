@@ -77,10 +77,11 @@ with room left for a person's click, its memory bounded? `bazel test //datacube:
 
 - **The real stack.** The pinned headless Chromium; the site's own DuckDB build (eh, one thread, in a Web Worker: what a
   static site gets); the planner on its worker; the live engine and the world as committed.
-- **The real workload.** The saved trading desk (`market/screens.ts` DESK) as the app opens it: each cube's saved query
-  by the app's rule (`savedQueryOpened`, `openCube`), each tile's first view's query by the app's builders
-  (`levelWithValues` for a grid, `chartQuery` for a chart), planned by the planner; the tables by the planner's own DDL
-  (the model's `MARKET_TAB`: the same runtime's name, its connections the tab's DuckDB). One reader a cube.
+- **The real workload.** The saved trading desk (`market/screens.ts` DESK; since 2026-12-23 the file
+  `market/trading-desk.page.json`) as the app opens it: each cube's saved query by the app's rule (`savedQueryOpened`,
+  `openCube`), each tile's first view's query by the app's builders (`levelWithValues` for a grid, `chartQuery` for a
+  chart), planned by the planner; the tables by the planner's own DDL (the model's `MARKET_TAB`: the same runtime's name,
+  its connections the tab's DuckDB). One reader a cube.
 - **The run.** One tab at a time; 5 s warm, 20 s measured; the world's beat every 50 ms, its writes every 250, the
   engine's emit every 250; the tape held at 25k, 100k and 250k prints by its bound.
 - **Instruments.** Each operation's wall time; a click probe (a planned query every 100 ms, its wait the queue's);
