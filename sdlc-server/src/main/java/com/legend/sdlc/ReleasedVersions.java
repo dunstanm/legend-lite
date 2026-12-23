@@ -65,7 +65,7 @@ public final class ReleasedVersions implements ArtifactSource {
             for (File f : files) {
                 List<Json.Node> elements;
                 try {
-                    elements = Json.parseObject(grammar.modelJson(f.pureCode())).getArr("elements").items();
+                    elements = Sdlc.document(grammar.modelJson(f.pureCode())).getArr("elements").items();
                 } catch (RuntimeException e) {
                     throw new IllegalArgumentException(version + ": " + f.path() + " is not read: "
                             + (e.getMessage() == null ? e.getClass().getName() : e.getMessage()), e);
@@ -147,7 +147,7 @@ public final class ReleasedVersions implements ArtifactSource {
      * only where the compiler imports them by itself; any other is refused by name (a file of one element holds none).
      */
     static List<Sdlc.ElementText> elementsOf(Sdlc.Grammar grammar, String text) {
-        Json.Obj model = Json.parseObject(grammar.modelJsonWithSpans(text));
+        Json.Obj model = Sdlc.document(grammar.modelJsonWithSpans(text));
         List<String> byItself = grammar.importedByItself();
         // each element's section: its parser and its imports
         Map<String, Json.Obj> sectionOf = new java.util.HashMap<>();

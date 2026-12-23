@@ -62,7 +62,7 @@ public final class LiteV1Planning {
 
     /** {@code model/elements}: {@code {elements}}, the model's protocol elements, read through the parse door. */
     public static String modelElements(String model) {
-        Json.Obj document = Json.parseObject(com.legend.door.Parse.documentJson(model, false));
+        Json.Obj document = ModelChanges.documentOf(model, false);
         return Json.toCompact(Map.of("elements", document.get("elements")));
     }
 
