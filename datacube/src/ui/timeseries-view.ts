@@ -590,7 +590,7 @@ export class TimeseriesView {
       return;
     }
     this.#ticking = true;
-    void this.#fetch(true).finally(() => {
+    void this.#round(() => {}).finally(() => {
       this.#ticking = false;
       if (!this.#tickAgain) return;
       this.#tickAgain = false;
@@ -748,11 +748,15 @@ export class TimeseriesView {
 
   /** Every series asked again: the bounds, then the series, then the statistics -- the grids a combination reads opened
    *  together once for all of them. */
-  async #fetch(ticked = false): Promise<void> {
-    const opened: Opened = new Map();
+  async #fetch(): Promise<void> {
     // busy until its statistics are answered too: a refused one is said by then (the second audit's G notes: a browser
     // check that waited for the drawing alone met none)
-    const done = ticked ? () => {} : this.#busyOn();
+    await this.#round(this.#busyOn());
+  }
+
+  /** One round of it, `done` told as it ends. */
+  async #round(done: () => void): Promise<void> {
+    const opened: Opened = new Map();
     try {
       await this.#fetchOver(opened);
     } finally {
