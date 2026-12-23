@@ -394,28 +394,35 @@ abstract class HistorySnapshots {
      *  changed them its file does not say whether it comes late or the data has gone back to it. */
     @Test
     void anOldSnapshotNeedsAnIdOnceItsRowsHaveChanged() throws Exception {
-        for (String option : List.of("", OVERWRITE)) {
-            HistoryLoads.Project p = project("[ T( ID: BigInt[1], N: BigInt ) pk=[ ID ]" + option + "; ]");
-            String none = "ID,N\n";
-            String monday = none + "1,10\n2,10\n";
-            String tuesday = none + "1,10\n";
-            p.load(null, "T", monday);
-            assertEquals(List.of("T,1,true,2,2,0,0"), p.load(null, "T", monday));
-            p.load(null, "T", tuesday);
-            refusesTheOld("T", p, "T", monday);
-            assertEquals("T,2,true", p.load(null, "T", tuesday).getFirst().substring(0, 8));
-            assertEquals("T,3,false", p.load("back to Monday's", "T", monday).getFirst().substring(0, 9));
-            assertEquals("T,1,true", p.load(null, "T", monday).getFirst().substring(0, 8));
-            assertEquals(List.of("1,10", "2,10"), p.rows("SELECT id, n FROM t WHERE lake_out_id = 999999999 ORDER BY id"));
-            refusesTheOld("T", p, "T", tuesday);
-            assertEquals(List.of("T,4,false,0,0,0,2"), p.loadMaybeEmpty(null, "T", none));
-            assertEquals(List.of("T,4,true,0,0,0,2"), p.loadMaybeEmpty(null, "T", none));
-            p.load("Tuesday's again", "T", tuesday);
-            refusesTheOld("T", p, "T", none);
-            // one with an id is that delivery whatever has landed since
-            assertEquals("T,3,true", p.load("back to Monday's", "T", monday).getFirst().substring(0, 8));
-            assertEquals(List.of("1,10"), p.rows("SELECT id, n FROM t WHERE lake_out_id = 999999999"));
-        }
+        needsAnIdOnceItsRowsHaveChanged("");
+    }
+
+    @Test
+    void anOldSnapshotThatOverwritesNeedsAnIdOnceItsRowsHaveChanged() throws Exception {
+        needsAnIdOnceItsRowsHaveChanged(OVERWRITE);
+    }
+
+    private void needsAnIdOnceItsRowsHaveChanged(String option) throws Exception {
+        HistoryLoads.Project p = project("[ T( ID: BigInt[1], N: BigInt ) pk=[ ID ]" + option + "; ]");
+        String none = "ID,N\n";
+        String monday = none + "1,10\n2,10\n";
+        String tuesday = none + "1,10\n";
+        p.load(null, "T", monday);
+        assertEquals(List.of("T,1,true,2,2,0,0"), p.load(null, "T", monday));
+        p.load(null, "T", tuesday);
+        refusesTheOld("T", p, "T", monday);
+        assertEquals("T,2,true", p.load(null, "T", tuesday).getFirst().substring(0, 8));
+        assertEquals("T,3,false", p.load("back to Monday's", "T", monday).getFirst().substring(0, 9));
+        assertEquals("T,1,true", p.load(null, "T", monday).getFirst().substring(0, 8));
+        assertEquals(List.of("1,10", "2,10"), p.rows("SELECT id, n FROM t WHERE lake_out_id = 999999999 ORDER BY id"));
+        refusesTheOld("T", p, "T", tuesday);
+        assertEquals(List.of("T,4,false,0,0,0,2"), p.loadMaybeEmpty(null, "T", none));
+        assertEquals(List.of("T,4,true,0,0,0,2"), p.loadMaybeEmpty(null, "T", none));
+        p.load("Tuesday's again", "T", tuesday);
+        refusesTheOld("T", p, "T", none);
+        // one with an id is that delivery whatever has landed since
+        assertEquals("T,3,true", p.load("back to Monday's", "T", monday).getFirst().substring(0, 8));
+        assertEquals(List.of("1,10"), p.rows("SELECT id, n FROM t WHERE lake_out_id = 999999999"));
     }
 
     /** Of a partitioned dataset, once its own partitions' rows have changed. */
@@ -453,11 +460,20 @@ abstract class HistorySnapshots {
         assertEquals(landed, p.everything());
     }
 
-    /** Files with no id, most of them sent before: each is refused, or its partitions hold just the rows it has. */
+    /** Files with no id, most of them sent before: each is refused, or its table holds just the rows it has. */
+    @Test
+    void aFileThatIsNotRefusedIsWhatItsTableHolds() throws Exception {
+        notRefusedIsWhatItHolds("", OVERWRITE);
+    }
+
     @Test
     void aFileThatIsNotRefusedIsWhatItsPartitionsHold() throws Exception {
+        notRefusedIsWhatItHolds(PARTITIONED, PARTITIONED + OVERWRITE);
+    }
+
+    private void notRefusedIsWhatItHolds(String... each) throws Exception {
         Random random = new Random(20261223);
-        for (String options : List.of("", OVERWRITE, PARTITIONED, PARTITIONED + OVERWRITE)) {
+        for (String options : each) {
             HistoryLoads.Project p = project("[ T" + COLUMNS + options + "; ]");
             List<Map<String, String>> sent = new ArrayList<>();
             Map<String, String> open = new TreeMap<>();
