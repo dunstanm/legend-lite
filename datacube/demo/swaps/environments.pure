@@ -27,7 +27,7 @@ Runtime swaps::InTabRuntime
 Runtime swaps::PricingRuntime
 {
   mappings: [ pricing::Mapping ];
-  connections: [ pricing::Store: [ live: swaps::InTab ] ];
+  connections: [ pricing::Store: [ live: swaps::InTab ], swaps::PricingRun: [ live: swaps::InTab ], store::DB: [ live: swaps::InTab ] ];
 }
 
 ###Lakehouse
