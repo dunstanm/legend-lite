@@ -259,12 +259,14 @@ export class TabTables {
   /** Each of the person's files planned for its table, by `schema.table`: its put and plan, or why it was refused. */
   async #planPuts(model: UnreadModel): Promise<Map<string, Put>> {
     const out = new Map<string, Put>();
-    // the model's elements name each file's table: made once, and only when a file is there to put
-    let elements: Promise<Elements> | undefined;
+    if (this.#files.size === 0) return out;
+    // the model's elements name each file's table: read only when a file is there to put, and a model whose elements
+    // cannot be read fails the load, where a file that no longer fits its table is only refused
+    const elements = await model.elements();
     for (const [k, file] of this.#files) {
       try {
         out.set(k, await planFilePut(this.#source, this.#host.databaseType, model.text,
-          this.#target(await (elements ??= model.elements()), file.schema, file.table), file, `upload-${++this.#uploads}`));
+          this.#target(elements, file.schema, file.table), file, `upload-${++this.#uploads}`));
       } catch (e) {
         out.set(k, { refused: e });
       }

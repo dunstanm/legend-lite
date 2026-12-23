@@ -426,6 +426,18 @@ describe("a table's rows from a person's file (plan A2)", () => {
     assert.deepEqual(await rows(), [[7, 'Osprey Fund', 'NZ']]);
   });
 
+  it("fails a load that cannot read the model's elements where a person's file is put again", async () => {
+    const v1 = await version(V1);
+    const v2 = await version(V2);
+    const tabs = tables();
+    await tabs.load(v2);
+    await tabs.put(v2, 'PARTY', 'PARTY', { name: 'parties.csv', bytes: enc('ID,NAME,COUNTRY\n7,Osprey Fund,NZ\n') });
+    const unreadable = { text: v1.text, elements: () => Promise.reject(new Error('no rule for this element')) };
+    await assert.rejects(tabs.load(unreadable), /no rule for this element/);
+    // the file's rows stay where a run reads them: the model's test rows never took their place
+    assert.deepEqual(await rows(), [[7, 'Osprey Fund', 'NZ']]);
+  });
+
   it('fills a table from a CSV, kept over the test data until reset', async () => {
     const v1 = await version(V1);
     const tabs = tables();
