@@ -78,8 +78,6 @@ CAUSES: list[tuple[str, str, str | None]] = [
      "a model-to-model transform that navigates inside an expression"),
     (r"crosses a MODEL-TO-MODEL cast binding", "refused",
      "a projection through a model-to-model property over an association of its source"),
-    (r"a whole-source child route needs the frame ordinal", "refused",
-     "a model-to-model property that hands on its whole source, beside a join"),
     (r"^execute: property '[^']*' of class '[^']*' is not mapped in mapping", "refused",
      "a property lite finds no mapping for"),
     (r"expected StrictTime, got String", "refused", "a StrictTime property over a column lite reads as text"),

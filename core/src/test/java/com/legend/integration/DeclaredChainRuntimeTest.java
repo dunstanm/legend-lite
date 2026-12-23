@@ -3,15 +3,18 @@
 
 package com.legend.integration;
 
+import static com.legend.testbackend.Fixture.cells;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.legend.Compiler;
 import com.legend.exec.Sessions;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -215,25 +218,22 @@ class DeclaredChainRuntimeTest {
 
     private static final String NAMES = "model::Person.all()->project(~[n: x | $x.name])";
 
+    private static final Map<String, List<List<String>>> ROWS = Map.of(
+            "PERSON", List.of(cells(1, "John", "Smith", 30, 1, 1), cells(2, "Jane", "Doe", 40, 1, 2),
+                    cells(3, "Jim", "Poe", 50, 2, null)),
+            "TEAM", List.of(cells(1, "Red"), cells(2, "Blue")),
+            "CITY", List.of(cells(1, "Rome"), cells(2, "Oslo"), cells(3, "Void")),
+            "OTHER_PERSON", List.of(cells(4, "Omar", "Other", 98, 3, 3), cells(5, "Olga", "Other", 99, 1, 3)),
+            "OTHER_TEAM", List.of(cells(1, "Other red"), cells(3, "Other blue")),
+            "OTHER_CITY", List.of(cells(1, "Other rome"), cells(3, "Other void")));
+
     private Sessions.Session connection;
 
     @BeforeEach
     void setUp() {
         connection = LaneFloor.backend().openSession();
         try (Fixture stmt = Fixture.on(connection)) {
-            for (String t : List.of("", "OTHER_")) {
-                stmt.execute("CREATE TABLE " + t + "PERSON (ID INTEGER PRIMARY KEY, FIRST VARCHAR(20), LAST VARCHAR(20),"
-                        + " AGE INTEGER, TEAM INTEGER, CITY INTEGER)");
-                stmt.execute("CREATE TABLE " + t + "TEAM (ID INTEGER PRIMARY KEY, NAME VARCHAR(20))");
-                stmt.execute("CREATE TABLE " + t + "CITY (ID INTEGER PRIMARY KEY, NAME VARCHAR(20))");
-            }
-            stmt.execute("INSERT INTO PERSON VALUES (1, 'John', 'Smith', 30, 1, 1), (2, 'Jane', 'Doe', 40, 1, 2),"
-                    + " (3, 'Jim', 'Poe', 50, 2, NULL)");
-            stmt.execute("INSERT INTO TEAM VALUES (1, 'Red'), (2, 'Blue')");
-            stmt.execute("INSERT INTO CITY VALUES (1, 'Rome'), (2, 'Oslo'), (3, 'Void')");
-            stmt.execute("INSERT INTO OTHER_PERSON VALUES (4, 'Omar', 'Other', 98, 3, 3), (5, 'Olga', 'Other', 99, 1, 3)");
-            stmt.execute("INSERT INTO OTHER_TEAM VALUES (1, 'Other red'), (3, 'Other blue')");
-            stmt.execute("INSERT INTO OTHER_CITY VALUES (1, 'Other rome'), (3, 'Other void')");
+            stmt.seed(Compiler.parseModel(MODEL).elements(), ROWS);
         }
     }
 

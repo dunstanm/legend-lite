@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.legend.Compiler;
 import com.legend.error.NotImplementedException;
 import com.legend.exec.Sessions;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -117,8 +119,8 @@ class M2MRefusedTransformTest {
     void setUp() {
         connection = LaneFloor.backend().openSession();
         try (Fixture stmt = Fixture.on(connection)) {
-            stmt.execute("CREATE TABLE PERSON (NAME VARCHAR(100) PRIMARY KEY, NICK VARCHAR(100))");
-            stmt.execute("INSERT INTO PERSON VALUES ('Ann', 'ann'), ('Bob', 'bob')");
+            stmt.seed(Compiler.parseModel(MODEL).elements(),
+                    Map.of("PERSON", List.of(Fixture.cells("Ann", "ann"), Fixture.cells("Bob", "bob"))));
         }
     }
 
@@ -181,6 +183,18 @@ class M2MRefusedTransformTest {
         assertTrue(json.contains("\"alias\":null"), json);
         refused(fetch("model::Person", "name, shout"), "test::People",
                 "property 'shout' of 'model::Person' is not supported");
+    }
+
+    /** So it is where an arm passes on a property its source's own set refuses: the type-checker's refusal, not the
+     *  resolver's. */
+    @Test
+    void aUnionReadsOneItsArmsSourceRefuses_nowhereElse() {
+        String model = MODEL.replace("nick: [store::DB] PERSON.NICK", "nick: noSuchFn([store::DB] PERSON.NICK)");
+        assertEquals(List.of("Ann", "Bob"), Lean.run(model, "model::Person.all()->project(~[n: x | $x.name])",
+                "test::Both", connection).rows().stream().map(r -> String.valueOf(r.get(0))).sorted().toList());
+        RuntimeException e = assertThrows(RuntimeException.class, () -> Lean.run(model,
+                "model::Person.all()->project(~[n: x | $x.loudNick])", "test::Both", connection));
+        assertTrue(e.getMessage().contains("noSuchFn"), e.getMessage());
     }
 
     /** One arm of a union refuses its transform: a query that does not read the property answers with both arms, and

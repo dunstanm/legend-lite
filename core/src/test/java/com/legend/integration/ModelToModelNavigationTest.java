@@ -3,18 +3,21 @@
 
 package com.legend.integration;
 
+import static com.legend.testbackend.Fixture.cells;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.legend.Compiler;
 import com.legend.error.NotImplementedException;
 import com.legend.exec.Sessions;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -254,6 +257,21 @@ class ModelToModelNavigationTest {
             Runtime top::ChainRT { mappings: [ top::Mapping ]; connections: [ ModelStore: [ chain: model::Chain ], store::DB: [ c: store::Connection ] ]; }
             """;
 
+    private static final Map<String, List<List<String>>> ROWS = Map.of(
+            "PERSON", List.of(cells(1, "pn1", "pc1", "pt1", 10, 1, 2, 3), cells(2, "pn2", "pc2", "pt2", 20, 2, 3, 1),
+                    cells(3, "pn3", "pc3", "pt3", 30, 3, null, 2), cells(4, "pn4", "pc4", "pt4", 40, null, 1, 4),
+                    cells(5, "pn5", "pc5", "pt5", 50, 1, 4, null), cells(6, "pn6", "pc6", "pt6", 60, 4, 4, 1)),
+            "CITY", List.of(cells(1, "cn1", "cc1", "ct1", 10, 1, 2, null), cells(2, "cn2", "cc2", "ct2", 20, null, 3, 1),
+                    cells(3, "cn3", "cc3", "ct3", 30, 2, null, 3), cells(4, "cn4", "cc4", "ct4", 40, 3, 1, 2),
+                    cells(5, "cn5", "cc5", "ct5", 50, 1, 1, 1)),
+            "COUNTRY", List.of(cells(1, "ln1", "lc1", "lt1"), cells(2, "ln2", "lc2", "lt2"), cells(3, "ln3", "lc3", "lt3")),
+            "SQUARE", List.of(cells(1, "sn1", "sc1", "st1", 1), cells(2, "sn2", "sc2", "st2", null)),
+            "CIRCLE", List.of(cells(1, "on1", "oc1", "ot1", 3), cells(2, "on2", "oc2", "ot2", 2)),
+            "PRODUCT", List.of(cells(1, "qn1", "qc1", "qt1", "2019-01-01", "2021-01-01"),
+                    cells(1, "qn1b", "qc1b", "qt1b", "2021-01-01", "9999-12-31"),
+                    cells(2, "qn2", "qc2", "qt2", "2021-01-01", "9999-12-31")),
+            "ORDERS", List.of(cells(1, 1, 1, 1), cells(2, 2, 2, 3), cells(3, null, 3, 4), cells(4, 1, null, null)));
+
     private static final Lean.Held HELD = new Lean.Held();
 
     private static Sessions.Session connection;
@@ -262,31 +280,7 @@ class ModelToModelNavigationTest {
     static void setUp() {
         connection = LaneFloor.backend().openSession();
         try (Fixture stmt = Fixture.on(connection)) {
-            stmt.execute("CREATE TABLE PERSON (id INTEGER PRIMARY KEY, name VARCHAR(20), code VARCHAR(20), tag VARCHAR(20),"
-                    + " age INTEGER, home INTEGER, work INTEGER, born INTEGER)");
-            stmt.execute("CREATE TABLE CITY (id INTEGER PRIMARY KEY, name VARCHAR(20), code VARCHAR(20), tag VARCHAR(20),"
-                    + " size INTEGER, country INTEGER, land INTEGER, realm INTEGER)");
-            stmt.execute("CREATE TABLE COUNTRY (id INTEGER PRIMARY KEY, name VARCHAR(20), code VARCHAR(20), tag VARCHAR(20))");
-            for (String shape : List.of("SQUARE", "CIRCLE")) {
-                stmt.execute("CREATE TABLE " + shape + " (id INTEGER PRIMARY KEY, name VARCHAR(20), code VARCHAR(20),"
-                        + " tag VARCHAR(20), owner INTEGER)");
-            }
-            stmt.execute("CREATE TABLE PRODUCT (id INTEGER, name VARCHAR(20), code VARCHAR(20), tag VARCHAR(20),"
-                    + " from_d DATE, thru_d DATE)");
-            stmt.execute("CREATE TABLE ORDERS (id INTEGER PRIMARY KEY, product INTEGER, buyer INTEGER, city INTEGER)");
-            stmt.execute("INSERT INTO PERSON VALUES (1, 'pn1', 'pc1', 'pt1', 10, 1, 2, 3), (2, 'pn2', 'pc2', 'pt2', 20, 2, 3, 1),"
-                    + " (3, 'pn3', 'pc3', 'pt3', 30, 3, NULL, 2), (4, 'pn4', 'pc4', 'pt4', 40, NULL, 1, 4),"
-                    + " (5, 'pn5', 'pc5', 'pt5', 50, 1, 4, NULL), (6, 'pn6', 'pc6', 'pt6', 60, 4, 4, 1)");
-            stmt.execute("INSERT INTO CITY VALUES (1, 'cn1', 'cc1', 'ct1', 10, 1, 2, NULL), (2, 'cn2', 'cc2', 'ct2', 20, NULL, 3, 1),"
-                    + " (3, 'cn3', 'cc3', 'ct3', 30, 2, NULL, 3), (4, 'cn4', 'cc4', 'ct4', 40, 3, 1, 2),"
-                    + " (5, 'cn5', 'cc5', 'ct5', 50, 1, 1, 1)");
-            stmt.execute("INSERT INTO COUNTRY VALUES (1, 'ln1', 'lc1', 'lt1'), (2, 'ln2', 'lc2', 'lt2'), (3, 'ln3', 'lc3', 'lt3')");
-            stmt.execute("INSERT INTO SQUARE VALUES (1, 'sn1', 'sc1', 'st1', 1), (2, 'sn2', 'sc2', 'st2', NULL)");
-            stmt.execute("INSERT INTO CIRCLE VALUES (1, 'on1', 'oc1', 'ot1', 3), (2, 'on2', 'oc2', 'ot2', 2)");
-            stmt.execute("INSERT INTO PRODUCT VALUES (1, 'qn1', 'qc1', 'qt1', '2019-01-01', '2021-01-01'),"
-                    + " (1, 'qn1b', 'qc1b', 'qt1b', '2021-01-01', '9999-12-31'),"
-                    + " (2, 'qn2', 'qc2', 'qt2', '2021-01-01', '9999-12-31')");
-            stmt.execute("INSERT INTO ORDERS VALUES (1, 1, 1, 1), (2, 2, 2, 3), (3, NULL, 3, 4), (4, 1, NULL, NULL)");
+            stmt.seed(Compiler.parseModel(MODEL).elements(), ROWS);
         }
     }
 

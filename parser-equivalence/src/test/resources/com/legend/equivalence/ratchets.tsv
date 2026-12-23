@@ -257,6 +257,8 @@ own_corpus.matched:src/test/java/com/legend/integration/CsvJsonColumnTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationTest.java	2
 
+own_corpus.matched:src/test/java/com/legend/integration/DeclaredChainRuntimeTest.java	35
+
 own_corpus.matched:src/test/java/com/legend/integration/DeclaredQuotedTableH2Test.java	4
 
 own_corpus.matched:src/test/java/com/legend/integration/DeliveryFixtures.java	4
@@ -293,13 +295,15 @@ own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/integration/LetSharingTest.java	3
 
-own_corpus.matched:src/test/java/com/legend/integration/LineSetRowsTest.java	16
+own_corpus.matched:src/test/java/com/legend/integration/LineSetRowsTest.java	18
 
 own_corpus.matched:src/test/java/com/legend/integration/M2M2RTabularTest.java	15
 
 own_corpus.matched:src/test/java/com/legend/integration/M2MChainIntegrationTest.java	34
 
 own_corpus.matched:src/test/java/com/legend/integration/M2MIntegrationTest.java	24
+
+own_corpus.matched:src/test/java/com/legend/integration/M2MRefusedTransformTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/integration/MappingFidelityIntegrationTest.java	5
 
@@ -310,6 +314,8 @@ own_corpus.matched:src/test/java/com/legend/integration/MetamodelQueryFunctionsT
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelStoreSubstitutionTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelStoreTest.java	2
+
+own_corpus.matched:src/test/java/com/legend/integration/ModelToModelNavigationTest.java	39
 
 own_corpus.matched:src/test/java/com/legend/integration/OrElseTest.java	4
 

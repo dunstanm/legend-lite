@@ -589,13 +589,12 @@ public final class ServiceTestRunner implements AutoCloseable {
         Map<String, String> ids = new LinkedHashMap<>();
         runtime.connectionIds().forEach((id, s) -> ids.put(id, s));
         // legend-engine's test runtime keeps every store's connections (TestRuntimeBuilder); here, beside the
-        // provisioned store, the model connections: a ModelChainConnection is the layer the mappings' sources are read
-        // through. Another database's connection stays out: nothing provisions it
+        // provisioned database, the model store's: a ModelChainConnection is the layer the mappings' sources are read
+        // through. Another database's stays out: nothing provisions it
         Map<String, List<String>> kept = new LinkedHashMap<>();
         runtime.connectionBindings().forEach((s, connections) -> {
-            List<String> models = connections.stream().filter(ctx::isModelConnection).toList();
-            if (!s.equals(store) && !models.isEmpty()) {
-                kept.put(s, models);
+            if (ctx.findDatabase(s).isEmpty()) {
+                kept.put(s, connections);
             }
         });
         Map<String, List<String>> bodies = new LinkedHashMap<>(kept);
