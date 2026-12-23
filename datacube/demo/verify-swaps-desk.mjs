@@ -14,7 +14,7 @@ import { chromium } from 'playwright';
 import { checkDeskTabs, drawnTiles, shownTiles } from './desk-tabs.mjs';
 import { outPath, serve, siteRoot } from './harness.mjs';
 
-const TABS = ['Book', 'P&L', 'Risk', 'Stress', 'Swaps', 'Rates', 'Clients', 'History'];
+const TABS = ['Book', 'P&L', 'Risk', 'Stress', 'Swaps', 'Rates', 'Fit', 'Clients', 'History'];
 const outputs = dirname(outPath('desk/opened.png'));
 const site = await serve(siteRoot());
 const DESK = `http://127.0.0.1:${site.port}/demo/index.html?swaps=100&market-names=40&market-tape=5000&market-feed=off#example=swaps-desk`;

@@ -850,7 +850,7 @@
   },
   {
    "key": "shard-12",
-   "title": "shard-12: datacube 2",
+   "title": "shard-12: datacube 3",
    "stage": "late",
    "noc": false,
    "est_s": 376,
@@ -858,9 +858,10 @@
     "product"
    ],
    "lanes": {
-    "datacube": 2
+    "datacube": 3
    },
    "targets": [
+    "//datacube:fit_recurse_spike_test",
     "//datacube:swaps_desk_test",
     "//datacube:timeseries_queries_test"
    ]
@@ -1483,6 +1484,7 @@
    "//datacube:export_test",
    "//datacube:filter_editor_dom_test",
    "//datacube:filter_editor_test",
+   "//datacube:fit_recurse_spike_test",
    "//datacube:flow_page_test",
    "//datacube:flow_sheet_test",
    "//datacube:form_test",
@@ -1847,6 +1849,7 @@
   "//core:update_stress_corpus_23_test",
   "//datacube:chart_feed_test",
   "//datacube:desk_model_test",
+  "//datacube:fit_recurse_spike_test",
   "//datacube:kafka_door_test",
   "//datacube:market_sim_test",
   "//datacube:project_sources_test",
