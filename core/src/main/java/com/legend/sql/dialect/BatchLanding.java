@@ -11,6 +11,7 @@ import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,11 +36,34 @@ public abstract class BatchLanding {
      *  refuses the second load. */
     public abstract List<String> locks(String ingest, List<SqlDdl.CreateTable> tables);
 
+    /** The statements that make {@code table} where it is missing, and {@code made}, an empty one of the session's own
+     *  with its columns, for {@link #asDeclared}. {@code open}: how a table that keeps a key's every version tells the
+     *  current ones, or null. */
+    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
+        return List.of(dialect.render(table), dialect.render(made));
+    }
+
+    /** The current rows among the versions a table keeps: one for each {@code key}, whose {@code closedBy} is
+     *  {@code never}. */
+    public record OpenRows(List<SqlDdl.Column> key, SqlDdl.Column closedBy, long never) {
+        public OpenRows {
+            key = List.copyOf(key);
+        }
+    }
+
     /** How {@code staged}, a table of the session's own, is made and filled from a CSV file: a header of its columns'
      *  names in their order, each value converted to its column's type, an empty cell NULL. {@code dates}: how the file
      *  writes each date and time column, by its name; one written otherwise is refused, and so is a text longer than its
-     *  column. */
-    public abstract Staging staging(SqlDdl.CreateTable staged, char delimiter, char quote, Map<String, Written> dates);
+     *  column. {@code digest}: one more column, after the file's, or null. */
+    public abstract Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, char delimiter, char quote,
+            Map<String, Written> dates);
+
+    /** {@code column}, which holds the {@link #md5} of each row's columns {@code of}. */
+    public record Digest(SqlDdl.Column column, List<SqlDdl.Column> of) {
+        public Digest {
+            of = List.copyOf(of);
+        }
+    }
 
     /** The schema of a table whose name says none. */
     public abstract String defaultSchema();
@@ -166,6 +190,39 @@ public abstract class BatchLanding {
         return either("CASE WHEN " + text + " IS NULL THEN true WHEN " + asWritten + " THEN " + within + " ELSE false END",
                 value, c, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, written.words());
     }
+
+    /** The MD5 of a row's {@code columns}, the same on every database and in whatever order the model has them: of one
+     *  line of CSV, the columns by name, a null as nothing, each text in quotes, and each number with a fraction in the
+     *  seventeen digits that tell it from any other. */
+    final String md5(List<SqlDdl.Column> columns) {
+        return "md5(" + line(columns.stream().sorted(Comparator.comparing(SqlDdl.Column::name)).map(c -> switch (c.type()) {
+            case SqlDdl.ColumnType.Sized s -> quoted(c);
+            case SqlDdl.ColumnType.Scaled s -> asText(c);
+            case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
+                case VARCHAR -> quoted(c);
+                case FLOAT, DOUBLE, REAL -> digits(name(c));
+                case BIGINT, INTEGER, SMALLINT, TINYINT, BIT, DATE, TIMESTAMP -> asText(c);
+                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, OTHER, DISTINCT, ARRAY, OBJECT ->
+                        throw new IllegalStateException("no dataset has a column of the type " + p.kind());
+            };
+        }).toList()) + ")";
+    }
+
+    private String asText(SqlDdl.Column c) {
+        return "CAST(" + name(c) + " AS VARCHAR)";
+    }
+
+    private String quoted(SqlDdl.Column c) {
+        return "'\"' || replace(" + name(c) + ", '\"', '\"\"') || '\"'";
+    }
+
+    /** {@code texts} joined by commas, one that is null as nothing: a call of any number of them, since a chain of
+     *  {@code ||} is slow for a wide row and deeper than a database reads for a wider one. */
+    abstract String line(List<String> texts);
+
+    /** The double {@code x} in seventeen digits, {@code 1.5000000000000000e+00}: zero without its sign, and
+     *  {@code nan}, {@code inf} and {@code -inf}. */
+    abstract String digits(String x);
 
     /** {@code value} where {@code holds}, else {@code c}'s refusal by {@code kind}. */
     final String either(String holds, String value, SqlDdl.Column c, RaiseKind kind, String... facts) {

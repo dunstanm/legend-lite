@@ -21,7 +21,7 @@ import java.util.Map;
  *  joining the tree's branches and summing in its step. Against QuantLib's {@code TreeSwaptionEngine}. Reports only. */
 class PricingSpikeHwTest {
 
-    private static final String STORE = """
+    static final String STORE = """
             ###Relational
             Database e::DB
             (

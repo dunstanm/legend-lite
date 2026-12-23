@@ -3,6 +3,7 @@
 Mapping pricing::Mapping
 (
    include core_calendar::Mapping
+   include core_instrument::Mapping
    include market_data::Mapping
    include risk_core::Mapping
    include trade_capture::Mapping
@@ -20,19 +21,32 @@ Mapping pricing::Mapping
       TERM: ['TERM']
    }
 
-   pricing::PrStub: EnumerationMapping PrStubCode
+   pricing::PrRollRule: EnumerationMapping PrRollRuleCode
    {
-      NONE: ['NONE'],
-      SHORT_FRONT: ['SHORT_FRONT'],
-      LONG_FRONT: ['LONG_FRONT'],
-      SHORT_BACK: ['SHORT_BACK'],
-      LONG_BACK: ['LONG_BACK']
+      DAY: ['DAY'],
+      MONTH_END: ['MONTH_END'],
+      IMM: ['IMM'],
+      NONE: ['NONE']
    }
 
    pricing::PrPaymentTiming: EnumerationMapping PrPaymentTimingCode
    {
       PERIOD_END: ['PERIOD_END'],
-      PERIOD_START_DISCOUNTED: ['PERIOD_START_DISCOUNTED']
+      PERIOD_START_DISCOUNTED: ['PERIOD_START_DISCOUNTED'],
+      PERIOD_START_DISCOUNTED_AFMA: ['PERIOD_START_DISCOUNTED_AFMA']
+   }
+
+   pricing::PrStubRate: EnumerationMapping PrStubRateCode
+   {
+      INDEX: ['INDEX'],
+      INTERPOLATED: ['INTERPOLATED']
+   }
+
+   pricing::PrOvernightMethod: EnumerationMapping PrOvernightMethodCode
+   {
+      COMPOUNDED: ['COMPOUNDED'],
+      COMPOUNDED_WITH_SPREAD: ['COMPOUNDED_WITH_SPREAD'],
+      AVERAGED: ['AVERAGED']
    }
 
    pricing::PrCouponType: EnumerationMapping PrCouponTypeCode
@@ -41,19 +55,38 @@ Mapping pricing::Mapping
       TERM_INDEX: ['TERM_INDEX']
    }
 
+   pricing::PrTerms[prTerms]: Relational
+   {
+      ~primaryKey
+      (
+         [pricing::Store]PR_TERMS.INSTRUMENT_ID,
+         [pricing::Store]PR_TERMS.FROM_Z,
+         [pricing::Store]PR_TERMS.IN_Z
+      )
+      ~mainTable [pricing::Store]PR_TERMS
+      instrumentId: [pricing::Store]PR_TERMS.INSTRUMENT_ID,
+      termsVersion: [pricing::Store]PR_TERMS.TERMS_VERSION,
+      rowCount: [pricing::Store]PR_TERMS.ROW_COUNT,
+      hasOtherTerms: [pricing::Store]PR_TERMS.HAS_OTHER_TERMS,
+      instrument[ciBase]: [pricing::Store]@Pr_TermsInstrument,
+      payouts[prPayout]: [pricing::Store]@Pr_TermsPayout,
+      cashflows[prCashflow]: [pricing::Store]@Pr_TermsCashflow
+   }
+
    pricing::PrPayout[prPayout]: Relational
    {
       ~primaryKey
       (
-         [pricing::Store]PR_PAYOUT.TRADE_ID,
+         [pricing::Store]PR_PAYOUT.INSTRUMENT_ID,
+         [pricing::Store]PR_PAYOUT.TERMS_VERSION,
          [pricing::Store]PR_PAYOUT.PAYOUT_ID
       )
       ~mainTable [pricing::Store]PR_PAYOUT
-      tradeId: [pricing::Store]PR_PAYOUT.TRADE_ID,
+      instrumentId: [pricing::Store]PR_PAYOUT.INSTRUMENT_ID,
+      termsVersion: [pricing::Store]PR_PAYOUT.TERMS_VERSION,
       payoutId: [pricing::Store]PR_PAYOUT.PAYOUT_ID,
       payoutKind: EnumerationMapping PrPayoutKindCode: [pricing::Store]PR_PAYOUT.PAYOUT_KIND,
       direction: [pricing::Store]PR_PAYOUT.DIRECTION,
-      trade[tcTrade]: [pricing::Store]@Pr_PayoutTrade,
       ratePayout[prRatePayout]: [pricing::Store]@Pr_PayoutRate,
       amountPayout[prAmountPayout]: [pricing::Store]@Pr_PayoutAmount
    }
@@ -62,32 +95,39 @@ Mapping pricing::Mapping
    {
       ~primaryKey
       (
-         [pricing::Store]PR_RATE_PAYOUT.TRADE_ID,
+         [pricing::Store]PR_RATE_PAYOUT.INSTRUMENT_ID,
+         [pricing::Store]PR_RATE_PAYOUT.TERMS_VERSION,
          [pricing::Store]PR_RATE_PAYOUT.PAYOUT_ID
       )
       ~mainTable [pricing::Store]PR_RATE_PAYOUT
-      tradeId: [pricing::Store]PR_RATE_PAYOUT.TRADE_ID,
+      instrumentId: [pricing::Store]PR_RATE_PAYOUT.INSTRUMENT_ID,
+      termsVersion: [pricing::Store]PR_RATE_PAYOUT.TERMS_VERSION,
       payoutId: [pricing::Store]PR_RATE_PAYOUT.PAYOUT_ID,
       currency: [pricing::Store]PR_RATE_PAYOUT.CCY,
       notional: [pricing::Store]PR_RATE_PAYOUT.NOTIONAL,
       startDate: [pricing::Store]PR_RATE_PAYOUT.START_DATE,
+      firstRegularDate: [pricing::Store]PR_RATE_PAYOUT.FIRST_REGULAR_DATE,
+      lastRegularDate: [pricing::Store]PR_RATE_PAYOUT.LAST_REGULAR_DATE,
       endDate: [pricing::Store]PR_RATE_PAYOUT.END_DATE,
-      tenorLength: [pricing::Store]PR_RATE_PAYOUT.TENOR_LENGTH,
-      tenorUnit: EnumerationMapping MdPeriodUnitCode: [pricing::Store]PR_RATE_PAYOUT.TENOR_UNIT,
       frequencyUnit: EnumerationMapping PrFrequencyUnitCode: [pricing::Store]PR_RATE_PAYOUT.FREQUENCY_UNIT,
       frequencyLength: [pricing::Store]PR_RATE_PAYOUT.FREQUENCY_LENGTH,
+      rollRule: EnumerationMapping PrRollRuleCode: [pricing::Store]PR_RATE_PAYOUT.ROLL_RULE,
       rollDay: [pricing::Store]PR_RATE_PAYOUT.ROLL_DAY,
-      stub: EnumerationMapping PrStubCode: [pricing::Store]PR_RATE_PAYOUT.STUB,
       calendarId: [pricing::Store]PR_RATE_PAYOUT.CALENDAR_ID,
       businessDayConvention: EnumerationMapping MdBusinessDayConventionCode: [pricing::Store]PR_RATE_PAYOUT.BUSINESS_DAY_CONVENTION,
-      isEndOfMonth: [pricing::Store]PR_RATE_PAYOUT.IS_END_OF_MONTH,
+      startDateConvention: EnumerationMapping MdBusinessDayConventionCode: [pricing::Store]PR_RATE_PAYOUT.START_DATE_CONVENTION,
+      endDateConvention: EnumerationMapping MdBusinessDayConventionCode: [pricing::Store]PR_RATE_PAYOUT.END_DATE_CONVENTION,
       paymentTiming: EnumerationMapping PrPaymentTimingCode: [pricing::Store]PR_RATE_PAYOUT.PAYMENT_TIMING,
       paymentCalendarId: [pricing::Store]PR_RATE_PAYOUT.PAYMENT_CALENDAR_ID,
+      paymentConvention: EnumerationMapping MdBusinessDayConventionCode: [pricing::Store]PR_RATE_PAYOUT.PAYMENT_CONVENTION,
       paymentLagDays: [pricing::Store]PR_RATE_PAYOUT.PAYMENT_LAG_DAYS,
       dayCount: EnumerationMapping MdDayCountCode: [pricing::Store]PR_RATE_PAYOUT.DAY_COUNT,
       fixedRate: [pricing::Store]PR_RATE_PAYOUT.FIXED_RATE,
       rateIndex: [pricing::Store]PR_RATE_PAYOUT.RATE_INDEX,
       spread: [pricing::Store]PR_RATE_PAYOUT.SPREAD,
+      fixingOffsetDays: [pricing::Store]PR_RATE_PAYOUT.FIXING_OFFSET_DAYS,
+      stubRate: EnumerationMapping PrStubRateCode: [pricing::Store]PR_RATE_PAYOUT.STUB_RATE,
+      overnightMethod: EnumerationMapping PrOvernightMethodCode: [pricing::Store]PR_RATE_PAYOUT.OVERNIGHT_METHOD,
       lookbackDays: [pricing::Store]PR_RATE_PAYOUT.LOOKBACK_DAYS,
       isObservationShift: [pricing::Store]PR_RATE_PAYOUT.IS_OBSERVATION_SHIFT,
       lockoutDays: [pricing::Store]PR_RATE_PAYOUT.LOCKOUT_DAYS,
@@ -98,11 +138,13 @@ Mapping pricing::Mapping
    {
       ~primaryKey
       (
-         [pricing::Store]PR_AMOUNT_PAYOUT.TRADE_ID,
+         [pricing::Store]PR_AMOUNT_PAYOUT.INSTRUMENT_ID,
+         [pricing::Store]PR_AMOUNT_PAYOUT.TERMS_VERSION,
          [pricing::Store]PR_AMOUNT_PAYOUT.PAYOUT_ID
       )
       ~mainTable [pricing::Store]PR_AMOUNT_PAYOUT
-      tradeId: [pricing::Store]PR_AMOUNT_PAYOUT.TRADE_ID,
+      instrumentId: [pricing::Store]PR_AMOUNT_PAYOUT.INSTRUMENT_ID,
+      termsVersion: [pricing::Store]PR_AMOUNT_PAYOUT.TERMS_VERSION,
       payoutId: [pricing::Store]PR_AMOUNT_PAYOUT.PAYOUT_ID,
       currency: [pricing::Store]PR_AMOUNT_PAYOUT.CCY,
       amount: [pricing::Store]PR_AMOUNT_PAYOUT.AMOUNT,
@@ -115,12 +157,14 @@ Mapping pricing::Mapping
    {
       ~primaryKey
       (
-         [pricing::Store]PR_CASHFLOW.TRADE_ID,
+         [pricing::Store]PR_CASHFLOW.INSTRUMENT_ID,
+         [pricing::Store]PR_CASHFLOW.TERMS_VERSION,
          [pricing::Store]PR_CASHFLOW.LEG_ID,
          [pricing::Store]PR_CASHFLOW.CF_IDX
       )
       ~mainTable [pricing::Store]PR_CASHFLOW
-      tradeId: [pricing::Store]PR_CASHFLOW.TRADE_ID,
+      instrumentId: [pricing::Store]PR_CASHFLOW.INSTRUMENT_ID,
+      termsVersion: [pricing::Store]PR_CASHFLOW.TERMS_VERSION,
       legId: [pricing::Store]PR_CASHFLOW.LEG_ID,
       cfIdx: [pricing::Store]PR_CASHFLOW.CF_IDX,
       currency: [pricing::Store]PR_CASHFLOW.CCY,
@@ -138,7 +182,6 @@ Mapping pricing::Mapping
       fixedRate: [pricing::Store]PR_CASHFLOW.FIXED_RATE,
       spread: [pricing::Store]PR_CASHFLOW.SPREAD,
       payReceive: [pricing::Store]PR_CASHFLOW.PAY_RECEIVE,
-      trade[tcTrade]: [pricing::Store]@Pr_CashflowTrade,
       index[mdRateIndex]: [pricing::Store]@Pr_CashflowIndex
    }
 

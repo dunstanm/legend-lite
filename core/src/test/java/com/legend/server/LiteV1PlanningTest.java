@@ -100,6 +100,16 @@ class LiteV1PlanningTest {
     }
 
     @Test
+    @DisplayName("model/elements: a function that nests deeper than a request's JSON may")
+    void modelElementsAsDeepAsAFunctionNests() {
+        String deep = "function demo::deep(x: Integer[1]): Integer[1]\n{\n  abs($x)\n}\n"
+                .replace("abs($x)", "abs(".repeat(100) + "$x" + ")".repeat(100));
+        LiteV1Api.Answer a = call("model/elements", request("model", deep));
+        assertEquals(200, a.status(), a.json());
+        assertEquals(100, a.json().split("\"function\":\"abs\"", -1).length - 1);
+    }
+
+    @Test
     @DisplayName("model/check: every error in lite's shape, none when it compiles")
     void modelCheck() {
         assertEquals("{\"errors\":[]}", call("model/check", request("model", MODEL)).json());

@@ -90,6 +90,8 @@ test_suite(
         # the planner on java.base alone (P3-19): seconds
         "//core:planner_on_java_base_test",
         "//core:postgres_arm_test",
+        # what the pricing library says a book of trades is worth, on the embedded Postgres 16
+        "//core:pricing_postgres_test",
         # the legend-engine door's test-data route on Postgres (A3, 2026-11-20)
         "//core:pure_meaning_postgres_test",
         # a product raise's envelope, one fixture Java's, the tab's and Python's readers agree on (#104's M2(b), 2026-11-15)
@@ -563,6 +565,9 @@ test_suite(
         "//datacube:verify_live_desk_test",
         "//datacube:verify_page_test",
         "//datacube:verify_remote_test",
+        # the swaps desk on the same site, its swaps priced in the tab's own DuckDB (2026-12-23,
+        # docs/designs/2026-12-23-swaps-desk.md)
+        "//datacube:verify_swaps_desk_test",
         "//datacube:verify_upload_test",
         "//datacube:verify_wasm_browser_test",
         # Query's hand tools compile (their closure holds the native image), and Query end to end against a legend-lite
@@ -874,6 +879,10 @@ test_suite(
         # #TS at scale (docs/TS_DECISIONS_2026_11_07.md item 7, 2026-11-07): manual, its numbers printed
         "//core:ts_scale_measure",
         "//core:ts_scale_measure_postgres",
+        # looked-up values and erf on the warehouses (2026-12-23): an account's credentials and its cost, seconds each
+        "//core:values_bigquery_test",
+        "//core:values_databricks_test",
+        "//core:values_snowflake_test",
         # the first-rows, network and session benchmarks and the hand tools (the walk-through, the recording) on the
         # market world (2026-12-19, phase 5's third unit of docs/designs/2026-12-18-deephaven-landing-phase-5.md), and
         # the flat grid's tick budget judged (the lane's deephaven_flat_test says the time, a shared CI runner's frame
@@ -1019,11 +1028,12 @@ test_suite(
 # A NEW CLOUD TEST GOES INTO ONE OF THESE JOB SUITES: one listed only in a database's group passes the guards and runs
 # in no job.
 
-# Databricks's Essential, channels A and B
+# Databricks's Essential, channels A and B, and its looked-up values and erf
 test_suite(
     name = "cloud_databricks_essential",
     tags = ["manual"],
     tests = [
+        "//core:values_databricks_test",
         "//pct:pct_channel_b_databricks_essential",
         "//pct:pct_databricks_essential",
     ],
@@ -1073,11 +1083,12 @@ test_suite(
     ],
 )
 
-# BigQuery's Essential, channels A and B
+# BigQuery's Essential, channels A and B, and its looked-up values and erf
 test_suite(
     name = "cloud_bigquery_essential",
     tags = ["manual"],
     tests = [
+        "//core:values_bigquery_test",
         "//pct:pct_bigquery_essential",
         "//pct:pct_channel_b_bigquery_essential",
     ],
@@ -1127,11 +1138,12 @@ test_suite(
     ],
 )
 
-# Snowflake's Essential, channels A and B
+# Snowflake's Essential, channels A and B, and its looked-up values and erf
 test_suite(
     name = "cloud_snowflake_essential",
     tags = ["manual"],
     tests = [
+        "//core:values_snowflake_test",
         "//pct:pct_channel_b_snowflake_essential",
         "//pct:pct_snowflake_essential",
     ],

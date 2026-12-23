@@ -305,9 +305,12 @@ public final class StoreResolver {
      * in the join condition, the pipe joins raw. Runs over the FULLY
      * resolved tree, after every consumer decision (the grouped routes'
      * internals hoist identically — same rows, engine shape). */
-    private static TypedSpec onFormPass(TypedSpec n,
+    private static TypedSpec onFormPass(TypedSpec stmt,
             com.legend.compiler.element.TypedFunction andFn) {
-        n = n.mapChildren(c -> onFormPass(c, andFn));
+        return stmt.rewriteNodes(n -> true, n -> onForm(n, andFn));
+    }
+
+    private static TypedSpec onForm(TypedSpec n, com.legend.compiler.element.TypedFunction andFn) {
         if (n instanceof TypedJoin j
                 && ("LEFT".equals(j.kind().value())
                         || "INNER".equals(j.kind().value()))) {
@@ -475,13 +478,12 @@ public final class StoreResolver {
      *  the descent preserves identity where nothing changes (a slot-free
      *  INERT tree comes back as itself); a slot outside a view node is the
      *  resolver's own escapee wall (a normalizer emission this arm cannot own). */
-    private TypedSpec viewSlots(TypedSpec n) {
-        if (n instanceof com.legend.compiler.spec.typed.TypedViewRelation v) {
-            return new com.legend.compiler.spec.typed.TypedViewRelation(v.view(),
-                    Pipelines.materialize(v.body(), Set.of(), "view " + v.view()).pipeline(),
-                    v.info());
-        }
-        return n.mapChildren(this::viewSlots);
+    private TypedSpec viewSlots(TypedSpec stmt) {
+        return stmt.rewriteNodes(n -> !(n instanceof com.legend.compiler.spec.typed.TypedViewRelation),
+                n -> n instanceof com.legend.compiler.spec.typed.TypedViewRelation v
+                        ? new com.legend.compiler.spec.typed.TypedViewRelation(v.view(),
+                                Pipelines.materialize(v.body(), Set.of(), "view " + v.view()).pipeline(), v.info())
+                        : n);
     }
 
     /** An OBJECT-space node: by the spine rules the only non-chain shape

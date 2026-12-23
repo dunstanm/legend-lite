@@ -1,7 +1,7 @@
 """The Monte Carlo spike's SQL by hand: a European call and an Asian call on 12 dates, a million paths each.
 VERSIONS: name to (tables, SQL)."""
 import os, re
-from common import DATA, asian_one, one, unguarded
+from common import DATA, asian_one, better, one, unguarded
 from options import horner
 
 # Wichura's AS241: the inverse normal, highest power first
@@ -76,6 +76,7 @@ def no_window():
         " FROM (SELECT n, list(" + step + " ORDER BY t6.m) AS l FROM (" + s[j:k] + ") AS t6 GROUP BY n))\n  ) AS t8\n) AS t9")
 
 VERSIONS = {"eu_lite": (one, lambda: lite("european")), "eu_as_table": (one, lambda: as_table("european")),
+    "eu_better": (one, lambda: better("european")), "as_better": (asian_one, lambda: better("asian")),
     "eu_unguarded": (one, lambda: unguarded(as_table("european"))),
     "eu_shared": (one, lambda: shared("european", blocks(2000))), "eu_stored": (one, lambda: shared("european", STORED)),
     "eu_hand": (one, lambda: european(PATHS)), "eu_blocks": (one, lambda: european(blocks(2000))), "eu_union": (one, lambda: european(UNION)),

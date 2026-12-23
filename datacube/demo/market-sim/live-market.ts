@@ -55,12 +55,9 @@ export async function openLiveMarket(o: LiveMarketOptions): Promise<LiveMarket> 
   // writes)
   const { live, askedMs, madeMs } = await openLiveDuckDb({
     connect: o.connect, planner: o.planner, timer: false,
-    tables: MARKET_TABLES.map((t) => ({
-      name: t.name,
-      held: HELD,
-      // what each table keeps: the tab's deployment's keep (environments.pure), as a Deephaven server's is its own's
-      request: { model: o.model, database: databaseOf(t), schema: 'default', deployment: DESK_IN_TAB },
-    })),
+    // what each table keeps: the tab's deployment's keep (environments.pure), as a Deephaven server's is its own's
+    landing: { model: o.model, deployment: DESK_IN_TAB, held: HELD },
+    tables: MARKET_TABLES.map((t) => ({ database: databaseOf(t), schema: 'default', table: t.name })),
   });
   const t1 = performance.now();
   const timer = o.timer !== false;

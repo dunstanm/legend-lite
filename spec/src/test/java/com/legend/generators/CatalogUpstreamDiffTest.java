@@ -344,7 +344,10 @@ class CatalogUpstreamDiffTest {
     // 188 -> 189 (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day;
     // register: lakehouse-latest): meta::external::catalog::dataProduct::transformation::latest, the lakehouse's
     // function as legend-studio calls it, its declaration lite's own -- no open upstream source declares it
-    private static final int NOT_UPSTREAM_MAX = 189;
+    // 189 -> 190 (2026-12-22, the pricing stack's slice 1, PR #107; the owner's ruling of 2026-11-15 on that PR,
+    // register: erf): meta::legend::lite::erf, the Gaussian error function, user-facing (Pure.LITE_SURFACE); upstream's
+    // math package has no erf
+    private static final int NOT_UPSTREAM_MAX = 190;
     private static final int MISSING_MAX = 191;
     private static final int UNREADABLE_MAX = 16;
 
