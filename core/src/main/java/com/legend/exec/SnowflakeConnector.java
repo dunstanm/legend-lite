@@ -39,15 +39,19 @@ final class SnowflakeConnector implements DatabaseConnector {
      *  model leaves out is not in it. */
     @Override
     public Sessions.Opening opening(com.legend.executionplan.Connection def) {
-        if (!(def.specification() instanceof ConnectionSpecification.Snowflake s)) {
-            return DatabaseConnector.refused(def);
-        }
+        return switch (def.specification()) {
+            case ConnectionSpecification.Snowflake s -> new Sessions.Opening.Url(address(def.qualifiedName(), s));
+            default -> DatabaseConnector.refused(def);
+        };
+    }
+
+    private static String address(String connection, ConnectionSpecification.Snowflake s) {
         String type = s.accountType();
         List<@Nullable String> parts = type == null ? Arrays.asList(s.accountName(), s.region(), s.cloudType())
                 : switch (type) {
                     case "VPS" -> Arrays.asList(s.accountName(), s.organization(), s.region(), s.cloudType(), "privatelink");
                     case "MultiTenant" -> Arrays.asList(s.accountName(), s.region(), "privatelink");
-                    default -> throw new IllegalArgumentException("connection '" + def.qualifiedName()
+                    default -> throw new IllegalArgumentException("connection '" + connection
                             + "' names the account type " + type + ": Snowflake's are VPS and MultiTenant");
                 };
         StringBuilder url = new StringBuilder("jdbc:snowflake://");
@@ -61,7 +65,7 @@ final class SnowflakeConnector implements DatabaseConnector {
         with(url, "db", s.databaseName());
         with(url, "warehouse", s.warehouseName());
         with(url, "role", s.role());
-        return new Sessions.Opening.Url(url.toString());
+        return url.toString();
     }
 
     private static void with(StringBuilder url, String property, @Nullable String value) {
