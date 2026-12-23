@@ -628,7 +628,10 @@ const BUDGET = 453_700;
  *  its market's world is when its market starts). Measured 2,467. The user, 2026-12-19, asked whether the market demo
  *  lands with these 2,467 bytes fetched at every start of the grid page, under this budget of their own: "Yes accept
  *  market demo". 2,561 with the desk's words on its Deephaven context beside them (phase 3's unit 2, 2026-12-19: the
- *  context offered in Run on). */
+ *  context offered in Run on).
+ *  2026-12-23 (the swaps desk, docs/designs/2026-12-23-swaps-desk.md): the offer of every desk (demo/desks.ts), within
+ *  the same budget: what writes the trading desk's page and what starts its world left the chunk, each fetched when it is
+ *  asked for, and the swaps desk's words came in. Measured 2,451 on Linux x86-64. */
 const DESK_OFFER_BUDGET = 3_000;
 
 /** The engine page's (demo/engine.html: DataCube on Python's engine, which runs its queries) startup download,
@@ -1575,20 +1578,21 @@ describe('the page loads ECharts only when a chart draws', () => {
     assert.ok(example > 0 && example <= EXAMPLE_BUDGET, `the example page is ${example.toLocaleString()} bytes gzipped (budget ${EXAMPLE_BUDGET.toLocaleString()})`);
   });
 
-  it(`the trading desk's offer fetches at most ${DESK_OFFER_BUDGET.toLocaleString()} bytes, gzipped, its screens and its market's world not with it`, () => {
+  it(`the desks' offer fetches at most ${DESK_OFFER_BUDGET.toLocaleString()} bytes, gzipped, no desk's screens and no desk's world with it`, () => {
     const start = new Set(startup());
-    const offer = chunksOf().filter((f) => holds(f, 'demo/market-sim/local-host.ts'));
-    assert.equal(offer.length, 1, `the desk's offer is in ${offer.length} chunks`);
-    assert.ok(!start.has(offer[0]!), 'the desk\'s offer is among the files the page loads at startup');
+    const offer = chunksOf().filter((f) => holds(f, 'demo/desks.ts'));
+    assert.equal(offer.length, 1, `the desks' offer is in ${offer.length} chunks`);
+    assert.ok(!start.has(offer[0]!), 'the desks\' offer is among the files the page loads at startup');
     // what the offer fetches beyond the start: its chunk and what that imports statically
     const fetched = startup(offer[0]).filter((f) => !start.has(f));
-    for (const f of [...start, ...fetched]) {
-      assert.ok(!holds(f, 'demo/deephaven/market/screens.ts') && !holds(f, 'demo/market-sim/live-market.ts'),
-        `${f} carries the desk's screens or its market's world`);
+    const later = ['demo/deephaven/market/page.ts', 'demo/deephaven/market/screens.ts', 'demo/market-sim/local-host.ts', 'demo/market-sim/live-market.ts',
+      'demo/swaps/local-host.ts', 'demo/swaps/live-swaps.ts', 'demo/swaps/world.ts'];
+    for (const module of later) {
+      for (const f of [...start, ...fetched]) assert.ok(!holds(f, module), `${f} carries ${module}`);
+      assert.ok(chunksOf().some((f) => holds(f, module)), `${module} is in a chunk of the bundle`);
     }
-    assert.ok(chunksOf().some((f) => holds(f, 'demo/deephaven/market/screens.ts')), 'the desk\'s screens are a chunk of the bundle');
     const size = fetched.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
-    assert.ok(size > 0 && size <= DESK_OFFER_BUDGET, `the desk's offer fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${DESK_OFFER_BUDGET.toLocaleString()}`);
+    assert.ok(size > 0 && size <= DESK_OFFER_BUDGET, `the desks' offer fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${DESK_OFFER_BUDGET.toLocaleString()}`);
   });
 
   it(`a grid-only page downloads at most ${BUDGET.toLocaleString()} bytes of script, gzipped`, () => {

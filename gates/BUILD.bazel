@@ -565,6 +565,9 @@ test_suite(
         "//datacube:verify_live_desk_test",
         "//datacube:verify_page_test",
         "//datacube:verify_remote_test",
+        # the swaps desk on the same site, its swaps priced in the tab's own DuckDB (2026-12-23,
+        # docs/designs/2026-12-23-swaps-desk.md)
+        "//datacube:verify_swaps_desk_test",
         "//datacube:verify_upload_test",
         "//datacube:verify_wasm_browser_test",
         # Query's hand tools compile (their closure holds the native image), and Query end to end against a legend-lite

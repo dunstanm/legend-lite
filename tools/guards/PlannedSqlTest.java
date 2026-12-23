@@ -249,8 +249,11 @@ class PlannedSqlTest {
             // the desk's model home; the market world's crypto feed (K2: a public WebSocket, OTHER_HTTP_KEPT); and the
             // live DuckDB's connections, each a DuckDbEngine the tab's DuckDbInTab.connect makes (the live market's host
             // and stage A's measurement)
-            Map.entry("datacube/demo/deephaven/market/desk.ts", List.of("modelHome.connect(")),
-            Map.entry("datacube/demo/market-sim/local-host.ts", List.of("o.duck.connect(")),
+            // (2026-12-23, the swaps desk, docs/designs/2026-12-23-swaps-desk.md: the host the two desks share asks the
+            // model home, where the trading desk's own did, and each desk's world connects the tab's DuckDB)
+            Map.entry("datacube/demo/live-desk.ts", List.of("modelHome.connect(")),
+            Map.entry("datacube/demo/market-sim/local-host.ts", List.of("duck.connect(")),
+            Map.entry("datacube/demo/swaps/local-host.ts", List.of("duck.connect(")),
             Map.entry("datacube/demo/market-sim/market.ts", List.of("feed.connect(", "this.feed.connect(")),
             Map.entry("datacube/demo/market-sim/measure/measure.ts", List.of("tab.connect(")),
             Map.entry("datacube/demo/torture.mjs", List.of("db.connect(")),
@@ -316,6 +319,8 @@ class PlannedSqlTest {
             Map.entry("datacube/demo/engine.ts", List.of("fetch(input")),
             Map.entry("datacube/demo/page-config.ts", List.of("fetch(url")),
             Map.entry("datacube/demo/planners.ts", List.of("fetch(health")),
+            // 2026-12-23 (the swaps desk, docs/designs/2026-12-23-swaps-desk.md): the desk's saved page, a file of the site's
+            Map.entry("datacube/demo/swaps/desk.ts", List.of("fetch('releases/swaps-desk/swaps-desk.page.json'")),
             Map.entry("datacube/demo/verify-calc-vocabulary.mjs", List.of("fetch(`${ENGINE}/api/server/v1/info`")),
             Map.entry("datacube/demo/verify-engine-differential.mjs", List.of("fetch(`${ENGINE}/api/server/v1/info`")),
             Map.entry("datacube/demo/verify-engine.mjs", List.of("fetch(`${API}${path}`")),
