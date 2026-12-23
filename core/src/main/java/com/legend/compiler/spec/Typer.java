@@ -931,19 +931,20 @@ final class Typer {
         // gone, batch 5 leg 5 — the lowering folds a literal run to a chain)
         // Legacy TDS surface desugars (engine's TDS-era spellings):
         // col(fn, 'name') is the function-column spec — the modern ~name:fn
-        if (com.legend.builtin.TdsLegacy.COL.matches(af) && af.parameters().size() == 2
+        boolean legacyTds = com.legend.builtin.TdsLegacy.names(af);
+        if (legacyTds && com.legend.builtin.TdsLegacy.COL.matches(af) && af.parameters().size() == 2
                 && af.parameters().get(0) instanceof LambdaFunction fn
                 && af.parameters().get(1) instanceof CString name) {
             return synth(new ColSpec(name.value(), fn, null), env);
         }
         // the legacy TDS calls among these name their columns by strings: each wraps its own form (LegacyTdsColumns)
-        TypedSpec tdsSchema = desugars.tdsSchemaDesugars(af, env);
+        TypedSpec tdsSchema = desugars.tdsSchemaDesugars(af, env, legacyTds);
         if (tdsSchema != null) {
             return tdsSchema;
         }
         // tdsRows(tds) = $tds.rows (real tds.pure:301) — the rows-marker
         // read; emptiness et al. compose over it like any rows access
-        if (com.legend.builtin.TdsLegacy.TDS_ROWS.matches(af)
+        if (legacyTds && com.legend.builtin.TdsLegacy.TDS_ROWS.matches(af)
                 && af.parameters().size() == 1) {
             return synth(new AppliedProperty(af.parameters().get(0),
                     com.legend.compiler.element.type.PlatformTypes.ROWS_MARKER),
@@ -974,7 +975,7 @@ final class Typer {
         if (rowCell != null) {
             return rowCell;
         }
-        TypedSpec restricted = restrict(af, env);
+        TypedSpec restricted = legacyTds ? restrict(af, env) : null;
         if (restricted != null) {
             return restricted;
         }

@@ -41,7 +41,10 @@ public final class ResolvedNames {
 
     /** Whether the call names a declared native: {@link #declaredNatives} has one. */
     public static boolean namesADeclaredNative(AppliedFunction af) {
-        for (String fqn : referents(af)) {
+        if (af.function().contains("::")) {
+            return !com.legend.builtin.Pure.nativeFunctionsAt(af.function()).isEmpty();
+        }
+        for (String fqn : af.referents()) {
             if (!com.legend.builtin.Pure.nativeFunctionsAt(fqn).isEmpty()) {
                 return true;
             }
@@ -51,7 +54,8 @@ public final class ResolvedNames {
 
     /** Whether the call names {@code fqn} (exactly, or among its referents). */
     public static boolean names(AppliedFunction af, String fqn) {
-        return referents(af).contains(fqn);
+        // (a full name is its own referent: read in place, where referents(af) makes a list of it for every call)
+        return af.function().contains("::") ? af.function().equals(fqn) : af.referents().contains(fqn);
     }
 
     /** The language form a call IS (build rebuild Phase 3): the form owning a full name the call resolves to (its
@@ -60,7 +64,12 @@ public final class ResolvedNames {
      *  name with no referent at all, by its spelling — the form's own syntax; a bare name whose referents no form owns
      *  is no form, whatever its spelling. */
     public static java.util.Optional<com.legend.platform.CoreFn> form(AppliedFunction af) {
-        List<String> refs = referents(af);
+        if (af.function().contains("::")) {
+            // a full name is its own one referent
+            java.util.Optional<com.legend.platform.CoreFn> owner = com.legend.platform.CoreFn.owning(af.function());
+            return owner.isPresent() ? owner : com.legend.platform.CoreFn.of(af.function());
+        }
+        List<String> refs = af.referents();
         for (String fqn : refs) {
             java.util.Optional<com.legend.platform.CoreFn> owner = com.legend.platform.CoreFn.owning(fqn);
             if (owner.isPresent()) {
