@@ -6,7 +6,7 @@
 
 import { join } from 'node:path';
 
-/** The trading desk's tabs, in order (deephaven/market/screens.ts deskPage). */
+/** The trading desk's tabs, in order (deephaven/market/trading-desk.page.json). */
 export const TABS = ['Markets', 'Stock', 'News', 'Order flow', 'Crypto', 'Blotter', 'TCA', 'P&L and risk', 'Options', 'FX'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

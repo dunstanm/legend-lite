@@ -1,17 +1,21 @@
 // A DESK LIVE IN THE TAB, as DataCube's page offers one among its Examples: a project the site releases
-// (demo/releases/index.json), its saved queries over the project's data space, and the space's rows made by a world
-// simulated in the tab. A desk is an entry in desks.ts; what every desk shares is here.
+// (demo/releases/index.json), its page, and the rows of the project's data space made by a world simulated in the tab. A
+// desk is an entry in desks.ts; what every desk shares is here.
 //
-// The page fetches this offer at its start, so it is small and starts nothing: a desk's page is fetched when it is opened;
-// and its world's code is fetched and its world begun when a grid on the tab's context first reads its rows -- the page
-// opened from Open…'s Examples, or one of it saved.
+// ITS PAGE IS A SAVED PAGE, a file among the project's that no code writes. To change it, open the desk in DataCube, change
+// it there, and keep what File ▸ Export Page File… writes in the file's place.
+//
+// The page that offers a desk fetches this at its start, so it is small and starts nothing: the desk's file is fetched when
+// it is opened, and its world's code is fetched and its world begun when a grid on the tab's context first reads its rows
+// -- the desk opened from Open…'s Examples, or a page of one's own over it.
 
 import type { openDuckDbInTab } from '../../engine-client/src/doors/tab-duckdb.ts';
 import type { Services } from '../src/app/services.ts';
 import type { ExamplePage } from '../src/examples/catalog.ts';
 import type { LitePlanner } from '../src/lite-planner.ts';
 import type { LiveStarted } from '../src/live-in-tab.ts';
-import type { PageDocument } from '../src/page-document.ts';
+import { readPage, type PageDocument } from '../src/page-document.ts';
+import { runOn } from '../src/run-on.ts';
 
 /** The tab's DuckDB, as its door hands it. */
 export type DuckDbInTab = Awaited<ReturnType<typeof openDuckDbInTab>>;
@@ -21,14 +25,6 @@ export interface InTab {
   readonly model: string;
   readonly planner: LitePlanner;
   readonly duck: DuckDbInTab;
-}
-
-/** What a desk's page is asked for with: the page's services, the desk's model (fetched once, when first asked for), and
- *  the context of its data space it runs on (absent: the space's default). */
-export interface PageAsked {
-  readonly services: Services;
-  readonly model: () => Promise<string>;
-  readonly context: string | undefined;
 }
 
 export interface LiveDesk {
@@ -42,8 +38,8 @@ export interface LiveDesk {
   /** Where the tab's rows are read: the tab's context's runtime, and the deployment that lands them. */
   readonly on: readonly string[];
   start(tab: InTab): Promise<Omit<LiveStarted, 'model'>>;
-  /** Its page: a saved one, read, or one written as it is opened. */
-  page(asked: PageAsked): Promise<PageDocument>;
+  /** Its page's file, by its address beside the page that offers it. */
+  readonly page: string;
 }
 
 export interface DeskHost {
@@ -72,6 +68,14 @@ export function openDesks(desks: readonly LiveDesk[], { services, planner, duck,
     const context = contexts[desk.space];
     const words = context === undefined ? Object.values(desk.words)[0] : desk.words[context];
     if (words === undefined) throw new Error(`${desk.space} has no context '${context}': its contexts are ${Object.keys(desk.words).join(', ')}`);
-    return { id: desk.id, ...words, build: () => desk.page({ services, model, context }) };
+    return { id: desk.id, ...words, build: () => saved(desk, context) };
   });
+}
+
+/** `desk`'s page, its saved queries run on the data space's `context` (absent: the one the file names). */
+async function saved(desk: LiveDesk, context: string | undefined): Promise<PageDocument> {
+  const file = await fetch(desk.page);
+  if (!file.ok) throw new Error(`the page of ${desk.id} was not read: ${file.url} answered ${file.status}`);
+  const page = readPage(await file.text());
+  return context === undefined ? page : runOn(page, desk.space, context);
 }

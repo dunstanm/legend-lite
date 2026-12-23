@@ -1,7 +1,7 @@
 // MEASURING THE LIVE DUCKDB (docs/DUCKDB_LIVE_2026_10_25.md §2, stage A): can the tab's DuckDB-WASM -- one thread, in a
 // worker, as a static site runs it -- run a desk tab's live queries again every emit while the market world writes into
 // it, with room left for a person's click? The real stack: the site's DuckDB build, the planner on its worker, the live
-// engine, the world. The real workload: the saved trading desk (market/screens.ts deskPage) as the app opens it -- each
+// engine, the world. The real workload: the saved trading desk (market/trading-desk.page.json) as the app opens it -- each
 // cube's saved query opened by the app's rule (saved-queries.ts savedQueryOpened, cube-document.ts openCube), each
 // tile's first view's query by the app's own builders (plan.ts levelWithValues for a grid, chart-spec.ts chartQuery for
 // a chart), planned by the planner -- one reader a cube, as the app has one a grid. One tab shown at a time (the app runs
@@ -21,11 +21,10 @@ import type { Lambda } from '../../../../pure-protocol/src/index.ts';
 import { chartQuery } from '../../../src/chart-spec.ts';
 import { openCube, type CubeDocument } from '../../../src/cube-document.ts';
 import { LitePlanner } from '../../../src/lite-planner.ts';
-import { layoutTiles, pageToJson, readPage, type ChartView, type GridView, type PageDocument, type PageView } from '../../../src/page-document.ts';
+import { layoutTiles, readPage, type ChartView, type GridView, type PageDocument, type PageView } from '../../../src/page-document.ts';
 import { levelWithValues } from '../../../src/plan.ts';
 import { savedQueryOpened } from '../../../src/saved-queries.ts';
 import { DESK_MODEL, IN_TAB } from '../../deephaven/market/model.ts';
-import { deskPage } from '../../deephaven/market/screens.ts';
 import { openLiveMarket, type LiveMarket } from '../live-market.ts';
 
 /** A run's settings, from the page's address: the prints the world writes as it starts (the tape's bound is the model's
@@ -87,7 +86,8 @@ const say = (what: string): void => {
 
 async function main(): Promise<void> {
   const t0 = performance.now();
-  const [corpus, desk, environments] = await Promise.all(['./releases/markets/trading-model.pure', './releases/trader-screens/market.pure', './releases/trader-screens/environments.pure']
+  const [corpus, desk, environments, saved] = await Promise.all(['./releases/markets/trading-model.pure', './releases/trader-screens/market.pure', './releases/trader-screens/environments.pure',
+    './releases/trader-screens/trading-desk.page.json']
     .map(async (f) => (await fetch(f)).text()));
   const model = DESK_MODEL(corpus!, desk!, environments!);
   const planner = new LitePlanner({
@@ -107,17 +107,11 @@ async function main(): Promise<void> {
   });
   const { live, world } = market;
 
-  // THE DESK, built as the app builds it: its sources' columns typed by the planner, its first values read from the market
-  say('the desk built');
-  const tBuild = performance.now();
+  // THE DESK, its saved page read as the app reads it
+  const tRead = performance.now();
+  const page: PageDocument = readPage(saved!);
+  const readMs = performance.now() - tRead;
   const scratch = await live.reader();
-  const page: PageDocument = readPage(pageToJson(await deskPage(
-    async (text) => (await planner.relationType(await planner.parse(text))).map((c) => ({ name: c.name, type: c.type })),
-    async (text) => {
-      const column = (await scratch.execute(await planner.plan(await planner.parse(text)), 1)).columns[0];
-      return column === undefined ? [] : [...column.values].filter((v) => v !== null && v !== undefined).map(String);
-    })));
-  const buildMs = performance.now() - tBuild;
 
   // EACH TILE'S QUERY: its cube opened by the app's rule, its first view's query by the app's builders, planned
   say('each tile planned');
@@ -165,7 +159,7 @@ async function main(): Promise<void> {
     plannerMs: Math.round(plannerMs), duckdbMs: Math.round(duckdbMs), ddlMs: Math.round(market.started.ddl),
     tablesMs: Math.round(market.started.tables),
     worldMs: Math.round(market.started.world), morningPrints: world.counts.morningPrints, morningMs: Math.round(world.counts.morningMs),
-    deskBuildMs: Math.round(buildMs), planMs: Math.round(planMs), totalMs: Math.round(performance.now() - t0),
+    deskReadMs: Math.round(readMs), planMs: Math.round(planMs), totalMs: Math.round(performance.now() - t0),
   };
   say(`started: ${JSON.stringify(startup)}`);
 

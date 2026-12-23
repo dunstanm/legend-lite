@@ -13,10 +13,11 @@ import { startNodeDuckDb } from '../../engine-client/test/node-database.ts';
 import { runfileFromEnv, runfilesFromEnv } from '../../tools/js/runfiles.mts';
 import { openLiveSwaps, type LiveSwaps } from '../demo/swaps/live-swaps.ts';
 import { SWAPS_DEPLOYMENT, SWAPS_IN_TAB, SWAPS_MODEL, SWAPS_PROJECT, SWAPS_SPACE } from '../demo/swaps/model.ts';
-import { pageToJson, readPage } from '../src/page-document.ts';
+import { readPage } from '../src/page-document.ts';
 import { modelShelf } from '../src/project-sources.ts';
 import { localHost } from '../src/runner.ts';
 import { plannerFor } from './catalog-builder.ts';
+import { checkDeskFile, readsOf } from './desk-file.ts';
 
 const model = SWAPS_MODEL(...(['TRADING_MODEL', 'PRICING_LIBRARY', 'SWAPS_PURE', 'SWAPS_ENVIRONMENTS'] as const)
   .map((name) => readFileSync(runfileFromEnv(name), 'utf8')) as [string, string, string, string]);
@@ -33,15 +34,9 @@ const START = Date.parse(`${TODAY}T14:00:00Z`);
 
 type Row = Readonly<Record<string, unknown>>;
 
-/** The desk's page, the saved file as it is, and what its grids read: each a saved query. */
+/** The desk's page, the saved file as it is, and the three queries its grids read. */
 const file = readFileSync(runfileFromEnv('SWAPS_PAGE'), 'utf8');
-const page = readPage(file);
-interface SavedQuery {
-  readonly query: { readonly content: string; readonly groupId: string; readonly artifactId: string; readonly versionId: string; readonly executionContext: unknown };
-  readonly columns: readonly { readonly name: string; readonly type: string }[];
-}
-const sources = new Map(page.cubes.map(({ id, cube }) => [id, cube.source as unknown as SavedQuery]));
-const [BOOK, QUOTES, HISTORY] = ['swaps', 'quotes', 'history'].map((id) => sources.get(id)!.query.content) as [string, string, string];
+const [BOOK, QUOTES, HISTORY] = ['book', 'quotes', 'history'].map((name) => readsOf(file).find((q) => q === `swaps::screens::${name}()`)!) as [string, string, string];
 
 let db: NodeDuckDb;
 let desk: LiveSwaps;
@@ -151,17 +146,8 @@ describe('the swaps desk in the tab', () => {
   });
 
   it('has a page saved as any is: its queries the model\'s own functions, over its data space, of the columns the compiler gives', async () => {
-    assert.equal(pageToJson(page), file, 'the file is what DataCube writes: File ▸ Export Page File… makes it');
-    assert.deepEqual(page.sheets.map((s) => s.name), ['Book', 'Swaps', 'Rates', 'Clients', 'History']);
-    const compiled = new Map(await Promise.all([BOOK, QUOTES, HISTORY].map(async (text) =>
-      [text, (await planner.relationType(await planner.parse(`|${text}`))).map((c) => ({ name: c.name, type: c.type }))] as const)));
-    for (const [id, { query, columns }] of sources) {
-      const { content, executionContext, groupId, artifactId, versionId } = query;
-      assert.match(content, /^swaps::screens::\w+\(\)$/, id);
-      assert.deepEqual({ groupId, artifactId, versionId }, SWAPS_PROJECT, id);
-      assert.deepEqual(executionContext, { _type: 'dataSpaceExecutionContext', dataSpacePath: SWAPS_SPACE, executionKey: SWAPS_IN_TAB.name }, id);
-      assert.deepEqual(columns, compiled.get(content), `${id}: ${content}`);
-    }
+    assert.deepEqual(readPage(file).sheets.map((s) => s.name), ['Book', 'Swaps', 'Rates', 'Clients', 'History']);
+    await checkDeskFile(file, planner, { of: /^swaps::screens::\w+\(\)$/, project: SWAPS_PROJECT, space: SWAPS_SPACE, context: SWAPS_IN_TAB.name });
   });
 
   it('offers its classes to a grid of a person\'s own, through its data space', async () => {

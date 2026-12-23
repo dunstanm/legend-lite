@@ -435,8 +435,10 @@ the lane's own, fixed before the dialect's.
 "Keep going and building and fixing until we have all the trader screen demos saved as datacube pages user can open
 and see from datacube -- can be different tabs or different saved pages similar to our chart pages."
 
-**The host and the pages.** Each screen is a saved DataCube page (`datacube/demo/deephaven/market/screens.ts`), written
-by DataCube's own writers (`writeCube`, `writePageOf`) as the example pages are: its grids and charts, a sheet (a tab)
+**The host and the pages.** (Since 2026-12-23 the desk's page is a saved file, `trading-desk.page.json`, that DataCube's
+Export Page File… wrote; the code that wrote it, `screens.ts`, is gone.) Each screen is a saved DataCube page
+(`datacube/demo/deephaven/market/screens.ts`), written by DataCube's own writers (`writeCube`, `writePageOf`) as the
+example pages are: its grids and charts, a sheet (a tab)
 per view of the desk. Every grid's source is a saved query over the one trading model's classes, its text and its
 execution context (`stress::AllMapping` on `market::LiveRuntime`); its columns come from the tab's planner. The host
 (`traders.ts`; its hand tool, `deephaven_traders`, deleted 2026-10-26) is DataCube's own page over the market world's Deephaven, and
