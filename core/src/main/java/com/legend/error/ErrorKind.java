@@ -150,8 +150,8 @@ public enum ErrorKind implements ErrorCode {
     /** [the dataset]: lite's own. */
     SNAPSHOT_EMPTY(Form.of(1, "the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)")),
     /** [the dataset]: lite's own. */
-    SNAPSHOT_LANDED_BEFORE(Form.of(1, "the snapshot of %1$s landed before and its rows have changed since: to land it"
-            + " again, give it an id of its own (--request)")),
+    FILE_LANDED_BEFORE(Form.of(1, "the file for %1$s landed before, and its rows or how it is read have changed since: to land"
+            + " it again, give it an id of its own (--request)")),
     /** legend-engine's rows()/_range() assert, verbatim (#81's frame guard). */
     WINDOW_FRAME_INVERTED(Form.any("Invalid window frame boundary - lower bound of window frame cannot be greater than"
             + " the upper bound!")),

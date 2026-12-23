@@ -137,6 +137,20 @@ public final class IngestTopics {
         return topics;
     }
 
+    /** What marks a row of {@code d} deleted as it lands on a live target, or null: refused by name where its field is none
+     *  of {@code columns}, the only ones such a landing reads. */
+    static Protocol.@com.legend.base.Nullable PIngestDeleteIndicator deletes(IngestDefinition ingest,
+            Protocol.PIngestDataset d, List<String> columns) {
+        Protocol.PIngestReadMode read = ingest.ingest().readMode();
+        Protocol.PIngestDeleteIndicator delete = read == null ? null : read.deleteIndicator();
+        if (delete != null && !columns.contains(delete.deleteField())) {
+            throw new IllegalArgumentException("the ingest " + ingest.qualifiedName() + "'s dataset " + d.name()
+                    + " has no column '" + delete.deleteField() + "', the field its ingest's delete indicator reads, and a"
+                    + " live target reads its columns alone: write it as one of them");
+        }
+        return delete;
+    }
+
     private static Topic topic(ModelContext ctx, IngestDefinition ingest, Protocol.PIngestDataset d) {
         String where = "the ingest " + ingest.qualifiedName() + "'s dataset " + d.name();
         IngestDefinition.TableRead read = IngestDefinition.tableRead(d);
@@ -170,7 +184,7 @@ public final class IngestTopics {
         List<String> key = own.stream().filter(DatabaseDefinition.ColumnDefinition::primaryKey)
                 .map(DatabaseDefinition.ColumnDefinition::name).toList();
         return new Topic(d.name(), store, name, columns, keyed ? key : List.of(), rows, duration,
-                readMode == null ? null : readMode.deleteIndicator(),
+                deletes(ingest, d, columns.stream().map(Column::name).toList()),
                 readMode == null || readMode.format() == null ? "" : readMode.format().type());
     }
 }

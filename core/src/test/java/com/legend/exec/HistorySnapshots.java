@@ -36,11 +36,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 abstract class HistorySnapshots {
 
     private static final String OVERWRITE = " preprocessors=[ OverwriteOnSnapshot ]";
-    private static final String PARTITIONED = " ingestPartitionColumns=[ P ]";
+    static final String PARTITIONED = " ingestPartitionColumns=[ P ]";
 
-    /** The columns of {@link #snapshot}'s rows. */
-    private static final String COLUMNS = "( P: Int[1], ID: Varchar(4)[1], N: BigInt, NAME: String, AT: Timestamp, PX: Double )"
+    /** The columns of {@link #row}'s values. */
+    static final String COLUMNS = "( P: Int[1], ID: Varchar(4)[1], N: BigInt, NAME: String, AT: Timestamp, PX: Double )"
             + " pk=[ P, ID ]";
+    static final String HEADER = "P,ID,N,NAME,AT,PX";
 
     private final HistoryLoads on;
 
@@ -78,13 +79,20 @@ abstract class HistorySnapshots {
     }
 
     private void legendEngines(String name, String dataset, String header, String... counts) throws Exception {
-        Path data = Runfile.property("legend.engine.snapshots").getParent().getParent().getParent().getParent();
-        HistoryLoads.Project p = project("[ " + dataset + "; ]");
+        legendEngines(project("[ " + dataset + "; ]"), Runfile.property("legend.engine.snapshots"), name, header, "", counts);
+    }
+
+    /** The deliveries of a case of {@code file}'s suite landed in {@code p}'s dataset, which has {@code header}'s columns;
+     *  its files bring {@code marked} after them. A row a file has twice is given once. */
+    static void legendEngines(HistoryLoads.Project p, Path file, String name, String header, String marked, String... counts)
+            throws Exception {
+        Path data = file.getParent().getParent().getParent().getParent();
         for (int pass = 1; pass <= counts.length; pass++) {
             String rows = pass == 3 ? "" : lines(data.resolve("input/batch_id_based/" + name + "/staging_data_pass" + pass
-                    + ".csv")).stream().map(l -> l.substring(0, l.lastIndexOf(',')) + "\n").collect(Collectors.joining());
+                    + ".csv")).stream().map(l -> l.replaceFirst(",DIGEST\\w+", "") + "\n").distinct().collect(
+                            Collectors.joining());
             assertEquals(List.of("main," + pass + ",false," + counts[pass - 1]), p.loadMaybeEmpty(null, "main",
-                    header + "\n" + rows), name + " " + pass);
+                    header + marked + "\n" + rows), name + " " + pass);
             // a time's seconds as each driver writes them
             assertEquals(lines(data.resolve("expected/batch_id_based/" + name + "/expected_pass" + pass + ".csv")).stream()
                     .map(l -> l.replaceFirst(",DIGEST\\w+", "").replace(":00.0,", ":00,")).sorted().toList(),
@@ -107,7 +115,7 @@ abstract class HistorySnapshots {
         HistoryLoads.Project p = project("[ COMPARED" + COLUMNS + "; OVERWRITTEN" + COLUMNS + OVERWRITE + "; PARTS" + COLUMNS
                 + PARTITIONED + "; PARTS_OVERWRITTEN" + COLUMNS + PARTITIONED + OVERWRITE + "; ]");
         List<String> datasets = List.of("COMPARED", "OVERWRITTEN", "PARTS", "PARTS_OVERWRITTEN");
-        Tab tab = new Tab(p, datasets);
+        Tab tab = new Tab(p, "t::Snap", datasets, on.dir.resolve("tab.csv"), "");
         Random random = new Random(20261222);
         Map<String, Map<String, String>> open = new TreeMap<>();
         Map<String, Integer> versions = new TreeMap<>();
@@ -141,11 +149,10 @@ abstract class HistorySnapshots {
             assertEquals(said, p.loadMaybeEmpty("batch " + batch, delivery.toArray(String[]::new)));
             Map<String, List<String>> now = new TreeMap<>();
             for (String d : datasets) {
-                now.put(d, sorted(p.rows(rows(d, "lake_out_id = 999999999"))));
+                now.put(d, sorted(p.rows(rows(d, OPEN))));
                 assertEquals(open.get(d).values().stream().sorted().toList(), now.get(d), d + " after batch " + batch);
                 tab.land(d, file);
-                assertEquals(now.get(d), sorted(tab.rows(rows(d, "lake_out_id = 999999999"))), d + " in a tab, batch "
-                        + batch);
+                assertEquals(now.get(d), sorted(tab.rows(rows(d, OPEN))), d + " in a tab, batch " + batch);
             }
             was.add(now);
         }
@@ -160,10 +167,17 @@ abstract class HistorySnapshots {
         tab.close();
     }
 
+    static final String OPEN = "lake_out_id = 999999999";
+
     /** The query of a dataset's rows, each as its file writes it. */
-    private static String rows(String dataset, String where) {
+    static String rows(String dataset, String where) {
+        return rows(dataset, "", where);
+    }
+
+    /** {@link #rows}, with the columns {@code more} after its own. */
+    static String rows(String dataset, String more, String where) {
         return "SELECT p, id, n, CASE WHEN name LIKE '%,%' OR name LIKE '%\"%' THEN '\"' || replace(name, '\"', '\"\"')"
-                + " || '\"' ELSE name END, CAST(\"at\" AS VARCHAR), px FROM " + dataset + " WHERE " + where;
+                + " || '\"' ELSE name END, CAST(\"at\" AS VARCHAR), px" + more + " FROM " + dataset + " WHERE " + where;
     }
 
     /** Several snapshots at once, the first ever among them: each replaces the one that landed before it, whichever that
@@ -187,29 +201,34 @@ abstract class HistorySnapshots {
         }
     }
 
-    private static List<String> sorted(List<String> rows) {
+    static List<String> sorted(List<String> rows) {
         return rows.stream().sorted().toList();
     }
 
     /** The same datasets on a browser tab's live target, which keeps no history: its plans run on the platform's own
      *  engine, as a tab's do. */
-    private final class Tab implements AutoCloseable {
+    static final class Tab implements AutoCloseable {
         private final Sessions.Session session = TestBackends.platform().openSession();
         private final Fixture database = Fixture.on(session);
         private final Map<String, IngestPlanner.Plans> plans = new TreeMap<>();
+        private final Path file;
+        private final String more;
 
-        Tab(HistoryLoads.Project p, List<String> datasets) throws Exception {
+        /** {@code more}: the types of the columns its files have after {@link #HEADER}'s. */
+        Tab(HistoryLoads.Project p, String ingest, List<String> datasets, Path file, String more) throws Exception {
+            this.file = file;
+            this.more = more;
             for (String d : datasets) {
                 plans.put(d, IngestPlanner.plans(Databases.dialect(Databases.PLATFORM), ConnectionPlans.type(
-                        Databases.PLATFORM), new LoadPlanner.DeclaredTable(p.ctx, "t::Snap", "default", d), "batch"));
+                        Databases.PLATFORM), new LoadPlanner.DeclaredTable(p.ctx, ingest, "default", d), "batch"));
                 run(plans.get(d).make(), "");
             }
         }
 
-        void land(String dataset, String file) throws Exception {
-            String path = Files.writeString(on.dir.resolve("tab.csv"), file).toString().replace('\\', '/');
+        void land(String dataset, String delivered) throws Exception {
+            String path = Files.writeString(file, delivered).toString().replace('\\', '/');
             run(plans.get(dataset).land(), "SELECT * FROM read_csv('" + path + "', header = true, columns = {'P': 'INTEGER',"
-                    + " 'ID': 'VARCHAR', 'N': 'BIGINT', 'NAME': 'VARCHAR', 'AT': 'TIMESTAMP', 'PX': 'DOUBLE'})");
+                    + " 'ID': 'VARCHAR', 'N': 'BIGINT', 'NAME': 'VARCHAR', 'AT': 'TIMESTAMP', 'PX': 'DOUBLE'" + more + "})");
         }
 
         List<String> rows(String sql) {
@@ -243,30 +262,41 @@ abstract class HistorySnapshots {
         }
     }
 
-    /** Some keys of some partitions, a row of few values each, so that many a row comes again as it was. */
+    /** Some keys of some partitions, each with a {@link #row}. */
     private static Map<String, String> snapshot(Random random) {
-        String[][] values = {{"null", "0", "1"}, {"null", "a", "\"a,b\"", "\"\"\"q\"\"\"", "é"},
-                {"null", "2026-12-22 09:00:00", "2026-12-22 09:00:00.5"}, {"null", "0.5", "-3.25"}};
         Map<String, String> rows = new TreeMap<>();
         for (int partition = 1; partition <= 3; partition++) {
             boolean delivered = random.nextInt(4) > 0;
             for (String id : List.of("a", "b", "c", "d")) {
                 if (delivered && random.nextInt(3) > 0) {
-                    StringBuilder row = new StringBuilder(partition + "," + id);
-                    for (String[] of : values) {
-                        row.append(',').append(of[random.nextInt(3) == 0 ? random.nextInt(of.length) : 1]);
-                    }
-                    rows.put(partition + id, row.toString());
+                    rows.put(partition + id, row(random, partition, id));
                 }
             }
         }
         return rows;
     }
 
-    private static String csv(Map<String, String> snapshot) {
-        return "P,ID,N,NAME,AT,PX\n" + snapshot.values().stream().map(r -> r.replace("null", "") + "\n")
-                .collect(Collectors.joining());
+    /** A key's row, of few values each, so that many a one comes again as it was. */
+    static String row(Random random, int partition, String id) {
+        String[][] values = {{"null", "0", "1"}, {"null", "a", "\"a,b\"", "\"\"\"q\"\"\"", "é"},
+                {"null", "2026-12-22 09:00:00", "2026-12-22 09:00:00.5"}, {"null", "0.5", "-3.25"}};
+        StringBuilder row = new StringBuilder(partition + "," + id);
+        for (String[] of : values) {
+            row.append(',').append(of[random.nextInt(3) == 0 ? random.nextInt(of.length) : 1]);
+        }
+        return row.toString();
     }
+
+    private static String csv(Map<String, String> snapshot) {
+        return csv("", snapshot);
+    }
+
+    /** The file of {@code rows}, their columns {@link #HEADER}'s and {@code more}. */
+    static String csv(String more, Map<String, String> rows) {
+        return HEADER + more + "\n" + rows.values().stream().map(r -> r.replace("null", "") + "\n").collect(
+                Collectors.joining());
+    }
+
     /** A row's digest is one text's on every database, whatever its values and in whatever order the model has its columns;
      *  and a row that comes again is as it was. */
     @Test
@@ -372,6 +402,7 @@ abstract class HistorySnapshots {
             refusesTheOld("T", p, "T", monday);
             assertEquals("T,2,true", p.load(null, "T", tuesday).getFirst().substring(0, 8));
             assertEquals("T,3,false", p.load("back to Monday's", "T", monday).getFirst().substring(0, 9));
+            assertEquals("T,1,true", p.load(null, "T", monday).getFirst().substring(0, 8));
             assertEquals(List.of("1,10", "2,10"), p.rows("SELECT id, n FROM t WHERE lake_out_id = 999999999 ORDER BY id"));
             refusesTheOld("T", p, "T", tuesday);
             assertEquals(List.of("T,4,false,0,0,0,2"), p.loadMaybeEmpty(null, "T", none));
@@ -391,16 +422,21 @@ abstract class HistorySnapshots {
             refusesTheOld("T", parts, "T", "DAY,N\n1,10\n");
             assertEquals(List.of("T,2,true,1,1,0,0"), parts.load(null, "T", "DAY,N\n2,10\n"));
         }
+        // each file for itself, whatever it comes with and whether or not it had an id before
         HistoryLoads.Project two = project("[ A( ID: BigInt[1] ) pk=[ ID ]; B( ID: BigInt[1] ) pk=[ ID ]; ]");
-        two.load(null, "A", "ID\n1\n", "B", "ID\n1\n");
+        two.load("Monday's", "A", "ID\n1\n", "B", "ID\n1\n");
         two.load(null, "A", "ID\n1\n", "B", "ID\n2\n");
         refusesTheOld("B", two, "A", "ID\n1\n", "B", "ID\n1\n");
+        refusesTheOld("B", two, "A", "ID\n3\n", "B", "ID\n1\n");
+        assertEquals(List.of("A,3,false,1,1,0,1", "B,3,false,1,0,0,0"), two.load(null, "A", "ID\n3\n", "B", "ID\n2\n"));
+        refusesTheOld("A", two, "A", "ID\n1\n", "B", "ID\n4\n");
     }
 
-    private static void refusesTheOld(String dataset, HistoryLoads.Project p, String... delivery) {
+    static void refusesTheOld(String dataset, HistoryLoads.Project p, String... delivery) {
         List<String> landed = p.everything();
-        assertTrue(HistoryLoads.refused(dataset, () -> p.loadMaybeEmpty(null, delivery)).contains("the snapshot of " + dataset
-                + " landed before and its rows have changed since: to land it again, give it an id of its own (--request)"));
+        assertTrue(HistoryLoads.refused(dataset, () -> p.loadMaybeEmpty(null, delivery)).contains("the file for " + dataset
+                + " landed before, and its rows or how it is read have changed since: to land it again, give it an id of its"
+                + " own (--request)"));
         assertEquals(landed, p.everything());
     }
 
@@ -426,8 +462,8 @@ abstract class HistorySnapshots {
                     answer = "refused";
                 }
                 answers.merge(answer, 1, Integer::sum);
-                assertEquals(open.values().stream().sorted().toList(), sorted(p.rows(rows("T",
-                        "lake_out_id = 999999999"))), options + " after " + i + ", " + answer);
+                assertEquals(open.values().stream().sorted().toList(), sorted(p.rows(rows("T", OPEN))), options + " after " + i
+                        + ", " + answer);
             }
             assertEquals(List.of("false", "refused", "true"), List.copyOf(answers.keySet()), options + answers);
         }

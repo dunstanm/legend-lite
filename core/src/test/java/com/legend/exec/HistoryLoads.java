@@ -194,6 +194,13 @@ abstract class HistoryLoads {
         }
     }
 
+    @Nested
+    class Incrementals extends HistoryIncrementals {
+        Incrementals() {
+            super(HistoryLoads.this);
+        }
+    }
+
     /** legend-engine's own append-only case (its loader's {@code AppendOnlyTest}): its files, a header written before
      *  each, and the rows and batches it expects. */
     @Test

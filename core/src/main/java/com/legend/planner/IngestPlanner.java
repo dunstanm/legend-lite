@@ -127,7 +127,8 @@ public final class IngestPlanner {
                     ? List.of(new HostOperation.Clear(target, whole, from), new HostOperation.Insert(target, columns, from))
                     : List.of(new HostOperation.Insert(target, columns, from));
             case "batch_milestoned" -> {
-                Protocol.PIngestDeleteIndicator d = read == null ? null : read.deleteIndicator();
+                Protocol.PIngestDeleteIndicator d = IngestTopics.deletes(ingest, dataset, own.stream().map(
+                        HostOperation.Column::target).toList());
                 yield List.of(new HostOperation.Upsert(target, own, key, from,
                         new HostOperation.Milestones(com.legend.protocol.IngestWords.LAKE_DIGEST,
                                 com.legend.protocol.IngestWords.LAKE_IN_ID, com.legend.protocol.IngestWords.LAKE_OUT_ID,

@@ -108,6 +108,10 @@ rows of any table, and one reads any table as of a batch. All else about a batch
 key leaves out one of its partition columns is refused by name: one key could be current in two partitions at once, and
 a join would take both.
 
+**What marks a row deleted** is the ingest's `deleteIndicator`: a field, and the values of it that say so. A field that
+is one of the dataset's columns stays in its table, as on a live target. One that is not, as in most of legend-studio's
+own examples, is the file's last column, read only to mark. (Added 2026-12-23.)
+
 **A row's digest,** `LAKE_DIGEST`, which a milestoned table has before those two columns, is worked out only where rows
 are compared. With `OverwriteOnSnapshot` the column is there and empty: legend-studio lists it for such a dataset too,
 and a dataset can then go from one way to the other without its table being made again.
@@ -146,12 +150,17 @@ batches that landed.
 files. An id that has landed does nothing and says which batch it was; the same id with other files is refused. Two
 deliveries that really are alike, byte for byte, each need an id of their own.
 
-A snapshot that landed before and comes again with no id of the caller's does nothing while its rows are as it left them.
-Once a later batch has changed them, in its partitions where it has any, it is refused: it may come late, or the data may
-have gone back to it, and only its sender knows which. Downside: a script that sends no ids can stop at an old file.
+A snapshot's file that landed before and comes again with no id of the caller's does nothing while its rows are as it
+left them. Once a later batch has changed them, in its partitions where it has any, its delivery is refused: it may come
+late, or the data may have gone back to it, and only its sender knows which. An incremental's file is the same for the
+keys it holds. So is either's where its delivery would do nothing, and the model has since changed how it is read: its key
+or partitions, what marks a row deleted, or how it writes its dates. Its rows are then not what it says now. Downside: a
+script that sends no ids can stop at an old file, or after such a change.
 (Added 2026-12-22; this page had such a snapshot do nothing, which left the table wrong where the data had gone back.
 The user: "Okay", asked "Want me to build option 5 into #448, and then merge it into main once its checks and the second
-review pass?", option 5 being this, the narrowest of five put with their downsides.)
+review pass?", option 5 being this, the narrowest of five put with their downsides. Amended 2026-12-23: it was said of
+snapshots alone, and of a whole delivery, so an old file sent beside another dataset's new one still landed; and a file
+sent again once the model's reading of it was put right did nothing.)
 
 **A key now has many rows.** Lite's class queries match rows by a table's declared key, so over every version they could
 mix a key's versions together. The table's key becomes the dataset's key with `LAKE_IN_ID`, as legend-engine's own

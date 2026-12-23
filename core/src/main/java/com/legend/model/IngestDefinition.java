@@ -146,7 +146,9 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 throw new IllegalArgumentException(where + " is batch milestoned and names no key (pk=[ ... ], or the"
                         + " read table's primary key): its versions are each key's");
             }
-            if (delete != null && read.stream().noneMatch(c -> c.name().equals(delete.deleteField()))) {
+            // a delivery may mark its deletes in a field beside the columns written out; a table read has no other
+            if (delete != null && d.source() instanceof Protocol.PIngestFunction
+                    && read.stream().noneMatch(c -> c.name().equals(delete.deleteField()))) {
                 throw new IllegalArgumentException(where + " has no column '" + delete.deleteField() + "', the field"
                         + " its ingest's delete indicator reads");
             }
