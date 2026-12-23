@@ -78,6 +78,13 @@ class DeclaredChainRuntimeTest {
             function json::either(of: String[1]): meta::core::runtime::Runtime[1] { json::fixed(); }
             function json::either(of: Integer[1]): meta::core::runtime::Runtime[1] { json::of(raw::Person, '[]'); }
             function json::one(): meta::core::runtime::Runtime[1] { json::either('one'); }
+            function json::declared(): meta::core::runtime::Runtime[1] { json::RT.runtimeValue; }
+            function json::stores(): meta::core::runtime::Runtime[1]
+            {
+                ^meta::core::runtime::Runtime(connectionStores = json::RT.runtimeValue.connectionStores);
+            }
+            Class json::Settings { runtime() { json::declared(); }: meta::core::runtime::Runtime[1]; }
+            function chain::declared(): meta::core::runtime::Runtime[1] { model::BesideOtherRT.runtimeValue; }
             function chain::fixed(): meta::core::runtime::Runtime[1]
             {
                 let mappings = [raw::Mapping];
@@ -493,6 +500,24 @@ class DeclaredChainRuntimeTest {
         }
     }
 
+    /** A function that answers a declared runtime's value answers that runtime, all it has with it. */
+    @Test
+    void soAreThoseOfADeclaredRuntimeAFunctionAnswers() {
+        for (Map.Entry<String, String> declared : Map.of("json::declared()", "[[Ray Son]]", "chain::declared()",
+                BY_CHAIN, "^json::Settings().runtime()", "[[Ray Son]]", "{|json::declared()}->eval()", "[[Ray Son]]",
+                "json::declared__Runtime_1_->eval()", "[[Ray Son]]").entrySet()) {
+            String from = NAMES + "->from(json::BesideOther, ";
+            for (String query : List.of(from + declared.getKey() + ")",
+                    "|let runtime = " + declared.getKey() + "; " + from + "$runtime);",
+                    "|meta::pure::router::execute(|" + NAMES + ", json::BesideOther, " + declared.getKey()
+                            + ", []).values")) {
+                for (String request : List.of("model::InOneRT", "model::BesideOtherRT", "json::RT")) {
+                    assertEquals(declared.getValue(), answer(query, request), request + ": " + query);
+                }
+            }
+        }
+    }
+
     /** A function that takes the runtime, or the connection, reads what each call gives it. */
     @Test
     void soAreThoseOfARuntimeAFunctionIsGiven() {
@@ -540,6 +565,8 @@ class DeclaredChainRuntimeTest {
                 refusal(from + "json::again(1))", "model::ChainRT"));
         assertEquals("a runtime whose model connections are" + notKnown, refusal(from
                 + "^meta::core::runtime::Runtime(connectionStores = json::RT.runtimeValue.connectionStores))",
+                "model::InOneRT"));
+        assertEquals("a runtime whose model connections are" + notKnown, refusal(from + "json::stores())",
                 "model::InOneRT"));
         assertEquals("a runtime that is not known when the query is planned, as it depends on $people, is not supported"
                 + " yet", refusal("{people: String[1] | " + from + "json::of(raw::Person, $people))}",

@@ -538,6 +538,7 @@ final class ContextReading {
     private boolean modelConnections(TypedSpec n, ModelConnections out) {
         TypedSpec v = peel(n, this::chase);
         return switch (v) {
+            case TypedSpec none when !mayHold(none) -> true;
             case TypedCollection c -> c.elements().stream().allMatch(e -> modelConnections(e, out));
             case TypedNewInstance chain when PlatformTypes.MODEL_CHAIN_CONNECTION.equals(chain.classFqn()) ->
                     chain(chain, out);
@@ -545,7 +546,6 @@ final class ContextReading {
                     json(json, out);
             case TypedNewInstance other ->
                     other.properties().values().stream().allMatch(p -> modelConnections(p, out));
-            case TypedSpec none when !mayHold(none) -> true;
             case TypedSpec open when !FreeVars.of(open).isEmpty() -> false;
             case TypedUserCall call -> throw new NotImplementedException("the model connections of '"
                     + call.callee().qualifiedName() + "', a function that cannot be inlined, are not supported yet");
@@ -594,37 +594,29 @@ final class ContextReading {
         return new NotImplementedException(what + " not known when the query is planned is not supported yet");
     }
 
-    /** Whether {@code n} may hold a model connection: it builds one, itself or in a function it calls, it reads a
-     *  declared runtime that has one, or a variable no let binds, which may be one. */
+    /** Whether {@code n} may hold a model connection: it builds one, or reads a declared runtime that has one, or it is
+     *  what is not known here: a call, until the function stands inlined, and a variable no let binds. A value whose
+     *  type says it holds none does not, a relational connection among them, whatever its post-processors call. */
     private boolean mayHold(TypedSpec n) {
-        if (n.info().type() instanceof com.legend.compiler.element.type.Type.Primitive
-                || n.info().type() instanceof com.legend.compiler.element.type.Type.EnumType) {
+        boolean none = switch (n.info().type()) {
+            case com.legend.compiler.element.type.Type.Primitive p -> true;
+            case com.legend.compiler.element.type.Type.EnumType e -> true;
+            case com.legend.compiler.element.type.Type.ClassType c ->
+                    PlatformTypes.isRelationalConnectionClass(c.fqn());
+            default -> false;
+        };
+        if (none) {
             return false;
         }
         if (n instanceof TypedVariable) {
             TypedSpec b = chase(n);
             return b == n ? !lambdaBound.contains(n) : mayHold(b);
         }
-        return n instanceof TypedNewInstance ni && PlatformTypes.isModelConnection(ni.classFqn())
+        return n instanceof TypedUserCall
+                || n instanceof TypedNewInstance ni && PlatformTypes.isModelConnection(ni.classFqn())
                 || n instanceof TypedPackageableRef ref && namesARuntime(ref)
                         && declaresModelConnection.test(ref.fullPath())
-                || n instanceof TypedUserCall uc
-                        && writesModelConnection(uc.callee().qualifiedName(), new java.util.HashSet<>())
                 || n.children().stream().anyMatch(this::mayHold);
-    }
-
-    /** Whether a function of this name writes a model connection, or calls one that does ({@code met}: those looked
-     *  at). */
-    private boolean writesModelConnection(String function, java.util.Set<String> met) {
-        return met.add(function) && overloads.apply(function).stream()
-                .anyMatch(f -> f.body().orElse(List.of()).stream().anyMatch(b -> writesModelConnection(b, met)));
-    }
-
-    private boolean writesModelConnection(ValueSpecification v, java.util.Set<String> met) {
-        return v instanceof com.legend.protocol.spec.NewInstance ni && PlatformTypes.isModelConnection(ni.className())
-                || v instanceof com.legend.protocol.spec.AppliedFunction call
-                        && writesModelConnection(call.function(), met)
-                || v.children().stream().anyMatch(c -> writesModelConnection(c, met));
     }
 
     // ---- setup SQL / CSV -------------------------------------------

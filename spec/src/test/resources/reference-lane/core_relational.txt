@@ -13,13 +13,13 @@ ours only	4677
 reference typed, we FAILED	804
 
 == buckets
-AGREE	80610
+AGREE	80657
 OVERLOAD	70
 PACKAGE	18
 DRIFT	0
-ABSENT	81321
+ABSENT	81274
 PROPERTY_AS_CALL	0
-EXTRA	18535
+EXTRA	18539
 
 == dropped sources
 /core/pure/corefunctions/unit.pure
@@ -1097,12 +1097,10 @@ ABSENT	getMilestoningContextForAllVersions			1
 ABSENT	getMilestoningContextFromTemporalDates			1
 ABSENT	getPCTTestFunctions			2
 ABSENT	getPropertyValues			3
-ABSENT	getSingleConnectionRuntime			2
 ABSENT	getTableToTableIdentityFunction			1
 ABSENT	getTabularDataSetFromProtocol			1
 ABSENT	getTestFunctions			2
 ABSENT	getUpperBound			2
-ABSENT	getXStoreRuntime			3
 ABSENT	graphFetch			294
 ABSENT	graphFetchChecked			71
 ABSENT	greaterThan			3
@@ -1152,7 +1150,6 @@ ABSENT	meta::alloy::service::execution::schemaAndTableSetup			2
 ABSENT	meta::alloy::service::execution::setUpDataSQLs			2
 ABSENT	meta::alloy::service::execution::splitWithEmptyValue			1
 ABSENT	meta::alloy::test::mayExecuteAlloyTest			28
-ABSENT	meta::external::store::relational::tests::testRuntime			13
 ABSENT	meta::json::tdsToJSONKeyValueObjectString			1
 ABSENT	meta::legend::compileLegendGrammar			3
 ABSENT	meta::legend::compileLegendValueSpecification			14
@@ -1196,14 +1193,10 @@ ABSENT	meta::relational::testDataGeneration::createTempTableStatement			2
 ABSENT	meta::relational::testDataGeneration::executionPlan::planTestDataGeneration			7
 ABSENT	meta::relational::testDataGeneration::generateSeedDataString			1
 ABSENT	meta::relational::testDataGeneration::getRelationalCSVDataFromQuery			3
-ABSENT	meta::relational::tests::m2m2r::runtimeWithoutChain			4
-ABSENT	meta::relational::tests::mapping::enumeration::enumTestRuntime			1
 ABSENT	meta::relational::tests::mapping::union::relation::advanced::testTds			6
 ABSENT	meta::relational::tests::mapping::union::relation::testTds			1
-ABSENT	meta::relational::tests::platform::operations::runtime::testRuntimeUS			4
 ABSENT	meta::relational::tests::projection::simple::getCols			1
 ABSENT	meta::relational::tests::query::routing::getAggValues			1
-ABSENT	meta::relational::tests::tds::tdsJoin::twoDBRunTime			2
 ABSENT	minBy			2
 ABSENT	minus			69
 ABSENT	mod			2
@@ -1262,7 +1255,6 @@ ABSENT	rows			40
 ABSENT	runDataAssertionWhichDeviatesFromStandard			1
 ABSENT	runPCTTests			1
 ABSENT	runTests			1
-ABSENT	runtime			4
 ABSENT	scanColumns			1
 ABSENT	scanProperties			1
 ABSENT	select			213
@@ -1287,7 +1279,6 @@ ABSENT	take			37
 ABSENT	tdsRowToJSON			2
 ABSENT	tdsToJSONKeyValueObjectString			1
 ABSENT	testFirmAgg			11
-ABSENT	testRuntime			14
 ABSENT	times			3
 ABSENT	to			64
 ABSENT	toJSON			1
@@ -2865,7 +2856,7 @@ EXTRA	meta::pure::mapping::modelToModel::graphFetch::executionPlan::generateInMe
 EXTRA	meta::pure::mapping::modelToModel::inMemory::routeGettersInCode			1
 EXTRA	meta::pure::mapping::modelToModel::inMemory::routeGettersInCodeVS			4
 EXTRA	meta::pure::mapping::modelToModel::test::alloy::autoMapping::mapping::helperFunction			1
-EXTRA	meta::pure::mapping::modelToModel::test::shared::getConnection			4
+EXTRA	meta::pure::mapping::modelToModel::test::shared::getConnection			8
 EXTRA	meta::pure::mapping::propertyMappingByPropertyNameAndTargetId			5
 EXTRA	meta::pure::mapping::propertyMappingsByPropertyName			1
 EXTRA	meta::pure::mapping::relation::relationElementAccessorModuleExtensionName			2
