@@ -414,12 +414,12 @@ final class MappingValidation {
         }
     }
 
-    /** Every routed M2M binding names a benign route. */
+    /** Every M2M line that names its sets names sets there are. */
     private static void validateM2mRoutes(ClassMapping.Pure pcm,
             ModelBuilder model, ResolvedMapping md) {
         ClassDefinition tgt = MissProbe.knownMiss(model.knowledge().hierarchyClass(pcm.className()));
         for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
-            M2mRouteGuards.requireBenignRoute(pb, pcm, tgt, md, model);
+            M2mRouteGuards.requireRoute(pb, pcm, tgt, md, model);
         }
     }
 }

@@ -199,11 +199,11 @@ final class StackBuilder {
                         + setId + "', which mapping '" + mappingFqn
                         + "' and its includes do not bind", classFqn);
             }
-            if (cb.classFqn().equals(classFqn) && cb.setId() == null) {
+            if (cb == op) {
                 throw new IllegalStateException("resolver bug: operation '" + classFqn
-                        + "' names its own class-level binding '" + setId + "'");
+                        + "' names itself, '" + setId + "', a member");
             }
-            ClassSource arm = sources.get(mappingFqn, cb.classFqn(), cb.setId(), upstreamMapping,
+            ClassSource arm = sources.get(mappingFqn, cb.classFqn(), ClassSources.setIdOf(cb), upstreamMapping,
                     contextKey, null);
             arms.add(new Arm(arm, withoutNavSteps(arm.pipeline()), null));
         }
@@ -1129,8 +1129,9 @@ final class StackBuilder {
         // target class's ROOT here (an operation's members, or the root/sole
         // set), and a pin outside them is a dead route (the engine's
         // un-routed thread never matches: the inclusive unions)
-        MappingDefinition.ClassBinding tb = findBinding(mapping, targetClass);
-        boolean targetIsStack = tb instanceof MappingDefinition.ClassBinding.Operation;
+        boolean targetIsStack = findBinding(mapping, targetClass) instanceof MappingDefinition.ClassBinding.Operation
+                || entries.stream().anyMatch(e -> e.target() instanceof TypedGetAll ga
+                        && extentBinding(mapping, ga) instanceof MappingDefinition.ClassBinding.Operation);
         if (ctx.findProperty(classFqnOf(arms), alias).isPresent()) {
             Set<String> distinct = new LinkedHashSet<>();
             for (Entry e : entries) {
@@ -1413,13 +1414,13 @@ final class StackBuilder {
             if (cb == null || cb instanceof MappingDefinition.ClassBinding.Operation) {
                 return Map.of();
             }
-            set = sources.get(mapping.qualifiedName(), cb.classFqn(), cb.setId(), null, "", null);
+            set = sources.get(mapping.qualifiedName(), cb.classFqn(), ClassSources.setIdOf(cb), null, "", null);
         } else if (target instanceof TypedGetAll ga) {
-            MappingDefinition.ClassBinding cb = findBinding(mapping, ga.classFqn());
+            MappingDefinition.ClassBinding cb = extentBinding(mapping, ga);
             if (cb == null || cb instanceof MappingDefinition.ClassBinding.Operation) {
                 return Map.of();
             }
-            set = sources.get(mapping.qualifiedName(), ga.classFqn(), null);
+            set = sources.get(mapping.qualifiedName(), ga.classFqn(), ga.setId(), null, "", null);
         } else {
             return Map.of();
         }
@@ -1727,11 +1728,12 @@ final class StackBuilder {
     }
 
     /** A route target's IDENTITY: the set function it calls, the class it
-     * extends over, or the relation node itself (structural equality). */
+     * extends over and the set it names, or the relation node itself
+     * (structural equality). */
     private static Object targetIdentity(TypedSpec target) {
         return switch (target) {
             case TypedUserCall uc -> uc.callee().qualifiedName();
-            case TypedGetAll ga -> ga.classFqn();
+            case TypedGetAll ga -> ga.classFqn() + "[" + ga.setId() + "]";
             default -> target;
         };
     }
@@ -1788,6 +1790,14 @@ final class StackBuilder {
     private MappingDefinition.@com.legend.base.Nullable ClassBinding findBinding(MappingDefinition mapping,
             String classFqn) {
         return sources.findBinding(mapping, classFqn, null, new LinkedHashSet<>());
+    }
+
+    /** The binding of the set {@code extent} reads: the one it names, else its class's root. */
+    private MappingDefinition.@com.legend.base.Nullable ClassBinding extentBinding(MappingDefinition mapping,
+            TypedGetAll extent) {
+        MappingDefinition.ClassBinding named = extent.setId() == null ? null
+                : sources.findBinding(mapping, extent.classFqn(), extent.setId(), new LinkedHashSet<>());
+        return named != null ? named : findBinding(mapping, extent.classFqn());
     }
 
     private static String classFqnOf(List<ClassSource> arms) {

@@ -283,6 +283,19 @@ final class ResolvedMapping {
         return out;
     }
 
+    /** The ordinal of the union member the set {@code setId} extends, at any depth; -1 where it extends none. */
+    int extendedMember(List<String> memberIds, String setId) {
+        Set<String> seen = new HashSet<>();
+        for (String id = setId; set(id) instanceof ClassMapping.Relational r && r.extendsSetId() != null
+                && seen.add(r.extendsSetId()); id = r.extendsSetId()) {
+            int member = memberIds.indexOf(r.extendsSetId());
+            if (member >= 0) {
+                return member;
+            }
+        }
+        return -1;
+    }
+
     /** A union member's ordinal for {@code setId}: the member itself, or
      * the member whose {@code extends} chain reaches it; -1 otherwise. */
     int memberOrdinal(List<String> memberIds, @com.legend.base.Nullable String setId) {

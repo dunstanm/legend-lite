@@ -44,9 +44,7 @@ final class NavProvenance {
         if (src.composedPrefix().isEmpty()) {
             return null;
         }
-        ClassSource own = src.setId() != null
-                ? sources.get(src.mappingFqn(), src.classFqn(), src.setId(), null, "", src.scope())
-                : sources.get(src.mappingFqn(), src.classFqn(), src.scope());
+        ClassSource own = sources.get(src.mappingFqn(), src.classFqn(), src.setId(), null, "", src.scope());
         var ownSteps = Pipelines.navSteps(own.pipeline());
         TypedSpec ob = own.bindings().get(hop);
         String oa = ob == null ? null

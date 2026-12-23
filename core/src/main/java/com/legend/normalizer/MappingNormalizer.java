@@ -555,6 +555,14 @@ public final class MappingNormalizer {
                             cm.root(), fn.qualifiedName(),
                             declaredPrimaryKeyColumns(cm)));
         }
+        // a set the mapping writes and the model does not keep (a merge Operation): a line that goes to it is refused
+        // with this reason, never read from another set of its class
+        for (LegacyMappingDefinition.WrittenSet set : md.raw().writtenSets()) {
+            if (md.set(set.id()) == null) {
+                ledger.poison(new PoisonKey.ForSet(set.className(), set.id()),
+                        "a class mapping of its kind is not supported yet");
+            }
+        }
         // ENGINE ROUTER PARITY (include direction): union/inheritance route
         // classification happens in the QUERIED mapping's closure. A class
         // mapped in an INCLUDED mapping whose set-routed property targets a
@@ -603,10 +611,10 @@ public final class MappingNormalizer {
             }
             if (fn != null) {
                 lifted.add(fn);
-                assocBindings.add(new MappingDefinition.AssociationBinding(
-                        AssociationSynthesis.resolveAssociation(model, md, am)
-                                .map(a -> a.qualifiedName())
-                                .orElse(am.associationName()), fn.qualifiedName()));
+                // a predicate is written of an association the model has
+                AssociationDefinition ad = AssociationSynthesis.resolveAssociation(model, md, am).orElseThrow();
+                assocBindings.add(new MappingDefinition.AssociationBinding(ad.qualifiedName(), fn.qualifiedName(),
+                        AssociationSynthesis.ends(md, ad, am)));
             }
         }
         // includes survive the rewrite unchanged — one shared MappingInclude type.
@@ -747,11 +755,11 @@ public final class MappingNormalizer {
                 String fnFqn = SynthFqn.mappingAssoc(md.qualifiedName(), ab.associationFqn());
                 lifted.add(liftAssocInline(md, ab, inl, fnFqn, model));
                 assocBindings.add(new MappingDefinition.AssociationBinding(
-                        ab.associationFqn(), fnFqn));
+                        ab.associationFqn(), fnFqn, null));
             } else {
                 assocBindings.add(new MappingDefinition.AssociationBinding(
                         ab.associationFqn(),
-                        ((Realization.Ref) ab.realization()).functionFqn()));
+                        ((Realization.Ref) ab.realization()).functionFqn(), null));
             }
         }
         return new MappingDefinition(md.qualifiedName(), md.includes(),
@@ -1478,9 +1486,7 @@ public final class MappingNormalizer {
         if (innerFqn == null) return pb.expression();
         String setId = M2mRouteGuards.handedTo(pb, innerFqn);
         if (!md.writes(setId)) return pb.expression();
-        // audit 21a heads honored: the line's [targetSetId] route rides
-        // the cast — the whole-$src graph child dispatches by it. No
-        // recursion happens here (the cast DEFERS the child to the graph),
+        // No recursion happens here (the cast DEFERS the child to the graph),
         // so there is nothing to guard: the old class-keyed "cycle" check
         // could only trip on the OWNING class and rejected the legal
         // self-reference `Person.manager: Person` (audit 2026-09-15 P0-3);
@@ -1490,7 +1496,8 @@ public final class MappingNormalizer {
         ClassMapping set = md.set(setId);
         List<String> sources = new ArrayList<>();
         M2mTypings.sourceClasses(set, md, sources, new java.util.HashSet<>());
-        return new NewInstanceCast(innerFqn, List.of(), pb.expression(), pb.targetSetId(), sources.isEmpty() ? null
+        return new NewInstanceCast(set == null ? innerFqn : set.className(), List.of(), pb.expression(), setId,
+                sources.isEmpty() ? null
                 : new NewInstanceCast.Handoff(md.qualifiedName(), pb.propertyName(), sources,
                         set instanceof ClassMapping.Union));
     }

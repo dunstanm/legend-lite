@@ -1640,8 +1640,9 @@ final class ArchitectureTest {
                     // view's filter that reads a table the view does not join is the view's record's to find, before
                     // the lift (compiler.element.ViewRecord), and the lift raises no model error of its own)
             java.util.Map.entry("com.legend.normalizer.M2mRouteGuards", java.util.Set.of(
-                    // shared with the record (MappingValidation), which refuses first
-                    "requireBenignRoute")),
+                    // the record's (MappingValidation); renamed 2026-12-22 from requireBenignRoute, a line's set followed
+                    // by the query whichever it is, so what is left to refuse is a set the mapping does not write
+                    "requireRoute")),
             java.util.Map.entry("com.legend.normalizer.UnionSynthesis", java.util.Set.of(
                     // shared with the record (MappingReferences), which calls it first; the expansion's caller
                     // raises an IllegalStateException

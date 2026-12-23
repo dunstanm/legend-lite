@@ -26,6 +26,7 @@ import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -175,17 +176,17 @@ final class UnionSynthesis {
             String ownerCls, ResolvedMapping md, ModelBuilder model,
             Map<String, List<PropertyMapping.Join>> routedByProp,
             Map<String, String> ownerByProp) {
-        collectRoutedJoins(pms, ownerCls, md, model, routedByProp, ownerByProp,
+        collectRoutedJoins(pms, ownerCls, md, model, routedByProp, new HashMap<>(), ownerByProp,
                 new LinkedHashSet<>());
     }
 
-    /** {@code splicing}: the Inline embedded set ids being descended right
-     * now — the one way this walk can recurse (set a splices set b splices
+    /** {@code unnamed}: the lines that name no set, by {@link #ownedProperty}. {@code splicing}: the Inline embedded
+     * set ids being descended right now — the one way this walk can recurse (set a splices set b splices
      * set a); re-entry is a model error, never a StackOverflowError
      * (audit 2026-09-15 P0-3). */
     private static void collectRoutedJoins(List<PropertyMapping> pms,
             String ownerCls, ResolvedMapping md, ModelBuilder model,
-            Map<String, List<PropertyMapping.Join>> routedByProp,
+            Map<String, List<PropertyMapping.Join>> routedByProp, Map<String, List<PropertyMapping.Join>> unnamed,
             Map<String, String> ownerByProp, Set<String> splicing) {
         for (PropertyMapping pm : pms) {
             switch (pm) {
@@ -194,12 +195,14 @@ final class UnionSynthesis {
                             k -> new ArrayList<>()).add(j);
                     recordOwner(ownerByProp, j.propertyName(), ownerCls, md);
                 }
+                case PropertyMapping.Join j -> unnamed.computeIfAbsent(ownedProperty(ownerCls, j.propertyName()),
+                        k -> new ArrayList<>()).add(j);
                 case PropertyMapping.Embedded emb -> {
                     String inner = embeddedOwner(ownerCls,
                             emb.propertyName(), model);
                     if (inner != null) {
                         collectRoutedJoins(emb.propertyMappings(), inner,
-                                md, model, routedByProp, ownerByProp, splicing);
+                                md, model, routedByProp, unnamed, ownerByProp, splicing);
                     }
                 }
                 case PropertyMapping.OtherwiseEmbedded oe -> {
@@ -216,7 +219,7 @@ final class UnionSynthesis {
                             oe.propertyName(), model);
                     if (inner != null) {
                         collectRoutedJoins(oe.embedded(), inner, md, model,
-                                routedByProp, ownerByProp, splicing);
+                                routedByProp, unnamed, ownerByProp, splicing);
                     }
                 }
                 case PropertyMapping.InlineEmbedded ie -> {
@@ -235,7 +238,7 @@ final class UnionSynthesis {
                                             ie.setId())) {
                                 collectRoutedJoins(r2.propertyMappings(),
                                         r2.className(), md, model,
-                                        routedByProp, ownerByProp, splicing);
+                                        routedByProp, unnamed, ownerByProp, splicing);
                                 break;
                             }
                         }
@@ -245,11 +248,15 @@ final class UnionSynthesis {
                 }
                 case PropertyMapping.LocalProperty lp ->
                         collectRoutedJoins(List.of(lp.body()), ownerCls,
-                                md, model, routedByProp, ownerByProp, splicing);
+                                md, model, routedByProp, unnamed, ownerByProp, splicing);
                 default -> {
                 }
             }
         }
+    }
+
+    private static String ownedProperty(String ownerCls, String prop) {
+        return ownerCls + "." + prop;
     }
 
     /** The owner class a routed property name resolves against — a fact
@@ -288,25 +295,32 @@ final class UnionSynthesis {
      * audit 11: the name-keyed map's put() lost duplicates and made the
      * outcome depend on textual PM order). Outcomes per property:
      * <ul>
-     *   <li>every route hits a member of the target class's union &rarr;
+     *   <li>ONE line, to a set of the target class &rarr; the un-routed
+     *       navigation, which carries the set's id;</li>
+     *   <li>several, to members of the target class's union &rarr;
      *       {@code p.unionRoutes} (ONE navigate, OR over the entries,
      *       each member-suffixed — engine parity; coverage of ALL members
-     *       is NOT assumed, un-routed members read NULL keys);</li>
-     *   <li>every route hits the target's root/sole set &rarr; the
-     *       un-routed navigation (duplicates dedup at emission);</li>
-     *   <li>anything else (unknown set, non-root non-member set, chained
-     *       join on a routed entry, mixed root+member) &rarr; the property
-     *       DROPS from this synthesis with the reason on the poison
-     *       ledger; demanding it fails loudly.</li>
+     *       is NOT assumed, un-routed members read NULL keys). A line that
+     *       names no set goes to its class's of the default id, and a set
+     *       that extends a member counts as the member;</li>
+     *   <li>several, all to the target's root/sole set &rarr; the un-routed
+     *       navigation (duplicates dedup at emission);</li>
+     *   <li>several, none to the root &rarr; pinned routes, which the query
+     *       that reads the property refuses;</li>
+     *   <li>anything else (unknown set, chained join on a routed entry,
+     *       mixed root+member) &rarr; the property DROPS from this
+     *       synthesis with the reason on the poison ledger; demanding it
+     *       fails loudly.</li>
      * </ul>
      */
     static void classifyUnionRoutes(ResolvedMapping md,
             ClassMapping.Relational rcm, ModelBuilder model, Pipeline p) {
         Map<String, List<PropertyMapping.Join>> routedByProp = new LinkedHashMap<>();
+        Map<String, List<PropertyMapping.Join>> unnamed = new HashMap<>();
         Map<String, String> ownerByProp = new LinkedHashMap<>();
         try {
             collectRoutedJoins(rcm.propertyMappings(), rcm.className(), md,
-                    model, routedByProp, ownerByProp);
+                    model, routedByProp, unnamed, ownerByProp, new LinkedHashSet<>());
         } catch (ModelException refused) {
             // an Inline splice returning to itself: the record collects the same routes first and refuses it
             // there (MappingReferences; the pre-pass's own sets in ImplicitInheritance before it)
@@ -334,14 +348,30 @@ final class UnionSynthesis {
                             .map(ResolvedMapping::idOf).toList();
                 }
             }
+            List<PropertyMapping.Join> lines = new ArrayList<>(e.getValue());
+            List<PropertyMapping.Join> withoutSet = unnamed.getOrDefault(
+                    ownedProperty(ownerByProp.getOrDefault(prop, rcm.className()), prop), List.of());
+            String defaultId = targetClass == null ? null : com.legend.model.SetId.defaultFor(targetClass);
+            if (md.set(defaultId) != null) {
+                for (PropertyMapping.Join j : withoutSet) {
+                    lines.add(new PropertyMapping.Join(prop, j.database(), j.joins(), defaultId));
+                }
+            }
+            // ONE line to a set of the property's class: the navigation reads that set itself (its id rides the step)
+            if (lines.size() == 1 && withoutSet.isEmpty()
+                    && md.set(lines.get(0).targetSetId()) instanceof ClassMapping named
+                    && named.className().equals(targetClass)) {
+                continue;
+            }
             List<UnionRoute> routes = new ArrayList<>();
+            List<UnionRoute> dead = new ArrayList<>();
             String poison = null;
             // R-target (docs/LEG2_STACK_AUDIT_2026_09_14.md): several distinct
             // pins resolve to the target's root — a pin outside is dead; ONE
             // distinct pin is that set, member of the root or not
-            long distinctPins = e.getValue().stream()
+            long distinctPins = lines.stream()
                     .map(PropertyMapping.Join::targetSetId).distinct().count();
-            for (PropertyMapping.Join j : e.getValue()) {
+            for (PropertyMapping.Join j : lines) {
                 PinTarget pin = resolvePin(md, j.targetSetId(), model);
                 if (pin == null) {
                     List<PinTarget> owners = j.targetSetId() == null ? List.of()
@@ -369,12 +399,19 @@ final class UnionSynthesis {
                 } else if (memberIds != null && distinctPins > 1) {
                     // the TARGET class is union-mapped, this route's set is
                     // not among the members and the property pins several
-                    // sets: the router resolves to the root, so the entry
-                    // is DEAD — never a root route and never a poison
-                    // (multipleChainedJoins V4: included y2/y3 sets beside a
-                    // (y0, y1) union). A property's ONLY pin to such a set
-                    // is that set (the pinned-single route below).
-                    continue;
+                    // sets: the router resolves to the root, so the entry is
+                    // the member its set extends, else DEAD — never a root
+                    // route and never a poison (multipleChainedJoins V4:
+                    // included y2/y3 sets beside a (y0, y1) union). A
+                    // property's ONLY pin to such a set is that set (the
+                    // pinned-single route below).
+                    int extended = md.extendedMember(memberIds, ResolvedMapping.idOf(set));
+                    if (extended < 0) {
+                        dead.add(new UnionRoute(PINNED_SINGLE, j));
+                    } else {
+                        routes.add(new UnionRoute(extended, new PropertyMapping.Join(prop, j.database(), j.joins(),
+                                memberIds.get(extended))));
+                    }
                 } else if (rootOrSole) {
                     routes.add(new UnionRoute(-1, j));
                 } else {
@@ -401,10 +438,10 @@ final class UnionSynthesis {
                                 + "; the property is dropped from this synthesis");
                 continue;
             }
-            if (routes.stream().allMatch(r -> r.targetOrdinal() == -1)) {
+            if (!routes.isEmpty() && routes.stream().allMatch(r -> r.targetOrdinal() == -1)) {
                 continue;   // root routes = the un-routed navigation
             }
-            p.unionRoutes.put(prop, routes);
+            p.unionRoutes.put(prop, routes.isEmpty() ? dead : routes);
         }
     }
 
