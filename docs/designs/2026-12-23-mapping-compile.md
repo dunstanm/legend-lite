@@ -1,0 +1,114 @@
+# A mapping compiles once, to its typed form; a set that extends another takes its parent's (2026-12-23)
+
+**Signed off:** the user, 2026-12-23: "Let's do 1 and 2"
+
+Steps 1 and 2 below are signed off. Step 3 is not: it is measured again on both models once 1 and 2 have landed (the
+user, 2026-12-23: "It might change calculus on 3 too since copying bigger models takes more time").
+
+## The problem
+
+The Studio's check of a model types every mapping (lite's edition: every check lite has, every body typed in full;
+`docs/decisions/check-what-is-asked.md`), so the mapping path is most of a compile. On the JVM, by stage, with stage
+timers in (they slow it; the shares are what to read):
+
+| | The trading model (2.4 MB, 210 mappings) | The projects model (3.3 MB, 57 mappings) |
+|---|---|---|
+| The whole check | 564 ms | 463 ms |
+| The mapping path | 392 ms (70%) | about 270 ms (58%) |
+| of it: mapping records (E) | 66 | 35 |
+| of it: writing each mapping out as Pure | 90 | 62 |
+| of it: typing that Pure | 224 | 153 |
+| Relational sets that extend another | 1,848 of 2,679 | 104 |
+
+A mapping line passes through six forms, each a copy of the last: the protocol record, the model record, that record
+with names resolved, that record with inherited lines copied in, the Pure the normalizer writes, the typed tree.
+
+Two kinds of repeated work, and the two models show one each. In the trading model most sets extend another and 1,821
+add only a filter, yet each is written out whole and typed from nothing: 168 of the 256 ms that typing the generated
+functions costs. In the projects model few sets extend another, and the cost is the detour itself: Pure written (62 ms),
+its names resolved (18 ms), and typed as if a person had written it (153 ms, of which 42 ms is checking constructions
+the normalizer built from a class it had just read).
+
+Smaller changes do not reach either. Typing each distinct property value once took typing from 159 to 142 ms: the cost
+is the whole function around the values.
+
+## The rulings it rests on
+
+- **G1, one road:** one type-checker. The mapping compile calls the type-checker's own operations; it holds no typing
+  rule of its own.
+- **Check what is asked:** lite's edition types every body at compile. The check is made cheap, never skipped.
+- **The north star and the normalizer on demand** (`docs/designs/2026-12-16-normalizer-on-demand.md`): a mapping's
+  record is checked in E, and its sets are compiled when a lookup first needs them. Unchanged.
+- **Object identity** (`docs/OBJECT_IDENTITY_2026_10_20.md`): a construction and a call to a set's function carry an
+  identity. Each set keeps identities of its own.
+- **The user's brief:** fix data structures and duplicate work before any cache. Nothing here is kept between compiles.
+- **It changes** the layer table's ModelNormalizer row in step 2: a mapping becomes typed set functions, not
+  synthesized `FunctionDefinition`s.
+
+## The approach
+
+Three steps, each landing alone, each proven by the typed trees being today's.
+
+1. **A set that extends another takes its parent's typed parts.** Its function is typed by the type-checker as any
+   function is, with the rows it reads and the value of each property it inherits standing as the parent's function
+   typed them (`Typer.withPretyped`, which exists), each identity in them replaced by one of the child's own. Its
+   filter, its own lines and its construction are typed from its own code, the construction against its own class, so
+   every rule of a construction still runs for it. It is typed whole, as today, where its parent's function raises or
+   holds a refused property, and where typing it with the parent's parts raises: an error is always its own code's.
+   No new mechanism in the type-checker: one class finds the parts (`compiler.spec.ExtendedSet`).
+
+   The second half: nothing copied or written for the child. The pre-pass keeps the parent by reference, and the
+   normalizer writes only the child's filter and its own lines.
+2. **The normalizer builds typed nodes, not Pure.** The type-checker's operations (a table reference, a column, a
+   construction, a filter, a map, a navigate and its routes, a call) take typed operands; the syntax walker is one
+   caller and the normalizer's emitter the other. No Pure is written, no names are resolved in it, and no overload is
+   searched for a call the emitter already chose. A set that extends another is built from its parent's typed set by
+   construction, and step 1's comparison of the two functions as written goes.
+3. **The mapping compile reads the protocol records** (not signed off). The model's copy of a mapping and the step that
+   makes it go. The copy step is 16 of 564 ms on the trading model and 17 of 463 ms on the projects model.
+
+After these, by the user's order: the type-checker itself, its speed and how many times a typed tree is walked.
+
+## What step 1's first PR measured
+
+Typing alone; the child's Pure is still written and its lines still copied. Main is `f3996fed`.
+
+| | Main | This PR |
+|---|---|---|
+| The trading model's check in one Chromium tab, 11 pairs | 1,706 ms | 1,225 ms (faster in 10 of 11) |
+| The projects model's check in one Chromium tab, 11 pairs | 1,363 ms | 1,259 ms (faster in 10 of 11) |
+| Typing every generated function, JVM, best of 10: trading | 157 ms | 105 ms |
+| the same: projects | 111 ms | 94 ms |
+| The whole check, JVM, best and median of 15: trading | 398 and 473 ms | 355 and 409 ms |
+| the same: projects | 330 and 368 ms | 307 and 359 ms |
+| The check's answer, both models | | the same text in 11 of 11 pairs |
+| Typed trees of the stress corpus's 9,464 generated functions | | all the same but for identities |
+| Sets that extend another and take a part of their parent's | | trading 1,840 of 1,848; projects 87 of 92 |
+| Plans of the 6,199 stress queries | | all the same |
+| Plans of the 12 corpus queries, in the tab | | 12 the same |
+
+## What it will not do
+
+- Change an answer: an error, a plan, the SQL.
+- Keep anything from one compile to the next. There is no delta here, and so nothing to go stale.
+- Change how a model-to-model set or any other kind of set is compiled in step 1.
+- Take a part from a set of another mapping (a set id an include resolves): those are typed whole.
+
+## The proof
+
+- **A tree-equality guard,** while both ways of typing exist (`ExtendedSetCorpusTest`, `ExtendedSetTest`): every
+  generated function of the stress corpus, typed with its parent's parts and typed whole, is the same tree but for
+  identities, which stand one to one; no set shares an identity with its parent; and at least 95 in 100 of the sets
+  that extend another take a part.
+- The stress corpus's plan hashes and both models' errors unchanged; the SQL size pins untouched.
+- In Chromium, each model's check timed before and after each PR, pairs interleaved.
+
+## Tier and landing
+
+Tier 2 (`core/`). Step 1's first PR: the child's typing, with the guard. Step 2 by family of construct (plain sets,
+navigates and routes, unions, associations), each deleting the Pure it wrote; a spike of the simplest family comes
+before the first. Both models are benchmarked after 1 and 2, and step 3 is decided on that. No step is done until its
+old mechanism is gone.
+
+Open, for the user: where step 1's second half is built. The emitter that would stop writing the child's inherited
+lines is the Pure-writing emitter step 2 replaces, so building it there first is work step 2 throws away.
