@@ -252,8 +252,10 @@ class PlannerSurfaceTest {
                     "live", OPTION, "schema", NAME, "relation", NAME)),
             // 2026-11-16 (claude/deephaven-3-browser, the merge of main 4dfbb5b7; the desk roadmap's C0, the user's go of
             // 2026-11-14): a dataset's three landing plans, its batch by the name the host holds it under -- never a row
-            door("ingestPlans", p("request", REQUEST), fields("databaseType", NAME, "model", MODEL_TEXT, "database", NAME,
-                    "schema", NAME, "table", NAME, "held", DATA_REFERENCE, "deployment", NAME)),
+            // 2026-12-23 (the swaps desk, docs/designs/2026-12-23-swaps-desk.md): several datasets in one question, each by
+            // its database, schema and table, so the model is read once for all of them
+            door("ingestPlans", p("request", REQUEST), fields("databaseType", NAME, "model", MODEL_TEXT, "tables", OBJECT,
+                    "database", NAME, "schema", NAME, "table", NAME, "held", DATA_REFERENCE, "deployment", NAME)),
             // 2026-11-17 on the Deephaven line (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8, the user's go of 2026-11-16);
             // on main from phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md: a Deephaven server's planning
             // alone -- its topics, a deployment's plan and validation, what a runtime's servers hold -- each operation
