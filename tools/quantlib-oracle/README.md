@@ -194,7 +194,9 @@ for a period that is its index's own.
 
 `mapping/` began as `core/src/test/resources/pricing/quantlib.py` of #449, taken apart by concept, and follows it
 through #460 (deltas) and #468 (FRAs). The 949 values and 2,758 deltas that script froze are unchanged: every one is
-within the tolerance above of what the mapping gives, and keeps its digits.
+within the tolerance above of what the mapping gives, and keeps its digits. The script is still there and still
+writes the same two files; the book `pricing_v1` gives the same answers from the same rows, so the script can go when
+its owner chooses.
 
 ### One name for each market value
 

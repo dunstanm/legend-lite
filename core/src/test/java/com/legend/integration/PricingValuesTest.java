@@ -35,10 +35,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The pricing library over the trades of {@code pricing/book.csv}: each is worth what QuantLib says, and gains what QuantLib
- *  says for a basis point on each point of each curve; the QuantLib oracle froze its answers beside them
- *  ({@code tools/quantlib-oracle/books.py}, book {@code pricing_v1}).  A trade that cannot be valued
- *  ({@code pricing/refused.csv}) is refused, its reason named. Under a scenario a book is worth what its trades are, each
- *  priced on the curves the scenario moves. */
+ *  says for a basis point on each point of each curve; a script froze its answers beside them ({@code pricing/quantlib.py}).
+ *  A trade that cannot be valued ({@code pricing/refused.csv}) is refused, its reason named. Under a scenario a book is worth what
+ *  its trades are, each priced on the curves the scenario moves. */
 class PricingValuesTest extends AbstractDatabaseTest {
 
     /** A value may be out by 1e-10 of its notional, and the notionals are 10 million. */
