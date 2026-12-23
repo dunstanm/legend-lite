@@ -200,8 +200,9 @@ public final class SpecCompiler {
     /**
      * A relational set's function typed. Where its set extends another of its mapping, the parts of its function that
      * are its parent's stand as the parent's function typed them ({@link ExtendedSet}), and the rest is typed as any
-     * function's is. It is typed whole, from its own code, where there is no such parent or no such part, and where
-     * the parent's function raises: a parent's error is no error of a set that extends it.
+     * function's is. It is typed whole, from its own code, where there is no such parent or no such part; where the
+     * parent's function raises (a parent's error is no error of a set that extends it); and where it maps rows of
+     * another type than its parent's, so that a value typed for the parent's rows is not its own.
      */
     private CompiledFunction checkSet(TypedFunction fn, List<TypedRefusal> refused) {
         TypedFunction parent = ExtendedSet.parentOf(fn, ctx);
@@ -219,8 +220,12 @@ public final class SpecCompiler {
         if (shared.isEmpty()) {
             return check(fn, refused);
         }
-        CompiledFunction typed = typer.withPretyped(shared, () -> check(fn, refused));
-        ExtendedSet.requireSameRows(typed, typedParent);
+        List<TypedRefusal> met = new ArrayList<>();
+        CompiledFunction typed = typer.withPretyped(shared, () -> check(fn, met));
+        if (!ExtendedSet.sameRows(typed, typedParent)) {
+            return check(fn, refused);
+        }
+        refused.addAll(met);
         return typed;
     }
 

@@ -54,9 +54,10 @@ Three steps, each landing alone, each proven by the typed trees being today's.
    typed them (`Typer.withPretyped`, which exists), each identity in them replaced by one of the child's own. Its
    filter, its own lines and its construction are typed from its own code, the construction against its own class, so
    every rule of a construction still runs for it. A value the parent's function refused is typed again in the
-   child, and a child whose parent's function raises is typed whole: an error is always the child's own code's, in its
-   own words. Nothing catches an error to try again. No new mechanism in the type-checker: one class finds the parts
-   (`compiler.spec.ExtendedSet`).
+   child; a child whose parent's function raises is typed whole, and so is one that maps rows of another type than
+   its parent's (a join or a grouping of its own). An error is always the child's own code's, in its own words, and
+   nothing catches an error to try again. No new mechanism in the type-checker: one class finds the parts
+   (`compiler.spec.ExtendedSet`), by the shape of the two functions as written, never by a function's name.
 
    The second half: nothing copied or written for the child. The pre-pass keeps the parent by reference, and the
    normalizer writes only the child's filter and its own lines.
@@ -76,17 +77,19 @@ Typing alone; the child's Pure is still written and its lines still copied. Main
 
 | | Main | This PR |
 |---|---|---|
-| The trading model's check in one Chromium tab, 11 pairs | 1,706 ms | 1,225 ms (faster in 10 of 11) |
-| The projects model's check in one Chromium tab, 11 pairs | 1,363 ms | 1,259 ms (faster in 10 of 11) |
-| Typing every generated function, JVM, best of 10: trading | 157 ms | 105 ms |
-| the same: projects | 111 ms | 94 ms |
-| The whole check, JVM, best and median of 15: trading | 398 and 473 ms | 355 and 409 ms |
-| the same: projects | 330 and 368 ms | 307 and 359 ms |
+| The trading model's check in one Chromium tab, 11 pairs | 1,517 ms | 1,132 ms (faster in 11 of 11) |
+| The projects model's check in one Chromium tab, 11 pairs | 1,107 ms | 1,008 ms (faster in 9 of 11) |
+| Typing every generated function, JVM, best of 10: trading | 145 ms | 104 ms |
+| the same: projects | 98 ms | 88 ms |
 | The check's answer, both models | | the same text in 11 of 11 pairs |
 | Typed trees of the stress corpus's 9,464 generated functions | | all the same but for identities |
 | Sets that extend another and take a part of their parent's | | trading 1,840 of 1,848; projects 87 of 92 |
 | Plans of the 6,199 stress queries | | all the same |
 | Plans of the 12 corpus queries, in the tab | | 12 the same |
+
+What is left of the trading model's check after it, by a sampling profile on the JVM: the pre-pass and the record
+checks 11%, writing each mapping out as Pure 21% (5.6% of it resolving names in what was written), typing the set
+functions 27%, parsing 13%.
 
 ## What it will not do
 

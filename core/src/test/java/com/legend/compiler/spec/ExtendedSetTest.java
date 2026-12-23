@@ -15,6 +15,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,9 +35,10 @@ class ExtendedSetTest {
                id: String[1]; kind: String[1]; balance: Float[0..1]; cutoff: StrictTime[0..1]; owner: m::Owner[0..1];
             }
             Class m::Cash extends m::Account { }
-            Class m::Margin extends m::Account { limit: Float[0..1]; }
+            Class m::Margin extends m::Account { limit: Float[0..1]; ownerName: String[0..1]; }
             Class m::Segregated extends m::Cash { }
             Class m::Owner { name: String[1]; }
+            Class m::Named extends m::Owner { }
             Class m::Ledger { id: String[1]; kind: StrictTime[0..1]; balance: Float[0..1]; owner: m::Owner[0..1]; }
             ###Relational
             Database m::DB
@@ -207,6 +209,25 @@ class ExtendedSetTest {
         assertTrue(errors.get(0).contains("m::M$class$m::Cash") && errors.get(0).contains("noSuchFn"),
                 errors.toString());
         assertNoDifference(Compiler.compileModel(model), 1);
+    }
+
+    @Test
+    void aSetThatReadsWiderRowsTakesNoValueTypedForItsParentsRows() {
+        // the child's own line reads a column through a join, so its rows are the table's joined to another: the
+        // lines it inherits are written as the parent's are, and read rows of another type
+        ModelContext ctx = Compiler.compileModel(model("""
+                   m::Margin[margin] extends [base]: Relational
+                   {
+                      ownerName: [m::DB]@Account_Owner | [m::DB]OWNER.NAME
+                   }
+                """));
+        SpecCompiler compiler = new SpecCompiler(ctx);
+        TypedMap parent = typed(compiler, set(ctx, "m::M$class$m::Account"));
+        TypedMap child = typed(compiler, set(ctx, "m::M$class$m::Margin"));
+
+        assertNotEquals(parent.mapper().info(), child.mapper().info());
+        assertNotSame(made(parent).properties().get("id"), made(child).properties().get("id"));
+        assertNoDifference(ctx, 1);
     }
 
     /** Every generated function of {@code ctx} types as its own code does; {@code extending} sets extend another. */
