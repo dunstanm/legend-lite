@@ -93,7 +93,7 @@ class CorpusDifferentialTest {
                 boolean crashed = false;
                 try {
                     var vs = com.legend.compiler.NameResolver.resolveQuery(svc.functionBody());
-                    // The service's own runtime, not a fixed one — see StressServiceSuitesTest.
+                    // The service's own runtime, not a fixed one — see StressSuites.
                     String rt = svc.runtimeRef() != null ? svc.runtimeRef() : "stress::RT";
                     // the database the runtime declares: its dialect renders the SQL, its session runs it
                     TestBackend backend = TestBackends.of(com.legend.Compiler.executesOn(ctx, rt).type());

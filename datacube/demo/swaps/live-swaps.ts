@@ -9,7 +9,7 @@ import type { LitePlanner } from '../../src/lite-planner.ts';
 import { isoDay } from '../market-sim/format.ts';
 import { TableRows, type ColumnKind, type MarketTable } from '../market-sim/tables.ts';
 import { PRICING_RUNTIME, SWAPS_DEPLOYMENT } from './model.ts';
-import { NOW, OPEN, RatesWorld, UP, type Published } from './world.ts';
+import { NOW, OPEN, RatesWorld, type Published } from './world.ts';
 
 /** The live engine, as its door hands it. */
 type LiveDuckDb = Awaited<ReturnType<typeof openLiveDuckDb>>['live'];
@@ -18,7 +18,7 @@ type LiveDuckDb = Awaited<ReturnType<typeof openLiveDuckDb>>['live'];
 const LANDED: Readonly<Record<string, readonly string[]>> = {
   'swaps::Lake': ['TC_TRADE', 'TC_TRADE_VERSION', 'TC_TRADE_PAYMENT', 'TC_COUNTERPARTY', 'TC_ENTITY_CSA', 'CB_BOOK', 'PR_TERMS', 'PR_PAYOUT',
     'PR_RATE_PAYOUT', 'PR_AMOUNT_PAYOUT', 'PR_CASHFLOW', 'MD_MARKET', 'MD_CURVE_KNOT', 'MD_FIXING', 'RATE_CURVE_POINT', 'MD_CURVE', 'MD_RATE_INDEX',
-    'MD_DISCOUNT_BINDING', 'MD_INDEX_BINDING', 'CC_CALENDAR', 'CC_HOLIDAY', 'PR_JOINT_CALENDAR', 'PR_CALENDAR_DAY', 'RSK_VALUATION', 'SWAP_VALUE'],
+    'MD_DISCOUNT_BINDING', 'MD_INDEX_BINDING', 'CC_CALENDAR', 'CC_HOLIDAY', 'PR_JOINT_CALENDAR', 'PR_CALENDAR_DAY', 'RSK_VALUATION', 'SWAP_RESULT'],
   'store::DB': ['BUSINESS_UNIT', 'DESK', 'TRADER', 'BOOK', 'COUNTERPARTY', 'FX_RATE'],
 };
 
@@ -107,15 +107,15 @@ export async function openLiveSwaps(o: LiveSwapsOptions): Promise<LiveSwaps> {
     return at - was;
   };
   const world = new RatesWorld({ now: clock(), ...(o.swaps === undefined ? {} : { swaps: o.swaps }) });
-  // the pricing runs planned while the tables land: every valuation in one, then all but the open each time the market moves
+  // the pricing runs planned while the tables land: both valuations in one, then now's alone each time the market moves
   const days = planned(`pricing::calendarDays(%${isoDay(world.from)}, %${isoDay(world.to)})`);
-  const every = planned(`swaps::priced(['${OPEN}', '${NOW}', '${UP}'])`);
-  const valued = planned(`swaps::priced(['${NOW}', '${UP}'])`);
+  const every = planned(`swaps::priced(['${OPEN}', '${NOW}'])`);
+  const valued = planned(`swaps::priced(['${NOW}'])`);
   valued.catch(() => { /* said when the market first moves */ });
   await land(world.first());
   await live.fill('PR_CALENDAR_DAY', await days);
   const landed = since();
-  await live.fill('SWAP_VALUE', await every);
+  await live.fill('SWAP_RESULT', await every);
   const counts: SwapsCounts = { moves: 0, deals: 0, pricedMs: 0, shownMs: 0, lastFailure: null };
   const started = { asked: askedMs, made: madeMs, landed, priced: since() };
 
@@ -130,7 +130,7 @@ export async function openLiveSwaps(o: LiveSwapsOptions): Promise<LiveSwaps> {
       counts.deals++;
     }
     since();
-    await live.fill('SWAP_VALUE', await valued);
+    await live.fill('SWAP_RESULT', await valued);
     counts.pricedMs = since();
     // told once its values have landed, so no screen shows a market its swaps are not yet priced at
     await live.emit();

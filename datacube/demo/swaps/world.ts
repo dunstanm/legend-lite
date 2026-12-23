@@ -22,10 +22,9 @@ const HOUR = 3_600_000;
 const ALWAYS = { THRU_Z: dayAt(9999, 12, 31), OUT_Z: dayAt(9999, 12, 31) * DAY } as const;
 const BASIS_POINT = 0.0001;
 
-/** The markets the desk is valued in: as the day opened, now, and now with every curve a basis point higher. */
+/** The markets the desk is valued in: as the day opened, and now. */
 export const OPEN = 'OPEN';
 export const NOW = 'NOW';
-export const UP = 'UP';
 /** The one curve model, and the legal person every book is of. */
 export const MODEL = 'MAIN';
 const BANK = 'LE-US';
@@ -238,7 +237,7 @@ export class RatesWorld {
     const late = day * DAY;
     const out: Record<string, Row[]> = {
       ...this.#standing(),
-      MD_MARKET: [OPEN, NOW, UP].map((MARKET_ID) => ({ MARKET_ID, MARKET_DATE: day })),
+      MD_MARKET: [OPEN, NOW].map((MARKET_ID) => ({ MARKET_ID, MARKET_DATE: day })),
       MD_CURVE_KNOT: this.#knots(OPEN, (m) => this.#opened(m)),
       MD_FIXING: this.#fixings(),
       RATE_CURVE_POINT: KEPT.flatMap((id) => this.#past.get(CURVES[id]!.money)!.flatMap((p) => this.#points(id, p.day, p.curve))),
@@ -280,7 +279,7 @@ export class RatesWorld {
   /** What moves: each curve's points now, today's among its days, what a currency is worth, and when the desk is valued. */
   #market(now: number): Published {
     return {
-      MD_CURVE_KNOT: [...this.#knots(NOW, (m) => this.#now.get(m)!), ...this.#knots(UP, (m) => this.#now.get(m)!, BASIS_POINT)],
+      MD_CURVE_KNOT: this.#knots(NOW, (m) => this.#now.get(m)!),
       RATE_CURVE_POINT: KEPT.flatMap((id) => this.#points(id, this.day, this.#now.get(CURVES[id]!.money)!)),
       FX_RATE: MONIES.filter((m) => m !== USD).map((m) => {
         const mid = rounded(this.#dollars.get(m)!, 0.00001);
@@ -289,16 +288,16 @@ export class RatesWorld {
           RATE_DATE: now, SOURCE: 'SIMULATED', MID_RATE: mid, IS_OFFICIAL: false, BASE_CURRENCY_CODE: m.currency,
         };
       }),
-      RSK_VALUATION: [NOW, UP].map((id) => ({ VALUATION_ID: id, MARKET_ID: id, VALUATION_TS: Math.max(now, this.day * DAY + 9 * HOUR) })),
+      RSK_VALUATION: [{ VALUATION_ID: NOW, MARKET_ID: NOW, VALUATION_TS: Math.max(now, this.day * DAY + 9 * HOUR) }],
     };
   }
 
-  #knots(market: string, curve: (m: Money) => Curve, up = 0): Row[] {
+  #knots(market: string, curve: (m: Money) => Curve): Row[] {
     return Object.keys(CURVES).flatMap((id) => Object.entries(PILLARS).map(([PILLAR, months]) => {
       const at = monthsAfter(this.day, months);
       return {
         MODEL_ID: MODEL, MARKET_ID: market, CURVE_ID: id, LAYER_ID: 'BASE', PILLAR, KNOT_DATE: at,
-        KNOT_VALUE: zeroOn(id, curve(CURVES[id]!.money), (at - this.day) / 365) + up,
+        KNOT_VALUE: zeroOn(id, curve(CURVES[id]!.money), (at - this.day) / 365),
       };
     }));
   }

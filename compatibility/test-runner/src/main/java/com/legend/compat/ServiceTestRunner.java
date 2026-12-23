@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * THE SERVICE TEST-SUITE RUNNER — runs a {@code Service}'s {@code testSuites}
@@ -303,15 +304,23 @@ public final class ServiceTestRunner implements AutoCloseable {
         RuntimeDefinition runtime = ctx.findRuntime(runtimeFqn).orElseThrow(
                 () -> new Skip("runtime '" + runtimeFqn + "' is not in the model"));
         TestRuntime rt = testRuntime(runtime, provisions(suite, runtime));
-        List<ValueSpecification> statements = new ArrayList<>();
+        return new Program(rt, bound(svc.functionBody(), test));
+    }
+
+    /** The service's body with the test's values bound, as the edge binds an execute's: each parameter the query
+     *  declares a let of its value, ahead of the body's statements. */
+    public static List<ValueSpecification> bound(ValueSpecification query,
+            Protocol.PServiceTestSuite.PSuiteTest test) {
+        if (!(query instanceof LambdaFunction lambda)) {
+            return List.of(query);
+        }
+        Map<String, Supplier<ValueSpecification>> lets = new LinkedHashMap<>();
         if (test.parameters() != null) {
             for (Protocol.PServiceTestSuite.PSuiteParam p : test.parameters()) {
-                statements.add(new AppliedFunction("letFunction",
-                        List.of(new CString(p.name()), p.value())));
+                lets.put(p.name(), () -> new AppliedFunction("letFunction", List.of(new CString(p.name()), p.value())));
             }
         }
-        statements.addAll(body(svc.functionBody()));
-        return new Program(rt, statements);
+        return com.legend.edge.ExecuteInputs.boundParameters(lambda, lets).body();
     }
 
     /** The TEST PLAN {@code svc}'s test {@code testId} of suite {@code suiteId} runs, as JSON, planned and never run
@@ -440,11 +449,6 @@ public final class ServiceTestRunner implements AutoCloseable {
                     + " which this runner does not bind yet");
         }
         throw new Skip("service names no runtime");
-    }
-
-    private static List<ValueSpecification> body(ValueSpecification fb) {
-        return fb instanceof LambdaFunction lf && lf.parameters().isEmpty()
-                ? lf.body() : List.of(fb);
     }
 
     // ---- PROVISIONING → THE TEST RUNTIME -----------------------------------------

@@ -1,6 +1,6 @@
 // THE SWAPS DESK LIVE IN THE TAB, CHECKED (//datacube:verify_swaps_desk_test): DataCube's own site as it is published --
 // no config, no server behind it -- opened on the swaps desk (`#example=swaps-desk`, as Open…'s Examples open it), its
-// rates market simulated and its swaps priced in the tab's own DuckDB (swaps/live-swaps.ts): its five tabs, on each every
+// rates market simulated and its swaps priced in the tab's own DuckDB (swaps/live-swaps.ts): its seven tabs, on each every
 // grid's rows and every chart drawn, and the tab moving with the market (desk-tabs.mjs). Then the trading desk opened in
 // the same tab, and the swaps desk again: two desks with tables of the same names, each reading its own. A small book, 100
 // swaps, keeps it short. A screenshot of each tab is the test's output.
@@ -14,7 +14,7 @@ import { chromium } from 'playwright';
 import { checkDeskTabs, drawnTiles, shownTiles } from './desk-tabs.mjs';
 import { outPath, serve, siteRoot } from './harness.mjs';
 
-const TABS = ['Book', 'Swaps', 'Rates', 'Clients', 'History'];
+const TABS = ['Book', 'P&L', 'Risk', 'Swaps', 'Rates', 'Clients', 'History'];
 const outputs = dirname(outPath('desk/opened.png'));
 const site = await serve(siteRoot());
 const DESK = `http://127.0.0.1:${site.port}/demo/index.html?swaps=100&market-names=40&market-tape=5000&market-feed=off#example=swaps-desk`;

@@ -9,7 +9,9 @@ booked cashflows are dunstanm's, from #108.
 | element | kind | note |
 | --- | --- | --- |
 | pricing::values | function | `(valuations, trades, model)`: what each trade is worth at each valuation under a curve model, by payout and by payment of its own: VALUATION_ID, MODEL_ID, TRADE_ID, PART (PAYOUT, PAYMENT), PART_ID, CCY, VALUE. A trade it cannot value stops the query, by name |
-| pricing::refusals | function | the same three: the trades `values` would refuse, each with a REASON from a fixed list and its DETAIL |
+| pricing::deltas | function | the same three: what each trade gains as the zero rate at one point of one curve rises by a basis point: VALUATION_ID, MODEL_ID, TRADE_ID, CURVE_ID, PILLAR, CCY, DELTA |
+| pricing::results | function | the same three: values and deltas from one run, told apart by MEASURE (VALUE, DELTA). A delta's PART is its curve, and its PART_ID the pillar |
+| pricing::refusals | function | the same three: the trades they would refuse, each with a REASON from a fixed list and its DETAIL |
 | pricing::calendarDays | function | `(first, last)`: the rows of PR_CALENDAR_DAY for every calendar and joint calendar |
 | pricing::PrTerms | class | one version of an instrument's terms, with Legend's business and processing dates, how many rows state it, and whether it has a term the tables do not hold; `instrument`, `payouts`, `cashflows` |
 | pricing::PrPayout | class | one payment obligation of an instrument: its kind and its direction (+1 received, -1 paid); `ratePayout`, `amountPayout` |
@@ -49,6 +51,22 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
 - **Priced so far:** fixed, term-rate and overnight legs, known amounts, and a trade's own payments. An FRA, a
   lookback, a shift, a lock-out and booked cashflows are refused (`UNPRICED_TERMS`) until version 1's second part.
 - **The reasons a trade is refused for** are listed in the version 1 design, under Refusals.
+
+### What a basis point is worth
+
+```
+|pricing::deltas(#>{risk_core::Store.RSK_VALUATION}#->filter(v|$v.VALUATION_ID == 'CLOSE'), #>{trade_capture::Store.TC_TRADE}#, 'MAIN')
+  ->groupBy(~[CURVE_ID, PILLAR, CCY], ~DELTA: d|$d.DELTA : y|$y->sum())
+```
+
+- **A delta is exact:** the derivative of the trade's value by that point's zero rate, times 0.0001, whether the curve
+  holds zero rates or discount factors. No curve is moved and priced again.
+- **Traders know it as DV01 by tenor** (bucketed DV01). The sign is what the trade gains when the rate rises, as in ISDA's
+  margin model, which calls it PV01. Some quote DV01 for a fall, with the opposite sign.
+- **A book's deltas are its trades', added up,** as above. Added over every point, a trade's are what it gains if every
+  point's zero rate rises by a basis point, to first order.
+- **Ask `results` where you want both.** Values and deltas share all but the last step: on 10,000 swaps in a DuckDB file
+  (4 cores), values took 0.6 s, and values with 96,000 deltas 0.9 s.
 
 ### On a DuckDB file
 

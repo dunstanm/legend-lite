@@ -13,8 +13,6 @@ import com.legend.model.RelationalDataType;
 import com.legend.model.RuntimeDefinition;
 import com.legend.model.ServiceDefinition;
 import com.legend.protocol.Protocol;
-import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.setup.CsvSeed;
@@ -112,15 +110,10 @@ final class StressOnDeephaven {
                             }
                             expected.add(ef.data());
                         }
-                        List<ValueSpecification> statements = new ArrayList<>();
-                        if (test.parameters() != null) {
-                            for (Protocol.PServiceTestSuite.PSuiteParam p : test.parameters()) {
-                                statements.add(new AppliedFunction("letFunction", List.of(new CString(p.name()), p.value())));
-                            }
-                        }
-                        statements.addAll(body(svc.functionBody()));
                         com.legend.plan.QueryPlan plan;
                         try {
+                            List<ValueSpecification> statements =
+                                    com.legend.compat.ServiceTestRunner.bound(svc.functionBody(), test);
                             ValueSpecification resolved = Compiler.resolveQuery(statements, new ImportScope(List.of()), on);
                             plan = Compiler.queryResolved(on, resolved).plan(runtime + DEEPHAVEN);
                         } catch (RuntimeException e) {
