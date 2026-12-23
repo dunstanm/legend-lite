@@ -501,6 +501,8 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     driver, however the connection was lost, and for the few of that class where it was not: a protocol violation, 08P01.
     It holds too for the five codes that begin 57P, with which PostgreSQL ends or refuses a session: a server stopped or
     restarted under a query sends 57P01, which was told as the query's (found by the independent review of #475). A
+    57P01 can also reach a session that goes on: a parallel worker an administrator ended, or a function that raises the
+    code itself. Only the answer changes there: the pool asks the connection whether it is alive, never the code. A
     cancelled query, 57014, stays the query's, and so do 25P03 and 25P04, a session ended by a time limit set on it.
   - MariaDB's driver raises JDBC's own type (SQLSTATE 08000), so its kind was right already. Lite then asks the session
     for a raise it may hold; that fails on a closed connection and is kept beside the first error, which stands (read in
