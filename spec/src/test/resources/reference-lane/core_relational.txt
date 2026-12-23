@@ -13,13 +13,13 @@ ours only	4677
 reference typed, we FAILED	804
 
 == buckets
-AGREE	80603
+AGREE	80610
 OVERLOAD	70
 PACKAGE	18
 DRIFT	0
-ABSENT	81328
+ABSENT	81321
 PROPERTY_AS_CALL	0
-EXTRA	18534
+EXTRA	18535
 
 == dropped sources
 /core/pure/corefunctions/unit.pure
@@ -1097,7 +1097,6 @@ ABSENT	getMilestoningContextForAllVersions			1
 ABSENT	getMilestoningContextFromTemporalDates			1
 ABSENT	getPCTTestFunctions			2
 ABSENT	getPropertyValues			3
-ABSENT	getRuntimeWithModelConnection			2
 ABSENT	getSingleConnectionRuntime			2
 ABSENT	getTableToTableIdentityFunction			1
 ABSENT	getTabularDataSetFromProtocol			1
@@ -1263,8 +1262,7 @@ ABSENT	rows			40
 ABSENT	runDataAssertionWhichDeviatesFromStandard			1
 ABSENT	runPCTTests			1
 ABSENT	runTests			1
-ABSENT	runtime			6
-ABSENT	runtimeM2M2R			2
+ABSENT	runtime			4
 ABSENT	scanColumns			1
 ABSENT	scanProperties			1
 ABSENT	select			213
@@ -1276,7 +1274,6 @@ ABSENT	sort			799
 ABSENT	sortBy			78
 ABSENT	sortByReversed			3
 ABSENT	sourceInformation			2
-ABSENT	sourceRuntime			1
 ABSENT	split			1
 ABSENT	sqlQueryToString			2
 ABSENT	sqlQueryToStringPretty			1
@@ -2780,7 +2777,7 @@ EXTRA	meta::pure::functions::string::length			12
 EXTRA	meta::pure::functions::string::makeString			55
 EXTRA	meta::pure::functions::string::parseDate			60
 EXTRA	meta::pure::functions::string::parseInteger			1
-EXTRA	meta::pure::functions::string::plus			1863
+EXTRA	meta::pure::functions::string::plus			1864
 EXTRA	meta::pure::functions::string::regexpReplace			2
 EXTRA	meta::pure::functions::string::replace			9
 EXTRA	meta::pure::functions::string::startsWith			24
