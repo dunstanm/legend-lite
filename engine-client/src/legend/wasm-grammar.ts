@@ -118,9 +118,13 @@ export class WasmGrammar {
     return (JSON.parse(await this.operate('queryPrint', { query, style })) as { readonly text: string }).text;
   }
 
-  /** `query/type`: each column's name and Pure type, an enumeration's flagged. */
+  /** `query/type`: each column's name and Pure type, an enumeration's flagged. Asked of the model this planner holds
+   *  for the text (#held), as `queryPlan` is: the text is sent and compiled once, not with each query. */
   async queryType(model: string, query: Lambda): Promise<readonly QueryColumn[]> {
-    return (JSON.parse(await this.operate('queryType', { model, query })) as { readonly columns: readonly QueryColumn[] }).columns;
+    return this.#withHeld(model, async (handle) => {
+      const answer = unfold(await this.#port.ask({ kind: 'queryTypeHeld', handle, request: toJson({ query }) }));
+      return (JSON.parse(answer) as { readonly columns: readonly QueryColumn[] }).columns;
+    });
   }
 
   /** `query/plan`: lite's plan of the query on `runtime`, its JSON text -- which is data (planned-sql.ts reads it). The
@@ -164,10 +168,11 @@ export class WasmGrammar {
     sql: PlannedSql; columns: readonly { readonly name: string; readonly type: string }[]; plan?: unknown;
     request?: unknown;
   }> {
-    // lite API v1's query/plan (2026-11-17): lite's plan, its answering statement and its columns read from it
-    const { plan } = JSON.parse(unfold(await this.#port.ask({ kind: 'queryPlan',
-      request: `{"model":${JSON.stringify(model.code)},"query":${toJson(lambda)},"runtime":${JSON.stringify(runtime)}}` }))) as {
-      plan: { root: { columns: { name: string; type: string }[]; sql: { statement: string; request?: unknown } } } };
+    // lite API v1's query/plan (2026-11-17): lite's plan, its answering statement and its columns read from it, over
+    // the model held for the text (#held)
+    const { plan } = await this.#withHeld(model.code, async (handle) => JSON.parse(unfold(await this.#port.ask({
+      kind: 'queryPlanHeld', handle, request: `{"query":${toJson(lambda)},"runtime":${JSON.stringify(runtime)}}` }))) as {
+      plan: { root: { columns: { name: string; type: string }[]; sql: { statement: string; request?: unknown } } } });
     declareSites(plan, 'a plan');
     // the statement as its database reads it, where that is a binary protocol (relation-type.ts Plan.request, PlanJson
     // v63): carried beside the text, unread, for the session that sends it
