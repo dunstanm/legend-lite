@@ -15,6 +15,12 @@ and which found places where a formula here was not exact. Swaps from their own 
 cashflows. Signed off by the user, 2026-12-22: "Yes sign off with swaps first and ask Dunstan", to "Do you sign
 off #442 with swaps priced first, and shall I post its five questions to dunstanm there?"
 
+**Amended 2026-12-22** with what building the first part showed: H2 cannot run the library ("Where it runs"), a
+valuation whose market is not on file is `MISSING_MARKET`, `MISSING_VERSION` says what #446 built, a fixing no days
+before a closed day is on the last open one, and `DUPLICATE_KEY` covers any row that is there twice. Signed off by the
+user, 2026-12-23: "Yes", to "Do you accept these five corrections to the pricing page, so I can record your yes there
+and merge #449 into main once its checks pass?"
+
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
 page. The work starts with the architecture page's spikes. dunstanm's review continues alongside them, and can still
@@ -130,7 +136,8 @@ matched the QuantLib-checked hand-written SQL to rounding. On DuckDB 1.5.6, lite
    - A payout's periods come from a range over its periods, flattened (`lateral` and `flatten`), and rolled by months.
    - Each date is adjusted by an equality join to `PR_CALENDAR_DAY`. A date n business days later is an equality join
      on its business-day number, among business days alone. One n business days earlier is counted from the date itself
-     where it is a business day, else from the next one. A lookback is counted from the day whose fixing it replaces.
+     where it is a business day, else from the next one; and none earlier than a closed day is the last open one, as
+     QuantLib has it. A lookback is counted from the day whose fixing it replaces.
    - Accruals are date arithmetic, one formula per day count, over the period: its dates, and whether it ends on the
      contract's termination date, which is the last end of any of its payouts.
    - A stub is the period before the first regular date, or the one after the last.
@@ -250,8 +257,9 @@ Nothing is stored. No existing table can hold a trade's value by model and scena
 
 ### Refusals
 
-#108's refusals stay: `MISSING_SCENARIO`, `MISSING_CURVE_KNOTS`, `CURVE_KNOT_INVALID`, `MISSING_DISCOUNT_BINDING`,
-`MISSING_INDEX_BINDING`, `MISSING_FIXING`, `INVALID_CASHFLOW` and `DUPLICATE_KEY`.
+#108's refusals stay: `MISSING_CURVE_KNOTS`, `CURVE_KNOT_INVALID`, `MISSING_DISCOUNT_BINDING`,
+`MISSING_INDEX_BINDING`, `MISSING_FIXING`, `INVALID_CASHFLOW` and `DUPLICATE_KEY`. Its `MISSING_SCENARIO` is
+`MISSING_MARKET`, a valuation whose market is not on file, since a valuation is no longer a scenario.
 
 Six are added, and each names the row that asked:
 - **`INVALID_PAYOUT`:** a payout whose terms are missing or held twice; that leaves out a convention or names one not on
@@ -263,10 +271,12 @@ Six are added, and each names the row that asked:
 - **`INVALID_SHOCK`:** a shock version 1 cannot apply, one that names a pillar the market's curve lacks, or a second one
   on a pillar already moved.
 
-The data-model page adds five, and `DUPLICATE_KEY` covers two rows in force at once:
-- **`MISSING_VERSION`:** a trade in `TC_TRADE`, done by the market's day and captured by the valuation's time, with no
-  version at all; one whose rows recorded by then have all been closed; or one whose rows on record leave the day out,
-  although they start before it.
+`DUPLICATE_KEY` was #108's for a market, a curve or a binding that is there twice, as a database that declares keys and
+enforces none can hold it. It covers an index, a fixing, a calendar's day, a book, a counterparty, a payment and a payout
+too, and two rows of a trade or a contract in force at once. The data-model page adds five:
+- **`MISSING_VERSION`:** a trade in `TC_TRADE` with no version in force that should have one. Its rows on record by then
+  were all closed, or leave the day out. Or it was done by the market's day and captured by the valuation's time, and it
+  has no row on record, or its first days are missing.
 - **`MISSING_TERMS`:** a contract with no terms in force, or with more or fewer rows than its terms count.
 - **`MISSING_PAYMENT`:** a trade with more or fewer payments than its version counts, or with a price and no payment.
 - **`UNPRICED_TERMS`:** a contract with a term version 1 does not price, whether flagged or on a list.
@@ -318,8 +328,10 @@ The data-model page adds five, and `DUPLICATE_KEY` covers two rows in force at o
   - a coupon paid on or before the valuation date is excluded.
 - **Each refusal** has a case of its own.
 - **Where it runs:**
-  - on every PR, on the integration test's databases: DuckDB, H2 and SQLite, as #108's;
-  - Postgres, in its own lane;
+  - on every PR: the whole book on DuckDB, and on Postgres in its own lane; and two small swaps on SQLite, which copies a
+    shared step into each of its readers;
+  - not on H2. A schedule is a range flattened for each leg, which H2 cannot do. Nor can it keep a shared step's rows: with
+    a join in the range's place, one small swap took half a minute and 470 MB there. The trades' history runs on it;
   - Snowflake, once by `run-cloud` before the last PR lands.
 
   Speed is measured on DuckDB first.

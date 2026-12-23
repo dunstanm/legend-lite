@@ -1,0 +1,439 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.integration;
+
+import com.legend.Compiler;
+import com.legend.exec.Sessions;
+import com.legend.testbackend.TestBackend;
+import com.legend.testing.LaneFloor;
+import com.legend.testing.Lean;
+import com.legend.testing.Runfile;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The pricing library over the trades of {@code pricing/book.csv}: each is worth what QuantLib says, whose answers a
+ *  script froze beside them ({@code pricing/quantlib.py}); and a trade that cannot be valued ({@code pricing/refused.csv})
+ *  is refused, its reason named. */
+class PricingValuesTest extends AbstractDatabaseTest {
+
+    /** A value may be out by 1e-10 of its notional, and the notionals are 10 million. */
+    private static final double TOLERANCE = 1e-3;
+
+    private static final String VALUATIONS = "#>{risk_core::Store.RSK_VALUATION}#";
+    private static final String TRADES = "#>{trade_capture::Store.TC_TRADE}#";
+    private static final String AT_NOON = VALUATIONS + "->filter(v|$v.VALUATION_ID == 'NOON')";
+
+    private static final Lean.Held MODELS = new Lean.Held();
+
+    /** A session on a database that holds a seed. */
+    private static final class Book implements AutoCloseable {
+        private final Sessions.Session session;
+        private final String model;
+
+        Book(String seed) throws Exception {
+            this(seed, true);
+        }
+
+        /** Where its tables are not keyed, a row can be there twice, as on a database that declares keys and enforces none. */
+        Book(String seed, boolean keyed) throws Exception {
+            TestBackend backend = LaneFloor.backend();
+            session = backend.openSession();
+            String made = model(backend, seed);
+            model = keyed ? made : made.replaceAll("( [A-Z]+(\\(\\d+\\))?) PRIMARY KEY", "$1 NOT NULL");
+            MODELS.run(model, "|#>{core_calendar::Store.CC_CALENDAR}#->size()", "pricing::SeededRuntime", session);
+        }
+
+        /** The book with every calendar's days, from one to another, as the library works them out. */
+        Book withDays(String first, String last) {
+            MODELS.run(model, "|pricing::calendarDays(" + first + ", " + last + ")->write(#>{pricing::Store.PR_CALENDAR_DAY}#)",
+                    "pricing::KeptRuntime", session);
+            return this;
+        }
+
+        /** The answer's rows, sorted, each cell's text joined by a bar. */
+        List<String> rows(String query) {
+            return MODELS.run(model, query, "pricing::KeptRuntime", session).rows().stream()
+                    .map(r -> r.stream().map(String::valueOf).collect(Collectors.joining("|"))).sorted().toList();
+        }
+
+        /** What each payout and payment is worth, by its valuation, model, trade and name. */
+        Map<String, Double> values(String valuations, String trades, String curves) {
+            Map<String, Double> out = new TreeMap<>();
+            for (String r : rows("|pricing::values(" + valuations + ", " + trades + ", '" + curves + "')")) {
+                int value = r.lastIndexOf('|');
+                assertNull(out.put(r.substring(0, value), Double.valueOf(r.substring(value + 1))), r + " is there twice");
+            }
+            return out;
+        }
+
+        @Override
+        public void close() throws Exception {
+            session.close();
+        }
+    }
+
+    private static String resource(String name) throws IOException {
+        try (InputStream in = PricingValuesTest.class.getResourceAsStream("/pricing/" + name)) {
+            return new String(Objects.requireNonNull(in, name).readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /** The project, with a runtime that loads {@code seed} first and one that takes the database as it is. */
+    private static String model(TestBackend backend, String seed) throws IOException {
+        StringBuilder model = new StringBuilder();
+        for (Path p : Runfile.envList("PRICING_PROJECT_FILES")) {
+            model.append(Files.readString(p)).append('\n');
+        }
+        for (Map.Entry<String, String> data : Map.of("Seeded", "testDataSetupCSV: '" + seed.replace("\n", "\\n") + "';", "Kept", "").entrySet()) {
+            model.append("""
+                    ###Connection
+                    RelationalDatabaseConnection pricing::%1$sConn
+                    {
+                       store: pricing::Store;
+                       type: %2$s;
+                       specification: LocalH2 { %3$s };
+                       auth: DefaultH2;
+                    }
+                    ###Runtime
+                    Runtime pricing::%1$sRuntime
+                    {
+                       mappings: [ pricing::Mapping ];
+                       connections: [ pricing::Store: [ environment: pricing::%1$sConn ] ];
+                    }
+                    """.formatted(data.getKey(), backend.type(), data.getValue()));
+        }
+        return model.toString();
+    }
+
+    /** A seed's tables, each its schema, its name, its columns and its rows. */
+    private static Map<String, List<String>> tables(String seed) {
+        Map<String, List<String>> tables = new LinkedHashMap<>();
+        for (String block : seed.split("\n-\n")) {
+            List<String> lines = block.strip().lines().toList();
+            tables.put(lines.get(1), new ArrayList<>(lines));
+        }
+        return tables;
+    }
+
+    private static String seed(Map<String, List<String>> tables) {
+        return tables.values().stream().map(t -> String.join("\n", t) + "\n-\n").collect(Collectors.joining());
+    }
+
+    /** One seed with another's rows added to its tables. */
+    private static String with(String seed, String more) {
+        Map<String, List<String>> tables = tables(seed);
+        tables(more).forEach((name, rows) -> {
+            List<String> held = tables.computeIfAbsent(name, t -> new ArrayList<>(rows.subList(0, 3)));
+            assertEquals(held.get(2), rows.get(2), name + "'s columns");
+            held.addAll(rows.subList(3, rows.size()));
+        });
+        return seed(tables);
+    }
+
+    private static Map<String, Double> quantLib(Predicate<String> asked) throws IOException {
+        Map<String, Double> out = new TreeMap<>();
+        resource("quantlib.csv").lines().skip(1).map(l -> l.replace(',', '|')).filter(asked).forEach(l -> {
+            int value = l.lastIndexOf('|');
+            out.put(l.substring(0, value), Double.valueOf(l.substring(value + 1)));
+        });
+        return out;
+    }
+
+    private static void assertWorth(Map<String, Double> expected, Map<String, Double> found) {
+        assertEquals(String.join("\n", expected.keySet()), String.join("\n", found.keySet()), "the payouts and payments valued");
+        assertEquals("", expected.entrySet().stream().filter(e -> !(Math.abs(e.getValue() - found.get(e.getKey())) <= TOLERANCE))
+                .map(e -> e.getKey() + ": QuantLib " + e.getValue() + ", lite " + found.get(e.getKey())).collect(Collectors.joining("\n")));
+    }
+
+    @Test
+    void theBookIsWorthWhatQuantLibSays() throws Exception {
+        try (Book book = new Book(resource("book.csv")).withDays("%2025-06-01", "%2037-06-30")) {
+            Map<String, Double> found = book.values(VALUATIONS, TRADES, "MAIN");
+            // the other model has curves for one market, which two of the valuations read
+            found.putAll(book.values(VALUATIONS + "->filter(v|$v.MARKET_ID == 'NOON')", TRADES, "OTHER"));
+            assertWorth(quantLib(l -> true), found);
+        }
+    }
+
+    /** Two small swaps under way, one on a term rate and with a payment, one on an overnight rate, each alone and over the days it
+     *  needs: little enough for a database that copies a shared step into each of its readers. */
+    @Test
+    void aSmallSwapIsWorthTheSameOnEveryDatabase() throws Exception {
+        assertSmallSwap("Small EURIBOR swap", "%2026-10-10, %2027-04-20");
+        assertSmallSwap("Small SOFR swap", "%2026-12-01, %2027-01-15");
+    }
+
+    private static void assertSmallSwap(String name, String days) throws Exception {
+        Map<String, List<String>> tables = tables(resource("book.csv"));
+        tables.forEach((table, rows) -> {
+            if (table.startsWith("TC_TRADE") || table.startsWith("PR_TERMS") || table.startsWith("PR_PAYOUT") || table.startsWith("PR_RATE")) {
+                rows.subList(3, rows.size()).removeIf(r -> !r.startsWith(name + ","));
+            }
+        });
+        // the days as rows of the seed: a query cannot write to every database yet
+        try (Book book = new Book(seed(tables))) {
+            book.rows("|pricing::calendarDays(" + days + ")").forEach(r -> tables.get("PR_CALENDAR_DAY")
+                    .add(r.replace("|true|", "|1|").replace("|false|", "|0|").replace('|', ',')));
+        }
+        try (Book book = new Book(seed(tables))) {
+            assertWorth(quantLib(l -> l.startsWith("NOON|MAIN|" + name + "|")), book.values(AT_NOON, TRADES, "MAIN"));
+        }
+    }
+
+    /** What is wrong with a trade or its contract is said once, and what is wrong with a payout names it. */
+    private static final String REFUSED = """
+            A calendar filled in two parts|FIXED|DUPLICATE_KEY|RESTARTED has a day twice, or two open days with one number
+            A calendar with a day lost|FIXED|MISSING_CALENDAR_DAY|GAPPED leaves out a day
+            A calendar with a day twice|FIXED|DUPLICATE_KEY|DOUBLED has a day twice, or two open days with one number
+            A calendar with no days|FIXED|MISSING_CALENDAR_DAY|TOKYO has no days
+            A calendar with one day lost and one twice|FIXED|MISSING_CALENDAR_DAY|MUDDLED leaves out a day
+            A contract of no rows|A contract of no rows|MISSING_TERMS|A contract of no rows counts 0 rows and has 0
+            A convention not known|FIXED|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
+            A currency with no curve|FIXED|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
+            A currency with two curves|FIXED|DUPLICATE_KEY|the model has two curves for SEK under EUR_ESTR
+            A day count not known|FIXED|INVALID_PAYOUT|its day count, ACT_364, is not on the list
+            A direction not known|FIXED|INVALID_PAYOUT|its direction is neither 1 nor -1, or its amount is below 0
+            A fee lost and one corrected but not closed|A fee lost and one corrected but not closed|DUPLICATE_KEY|it has a payment twice
+            A fee lost and one twice|A fee lost and one twice|DUPLICATE_KEY|it has a payment twice
+            A fee lost|A fee lost|MISSING_PAYMENT|it counts 1 payments and has 0
+            A fee not counted|A fee not counted|MISSING_PAYMENT|it counts 0 payments and has 1
+            A fixing missing|FLOATING|MISSING_FIXING|EUR-EURIBOR-3M on 2026-10-06
+            A fixing there twice today|FLOATING|DUPLICATE_KEY|EUR-SPLIT has two fixings on 2026-12-21
+            A fixing there twice|FLOATING|DUPLICATE_KEY|EUR-SPLIT has two fixings on 2026-10-06
+            A kind not known|FIXED|INVALID_PAYOUT|its kind, OPTION, is not on the list
+            A leg lost and a paid one twice|AMOUNT|DUPLICATE_KEY|it is there twice, or its terms are
+            A leg lost and one twice|FIXED|DUPLICATE_KEY|it is there twice, or its terms are
+            A leg lost and terms twice|FIXED|DUPLICATE_KEY|it is there twice, or its terms are
+            A leg lost|A leg lost|MISSING_TERMS|A leg lost counts 2 rows and has 1
+            A leg twice|A leg twice|MISSING_TERMS|A leg twice counts 1 rows and has 2
+            A lookback|FLOATING|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
+            A method not known|FLOATING|INVALID_PAYOUT|its overnight method is not on the list: DOUBLED
+            A payment no curve reaches|FEE|INVALID_TRADE|it is due after 2173, which no curve reaches
+            A payment with no curve|FEE|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
+            A price and no payment|A price and no payment|MISSING_PAYMENT|it has a price and no payment
+            A quantity below zero|A quantity below zero|INVALID_TRADE|its quantity is below 0
+            A side not known|A side not known|INVALID_TRADE|its side is not one trade-capture knows
+            A status not known|A status not known|INVALID_TRADE|its status is not one trade-capture knows
+            A term the tables do not hold|A term the tables do not hold|UNPRICED_TERMS|A term the tables do not hold has a term the tables do not hold
+            A timing not known|FIXED|INVALID_PAYOUT|its timing is not on the list: PERIOD_MIDDLE
+            An FRA|FLOATING|UNPRICED_TERMS|it is paid at PERIOD_START_DISCOUNTED
+            An averaged rate|FLOATING|UNPRICED_TERMS|its overnight rate is AVERAGED
+            An index with a convention not known|FLOATING|MISSING_RATE_INDEX|EUR-ODD leaves out a convention, or names one that is not on the list
+            An index with no conventions|FLOATING|MISSING_RATE_INDEX|EUR-NONE has no conventions
+            An index with no curve|FLOATING|MISSING_INDEX_BINDING|the model has no curve for EUR-UNBOUND under EUR_ESTR
+            An index with two curves|FLOATING|DUPLICATE_KEY|the model has two curves for EUR-FORKED under EUR_ESTR
+            An index with two rows|FLOATING|DUPLICATE_KEY|EUR-TWICE has two rows of conventions
+            An odd rate between two tenors|FLOATING|UNPRICED_TERMS|the rate of an odd period is INTERPOLATED
+            An odd rate not said|FLOATING|INVALID_PAYOUT|it does not say what sets the rate of an odd period
+            An overnight fixing missing|FLOATING|MISSING_FIXING|USD-FED-FUNDS on 2026-11-27
+            An overnight fixing there twice today|FLOATING|DUPLICATE_KEY|USD-SPLIT has two fixings on 2026-12-21
+            An overnight fixing there twice|FLOATING|DUPLICATE_KEY|USD-FED-FUNDS has two fixings on 2026-10-15
+            Booked cashflows|Booked cashflows|UNPRICED_TERMS|Booked cashflows has booked cashflows
+            Compounding not said|FLOATING|INVALID_PAYOUT|it does not say how its overnight rate compounds
+            Dates off the roll|FIXED|INVALID_PAYOUT|its dates make no schedule
+            Ends past its calendar|FIXED|MISSING_CALENDAR_DAY|TARGET does not reach its end
+            Every row closed|Every row closed|MISSING_VERSION|every row on record by then was closed
+            Faces nobody on file|Faces nobody on file|INVALID_TRADE|its counterparty, NOBODY, is not on file
+            Faces someone on file twice|Faces someone on file twice|DUPLICATE_KEY|its counterparty, TWIN, is on file twice
+            Fixed and floating|FLOATING|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
+            Fixes before its calendar|FLOATING|MISSING_CALENDAR_DAY|a calendar does not reach a day it needs
+            Fixes on a calendar with a day lost|FLOATING|MISSING_CALENDAR_DAY|GAPPED leaves out a day
+            Fixes on a calendar with no days|FLOATING|MISSING_CALENDAR_DAY|TOKYO has no days
+            In a book not on file|In a book not on file|INVALID_TRADE|its book, ROME, is not on file
+            In a book on file twice|In a book on file twice|DUPLICATE_KEY|its book, TWIN, is on file twice
+            In force twice|In force twice|DUPLICATE_KEY|it has 2 rows in force at once
+            Its first days missing|Its first days missing|MISSING_VERSION|its first days are missing
+            Its first days put back later|Its first days put back later|MISSING_VERSION|its first days are missing
+            Its rows leave the day out|Its rows leave the day out|MISSING_VERSION|its rows leave the day out
+            Months and no roll|FIXED|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            No collateral terms|No collateral terms|MISSING_CSA|neither it nor its two entities have one
+            No fixing offset|FLOATING|INVALID_PAYOUT|it does not say how long before a period its rate is fixed
+            No row|No row|MISSING_VERSION|it has no row on record by then
+            No terms|No terms|MISSING_TERMS|NOWHERE has none in force
+            One period with an odd start|FIXED|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Pays on a calendar with a day lost|FIXED|MISSING_CALENDAR_DAY|GAPPED leaves out a day
+            Pays on a calendar with no days|FIXED|MISSING_CALENDAR_DAY|TOKYO has no days
+            Pays past its calendar|FIXED|MISSING_CALENDAR_DAY|a calendar does not reach a day it needs
+            Read from indices half stated|KIND|MISSING_RATE_INDEX|EUR-KIND leaves out a convention, or names one that is not on the list
+            Read from indices half stated|MOVES|MISSING_RATE_INDEX|EUR-MOVES leaves out a convention, or names one that is not on the list
+            Read from indices half stated|NIGHTS|MISSING_RATE_INDEX|EUR-NIGHTS leaves out a convention, or names one that is not on the list
+            Read from indices half stated|OFFSET|MISSING_RATE_INDEX|EUR-OFFSET leaves out a convention, or names one that is not on the list
+            Read from indices half stated|TENOR|MISSING_RATE_INDEX|EUR-TENOR leaves out a convention, or names one that is not on the list
+            Read from indices half stated|UNIT|MISSING_RATE_INDEX|EUR-UNIT leaves out a convention, or names one that is not on the list
+            Starts before its calendar|FIXED|MISSING_CALENDAR_DAY|TARGET does not reach its start
+            Terms held twice|FIXED|INVALID_PAYOUT|its terms are held twice
+            Terms in force twice|Terms in force twice|DUPLICATE_KEY|Terms in force twice has 2 versions of its terms in force at once
+            Terms missing|FIXED|INVALID_PAYOUT|its terms are missing
+            Two collateral terms|Two collateral terms|DUPLICATE_KEY|its two entities have 2 CSAs in force at once
+            Wrong in many ways|AMOUNT|INVALID_PAYOUT|its direction is neither 1 nor -1, or its amount is below 0
+            Wrong in many ways|DATES|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
+            Wrong in many ways|END OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|ENDS AS IT STARTS|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|ENDS BEFORE ITS LAST|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|END|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
+            Wrong in many ways|EVERY 0 MONTHS|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|FIRST AFTER LAST|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|FIRST OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|FIXED WITH A SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
+            Wrong in many ways|FREQUENCY|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|INDEX AND NO SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
+            Wrong in many ways|LAG|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
+            Wrong in many ways|LOCKED OUT|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
+            Wrong in many ways|NO LOCK-OUT|INVALID_PAYOUT|it does not say how its overnight rate compounds
+            Wrong in many ways|NO LOOKBACK|INVALID_PAYOUT|it does not say how its overnight rate compounds
+            Wrong in many ways|NO RATE|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
+            Wrong in many ways|NO SHIFT|INVALID_PAYOUT|it does not say how its overnight rate compounds
+            Wrong in many ways|ODD END AND NO RATE|INVALID_PAYOUT|it does not say what sets the rate of an odd period
+            Wrong in many ways|ROLL DAY|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|ROLL|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|SHIFTED|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
+            Wrong in many ways|START OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|STARTS AFTER ITS FIRST|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|START|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
+            Wrong in many ways|TERM WITH A LENGTH|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|TERM WITH AN ODD END|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
+            Wrong in many ways|UNEVEN|INVALID_PAYOUT|its dates make no schedule
+            """;
+
+    /** The same for good trades, under a model whose curves are each wrong in a way of its own. */
+    private static final String REFUSED_FOR_ITS_CURVES = """
+            ESTR swap 5y|FLOATING|CURVE_KNOT_INVALID|EARLY has a knot it cannot use in market NOON
+            EURIBOR 1W leg|FLOATING|INVALID_CURVE|NOWHERE has no definition
+            EURIBOR leg fixed today|FLOATING|INVALID_CURVE|ODD names a method that is not on the list
+            Fixes 5 days before|FLOATING|MISSING_CURVE_KNOTS|EMPTY has none in market NOON
+            Read from broken curves|BEYOND|INVALID_CURVE|BEYOND names a method that is not on the list
+            Read from broken curves|HUGE|CURVE_KNOT_INVALID|HUGE has a knot it cannot use in market NOON
+            Read from broken curves|KIND|INVALID_CURVE|KIND names a method that is not on the list
+            Read from broken curves|LAYER|CURVE_KNOT_INVALID|LAYER has a knot it cannot use in market NOON
+            Read from broken curves|NOWHERE|INVALID_CURVE|NOWHERE has no definition
+            Read from broken curves|ONE PILLAR TWICE|CURVE_KNOT_INVALID|ONE PILLAR TWICE has a knot it cannot use in market NOON
+            Read from broken curves|TODAY ONLY|MISSING_CURVE_KNOTS|TODAY ONLY has none after the day of market NOON
+            SOFR leg under way|FLOATING|CURVE_KNOT_INVALID|DOUBLE has a knot it cannot use in market NOON
+            SONIA swap 5y|FIXED|MISSING_DISCOUNT_BINDING|the model has no curve for GBP under GBP_SONIA
+            SONIA swap 5y|FLOATING|MISSING_DISCOUNT_BINDING|the model has no curve for GBP under GBP_SONIA
+            Term SOFR swap 5y|FLOATING|CURVE_KNOT_INVALID|ZERO has a knot it cannot use in market NOON
+            The same swap with the fund|FLOATING|CURVE_KNOT_INVALID|NOT ONE TODAY has a knot it cannot use in market NOON
+            """;
+
+    @Test
+    void aTradeThatCannotBeValuedIsRefusedByName() throws Exception {
+        String shown = "->project(~[trade: r|$r.TRADE_ID, part: r|$r.PART_ID, reason: r|$r.REASON, detail: r|$r.DETAIL])";
+        try (Book book = new Book(with(resource("book.csv"), resource("refused.csv")), false).withDays("%2025-06-01", "%2037-06-30")) {
+            assertEquals(REFUSED, lines(book.rows("|pricing::refusals(" + AT_NOON + ", " + TRADES + ", 'MAIN')" + shown)));
+            assertEquals(REFUSED_FOR_ITS_CURVES, lines(book.rows("|pricing::refusals(" + AT_NOON + ", " + TRADES
+                    + "->filter(t|$t.TRADE_ID->in(['EURIBOR 1W leg', 'EURIBOR leg fixed today', 'Fixes 5 days before', 'ESTR swap 5y',"
+                    + " 'SOFR leg under way', 'Term SOFR swap 5y', 'The same swap with the fund', 'SONIA swap 5y',"
+                    + " 'Read from broken curves'])), 'BROKEN')" + shown)));
+            String good = TRADES + "->filter(t|$t.TRADE_ID == 'At its par rate')";
+            assertEquals("""
+                    At its par rate|At its par rate|DUPLICATE_KEY|MONDAY, or its market MONDAY, is on file twice
+                    At its par rate|At its par rate|MISSING_MARKET|SUNDAY is not on file
+                    """, lines(book.rows("|pricing::refusals(" + VALUATIONS + "->filter(v|$v.VALUATION_ID->in(['MONDAY', 'SUNDAY'])), "
+                    + good + ", 'MAIN')" + shown)));
+            // one of these is twice in the list of trades, and the other's fixing is on file twice, the same: each is worth what it was
+            assertWorth(quantLib(l -> l.startsWith("NOON|MAIN|At its par rate|") || l.startsWith("NOON|MAIN|Small EURIBOR swap|")),
+                    book.values(AT_NOON, TRADES + "->filter(t|$t.TRADE_ID->in(['At its par rate', 'Small EURIBOR swap']))", "MAIN"));
+
+            // asked for its value, a refused trade stops the query, with the same words
+            Exception e = assertThrows(Exception.class, () -> book.values(AT_NOON,
+                    TRADES + "->filter(t|$t.TRADE_ID->in(['A fixing missing', 'At its par rate']))", "MAIN"));
+            assertTrue(e.getMessage().contains("MISSING_FIXING: EUR-EURIBOR-3M on 2026-10-06 (trade A fixing missing, FLOATING, at NOON)"),
+                    e.getMessage());
+        }
+    }
+
+    private static final String TWO_CALENDARS = """
+            default
+            CC_CALENDAR
+            CALENDAR_ID,CALENDAR_NAME,FINANCIAL_CENTRE,COUNTRY_CODE,TIME_ZONE,WEEKEND_DAYS,IS_ACTIVE
+            EAST,East,East,XE,UTC,"FRI,SAT",1
+            WEST,West,West,XW,UTC,"SAT,SUN",1
+            -
+            default
+            CC_HOLIDAY
+            HOLIDAY_ID,CALENDAR_ID,HOLIDAY_DATE,HOLIDAY_YEAR,HOLIDAY_NAME,IS_OBSERVED,IS_HALF_DAY
+            CLOSED,WEST,2027-05-03,2027,Closed on a Monday,1,0
+            HALF,WEST,2027-05-04,2027,Open in the morning,1,1
+            MOVED,WEST,2027-04-29,2027,Kept on another day,0,0
+            -
+            default
+            PR_JOINT_CALENDAR
+            CALENDAR_ID,JOINED_CALENDAR_ID
+            EAST+WEST,EAST
+            EAST+WEST,WEST
+            -
+            """;
+
+    @Test
+    void aCalendarsDaysFollowItsWeekendsAndItsHolidays() throws Exception {
+        String days = "|pricing::calendarDays(%2027-04-29, %2027-05-04)";
+        try (Book book = new Book(TWO_CALENDARS)) {
+            // the day, whether it is open, how many open days there were by then; the next open day and the last, each also
+            // within the day's month; and that month's last open day
+            assertEquals("""
+                    EAST+WEST|2027-04-29|true|1|2027-04-29|2027-04-29|2027-04-29|2027-04-29|2027-04-29
+                    EAST+WEST|2027-04-30|false|1|2027-05-04|2027-04-29|2027-04-29|2027-04-29|2027-04-29
+                    EAST+WEST|2027-05-01|false|1|2027-05-04|2027-05-04|2027-04-29|2027-05-04|2027-05-31
+                    EAST+WEST|2027-05-02|false|1|2027-05-04|2027-05-04|2027-04-29|2027-05-04|2027-05-31
+                    EAST+WEST|2027-05-03|false|1|2027-05-04|2027-05-04|2027-04-29|2027-05-04|2027-05-31
+                    EAST+WEST|2027-05-04|true|2|2027-05-04|2027-05-04|2027-05-04|2027-05-04|2027-05-31
+                    EAST|2027-04-29|true|1|2027-04-29|2027-04-29|2027-04-29|2027-04-29|2027-04-29
+                    EAST|2027-04-30|false|1|2027-05-02|2027-04-29|2027-04-29|2027-04-29|2027-04-29
+                    EAST|2027-05-01|false|1|2027-05-02|2027-05-02|2027-04-29|2027-05-02|2027-05-31
+                    EAST|2027-05-02|true|2|2027-05-02|2027-05-02|2027-05-02|2027-05-02|2027-05-31
+                    EAST|2027-05-03|true|3|2027-05-03|2027-05-03|2027-05-03|2027-05-03|2027-05-31
+                    EAST|2027-05-04|true|4|2027-05-04|2027-05-04|2027-05-04|2027-05-04|2027-05-31
+                    WEST|2027-04-29|true|1|2027-04-29|2027-04-29|2027-04-29|2027-04-29|2027-04-30
+                    WEST|2027-04-30|true|2|2027-04-30|2027-04-30|2027-04-30|2027-04-30|2027-04-30
+                    WEST|2027-05-01|false|2|2027-05-04|2027-05-04|2027-04-30|2027-05-04|2027-05-31
+                    WEST|2027-05-02|false|2|2027-05-04|2027-05-04|2027-04-30|2027-05-04|2027-05-31
+                    WEST|2027-05-03|false|2|2027-05-04|2027-05-04|2027-04-30|2027-05-04|2027-05-31
+                    WEST|2027-05-04|true|3|2027-05-04|2027-05-04|2027-05-04|2027-05-04|2027-05-31
+                    """, lines(book.rows(days)));
+        }
+        for (Map.Entry<String, String> wrong : Map.of(
+                TWO_CALENDARS.replace("\"SAT,SUN\"", "SATURDAY"), "calendar WEST closes on SATURDAY, which is not a list of days",
+                TWO_CALENDARS.replace("EAST+WEST,WEST", "EAST+WEST,NORTH"), "joint calendar EAST+WEST joins NORTH, which is not on file",
+                TWO_CALENDARS.replace("morning,1,1", "morning,1,"), "holiday HALF does not say whether it is observed, or a half day").entrySet()) {
+            try (Book book = new Book(wrong.getKey())) {
+                Exception e = assertThrows(Exception.class, () -> book.rows(days), wrong.getValue());
+                assertTrue(e.getMessage().contains(wrong.getValue()), e.getMessage());
+            }
+        }
+    }
+
+    /** {@code pricing/sizes.tsv} pins the characters of the query on each database, and they only go down. */
+    @Test
+    void itsSqlOnlyGetsShorter() throws Exception {
+        TestBackend backend = LaneFloor.backend();
+        String sql = Compiler.query(Compiler.compileModel(model(backend, "")), "|pricing::values(" + VALUATIONS + ", " + TRADES + ", 'MAIN')")
+                .executionPlan("pricing::KeptRuntime").answerSql().statement();
+        int pin = resource("sizes.tsv").lines().map(l -> l.split("\t")).filter(l -> l[0].equals(backend.name()))
+                .mapToInt(l -> Integer.parseInt(l[1])).findFirst().orElseThrow();
+        assertTrue(sql.length() <= pin && sql.length() >= .98 * pin, backend.name() + ": " + sql.length() + " characters, pinned at " + pin
+                + ": the pin only goes down, and one much too high is lowered");
+    }
+
+    private static String lines(List<String> rows) {
+        return rows.stream().map(r -> r + "\n").collect(Collectors.joining());
+    }
+}

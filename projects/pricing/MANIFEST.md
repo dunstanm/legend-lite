@@ -1,13 +1,16 @@
 # pricing
 
-Layer 3. Depends on **core-calendar**, **core-instrument**, **market-data**, **risk-core** and **trade-capture**.
-Package root `pricing::`, prefixes `PR_` / `Pr_` / `pr`. Contracts as payouts, booked cashflows, and the calendars their
-dates roll on. Nothing is valued yet. The designs are `docs/designs/2026-12-22-pricing-data-model.md` for the tables, and
+Layer 3. Depends on **core-book**, **core-calendar**, **core-instrument**, **market-data**, **risk-core** and
+**trade-capture**. Package root `pricing::`, prefixes `PR_` / `Pr_` / `pr`. Contracts as payouts, booked cashflows, the
+calendars their dates roll on, and what the trades in them are worth. The designs are `docs/designs/2026-12-22-pricing-data-model.md` for the tables, and
 `docs/designs/2026-12-21-pricing-and-risk-architecture.md` and `docs/designs/2026-12-20-pricing-v1-linear-rates.md`; the
 booked cashflows are dunstanm's, from #108.
 
 | element | kind | note |
 | --- | --- | --- |
+| pricing::values | function | `(valuations, trades, model)`: what each trade is worth at each valuation under a curve model, by payout and by payment of its own: VALUATION_ID, MODEL_ID, TRADE_ID, PART (PAYOUT, PAYMENT), PART_ID, CCY, VALUE. A trade it cannot value stops the query, by name |
+| pricing::refusals | function | the same three: the trades `values` would refuse, each with a REASON from a fixed list and its DETAIL |
+| pricing::calendarDays | function | `(first, last)`: the rows of PR_CALENDAR_DAY for every calendar and joint calendar |
 | pricing::PrTerms | class | one version of an instrument's terms, with Legend's business and processing dates, how many rows state it, and whether it has a term the tables do not hold; `instrument`, `payouts`, `cashflows` |
 | pricing::PrPayout | class | one payment obligation of an instrument: its kind and its direction (+1 received, -1 paid); `ratePayout`, `amountPayout` |
 | pricing::PrRatePayout | class | a leg of coupons: schedule, payment, day count and rate; `index` |
@@ -29,6 +32,78 @@ A value marked * can be stored, and version 1 of pricing refuses it by name.
 
 Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRate`, `Pr_PayoutAmount`, `Pr_RateIndex`,
 `Pr_CashflowIndex`, `Pr_JoinedCalendar`.
+
+## Valuing trades
+
+```
+// once, before anything is valued: the days that dates roll on
+|pricing::calendarDays(%2020-01-01, %2075-12-31)->write(#>{pricing::Store.PR_CALENDAR_DAY}#)
+
+|pricing::values(#>{risk_core::Store.RSK_VALUATION}#->filter(v|$v.VALUATION_ID == 'CLOSE'),
+                 #>{trade_capture::Store.TC_TRADE}#->filter(t|$t.TRADE_DATE > %2026-01-01), 'MAIN')
+```
+
+- **Pass the two tables,** filtered as you like, and not a class's rows, which would be read again at every use.
+- **A trade not done by then, or cancelled, has no row.** One of quantity 0 has only its payments.
+- **Values are in each payout's own currency,** and are not summed across currencies.
+- **Priced so far:** fixed, term-rate and overnight legs, known amounts, and a trade's own payments. An FRA, a
+  lookback, a shift, a lock-out and booked cashflows are refused (`UNPRICED_TERMS`) until version 1's second part.
+- **The reasons a trade is refused for** are listed in the version 1 design, under Refusals.
+
+### On a DuckDB file
+
+The file holds `pricing::Store`'s tables, with their keys. A book of swaps fills these:
+
+| tables | what they say |
+| --- | --- |
+| TC_TRADE, TC_TRADE_VERSION, TC_TRADE_PAYMENT | the trades, what each was from which day, and its own payments |
+| CB_BOOK, TC_COUNTERPARTY, TC_ENTITY_CSA | who faces whom, and under which collateral terms |
+| PR_TERMS, PR_PAYOUT, PR_RATE_PAYOUT | each swap's terms, and its two legs |
+| MD_RATE_INDEX, MD_FIXING | each index's conventions, and its fixings so far |
+| MD_MARKET, MD_CURVE, MD_CURVE_KNOT, MD_DISCOUNT_BINDING, MD_INDEX_BINDING | each market's day, its curves, and which of them discounts a currency or gives an index |
+| CC_CALENDAR, CC_HOLIDAY, PR_JOINT_CALENDAR | weekends, holidays, and calendars joined |
+| RSK_VALUATION | what to value at: a market, and a time |
+
+From Python, in this repository's folder, with lite's package (`python/README.md`) and DuckDB's:
+
+```python
+import pathlib
+import duckdb
+import legend_lite as ll
+
+DESK = """
+###Connection
+RelationalDatabaseConnection desk::File
+{
+   store: pricing::Store;
+   type: DuckDB;
+   specification: DuckDB { path: 'swaps.duckdb'; };
+   auth: Test;
+}
+###Runtime
+Runtime desk::Runtime
+{
+   mappings: [ pricing::Mapping ];
+   connections: [ pricing::Store: [ environment: desk::File ] ];
+}
+"""
+PROJECTS = ["core-book", "core-calendar", "core-instrument", "core-party", "core-price", "market-data", "risk-core", "trade-capture", "pricing"]
+model = ll.HeldModel("\n".join(f.read_text() for p in PROJECTS for f in sorted(pathlib.Path("projects", p).glob("*.pure"))) + DESK)
+db = duckdb.connect("swaps.duckdb")
+for setting in ll.session_setup("DuckDB"):
+    db.execute(setting)
+
+def sql(query):
+    return model.plan(ll.parse(query), "desk::Runtime").sql
+
+# once: the days that dates roll on
+db.execute("INSERT INTO PR_CALENDAR_DAY BY NAME " + sql("|pricing::calendarDays(%2020-01-01, %2075-12-31)"))
+
+values = db.execute(sql("""|pricing::values(#>{risk_core::Store.RSK_VALUATION}#->filter(v|$v.VALUATION_ID == 'CLOSE'),
+                                            #>{trade_capture::Store.TC_TRADE}#, 'MAIN')""")).df()
+```
+
+Lite's server answers the same queries over the same model text, and runs the write above as it stands (`README.md`, Run the Server).
 
 ## How a product is booked
 
@@ -53,4 +128,6 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
 - **A trade's CSA** is its own (`TC_TRADE_VERSION.SIDE_LETTER_CSA`), else its two entities' (`TC_ENTITY_CSA`), so no
   table here holds one.
 - **`PR_CALENDAR_DAY`** is built once, from core-calendar's weekends and holidays. A date is unadjusted by not being
-  looked up.
+  looked up. The calendars must reach every day a leg still turns, fixes or pays on, and about a year and a half back
+  from the market's day for a yearly leg under way. To reach further, empty the table and build it again: its open days
+  are numbered from its first, and a calendar with a day or a number twice is refused, as is one with a day lost.
