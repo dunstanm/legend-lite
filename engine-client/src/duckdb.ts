@@ -57,6 +57,8 @@ export interface ArrowishConnection {
     buffer: Uint8Array,
     options: { name: string; schema?: string; create?: boolean },
   ): void | Promise<void>;
+  /** An answer put into a table as DuckDB wrote it (HeldConnection.answerInto). */
+  insertArrowTable?(answer: ArrowishTable, options: { name: string; create: boolean }): void | Promise<void>;
   /**
    * A statement prepared, to run with its `?`s bound in order: how a plan's step binds the values it is given (a write's
    * count into the query that answers it: plan-runner.ts). DuckDB-WASM's bindings send the values as JSON, so a value
@@ -489,6 +491,17 @@ export class DuckDbEngine implements QueryEngine {
           await insert.call(conn, bytes, { name: target.table, ...(target.schema ? { schema: target.schema } : {}), create });
         } catch (cause) {
           throw this.#failed(cause, `the rows streamed into ${target.schema ? `${target.schema}.` : ''}${target.table}`);
+        }
+      },
+      answerInto: async (sql, table) => {
+        sending("DuckDB's connection");
+        if (conn.insertArrowTable === undefined) throw new Error("this tab's database has no Arrow import: no table is made from an answer");
+        try {
+          const answer = await conn.query(sql);
+          await conn.insertArrowTable(answer, { name: table, create: true });
+          return answer.numRows;
+        } catch (cause) {
+          throw this.#failed(cause, sql);
         }
       },
     }));
