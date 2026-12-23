@@ -615,13 +615,8 @@ final class RelOpTranslator {
                             && o instanceof RelationalOperation.ColumnRef
                             ? Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(t)) : t;
                 };
-                AppliedFunction c = Calls.platform(
-                        comparisonFn(cmp.op()),
-                        List.of(side.apply(cmp.left()),
-                                side.apply(cmp.right())));
-                // NEQ emits not(equal(...)) — real pure has no notEqual.
-                yield cmp.op() == ComparisonOp.NEQ
-                        ? Calls.platform("not", List.of(c)) : c;
+                yield Calls.platform(comparisonFn(cmp.op()),
+                        List.of(side.apply(cmp.left()), side.apply(cmp.right())));
             }
             case RelationalOperation.BooleanOp bo -> Calls.platform(
                     bo.op() == LogicalOp.AND ? "and" : "or",
@@ -758,11 +753,12 @@ final class RelOpTranslator {
         // ORDERING ops route the Any-typed Lite shims: the engine never
         // type-checks DynaFunc condition operands (untyped Literal), so
         // a Date column vs a quoted string literal must not die in
-        // pure's same-family overload table (ledger cluster 18;
-        // EQ/NEQ already route the Any-typed equal).
+        // pure's same-family overload table (ledger cluster 18);
+        // EQ and NEQ take Any already.
         return switch (op) {
             case EQ  -> "equal";
-            case NEQ -> "equal";   // wrapped in not(...) at the call site
+            // the store's own: an absent side matches nothing, where Pure's not(equal(...)) is true
+            case NEQ -> com.legend.builtin.Pure.Lite.NOT_EQUAL_ANSI;
             case LT  -> com.legend.builtin.Pure.Lite.LESS_THAN_ANY;
             case LTE -> com.legend.builtin.Pure.Lite.LESS_THAN_EQUAL_ANY;
             case GT  -> com.legend.builtin.Pure.Lite.GREATER_THAN_ANY;
