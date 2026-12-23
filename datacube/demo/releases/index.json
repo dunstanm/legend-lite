@@ -20,6 +20,13 @@
       "versionId": "local",
       "title": "The trader screens",
       "files": ["markets/trading-model.pure", "trader-screens/market.pure", "trader-screens/environments.pure"]
+    },
+    {
+      "groupId": "org.finos.legend.lite.demo",
+      "artifactId": "swaps-desk",
+      "versionId": "local",
+      "title": "The swaps desk",
+      "files": ["markets/trading-model.pure", "swaps-desk/pricing-library.pure", "swaps-desk/swaps.pure", "swaps-desk/environments.pure"]
     }
   ]
 }

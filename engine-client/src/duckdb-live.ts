@@ -34,6 +34,7 @@ import type { PlannedSql, PlanText } from './planned-sql.ts';
 import type { LiveEvent, LiveReader } from './live.ts';
 import type { Plan } from './relation-type.ts';
 import type { ResultTable } from './result.ts';
+import { parameterKind } from './types.ts';
 
 /** A table the live engine writes and follows: as the model declares it (MARKET_TRADE), and the plans its ingest lands
  *  its rows by (requests.ts IngestPlans, the planner's: Boundary.ingestPlans), each batch held under `held`. */
@@ -164,14 +165,20 @@ export class LiveDuckDb {
    *  whole set replaced, as its ingest says: the batch held under the plan's name while the plan's load runs, never
    *  written into a statement. */
   async write(table: string, count: number, rows: LiveRows): Promise<number> {
-    const state = this.#tables.get(table);
-    if (state === undefined) throw new Error(`${table} is not a live table: declare it first`);
+    const state = this.#declared(table);
     const ipc = arrowIpcStream(count, rows);
+    return this.#write(() => this.#land(state, count, ipc));
+  }
+
+  /**
+   * `table` filled from a planned query over the tables here: its answer's rows landed as any batch is (`write`), a
+   * column by its name. What a job beside the database would publish of what the database holds: a pricing run.
+   */
+  async fill(table: string, plan: Plan): Promise<number> {
+    const state = this.#declared(table);
     return this.#write(async () => {
-      await this.#run(state.table.plans.land, { [state.table.held]: ipc });
-      state.arrived += count;
-      this.#changed(state, count);
-      return count;
+      const answer = await inRun('a live table computed', () => this.#writer.execute(plan, 0));
+      return this.#land(state, answer.rowCount, arrowIpcStream(answer.rowCount, landed(answer)));
     });
   }
 
@@ -182,6 +189,11 @@ export class LiveDuckDb {
       () => this.#readers.delete(reader));
     this.#readers.add(reader);
     return reader;
+  }
+
+  /** Whether any grid is following a result here: none is while no sheet shows one. */
+  get followed(): boolean {
+    return [...this.#readers].some((r) => r.following > 0);
   }
 
   /** The declared tables `sql` reads, by name, and whether it reads the clock. */
@@ -222,6 +234,19 @@ export class LiveDuckDb {
     for (const reader of [...this.#readers]) await reader.close();
     await this.#writing.catch(() => { /* said to its writer */ });
     await this.#writer.close();
+  }
+
+  #declared(table: string): TableState {
+    const state = this.#tables.get(table);
+    if (state === undefined) throw new Error(`${table} is not a live table: declare it first`);
+    return state;
+  }
+
+  async #land(state: TableState, count: number, ipc: Uint8Array): Promise<number> {
+    await this.#run(state.table.plans.land, { [state.table.held]: ipc });
+    state.arrived += count;
+    this.#changed(state, count);
+    return count;
   }
 
   #write<T>(write: () => Promise<T>): Promise<T> {
@@ -429,6 +454,28 @@ async function connected(options: LiveDuckDbOptions): Promise<DuckDbEngine> {
     for (const statement of options.setup ?? []) await engine.run(statement, 0);
   });
   return engine;
+}
+
+/** An answer's columns as rows to land, each value as its column's Pure type holds one (a day the database's own text). */
+function landed(answer: ResultTable): LiveRows {
+  return Object.fromEntries(answer.columns.map(({ name, type, values }): [string, MadeColumn] => {
+    const at = <T>(as: (v: string | number | bigint | boolean) => T) => (row: number): T | null => {
+      const v = values[row] ?? null;
+      return v === null ? null : as(v);
+    };
+    switch (parameterKind(type)) {
+      case 'string': {
+        const text = [...new Set(values)].filter((v) => v !== null).map(String);
+        const place = new Map(text.map((v, i) => [v, i]));
+        return [name, { text, pick: at((v) => place.get(String(v))!) }];
+      }
+      case 'float': return [name, { doubles: at(Number) }];
+      case 'integer': return [name, { integers: at(Number) }];
+      case 'boolean': return [name, { truths: at((v) => v === true) }];
+      case 'day': return [name, { days: at((v) => Date.parse(String(v)) / 86_400_000) }];
+      default: throw new Error(`a live table is not filled from a column of type ${type} (${name})`);
+    }
+  }));
 }
 
 function escaped(name: string): string {

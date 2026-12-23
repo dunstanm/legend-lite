@@ -179,6 +179,9 @@ function truths(rows: number, value: (row: number) => boolean | null): Vector {
     if (v === null) valid.none(i);
     else if (v) data[i >> 3]! |= 1 << (i & 7);
   }
+  // Arrow's writer leaves out the values of a column of truths that holds none, and DuckDB's reader refuses that: written
+  // as whole numbers, every one null
+  if (valid.nulls === rows) return integers(rows, () => null);
   return makeVector(makeData({ type: new Bool(), length: rows, ...valid.data, data }));
 }
 

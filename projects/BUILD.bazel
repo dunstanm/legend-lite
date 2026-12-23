@@ -1,9 +1,11 @@
 # The Legend model projects (CONTRACT.md). Each is a legend_library (tools/legend/defs.bzl): `bazel test //projects:tests`
 # compiles every project ALONE with exactly its declared dependencies, and the whole graph together (Bazel workplan
 # P3-23). Core's stress corpus (StressCorpus.LINKED_PROJECTS) links eleven of them into its model.
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("//core:stress.bzl", "LINKED_PROJECTS")
 load("//tools/guards:defs.bzl", "guards_package")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//tools/legend:defs.bzl", "legend_graph_test", "legend_library")
+load("//tools/legend:defs.bzl", "legend_graph_test", "legend_library", "reads")
 
 # THE DEPENDENCY GRAPH: each project and the projects it may refer to (CONTRACT.md, "Dependencies"). This is the one
 # source of truth (each MANIFEST.md's opening paragraph says the same in prose, unchecked: G17 keeps Markdown out of
@@ -128,6 +130,19 @@ QUARANTINE = {
 legend_graph_test(
     name = "every_project_test",
     libraries = [":" + project for project in PROJECT_DEPS if project not in QUARANTINE],
+)
+
+# THE PRICING LIBRARY BESIDE THE ONE TRADING MODEL (//scripts/corpus:trading_model): pricing and every project it reads,
+# as one text, without those the trading model links already. The swaps desk's project is the two and its own files
+_PRICING_FILES = glob([p + "/*.pure" for p in reads(PROJECT_DEPS, "pricing") if p not in LINKED_PROJECTS])
+
+run_binary(
+    name = "pricing_library",
+    srcs = _PRICING_FILES,
+    outs = ["pricing-library.pure"],
+    args = ["$(execpath pricing-library.pure)"] + ["$(execpath %s)" % f for f in _PRICING_FILES],
+    tool = "//tools/legend:join",
+    visibility = ["//datacube:__pkg__"],
 )
 
 # what CONTRACT.md asks that is read off the files: no class property is mapped over a join without a set id

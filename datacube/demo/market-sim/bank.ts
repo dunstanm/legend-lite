@@ -176,6 +176,17 @@ interface Holdable {
   readonly stray: number;
 }
 
+/** The bank's clients, as its client master lists them (COUNTERPARTY). */
+export function clients(): readonly Row[] {
+  const countries = ['US', 'GB', 'DE', 'SG', 'JP'];
+  return CLIENTS.map(([name, type, tier], i) => ({
+    COUNTERPARTY_ID: `CP-${padded(i + 1, 3)}`, LEGAL_NAME: `${name} Ltd`, SHORT_NAME: name, LEI: `5493${padded(7_000_000_000 + i * 7919, 16)}`,
+    COUNTERPARTY_TYPE: type, DOMICILE: countries[i % 5]!, INCORPORATION_COUNTRY: countries[i % 5]!, IS_ACTIVE: true,
+    ONBOARD_DATE: dayAt(2015 + i % 10, 1 + i % 12, 1), CREDIT_RATING: ['AA', 'A', 'BBB'][i % 3]!, RATING_AGENCY: 'S&P', TIER: tier,
+    INDUSTRY: type, COUNTRY_CODE: countries[i % 5]!,
+  }));
+}
+
 /** The bank at `now` (ms; `today` its day): every reference row, drawn from `bank` as the server's are. */
 export function makeBank(bank: JavaRandom, equities: readonly Name[], coins: readonly Name[], today: number, now: number,
   rates: { readonly orders: number; readonly rfqs: number }, positionCount?: number): Bank {
@@ -388,16 +399,10 @@ export function makeBank(bank: JavaRandom, equities: readonly Name[], coins: rea
   }
 
   // the FX desk's clients: hedge funds, real money, corporates and banks, each an edge the desk prices it with
-  const clientIds = CLIENTS.map((_, i) => `CP-${padded(i + 1, 3)}`);
-  const countries = ['US', 'GB', 'DE', 'SG', 'JP'];
   const counterparties = new TableRows(COUNTERPARTY);
-  CLIENTS.forEach(([name, type, tier], i) => {
-    counterparties.add({
-      COUNTERPARTY_ID: clientIds[i]!, LEGAL_NAME: `${name} Ltd`, SHORT_NAME: name, LEI: `5493${padded(7_000_000_000 + i * 7919, 16)}`,
-      COUNTERPARTY_TYPE: type, DOMICILE: countries[i % 5]!, INCORPORATION_COUNTRY: countries[i % 5]!, IS_ACTIVE: true,
-      ONBOARD_DATE: dayAt(2015 + i % 10, 1 + i % 12, 1), CREDIT_RATING: ['AA', 'A', 'BBB'][i % 3]!, RATING_AGENCY: 'S&P', TIER: tier,
-      INDUSTRY: type, COUNTRY_CODE: countries[i % 5]!,
-    });
+  const clientIds = clients().map((c) => {
+    counterparties.add(c);
+    return String(c.COUNTERPARTY_ID);
   });
   // a first-tier client is priced tightest
   const clientEdges = CLIENTS.map(([, , tier]) => (tier === 'T1' ? 0.5 : tier === 'T2' ? 0.2 : 0));
