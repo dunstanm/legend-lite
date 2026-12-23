@@ -440,6 +440,24 @@ abstract class HistorySnapshots {
         }
     }
 
+    /** A partition its file says and the batch it landed in left as it was, since that one compared: its row has changed all
+     *  the same, now that each batch overwrites. */
+    @Test
+    void anOldPartitionNeedsAnIdOnceItsDatasetOverwrites() throws Exception {
+        HistoryLoads.Db database = on.database();
+        String datasets = "[ T( DAY: Int[1], N: BigInt ) pk=[ DAY ] ingestPartitionColumns=[ DAY ]%s; U( ID: Int[1] ) pk=[ ID ]; ]";
+        HistoryLoads.Project compares = project(database, datasets.formatted(""), "");
+        HistoryLoads.Project overwrites = project(database, datasets.formatted(OVERWRITE), "");
+        String old = "DAY,N\n1,10\n2,20\n";
+        compares.load(null, "T", "DAY,N\n1,10\n2,10\n", "U", "ID\n1\n");
+        assertEquals(List.of("T,2,false,2,0,1,0", "U,2,false,1,1,0,1"), compares.load(null, "T", old, "U", "ID\n2\n"));
+        compares.load(null, "T", "DAY,N\n1,99\n", "U", "ID\n3\n");
+        refusesTheOld("T", overwrites, "T", old, "U", "ID\n2\n");
+        refusesTheOld("T", overwrites, "T", old, "U", "ID\n4\n");
+        assertEquals(List.of("T,4,false,2,0,2,0", "U,4,false,1,1,0,1"), overwrites.load("again", "T", old, "U", "ID\n4\n"));
+        assertEquals(List.of("T,5,false,2,0,2,0", "U,5,false,1,1,0,1"), overwrites.load(null, "T", old, "U", "ID\n5\n"));
+    }
+
     /** Each file for itself, whatever it comes with and whether or not it had an id before. */
     @Test
     void anOldFileNeedsAnIdWhateverItComesWith() throws Exception {

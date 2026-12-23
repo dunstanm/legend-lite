@@ -496,11 +496,6 @@ public final class HistoryPlanner {
             return m.scope().isEmpty() ? row : and(row, isStaged(l, same(l.scope(m))));
         }
 
-        /** {@link #inScope}, of what {@code l}'s file says as it landed last, in {@code batch}. */
-        SqlExpr inScopeThen(Landing l, Change.Milestoned m, SqlExpr row, SqlExpr batch) {
-            return inScope(l, m, row);
-        }
-
         /** {@code row} is true of the staged row {@code s}, which is not marked deleted. */
         static SqlExpr held(Change.Milestoned m, SqlExpr row) {
             return m.deletes() == null ? row : and(row, not(marked(m.deletes())));
@@ -518,19 +513,28 @@ public final class HistoryPlanner {
          *  it read another way that last time: its rows are not what it says now. Two questions, as not every database asks
          *  one of another table's rows under an "or". */
         private Stream<SqlExpr.Case.When> changedSince(Landing l, Change.Milestoned m) {
-            SqlSource last = new SqlSource.Subselect(select(read(metadata, "m"), itsFile(l), List.of(value("batch",
-                    SqlType.Scalar.BIGINT, column("m", "table_batch_id")), value(FILE_READ, SqlType.Scalar.VARCHAR,
-                            member("batch_source_info", FILE_READ)))).withOrderBy(List.of(SqlSelect.SortKey.desc(
-                                    column("m", "table_batch_id")))).withLimit(1L), "f", null);
             SqlExpr batch = inner("f", "batch");
             SqlExpr added = SqlExpr.Call.of(SqlFn.GREATER, column("t", IngestWords.LAKE_IN_ID), batch);
             SqlExpr ended = and(SqlExpr.Call.of(SqlFn.GREATER_EQUAL, column("t", IngestWords.LAKE_OUT_ID), batch),
                     not(open()));
             SqlExpr readOtherwise = and(not(numbered()), not(EqSame.ofThePlansOwn(inner("f", FILE_READ), text(l.read(m)))));
-            return Stream.of(select(cross(last, read(kept(l), "t")), inScopeThen(l, m, or(added, ended), batch), List.of(one())),
-                    select(last, readOtherwise, List.of(one()))).map(q -> new SqlExpr.Case.When(new SqlExpr.Exists(q),
-                            SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.FILE_LANDED_BEFORE, List.of(text(
-                                    l.table().table()))))));
+            return Stream.concat(changed(l, m, or(added, ended)), Stream.of(select(last(l), readOtherwise, List.of(one()))))
+                    .map(q -> new SqlExpr.Case.When(new SqlExpr.Exists(q), SqlExpr.Call.of(SqlFn.ERROR,
+                            new SqlExpr.RaiseText(RaiseKind.FILE_LANDED_BEFORE, List.of(text(l.table().table()))))));
+        }
+
+        /** The batch {@code l}'s file landed in last, as {@code f}. */
+        final SqlSource last(Landing l, SqlSelect.Projection... more) {
+            return new SqlSource.Subselect(select(read(metadata, "m"), itsFile(l), Stream.concat(Stream.of(value("batch",
+                    SqlType.Scalar.BIGINT, column("m", "table_batch_id")), value(FILE_READ, SqlType.Scalar.VARCHAR,
+                            member("batch_source_info", FILE_READ))), Stream.of(more)).toList()).withOrderBy(List.of(
+                                    SqlSelect.SortKey.desc(column("m", "table_batch_id")))).withLimit(1L), "f", null);
+        }
+
+        /** Whether {@code since} is true, after the batch {@link #last}, of a row {@code t} in the scope of {@code l}'s
+         *  file: questions, each asked by itself. */
+        Stream<SqlSelect> changed(Landing l, Change.Milestoned m, SqlExpr since) {
+            return Stream.of(select(cross(last(l), read(kept(l), "t")), inScope(l, m, since), List.of(one())));
         }
 
         /** The kept row {@code t} is one no batch has ended. */
@@ -640,7 +644,11 @@ public final class HistoryPlanner {
         }
 
         private static SqlSelect.Projection statistic(String name, String statistic) {
-            return value(name, SqlType.Scalar.BIGINT, member("batch_statistics", statistic, SqlType.Scalar.BIGINT));
+            return value(name, SqlType.Scalar.BIGINT, statistic(statistic));
+        }
+
+        static SqlExpr statistic(String name) {
+            return member("batch_statistics", name, SqlType.Scalar.BIGINT);
         }
 
         private static SqlExpr member(String column, String name) {
@@ -1038,13 +1046,21 @@ public final class HistoryPlanner {
                     .toList()), "s", null);
         }
 
-        /** {@inheritDoc} Where a file is read straight into its table it has not been read as this is asked: its scope is that
-         *  of the rows it brought then. */
+        /** {@inheritDoc} A file read straight into its table has not been read as this is asked. The rows its last batch wrote
+         *  tell its scope where they are all it brought; where that one compared them and left some as they were, theirs may
+         *  be any. */
         @Override
-        SqlExpr inScopeThen(Landing l, Change.Milestoned m, SqlExpr row, SqlExpr batch) {
-            return m.compares() || m.scope().isEmpty() ? super.inScopeThen(l, m, row, batch)
-                    : and(row, new SqlExpr.Exists(select(rows(l, null), and(EqSame.ofThePlansOwn(staged(IngestWords.LAKE_IN_ID),
-                            batch), same(l.scope(m))), List.of(one()))));
+        Stream<SqlSelect> changed(Landing l, Change.Milestoned m, SqlExpr since) {
+            if (m.compares() || m.scope().isEmpty()) {
+                return super.changed(l, m, since);
+            }
+            SqlExpr wrote = new SqlExpr.Exists(select(rows(l, null), and(EqSame.ofThePlansOwn(staged(IngestWords.LAKE_IN_ID),
+                    inner("f", "batch")), same(l.scope(m))), List.of(one())));
+            SqlSource last = last(l, value("left", SqlType.Scalar.BIGINT, minus(minus(statistic("incomingRecordCount"),
+                    statistic("rowsInserted")), statistic("rowsUpdated"))));
+            return Stream.of(select(cross(last(l), read(kept(l), "t")), and(since, wrote), List.of(one())),
+                    select(cross(last, read(kept(l), "t")), and(since, SqlExpr.Call.of(SqlFn.GREATER, inner("f", "left"),
+                            none())), List.of(one())));
         }
 
         @Override

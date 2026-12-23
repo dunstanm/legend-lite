@@ -220,6 +220,9 @@ by ingest spec".)
   sorts the table again after loads, and bills for that.
 - *A refusal* by Snowflake's own conversion is in its words, with the file, the line and the column. The name of a file's
   later part says which line of the file it begins after.
+- *An old file* of a partitioned snapshot rewritten in full is judged before it is read, by the partitions of the rows
+  its batch added. Where that batch still compared, and left some rows as they were, the file is refused once any
+  partition has changed, not only its own.
 - *Signing in* is by key: the model names the user (`auth: SnowflakePublic`), and the command reads the private key and
   its pass phrase from the environment, as it reads a password.
 - *The driver,* Snowflake's own, is about 100 MB, so it is not part of the program. Whoever loads there puts its jar on
