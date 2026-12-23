@@ -405,6 +405,27 @@ describe("a table's rows from a person's file (plan A2)", () => {
     assert.deepEqual((await tabs.tables(both)).map((t) => [t.table, t.source.kind]), [['PARTY', 'test'], ['DESK', 'file']]);
   });
 
+  it("a load reads the model's elements only where a person's file is put again", async () => {
+    const v1 = await version(V1);
+    const v2 = await version(V2);
+    let asked = 0;
+    const unread = (m: Model) => ({ text: m.text, elements: () => { asked++; return Promise.resolve(m.elements); } });
+    const tabs = tables();
+    // no file: the database is made from the planner's statements alone, and made again for another model
+    await tabs.load(unread(v1));
+    await tabs.load(unread(v2));
+    await tabs.load(unread(v2));
+    assert.equal(asked, 0);
+    assert.deepEqual(await rows(), [[3, 'Corvid Partners', 'FR']]);
+    // a file on a table: a load of the database there asks nothing; one that makes it again reads the file's table
+    await tabs.put(v2, 'PARTY', 'PARTY', { name: 'parties.csv', bytes: enc('ID,NAME,COUNTRY\n7,Osprey Fund,NZ\n') });
+    await tabs.load(unread(v2));
+    assert.equal(asked, 0);
+    await tabs.load(unread(v1));
+    assert.equal(asked, 1);
+    assert.deepEqual(await rows(), [[7, 'Osprey Fund', 'NZ']]);
+  });
+
   it('fills a table from a CSV, kept over the test data until reset', async () => {
     const v1 = await version(V1);
     const tabs = tables();
