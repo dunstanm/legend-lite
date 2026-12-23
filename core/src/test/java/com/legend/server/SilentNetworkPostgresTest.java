@@ -103,12 +103,13 @@ class SilentNetworkPostgresTest {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("model", """
                 ###Relational
-                Database lost::DB ( Schema pg_catalog ( Table @TABLE ( description VARCHAR(4000) ) ) )
+                Database lost::DB ( Schema pg_catalog ( Table pg_description ( description VARCHAR(4000) ) ) )
                 ###Connection
-                RelationalDatabaseConnection lost::Conn { store: lost::DB; type: Postgres; specification: Static { name: '@NAME'; host: '127.0.0.1'; port: @PORT; }; auth: Test; }
+                RelationalDatabaseConnection lost::Conn { store: lost::DB; type: Postgres;
+                  specification: Static { name: 'its_name'; host: '127.0.0.1'; port: 5432; }; auth: Test; }
                 ###Runtime
                 Runtime lost::RT { mappings: []; connections: [ lost::DB: [ db: lost::Conn ] ]; }
-                """.replace("@TABLE", TABLE).replace("@NAME", database).replace("@PORT", String.valueOf(port)));
+                """.replace("its_name", database).replace("5432", String.valueOf(port)));
         request.put("query", Json.parse(com.legend.door.Parse.lambdaJson("|#>{lost::DB.pg_catalog." + TABLE
                 + "}#->limit(1)", false)));
         request.put("runtime", "lost::RT");

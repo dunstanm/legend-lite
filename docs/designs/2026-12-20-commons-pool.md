@@ -66,7 +66,8 @@ facts - and our suggestion and why".
 ## What it will not do
 
 - MongoDB and the HTTP warehouses stay as they are. PostgreSQL's reads are not held read-only.
-- (m) does not free a load stuck writing over TLS: Java's TLS socket waits for that write before it closes.
+- (m) is shown on PostgreSQL alone; the other drivers' `abort` was read, not run (the record), and H2's does nothing. It
+  does not free a load stuck writing over TLS: Java's TLS socket waits for that write before it closes.
 - (l) promises no turns: many clients on one row may run out of tries.
 
 ## The proof

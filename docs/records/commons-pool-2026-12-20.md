@@ -435,6 +435,13 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     connection up (tried on PostgreSQL 17: a read over TLS ends at once, a write not within 15 seconds); MongoDB's
     sessions, which hold no JDBC connection; and a driver whose own cancel waits longer than ten seconds, which the close
     waits for.
+  - Shown on PostgreSQL alone. What the other drivers' `abort` does was read in their code, not run on a silent network:
+    - MariaDB's, which MySQL is reached with too: while a query runs, it first asks the server to `KILL` the connection,
+      on another it opens for that, then closes the socket; so the close waits for that other connection to fail.
+    - Snowflake's, BigQuery's, Databricks', Trino's and ClickHouse's: the driver's own `close`, which may itself ask the
+      service first, over the same network (Snowflake's does). No request to the server signs in to Snowflake today: a
+      connection that carries a credential is refused (`Sessions.openingFor`).
+    - H2's and SQLite's: nothing.
   - `SilentNetworkPostgresTest`: two requests that hold every place, the network silent under them, each answered 504, the
     next request on another road answered while it is still silent. `ServerPoolPostgresTest` and
     `HistoryLoadsPostgresTest`: a read, a transaction's end, a setup and a file's bytes each end once cut, the connection
