@@ -391,59 +391,13 @@ public record MappingDefinition(
         }
     }
 
-    /**
-     * This mapping's class bindings PLUS its includes' (transitively,
-     * OWN-FIRST; cycle-safe; bare include paths resolve in the includer's
-     * package). An ENUMERATION for consumers that read binding METADATA
-     * verbatim &mdash; row semantics stay in the lifted functions. It is
-     * NOT the lookup rule: a first match here is own-first depth-first,
-     * while {@code ClassSources.findBinding} applies the engine's R1 (the
-     * root wins among a class's sets, a LATER include beats an earlier one,
-     * a rootless multi-set class has no class-level binding). This javadoc
-     * used to claim the two matched (audit 2026-09-15 P2-3).
-     */
-    public List<ClassBinding> classBindingsWithIncludes(
-            java.util.function.Function<String,
-                    java.util.Optional<MappingDefinition>> find) {
-        List<ClassBinding> out = new java.util.ArrayList<>();
-        for (MappingDefinition m : withIncludes(find)) {
-            out.addAll(m.classBindings());
-        }
-        return out;
-    }
-
-    /** {@code classFqn}'s bindings across {@link #withIncludes}, in its
-     * order — {@link #classBindingsWithIncludes} filtered to one class,
-     * asked of each mapping's keyed bindings. */
-    public List<ClassBinding> classBindingsWithIncludes(String classFqn,
-            java.util.function.Function<String,
-                    java.util.Optional<MappingDefinition>> find) {
-        List<ClassBinding> out = new java.util.ArrayList<>();
-        for (MappingDefinition m : withIncludes(find)) {
-            out.addAll(m.bindings().ofClass(classFqn));
-        }
-        return out;
-    }
-
-    /** The same over several classes (a subtree): each mapping's bindings
-     * of any of {@code classes}, in declaration order, mappings in
-     * {@link #withIncludes} order. */
-    public List<ClassBinding> classBindingsWithIncludes(java.util.Collection<String> classes,
-            java.util.function.Function<String,
-                    java.util.Optional<MappingDefinition>> find) {
-        List<ClassBinding> out = new java.util.ArrayList<>();
-        if (classes.isEmpty()) {
-            return out;
-        }
-        for (MappingDefinition m : withIncludes(find)) {
-            out.addAll(m.bindings().ofClasses(classes));
-        }
-        return out;
-    }
-
     /** This mapping then its includes, transitively: depth-first, own
      * first, each once (cycle-safe); a bare include path resolves in the
-     * includer's package when a mapping is there. */
+     * includer's package when a mapping is there. An enumeration for
+     * consumers that read binding metadata verbatim, never the rule that
+     * picks a class's set ({@code ClassSources.findBinding}: the root wins
+     * among a class's sets, a later include beats an earlier one). A model
+     * answers it once ({@code compiler.element.MappingIncludes}). */
     public List<MappingDefinition> withIncludes(
             java.util.function.Function<String,
                     java.util.Optional<MappingDefinition>> find) {

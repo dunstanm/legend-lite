@@ -64,7 +64,7 @@ public final class ColumnLineageRows {
         MappingDefinition md = ctx.findMapping(mappingFqn).orElseThrow(
                 () -> new NotImplementedException("scanColumns: unknown mapping "
                         + mappingFqn));
-        for (var cb : md.classBindingsWithIncludes(ctx::findMapping)) {
+        for (var cb : com.legend.compiler.element.MappingIncludes.bindings(ctx, md)) {
             if (cb instanceof MappingDefinition.ClassBinding.Relational r
                     && r.source() instanceof MappingDefinition.RelationalSource.Table t) {
                 fqns.add(t.database());
