@@ -99,16 +99,26 @@ edition or speed.
 
 ## The proof
 
-Step 0 measures before anything is built, in one session, no product code, and comes back to the user with the scope
-table: (a) today's stress verdicts as rows with causes, ranked; (b) `executed.py` and `stacking.py` scored on lite's
-verdicts beside legend-engine's, and the features the pair matrix leaves out; (c) EMIT's and MFT's tags checked
-against the corpus: what they reach that it does not; (d) EMIT's 114 through lite as it is; (e) the lists joined. The
-design is right if (a) turns 341 failing tests into a list a lane can take from and (b) names the pairs lite gets
-wrong or never meets.
+Step 0 measured before anything was built (2026-12-23, no product code;
+`docs/records/parity-program-2026-12-23/STEP-0.md`). The design's test was that the failing tests become a list a lane
+can take from, and that the features and pairs lite gets wrong or never meets are named. Both held:
+
+- **Tests:** of the corpus's 6,286, lite is right on 5,813 on DuckDB and 5,725 on H2. The rest fall into 12 causes.
+  One is 171 tests: a service whose query takes a parameter, every such service in the corpus but one.
+- **Features, counted on lite's verdicts for the first time:** 102 of 138 on DuckDB, 94 on H2, against legend-engine's
+  138. Pairs: 349 of legend-engine's 381. The 36 lost features have seven causes.
+- **The pair matrix counts 41 constructs;** 107 of the 138 features are outside it.
+- **MFT's grid read off the corpus** (a mapping feature against a query feature): 51 of 96 cells have a test, 43 right
+  in lite. That is where upstream's suites reach and the corpus does not: combinations, not features.
+- **EMIT:** lite parses all 114 models and compiles 113 as legend-engine expects (the one difference is a Measure).
+  Of their 147 tests lite runs 7; the other 140 are mapping tests, which lite has no runner for.
+- **33 wrong answers** where legend-engine and the calculator agree have no register row.
 
 ## Tier and landing
 
 Tier 2 (guards, CI, `core/`'s exception type). One pull request a step: 1 the catalog, the stress rows and the
-coverage gates on lite's verdicts, replacing `MIN_PASS`; 2 refusal ids; 3 the class-mapping generator, then the wider
-pair matrix; 4 the runner's suites and the EMIT lane; 5 the MFT adapter; 6 Pure-test families. Steps 3 and 4 touch
-different code and run side by side. The feature lanes start after step 1 and run beside the rest.
+coverage gates on lite's verdicts, replacing `MIN_PASS`; 2 the runner's suites and the EMIT lane (moved up by step 0:
+254 tests wait on the runner alone); 3 refusal ids; 4 the class-mapping generator, then the wider pair matrix, MFT's
+grid first; 5 the MFT adapter; 6 Pure-test families. Steps 2 and 4 touch different code and run side by side. The
+feature lanes start after step 1 and run beside the rest, each with its own design where it needs one. Step 0 names
+the first: service parameters, model-to-model, semi-structured documents, the 33 wrong answers.

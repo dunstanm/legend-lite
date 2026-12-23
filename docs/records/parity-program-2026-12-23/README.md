@@ -109,3 +109,7 @@ test-coverage module, whose `testFeatureMatrix.pure` is upstream's own feature m
 - **Refusals:** about 634 `NotImplementedException` sites in `core/src/main`, each with words and no feature id.
 - **Compile parity** (PR #440, draft): 1,296 small models, lite's `engine` edition agrees with legend-engine's compiler
   on 1,247.
+
+## 6. Step 0
+
+What the design's first step measured, 2026-12-23: `STEP-0.md`, its tables in `step0/`, its scripts in `scripts/`.
