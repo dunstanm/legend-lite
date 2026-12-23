@@ -24,8 +24,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -41,16 +43,19 @@ final class LoadCommand {
     static final int NOT_UNDERSTOOD = 2;
 
     static final String USAGE = """
-            legend-lite load --model PATH... --deployment NAME --ingest NAME --file DATASET=PATH... [--request ID]
-                             [--duckdb-library FILE] [--help]
+            legend-lite load --model PATH... --deployment NAME --ingest NAME --file DATASET=PATH...
+                             [--may-be-empty DATASET]... [--request ID] [--duckdb-library FILE] [--help]
               --model PATH         the model: a .pure file, or a folder with every .pure file under it; repeatable
               --deployment NAME    the deployment whose history target the delivery lands on
               --ingest NAME        the ingest it is a delivery of, one the deployment deploys
               --file DATASET=PATH  a dataset's CSV file; one for each dataset the deployment lands of the ingest
+              --may-be-empty DATASET  a dataset whose snapshot may have no rows: it ends every row kept, or, of a
+                                   partitioned dataset, none. Any other snapshot of no rows is refused; repeatable
               --request ID         the delivery's id, 1 to 64 characters. An id lands once: given again with the same
                                    files it lands nothing and is answered with the batch it was, and with other files it
                                    is refused. None given, the files are their own id, each with its dataset, so two
-                                   deliveries of the very same files need an id each
+                                   deliveries of the very same files need an id each, and a snapshot that landed before
+                                   is refused where its rows have changed since: it may come late, or go back to them
               --duckdb-library FILE  as the server's
             The delivery is the ingest's next batch, and lands whole or not at all. Prints, as CSV, a line for each
             dataset: its batch's number, whether the delivery had landed already, its file's rows, and the rows it added,
@@ -112,6 +117,7 @@ final class LoadCommand {
     private static @Nullable Asked read(String[] args) {
         List<String> models = new ArrayList<>();
         Map<String, Path> files = new LinkedHashMap<>();
+        Set<String> mayBeEmpty = new LinkedHashSet<>();
         Map<String, String> once = new LinkedHashMap<>();
         int word = word(args);
         for (int i = 0; i < args.length; i++) {
@@ -122,8 +128,8 @@ final class LoadCommand {
             if (option.equals("--help") || option.equals("-h")) {
                 return null;
             }
-            if (!List.of("--model", "--deployment", "--ingest", "--file", "--request", "--duckdb-library")
-                    .contains(option)) {
+            if (!List.of("--model", "--deployment", "--ingest", "--file", "--may-be-empty", "--request",
+                    "--duckdb-library").contains(option)) {
                 throw new IllegalArgumentException("load takes no " + option);
             }
             if (++i == args.length) {
@@ -132,6 +138,8 @@ final class LoadCommand {
             String value = args[i];
             if (option.equals("--model")) {
                 models.add(value);
+            } else if (option.equals("--may-be-empty")) {
+                mayBeEmpty.add(value);
             } else if (option.equals("--file")) {
                 int name = value.indexOf('=');
                 if (name < 1) {
@@ -154,7 +162,7 @@ final class LoadCommand {
         if (files.isEmpty()) {
             throw new IllegalArgumentException("load needs a --file");
         }
-        return new Asked(models, needed(once, "--deployment"), needed(once, "--ingest"), files,
+        return new Asked(models, needed(once, "--deployment"), needed(once, "--ingest"), files, mayBeEmpty,
                 once.get("--request"));
     }
 
@@ -168,7 +176,7 @@ final class LoadCommand {
 
     /** A command line, read. */
     private record Asked(List<String> models, String deployment, String ingest, Map<String, Path> files,
-            @Nullable String request) {
+            Set<String> mayBeEmpty, @Nullable String request) {
 
         void load(Map<String, String> environment, StringWriter answer) throws IOException {
             Map<String, DataRef> delivered = new LinkedHashMap<>();
@@ -182,7 +190,7 @@ final class LoadCommand {
                 delivered.put(file.getKey(), ref);
                 stored.put(ref.digest(), file.getValue());
             }
-            Execution.load(Compiler.compileModel(sources()), deployment, ingest, delivered, request,
+            Execution.load(Compiler.compileModel(sources()), deployment, ingest, delivered, mayBeEmpty, request,
                     DataStores.files(stored), environment, new Output.Csv(answer), new RunControl());
         }
 

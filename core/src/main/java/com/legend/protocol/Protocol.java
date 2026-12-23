@@ -2306,8 +2306,8 @@ public final class Protocol {
     /**
      * One dataset: its name (the table it lands as), its primary key, its source (its columns written out, or a
      * function whose result it is), how its rows land when it says ({@code writeMode}, the wire's value), how much
-     * history it keeps (lite's {@code retention}), and the other wire fields Legend writes for a dataset, kept as
-     * read.
+     * history it keeps (lite's {@code retention}), what is done to a delivery as it lands ({@code preprocessors}), and
+     * the other wire fields Legend writes for a dataset, kept as read.
      */
     public record PIngestDataset(String name,
                                  List<String> primaryKey,
@@ -2318,14 +2318,24 @@ public final class Protocol {
                                  List<String> ingestPartitionColumns,
                                  List<String> storageLayoutPartitionColumns,
                                  List<String> storageLayoutClusterColumns,
+                                 List<PIngestPreprocessor> preprocessors,
                                  @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) {
 
         /** This dataset made by {@code function} in place of its source. */
         public PIngestDataset withFunction(com.legend.protocol.spec.LambdaFunction function) {
             return new PIngestDataset(name, primaryKey, new PIngestFunction(function), writeMode, retention,
                     privacyClassification, ingestPartitionColumns, storageLayoutPartitionColumns,
-                    storageLayoutClusterColumns, sourceInformation);
+                    storageLayoutClusterColumns, preprocessors, sourceInformation);
         }
+    }
+
+    /** What is done to a delivery as it lands. Upstream has five more, each refused by name where it is read. */
+    public sealed interface PIngestPreprocessor permits PIngestOverwriteOnSnapshot {
+    }
+
+    /** {@code OverwriteOnSnapshot}: a snapshot closes every row it finds open and adds every one of its own, where
+     *  another leaves alone those that did not change. */
+    public record PIngestOverwriteOnSnapshot() implements PIngestPreprocessor {
     }
 
     /** Where a dataset's rows come from. */
