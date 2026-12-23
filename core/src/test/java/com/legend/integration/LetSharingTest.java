@@ -82,6 +82,30 @@ class LetSharingTest extends AbstractDatabaseTest {
             }
             """;
 
+    /** The same class read from the same table under another mapping, a person's age its row's number there. */
+    private static final String OTHER_MAPPING = """
+            ###Mapping
+            Mapping test::NumberedMapping
+            (
+              model::Person: Relational
+              {
+                ~mainTable [store::PersonDatabase] T_PERSON
+                firstName: [store::PersonDatabase] T_PERSON.FIRST_NAME,
+                lastName: [store::PersonDatabase] T_PERSON.LAST_NAME,
+                age: [store::PersonDatabase] T_PERSON.ID
+              }
+            )
+            ###Runtime
+            Runtime test::NumberedRuntime
+            {
+              mappings: [ test::NumberedMapping ];
+              connections: [ store::PersonDatabase: [ environment: store::TestConnection ] ];
+            }
+            """;
+
+    /** The people as a class query's rows: an age is one person's alone. */
+    private static final String CLASS_ROWS = "model::Person.all()->project(~[ID: p|$p.age, AGE_VAL: p|$p.age])";
+
     private static final String PEOPLE =
             "#>{store::PersonDatabase.T_PERSON}#->select(~[ID, AGE_VAL])";
 
@@ -103,7 +127,8 @@ class LetSharingTest extends AbstractDatabaseTest {
 
     @Override
     protected String getCompletePureModelWithRuntime() {
-        return super.getCompletePureModelWithRuntime() + "\n" + FUNCTIONS + "\n" + UNIONED + "\n" + GENERIC + "\n" + DATED
+        return super.getCompletePureModelWithRuntime() + "\n" + OTHER_MAPPING
+                + "\n" + FUNCTIONS + "\n" + UNIONED + "\n" + GENERIC + "\n" + DATED
                 + "\n" + READ_TWICE.stream().flatMap(step -> java.util.stream.Stream.of(3, 40).map(depth ->
                         "function test::" + deep(step, depth) + "(t: Relation<(ID:Integer, AGE_VAL:Integer)>[1]):"
                                 + " Relation<(ID:Integer, AGE_VAL:Integer)>[1]\n{\n" + lets("$t", step, depth) + "}\n"))
@@ -286,6 +311,42 @@ class LetSharingTest extends AbstractDatabaseTest {
                                 ((Number) r.get(1)).intValue())).toList(), query);
             }
         }
+    }
+
+    @Test
+    @DisplayName("lets over a class query are written once each too, forty deep: the class's table is read once")
+    void aClassQuerysLetsAreWrittenOnceEach() {
+        String sorted = "->sort(ascending(~ID))";
+        for (String step : READ_TWICE) {
+            String own = lets(CLASS_ROWS, step, 40);
+            for (String query : List.of("{|" + own.substring(0, own.length() - 2) + sorted + ";}",
+                    "test::" + deep(step, 40) + "(" + CLASS_ROWS + ")" + sorted)) {
+                String sql = assertTimeoutPreemptively(Duration.ofSeconds(60), () -> generateSql(query),
+                        "a class query's let is resolved again at each of its reads (StoreResolver.resolved): " + query);
+                assertEquals(1, tableReads(sql), query);
+                assertTrue(sql.length() < 40 * 500, query + ": " + sql.length() + " characters");
+            }
+            assertEquals(List.of(List.of(28, 28), List.of(30, 30), List.of(45, 45)),
+                    integers("test::" + deep(step, 3) + "(" + CLASS_ROWS + ")" + sorted), step);
+        }
+    }
+
+    @Test
+    @DisplayName("a class query's let read under two mappings is two relations, each its mapping's")
+    void aClassQuerysLetReadUnderTwoMappingsIsTwo() {
+        // each read is a step away from its from(), which copies the relation it stands on
+        assertEquals(List.of(List.of(1, 30), List.of(2, 28), List.of(3, 45)), integers(
+                "{|let people = model::Person.all()->project(~[name: p|$p.firstName, age: p|$p.age]);"
+                        + " $people->rename(~age, ~years)->from(test::TestRuntime)"
+                        + "->join($people->rename(~name, ~other)->rename(~age, ~number)->from(test::NumberedRuntime),"
+                        + " meta::pure::functions::relation::JoinKind.INNER, {a, b|$a.name == $b.other})"
+                        + "->select(~[number, years])->sort(ascending(~number));}"));
+    }
+
+    /** The answer's rows, each its two whole numbers. */
+    private List<List<Integer>> integers(String query) {
+        return executeRelation(query).rows().stream()
+                .map(r -> List.of(((Number) r.get(0)).intValue(), ((Number) r.get(1)).intValue())).toList();
     }
 
     @Test
