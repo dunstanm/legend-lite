@@ -90,7 +90,7 @@ import {
   PAGE_CUBE, cubesHeld, freshLinksWarning, gridCopyOf, pageFile, startingViews, writePage, writePageOf, type ChartView, type GridCopy,
   type PageDocument, type PageViews,
 } from './page-document.ts';
-import { FormatterCache, headlineFormat, type ColumnFormat } from './format.ts';
+import { FormatterCache, fullFormat, headlineFormat, type ColumnFormat } from './format.ts';
 import { DataGrid } from './grid/grid.ts';
 import {
   TREE_COLUMN,
@@ -3425,8 +3425,10 @@ export class CubeApp {
       run: (query, snapshot, signal) => this.#controller.runQuery(query, snapshot, undefined, signal),
       print: (query) => this.#controller.print(query, 'pretty'),
       tsStatement: (query) => this.#controller.tsStatement(query),
-      format: (value, column, type, headline) =>
-        this.#formatters.format(value, headline ? headlineFormat(this.#formats[column], type, value) : this.#formats[column], type),
+      format: (value, column, type, alone) => {
+        const own = this.#formats[column];
+        return this.#formatters.format(value, alone === 'headline' ? headlineFormat(own, type, value) : alone === 'full' ? fullFormat(own) : own, type);
+      },
       unit: (column) => {
         const f = this.#formats[column];
         return f ? `${f.kind}|${f.currency ?? ''}|${f.unit ?? ''}` : undefined;
