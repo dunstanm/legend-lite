@@ -41,6 +41,7 @@ function counted(): ArrowishConnection {
       if (typeof member !== 'function') return member;
       return (...args: unknown[]) => {
         const answer = (member as (...a: unknown[]) => unknown).apply(target, args);
+        if (property === 'close') mine.push('closed');
         if (property === 'query' || property === 'send') {
           mine.push(String(args[0]));
           afterSent?.(String(args[0]));
@@ -168,8 +169,10 @@ describe('the live DuckDB', () => {
     live = await opened();
     const { reader, told } = await following(live, COUNT);
     const readerSent = sent[1]!;
+    assert.deepEqual(['PRINTS', 'NEWS'].map((t) => live.follows(t)), [true, false], 'a table is followed while a reader follows a result of it');
     reader.rest();
     assert.equal(reader.following, 0, 'resting, it follows nothing');
+    assert.equal(live.follows('PRINTS'), false);
     const before = readerSent.length;
     await live.write('PRINTS', ...prints(0, 3));
     await live.emit();
@@ -183,6 +186,23 @@ describe('the live DuckDB', () => {
     await live.emit();
     assert.equal(told.length, 1, 'following again, told');
     assert.equal(value(await reader.execute(COUNT, 3)), 5);
+    await live.close();
+  });
+
+  it('a reader closed in the middle of an emit is sent nothing more, and the emit goes on to the others', async () => {
+    live = await opened();
+    const { reader, told: gone } = await following(live, COUNT, plan('SELECT max(SEQ) AS n FROM PRINTS', ['n', 'Integer']));
+    const { told } = await following(live, COUNT);
+    const readerSent = sent[1]!;
+    await live.write('PRINTS', ...prints(0, 3));
+    const before = readerSent.length;
+    afterSent = (sql) => {
+      afterSent = sql === COUNT.sql ? null : afterSent;
+      if (sql === COUNT.sql) void reader.close();
+    };
+    await live.emit();
+    assert.deepEqual(readerSent.slice(before).slice(-2), [COUNT.sql, 'closed'], 'its first result ran, then it closed');
+    assert.deepEqual([gone.length, told.length], [0, 1], 'the other told, the closed one not');
     await live.close();
   });
 
