@@ -3830,7 +3830,7 @@ stress::ISSX_PricingEvent / ISSX_PricingEvent_suite / expected_rows	same	same		b
 stress::ISSX_RatingAgencyProcess / ISSX_RatingAgencyProcess_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::ISSX_RoadshowLeg / ISSX_RoadshowLeg_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::ISSX_StabilisationActivity / ISSX_StabilisationActivity_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
-stress::ITD_20240603T094530 / ITD_20240603T094530_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITD_20240603T094530 / ITD_20240603T094530_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
 stress::ITG_CheckLimit / ITG_CheckLimit_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-graph-fetch
 stress::ITG_LimitStatus / ITG_LimitStatus_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-graph-fetch q-milestoned-as-of
 stress::ITL_20240102T070000_At / ITL_20240102T070000_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
@@ -3862,7 +3862,7 @@ stress::ITL_20240607T091300_At / ITL_20240607T091300_At_suite / expected_rows	sa
 stress::ITL_20240607T091300_Before / ITL_20240607T091300_Before_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
 stress::ITL_Latest / ITL_Latest_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
 stress::ITL_Year2099 / ITL_Year2099_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITMP_Official / ITMP_Official_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITMP_Official / ITMP_Official_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
 stress::ITM_AllVersions / ITM_AllVersions_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
 stress::ITM_BeforeFirst / ITM_BeforeFirst_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
 stress::ITM_LastSecond / ITM_LastSecond_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
@@ -3880,7 +3880,7 @@ stress::ITN_LimitBefore0921 / ITN_LimitBefore0921_suite / expected_rows	same	sam
 stress::ITN_LimitLatest / ITN_LimitLatest_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
 stress::ITN_LimitMidnight / ITN_LimitMidnight_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
 stress::ITN_LimitMidnightDateTime / ITN_LimitMidnightDateTime_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
-stress::ITN_LimitParam0921 / ITN_LimitParam0921_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-projection
+stress::ITN_LimitParam0921 / ITN_LimitParam0921_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
 stress::ITN_LimitVersions / ITN_LimitVersions_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-count-over-to-many q-projection q-query-filter
 stress::ITN_LimitVersionsInRange / ITN_LimitVersionsInRange_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-count-over-to-many q-projection q-query-filter
 stress::ITN_LimitWhenChecked / ITN_LimitWhenChecked_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
@@ -3889,31 +3889,31 @@ stress::ITN_MarkOfficial / ITN_MarkOfficial_suite / expected_rows	same	same		b6-
 stress::ITN_MarkWhenRun / ITN_MarkWhenRun_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
 stress::ITN_NoLimitInRange / ITN_NoLimitInRange_suite / expected_rows	F51	same		b6-primarykey composite-pk milestoning q-emptiness-over-to-many q-projection
 stress::ITN_UnderLimitWhenChecked / ITN_UnderLimitWhenChecked_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection q-query-filter
-stress::ITP_20240102T070000_At / ITP_20240102T070000_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240531T180000_At / ITP_20240531T180000_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240602T235959_At / ITP_20240602T235959_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240603T000000_At / ITP_20240603T000000_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240603T092100_At / ITP_20240603T092100_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240603T093500_At / ITP_20240603T093500_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240603T094530_At / ITP_20240603T094530_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240603T120000_At / ITP_20240603T120000_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240603T130000_At / ITP_20240603T130000_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240603T235959_At / ITP_20240603T235959_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240604T000000_At / ITP_20240604T000000_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240605T093500_At / ITP_20240605T093500_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240606T095200_At / ITP_20240606T095200_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITP_20240607T091300_At / ITP_20240607T091300_At_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
-stress::ITRP_Morning / ITRP_Morning_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-projection
+stress::ITP_20240102T070000_At / ITP_20240102T070000_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240531T180000_At / ITP_20240531T180000_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240602T235959_At / ITP_20240602T235959_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240603T000000_At / ITP_20240603T000000_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240603T092100_At / ITP_20240603T092100_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240603T093500_At / ITP_20240603T093500_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240603T094530_At / ITP_20240603T094530_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240603T120000_At / ITP_20240603T120000_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240603T130000_At / ITP_20240603T130000_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240603T235959_At / ITP_20240603T235959_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240604T000000_At / ITP_20240604T000000_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240605T093500_At / ITP_20240605T093500_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240606T095200_At / ITP_20240606T095200_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITP_20240607T091300_At / ITP_20240607T091300_At_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITRP_Morning / ITRP_Morning_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
 stress::ITR_Boundaries / ITR_Boundaries_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
 stress::ITR_Days / ITR_Days_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
 stress::ITR_Gap / ITR_Gap_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
 stress::ITR_Morning / ITR_Morning_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
-stress::ITSP_20240604 / ITSP_20240604_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITSP_20240604 / ITSP_20240604_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
 stress::ITS_20240603 / ITS_20240603_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
 stress::ITS_20240604 / ITS_20240604_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
 stress::ITV_All / ITV_All_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
 stress::ITV_OneBook / ITV_OneBook_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection q-query-filter
-stress::ITXP_StatusAt0935 / ITXP_StatusAt0935_suite / expected_rows	same	refused	a service whose query takes a parameter	b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
+stress::ITXP_StatusAt0935 / ITXP_StatusAt0935_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
 stress::ITX_StatusAllVersions / ITX_StatusAllVersions_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-projection
 stress::ITX_StatusAt0935 / ITX_StatusAt0935_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
 stress::ITX_StatusAt0945 / ITX_StatusAt0945_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
@@ -5226,167 +5226,167 @@ stress::TL_ValueDate_Lt_Hop / TL_ValueDate_Lt_Hop_suite / expected_rows	same	sam
 stress::TL_ValueDate_Lt_Root / TL_ValueDate_Lt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TL_ValueDate_Ne_Hop / TL_ValueDate_Ne_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TL_ValueDate_Ne_Root / TL_ValueDate_Ne_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Active_In / TM_Active_In_suite / one	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Active_In / TM_Active_In_suite / several	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Amount_In / TM_Amount_In_suite / one	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Amount_In / TM_Amount_In_suite / several	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Active_In / TM_Active_In_suite / one	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Active_In / TM_Active_In_suite / several	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Amount_In / TM_Amount_In_suite / one	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Amount_In / TM_Amount_In_suite / several	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TM_BookEmpty / TM_BookEmpty_suite / expected_rows	same	same		b2-filter q-emptiness-over-to-many q-projection
 stress::TM_BookEmpty / TM_BookEmpty_suite / in_order	same	refused	the test runner: an assertion kind it does not judge	b2-filter q-emptiness-over-to-many q-projection
 stress::TM_CgCountryEmpty / TM_CgCountryEmpty_suite / expected_rows	same	same		composite-pk d7-view q-emptiness-over-to-many q-projection
 stress::TM_CollateralAgreementEmpty / TM_CollateralAgreementEmpty_suite / expected_rows	same	same		q-emptiness-over-to-many q-projection
 stress::TM_CounterpartyCounterpartyEmpty / TM_CounterpartyCounterpartyEmpty_suite / expected_rows	same	same		b2-filter q-emptiness-over-to-many q-projection
 stress::TM_DailyPnLEmpty / TM_DailyPnLEmpty_suite / expected_rows	same	same		q-emptiness-over-to-many q-projection
-stress::TM_Grade_In / TM_Grade_In_suite / one	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Grade_In / TM_Grade_In_suite / several	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Grade_NotIn_Hop / TM_Grade_NotIn_Hop_suite / one	F65	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Grade_NotIn_Hop / TM_Grade_NotIn_Hop_suite / several	F65	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Name_In / TM_Name_In_suite / one	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Name_In / TM_Name_In_suite / several	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Grade_In / TM_Grade_In_suite / one	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Grade_In / TM_Grade_In_suite / several	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Grade_NotIn_Hop / TM_Grade_NotIn_Hop_suite / one	F65	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Grade_NotIn_Hop / TM_Grade_NotIn_Hop_suite / several	F65	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Name_In / TM_Name_In_suite / one	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Name_In / TM_Name_In_suite / several	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TM_PrimeBrokerAccountEmpty / TM_PrimeBrokerAccountEmpty_suite / expected_rows	same	same		q-emptiness-over-to-many q-projection
 stress::TM_ProductsInstrumentEmpty / TM_ProductsInstrumentEmpty_suite / expected_rows	same	same		b2-filter q-emptiness-over-to-many q-projection
-stress::TM_Quantity_In / TM_Quantity_In_suite / one	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Quantity_In / TM_Quantity_In_suite / several	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Rate_In / TM_Rate_In_suite / one	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_Rate_In / TM_Rate_In_suite / several	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_StampedAt_In / TM_StampedAt_In_suite / one	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_StampedAt_In / TM_StampedAt_In_suite / several	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_TradeDate_In / TM_TradeDate_In_suite / one	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_TradeDate_In / TM_TradeDate_In_suite / several	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Quantity_In / TM_Quantity_In_suite / one	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Quantity_In / TM_Quantity_In_suite / several	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Rate_In / TM_Rate_In_suite / one	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_Rate_In / TM_Rate_In_suite / several	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_StampedAt_In / TM_StampedAt_In_suite / one	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_StampedAt_In / TM_StampedAt_In_suite / several	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_TradeDate_In / TM_TradeDate_In_suite / one	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_TradeDate_In / TM_TradeDate_In_suite / several	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TM_TradeEmpty / TM_TradeEmpty_suite / expected_rows	same	same		a5-enum-transformer q-emptiness-over-to-many q-projection
 stress::TM_TradeEmpty / TM_TradeEmpty_suite / in_order	same	refused	the test runner: an assertion kind it does not judge	a5-enum-transformer q-emptiness-over-to-many q-projection
-stress::TM_ValueDate_In / TM_ValueDate_In_suite / one	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TM_ValueDate_In / TM_ValueDate_In_suite / several	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Active_Eq / TO_Active_Eq_suite / absent	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Active_Eq / TO_Active_Eq_suite / given	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Amount_Eq / TO_Amount_Eq_suite / absent	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Amount_Eq / TO_Amount_Eq_suite / given	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Grade_Eq / TO_Grade_Eq_suite / absent	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Grade_Eq / TO_Grade_Eq_suite / given	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Name_Eq / TO_Name_Eq_suite / absent	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Name_Eq / TO_Name_Eq_suite / given	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Quantity_Eq / TO_Quantity_Eq_suite / absent	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Quantity_Eq / TO_Quantity_Eq_suite / given	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Quantity_Ge_Hop / TO_Quantity_Ge_Hop_suite / absent	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Quantity_Ge_Hop / TO_Quantity_Ge_Hop_suite / given	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Rate_Eq / TO_Rate_Eq_suite / absent	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_Rate_Eq / TO_Rate_Eq_suite / given	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_StampedAt_Le / TO_StampedAt_Le_suite / absent	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_StampedAt_Le / TO_StampedAt_Le_suite / given	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_TradeDate_Eq / TO_TradeDate_Eq_suite / absent	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_TradeDate_Eq / TO_TradeDate_Eq_suite / given	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_ValueDate_Eq / TO_ValueDate_Eq_suite / absent	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TO_ValueDate_Eq / TO_ValueDate_Eq_suite / given	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Active_Eq_Hop / TP_Active_Eq_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Active_Eq_Root / TP_Active_Eq_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Active_Ne_Hop / TP_Active_Ne_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Active_Ne_Root / TP_Active_Ne_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_AmountScale18_Eq_Root / TP_AmountScale18_Eq_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Eq_Hop / TP_Amount_Eq_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Eq_Root / TP_Amount_Eq_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Ge_Hop / TP_Amount_Ge_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Ge_Root / TP_Amount_Ge_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Gt_Hop / TP_Amount_Gt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Gt_Root / TP_Amount_Gt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Le_Hop / TP_Amount_Le_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Le_Root / TP_Amount_Le_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Lt_Hop / TP_Amount_Lt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Lt_Root / TP_Amount_Lt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Ne_Hop / TP_Amount_Ne_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Amount_Ne_Root / TP_Amount_Ne_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Cutoff_Eq_Hop / TP_Cutoff_Eq_Hop_suite / expected_rows	F63	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Cutoff_Eq_Root / TP_Cutoff_Eq_Root_suite / expected_rows	F63	refused	a service whose query takes a parameter	b6-primarykey q-projection q-query-filter
-stress::TP_Cutoff_Ne_Hop / TP_Cutoff_Ne_Hop_suite / expected_rows	F63	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Cutoff_Ne_Root / TP_Cutoff_Ne_Root_suite / expected_rows	F63	refused	a service whose query takes a parameter	b6-primarykey q-projection q-query-filter
-stress::TP_Grade_Eq_Hop / TP_Grade_Eq_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Grade_Eq_Root / TP_Grade_Eq_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Grade_In_Hop / TP_Grade_In_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Grade_In_Root / TP_Grade_In_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Grade_Ne_Hop / TP_Grade_Ne_Hop_suite / expected_rows	F65	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Grade_Ne_Root / TP_Grade_Ne_Root_suite / expected_rows	F65	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Eq_Hop / TP_Metric_Eq_Hop_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Eq_Root / TP_Metric_Eq_Root_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Ge_Hop / TP_Metric_Ge_Hop_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Ge_Root / TP_Metric_Ge_Root_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Gt_Hop / TP_Metric_Gt_Hop_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Gt_Root / TP_Metric_Gt_Root_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Le_Hop / TP_Metric_Le_Hop_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Le_Root / TP_Metric_Le_Root_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Lt_Hop / TP_Metric_Lt_Hop_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Lt_Root / TP_Metric_Lt_Root_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Ne_Hop / TP_Metric_Ne_Hop_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Metric_Ne_Root / TP_Metric_Ne_Root_suite / expected_rows	F62	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Eq_Hop / TP_Name_Eq_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Eq_Root / TP_Name_Eq_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Ge_Hop / TP_Name_Ge_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Ge_Root / TP_Name_Ge_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Gt_Hop / TP_Name_Gt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Gt_Root / TP_Name_Gt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Le_Hop / TP_Name_Le_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Le_Root / TP_Name_Le_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Lt_Hop / TP_Name_Lt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Lt_Root / TP_Name_Lt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Ne_Hop / TP_Name_Ne_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Name_Ne_Root / TP_Name_Ne_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Eq_Hop / TP_Quantity_Eq_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Eq_Root / TP_Quantity_Eq_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Ge_Hop / TP_Quantity_Ge_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Ge_Root / TP_Quantity_Ge_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Gt_Hop / TP_Quantity_Gt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Gt_Root / TP_Quantity_Gt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Le_Hop / TP_Quantity_Le_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Le_Root / TP_Quantity_Le_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Lt_Hop / TP_Quantity_Lt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Lt_Root / TP_Quantity_Lt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Ne_Hop / TP_Quantity_Ne_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Quantity_Ne_Root / TP_Quantity_Ne_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Eq_Hop / TP_Rate_Eq_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Eq_Root / TP_Rate_Eq_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Ge_Hop / TP_Rate_Ge_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Ge_Root / TP_Rate_Ge_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Gt_Hop / TP_Rate_Gt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Gt_Root / TP_Rate_Gt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Le_Hop / TP_Rate_Le_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Le_Root / TP_Rate_Le_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Lt_Hop / TP_Rate_Lt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Lt_Root / TP_Rate_Lt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Ne_Hop / TP_Rate_Ne_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_Rate_Ne_Root / TP_Rate_Ne_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Eq_Hop / TP_StampedAt_Eq_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Eq_Root / TP_StampedAt_Eq_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Ge_Hop / TP_StampedAt_Ge_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Ge_Root / TP_StampedAt_Ge_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Gt_Hop / TP_StampedAt_Gt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Gt_Root / TP_StampedAt_Gt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Le_Hop / TP_StampedAt_Le_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Le_Root / TP_StampedAt_Le_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Lt_Hop / TP_StampedAt_Lt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Lt_Root / TP_StampedAt_Lt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Ne_Hop / TP_StampedAt_Ne_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_StampedAt_Ne_Root / TP_StampedAt_Ne_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Eq_Hop / TP_TradeDate_Eq_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Eq_Root / TP_TradeDate_Eq_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Ge_Hop / TP_TradeDate_Ge_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Ge_Root / TP_TradeDate_Ge_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Gt_Hop / TP_TradeDate_Gt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Gt_Root / TP_TradeDate_Gt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Le_Hop / TP_TradeDate_Le_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Le_Root / TP_TradeDate_Le_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Lt_Hop / TP_TradeDate_Lt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Lt_Root / TP_TradeDate_Lt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Ne_Hop / TP_TradeDate_Ne_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_TradeDate_Ne_Root / TP_TradeDate_Ne_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Eq_Hop / TP_ValueDate_Eq_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Eq_Root / TP_ValueDate_Eq_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Ge_Hop / TP_ValueDate_Ge_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Ge_Root / TP_ValueDate_Ge_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Gt_Hop / TP_ValueDate_Gt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Gt_Root / TP_ValueDate_Gt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Le_Hop / TP_ValueDate_Le_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Le_Root / TP_ValueDate_Le_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Lt_Hop / TP_ValueDate_Lt_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Lt_Root / TP_ValueDate_Lt_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Ne_Hop / TP_ValueDate_Ne_Hop_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TP_ValueDate_Ne_Root / TP_ValueDate_Ne_Root_suite / expected_rows	same	refused	a service whose query takes a parameter	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_ValueDate_In / TM_ValueDate_In_suite / one	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TM_ValueDate_In / TM_ValueDate_In_suite / several	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Active_Eq / TO_Active_Eq_suite / absent	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Active_Eq / TO_Active_Eq_suite / given	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Amount_Eq / TO_Amount_Eq_suite / absent	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Amount_Eq / TO_Amount_Eq_suite / given	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Grade_Eq / TO_Grade_Eq_suite / absent	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Grade_Eq / TO_Grade_Eq_suite / given	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Name_Eq / TO_Name_Eq_suite / absent	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Name_Eq / TO_Name_Eq_suite / given	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Quantity_Eq / TO_Quantity_Eq_suite / absent	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Quantity_Eq / TO_Quantity_Eq_suite / given	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Quantity_Ge_Hop / TO_Quantity_Ge_Hop_suite / absent	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Quantity_Ge_Hop / TO_Quantity_Ge_Hop_suite / given	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Rate_Eq / TO_Rate_Eq_suite / absent	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_Rate_Eq / TO_Rate_Eq_suite / given	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_StampedAt_Le / TO_StampedAt_Le_suite / absent	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_StampedAt_Le / TO_StampedAt_Le_suite / given	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_TradeDate_Eq / TO_TradeDate_Eq_suite / absent	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_TradeDate_Eq / TO_TradeDate_Eq_suite / given	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_ValueDate_Eq / TO_ValueDate_Eq_suite / absent	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TO_ValueDate_Eq / TO_ValueDate_Eq_suite / given	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Active_Eq_Hop / TP_Active_Eq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Active_Eq_Root / TP_Active_Eq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Active_Ne_Hop / TP_Active_Ne_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Active_Ne_Root / TP_Active_Ne_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_AmountScale18_Eq_Root / TP_AmountScale18_Eq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Eq_Hop / TP_Amount_Eq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Eq_Root / TP_Amount_Eq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Ge_Hop / TP_Amount_Ge_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Ge_Root / TP_Amount_Ge_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Gt_Hop / TP_Amount_Gt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Gt_Root / TP_Amount_Gt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Le_Hop / TP_Amount_Le_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Le_Root / TP_Amount_Le_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Lt_Hop / TP_Amount_Lt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Lt_Root / TP_Amount_Lt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Ne_Hop / TP_Amount_Ne_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Amount_Ne_Root / TP_Amount_Ne_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Cutoff_Eq_Hop / TP_Cutoff_Eq_Hop_suite / expected_rows	F63	refused	a StrictTime property over a column lite reads as text	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Cutoff_Eq_Root / TP_Cutoff_Eq_Root_suite / expected_rows	F63	refused	a StrictTime property over a column lite reads as text	b6-primarykey q-projection q-query-filter
+stress::TP_Cutoff_Ne_Hop / TP_Cutoff_Ne_Hop_suite / expected_rows	F63	refused	a StrictTime property over a column lite reads as text	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Cutoff_Ne_Root / TP_Cutoff_Ne_Root_suite / expected_rows	F63	refused	a StrictTime property over a column lite reads as text	b6-primarykey q-projection q-query-filter
+stress::TP_Grade_Eq_Hop / TP_Grade_Eq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Grade_Eq_Root / TP_Grade_Eq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Grade_In_Hop / TP_Grade_In_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Grade_In_Root / TP_Grade_In_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Grade_Ne_Hop / TP_Grade_Ne_Hop_suite / expected_rows	F65	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Grade_Ne_Root / TP_Grade_Ne_Root_suite / expected_rows	F65	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Eq_Hop / TP_Metric_Eq_Hop_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Eq_Root / TP_Metric_Eq_Root_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Ge_Hop / TP_Metric_Ge_Hop_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Ge_Root / TP_Metric_Ge_Root_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Gt_Hop / TP_Metric_Gt_Hop_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Gt_Root / TP_Metric_Gt_Root_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Le_Hop / TP_Metric_Le_Hop_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Le_Root / TP_Metric_Le_Root_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Lt_Hop / TP_Metric_Lt_Hop_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Lt_Root / TP_Metric_Lt_Root_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Ne_Hop / TP_Metric_Ne_Hop_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Metric_Ne_Root / TP_Metric_Ne_Root_suite / expected_rows	F62	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Eq_Hop / TP_Name_Eq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Eq_Root / TP_Name_Eq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Ge_Hop / TP_Name_Ge_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Ge_Root / TP_Name_Ge_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Gt_Hop / TP_Name_Gt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Gt_Root / TP_Name_Gt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Le_Hop / TP_Name_Le_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Le_Root / TP_Name_Le_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Lt_Hop / TP_Name_Lt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Lt_Root / TP_Name_Lt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Ne_Hop / TP_Name_Ne_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Name_Ne_Root / TP_Name_Ne_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Eq_Hop / TP_Quantity_Eq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Eq_Root / TP_Quantity_Eq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Ge_Hop / TP_Quantity_Ge_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Ge_Root / TP_Quantity_Ge_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Gt_Hop / TP_Quantity_Gt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Gt_Root / TP_Quantity_Gt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Le_Hop / TP_Quantity_Le_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Le_Root / TP_Quantity_Le_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Lt_Hop / TP_Quantity_Lt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Lt_Root / TP_Quantity_Lt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Ne_Hop / TP_Quantity_Ne_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Quantity_Ne_Root / TP_Quantity_Ne_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Eq_Hop / TP_Rate_Eq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Eq_Root / TP_Rate_Eq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Ge_Hop / TP_Rate_Ge_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Ge_Root / TP_Rate_Ge_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Gt_Hop / TP_Rate_Gt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Gt_Root / TP_Rate_Gt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Le_Hop / TP_Rate_Le_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Le_Root / TP_Rate_Le_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Lt_Hop / TP_Rate_Lt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Lt_Root / TP_Rate_Lt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Ne_Hop / TP_Rate_Ne_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_Rate_Ne_Root / TP_Rate_Ne_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Eq_Hop / TP_StampedAt_Eq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Eq_Root / TP_StampedAt_Eq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Ge_Hop / TP_StampedAt_Ge_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Ge_Root / TP_StampedAt_Ge_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Gt_Hop / TP_StampedAt_Gt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Gt_Root / TP_StampedAt_Gt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Le_Hop / TP_StampedAt_Le_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Le_Root / TP_StampedAt_Le_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Lt_Hop / TP_StampedAt_Lt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Lt_Root / TP_StampedAt_Lt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Ne_Hop / TP_StampedAt_Ne_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_StampedAt_Ne_Root / TP_StampedAt_Ne_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Eq_Hop / TP_TradeDate_Eq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Eq_Root / TP_TradeDate_Eq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Ge_Hop / TP_TradeDate_Ge_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Ge_Root / TP_TradeDate_Ge_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Gt_Hop / TP_TradeDate_Gt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Gt_Root / TP_TradeDate_Gt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Le_Hop / TP_TradeDate_Le_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Le_Root / TP_TradeDate_Le_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Lt_Hop / TP_TradeDate_Lt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Lt_Root / TP_TradeDate_Lt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Ne_Hop / TP_TradeDate_Ne_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_TradeDate_Ne_Root / TP_TradeDate_Ne_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Eq_Hop / TP_ValueDate_Eq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Eq_Root / TP_ValueDate_Eq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Ge_Hop / TP_ValueDate_Ge_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Ge_Root / TP_ValueDate_Ge_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Gt_Hop / TP_ValueDate_Gt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Gt_Root / TP_ValueDate_Gt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Le_Hop / TP_ValueDate_Le_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Le_Root / TP_ValueDate_Le_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Lt_Hop / TP_ValueDate_Lt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Lt_Root / TP_ValueDate_Lt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Ne_Hop / TP_ValueDate_Ne_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TP_ValueDate_Ne_Root / TP_ValueDate_Ne_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_AndNotOr_Hop / TQ_AndNotOr_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_AndNotOr_Root / TQ_AndNotOr_Root_suite / expected_rows	F64	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_AndOrNot_Hop / TQ_AndOrNot_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter

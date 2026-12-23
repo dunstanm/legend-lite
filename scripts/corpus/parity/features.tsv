@@ -50,7 +50,7 @@ m3-date-propagation	milestoning	in	M3  date propagation	tested	right
 m3-dated-navigation	milestoning	in	M3  dated navigation	tested	right	
 m3-datetime-milestoning-date	milestoning	in	M3  DateTime milestoning date	tested	right	
 m3-milestoning-date-from-the-row	milestoning	in	M3  milestoning date from the row	tested	right	
-m3-milestoning-date-parameter	milestoning	in	M3  milestoning date parameter	tested	refused	a service whose query takes a parameter
+m3-milestoning-date-parameter	milestoning	in	M3  milestoning date parameter	tested	right	
 m3-navigation-allversions	milestoning	in	M3  navigation AllVersions	tested	right	
 m3-processing-temporal-root	milestoning	in	M3  processing-temporal root	tested	right	
 m5-m2m-chained-relational	model-to-model	in	M5  M2M chained relational	tested	refused	a file lite leaves out; no mapping of the test runtime binds the class
@@ -85,9 +85,9 @@ q1-enumeration-literal	query	in	Q1  enumeration literal	tested	right
 q1-filter-in	query	in	Q1  filter in	tested	right	
 q1-filter-not	query	in	Q1  filter not	tested	right	
 q1-filter-or	query	in	Q1  filter or	tested	right	
-q1-parameter	parameters	in	Q1  parameter [*]	tested	refused	a service whose query takes a parameter
-q1-parameter-0-1	parameters	in	Q1  parameter [0..1]	tested	refused	a service whose query takes a parameter
-q1-parameter-1	parameters	in	Q1  parameter [1]	tested	refused	a service whose query takes a parameter
+q1-parameter	parameters	in	Q1  parameter [*]	tested	right	
+q1-parameter-0-1	parameters	in	Q1  parameter [0..1]	tested	right	
+q1-parameter-1	parameters	in	Q1  parameter [1]	tested	right	
 q4-aggregate-in-a-groupby	query	in	Q4  aggregate in a groupBy	tested	right	
 q4-aggregate-over-pairs	query	in	Q4  aggregate over pairs	tested	right	
 q4-aggregate-then-a-function	query	in	Q4  aggregate then a function	tested	right	
