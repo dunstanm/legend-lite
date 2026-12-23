@@ -16,6 +16,9 @@ contracts' terms apart from trades, valuations apart from scenarios, and the his
 2026-12-22: "Yes sign off with swaps first and ask Dunstan", to "Do you sign off #442 with swaps priced first, and
 shall I post its five questions to dunstanm there?"
 
+**Amended 2026-12-23** with version 1's page: sensitivities come by trade, and a book's are its trades' summed. Signed off
+by the user, 2026-12-23, with that page's: "Yes accept".
+
 This page is the shape of pricing and risk in lite for every product a bank trades, and the order to build it in.
 Version 1, linear rates, is its first phase: `2026-12-20-pricing-v1-linear-rates.md`, revised to match. The work starts
 with spikes (below). dunstanm's review continues alongside them, and can still change names, project boundaries and the
@@ -358,8 +361,8 @@ a product with no assigned model is refused, and the table's `FALLBACK_MODEL_COD
 - **The library returns relations and stores nothing.** Each function takes relations and returns one, so a caller can
   narrow the book or the scenarios before asking. The results and their grains:
   - **values:** (valuation, model, scenario, trade, payout, currency) → value;
-  - **sensitivities:** (valuation, model, scenario, trade or book, risk factor, pillar, currency) → delta; later vega
-    and gamma;
+  - **sensitivities:** (valuation, model, scenario, trade, risk factor, pillar, currency) → delta; later vega and gamma.
+    A book's are its trades' summed;
   - **scenario values:** (valuation, model, scenario set, scenario, book, currency) → value, base value and P&L.
 - **No table keeps them yet.** Risk-core's `RSK_SENSITIVITY` and `RSK_STRESS_RESULT` and product-pricing's
   `PPR_PRODUCT_PRICE` cannot hold one trade's value under one model and one scenario. A table that can comes when
@@ -400,7 +403,7 @@ against frozen answers and measured on a fixed book.
 
 | Phase | Products | What it adds | Risk it adds | Oracle |
 |---|---|---|---|---|
-| 1. Linear rates (version 1) | fixed against term-rate and overnight swaps, basis swaps, FRAs, deposits, booked cashflows | rate and amount payouts, conventions as data, curve models, knots given, fixings, scenario sets | exact knot deltas, by book and by trade; scenario values | QuantLib |
+| 1. Linear rates (version 1) | fixed against term-rate and overnight swaps, basis swaps, FRAs, deposits, booked cashflows | rate and amount payouts, conventions as data, curve models, knots given, fixings, scenario sets | exact knot deltas, by trade; scenario values | QuantLib |
 | 2. Curves, FX and bonds | curves built from deposits, FRAs, futures, OIS and swap rates and basis swaps, those that read each other solved together; FX forwards and swaps; cross-currency swaps; fixed-rate bonds; amortising notionals | calibration (tier C), quotes, FX spots and points, discounting in the CSA's currency, cross-currency basis | quote (par) deltas, FX delta; historical VaR and expected shortfall; P&L explain | QuantLib |
 | 3. Vanilla options and equity | caps and floors, European swaptions, FX options; equity forwards, equity swaps and equity options | closed forms (tier B), `erf`, volatility surfaces and cubes, SABR; equity spots, dividends and repo | vega, gamma, vanna, volga; equity delta | QuantLib |
 | 4. Credit and inflation | credit default swaps (ISDA's standard model: hazard rates from spreads, accrual on default, standard coupons and upfront), CDS indices, risky bonds; zero-coupon and year-on-year inflation swaps, inflation-linked bonds | credit curves, CPI fixings and curves, seasonality | credit spread delta (CS01), inflation delta | QuantLib |
