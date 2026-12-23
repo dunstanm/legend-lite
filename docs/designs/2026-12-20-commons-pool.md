@@ -222,10 +222,11 @@ Fixing these one at a time means owning a pool implementation. The contributor p
   a named database too, whose make the keeper never answered busy. At lite's own door (30 s by default, departure (i)), a request arriving during
   a long load is answered 503 `busy` and asks again. At legend-engine's door, which names no busy wait, nothing
   changes.
-- **(f) D12's cap, kept outside the library.** Changed 2026-12-21; until then there was no cap. The
-  Fable review measured what none costs (must-fix 2, on a 16-core macOS machine, N requests on N in-memory DuckDB databases, each ended): 64 kept, 5,082 threads and 563 MB; 200 kept,
-  15,826 threads and 1.5 GB; 400, `OutOfMemoryError: unable to create native thread` (macOS's 16,384 threads a
-  process). A project database's key hashes its model's loads, so each edited model is a new key.
+- **(f) D12's cap, kept outside the library.** Changed 2026-12-21; until then there was no cap. The Fable review
+  measured what none costs (must-fix 2, on a 16-core macOS machine, N requests on N in-memory DuckDB databases, each
+  ended): 64 kept, 5,082 threads and 563 MB; 200 kept, 15,826 threads and 1.5 GB; 400, `OutOfMemoryError: unable to
+  create native thread` (macOS's 16,384 threads a process). A project database's key hashes its model's loads, so each
+  edited model is a new key.
   - The bound is the keeper's: at most `Settings.most` (64) things of the `DATABASE` kinds kept at once, lent or idle;
     when a borrower opens one more past it, the idle one unused longest is closed (borrowed at once, emptied, its slot
     given back empty, never dropped), and one lent meanwhile is passed over. Where every one is lent, more stay kept
