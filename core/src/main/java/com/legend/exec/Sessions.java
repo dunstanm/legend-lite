@@ -781,10 +781,8 @@ public final class Sessions {
 
     /** {@link #open(Opening.Url, DatabaseConnector, ExecutionPlan.DatabaseSettings)} for a session that reads, or one
      *  that {@code writes} (which alone may make a kept file that is not there): where the connector keeps its
-     *  files ({@link DatabaseConnector#keepsFiles}, the serving path's D27), the file's kept session, lent to this
-     *  request alone ({@link #KEPT_FILES}: a kept database, keyed by the URL alone, one session a file: every target on a
-     *  declared file carries its dialect's same session statements, {@code Targets.of}, which the run sends on the
-     *  session as on any other); where the connector's connections are pooled ({@link DatabaseConnector#pooled}: the serving path's step
+     *  files ({@link DatabaseConnector#keepsFiles}), a connection of this session's own to the file, which the pool
+     *  keeps open ({@link ConnectionPool#join}); where the connector's connections are pooled ({@link DatabaseConnector#pooled}: the serving path's step
      *  6, pooling), a connection from the server database's pool ({@link ConnectionPool#borrow}), set up by {@code opening},
      *  its target's session statements, as it was opened, and given back when the session closes; else a connection
      *  opened for this session alone, on which the target's session statements run as before. */
@@ -794,8 +792,10 @@ public final class Sessions {
         com.legend.base.RunScope.opening("a session opened");
         asDeclared(connector, settings);
         if (connector.keepsFiles()) {
-            Session session = lent(KEPT_FILES, new ConnectionPool.Key(java.util.List.of(url.url())),
-                    () -> connector.keepFile(url.url(), writes));
+            Session session = ConnectionPool.inUse().<DatabaseConnector.OpenFile, Session, RuntimeException>join(
+                    KEPT_FILES, new ConnectionPool.Key(java.util.List.of(url.url())),
+                    () -> connector.keepFile(url.url(), writes), DatabaseConnector.OpenFile::connect,
+                    com.legend.base.RunScope.waitControl());
             session.state().settingsHeld(settings);
             return session;
         }
@@ -837,16 +837,15 @@ public final class Sessions {
         }
     }
 
-    /** Closes the kept session of every database file no request uses, now, so the files are free before they would
-     *  be idle: a load that has ended, a test that deletes its file. A file still in use stays held until it is idle. */
+    /** Every kept database file let go now, so it is free before it would be idle: a load that has ended, a test that
+     *  deletes its file. One a request is on stays open until that request ends. */
     public static void releaseKeptFiles() {
         ConnectionPool.inUse().closeIdle(KEPT_FILES);
     }
 
-    /** Kept database files (D27; SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's
-     *  ruling): kept databases ({@link #keptDatabases}), one session a file ({@link DatabaseConnector#keepFile}), lent
-     *  to one request at a time and closed when idle. */
-    static final ConnectionPool.Kind<Session> KEPT_FILES = keptDatabases("database file");
+    /** Database files this process keeps open: one a path, closed when idle. */
+    static final ConnectionPool.Kind<DatabaseConnector.OpenFile> KEPT_FILES = new ConnectionPool.Kind<>(
+            "database file", ConnectionPool.Shape.DATABASE, file -> true, DatabaseConnector.OpenFile::close);
 
     /** A session on a connection from the pool of the server database {@code url} reaches ({@link ConnectionPool#borrow}),
      *  among those opened as {@code connector}'s identity ({@link DatabaseConnector#identity}) with {@code opening}:

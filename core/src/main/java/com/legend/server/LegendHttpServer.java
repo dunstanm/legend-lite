@@ -894,12 +894,13 @@ public class LegendHttpServer {
                                   DuckDB is refused by name
             legend-lite load --help says how to land a delivery's files on a deployment's history target, which starts
             no server.
-            A DuckDB database file a connection names is kept open between requests, to read and write, and serves one
-            request at a time, until no request has used it for 10 minutes, more than 64 databases are kept (the one
-            unused longest is let go first) or the process ends: while it is kept no other program can open it, and
-            a file replaced on disk is read as it was until it is let go. A file the server may not write is opened
-            to read only. A file kept open has DuckDB's own memory limit, not the share an in-memory database is
-            given.
+            A DuckDB database file a connection names is kept open between requests, to read and write, until no
+            request has used it for 10 minutes, more than 64 databases are kept (the one unused longest is let go
+            first) or the process ends: while it is kept no other program can open it, and a file replaced on disk
+            is read as it was until it is let go. Requests use the file at the same time; a write that another's
+            clashed with (both changed one row) is run again, 6 times at the most, and refused after that. A file the
+            server may not write is opened to read only, and other programs may read it too. A file kept open has
+            DuckDB's own memory limit, not the share an in-memory database is given.
             Environment: LEGEND_LITE_BIND (the listen address, loopback by default), LEGEND_LITE_ALLOWED_ORIGINS (the
             pages beside loopback that may call it), LEGEND_LITE_SOURCE_DIRS (as
             --sources).""";

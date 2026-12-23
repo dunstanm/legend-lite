@@ -441,6 +441,42 @@ class CommonsConnectionPoolTest {
         }
     }
 
+    /** A database joined is lent for the moment of joining alone: any number are on it at once, it is made once, and
+     *  one who comes while it is made waits for it past its busy wait, or until its run is stopped. */
+    @Test
+    void aDatabaseJoinedIsHeldByNobody_andWaitedForOnlyWhileItIsMade() throws Exception {
+        java.util.concurrent.CountDownLatch making = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        AtomicInteger makes = new AtomicInteger();
+        ConnectionPool.Opener<Handle, IllegalStateException> slowMake = () -> {
+            making.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            return new Handle(makes.incrementAndGet());
+        };
+        ConnectionPool.Key key = ConnectionPool.Key.of("joined", List.of());
+        AtomicReference<Handle> makers = new AtomicReference<>();
+        Thread maker = Thread.ofPlatform().start(() -> makers.set(pool.join(DATABASES, key, slowMake, h -> h, null)));
+        making.await();
+        RunControl stopped = new RunControl();
+        Thread stopper = stopsAfter(stopped, 200);
+        assertThrows(RunControl.Stopped.class, () -> pool.join(DATABASES, key, slowMake, h -> h, stopped));
+        stopper.join();
+        AtomicReference<Handle> waiters = new AtomicReference<>();
+        Thread waiter = Thread.ofPlatform().start(() -> waiters.set(pool.join(DATABASES, key, slowMake, h -> h,
+                new RunControl().busyAfter(Duration.ZERO))));
+        awaitWaiting(waiter);
+        release.countDown();
+        maker.join(10_000);
+        waiter.join(10_000);
+        assertEquals(1, makes.get(), "made once");
+        assertSame(makers.get(), waiters.get());
+        assertSame(makers.get(), pool.join(DATABASES, key, slowMake, h -> h, null), "and nobody holds it");
+    }
+
     /** A run stopped before it asks is refused at once, with its stop, though it names no wait before busy; and a run
      *  whose control no timer stops ends its wait at its bound (a connection's query timeout), with its stop for the
      *  deadline, as a wait that reads its control would: the library's one wait is bounded by the time left. */

@@ -46,6 +46,23 @@ public final class DuckDbSessions {
         return new Native(connection, false, folder);
     }
 
+    /** A DuckDB file open in this process: opening it is what costs, a connection to it almost nothing. */
+    record OpenFile(com.legend.duckdb.DuckDatabase database) implements DatabaseConnector.OpenFile {
+        @Override
+        public Sessions.Session connect() {
+            try {
+                return owned(database.connect());
+            } catch (DuckException e) {
+                throw connectionError(e);
+            }
+        }
+
+        @Override
+        public void close() {
+            database.close();
+        }
+    }
+
     /** The DuckDB connection beneath {@code session}, or null for a session of any other database: what exec's own
      *  tests read the session's database through (a statement of their own, beside the plan's). */
     static @Nullable DuckConnection duckOf(Sessions.Session session) {

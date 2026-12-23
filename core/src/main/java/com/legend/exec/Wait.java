@@ -122,6 +122,31 @@ final class Wait {
         throw new IllegalStateException("a wait left for its run's stop, and the run's control did not stop it");
     }
 
+    /** Lets {@code time} pass, or less where {@code control}'s stop comes first, which ends it as it ends a wait
+     *  ({@link RunControl.Stopped}). */
+    static void pause(Duration time, RunControl control) {
+        Wait nobodys = new Wait();
+        boolean interrupted = false;
+        long until = System.nanoTime() + time.toNanos();
+        long read = TimeUnit.MILLISECONDS.toNanos(WAIT_MILLIS);
+        nobodys.guard.lock();
+        try {
+            for (long left = time.toNanos(); left > 0 && !control.stopDue(); left = until - System.nanoTime()) {
+                try {
+                    nobodys.changed.awaitNanos(left < read ? left : read);
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+        } finally {
+            nobodys.guard.unlock();
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        control.check();
+    }
+
     /** {@code change} made under this wait's guard, to what its waiters' {@code ready} reads; the waiters are woken to
      *  read it again. It must not block. */
     <T> T change(Supplier<T> change) {
