@@ -2079,11 +2079,8 @@ public final class Pure {
     public static final NativeFunctionDefinition NAVIGATE__T_MANY__FUNCTION_1 = signature("native function meta::legend::lite::navigate<T>(target:T[*], pred:meta::pure::metamodel::function::Function<{T[1]->meta::pure::metamodel::type::Boolean[1]}>[1]):T[*];");
     public static final NativeFunctionDefinition LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1 = signature("native function meta::legend::lite::legacyNavigate<S,C,T,Z>(rel:meta::pure::metamodel::relation::Relation<S>[1], target:meta::pure::metamodel::relation::FuncColSpec<{->C[*]},Z>[1], tgtRows:meta::pure::metamodel::relation::Relation<T>[1], cond:meta::pure::metamodel::function::Function<{S[1],T[1]->meta::pure::metamodel::type::Boolean[1]}>[1]):meta::pure::metamodel::relation::Relation<S+Z>[1];");
 
-    // 5-arg overload: the STRICT member-PAIRED variant of a MERGED union
-    // navigate condition rides as a fifth lambda (internal plumbing — the
-    // engine's relational path merges diagonal union routes while its
-    // graph executor pairs strictly; TypedNavigate.pairedPredicate).
-    public static final NativeFunctionDefinition LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1__FUNCTION_1 = signature("native function meta::legend::lite::legacyNavigate<S,C,T,Z>(rel:meta::pure::metamodel::relation::Relation<S>[1], target:meta::pure::metamodel::relation::FuncColSpec<{->C[*]},Z>[1], tgtRows:meta::pure::metamodel::relation::Relation<T>[1], cond:meta::pure::metamodel::function::Function<{S[1],T[1]->meta::pure::metamodel::type::Boolean[1]}>[1], pairedCond:meta::pure::metamodel::function::Function<{S[1],T[1]->meta::pure::metamodel::type::Boolean[1]}>[1]):meta::pure::metamodel::relation::Relation<S+Z>[1];");
+    // 5-arg overload: the id of the set the line names (e[x]: @J), where it is not its class's default id.
+    public static final NativeFunctionDefinition LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1__STRING_1 = signature("native function meta::legend::lite::legacyNavigate<S,C,T,Z>(rel:meta::pure::metamodel::relation::Relation<S>[1], target:meta::pure::metamodel::relation::FuncColSpec<{->C[*]},Z>[1], tgtRows:meta::pure::metamodel::relation::Relation<T>[1], cond:meta::pure::metamodel::function::Function<{S[1],T[1]->meta::pure::metamodel::type::Boolean[1]}>[1], setId:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::relation::Relation<S+Z>[1];");
     // SEVERAL-ROUTE legacyNavigate (legacy routes as composition): the slot's
     // declared class rides the colspec thunk; each route carries its target
     // set's function, its rows and its condition. The checker types every
@@ -3283,7 +3280,7 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEAST_KEEPING_TIES = com.legend.model.FunctionId.ofAll(LEAST_KEEPING_TIES__T_MANY, LEAST_KEEPING_TIES__T_1_MANY);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_ASSOC_PREDICATE = com.legend.model.FunctionId.ofAll(LEGACY_ASSOC_PREDICATE__A_1__B_1__RELATION_1__RELATION_1__FUNCTION_1, LEGACY_ASSOC_PREDICATE__A_1__B_1__STRING_1__STRING_1__FUNCTION_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_LOCAL_PROPERTY = com.legend.model.FunctionId.ofAll(LEGACY_LOCAL_PROPERTY__ANY_1__STRING_1);
-    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_NAVIGATE = com.legend.model.FunctionId.ofAll(LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1, LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1__FUNCTION_1, LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__ANY_MANY);
+    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_NAVIGATE = com.legend.model.FunctionId.ofAll(LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1, LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1__STRING_1, LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__ANY_MANY);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LESS_THAN = com.legend.model.FunctionId.ofAll(LESS_THAN_ANY__ANY_1__ANY_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LESS_THAN_AS_WRITTEN = com.legend.model.FunctionId.ofAll(LESS_THAN_AS_WRITTEN__ANY_0_1__ANY_0_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LESS_THAN_EQUAL = com.legend.model.FunctionId.ofAll(LESS_THAN_EQUAL_ANY__ANY_1__ANY_1);

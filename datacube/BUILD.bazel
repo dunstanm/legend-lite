@@ -411,6 +411,7 @@ _NEXT_LINK_FILE = "src/share/link-%s.ts" % _NEXT_LINK_VERSION
 _EXTRA_ENV = {
     "warehouse-session-http": {"SQLAPI_PAGE": "$(rlocationpath //warehouse:sqlapi_page_dir)"},
     "desk-model": {
+        "DESK_PAGE": "$(rlocationpath demo/deephaven/market/trading-desk.page.json)",
         "ENVIRONMENTS_PURE": "$(rlocationpath demo/deephaven/market/environments.pure)",
         "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
         "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
@@ -564,16 +565,15 @@ _EXTRA_DATA = {
         "//studio:src",
     ],
     "warehouse-session-http": ["//warehouse:sqlapi_page_dir"],
-    # the trading desk's three model files' sources -- the corpus, the desk's own, the connections' writer -- and the
-    # screens that name its functions, with the page's writers they import (:src: the generated list follows a test's
-    # imports under src/ only, not through demo/)
+    # the trading desk's three model files' sources -- the corpus, the desk's own, its environments -- and its saved page,
+    # which names the model's functions
     "desk-model": [
         "demo/deephaven/market/environments.pure",
         "demo/deephaven/market/market.pure",
         "demo/deephaven/market/model.ts",
-        "demo/deephaven/market/screens.ts",
+        "demo/deephaven/market/trading-desk.page.json",
         "demo/market-sim/tables.ts",
-        ":src",
+        "test/desk-file.ts",
         "//scripts/corpus:trading_model",
     ],
     # the swaps desk run whole: its project, its simulated systems and what lands them (demo/swaps)
@@ -581,6 +581,7 @@ _EXTRA_DATA = {
         "demo/swaps/environments.pure",
         "demo/swaps/swaps-desk.page.json",
         "demo/swaps/swaps.pure",
+        "test/desk-file.ts",
         ":market_sim",
         ":src",
         ":swaps_desk",
@@ -2557,6 +2558,13 @@ copy_file(
     out = "demo/releases/trader-screens/market.pure",
 )
 
+# the desk's page, a saved one (File ▸ Export Page File…), beside its project's files (demo/live-desk.ts reads it)
+copy_file(
+    name = "site_desk_page",
+    src = "demo/deephaven/market/trading-desk.page.json",
+    out = "demo/releases/trader-screens/trading-desk.page.json",
+)
+
 # the desk's environments: its data space's contexts, the tab's DuckDB and a Deephaven server on this machine
 # (docs/ONE_CONNECTION_DESK_2026_10_28.md D2)
 copy_file(
@@ -2597,6 +2605,7 @@ filegroup(
         ":markets_project",
         ":planner_worker",
         ":projects",
+        ":site_desk_page",
         ":site_environments",
         ":site_market_model",
         ":swaps_project",

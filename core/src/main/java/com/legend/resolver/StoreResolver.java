@@ -40,6 +40,7 @@ import com.legend.compiler.spec.typed.TypedMilestonedAccess;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNavigate;
 import com.legend.compiler.spec.typed.TypedNewInstance;
+import com.legend.compiler.spec.typed.TypedNewInstanceCast;
 import com.legend.compiler.spec.typed.TypedProject;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedRename;
@@ -1841,7 +1842,7 @@ public final class StoreResolver {
         Map<String, String> navHeadByAlias = new LinkedHashMap<>();
         // H5c: heads whose binding is a class-typed M2M cast — the
         // AssocSub's bindings swap to the cast target's composed source
-        Map<String, String> castHeads = new LinkedHashMap<>();
+        Map<String, TypedNewInstanceCast> castHeads = new LinkedHashMap<>();
         // SECOND identities on one physical slot (date-fingerprinted /
         // filter-lifted synthetic heads beside the base): the slot
         // materializes once for the FIRST identity; every other identity
@@ -1902,17 +1903,17 @@ public final class StoreResolver {
             }
             // H5c cast-nav (CastNav): a class-typed M2M binding
             // (^Target($src.slot)) demands the UPSTREAM navigate slot
-            String castFqn = CastNav.castTarget(cs, drill);
-            if (castFqn != null) {
-                drill = CastNav.castSource(drill);
+            TypedNewInstanceCast cast = CastNav.castOf(cs, drill);
+            if (cast != null) {
+                drill = CastNav.castSource(cast);
             }
             String alias = InnerDemand.navSlotAlias(drill, cs.rowVar(), navSteps.keySet());
             if (alias == null) {
                 continue;
             }
             String headKey = String.join(".", path.subList(0, mid));
-            if (castFqn != null) {
-                castHeads.putIfAbsent(headKey, castFqn);
+            if (cast != null) {
+                castHeads.putIfAbsent(headKey, cast);
             }
             // a lifted head's predicate reads are TAILS too: they pull the
             // target's own slots exactly like demanded leaves
@@ -3020,7 +3021,7 @@ public final class StoreResolver {
             g = new TypedGetAll(g.classFqn(), List.of(   // dates resolve NOW
                     SubQueryLift.resolveDatesRelation(g.milestoning().get(0),
                             chainContext, letBindings, this::nested)),
-                    false, true, g.info());
+                    false, true, g.info(), g.setId());
         }
         if (g.milestoning().size() > 2) {
             throw new MappingResolutionException("class fetch of '"

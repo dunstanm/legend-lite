@@ -217,12 +217,6 @@ const CENSUS = new Map<string, { readonly calls: Readonly<Record<string, number>
   // 9 to 10 -- a saved query reopened by its data space's runtime (reopenedSavedQuery), the services' rows as every
   // other source's
   ['datacube/src/app/sources.ts', { calls: { 'engine.rows(': 10 }, why: SERVICES_ROWS }],
-  // 2026-11-17 (claude/deephaven-3-browser; on main 2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md,
-  // the market demo): the trading desk's page, its sources typed and its pickers' values read by the rows of the
-  // runtime its context runs on -- planned and run by DataCube's runner (localHost), a door
-  // 2026-12-23 (the swaps desk, docs/designs/2026-12-23-swaps-desk.md): the same call, in the module that writes the
-  // trading desk's page, fetched when the desk is opened
-  ['datacube/demo/deephaven/market/page.ts', { calls: { 'engine.rows(': 1 }, why: SERVICES_ROWS }],
   ['datacube/src/app/timeseries-together.ts', { calls: { 'engine.rows(': 1 }, why: SERVICES_ROWS }],
   ['datacube/src/headless/grid.ts', { calls: { 'engine.exclusive(': 1 },
     why: "the headless grid's table output: the host's database held for writeTable, a DOOR (table-output.ts), which runs its one plan there" }],

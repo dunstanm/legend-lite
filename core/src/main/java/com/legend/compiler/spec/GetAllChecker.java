@@ -28,7 +28,7 @@ final class GetAllChecker {
             throw new TypeInferenceException("getAll expects a class reference");
         }
         return new TypedGetAll(ref.fullPath(),
-                a.args().subList(1, a.args().size()), false, false, a.out());
+                a.args().subList(1, a.args().size()), false, false, a.out(), null);
     }
 
     /** bind-once (family D): {@code let class = Person; getAll($class)} —
@@ -61,7 +61,7 @@ final class GetAllChecker {
             throw new TypeInferenceException(af.function() + " expects a class reference");
         }
         return new TypedGetAll(ref.fullPath(),
-                a.args().subList(1, a.args().size()), true, false, a.out());
+                a.args().subList(1, a.args().size()), true, false, a.out(), null);
     }
 
     /** {@code Class->getAllForEachDate(dates)}: the per-date extent —
@@ -77,6 +77,6 @@ final class GetAllChecker {
                     "getAllForEachDate expects a class reference");
         }
         return new TypedGetAll(ref.fullPath(),
-                a.args().subList(1, a.args().size()), false, true, a.out());
+                a.args().subList(1, a.args().size()), false, true, a.out(), null);
     }
 }

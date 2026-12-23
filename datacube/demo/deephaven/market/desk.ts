@@ -2,14 +2,13 @@
 // docs/ONE_CONNECTION_DESK_2026_10_28.md), the same on every site -- where its grids run is DataCube's, by its runtime's
 // connections (step 5: the tab's DuckDB, or a Deephaven server):
 //
-//   * THE PROJECT the desk's saved queries belong to (screens.ts `marketSource`): the one trading model, the desk's own
+//   * THE PROJECT the desk's saved queries belong to: the one trading model, the desk's own
 //     and its environments (environments.pure: the data space market::TradingDesk, a context for the tab's DuckDB and
 //     one for a Deephaven server) -- a version the site releases (demo/releases/index.json);
 //   * THE MARKET IN THIS TAB: the stores of the data space's tab context made live in the tab's DuckDB, a world simulated
 //     in it writing them (market-sim/local-host.ts);
-//   * THE PAGE: a sheet per screen (screens.ts), written as it is opened (page.ts) on the context the deployment names
-//     (config.json `contexts`), else the data space's default -- its saved queries name it, so the page saved keeps it
-//     (src/run-on.ts).
+//   * THE PAGE (trading-desk.page.json): a sheet per screen, on the context the deployment names (config.json
+//     `contexts`), else the tab's.
 
 import type { LiveDesk } from '../../live-desk.ts';
 import { DESK_ID, DESK_IN_TAB, DESK_SPACE, IN_TAB, MARKET_PROJECT, ON_DEEPHAVEN } from './model.ts';
@@ -37,5 +36,5 @@ export const TRADING_DESK: LiveDesk = {
   },
   on: [IN_TAB.runtime, DESK_IN_TAB],
   start: async (tab) => (await import('../../market-sim/local-host.ts')).startMarket(tab),
-  page: async (asked) => (await import('./page.ts')).written(asked),
+  page: 'releases/trader-screens/trading-desk.page.json',
 };

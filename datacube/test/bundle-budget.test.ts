@@ -630,8 +630,8 @@ const BUDGET = 453_700;
  *  market demo". 2,561 with the desk's words on its Deephaven context beside them (phase 3's unit 2, 2026-12-19: the
  *  context offered in Run on).
  *  2026-12-23 (the swaps desk, docs/designs/2026-12-23-swaps-desk.md): the offer of every desk (demo/desks.ts), within
- *  the same budget: what writes the trading desk's page and what starts its world left the chunk, each fetched when it is
- *  asked for, and the swaps desk's words came in. Measured 2,451 on Linux x86-64. */
+ *  the same budget: what starts a desk's world left the chunk, fetched when it is asked for, and the swaps desk's words
+ *  came in. Measured 2,451 on Linux x86-64; 2,640 with both desks' pages read from their files. */
 const DESK_OFFER_BUDGET = 3_000;
 
 /** The engine page's (demo/engine.html: DataCube on Python's engine, which runs its queries) startup download,
@@ -1578,15 +1578,14 @@ describe('the page loads ECharts only when a chart draws', () => {
     assert.ok(example > 0 && example <= EXAMPLE_BUDGET, `the example page is ${example.toLocaleString()} bytes gzipped (budget ${EXAMPLE_BUDGET.toLocaleString()})`);
   });
 
-  it(`the desks' offer fetches at most ${DESK_OFFER_BUDGET.toLocaleString()} bytes, gzipped, no desk's screens and no desk's world with it`, () => {
+  it(`the desks' offer fetches at most ${DESK_OFFER_BUDGET.toLocaleString()} bytes, gzipped, no desk's world with it`, () => {
     const start = new Set(startup());
     const offer = chunksOf().filter((f) => holds(f, 'demo/desks.ts'));
     assert.equal(offer.length, 1, `the desks' offer is in ${offer.length} chunks`);
     assert.ok(!start.has(offer[0]!), 'the desks\' offer is among the files the page loads at startup');
     // what the offer fetches beyond the start: its chunk and what that imports statically
     const fetched = startup(offer[0]).filter((f) => !start.has(f));
-    const later = ['demo/deephaven/market/page.ts', 'demo/deephaven/market/screens.ts', 'demo/market-sim/local-host.ts', 'demo/market-sim/live-market.ts',
-      'demo/swaps/local-host.ts', 'demo/swaps/live-swaps.ts', 'demo/swaps/world.ts'];
+    const later = ['demo/market-sim/local-host.ts', 'demo/market-sim/live-market.ts', 'demo/swaps/local-host.ts', 'demo/swaps/live-swaps.ts', 'demo/swaps/world.ts'];
     for (const module of later) {
       for (const f of [...start, ...fetched]) assert.ok(!holds(f, module), `${f} carries ${module}`);
       assert.ok(chunksOf().some((f) => holds(f, module)), `${module} is in a chunk of the bundle`);

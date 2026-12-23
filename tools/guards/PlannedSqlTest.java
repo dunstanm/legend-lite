@@ -319,8 +319,9 @@ class PlannedSqlTest {
             Map.entry("datacube/demo/engine.ts", List.of("fetch(input")),
             Map.entry("datacube/demo/page-config.ts", List.of("fetch(url")),
             Map.entry("datacube/demo/planners.ts", List.of("fetch(health")),
-            // 2026-12-23 (the swaps desk, docs/designs/2026-12-23-swaps-desk.md): the desk's saved page, a file of the site's
-            Map.entry("datacube/demo/swaps/desk.ts", List.of("fetch('releases/swaps-desk/swaps-desk.page.json'")),
+            // 2026-12-23 (the swaps desk, docs/designs/2026-12-23-swaps-desk.md; the trading desk's since that day too): a
+            // desk's saved page, a file of the site's
+            Map.entry("datacube/demo/live-desk.ts", List.of("fetch(desk.page")),
             Map.entry("datacube/demo/verify-calc-vocabulary.mjs", List.of("fetch(`${ENGINE}/api/server/v1/info`")),
             Map.entry("datacube/demo/verify-engine-differential.mjs", List.of("fetch(`${ENGINE}/api/server/v1/info`")),
             Map.entry("datacube/demo/verify-engine.mjs", List.of("fetch(`${API}${path}`")),

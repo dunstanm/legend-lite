@@ -103,7 +103,7 @@ final class ElementReferences {
         var one = Multiplicity.Bounded.ONE;
         Type.ClassType ct = new Type.ClassType(classFqn);
         TypedGetAll all = new TypedGetAll(classFqn, List.of(), false, false,
-                new ExprType(ct, Multiplicity.Bounded.ZERO_MANY));
+                new ExprType(ct, Multiplicity.Bounded.ZERO_MANY), null);
         String v = freshVar.get();
         TypedSpec keyRead = new TypedPropertyAccess(
                 new TypedVariable(v, new ExprType(ct, one)),

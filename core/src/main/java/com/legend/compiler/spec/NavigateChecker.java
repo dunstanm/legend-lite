@@ -7,13 +7,16 @@ import com.legend.compiler.element.Property;
 import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNavigate;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.model.SetId;
 import com.legend.protocol.spec.AppliedFunction;
+import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.ColSpec;
 import com.legend.protocol.spec.LambdaFunction;
 
@@ -43,7 +46,9 @@ final class NavigateChecker {
      * sub-row column's type) while the condition speaks table-row scope,
      * so a fourth argument carries the rows that bind {@code T} (the same
      * conform-by-emission cure as legacyAssocPredicate). Only {@code Z}
-     * (the class-typed sub-row column) is bespoke.
+     * (the class-typed sub-row column) is bespoke. The extent is of the set
+     * the line goes to: the one a fifth argument names, else of the class's
+     * default id (legend-engine's and legend-pure's rule).
      */
     static TypedSpec legacy(Typer t, AppliedFunction af, Env env) {
         int arity = af.parameters().size();
@@ -59,11 +64,9 @@ final class NavigateChecker {
                 || !(af.parameters().get(1) instanceof ColSpec cs)
                 || cs.function1() == null || !cs.function1().parameters().isEmpty()
                 || !(af.parameters().get(3) instanceof LambdaFunction condLam)
-                || (arity == 5 && !(af.parameters().get(4)
-                        instanceof LambdaFunction))) {
+                || (arity == 5 && !(af.parameters().get(4) instanceof CString))) {
             throw new TypeInferenceException("legacyNavigate expects"
-                    + " (rel, ~alias: Target.all(), <target rows>, {s,t|cond}"
-                    + "[, {s,t|pairedCond}])");
+                    + " (rel, ~alias: Target.all(), <target rows>, {s,t|cond}[, 'setId'])");
         }
         Bindings b = new Bindings();
         TypedSpec source = t.synth(af.parameters().get(0), env);
@@ -88,19 +91,14 @@ final class NavigateChecker {
                 new Type.Column(cs.name(), target, Multiplicity.Bounded.ONE))));
         TypedLambda pred = (TypedLambda) t.typeLambda(condLam,
                 sig.parameters().get(3).type(), b, env);
-        // the STRICT member-paired variant of a MERGED union condition
-        // (TypedNavigate.pairedPredicate — graph children consult it)
-        Optional<TypedLambda> paired = arity == 5
-                ? Optional.of((TypedLambda) t.typeLambda(
-                        (LambdaFunction) af.parameters().get(4),
-                        sig.parameters().get(4).type(), b, env))
-                : Optional.empty();
-
         ExprType out = t.kernel().resolveOutput(sig.returnType(), sig.returnMultiplicity(), b);
         // the ColSpec ALIAS metadata is the FRAME channel (a VIEW-backed
         // navigate names its derived table — the TypedJoinSlot precedent)
-        return new TypedNavigate(source, Optional.of(cs.name()), thunk.body().get(0),
-                pred, paired, cs.alias(), TypedNavigate.Form.PRE_MAP, out);
+        TypedSpec extent = thunk.body().get(0) instanceof TypedGetAll all
+                ? all.ofSet(arity == 5 ? ((CString) af.parameters().get(4)).value() : SetId.defaultFor(all.classFqn()))
+                : thunk.body().get(0);
+        return new TypedNavigate(source, Optional.of(cs.name()), extent,
+                pred, Optional.empty(), cs.alias(), TypedNavigate.Form.PRE_MAP, out);
     }
 
     /**

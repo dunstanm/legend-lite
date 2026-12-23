@@ -249,6 +249,8 @@ own_corpus.matched:src/test/java/com/legend/integration/AbstractDatabaseTest.jav
 
 own_corpus.matched:src/test/java/com/legend/integration/AssociationIntegrationTest.java	100
 
+own_corpus.matched:src/test/java/com/legend/integration/AssociationLinesTest.java	7
+
 own_corpus.matched:src/test/java/com/legend/integration/ComputedProjectIntegrationTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/integration/CsvJsonColumnTest.java	2
@@ -290,6 +292,8 @@ own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTe
 own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	28
 
 own_corpus.matched:src/test/java/com/legend/integration/LetSharingTest.java	3
+
+own_corpus.matched:src/test/java/com/legend/integration/LineSetRowsTest.java	16
 
 own_corpus.matched:src/test/java/com/legend/integration/M2M2RTabularTest.java	15
 

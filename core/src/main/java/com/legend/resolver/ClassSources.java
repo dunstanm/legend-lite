@@ -83,18 +83,6 @@ public final class ClassSources {
         return ctx;
     }
 
-    /** Navigate-target resolution with the H5 SET-ID DISPATCH hint baked
-     * in: the head's sole routed set (mapping-closure table) selects the
-     * set-discriminated binding when present; class-level serves
-     * otherwise (union targets always fall back — member set ids never
-     * bind class-level). */
-    ClassSource getForNav(String mappingFqn, String classFqn, String head,
-            @com.legend.base.Nullable String scope) {
-        // an un-routed navigation lands on the class (its root under the
-        // queried mapping): every pin is a route the navigator carries
-        return get(mappingFqn, classFqn, scope);
-    }
-
     /** tree id -> (store table -> rows): the resolver's constructed
      * instances, read as inline rows under their tree's scope. */
     private java.util.function.Function<String, Map<String, List<List<String>>>>
@@ -293,11 +281,8 @@ public final class ClassSources {
         return get(mappingFqn, classFqn, null, upstreamMapping, contextKey, scope);
     }
 
-    /** {@code setId} non-null = H5 SET-ID DISPATCH: the navigate's route
-     * names a specific set of a (possibly rootless) multi-set class — that
-     * set's binding realizes the target; absent, the class-level lookup
-     * serves (union targets: member set ids never bind class-level, the
-     * fallback lands on the union). */
+    /** {@code setId} non-null = H5 SET-ID DISPATCH: the source of the set of that id under {@code mappingFqn}; the
+     * class's root where no mapping there writes such a set, as where it is null. */
     public ClassSource get(String mappingFqn, String classFqn,
             @com.legend.base.Nullable String setId,
             @com.legend.base.Nullable java.util.function.BiFunction<String, String, String> upstreamMapping,
@@ -306,32 +291,135 @@ public final class ClassSources {
         // composition resolves its UPSTREAM through the runtime dispatch —
         // the same mapping::class composed under different runtimes reads
         // different stores (audit F1: memo poisoning was silent wrong data).
-        String key = mappingFqn + '\u0000' + classFqn + '\u0000' + contextKey
-                + (setId == null ? "" : '\u0000' + setId)
-                + (scope == null ? "" : "\u0000scope=" + scope);
-        ClassSource cached = memo.get(key);
+        String asked = sourceKey(mappingFqn, classFqn, setId, contextKey, scope);
+        ClassSource cached = memo.get(asked);
         if (cached != null) {
             return cached;
         }
+        MappingDefinition mapping = ctx.findMapping(mappingFqn).orElseThrow(() ->
+                new MappingResolutionException(
+                        "unknown mapping '" + mappingFqn + "'", mappingFqn));
+        MappingDefinition.ClassBinding set = findSet(mapping, classFqn, setId);
+        // one source a set, asked for by its id or as its class's root
+        String own = sourceKey(mappingFqn, classFqn, set == null ? null : setIdOf(set), contextKey, scope);
+        ClassSource source = memo.get(own);
+        if (source == null) {
+            source = built(own, mapping, classFqn, set, upstreamMapping, contextKey, scope);
+        }
+        memo.put(asked, source);
+        return source;
+    }
+
+    private static String sourceKey(String mappingFqn, String classFqn, @com.legend.base.Nullable String setId,
+            String contextKey, @com.legend.base.Nullable String scope) {
+        return mappingFqn + '\u0000' + classFqn + '\u0000' + contextKey
+                + (setId == null ? "" : '\u0000' + setId)
+                + (scope == null ? "" : "\u0000scope=" + scope);
+    }
+
+    private ClassSource built(String key, MappingDefinition mapping, String classFqn,
+            MappingDefinition.@com.legend.base.Nullable ClassBinding set,
+            @com.legend.base.Nullable java.util.function.BiFunction<String, String, String> upstreamMapping,
+            String contextKey, @com.legend.base.Nullable String scope) {
         if (!resolving.add(key)) {
             throw new IllegalStateException("resolver bug: class-source cycle "
                     + String.join(" -> ", resolving) + " -> " + key
                     + " (association targets mid-cycle must take the SHALLOW path)");
         }
         try {
-            ClassSource built = build(mappingFqn, classFqn, setId,
-                    upstreamMapping, contextKey);
-            if (scope != null) {
-                ClassSource unscoped = built;
-                built = scoped(built, scope);
-                // a stack's leaf registry follows its scoped copy
-                stacks.alias(unscoped, built);
-            }
+            ClassSource built = inScope(build(mapping, classFqn, set,
+                    upstreamMapping, contextKey, null), scope);
             memo.put(key, built);
             return built;
         } finally {
             resolving.remove(key);
         }
+    }
+
+    private ClassSource inScope(ClassSource built, @com.legend.base.Nullable String scope) {
+        if (scope == null) {
+            return built;
+        }
+        ClassSource copy = scoped(built, scope);
+        // a stack's leaf registry follows its scoped copy
+        stacks.alias(built, copy);
+        return copy;
+    }
+
+    /** The set of {@code setId}, or the class's root where it is null and where no mapping writes such a set; null
+     *  where the class has no binding. A set written and not realized is refused: its rows are not the root's. */
+    private MappingDefinition.@com.legend.base.Nullable ClassBinding findSet(MappingDefinition mapping, String classFqn,
+            @com.legend.base.Nullable String setId) {
+        MappingDefinition.ClassBinding set = findBinding(mapping, classFqn, setId, new LinkedHashSet<>());
+        if (set != null || setId == null) {
+            return set;
+        }
+        MappingDefinition.ClassBinding root = findBinding(mapping, classFqn, new LinkedHashSet<>());
+        // a union of mixed kinds has no binding: its class finds it, whatever its id; its members have theirs
+        String mappingFqn = mapping.qualifiedName();
+        List<String> mixed = root == null ? ctx.mixedUnionMembers(mappingFqn, classFqn) : null;
+        java.util.Optional<String> reason = mixed != null && !mixed.contains(setId) ? java.util.Optional.empty()
+                : withheld(mapping, classFqn, setId, new LinkedHashSet<>());
+        if (reason.isPresent() || mixed != null && mixed.contains(setId)) {
+            throw new MappingResolutionException("class '" + classFqn + "' set '" + setId + "' is not mapped in mapping '"
+                    + mappingFqn + "'" + reason.map(r -> " (" + r + ")").orElse(""), classFqn);
+        }
+        return root;
+    }
+
+    /** Refuses the property {@code property} of an association whose line goes from the set {@code setId}, read off
+     *  another set of its class: the line is not that set's, and both upstreams find no mapping of the property
+     *  there. */
+    void requireLinesOf(ClassSource source, String setId, String property) {
+        MappingDefinition mapping = ctx.findMapping(source.mappingFqn()).orElse(null);
+        if (mapping != null && !hasLinesOf(source, setId, mapping)) {
+            throw new MappingResolutionException("property '" + property + "' of class '" + source.classFqn()
+                    + "' is not mapped in set '" + source.setId() + "' of mapping '" + source.mappingFqn()
+                    + "': its association maps it for set '" + setId + "'", source.classFqn());
+        }
+    }
+
+    /** Whether {@code source} has the lines of the set {@code setId}: that set, one that extends it, or a union one of
+     *  whose arms does. A source no set of the mapping gives, or a line's set it has not, is not judged. */
+    private boolean hasLinesOf(ClassSource source, String setId, MappingDefinition mapping) {
+        List<ClassSource> arms = stacks.leavesOf(source);
+        if (arms != null) {
+            return arms.stream().anyMatch(arm -> hasLinesOf(arm, setId, mapping));
+        }
+        if (setId.equals(source.setId())) {
+            return true;
+        }
+        if (source.setId() == null
+                || findBinding(mapping, source.classFqn(), setId, new LinkedHashSet<>()) == null) {
+            return true;
+        }
+        MappingDefinition.ClassBinding set = findBinding(mapping, source.classFqn(), source.setId(),
+                new LinkedHashSet<>());
+        if (set == null) {
+            return true;
+        }
+        java.util.Set<String> seen = new LinkedHashSet<>();
+        for (String at = set.extendsSetId(); at != null && seen.add(at); ) {
+            if (at.equals(setId)) {
+                return true;
+            }
+            MappingDefinition.ClassBinding b = findBinding(mapping, source.classFqn(), at, new LinkedHashSet<>());
+            at = b == null ? null : b.extendsSetId();
+        }
+        return false;
+    }
+
+    /** Why {@code mapping}, or one it includes, writes the set of {@code setId} and does not realize it. */
+    private java.util.Optional<String> withheld(MappingDefinition mapping, String classFqn, String setId,
+            LinkedHashSet<String> visited) {
+        java.util.Optional<String> reason = ctx.mappingSetPoison(mapping.qualifiedName(), classFqn, setId);
+        visited.add(mapping.qualifiedName());
+        for (MappingInclude inc : mapping.includes()) {
+            if (reason.isEmpty() && !visited.contains(inc.mappingPath())) {
+                reason = ctx.findMapping(inc.mappingPath()).flatMap(m -> withheld(m, classFqn, setId, visited));
+            }
+        }
+        return reason;
     }
 
     /**
@@ -408,11 +496,10 @@ public final class ClassSources {
      * THE TARGET OF A NAVIGATE STEP — the one lookup (legacy routes as
      * composition, design §8.2): a step that carries routes answers with
      * its routed union (built from the navigator's own routes, memoized per
-     * step); a step without routes resolves its class through the set-id
-     * dispatch, exactly as before. {@code source} is the class source
-     * whose pipeline holds the step (its mapping and scope are the
-     * resolution context); {@code head} keys the set-id dispatch for the
-     * route-less case. No caller routes on its own.
+     * step); a step without routes lands on the set its line goes to.
+     * {@code source} is the class source whose pipeline holds the step (its
+     * mapping and scope are the resolution context). No caller routes on
+     * its own.
      */
     ClassSource navTarget(ClassSource source, String classFqn,
             com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedNavigate step, String head) {
@@ -425,7 +512,15 @@ public final class ClassSources {
             String cls = step.target() instanceof TypedGetAll ga ? ga.classFqn() : classFqn;
             return routedUnionSource(source.mappingFqn(), cls, step.routes(), source.scope());
         }
-        return getForNav(source.mappingFqn(), classFqn, head, source.scope());
+        return get(source.mappingFqn(), classFqn, lineSet(step, classFqn), null, "", source.scope());
+    }
+
+    /** The id of the set an un-routed step's line goes to; null where {@code classFqn} is not the class the step
+     *  navigates to (a cast below it). */
+    static @com.legend.base.Nullable String lineSet(
+            com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedNavigate step, String classFqn) {
+        return step != null && step.target() instanceof TypedGetAll all && all.classFqn().equals(classFqn)
+                ? all.setId() : null;
     }
 
     /** The one union builder (the union heads fold their branches onto it). */
@@ -554,10 +649,10 @@ public final class ClassSources {
                         + uc.callee().qualifiedName() + "' is not a set's function in"
                         + " mapping '" + mappingFqn + "' or its includes", classFqn);
             }
-            return get(mappingFqn, cb.classFqn(), cb.setId(), null, "", scope);
+            return get(mappingFqn, cb.classFqn(), setIdOf(cb), null, "", scope);
         }
         if (target instanceof com.legend.compiler.spec.typed.TypedGetAll ga) {
-            return get(mappingFqn, ga.classFqn(), scope);
+            return get(mappingFqn, ga.classFqn(), ga.setId(), null, "", scope);
         }
         throw new NotImplementedException("route target must be a set's function or a"
                 + " class extent, got " + target.getClass().getSimpleName());
@@ -742,28 +837,85 @@ public final class ClassSources {
         }
     }
 
-    private ClassSource build(String mappingFqn, String classFqn,
-            @com.legend.base.Nullable String setId,
+    /** The source an M2M line's value is read through: the set {@code cast} goes to, over {@code value}'s own source
+     *  ({@code raw}, or a cast's within it): the source the set itself maps from may be another set's, or another
+     *  class's, whose rows are not the value. */
+    ClassSource handedOn(ClassSource parent, TypedNewInstanceCast cast, ClassSource raw,
             @com.legend.base.Nullable java.util.function.BiFunction<String, String, String> upstreamMapping,
             String contextKey) {
-        MappingDefinition mapping = ctx.findMapping(mappingFqn).orElseThrow(() ->
-                new MappingResolutionException(
-                        "unknown mapping '" + mappingFqn + "'", mappingFqn));
-        MappingDefinition.ClassBinding binding = setId != null
-                ? findBinding(mapping, classFqn, setId, new LinkedHashSet<>())
-                : null;
-        if (binding == null) {
-            binding = findBinding(mapping, classFqn, new LinkedHashSet<>());
+        MappingDefinition mapping = ctx.findMapping(parent.mappingFqn()).orElseThrow();
+        MappingDefinition.ClassBinding set = findSet(mapping, cast.classFqn(), cast.targetSetId());
+        String from = mapsFrom(set);
+        if (from != null) {
+            ClassSource value = Pipelines.unwrapToOne(cast.source()) instanceof TypedNewInstanceCast within
+                    ? handedOn(parent, within, raw, upstreamMapping, contextKey) : raw;
+            // the set's own source serves where the value is the very source it maps from; elsewhere building it
+            // first would build another set's rows to throw them away, or be refused over a set nobody reads
+            if (from.equals(cast.classFqn()) || !from.equals(value.classFqn())
+                    || !isRoot(value, mappingOf(from, parent.mappingFqn(), upstreamMapping), contextKey)) {
+                return inScope(build(mapping, cast.classFqn(), set, upstreamMapping, contextKey, value),
+                        parent.scope());
+            }
         }
+        return get(parent.mappingFqn(), cast.classFqn(), cast.targetSetId(), upstreamMapping, contextKey,
+                parent.scope());
+    }
+
+    /** Whether {@code source} is the one of its class's root in {@code mappingFqn}. */
+    private boolean isRoot(ClassSource source, String mappingFqn, String contextKey) {
+        MappingDefinition.ClassBinding root = findBinding(ctx.findMapping(mappingFqn).orElseThrow(), source.classFqn(),
+                new LinkedHashSet<>());
+        return source == memo.get(sourceKey(mappingFqn, source.classFqn(), root == null ? null : setIdOf(root),
+                contextKey, null));
+    }
+
+    /** Whether {@code setId} is the root of {@code classFqn} in {@code mappingFqn}, or no set there. */
+    private boolean isRootOrNone(String mappingFqn, String classFqn, String setId) {
+        MappingDefinition mapping = ctx.findMapping(mappingFqn).orElseThrow();
+        return Objects.equals(findSet(mapping, classFqn, setId),
+                findBinding(mapping, classFqn, new LinkedHashSet<>()));
+    }
+
+    /** The class a model-to-model set maps from; null for a set of any other kind. */
+    private @com.legend.base.Nullable String mapsFrom(MappingDefinition.@com.legend.base.Nullable ClassBinding set) {
+        if (!(set instanceof MappingDefinition.ClassBinding.Pure)) {
+            return null;
+        }
+        List<TypedSpec> body = specs.compile(realizing(set)).body();
+        return body.get(body.size() - 1) instanceof TypedMap map
+                && Type.relationSchema(map.source().info().type()) == null
+                && Type.asClassType(map.source().info().type()) instanceof Type.ClassType from ? from.fqn() : null;
+    }
+
+    /** The one function that realizes {@code set}. */
+    private TypedFunction realizing(MappingDefinition.ClassBinding set) {
+        List<TypedFunction> fns = ctx.findFunction(set.functionFqn());
+        if (fns.size() != 1) {
+            throw new IllegalStateException("resolver bug: realizing function '" + set.functionFqn() + "' for class '"
+                    + set.classFqn() + "' has " + fns.size() + " overloads; synthesized FQNs are unique");
+        }
+        return fns.get(0);
+    }
+
+    /** The mapping whose set of {@code from} a set of another class in {@code mappingFqn} maps from: that mapping where
+     *  it binds the class, else the one the runtime names for it. */
+    private String mappingOf(String from, String mappingFqn,
+            @com.legend.base.Nullable java.util.function.BiFunction<String, String, String> upstreamMapping) {
+        return upstreamMapping == null || binds(mappingFqn, from) ? mappingFqn : upstreamMapping.apply(from, null);
+    }
+
+    /** {@code value}: the source an M2M set maps from here, null for the one it names. */
+    private ClassSource build(MappingDefinition mapping, String classFqn,
+            MappingDefinition.@com.legend.base.Nullable ClassBinding binding,
+            @com.legend.base.Nullable java.util.function.BiFunction<String, String, String> upstreamMapping,
+            String contextKey, @com.legend.base.Nullable ClassSource value) {
+        String mappingFqn = mapping.qualifiedName();
         if (binding == null) {
             // MIXED-KIND UNION (route b, XSTORE_LEG design note): a union
             // with a Pure (M2M) member has no eager synthesis — the member
             // list rides the normalized model and the arms build HERE, per
-            // member, over composed ClassSources. CLASS-LEVEL lookups only:
-            // a setId-qualified miss must stay the loud not-mapped wall —
-            // falling into this route would re-request the member and cycle.
-            List<String> mixed = setId == null
-                    ? ctx.mixedUnionMembers(mappingFqn, classFqn) : null;
+            // member, over composed ClassSources (a member's own miss is refused in findSet).
+            List<String> mixed = ctx.mixedUnionMembers(mappingFqn, classFqn);
             if (mixed != null) {
                 return mixedUnionSource(mappingFqn, classFqn, mixed,
                         upstreamMapping, contextKey);
@@ -777,17 +929,9 @@ public final class ClassSources {
                 return JsonSourceFrame.frame(ctx, mappingFqn, classFqn,
                         jsonUrl);
             }
-            // the recorded reason: the demanded SET's own (the per-set
-            // fault isolation arm — audit 2026-09-15 P1-1: written, never
-            // readable before), else the class's
-            java.util.Optional<String> reason = setId == null
-                    ? ctx.mappingPoison(mappingFqn, classFqn)
-                    : ctx.mappingSetPoison(mappingFqn, classFqn, setId)
-                            .or(() -> ctx.mappingPoison(mappingFqn, classFqn));
             throw new MappingResolutionException("class '" + classFqn
-                    + (setId == null ? "" : "' set '" + setId)
                     + "' is not mapped in mapping '" + mappingFqn + "'"
-                    + reason.map(r -> " (" + r + ")").orElse(""), classFqn);
+                    + ctx.mappingPoison(mappingFqn, classFqn).map(r -> " (" + r + ")").orElse(""), classFqn);
         }
 
         // an OPERATION with several arms: the binding's FACT names them (the
@@ -800,13 +944,7 @@ public final class ClassSources {
             return stacks.build(mappingFqn, classFqn, mapping, op, upstreamMapping, contextKey);
         }
 
-        List<TypedFunction> fns = ctx.findFunction(binding.functionFqn());
-        if (fns.size() != 1) {
-            throw new IllegalStateException("resolver bug: realizing function '"
-                    + binding.functionFqn() + "' for class '" + classFqn
-                    + "' has " + fns.size() + " overloads; synthesized FQNs are unique");
-        }
-        CompiledFunction cf = broughtIn(fns.get(0));
+        CompiledFunction cf = broughtIn(realizing(binding));
 
         // The terminal contract: a single-statement body whose last statement
         // is map(pipeline, row | ^Class(...)). Anything else is a normalizer
@@ -846,10 +984,10 @@ public final class ClassSources {
                     // stamped here, where they are still the mapping's own code, before they are substituted into
                     // the source's rows
                     return composeModelToModel(mappingFqn, classFqn, binding, outsideStore(pipeline), mapper,
-                            (TypedNewInstance) outsideStore(ctor), src, upstreamMapping, contextKey);
+                            (TypedNewInstance) outsideStore(ctor), src, upstreamMapping, contextKey, value);
                 }
                 return composeModelToModel(mappingFqn, classFqn, binding,
-                        pipeline, mapper, ctor, src, upstreamMapping, contextKey);
+                        pipeline, mapper, ctor, src, upstreamMapping, contextKey, value);
             }
             throw new IllegalStateException("resolver bug: mapping pipeline for '"
                     + classFqn + "' in '" + mappingFqn + "' types as "
@@ -989,7 +1127,7 @@ public final class ClassSources {
             pipeline = nested.get(0);
         }
 
-        return new ClassSource(mappingFqn, classFqn, binding.setId(),
+        return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
                 pipeline, mapper.parameters().get(0), bindings, rowType);
     }
 
@@ -1010,7 +1148,7 @@ public final class ClassSources {
             MappingDefinition.ClassBinding binding, TypedSpec pipeline,
             TypedLambda mapper, TypedNewInstance ctor, Type.ClassType srcType,
             @com.legend.base.Nullable java.util.function.BiFunction<String, String, String> upstreamMapping,
-            String contextKey) {
+            String contextKey, @com.legend.base.Nullable ClassSource value) {
         // Ops between the extent and the constructor: instance-space
         // FILTERS compose (their predicates substitute through the
         // upstream bindings like everything else); other ops are loud.
@@ -1037,20 +1175,23 @@ public final class ClassSources {
                 || binding.classFqn().equals(srcType.fqn());
         ClassSource inner;
         String jsonUrl = selfSourced ? jsonSources.get(srcType.fqn()) : null;
-        if (jsonUrl != null) {
+        if (value != null) {
+            if (!ctx.isSubtype(value.classFqn(), srcType.fqn())) {
+                throw new NotImplementedException("a value of '" + value.classFqn() + "' handed on to a set of '"
+                        + classFqn + "' that maps from '" + srcType.fqn() + "' in '" + mappingFqn
+                        + "' — cross-source children are not supported yet");
+            }
+            inner = value;
+        } else if (jsonUrl != null) {
             // SELF-SOURCED M2M whose upstream is the execution context's
             // JsonModelConnection (TradeLinkage cross-store golden): the
             // JSON frame IS the source layer — never this mapping again
             inner = JsonSourceFrame.frame(ctx, mappingFqn,
                     srcType.fqn(), jsonUrl);
         } else {
-            String srcMapping = !selfSourced
-                    && (binds(mappingFqn, srcType.fqn())
-                            || upstreamMapping == null)
-                    ? mappingFqn
-                    : upstreamMapping == null ? mappingFqn
-                            : upstreamMapping.apply(srcType.fqn(),
-                                    selfSourced ? mappingFqn : null);
+            String srcMapping = selfSourced && upstreamMapping != null
+                    ? upstreamMapping.apply(srcType.fqn(), mappingFqn)
+                    : mappingOf(srcType.fqn(), mappingFqn, upstreamMapping);
             inner = get(srcMapping, srcType.fqn(), upstreamMapping,
                     contextKey, null);
         }
@@ -1104,20 +1245,28 @@ public final class ClassSources {
             TypedSpec v = Pipelines.unwrapToOne(e.getValue());
             if (!(v instanceof TypedNewInstanceCast nic) || nic.targetSetId() == null
                     || !(nic.source() instanceof TypedVariable sv)
-                    || !sv.name().equals(inner.rowVar())) {
+                    || !sv.name().equals(inner.rowVar())
+                    || com.legend.model.SetId.isDefault(nic.targetSetId(), nic.classFqn())
+                            && isRootOrNone(mappingFqn, nic.classFqn(), nic.targetSetId())) {
                 continue;
             }
-            ClassSource child = get(mappingFqn, nic.classFqn(), nic.targetSetId(),
-                    upstreamMapping, contextKey, null);
-            composedPipeline = wholeSourceStep(mappingFqn, composedPipeline, e.getKey(),
-                    inner, child, nic);
+            try {
+                ClassSource child = get(mappingFqn, nic.classFqn(), nic.targetSetId(),
+                        upstreamMapping, contextKey, null);
+                composedPipeline = wholeSourceStep(mappingFqn, composedPipeline, e.getKey(),
+                        inner, child, nic);
+            } catch (NotImplementedException wall) {
+                composed.remove(e.getKey());
+                deferred.put(e.getKey(), wall.getMessage());
+                continue;
+            }
             composed.put(e.getKey(), new TypedPropertyAccess(
                     new TypedVariable(inner.rowVar(), ExprType.one(inner.rowType())),
                     e.getKey(), nic.info()));
         }
         // audit 24 F4: the composition's FRAME IDENTITY — the deep source
         // class (jsonSources key); two sets sharing it share the frame
-        return new ClassSource(mappingFqn, classFqn, binding.setId(),
+        return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
                 composedPipeline, inner.rowVar(), composed, inner.rowType(),
                 inner.sourceClass() != null ? inner.sourceClass()
                         : inner.classFqn(), deferred);
@@ -1173,7 +1322,7 @@ public final class ClassSources {
         TypedSpec setCall = new TypedUserCall(fn, List.of(),
                 new ExprType(fn.returnType(), fn.returnMultiplicity()));
         TypedGetAll extent = new TypedGetAll(cast.classFqn(), List.of(), false, false,
-                new ExprType(new Type.ClassType(cast.classFqn()), many));
+                new ExprType(new Type.ClassType(cast.classFqn()), many), cast.targetSetId());
         var route = new TypedNavigate.Route(setCall, child.pipeline(), cond,
                 List.of(JsonSourceFrame.FRAME_ORDINAL), List.of(key));
         return new TypedNavigate(pipeline, java.util.Optional.of(prop), extent, predicate,
@@ -1492,7 +1641,7 @@ public final class ClassSources {
                                                        LinkedHashSet<String> visited) {
         List<MappingDefinition.ClassBinding> local = new ArrayList<>();
         for (MappingDefinition.ClassBinding cb : mapping.bindings().ofClass(classFqn)) {
-            if (setId == null || setId.equals(cb.setId())) {
+            if (setId == null || setId.equals(com.legend.model.SetId.of(cb))) {
                 local.add(cb);
             }
         }
