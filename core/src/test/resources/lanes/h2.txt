@@ -115,6 +115,7 @@ PricingValuesTest#aSmallSwapIsWorthTheSameOnEveryDatabase	measured 2026-12-22: U
 PricingValuesTest#aTableMayHoldMoreThanTheLibraryReads	measured 2026-12-23: UNNEST reached a dialect without an unnest placement
 PricingValuesTest#aTradeThatCannotBeValuedIsRefusedByName	measured 2026-12-22: UNNEST reached a dialect without an unnest placement
 PricingValuesTest#itsSqlOnlyGetsShorter	measured 2026-12-22: UNNEST reached a dialect without an unnest placement
+PricingValuesTest#theBookGainsWhatQuantLibSaysForABasisPointOnEachPoint	measured 2026-12-23: UNNEST reached a dialect without an unnest placement
 PricingValuesTest#theBookIsWorthWhatQuantLibSays	measured 2026-12-22: UNNEST reached a dialect without an unnest placement
 RelationApiIntegrationTest$SelectProjectTests#testProjectStructArrayCrossProduct	measured 2026-10-29: Should use UNNEST for array access ==> expected: <true> but was: <false>
 RelationApiIntegrationTest$SelectProjectTests#testProjectStructArrayWithEmptyArray	measured 2026-10-29: Should use LEFT JOIN LATERAL for empty array support ==> expected: <true> but was: <false>

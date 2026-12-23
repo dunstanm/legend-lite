@@ -24,19 +24,22 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The pricing library over the trades of {@code pricing/book.csv}: each is worth what QuantLib says, whose answers a
- *  script froze beside them ({@code pricing/quantlib.py}); and a trade that cannot be valued ({@code pricing/refused.csv})
- *  is refused, its reason named. */
+/** The pricing library over the trades of {@code pricing/book.csv}: each is worth what QuantLib says, and gains what QuantLib
+ *  says for a basis point on each point of each curve; a script froze its answers beside them ({@code pricing/quantlib.py}).
+ *  A trade that cannot be valued ({@code pricing/refused.csv}) is refused, its reason named. */
 class PricingValuesTest extends AbstractDatabaseTest {
 
     /** A value may be out by 1e-10 of its notional, and the notionals are 10 million. */
     private static final double TOLERANCE = 1e-3;
+    /** The largest delta is about 10,000, and what QuantLib's are out by is less than 1e-7. */
+    private static final double DELTA_TOLERANCE = 1e-6;
 
     private static final String VALUATIONS = "#>{risk_core::Store.RSK_VALUATION}#";
     private static final String TRADES = "#>{trade_capture::Store.TC_TRADE}#";
@@ -77,11 +80,27 @@ class PricingValuesTest extends AbstractDatabaseTest {
 
         /** What each payout and payment is worth, by its valuation, model, trade and name. */
         Map<String, Double> values(String valuations, String trades, String curves) {
+            return numbers("pricing::values", valuations, trades, curves);
+        }
+
+        /** The answer's rows, each number by the rest of its row. */
+        Map<String, Double> numbers(String function, String valuations, String trades, String curves) {
             Map<String, Double> out = new TreeMap<>();
-            for (String r : rows("|pricing::values(" + valuations + ", " + trades + ", '" + curves + "')")) {
+            for (String r : rows("|" + function + "(" + valuations + ", " + trades + ", '" + curves + "')")) {
                 int value = r.lastIndexOf('|');
                 assertNull(out.put(r.substring(0, value), Double.valueOf(r.substring(value + 1))), r + " is there twice");
             }
+            return out;
+        }
+
+        /** What {@code pricing::results} says of one measure, its rows as that measure's own function has them. */
+        Map<String, Double> measured(String measure, String valuations, String trades, String curves) {
+            Map<String, Double> out = new TreeMap<>();
+            numbers("pricing::results", valuations, trades, curves).forEach((row, value) -> {
+                if (row.contains("|" + measure + "|")) {
+                    out.put(row.replace("|" + measure + "|", "|"), value);
+                }
+            });
             return out;
         }
 
@@ -150,8 +169,12 @@ class PricingValuesTest extends AbstractDatabaseTest {
     }
 
     private static Map<String, Double> quantLib(Predicate<String> asked) throws IOException {
+        return quantLib("quantlib.csv", asked);
+    }
+
+    private static Map<String, Double> quantLib(String file, Predicate<String> asked) throws IOException {
         Map<String, Double> out = new TreeMap<>();
-        resource("quantlib.csv").lines().skip(1).map(l -> l.replace(',', '|')).filter(asked).forEach(l -> {
+        resource(file).lines().skip(1).map(l -> l.replace(',', '|')).filter(asked).forEach(l -> {
             int value = l.lastIndexOf('|');
             out.put(l.substring(0, value), Double.valueOf(l.substring(value + 1)));
         });
@@ -164,6 +187,13 @@ class PricingValuesTest extends AbstractDatabaseTest {
                 .map(e -> e.getKey() + ": QuantLib " + e.getValue() + ", lite " + found.get(e.getKey())).collect(Collectors.joining("\n")));
     }
 
+    /** A point that a trade does not move with has no row, or rounding's. */
+    private static void assertGains(Map<String, Double> expected, Map<String, Double> found) {
+        assertEquals("", Stream.concat(expected.keySet().stream(), found.keySet().stream()).distinct().sorted()
+                .filter(k -> !(Math.abs(expected.getOrDefault(k, 0.0) - found.getOrDefault(k, 0.0)) <= DELTA_TOLERANCE))
+                .map(k -> k + ": QuantLib " + expected.get(k) + ", lite " + found.get(k)).collect(Collectors.joining("\n")));
+    }
+
     @Test
     void theBookIsWorthWhatQuantLibSays() throws Exception {
         try (Book book = new Book(resource("book.csv")).withDays("%2025-06-01", "%2037-06-30")) {
@@ -171,6 +201,19 @@ class PricingValuesTest extends AbstractDatabaseTest {
             // the other model has curves for one market, which two of the valuations read
             found.putAll(book.values(VALUATIONS + "->filter(v|$v.MARKET_ID == 'NOON')", TRADES, "OTHER"));
             assertWorth(quantLib(l -> true), found);
+        }
+    }
+
+    @Test
+    void theBookGainsWhatQuantLibSaysForABasisPointOnEachPoint() throws Exception {
+        String other = VALUATIONS + "->filter(v|$v.MARKET_ID == 'NOON')";
+        try (Book book = new Book(resource("book.csv")).withDays("%2025-06-01", "%2037-06-30")) {
+            Map<String, Double> found = book.numbers("pricing::deltas", VALUATIONS, TRADES, "MAIN");
+            found.putAll(book.numbers("pricing::deltas", other, TRADES, "OTHER"));
+            assertGains(quantLib("quantlib-deltas.csv", l -> true), found);
+            // one run gives both, and the same
+            assertGains(book.numbers("pricing::deltas", other, TRADES, "OTHER"), book.measured("DELTA", other, TRADES, "OTHER"));
+            assertWorth(quantLib(l -> l.contains("|OTHER|")), book.measured("VALUE", other, TRADES, "OTHER"));
         }
     }
 
@@ -353,11 +396,13 @@ class PricingValuesTest extends AbstractDatabaseTest {
             assertWorth(quantLib(l -> l.startsWith("NOON|MAIN|At its par rate|") || l.startsWith("NOON|MAIN|Small EURIBOR swap|")),
                     book.values(AT_NOON, TRADES + "->filter(t|$t.TRADE_ID->in(['At its par rate', 'Small EURIBOR swap']))", "MAIN"));
 
-            // asked for its value, a refused trade stops the query, with the same words
-            Exception e = assertThrows(Exception.class, () -> book.values(AT_NOON,
-                    TRADES + "->filter(t|$t.TRADE_ID->in(['A fixing missing', 'At its par rate']))", "MAIN"));
-            assertTrue(e.getMessage().contains("MISSING_FIXING: EUR-EURIBOR-3M on 2026-10-06 (trade A fixing missing, FLOATING, at NOON)"),
-                    e.getMessage());
+            // asked for its value or its deltas, a refused trade stops the query, with the same words
+            for (String function : List.of("pricing::values", "pricing::deltas", "pricing::results")) {
+                Exception e = assertThrows(Exception.class, () -> book.numbers(function, AT_NOON,
+                        TRADES + "->filter(t|$t.TRADE_ID->in(['A fixing missing', 'At its par rate']))", "MAIN"), function);
+                assertTrue(e.getMessage().contains("MISSING_FIXING: EUR-EURIBOR-3M on 2026-10-06 (trade A fixing missing, FLOATING, at NOON)"),
+                        e.getMessage());
+            }
         }
     }
 
@@ -433,16 +478,18 @@ class PricingValuesTest extends AbstractDatabaseTest {
         }
     }
 
-    /** {@code pricing/sizes.tsv} pins the characters of the query on each database, and they only go down. */
+    /** {@code pricing/sizes.tsv} pins the characters of each query on each database, and they only go down. */
     @Test
     void itsSqlOnlyGetsShorter() throws Exception {
         TestBackend backend = LaneFloor.backend();
-        String sql = Compiler.query(Compiler.compileModel(model(backend, "")), "|pricing::values(" + VALUATIONS + ", " + TRADES + ", 'MAIN')")
-                .executionPlan("pricing::KeptRuntime").answerSql().statement();
-        int pin = resource("sizes.tsv").lines().map(l -> l.split("\t")).filter(l -> l[0].equals(backend.name()))
-                .mapToInt(l -> Integer.parseInt(l[1])).findFirst().orElseThrow();
-        assertTrue(sql.length() <= pin && sql.length() >= .98 * pin, backend.name() + ": " + sql.length() + " characters, pinned at " + pin
-                + ": the pin only goes down, and one much too high is lowered");
+        for (String function : List.of("values", "results")) {
+            int size = Compiler.query(Compiler.compileModel(model(backend, "")), "|pricing::" + function + "(" + VALUATIONS + ", " + TRADES + ", 'MAIN')")
+                    .executionPlan("pricing::KeptRuntime").answerSql().statement().length();
+            int pin = resource("sizes.tsv").lines().map(l -> l.split("\t")).filter(l -> l[0].equals(backend.name()) && l[1].equals(function))
+                    .mapToInt(l -> Integer.parseInt(l[2])).findFirst().orElseThrow();
+            assertTrue(size <= pin && size >= .98 * pin, backend.name() + ", " + function + ": " + size + " characters, pinned at " + pin
+                    + ": the pin only goes down, and one much too high is lowered");
+        }
     }
 
     private static String lines(List<String> rows) {

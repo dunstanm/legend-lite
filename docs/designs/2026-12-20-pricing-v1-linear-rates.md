@@ -21,6 +21,13 @@ before a closed day is on the last open one, and `DUPLICATE_KEY` covers any row 
 user, 2026-12-23: "Yes", to "Do you accept these five corrections to the pricing page, so I can record your yes there
 and merge #449 into main once its checks pass?"
 
+**Amended 2026-12-23**: risk on swaps comes before the rest of version 1's products ("Tier and landing"). Signed off by the
+user, 2026-12-23: "Yes risk on swaps next, let's get swaps working end to end then we move on to harder products", to
+"Shall I build risk on swaps next, before the other products?"
+
+**Amended 2026-12-23** with what building it showed: values and deltas come from one run (`results`), a book's deltas are
+its trades' summed, and QuantLib's own bumps are the check.
+
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
 page. The work starts with the architecture page's spikes. dunstanm's review continues alongside them, and can still
@@ -198,11 +205,15 @@ zero rate, per basis point, whatever the knot holds:
   discount factors it is −P(d)·w·t<sub>k</sub>. Each method's weight is written once, beside its interpolation.
   - Before the first knot, the first knot carries it.
   - After the last knot, the last knot carries it under a flat zero rate, and the last two under a flat forward rate.
-- **The order is adjoint:** sum the book's (or a trade's) ∂V/∂P by (curve, date) first, join the weights once, then
-  sum by knot.
+- **The order is adjoint:** a period's sensitivities to the days it reads are worked out once, however many legs share the
+  period, and joined once to those days' weights. Then they are summed by trade and knot.
 
-The output is a delta per (valuation, model, scenario, curve, pillar, currency) for the book, and the same with the
-trade's grain added for each trade, per basis point. Gamma and quote (par) deltas are not in version 1.
+The output is a delta per (valuation, model, trade, curve, pillar, currency), per basis point. Gamma and quote (par)
+deltas are not in version 1.
+- **A book's deltas are its trades' summed,** a `groupBy` over them. Summing the book before the last step, as this page
+  first had it, was no faster on 10,000 swaps: 0.73 s both.
+- **Values and deltas come from one run,** `results`. They share every step but the last, and the deltas need the same
+  checks, since a trade that cannot be valued must stop them too.
 
 ### Scenario sets: the book by date tuples
 
@@ -250,7 +261,8 @@ book or the scenarios before asking:
 - `cashflows`: payouts to primitive rows, booked cashflows among them;
 - `values`: each trade's value, by payout: `(valuation, model, scenario, trade, payout, ccy)`;
 - `refusals`: the trades of a book that would be refused, each with its reason;
-- `deltas`: the book's curve deltas, or each trade's;
+- `deltas`: each trade's curve deltas, which a caller sums to a book's;
+- `results`: values and deltas from one run, told apart by a measure;
 - `scenarioValues`: the book's value under each scenario of a set, with its base value and its P&L.
 
 Nothing is stored. No existing table can hold a trade's value by model and scenario, as the architecture page says.
@@ -318,18 +330,20 @@ too, and two rows of a trade or a contract in force at once. The data-model page
   QuantLib's curves begin at the valuation date. Where a case's first knot is later, QuantLib gets a node there that
   gives #108's flat zero rate before the first knot. For linear discount factors no node does, so those cases' first
   knot is at the valuation date.
-- **Deltas against central bumps.** Every knot's delta must agree within 1e-8 of the largest delta. The prototype
-  agreed to about 8e-10, which is the bump's own error.
+- **Deltas against QuantLib's central bumps,** frozen as its values are: each knot's zero rate moved 1 and 2 basis points
+  either way, and the two slopes put together so that only rounding is left. Every knot's delta must agree within 1e-8
+  of the largest; they agree within 2e-12. The book reads every interpolation, both rules after the last knot, zero rates
+  and discount factors, and overnight periods that start or end on a closed day. Each formula broken on its own fails it.
 - **The factored book against the unfactored**, under a scenario set, to rounding.
-- **Per-trade deltas sum to the book's.**
 - **Closed forms:**
   - a par swap reprices to zero, as do an FRA struck at its forward and a deposit at the curve's own rate;
   - a knot's discount factor is exp(−z·t);
   - a coupon paid on or before the valuation date is excluded.
 - **Each refusal** has a case of its own.
 - **Where it runs:**
-  - on every PR: the whole book on DuckDB, and on Postgres in its own lane; and two small swaps on SQLite, which copies a
-    shared step into each of its readers;
+  - on every PR: the whole book on DuckDB, and on Postgres in its own lane; and the values of two small swaps on SQLite,
+    which copies a shared step into each of its readers. One small swap's deltas took SQLite over two minutes and 4 GB to
+    prepare, so they are not asked for there;
   - not on H2. A schedule is a range flattened for each leg, which H2 cannot do. Nor can it keep a shared step's rows: with
     a join in the range's place, one small swap took half a minute and 470 MB there. The trades' history runs on it;
   - Snowflake, once by `run-cloud` before the last PR lands.
@@ -345,9 +359,10 @@ the data-model page's). Version 1 then lands in three PRs, each naming this desi
    and overnight legs, their schedules, calendars, day counts and fixings, each trade's own payments, and the refusals.
    It starts from the swap program lite already plans, in
    `docs/records/pricing-2026-12-20/spikes/scripts/duckdb_speed/pure/swaps.pure`.
-2. **The rest of version 1's products and terms:** the overnight variants (lookback, shift, lockout), FRAs, deposits,
-   and booked cashflows.
-3. **Risk and scenario sets:** adjoint deltas by book and by trade, risk-core's shocks, and the book by date tuples.
+2. **Risk on swaps:** each trade's deltas, from the run that values it; then, each in a PR of its own, the Swaps desk
+   showing them (`2026-12-23-swaps-desk.md`), and scenario sets: risk-core's shocks, and the book by date tuples.
+3. **The rest of version 1's products and terms,** their deltas with them: the overnight variants (lookback, shift,
+   lockout), FRAs, deposits, and booked cashflows.
 
 What any of them takes from dunstanm's #108 keeps their authorship.
 

@@ -181,7 +181,9 @@ Class pricing::PrCalendarDay
 // ==== what trades are worth =============================================================================================
 //
 //   pricing::values        what each trade is worth at each valuation, by payout and payment
-//   pricing::refusals      the trades it would refuse, each with its reason
+//   pricing::deltas        what each trade gains as each point of each curve rises by a basis point
+//   pricing::results       both, from one run
+//   pricing::refusals      the trades they would refuse, each with its reason
 //   pricing::calendarDays  the rows of PR_CALENDAR_DAY
 //
 // A valuation is worked out in these steps, each of which reads the ones before it:
@@ -192,6 +194,9 @@ Class pricing::PrCalendarDay
 //   periods  the periods those schedules make, dated, each once however many legs have it
 //   rates    what each floating period pays
 //   legs     each leg's periods, added up
+//
+// A delta is the derivative of a value, worked out backwards from it: from a period's worth to the discount factors it read, and
+// from a factor to the two knots its day is between.  So it costs one more step, however many points the curves have.
 //
 // What stops a trade is a text, WHY, that opens with one of a fixed list of reasons.  It is written where the fault is first seen
 // and carried to the end, and nothing after it reads that row.
@@ -422,14 +427,14 @@ function pricing::markets::projecting(curves: Relation<(CURVE:Integer[1], RUN:In
         QWHY: b|if($b.TIMES > 1, |'DUPLICATE_KEY: the model has two curves for ' + $b.RATE_INDEX + ' under ' + $b.CSA, |if($b.CURVE->isEmpty(), |'INVALID_CURVE: ' + $b.PROJ_CURVE_ID + ' has no definition', |$b.WHY))])
 }
 
-// Each curve asked, on each day asked: its discount factor, and minus the log of it.  Before the market's day neither means
-// anything, and nothing reads them.
+// Each curve asked, cut at its knots.  On a stretch, minus the log of the discount factor is A + B t + C t t, t years (ACT/365F)
+// after the market's day; or A + B t is the discount factor itself, where that is what is interpolated.  Before the first knot its
+// zero rate is flat, and after the last its zero rate or its forward rate, as the curve says.
 //
-// A curve is cut at its knots.  On a stretch, minus the log of the discount factor is A + B t + C t t, t years (ACT/365F) after the
-// market's day; or A + B t is the discount factor itself, where that is what is interpolated.  Before the first knot its zero rate
-// is flat, and after the last its zero rate or its forward rate, as the curve says.
-function pricing::markets::factors(curves: Relation<(CURVE:Integer[1], MARKET:String[1], DAY:StrictDate[1], CURVE_ID:String[1], KNOT_VALUE_KIND:String[1], INTERP_METHOD:String[1], EXTRAP_METHOD:String[1])>[1], days: Relation<(N:Integer[1])>[1], model: String[1]):
-  Relation<(KEY:Integer[1], DF:Float[1], LOG:Float[1])>[1]
+// KNOT is the knot it ends at, or starts from after the last, and BEFORE the one before that: T1 and T0 years out.  LEAN is the
+// part that BEFORE has in a day, for each year the day is short of KNOT.
+function pricing::markets::stretches(curves: Relation<(CURVE:Integer[1], MARKET:String[1], DAY:StrictDate[1], CURVE_ID:String[1], KNOT_VALUE_KIND:String[1], INTERP_METHOD:String[1], EXTRAP_METHOD:String[1])>[1], model: String[1]):
+  Relation<(CURVE:Integer[1], ORIGIN:Integer[1], AFTER:Integer[1], TO:Integer[1], A:Float[1], B:Float[1], C:Float[1], IS_FACTOR:Boolean[1], KNOT:Integer[1], BEFORE:Integer[1], T1:Float[1], T0:Float[1], IS_FLAT:Boolean[1], IS_RATE:Boolean[1], LEAN:Float[1])>[1]
 {
   $curves
     ->join(#>{market_data::Store.MD_CURVE_KNOT}#->filter(k|$k.MODEL_ID == $model)->project(~[KR: k|$k.MARKET_ID, KC: k|$k.CURVE_ID, KNOT_DATE: k|$k.KNOT_DATE, KNOT_VALUE: k|$k.KNOT_VALUE]),
@@ -452,11 +457,34 @@ function pricing::markets::factors(curves: Relation<(CURVE:Integer[1], MARKET:St
     ->project(~[CURVE: k|$k.CURVE, ORIGIN: k|$k.ORIGIN, AFTER: k|if($k.SIDE == 1, |$k.ORIGIN + $k.K, |if($k.K0->isEmpty(), |0, |$k.ORIGIN + $k.K0->toOne())), TO: k|if($k.SIDE == 1, |pricing::days::latest(), |$k.ORIGIN + $k.K),
         A: k|if($k.SIDE == 1, |$k.L - ($k.FORWARD * $k.T), |if($k.K0->isEmpty() || ($k.INTERP_METHOD == 'LINEAR_ZERO'), |0.0, |if($k.INTERP_METHOD == 'LOG_LINEAR_DF', |$k.L, |$k.P) - ($k.SLOPE * $k.T))),
         B: k|if($k.SIDE == 1, |$k.FORWARD, |if($k.K0->isEmpty(), |$k.Z, |if($k.INTERP_METHOD == 'LINEAR_ZERO', |$k.Z - ($k.SLOPE * $k.T), |$k.SLOPE))),
-        C: k|if(($k.SIDE == 0) && ($k.INTERP_METHOD == 'LINEAR_ZERO'), |$k.SLOPE, |0.0), IS_FACTOR: k|($k.SIDE == 0) && $k.K0->isNotEmpty() && ($k.INTERP_METHOD == 'LINEAR_DF')])
-    ->join($days, JoinKind.INNER, {s, d|($d.N > $s.AFTER) && ($d.N <= $s.TO)})
+        C: k|if(($k.SIDE == 0) && ($k.INTERP_METHOD == 'LINEAR_ZERO'), |$k.SLOPE, |0.0), IS_FACTOR: k|($k.SIDE == 0) && $k.K0->isNotEmpty() && ($k.INTERP_METHOD == 'LINEAR_DF'),
+        KNOT: k|($k.CURVE * 100000) + $k.ORIGIN + $k.K, BEFORE: k|($k.CURVE * 100000) + $k.ORIGIN + $k.K0->coalesce(0), T1: k|$k.T, T0: k|$k.T0->coalesce(0.0),
+        IS_FLAT: k|$k.K0->isEmpty() || (($k.SIDE == 1) && ($k.EXTRAP_METHOD == 'FLAT_ZERO')), IS_RATE: k|$k.INTERP_METHOD == 'LINEAR_ZERO',
+        LEAN: k|if($k.K0->isEmpty(), |0.0, |if($k.INTERP_METHOD != 'LINEAR_DF', |1.0, |if($k.SIDE == 1, |$k.P0->toOne() / $k.P, |$k.P0->toOne())) / ($k.T - $k.T0->toOne()))]);
+}
+
+// Each curve on each day asked: its discount factor, and minus the log of it (LOG).  Before the market's day neither means
+// anything, and nothing reads them.
+function pricing::markets::factors(stretches: Relation<(CURVE:Integer[1], ORIGIN:Integer[1], AFTER:Integer[1], TO:Integer[1], A:Float[1], B:Float[1], C:Float[1], IS_FACTOR:Boolean[1])>[1], days: Relation<(N:Integer[1])>[1]):
+  Relation<(KEY:Integer[1], DF:Float[1], LOG:Float[1])>[1]
+{
+  $stretches->join($days, JoinKind.INNER, {s, d|($d.N > $s.AFTER) && ($d.N <= $s.TO)})
     ->extend(~T: s|($s.N - $s.ORIGIN)->toFloat() / 365.0)
     ->extend(~V: s|$s.A + ($s.T * ($s.B + ($s.T * $s.C))))
     ->project(~[KEY: s|($s.CURVE * 100000) + $s.N, DF: s|if($s.IS_FACTOR, |$s.V, |exp(0.0 - $s.V)), LOG: s|if($s.IS_FACTOR, |0.0 - log($s.V), |$s.V)])
+}
+
+// What the factors asked move with: LOG rises by WEIGHT as the zero rate at KNOT rises by 1.  The knot before has a SHARE in a
+// day, and the next the rest.  A zero rate that is interpolated counts for the day's own years, and a factor, or its log, for the
+// knot's.
+function pricing::markets::weights(stretches: Relation<(CURVE:Integer[1], ORIGIN:Integer[1], AFTER:Integer[1], TO:Integer[1], A:Float[1], B:Float[1], C:Float[1], IS_FACTOR:Boolean[1], KNOT:Integer[1], BEFORE:Integer[1], T1:Float[1], T0:Float[1], IS_FLAT:Boolean[1], IS_RATE:Boolean[1], LEAN:Float[1])>[1], keys: Relation<(KEY:Integer[1])>[1]): Relation<(WEIGHT_KEY:Integer[1], KNOT:Integer[1], WEIGHT:Float[1])>[1]
+{
+  let read = $keys->extend(~[ON: k|floor($k.KEY / 100000), N: k|mod($k.KEY, 100000)])->join($stretches, JoinKind.INNER, {k, s|($k.ON == $s.CURVE) && ($k.N > $s.AFTER) && ($k.N <= $s.TO)})
+    ->extend(~T: s|($s.N - $s.ORIGIN)->toFloat() / 365.0)
+    ->extend(~SHARE: s|if($s.IS_FLAT, |0.0, |(($s.T1 - $s.T) * $s.LEAN) / if($s.IS_FACTOR, |$s.A + ($s.T * $s.B), |1.0)))
+    ->extend(~ON_BEFORE: s|$s.SHARE * if(!$s.IS_RATE, |$s.T0, |if($s.T < $s.T1, |$s.T, |$s.T1)));
+  $read->project(~[WEIGHT_KEY: s|$s.KEY, KNOT: s|$s.KNOT, WEIGHT: s|if($s.IS_FLAT || $s.IS_RATE, |$s.T - $s.ON_BEFORE, |$s.T1 * (1.0 - $s.SHARE))])
+    ->concatenate($read->project(~[WEIGHT_KEY: s|$s.KEY, KNOT: s|$s.BEFORE, WEIGHT: s|$s.ON_BEFORE]))->filter(w|$w.WEIGHT != 0.0);
 }
 
 // ---- trades ------------------------------------------------------------------------------------------------------------
@@ -673,7 +701,7 @@ function pricing::periods::dated(rules: Relation<(DISCOUNT:Integer[1], PROJECTIO
     curves: Relation<(CURVE:Integer[1], RUN:Integer[1], DAY:StrictDate[1])>[1],
     days: Relation<(DAY_KEY:Integer[1], CAL:Integer[1], DATE:StrictDate[1], NTH:Integer[1], IS_OPEN:Boolean[1], F:StrictDate[1], G:StrictDate[1], P:StrictDate[1], Q:StrictDate[1], E:StrictDate[1])>[1],
     open: Relation<(OPEN_KEY:Integer[1], OPEN:StrictDate[1], OPEN_END:StrictDate[1])>[1], factors: Relation<(KEY:Integer[1], DF:Float[1], LOG:Float[1])>[1]):
-  Relation<(RULE:Integer[1], I:Integer[1], RUN:Integer[1], DAY:StrictDate[1], INDEX_NO:Integer[1], FIXING_OFFSET:Integer[1], PROJECTION:Integer[1], STARTS:StrictDate[1], ENDS:StrictDate[1], ANNUITY:Float[0..1])>[1]
+  Relation<(RULE:Integer[1], I:Integer[1], RUN:Integer[1], DAY:StrictDate[1], INDEX_NO:Integer[1], FIXING_OFFSET:Integer[1], PROJECTION:Integer[1], STARTS:StrictDate[1], ENDS:StrictDate[1], PAID_AT:Integer[1], ANNUITY:Float[0..1])>[1]
 {
   $rules->lateral(r|range(0, $r.MORE + 1)->flatten(~J))
     ->extend(~I: r|$r.FROM + ($r.J->toOne() * $r.STEP))
@@ -689,7 +717,7 @@ function pricing::periods::dated(rules: Relation<(DISCOUNT:Integer[1], PROJECTIO
     ->extend(~T4: r|($r.DISCOUNT * 100000) + pricing::days::number($r.PAID))
     ->join($factors->select(~[KEY, DF]), JoinKind.LEFT, {r, f|$r.T4 == $f.KEY})
     ->join($curves->project(~[CN: c|$c.CURVE, RUN: c|$c.RUN, DAY: c|$c.DAY]), JoinKind.INNER, {r, c|$r.DISCOUNT == $c.CN})
-    ->project(~[RULE: r|$r.RULE, I: r|$r.I, RUN: r|$r.RUN, DAY: r|$r.DAY, INDEX_NO: r|$r.INDEX_NO, FIXING_OFFSET: r|$r.FIXING_OFFSET, PROJECTION: r|$r.PROJECTION, STARTS: r|$r.STARTS, ENDS: r|$r.ENDS,
+    ->project(~[RULE: r|$r.RULE, I: r|$r.I, RUN: r|$r.RUN, DAY: r|$r.DAY, INDEX_NO: r|$r.INDEX_NO, FIXING_OFFSET: r|$r.FIXING_OFFSET, PROJECTION: r|$r.PROJECTION, STARTS: r|$r.STARTS, ENDS: r|$r.ENDS, PAID_AT: r|$r.T4,
         ANNUITY: r|if((($r.I != $r.FRONT_AT) && $r.D0->isEmpty()) || $r.DF->isEmpty(), |[], |if($r.PAID <= $r.DAY, |0.0, |$r.DF->toOne() * pricing::days::yearFraction($r.DAY_COUNT, $r.STARTS, $r.ENDS, $r.LAST_FEBRUARY)))])
 }
 
@@ -709,12 +737,14 @@ function pricing::rates::knownKey(run: Integer[1], index: Integer[1], day: Stric
   ((($run * 100000) + $index) * 100000) + pricing::days::number($day)
 }
 
-// Each term-rate period with its rate: its fixing where known, else read from the curve over the index's own period; and the day of
-// a fixing it needs and that is not there, or is there twice.
-function pricing::rates::term(periods: Relation<(RULE:Integer[1], I:Integer[1], ANNUITY:Float[0..1], RUN:Integer[1], DAY:StrictDate[1], STARTS:StrictDate[1], FIXING_OFFSET:Integer[1], PROJECTION:Integer[1], INDEX_NO:Integer[1], FIX_CAL:Integer[1], TENOR_LENGTH:Integer[1], TENOR_UNIT:String[1], INDEX_DAYS:Integer[1], INDEX_MOVES:Integer[1], IS_END_OF_MONTH:Boolean[1], VALUE_OFFSET:Integer[1])>[1],
+// Each term-rate period with its rate: its fixing where known, else read from the curve over the index's own period; and the day
+// of a fixing it needs and that is not there, or is there twice.  A rate read from a curve rises by SLOPE as LOG rises by 1 at
+// TO_AT, or falls by 1 at FROM_AT.
+function pricing::rates::term(periods: Relation<(RULE:Integer[1], I:Integer[1], PAID_AT:Integer[1], ANNUITY:Float[0..1], RUN:Integer[1], DAY:StrictDate[1], STARTS:StrictDate[1], FIXING_OFFSET:Integer[1], PROJECTION:Integer[1], INDEX_NO:Integer[1], FIX_CAL:Integer[1], TENOR_LENGTH:Integer[1], TENOR_UNIT:String[1], INDEX_DAYS:Integer[1], INDEX_MOVES:Integer[1], IS_END_OF_MONTH:Boolean[1], VALUE_OFFSET:Integer[1])>[1],
     days: Relation<(DAY_KEY:Integer[1], CAL:Integer[1], DATE:StrictDate[1], NTH:Integer[1], IS_OPEN:Boolean[1], F:StrictDate[1], G:StrictDate[1], P:StrictDate[1], Q:StrictDate[1], E:StrictDate[1])>[1],
     open: Relation<(OPEN_KEY:Integer[1], OPEN:StrictDate[1], OPEN_END:StrictDate[1])>[1], factors: Relation<(KEY:Integer[1], DF:Float[1], LOG:Float[1])>[1], known: Relation<(KNOWN_KEY:Integer[1], KNOWN:Float[0..1])>[1]):
-  Relation<(PR:Integer[1], I:Integer[1], ANNUITY:Float[0..1], INDEX_RATE:Float[0..1], MISSES:StrictDate[0..1])>[1]
+  Relation<(PR:Integer[1], I:Integer[1], ANNUITY:Float[0..1], INDEX_RATE:Float[0..1], MISSES:StrictDate[0..1],
+    PAID_AT:Integer[1], SLOPE:Float[1], FROM_AT:Integer[1], TO_AT:Integer[1], FROM_NEXT:Integer[1], FROM_SHARE:Float[1], TO_NEXT:Integer[1], TO_SHARE:Float[1])>[1]
 {
   $periods
     // the fixing's day, counted back from the period's start; from a closed day the last open one is the first back, and is none back too
@@ -732,19 +762,23 @@ function pricing::rates::term(periods: Relation<(RULE:Integer[1], I:Integer[1], 
     ->join($factors->project(~[K0: f|$f.KEY, DF0: f|$f.DF]), JoinKind.LEFT, {r, f|$r.F0 == $f.K0})
     ->join($factors->project(~[K1: f|$f.KEY, DF1: f|$f.DF]), JoinKind.LEFT, {r, f|$r.F1 == $f.K1})
     ->join($known, JoinKind.LEFT, {r, k|$r.FX == $k.KNOWN_KEY})
+    ->extend(~YEARS: r|pricing::days::yearFraction($r.INDEX_DAYS, $r.FROM->toOne(), $r.UNTIL, %1900-01-01))
     ->project(~[PR: r|$r.RULE, I: r|$r.I, ANNUITY: r|$r.ANNUITY,
-        INDEX_RATE: r|if($r.KNOWN->isNotEmpty(), |$r.KNOWN, |if($r.FIXES->isEmpty() || $r.DF0->isEmpty() || $r.DF1->isEmpty(), |[], |(($r.DF0->toOne() / $r.DF1->toOne()) - 1.0) / pricing::days::yearFraction($r.INDEX_DAYS, $r.FROM->toOne(), $r.UNTIL, %1900-01-01))),
-        MISSES: r|if($r.KNOWN->isEmpty() && (($r.FIXES->toOne() < $r.DAY) || $r.KNOWN_KEY->isNotEmpty()), |$r.FIXES, |[])])
+        INDEX_RATE: r|if($r.KNOWN->isNotEmpty(), |$r.KNOWN, |if($r.FIXES->isEmpty() || $r.DF0->isEmpty() || $r.DF1->isEmpty(), |[], |(($r.DF0->toOne() / $r.DF1->toOne()) - 1.0) / $r.YEARS)),
+        MISSES: r|if($r.KNOWN->isEmpty() && (($r.FIXES->toOne() < $r.DAY) || $r.KNOWN_KEY->isNotEmpty()), |$r.FIXES, |[]),
+        PAID_AT: r|$r.PAID_AT, SLOPE: r|if($r.KNOWN->isNotEmpty(), |0.0, |($r.DF0->toOne() / $r.DF1->toOne()) / $r.YEARS), FROM_AT: r|$r.F0, TO_AT: r|$r.F1, FROM_NEXT: r|0, FROM_SHARE: r|0.0, TO_NEXT: r|0, TO_SHARE: r|0.0])
 }
 
 // For each overnight rate, and each day: the log of what 1 grows to by then, compounding every fixing from the calendar's first
 // day.  A coupon's growth is the difference between its two days.  On a day with no fixing the last one still runs, so a period
 // that starts there (OPENS) or ends there (CLOSES) takes that rate for its days.  HAD and HAS count the fixings missing before
-// either, one that is there twice among them, and MISSES is the last.
+// either, one that is there twice among them, and MISSES is the last.  The curve is read from SINCE, the first night with no fixing
+// yet, to where the day's night starts (NIGHT_AT), and in part to the next open day (NEXT_AT).
 function pricing::rates::nights(rates: Relation<(RUN:Integer[1], DAY:StrictDate[1], PROJECTION:Integer[1], INDEX_NO:Integer[1], FIX_CAL:Integer[1], INDEX_DAYS:Integer[1])>[1],
     days: Relation<(DAY_KEY:Integer[1], CAL:Integer[1], DATE:StrictDate[1], NTH:Integer[1], IS_OPEN:Boolean[1], F:StrictDate[1], G:StrictDate[1], P:StrictDate[1], Q:StrictDate[1], E:StrictDate[1])>[1],
     factors: Relation<(KEY:Integer[1], DF:Float[1], LOG:Float[1])>[1], known: Relation<(KNOWN_KEY:Integer[1], KNOWN:Float[0..1])>[1]):
-  Relation<(NIGHT_KEY:Integer[1], NIGHT_N:Integer[1], OPENS:Float[1], CLOSES:Float[1], NIGHT_RATE:Float[1], BASIS:Float[1], HAD:Integer[1], HAS:Integer[1], MISSES:StrictDate[0..1])>[1]
+  Relation<(NIGHT_KEY:Integer[1], NIGHT_N:Integer[1], OPENS:Float[1], CLOSES:Float[1], NIGHT_RATE:Float[1], BASIS:Float[1], HAD:Integer[1], HAS:Integer[1], MISSES:StrictDate[0..1],
+    SINCE:Integer[0..1], NIGHT_AT:Integer[1], NEXT_AT:Integer[1])>[1]
 {
   $rates->join($days->filter(d|$d.IS_OPEN)->project(~[ON_CAL: d|$d.CAL, NIGHT_N: d|$d.NTH, NIGHT: d|$d.DATE]), JoinKind.INNER, {r, d|$r.FIX_CAL == $d.ON_CAL})
     ->extend(~[F0: r|($r.PROJECTION * 100000) + pricing::days::number($r.NIGHT), FX: r|pricing::rates::knownKey($r.RUN, $r.INDEX_NO, $r.NIGHT)])
@@ -752,66 +786,122 @@ function pricing::rates::nights(rates: Relation<(RUN:Integer[1], DAY:StrictDate[
     ->join($known, JoinKind.LEFT, {r, k|$r.FX == $k.KNOWN_KEY})
     // a night runs to the next open day, and the calendar's last has none
     ->extend(over(~[PROJECTION, INDEX_NO], ~NIGHT_N->ascending()), ~[NEXT: {p,w,r|$p->lead($r).NIGHT}, L1: {p,w,r|$p->lead($r).L0}])
-    ->project(~[PROJECTION: r|$r.PROJECTION, INDEX_NO: r|$r.INDEX_NO, FIX_CAL: r|$r.FIX_CAL, NIGHT_N: r|$r.NIGHT_N, NIGHT: r|$r.NIGHT, NEXT: r|$r.NEXT, FORWARD: r|$r.L1->toOne() - $r.L0, KNOWN: r|$r.KNOWN,
+    ->project(~[PROJECTION: r|$r.PROJECTION, INDEX_NO: r|$r.INDEX_NO, FIX_CAL: r|$r.FIX_CAL, NIGHT_N: r|$r.NIGHT_N, NIGHT: r|$r.NIGHT, NIGHT_AT: r|$r.F0, NEXT: r|$r.NEXT, FORWARD: r|$r.L1->toOne() - $r.L0, KNOWN: r|$r.KNOWN,
         IS_MISSING: r|$r.KNOWN->isEmpty() && (($r.NIGHT < $r.DAY) || $r.KNOWN_KEY->isNotEmpty()), BASIS: r|if($r.INDEX_DAYS == 1, |360.0, |365.0)])
     ->filter(r|$r.NEXT->isNotEmpty())
     ->extend(~YEARS: r|dateDiff($r.NIGHT, $r.NEXT->toOne(), DurationUnit.DAYS)->toFloat() / $r.BASIS)
     ->extend(~[NIGHT_RATE: r|if($r.KNOWN->isNotEmpty(), |$r.KNOWN->toOne(), |if($r.IS_MISSING, |0.0, |(exp($r.FORWARD) - 1.0) / $r.YEARS)),
                GROWS: r|if($r.KNOWN->isNotEmpty(), |log(1.0 + ($r.KNOWN->toOne() * $r.YEARS)), |if($r.IS_MISSING, |0.0, |$r.FORWARD))])
-    ->extend(over(~[PROJECTION, INDEX_NO], ~NIGHT_N->ascending(), rows(unbounded(), 0)), ~[BY_NEXT: {p,w,r|$r.GROWS}: y|$y->plus(), MISSING: {p,w,r|if($r.IS_MISSING, |1, |0)}: y|$y->plus(), MISSES: {p,w,r|if($r.IS_MISSING, |$r.NIGHT, |[])}: y|$y->max()])
-    ->select(~[PROJECTION, INDEX_NO, FIX_CAL, NIGHT_N, NIGHT, NEXT, NIGHT_RATE, BASIS, GROWS, BY_NEXT, MISSING, IS_MISSING, MISSES])
+    ->extend(over(~[PROJECTION, INDEX_NO], ~NIGHT_N->ascending(), rows(unbounded(), 0)), ~[BY_NEXT: {p,w,r|$r.GROWS}: y|$y->plus(), MISSING: {p,w,r|if($r.IS_MISSING, |1, |0)}: y|$y->plus(), MISSES: {p,w,r|if($r.IS_MISSING, |$r.NIGHT, |[])}: y|$y->max(),
+        SINCE: {p,w,r|if($r.KNOWN->isEmpty() && !$r.IS_MISSING, |$r.NIGHT_AT, |[])}: y|$y->min()])
+    ->select(~[PROJECTION, INDEX_NO, FIX_CAL, NIGHT_N, NIGHT, NIGHT_AT, NEXT, NIGHT_RATE, BASIS, GROWS, BY_NEXT, MISSING, IS_MISSING, MISSES, SINCE])
     // every day, by the last night to have started
     ->join($days->project(~[DC: d|$d.CAL, DN: d|$d.NTH, D: d|$d.DATE]), JoinKind.INNER, {n, d|($n.FIX_CAL == $d.DC) && ($n.NIGHT_N == $d.DN)})
     ->extend(~BEFORE: n|$n.MISSING->toOne() - if($n.IS_MISSING, |1, |0))
     ->project(~[NIGHT_KEY: n|((($n.PROJECTION * 100000) + $n.INDEX_NO) * 100000) + pricing::days::number($n.D), NIGHT_N: n|$n.NIGHT_N,
         OPENS: n|$n.BY_NEXT->toOne() - if($n.D == $n.NIGHT, |$n.GROWS, |log(1.0 + (($n.NIGHT_RATE * dateDiff($n.D, $n.NEXT->toOne(), DurationUnit.DAYS)->toFloat()) / $n.BASIS))),
         CLOSES: n|($n.BY_NEXT->toOne() - $n.GROWS) + if($n.D == $n.NIGHT, |0.0, |log(1.0 + (($n.NIGHT_RATE * dateDiff($n.NIGHT, $n.D, DurationUnit.DAYS)->toFloat()) / $n.BASIS))),
-        NIGHT_RATE: n|$n.NIGHT_RATE, BASIS: n|$n.BASIS, HAD: n|$n.BEFORE, HAS: n|if($n.D == $n.NIGHT, |$n.BEFORE, |$n.MISSING->toOne()), MISSES: n|$n.MISSES])
+        NIGHT_RATE: n|$n.NIGHT_RATE, BASIS: n|$n.BASIS, HAD: n|$n.BEFORE, HAS: n|if($n.D == $n.NIGHT, |$n.BEFORE, |$n.MISSING->toOne()), MISSES: n|$n.MISSES,
+        SINCE: n|$n.SINCE, NIGHT_AT: n|$n.NIGHT_AT, NEXT_AT: n|$n.NIGHT_AT + dateDiff($n.NIGHT, $n.NEXT->toOne(), DurationUnit.DAYS)])
 }
 
-// Each overnight period with its compounded rate, and the day of a fixing that is missing.
-function pricing::rates::overnight(periods: Relation<(RULE:Integer[1], I:Integer[1], ANNUITY:Float[0..1], STARTS:StrictDate[1], ENDS:StrictDate[1], PROJECTION:Integer[1], INDEX_NO:Integer[1])>[1],
-    nights: Relation<(NIGHT_KEY:Integer[1], NIGHT_N:Integer[1], OPENS:Float[1], CLOSES:Float[1], NIGHT_RATE:Float[1], BASIS:Float[1], HAD:Integer[1], HAS:Integer[1], MISSES:StrictDate[0..1])>[1]):
-  Relation<(PR:Integer[1], I:Integer[1], ANNUITY:Float[0..1], INDEX_RATE:Float[0..1], MISSES:StrictDate[0..1])>[1]
+// Each overnight period with its compounded rate, and the day of a fixing that is missing.  The rate moves as a term one does.  An
+// end on a closed day reads a share of LOG at the next open one: FROM_SHARE at FROM_NEXT, and TO_SHARE at TO_NEXT.
+function pricing::rates::overnight(periods: Relation<(RULE:Integer[1], I:Integer[1], PAID_AT:Integer[1], ANNUITY:Float[0..1], STARTS:StrictDate[1], ENDS:StrictDate[1], PROJECTION:Integer[1], INDEX_NO:Integer[1])>[1],
+    nights: Relation<(NIGHT_KEY:Integer[1], NIGHT_N:Integer[1], OPENS:Float[1], CLOSES:Float[1], NIGHT_RATE:Float[1], BASIS:Float[1], HAD:Integer[1], HAS:Integer[1], MISSES:StrictDate[0..1],
+    SINCE:Integer[0..1], NIGHT_AT:Integer[1], NEXT_AT:Integer[1])>[1]):
+  Relation<(PR:Integer[1], I:Integer[1], ANNUITY:Float[0..1], INDEX_RATE:Float[0..1], MISSES:StrictDate[0..1],
+    PAID_AT:Integer[1], SLOPE:Float[1], FROM_AT:Integer[1], TO_AT:Integer[1], FROM_NEXT:Integer[1], FROM_SHARE:Float[1], TO_NEXT:Integer[1], TO_SHARE:Float[1])>[1]
 {
   $periods->extend(~[NA: p|((($p.PROJECTION * 100000) + $p.INDEX_NO) * 100000) + pricing::days::number($p.STARTS), NZ: p|((($p.PROJECTION * 100000) + $p.INDEX_NO) * 100000) + pricing::days::number($p.ENDS)])
-    ->join($nights->project(~[KA: n|$n.NIGHT_KEY, A_N: n|$n.NIGHT_N, OPENS: n|$n.OPENS, A_RATE: n|$n.NIGHT_RATE, BASIS: n|$n.BASIS, HAD: n|$n.HAD]), JoinKind.LEFT, {p, n|$p.NA == $n.KA})
-    ->join($nights->project(~[KZ: n|$n.NIGHT_KEY, Z_N: n|$n.NIGHT_N, CLOSES: n|$n.CLOSES, HAS: n|$n.HAS, MISSES: n|$n.MISSES]), JoinKind.LEFT, {p, n|$p.NZ == $n.KZ})
-    ->project(~[PR: p|$p.RULE, I: p|$p.I, ANNUITY: p|$p.ANNUITY,
-        INDEX_RATE: p|if($p.A_N->isEmpty() || $p.Z_N->isEmpty(), |[], |if($p.A_N->toOne() == $p.Z_N->toOne(), |$p.A_RATE, |(exp($p.CLOSES->toOne() - $p.OPENS->toOne()) - 1.0) / (dateDiff($p.STARTS, $p.ENDS, DurationUnit.DAYS)->toFloat() / $p.BASIS->toOne()))),
-        MISSES: p|if($p.HAD->coalesce(0) == $p.HAS->coalesce(0), |[], |$p.MISSES)])
+    ->join($nights->project(~[KA: n|$n.NIGHT_KEY, A_N: n|$n.NIGHT_N, OPENS: n|$n.OPENS, A_RATE: n|$n.NIGHT_RATE, BASIS: n|$n.BASIS, HAD: n|$n.HAD, A_SINCE: n|$n.SINCE, A_AT: n|$n.NIGHT_AT, A_NEXT: n|$n.NEXT_AT]), JoinKind.LEFT, {p, n|$p.NA == $n.KA})
+    ->join($nights->project(~[KZ: n|$n.NIGHT_KEY, Z_N: n|$n.NIGHT_N, CLOSES: n|$n.CLOSES, HAS: n|$n.HAS, MISSES: n|$n.MISSES, Z_SINCE: n|$n.SINCE, Z_AT: n|$n.NIGHT_AT, Z_NEXT: n|$n.NEXT_AT, Z_RATE: n|$n.NIGHT_RATE]), JoinKind.LEFT, {p, n|$p.NZ == $n.KZ})
+    ->extend(~[IS_ONE: p|$p.A_N->toOne() == $p.Z_N->toOne(), YEARS: p|dateDiff($p.STARTS, $p.ENDS, DurationUnit.DAYS)->toFloat() / $p.BASIS->toOne()])
+    ->extend(~INDEX_RATE: p|if($p.A_N->isEmpty() || $p.Z_N->isEmpty(), |[], |if($p.IS_ONE, |$p.A_RATE, |(exp($p.CLOSES->toOne() - $p.OPENS->toOne()) - 1.0) / $p.YEARS)))
+    ->project(~[PR: p|$p.RULE, I: p|$p.I, ANNUITY: p|$p.ANNUITY, INDEX_RATE: p|$p.INDEX_RATE, MISSES: p|if($p.HAD->coalesce(0) == $p.HAS->coalesce(0), |[], |$p.MISSES), PAID_AT: p|$p.PAID_AT,
+        // a period within one night is paid that night's rate
+        SLOPE: p|if($p.Z_SINCE->isEmpty(), |0.0, |$p.INDEX_RATE->toOne() + if($p.IS_ONE, |$p.BASIS->toOne() / ($p.A_NEXT->toOne() - $p.A_AT->toOne())->toFloat(), |1.0 / $p.YEARS)),
+        FROM_AT: p|if($p.A_SINCE->isEmpty(), |$p.Z_SINCE, |$p.A_AT)->toOne(), TO_AT: p|$p.Z_AT->toOne(), FROM_NEXT: p|$p.A_NEXT->toOne(), FROM_SHARE: p|if($p.A_SINCE->isEmpty() || $p.IS_ONE, |0.0, |pricing::rates::opensShare((($p.PROJECTION * 100000) + pricing::days::number($p.STARTS)) - $p.A_AT->toOne(), $p.A_NEXT->toOne() - $p.A_AT->toOne(), $p.A_RATE->toOne(), $p.BASIS->toOne())),
+        TO_NEXT: p|$p.Z_NEXT->toOne(), TO_SHARE: p|if($p.IS_ONE, |1.0, |pricing::rates::closesShare((($p.PROJECTION * 100000) + pricing::days::number($p.ENDS)) - $p.Z_AT->toOne(), $p.Z_NEXT->toOne() - $p.Z_AT->toOne(), $p.Z_RATE->toOne(), $p.BASIS->toOne()))])
+}
+
+// The share of LOG that a day some days GONE into a night reads at the next open one: for a period that starts there, and for one
+// that ends there.
+function pricing::rates::opensShare(gone: Integer[1], lasts: Integer[1], rate: Float[1], basis: Float[1]): Float[1]
+{
+  ($gone->toFloat() * $basis) / ($lasts->toFloat() * ($basis + ($rate * ($lasts - $gone)->toFloat())))
+}
+
+function pricing::rates::closesShare(gone: Integer[1], lasts: Integer[1], rate: Float[1], basis: Float[1]): Float[1]
+{
+  ($gone->toFloat() * ($basis + ($rate * $lasts->toFloat()))) / ($lasts->toFloat() * ($basis + ($rate * $gone->toFloat())))
+}
+
+// Each factor a period reads: where it is paid, and where its index's rate starts and ends.  As LOG rises by 1 at KEY, a rate of 1
+// over the period gains RATE_GAINS, and its index's rate INDEX_GAINS.
+function pricing::periods::reads(periods: Relation<(PR:Integer[1], I:Integer[1], ANNUITY:Float[0..1], INDEX_RATE:Float[0..1], PAID_AT:Integer[1], SLOPE:Float[1], FROM_AT:Integer[1], TO_AT:Integer[1], FROM_NEXT:Integer[1], FROM_SHARE:Float[1], TO_NEXT:Integer[1], TO_SHARE:Float[1])>[1]):
+  Relation<(MR:Integer[1], MI:Integer[1], KEY:Integer[1], RATE_GAINS:Float[1], INDEX_GAINS:Float[1])>[1]
+{
+  let live = $periods->filter(p|$p.ANNUITY != 0.0);
+  let read = $live->filter(p|$p.SLOPE != 0.0)->extend(~GAINS: p|$p.ANNUITY->toOne() * $p.SLOPE);
+  $live->project(~[MR: p|$p.PR, MI: p|$p.I, KEY: p|$p.PAID_AT, RATE_GAINS: p|0.0 - $p.ANNUITY->toOne(), INDEX_GAINS: p|0.0 - ($p.ANNUITY->toOne() * $p.INDEX_RATE->toOne())])
+    ->concatenate($read->project(~[MR: p|$p.PR, MI: p|$p.I, KEY: p|$p.FROM_AT, RATE_GAINS: p|0.0, INDEX_GAINS: p|$p.GAINS * ($p.FROM_SHARE - 1.0)]))
+    ->concatenate($read->project(~[MR: p|$p.PR, MI: p|$p.I, KEY: p|$p.TO_AT, RATE_GAINS: p|0.0, INDEX_GAINS: p|$p.GAINS * (1.0 - $p.TO_SHARE)]))
+    ->concatenate($read->project(~[MR: p|$p.PR, MI: p|$p.I, KEY: p|$p.FROM_NEXT, RATE_GAINS: p|0.0, INDEX_GAINS: p|0.0 - ($p.GAINS * $p.FROM_SHARE)]))
+    ->concatenate($read->project(~[MR: p|$p.PR, MI: p|$p.I, KEY: p|$p.TO_NEXT, RATE_GAINS: p|0.0, INDEX_GAINS: p|$p.GAINS * $p.TO_SHARE]))
+    ->filter(r|($r.RATE_GAINS != 0.0) || ($r.INDEX_GAINS != 0.0));
 }
 
 // ---- what a book is worth ----------------------------------------------------------------------------------------------
 
-// What each leg is worth, for a quantity of 1: its rule's periods, from its first to its last; or WHY not.
-function pricing::legs::worth(legs: Relation<(RUN:Integer[1], CONTRACT:String[1], CSA:String[1], PAYOUT_ID:String[1], CCY:String[1], SIGNED:Float[1], RATE:Float[1], DISCOUNT:Integer[1], PROJECTION:Integer[1], INDEX_NO:Integer[1], RATE_INDEX:String[1], FIXING_OFFSET:Integer[1],
+// Each leg with its RULE, or none where it is refused or has nothing to come; and whether it is there twice.
+function pricing::legs::ruled(legs: Relation<(RUN:Integer[1], CONTRACT:String[1], CSA:String[1], PAYOUT_ID:String[1], CCY:String[1], SIGNED:Float[1], RATE:Float[1], DISCOUNT:Integer[1], PROJECTION:Integer[1], INDEX_NO:Integer[1], RATE_INDEX:String[1], FIXING_OFFSET:Integer[1],
     TURN:Integer[1], STEP:Integer[1], PHASE:Integer[1], CAL:Integer[1], MOVES:Integer[1], LOW:Integer[1], HIGH:Integer[1], KEPT:Integer[1], FRONT_AT:Integer[1], ODD_START:StrictDate[1], BACK_AT:Integer[1], ODD_END:StrictDate[1],
     PAY_CAL:Integer[1], PAY_MOVES:Integer[1], PAY_LAG:Integer[1], DAY_COUNT:Integer[1], LAST_FEBRUARY:StrictDate[1], WHY:String[0..1])>[1],
     rules: Relation<(DISCOUNT:Integer[1], PROJECTION:Integer[1], INDEX_NO:Integer[1], FIXING_OFFSET:Integer[1], TURN:Integer[1], CAL:Integer[1], MOVES:Integer[1], STEP:Integer[1], PHASE:Integer[1], KEPT:Integer[1],
-    FRONT_AT:Integer[1], ODD_START:StrictDate[1], BACK_AT:Integer[1], ODD_END:StrictDate[1], PAY_CAL:Integer[1], PAY_MOVES:Integer[1], PAY_LAG:Integer[1], DAY_COUNT:Integer[1], LAST_FEBRUARY:StrictDate[1], RULE:Integer[1])>[1],
-    periods: Relation<(PR:Integer[1], I:Integer[1], ANNUITY:Float[0..1], INDEX_RATE:Float[0..1], MISSES:StrictDate[0..1])>[1], known: Relation<(KNOWN_KEY:Integer[1], KNOWN:Float[0..1])>[1]):
-  Relation<(QR:Integer[1], QC:String[1], QS:String[1], PART_ID:String[1], CCY:String[1], VALUE:Float[1], PWHY:String[0..1])>[1]
+    FRONT_AT:Integer[1], ODD_START:StrictDate[1], BACK_AT:Integer[1], ODD_END:StrictDate[1], PAY_CAL:Integer[1], PAY_MOVES:Integer[1], PAY_LAG:Integer[1], DAY_COUNT:Integer[1], LAST_FEBRUARY:StrictDate[1], RULE:Integer[1])>[1]):
+  Relation<(RUN:Integer[1], CONTRACT:String[1], CSA:String[1], PAYOUT_ID:String[1], CCY:String[1], SIGNED:Float[1], RATE:Float[1], INDEX_NO:Integer[1], RATE_INDEX:String[1], STEP:Integer[1], LOW:Integer[1], HIGH:Integer[1], KEPT:Integer[1], WHY:String[0..1], RULE:Integer[0..1], IS_TWICE:Boolean[1])>[1]
 {
   $legs->join($rules->project(~[r1: r|$r.DISCOUNT, r2: r|$r.PROJECTION, r3: r|$r.INDEX_NO, r4: r|$r.FIXING_OFFSET, r5: r|$r.TURN, r6: r|$r.CAL, r7: r|$r.MOVES, r8: r|$r.STEP, r9: r|$r.PHASE, r10: r|$r.KEPT, r11: r|$r.FRONT_AT, r12: r|$r.ODD_START, r13: r|$r.BACK_AT, r14: r|$r.ODD_END, r15: r|$r.PAY_CAL, r16: r|$r.PAY_MOVES, r17: r|$r.PAY_LAG, r18: r|$r.DAY_COUNT, r19: r|$r.LAST_FEBRUARY, RULE: r|$r.RULE]), JoinKind.LEFT,
       {l, r|$l.WHY->isEmpty() && ($l.DISCOUNT == $r.r1) && ($l.PROJECTION == $r.r2) && ($l.INDEX_NO == $r.r3) && ($l.FIXING_OFFSET == $r.r4) && ($l.TURN == $r.r5) && ($l.CAL == $r.r6) && ($l.MOVES == $r.r7) && ($l.STEP == $r.r8) && ($l.PHASE == $r.r9) && ($l.KEPT == $r.r10)
         && ($l.FRONT_AT == $r.r11) && ($l.ODD_START == $r.r12) && ($l.BACK_AT == $r.r13) && ($l.ODD_END == $r.r14) && ($l.PAY_CAL == $r.r15) && ($l.PAY_MOVES == $r.r16) && ($l.PAY_LAG == $r.r17) && ($l.DAY_COUNT == $r.r18) && ($l.LAST_FEBRUARY == $r.r19)})
+    // one that is hides another that was lost from the count of its contract's rows
+    ->join($legs->groupBy(~[RUN, CONTRACT, CSA, PAYOUT_ID], ~TIMES: l|$l.PAYOUT_ID : y|$y->count())->filter(l|$l.TIMES > 1)->project(~[XR: l|$l.RUN, XC: l|$l.CONTRACT, XS: l|$l.CSA, XP: l|$l.PAYOUT_ID]),
+        JoinKind.LEFT, {l, x|($l.RUN == $x.XR) && ($l.CONTRACT == $x.XC) && ($l.CSA == $x.XS) && ($l.PAYOUT_ID == $x.XP)})
+    ->extend(~IS_TWICE: l|$l.XP->isNotEmpty())
+}
+
+// What each leg is worth, for a quantity of 1: its rule's periods, from its first to its last; or WHY not.
+function pricing::legs::worth(legs: Relation<(RUN:Integer[1], CONTRACT:String[1], CSA:String[1], PAYOUT_ID:String[1], CCY:String[1], SIGNED:Float[1], RATE:Float[1], INDEX_NO:Integer[1], RATE_INDEX:String[1], STEP:Integer[1], LOW:Integer[1], HIGH:Integer[1], KEPT:Integer[1], WHY:String[0..1], RULE:Integer[0..1], IS_TWICE:Boolean[1])>[1],
+    periods: Relation<(PR:Integer[1], I:Integer[1], ANNUITY:Float[0..1], INDEX_RATE:Float[0..1], MISSES:StrictDate[0..1])>[1], known: Relation<(KNOWN_KEY:Integer[1], KNOWN:Float[0..1])>[1]):
+  Relation<(QR:Integer[1], QC:String[1], QS:String[1], PART_ID:String[1], CCY:String[1], VALUE:Float[1], PWHY:String[0..1])>[1]
+{
+  $legs
     ->extend(~TO_COME: l|if($l.HIGH < $l.KEPT, |0, |($l.HIGH - if($l.LOW < $l.KEPT, |$l.KEPT, |$l.LOW)) + $l.STEP))
     ->join($periods, JoinKind.LEFT, {l, p|($l.RULE->toOne() == $p.PR) && ($p.I >= $l.LOW) && ($p.I <= $l.HIGH)})
-    ->groupBy(~[RUN, CONTRACT, CSA, PAYOUT_ID, CCY, SIGNED, RATE, INDEX_NO, RATE_INDEX, STEP, TO_COME, WHY], ~[FIXED: c|$c.ANNUITY : y|$y->sum(), FLOATING: c|$c.ANNUITY->toOne() * $c.INDEX_RATE->toOne() : y|$y->sum(), FOUND: c|if($c.ANNUITY->isEmpty() || $c.INDEX_RATE->isEmpty(), |[], |$c.I) : y|$y->count(), MISSED: c|if($c.ANNUITY != 0.0, |$c.MISSES, |[]) : y|$y->max()])
+    ->groupBy(~[RUN, CONTRACT, CSA, PAYOUT_ID, CCY, SIGNED, RATE, INDEX_NO, RATE_INDEX, STEP, TO_COME, WHY, IS_TWICE], ~[FIXED: c|$c.ANNUITY : y|$y->sum(), FLOATING: c|$c.ANNUITY->toOne() * $c.INDEX_RATE->toOne() : y|$y->sum(), FOUND: c|if($c.ANNUITY->isEmpty() || $c.INDEX_RATE->isEmpty(), |[], |$c.I) : y|$y->count(), MISSED: c|if($c.ANNUITY != 0.0, |$c.MISSES, |[]) : y|$y->max()])
     ->extend(~MISSED_KEY: c|pricing::rates::knownKey($c.RUN, $c.INDEX_NO, $c.MISSED->toOne()))
     ->join($known->filter(k|$k.KNOWN->isEmpty())->select(~[KNOWN_KEY]), JoinKind.LEFT, {c, k|$c.MISSED_KEY == $k.KNOWN_KEY})
-    // a leg that is there twice hides one that was lost from the count of its contract's rows
-    ->join($legs->groupBy(~[RUN, CONTRACT, CSA, PAYOUT_ID], ~TIMES: l|$l.PAYOUT_ID : y|$y->count())->filter(l|$l.TIMES > 1)->project(~[XR: l|$l.RUN, XC: l|$l.CONTRACT, XS: l|$l.CSA, XP: l|$l.PAYOUT_ID]),
-        JoinKind.LEFT, {c, x|($c.RUN == $x.XR) && ($c.CONTRACT == $x.XC) && ($c.CSA == $x.XS) && ($c.PAYOUT_ID == $x.XP)})
     ->project(~[QR: c|$c.RUN, QC: c|$c.CONTRACT, QS: c|$c.CSA, PART_ID: c|$c.PAYOUT_ID, CCY: c|$c.CCY, VALUE: c|$c.SIGNED * (($c.RATE * $c.FIXED->coalesce(0.0)) + $c.FLOATING->coalesce(0.0)),
-        PWHY: c|if($c.WHY->isNotEmpty(), |$c.WHY, |if($c.XP->isNotEmpty(), |'DUPLICATE_KEY: it is there twice, or its terms are', |if(($c.FOUND->toOne() * $c.STEP) != $c.TO_COME, |'MISSING_CALENDAR_DAY: a calendar does not reach a day it needs',
+        PWHY: c|if($c.WHY->isNotEmpty(), |$c.WHY, |if($c.IS_TWICE, |'DUPLICATE_KEY: it is there twice, or its terms are', |if(($c.FOUND->toOne() * $c.STEP) != $c.TO_COME, |'MISSING_CALENDAR_DAY: a calendar does not reach a day it needs',
           |if($c.MISSED->isNotEmpty(), |if($c.KNOWN_KEY->isEmpty(), |'MISSING_FIXING: ' + $c.RATE_INDEX, |'DUPLICATE_KEY: ' + $c.RATE_INDEX + ' has two fixings') + ' on ' + $c.MISSED->toOne()->toString(), |[]))))])
 }
 
-// Each trade asked at each valuation: what each of its payouts and payments is worth, or WHY it is refused.
-function pricing::valued(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID:String[1], VALUATION_TS:DateTime[1])>[1], trades: Relation<(TRADE_ID:String[1], TRADE_DATE:StrictDate[1], CAPTURE_TIME:DateTime[1])>[1], model: String[1]):
-  Relation<(VALUATION_ID:String[1], TRADE_ID:String[1], PART:String[1], PART_ID:String[1], CCY:String[1], VALUE:Float[1], WHY:String[0..1])>[1]
+// What each contract gains, for a quantity of 1, as the zero rate at KNOT rises by 1.
+function pricing::legs::gains(legs: Relation<(RUN:Integer[1], CONTRACT:String[1], CSA:String[1], CCY:String[1], SIGNED:Float[1], RATE:Float[1], LOW:Integer[1], HIGH:Integer[1], RULE:Integer[0..1])>[1],
+    reads: Relation<(MR:Integer[1], MI:Integer[1], KEY:Integer[1], RATE_GAINS:Float[1], INDEX_GAINS:Float[1])>[1], weights: Relation<(WEIGHT_KEY:Integer[1], KNOT:Integer[1], WEIGHT:Float[1])>[1]):
+  Relation<(QR:Integer[1], QC:String[1], QS:String[1], CCY:String[1], KNOT:Integer[1], GAINS:Float[1])>[1]
+{
+  $legs->join($reads->join($weights, JoinKind.INNER, {r, w|$r.KEY == $w.WEIGHT_KEY})->project(~[MR: r|$r.MR, MI: r|$r.MI, KNOT: r|$r.KNOT, ON_RATE: r|$r.RATE_GAINS * $r.WEIGHT, ON_INDEX: r|$r.INDEX_GAINS * $r.WEIGHT]),
+      JoinKind.INNER, {l, m|($l.RULE->toOne() == $m.MR) && ($m.MI >= $l.LOW) && ($m.MI <= $l.HIGH)})
+    ->groupBy(~[RUN, CONTRACT, CSA, CCY, KNOT], ~GAINS: l|$l.SIGNED * (($l.RATE * $l.ON_RATE) + $l.ON_INDEX) : y|$y->sum())
+    ->project(~[QR: l|$l.RUN, QC: l|$l.CONTRACT, QS: l|$l.CSA, CCY: l|$l.CCY, KNOT: l|$l.KNOT, GAINS: l|$l.GAINS->toOne()])
+}
+
+// Each trade asked at each valuation: what each of its payouts and payments is worth (VALUE), or WHY it is refused; and, where
+// asked for too, what it gains as each point of each curve rises by a basis point (DELTA).
+function pricing::valued(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID:String[1], VALUATION_TS:DateTime[1])>[1], trades: Relation<(TRADE_ID:String[1], TRADE_DATE:StrictDate[1], CAPTURE_TIME:DateTime[1])>[1], model: String[1], withDeltas: Boolean[1]):
+  Relation<(VALUATION_ID:String[1], TRADE_ID:String[1], MEASURE:String[1], PART:String[1], PART_ID:String[1], CCY:String[1], VALUE:Float[1], WHY:String[0..1])>[1]
 {
   let every = pricing::markets::runs($valuations);
   let runs = $every->filter(r|$r.WHY->isEmpty())->project(~[RUN: r|$r.RUN, MARKET: r|$r.MARKET, DAY: r|$r.DAY->toOne(), TS: r|$r.TS]);
@@ -841,39 +931,67 @@ function pricing::valued(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID
         2
       #, JoinKind.INNER, {r, w|true})->project(~[CAL: r|if($r.W == 0, |$r.CAL, |if($r.W == 1, |$r.PAY_CAL, |$r.FIX_CAL->coalesce($r.CAL)))])->distinct(), $calendars);
   let open = $days->filter(d|$d.IS_OPEN)->project(~[OPEN_KEY: d|($d.CAL * 100000) + $d.NTH, OPEN: d|$d.DATE, OPEN_END: d|$d.E]);
-  let factors = pricing::markets::factors($rules->select(~[DISCOUNT, PROJECTION])->concatenate($owed->filter(p|$p.WHY->isEmpty())->project(~[DISCOUNT: p|$p.DISCOUNT, PROJECTION: p|0]))->distinct()
+  let stretches = pricing::markets::stretches($rules->select(~[DISCOUNT, PROJECTION])->concatenate($owed->filter(p|$p.WHY->isEmpty())->project(~[DISCOUNT: p|$p.DISCOUNT, PROJECTION: p|0]))->distinct()
       ->join(#TDS
         W
         0
         1
       #, JoinKind.INNER, {r, w|true})->project(~[READ: r|if($r.W == 0, |$r.DISCOUNT, |$r.PROJECTION)])->distinct()
-      ->join($curves, JoinKind.INNER, {r, c|$r.READ == $c.CURVE})->select(~[CURVE, MARKET, DAY, CURVE_ID, KNOT_VALUE_KIND, INTERP_METHOD, EXTRAP_METHOD]),
-    $days->project(~[N: d|pricing::days::number($d.DATE)])->concatenate($owed->project(~[N: p|$p.PAID]))->distinct(), $model);
+      ->join($curves, JoinKind.INNER, {r, c|$r.READ == $c.CURVE})->select(~[CURVE, MARKET, DAY, CURVE_ID, KNOT_VALUE_KIND, INTERP_METHOD, EXTRAP_METHOD]), $model);
+  let factors = pricing::markets::factors($stretches->select(~[CURVE, ORIGIN, AFTER, TO, A, B, C, IS_FACTOR]), $days->project(~[N: d|pricing::days::number($d.DATE)])->concatenate($owed->project(~[N: p|$p.PAID]))->distinct());
 
   let dated = pricing::periods::dated($rules->without(~[PHASE, KEPT]), $curves->select(~[CURVE, RUN, DAY]), $days, $open, $factors);
   let floating = $rules->filter(r|$r.INDEX_NO != 0)->select(~[PROJECTION, INDEX_NO])->distinct()->join($curves->project(~[CN: c|$c.CURVE, CR: c|$c.RUN]), JoinKind.INNER, {r, c|$r.PROJECTION == $c.CN})->join($runs, JoinKind.INNER, {r, v|$r.CR == $v.RUN})
     ->join($indices->rename(~INDEX_NO, ~IX), JoinKind.INNER, {r, i|$r.INDEX_NO == $i.IX});
   let known = pricing::rates::known($floating->select(~[RUN, DAY, TS, INDEX_NO, RATE_INDEX]));
   let nights = pricing::rates::nights($floating->filter(r|!$r.IS_TERM)->select(~[RUN, DAY, PROJECTION, INDEX_NO, FIX_CAL, INDEX_DAYS]), $days, $factors, $known);
-  let periods = $dated->filter(p|$p.INDEX_NO == 0)->project(~[PR: p|$p.RULE, I: p|$p.I, ANNUITY: p|$p.ANNUITY, INDEX_RATE: p|0.0, MISSES: p|if($p.I < 0, |$p.DAY, |[])])
+  let periods = $dated->filter(p|$p.INDEX_NO == 0)->project(~[PR: p|$p.RULE, I: p|$p.I, ANNUITY: p|$p.ANNUITY, INDEX_RATE: p|0.0, MISSES: p|if($p.I < 0, |$p.DAY, |[]),
+      PAID_AT: p|$p.PAID_AT, SLOPE: p|0.0, FROM_AT: p|0, TO_AT: p|0, FROM_NEXT: p|0, FROM_SHARE: p|0.0, TO_NEXT: p|0, TO_SHARE: p|0.0])
     ->concatenate(pricing::rates::term($dated->join($indices->filter(i|$i.IS_TERM)->without(~[RATE_INDEX, IS_TERM, IWHY])->rename(~INDEX_NO, ~IX), JoinKind.INNER, {p, i|$p.INDEX_NO == $i.IX})->without(~[ENDS, IX]), $days, $open, $factors, $known))
-    ->concatenate(pricing::rates::overnight($dated->join($indices->filter(i|!$i.IS_TERM)->project(~[IX: i|$i.INDEX_NO]), JoinKind.INNER, {p, i|$p.INDEX_NO == $i.IX})->select(~[RULE, I, ANNUITY, STARTS, ENDS, PROJECTION, INDEX_NO]), $nights));
+    ->concatenate(pricing::rates::overnight($dated->join($indices->filter(i|!$i.IS_TERM)->project(~[IX: i|$i.INDEX_NO]), JoinKind.INNER, {p, i|$p.INDEX_NO == $i.IX})->select(~[RULE, I, PAID_AT, ANNUITY, STARTS, ENDS, PROJECTION, INDEX_NO]), $nights));
 
-  // a contract's payouts are as its buyer sees them, for a quantity of 1; a trade's payments are as we do
-  $held->join(pricing::legs::worth($legs, $rules->without(~[FROM, MORE]), $periods, $known), JoinKind.LEFT, {h, p|$h.WHY->isEmpty() && ($h.QUANTITY != 0.0) && ($h.RUN == $p.QR) && ($h.CONTRACT == $p.QC) && ($h.CSA == $p.QS)})
-    ->project(~[RUN: h|$h.RUN, TRADE_ID: h|$h.TRADE_ID, IS_LIVE: h|$h.IS_LIVE, IS_HELD: h|$h.WHY->isEmpty(), PART: h|if($h.PART_ID->coalesce('') == '', |'TRADE', |'PAYOUT'), PART_ID: h|if($h.PART_ID->coalesce('') == '', |$h.TRADE_ID, |$h.PART_ID->toOne()), CCY: h|$h.CCY->coalesce(''), VALUE: h|$h.QUANTITY * $h.VALUE->coalesce(0.0), WHY: h|$h.WHY->coalesce($h.PWHY)])
-    ->concatenate($owed->extend(~DK: p|($p.DISCOUNT * 100000) + $p.PAID)->join($factors->select(~[KEY, DF]), JoinKind.LEFT, {p, f|($p.DK == $f.KEY) && ($p.PAID <= pricing::days::latest())})
-      ->project(~[RUN: p|$p.OR, TRADE_ID: p|$p.OT, IS_LIVE: p|true, IS_HELD: p|true, PART: p|'PAYMENT', PART_ID: p|$p.PAYMENT_ID, CCY: p|$p.CCY, VALUE: p|$p.AMOUNT * $p.DF->coalesce(0.0),
-        WHY: p|if($p.WHY->isEmpty() && $p.DF->isEmpty(), |'INVALID_TRADE: it is due after 2173, which no curve reaches', |$p.WHY)]))
+  let ruled = pricing::legs::ruled($legs, $rules->without(~[FROM, MORE]));
+  let due = $owed->extend(~DK: p|($p.DISCOUNT * 100000) + $p.PAID)->join($factors->select(~[KEY, DF]), JoinKind.LEFT, {p, f|($p.DK == $f.KEY) && ($p.PAID <= pricing::days::latest())});
+
+  // a contract's payouts are as its buyer sees them, for a quantity of 1; a trade's payments are as we do.  KNOT is 0 on what a
+  // part is worth, and a curve's point on what it gains with that point
+  let values = $held->join(pricing::legs::worth($ruled, $periods, $known), JoinKind.LEFT, {h, p|$h.WHY->isEmpty() && ($h.QUANTITY != 0.0) && ($h.RUN == $p.QR) && ($h.CONTRACT == $p.QC) && ($h.CSA == $p.QS)})
+    ->project(~[RUN: h|$h.RUN, TRADE_ID: h|$h.TRADE_ID, IS_LIVE: h|$h.IS_LIVE, IS_HELD: h|$h.WHY->isEmpty(), PART: h|if($h.PART_ID->coalesce('') == '', |'TRADE', |'PAYOUT'), PART_ID: h|if($h.PART_ID->coalesce('') == '', |$h.TRADE_ID, |$h.PART_ID->toOne()), KNOT: h|0, CCY: h|$h.CCY->coalesce(''), VALUE: h|$h.QUANTITY * $h.VALUE->coalesce(0.0), WHY: h|$h.WHY->coalesce($h.PWHY)])
+    ->concatenate($due->project(~[RUN: p|$p.OR, TRADE_ID: p|$p.OT, IS_LIVE: p|true, IS_HELD: p|true, PART: p|'PAYMENT', PART_ID: p|$p.PAYMENT_ID, KNOT: p|0, CCY: p|$p.CCY, VALUE: p|$p.AMOUNT * $p.DF->coalesce(0.0),
+        WHY: p|if($p.WHY->isEmpty() && $p.DF->isEmpty(), |'INVALID_TRADE: it is due after 2173, which no curve reaches', |$p.WHY)]));
+  let reads = pricing::periods::reads($periods->without(~[MISSES]));
+  let weights = pricing::markets::weights($stretches, $reads->select(~[KEY])->concatenate($due->project(~[KEY: p|$p.DK]))->distinct());
+  let gains = pricing::legs::gains($ruled, $reads, $weights);
+
+  let signed = if($withDeltas,
+        |$values->concatenate($held->join($gains, JoinKind.INNER, {h, g|$h.WHY->isEmpty() && ($h.QUANTITY != 0.0) && ($h.RUN == $g.QR) && ($h.CONTRACT == $g.QC) && ($h.CSA == $g.QS)})
+            ->project(~[RUN: h|$h.RUN, TRADE_ID: h|$h.TRADE_ID, IS_LIVE: h|true, IS_HELD: h|true, PART: h|'PAYOUT', PART_ID: h|'', KNOT: h|$h.KNOT, CCY: h|$h.CCY, VALUE: h|$h.QUANTITY * $h.GAINS, WHY: h|$h.WHY]))
+          ->concatenate($due->join($weights, JoinKind.INNER, {p, w|$p.DK == $w.WEIGHT_KEY})
+            ->project(~[RUN: p|$p.OR, TRADE_ID: p|$p.OT, IS_LIVE: p|true, IS_HELD: p|true, PART: p|'PAYMENT', PART_ID: p|'', KNOT: p|$p.KNOT, CCY: p|$p.CCY, VALUE: p|0.0 - (($p.AMOUNT * $p.DF->coalesce(0.0)) * $p.WEIGHT), WHY: p|$p.WHY])),
+        |$values)
+    // read here for both, since a class's rows are written out again at each read of them
     ->join(pricing::trades::sides($runs->select(~[RUN, DAY, TS])), JoinKind.LEFT, {v, s|$v.IS_LIVE && ($v.RUN == $s.SR) && ($v.TRADE_ID == $s.ST)})
     ->filter(v|$v.IS_CANCELLED != true)
     ->extend(~IS_KNOWN: v|!$v.IS_HELD || ($v.IS_CANCELLED->isNotEmpty() && $v.IS_BOUGHT->isNotEmpty()))
-    ->project(~[RUN: v|$v.RUN, TRADE_ID: v|$v.TRADE_ID, PART: v|if($v.IS_KNOWN, |$v.PART, |'TRADE'), PART_ID: v|if($v.IS_KNOWN, |$v.PART_ID, |$v.TRADE_ID), CCY: v|$v.CCY, VALUE: v|if(($v.PART == 'PAYOUT') && ($v.IS_BOUGHT == false), |0.0 - $v.VALUE, |$v.VALUE),
+    ->project(~[RUN: v|$v.RUN, TRADE_ID: v|$v.TRADE_ID, PART: v|if($v.IS_KNOWN, |$v.PART, |'TRADE'), PART_ID: v|if($v.IS_KNOWN, |$v.PART_ID, |$v.TRADE_ID), KNOT: v|$v.KNOT, CCY: v|$v.CCY, VALUE: v|if(($v.PART == 'PAYOUT') && ($v.IS_BOUGHT == false), |0.0 - $v.VALUE, |$v.VALUE),
         WHY: v|if($v.IS_KNOWN, |$v.WHY, |'INVALID_TRADE: its ' + if($v.IS_CANCELLED->isEmpty(), |'status', |'side') + ' is not one trade-capture knows')])
-    ->filter(v|($v.PART != 'TRADE') || $v.WHY->isNotEmpty())
-    ->concatenate($every->filter(r|$r.WHY->isNotEmpty())->join($asked, JoinKind.INNER, {r, t|true})->project(~[RUN: r|$r.RUN, TRADE_ID: r|$r.TRADE_ID, PART: r|'TRADE', PART_ID: r|$r.TRADE_ID, CCY: r|'', VALUE: r|0.0, WHY: r|$r.WHY]))
+    ->filter(v|($v.PART != 'TRADE') || $v.WHY->isNotEmpty());
+  let points = $curves->select(~[CURVE, MARKET, CURVE_ID])->join(#>{market_data::Store.MD_CURVE_KNOT}#->filter(k|$k.MODEL_ID == $model)->project(~[KR: k|$k.MARKET_ID, KC: k|$k.CURVE_ID, PILLAR: k|$k.PILLAR, KNOT_DATE: k|$k.KNOT_DATE]), JoinKind.INNER, {c, k|($c.MARKET == $k.KR) && ($c.CURVE_ID == $k.KC)})
+    ->project(~[POINT: k|($k.CURVE * 100000) + pricing::days::number($k.KNOT_DATE), CURVE_ID: k|$k.CURVE_ID, PILLAR: k|$k.PILLAR]);
+
+  if($withDeltas,
+      |$signed->extend(~OF: v|if($v.KNOT == 0, |$v.PART, |''))->groupBy(~[RUN, TRADE_ID, OF, PART_ID, KNOT, CCY], ~[SUM: v|$v.VALUE : y|$y->sum(), WHY: v|$v.WHY : y|$y->max()])->join($points, JoinKind.LEFT, {v, k|$v.KNOT == $k.POINT})
+        ->project(~[RUN: v|$v.RUN, TRADE_ID: v|$v.TRADE_ID, MEASURE: v|if($v.KNOT == 0, |'VALUE', |'DELTA'), PART: v|if($v.KNOT == 0, |$v.OF, |$v.CURVE_ID->toOne()), PART_ID: v|if($v.KNOT == 0, |$v.PART_ID, |$v.PILLAR->toOne()), CCY: v|$v.CCY, VALUE: v|$v.SUM->toOne() * if($v.KNOT == 0, |1.0, |0.0001), WHY: v|$v.WHY]),
+      |$signed->project(~[RUN: v|$v.RUN, TRADE_ID: v|$v.TRADE_ID, MEASURE: v|'VALUE', PART: v|$v.PART, PART_ID: v|$v.PART_ID, CCY: v|$v.CCY, VALUE: v|$v.VALUE, WHY: v|$v.WHY]))
+    ->concatenate($every->filter(r|$r.WHY->isNotEmpty())->join($asked, JoinKind.INNER, {r, t|true})->project(~[RUN: r|$r.RUN, TRADE_ID: r|$r.TRADE_ID, MEASURE: r|'VALUE', PART: r|'TRADE', PART_ID: r|$r.TRADE_ID, CCY: r|'', VALUE: r|0.0, WHY: r|$r.WHY]))
     ->join($every->project(~[R: r|$r.RUN, VALUATION_ID: r|$r.VALUATION_ID]), JoinKind.INNER, {v, r|$v.RUN == $r.R})
-    ->select(~[VALUATION_ID, TRADE_ID, PART, PART_ID, CCY, VALUE, WHY]);
+    ->select(~[VALUATION_ID, TRADE_ID, MEASURE, PART, PART_ID, CCY, VALUE, WHY]);
+}
+
+// Those rows, where no trade among them is refused.
+function pricing::unrefused(rows: Relation<(VALUATION_ID:String[1], TRADE_ID:String[1], MEASURE:String[1], PART:String[1], PART_ID:String[1], CCY:String[1], VALUE:Float[1], WHY:String[0..1])>[1]): Relation<(VALUATION_ID:String[1], TRADE_ID:String[1], MEASURE:String[1], PART:String[1], PART_ID:String[1], CCY:String[1], VALUE:Float[1], WHY:String[0..1])>[1]
+{
+  $rows->filter(v|if($v.WHY->isEmpty(), |true, |fail($v.WHY->toOne() + ' (trade ' + $v.TRADE_ID + if($v.PART == 'TRADE', |'', |', ' + $v.PART_ID) + ', at ' + $v.VALUATION_ID + ')')))
 }
 
 // What each trade asked is worth at each valuation, by payout and payment, in the currency each is paid in.  A trade that cannot be
@@ -881,16 +999,34 @@ function pricing::valued(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID
 function pricing::values(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID:String[1], VALUATION_TS:DateTime[1])>[1], trades: Relation<(TRADE_ID:String[1], TRADE_DATE:StrictDate[1], CAPTURE_TIME:DateTime[1])>[1], model: String[1]):
   Relation<(VALUATION_ID:String[1], MODEL_ID:String[1], TRADE_ID:String[1], PART:String[1], PART_ID:String[1], CCY:String[1], VALUE:Float[1])>[1]
 {
-  pricing::valued($valuations, $trades, $model)
-    ->filter(v|if($v.WHY->isEmpty(), |true, |fail($v.WHY->toOne() + ' (trade ' + $v.TRADE_ID + if($v.PART == 'TRADE', |'', |', ' + $v.PART_ID) + ', at ' + $v.VALUATION_ID + ')')))
+  pricing::unrefused(pricing::valued($valuations, $trades, $model, false))
     ->project(~[VALUATION_ID: v|$v.VALUATION_ID, MODEL_ID: v|$model, TRADE_ID: v|$v.TRADE_ID, PART: v|$v.PART, PART_ID: v|$v.PART_ID, CCY: v|$v.CCY, VALUE: v|$v.VALUE])
+}
+
+// What each trade asked gains at each valuation as the zero rate at one point of one curve rises by a basis point, the others
+// staying: its derivative, times 0.0001.  A trade has a row for each point it moves with, and a book's deltas are its trades',
+// added up.
+function pricing::deltas(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID:String[1], VALUATION_TS:DateTime[1])>[1], trades: Relation<(TRADE_ID:String[1], TRADE_DATE:StrictDate[1], CAPTURE_TIME:DateTime[1])>[1], model: String[1]):
+  Relation<(VALUATION_ID:String[1], MODEL_ID:String[1], TRADE_ID:String[1], CURVE_ID:String[1], PILLAR:String[1], CCY:String[1], DELTA:Float[1])>[1]
+{
+  // a refused trade is kept to here, so that it stops the query
+  pricing::unrefused(pricing::valued($valuations, $trades, $model, true)->filter(v|($v.MEASURE == 'DELTA') || $v.WHY->isNotEmpty()))
+    ->project(~[VALUATION_ID: v|$v.VALUATION_ID, MODEL_ID: v|$model, TRADE_ID: v|$v.TRADE_ID, CURVE_ID: v|$v.PART, PILLAR: v|$v.PART_ID, CCY: v|$v.CCY, DELTA: v|$v.VALUE])
+}
+
+// Both, from one run.  MEASURE is VALUE, or DELTA: its PART is the curve then, and its PART_ID the pillar.
+function pricing::results(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID:String[1], VALUATION_TS:DateTime[1])>[1], trades: Relation<(TRADE_ID:String[1], TRADE_DATE:StrictDate[1], CAPTURE_TIME:DateTime[1])>[1], model: String[1]):
+  Relation<(VALUATION_ID:String[1], MODEL_ID:String[1], TRADE_ID:String[1], MEASURE:String[1], PART:String[1], PART_ID:String[1], CCY:String[1], VALUE:Float[1])>[1]
+{
+  pricing::unrefused(pricing::valued($valuations, $trades, $model, true))
+    ->project(~[VALUATION_ID: v|$v.VALUATION_ID, MODEL_ID: v|$model, TRADE_ID: v|$v.TRADE_ID, MEASURE: v|$v.MEASURE, PART: v|$v.PART, PART_ID: v|$v.PART_ID, CCY: v|$v.CCY, VALUE: v|$v.VALUE])
 }
 
 // The trades that pricing::values would refuse, and why: what is wrong with a trade or its contract once, and with a payout by name.
 function pricing::refusals(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID:String[1], VALUATION_TS:DateTime[1])>[1], trades: Relation<(TRADE_ID:String[1], TRADE_DATE:StrictDate[1], CAPTURE_TIME:DateTime[1])>[1], model: String[1]):
   Relation<(VALUATION_ID:String[1], MODEL_ID:String[1], TRADE_ID:String[1], PART:String[1], PART_ID:String[1], REASON:String[1], DETAIL:String[1])>[1]
 {
-  pricing::valued($valuations, $trades, $model)->filter(v|$v.WHY->isNotEmpty())->select(~[VALUATION_ID, TRADE_ID, PART, PART_ID, WHY])->distinct()
+  pricing::valued($valuations, $trades, $model, false)->filter(v|$v.WHY->isNotEmpty())->select(~[VALUATION_ID, TRADE_ID, PART, PART_ID, WHY])->distinct()
     ->project(~[VALUATION_ID: v|$v.VALUATION_ID, MODEL_ID: v|$model, TRADE_ID: v|$v.TRADE_ID, PART: v|$v.PART, PART_ID: v|$v.PART_ID,
         REASON: v|$v.WHY->toOne()->substring(0, $v.WHY->toOne()->indexOf(':')), DETAIL: v|$v.WHY->toOne()->substring($v.WHY->toOne()->indexOf(':') + 2)])
 }
