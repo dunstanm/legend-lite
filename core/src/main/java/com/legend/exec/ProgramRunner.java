@@ -561,10 +561,9 @@ public final class ProgramRunner {
                     throw refused;
                 }
             }
-            // a random part, so that two writes which clashed do not meet again
-            Wait.pause(java.time.Duration.ofMillis(
-                    java.util.concurrent.ThreadLocalRandom.current().nextLong(wait, 4 * wait + 1)),
-                    com.legend.base.RunScope.control());
+            // part of the pause is the run's own, from its id, so that two writes which clashed do not meet again
+            long own = com.legend.base.RunScope.execution().getLeastSignificantBits() >>> (8 * left);
+            Wait.pause(java.time.Duration.ofMillis(wait + own % (3 * wait + 1)), com.legend.base.RunScope.control());
             fresh.run();
         }
     }
