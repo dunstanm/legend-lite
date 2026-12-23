@@ -231,7 +231,7 @@ public final class HistoryPlanner {
                     + " (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
         }
         List<String> names = Stream.concat(columns.columns().stream().map(com.legend.protocol.TypeExpression.Column::name),
-                Stream.ofNullable(read.deleteIndicator()).map(Protocol.PIngestDeleteIndicator::deleteField)).toList();
+                read.deleteIndicator() == null ? Stream.of() : Stream.of(read.deleteIndicator().deleteField())).toList();
         List<String> added = appended ? IngestWords.BATCHES : IngestWords.MILESTONES;
         for (String name : names) {
             if (added.stream().anyMatch(name::equalsIgnoreCase)) {
