@@ -13,7 +13,7 @@ export const SWAPS_DESK: LiveDesk = {
       label: 'Swaps desk: a book of 1,000 swaps, priced live in this tab',
       about: 'A rates desk\'s day: its interest-rate swaps in dollars, euros and sterling, each priced from its own terms by lite\'s '
         + 'pricing library as the market moves -- what the book is worth, what it made since last close and why, its DV01 by tenor, '
-        + 'the rates the desk quotes, its clients, and two years of its curves. DuckDB in this tab computes every figure; the market and the trades are simulated.',
+        + 'what a bad day would cost it, the rates the desk quotes, its clients, and two years of its curves. DuckDB in this tab computes every figure; the market and the trades are simulated.',
     },
   },
   on: [SWAPS_IN_TAB.runtime, SWAPS_DEPLOYMENT],

@@ -689,10 +689,12 @@ public final class PlanRunner {
         }
     }
 
-    /** {@code e}, the database's own words or a raise of its reading, the file named (its reader cannot name it). */
+    /** {@code e}, a refusal of the file, with the file named: the database's own words do not say which it is; a raise of
+     *  lite's own may. */
     private static com.legend.error.DataError inFile(com.legend.executionplan.DataRef file,
             com.legend.error.DataError e) {
-        return new com.legend.error.DataError("the file '" + file.name() + "': " + e.getMessage(), e);
+        return e.record() != null && e.record().values().contains(file.name()) ? e
+                : new com.legend.error.DataError("the file '" + file.name() + "': " + e.getMessage(), e);
     }
 
     /** A copy of {@code bytes}, the runner's own, read by the database's own reader: each statement's {@code ?} the

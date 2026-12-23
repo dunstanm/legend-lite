@@ -852,6 +852,9 @@ test_suite(
         # 2026-12-09, on P0's pull request: "First byte, run-ahead, speed and concurrency move to a target of their own
         # that the nightly runs, gated on Linux x86_64, and that PR shards don't"): nightly_reports
         "//core:arrow_scorecard_timing_test",
+        # an ingest's files landed as history on a Snowflake account: its credentials and its cost
+        "//core:history_loads_snowflake_test",
+        "//core:history_milestoned_loads_snowflake_test",
         # the identifier escaping measured on a live cloud (core/BUILD.bazel's identifier_escaping_cloud_probe, the
         # orchestrator's item 4, 2026-11-13): manual, external and local, a measurement run by hand -- an account's
         # credentials (LEGENDLITE_PCT_CLOUD_PROPERTIES) and its cost; found in no lane by CI's lane guard on PR #101
@@ -942,10 +945,10 @@ test_suite(
 #   into theirs -- early shards, and late ones that wait for the build-stage jobs they read. Until
 #   2026-12-10 the heavy correctness tests were here too (nightly_servers, nightly_pct, nightly_corpora): CI where Bazel
 #   judges, PR 5, made them the lanes `servers`, `pct_more` and `corpora` above.
-# - THE CLOUD (`cloud_*`): each database's group the union of its jobs' suites (four for each database's PCT, channels
-#   A and B; two for Snowflake's #TS tests: below), the repository's credentials, a red to the night's issue, and on a
-#   PR only by its label run-cloud (2026-12-09; the clouds' money). A job's tests run at once (the warehouse is billed
-#   while it is up, and these wait on it: the cloud jobs within eight minutes, 2026-12-11).
+# - THE CLOUD (`cloud_*`): each database's group the union of its jobs' suites (below), the repository's credentials, a
+#   red to the night's issue, and on a PR only by its label run-cloud (2026-12-09; the clouds' money). A job's tests run
+#   at once (the warehouse is billed while it is up, and these wait on it: the cloud jobs within eight minutes,
+#   2026-12-11).
 # - BY HAND (`heavy_dispatch`).
 # - THE KNOWN REDS (`known_red`, `cloud_bigquery_known_red`), the nightly's quarantine, below.
 
@@ -1224,6 +1227,16 @@ test_suite(
     tests = [
         ":cloud_snowflake_ts_island",
         ":cloud_snowflake_ts_replay",
+    ],
+)
+
+# an ingest's files landed as history on Snowflake, its cases at once
+test_suite(
+    name = "cloud_snowflake_history",
+    tags = ["manual"],
+    tests = [
+        "//core:history_loads_snowflake_test",
+        "//core:history_milestoned_loads_snowflake_test",
     ],
 )
 

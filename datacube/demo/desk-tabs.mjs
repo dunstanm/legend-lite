@@ -22,7 +22,7 @@ export const shownTiles = (page) => page.evaluate(() => [...document.querySelect
       id: t.getAttribute('data-tile'),
       kind: grid ? 'grid' : 'chart',
       rows: t.querySelectorAll('.dc-row:not(.dc-total)').length,
-      drawn: Boolean(t.querySelector('.dc-chartpanel-chart canvas, .dc-ts-chart canvas, .dc-kpi-value, .dc-feed-card')),
+      drawn: Boolean(t.querySelector('.dc-chartpanel-chart canvas, .dc-ts-chart canvas, .dc-feed-card')) || text('.dc-kpi-value').some((x) => x !== '\u2014'),
       errors: text('.dc-error, [role="alert"], .dc-chartpanel-error, .dc-ts-banner.dc-ts-bad'),
       // what it shows, for a tick: its first cells, its KPI's figure, its feed's first cards
       shows: [...t.querySelectorAll('.dc-cell, .dc-kpi-value, .dc-feed-card')].slice(0, 80).map((e) => e.textContent).join('|'),

@@ -461,7 +461,9 @@ class SystemArchitectureTest {
             java.util.Map.entry("mongodb_connector", "com.legend.exec.MongoDbConnector"),
             // Postgres's JSON cells, beside its driver (the plan path program's step 9, 2026-10-19): on the product
             // jars since 2026-10-30 (D69, the audit's finding: a registered JDBC class no rule here had judged)
-            java.util.Map.entry("postgres_cells", "com.legend.exec.PostgresCells"));
+            java.util.Map.entry("postgres_cells", "com.legend.exec.PostgresCells"),
+            // 2026-12-23: Snowflake's upload of a file, beside the drivers (docs/designs/2026-12-22-lakehouse-end-to-end.md)
+            java.util.Map.entry("snowflake_cells", "com.legend.exec.SnowflakeCells"));
 
     /**
      * Every rule here judges {@link #CORE_PROD_CLASSES}; a product library missing from it is a library

@@ -153,6 +153,11 @@ class OneWaitGuardTest {
                 + " database to cancel again, at most four times, and ten seconds after the stop closes the connections"
                 + " the run still holds (2026-12-23, PR #412); the scheduler's thread joined for 5 s at the server's"
                 + " stop", "synchronized", "Thread.sleep", "join()"));
+        // 2026-12-23, history loads on Snowflake (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): a load's own
+        // thread waits for the threads that send its file's parts, which no other run shares or waits for; its run's stop
+        // closes what they read, which ends them.
+        r.put("core/src/main/snowflake/com/legend/exec/SnowflakeCells.java", row("a load waits for its own file's parts,"
+                + " sent on its own threads; its run's stop ends their reading", "Future"));
         return r;
     }
 

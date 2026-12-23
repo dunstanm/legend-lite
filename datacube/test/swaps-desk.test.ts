@@ -34,9 +34,9 @@ const START = Date.parse(`${TODAY}T14:00:00Z`);
 
 type Row = Readonly<Record<string, unknown>>;
 
-/** The desk's page, the saved file as it is, and the five queries its grids read. */
+/** The desk's page, the saved file as it is, and the queries its grids read. */
 const file = readFileSync(runfileFromEnv('SWAPS_PAGE'), 'utf8');
-const [BOOK, RISK, LADDER, QUOTES, HISTORY] = ['book', 'risk', 'ladder', 'quotes', 'history'].map((name) => readsOf(file).find((q) => q === `swaps::screens::${name}()`)!) as [string, string, string, string, string];
+const [BOOK, RISK, LADDER, QUOTES, HISTORY, SCENARIOS, STRESS] = ['book', 'risk', 'ladder', 'quotes', 'history', 'scenarios', 'stress'].map((name) => readsOf(file).find((q) => q === `swaps::screens::${name}()`)!) as [string, string, string, string, string, string, string];
 
 let db: NodeDuckDb;
 let desk: LiveSwaps;
@@ -177,6 +177,51 @@ describe('the swaps desk in the tab', () => {
     for (const q of quotes) near(number(q, 'parRateAtClose'), struck.get(`${q['index']} ${q['years']}`)!, 0.01, `${q['index']} ${q['tenor']}`);
   });
 
+  it('says what a bad day would cost: every past day again on the whole book, and what would do it, point by point', async () => {
+    assert.deepEqual(await rows(SCENARIOS), [], 'worked out once it is asked for');
+    await desk.stress();
+    const scenarios = (await rows(SCENARIOS)).sort((a, b) => number(a, 'place') - number(b, 'place'));
+    const [past, whatIfs] = ['Past day', 'What if'].map((kind) => scenarios.filter((s) => s['kind'] === kind)) as [Row[], Row[]];
+    assert.deepEqual(whatIfs.map((s) => s['scenario']).sort(),
+      ['All rates +100bp', 'All rates -100bp', 'Flatter: 2Y +25bp, 10Y -25bp', 'Steeper: 2Y -25bp, 10Y +25bp']);
+    // two years of days, each once, the worst first; and one in a hundred is worse than the one marked VaR
+    assert.ok(past.length > 500 && new Set(past.map((s) => String(s['day']))).size === past.length, `${past.length} days`);
+    for (const all of [past, whatIfs]) all.forEach((s, i) => assert.ok(s['place'] === i + 1 && (i === 0 || number(s, 'pnl') >= number(all[i - 1], 'pnl')), String(s['scenario'])));
+    assert.deepEqual(past.filter((s) => s['mark'] !== '').map((s) => [s['mark'], s['place']]), [['Worst', 1], ['VaR', Math.floor(past.length / 100) + 1]]);
+
+    const total = (of: readonly Row[], column: string): number => of.reduce((sum, r) => sum + number(r, column), 0);
+    const parts = new Map<string, Row[]>();
+    for (const r of await rows(`${STRESS}->filter(s|$s.place <= 10)`)) parts.set(String(r['scenario']), [...parts.get(String(r['scenario'])) ?? [], r]);
+    const byPoint = new Map<string, Row[]>();
+    for (const s of scenarios.filter((s) => number(s, 'place') <= 10)) {
+      const at = String(s['scenario']);
+      const all = parts.get(at)!;
+      near(total(all, 'pnl'), number(s, 'pnl'), 0.01, at);
+      const points = all.filter((r) => r['point'] !== 'Convexity');
+      for (const r of points) near(number(r, 'pnl'), number(r, 'dv01') * number(r, 'rateMove'), 0.01, `${at} ${String(r['point'])}`);
+      // the swaps were priced again and the DV01s before it: what they leave is of the second order, as the day's P&L's is
+      const furthest = Math.max(...points.map((r) => Math.abs(number(r, 'rateMove')))) / 10_000;
+      near(total(points, 'pnl'), number(s, 'pnl'), 1 + 30 * furthest * points.reduce((sum, r) => sum + Math.abs(number(r, 'pnl')), 0), at);
+      byPoint.set(at, points);
+    }
+    // a hundred basis points up everywhere is a hundred times the DV01 the Risk tab shows
+    near(total(byPoint.get('All rates +100bp')!, 'pnl'), 100 * total(await rows(RISK), 'dv01'), 0.01, 'DV01');
+    // and a past day's moves are those between its close and the one before, as the History tab has them
+    const named = new Map((await rows('#>{swaps::Lake.RSK_RISK_FACTOR}#->select(~[FACTOR_ID, FACTOR_NAME])')).map((f) => [f['FACTOR_NAME'], String(f['FACTOR_ID']).replace('_', ' ')]));
+    const worst = past[0]!;
+    const closes = new Map<string, number[]>();
+    for (const h of await rows(`${HISTORY}->filter(h|$h.date <= %${String(worst['day']).slice(0, 10)})->sort(~date->ascending())`)) {
+      const point = `${named.get(h['curve'])} ${String(h['tenor'])}`;
+      closes.set(point, [...closes.get(point) ?? [], number(h, 'rate')]);
+    }
+    const checked = byPoint.get(String(worst['scenario']))!.filter((r) => closes.has(String(r['point'])));
+    assert.ok(new Set(checked.map((r) => r['point'])).size > 20, `${checked.length} points of the worst day`);
+    for (const r of checked) {
+      const [before, then] = closes.get(String(r['point']))!.slice(-2) as [number, number];
+      near(number(r, 'rateMove'), (then - before) * 100, 0.02, `${String(worst['scenario'])} ${String(r['point'])}`);
+    }
+  });
+
   it('moves with the market, a client dealing every few moves', async () => {
     const before = await rows(QUOTES);
     for (let i = 0; i < 5; i++) {
@@ -195,6 +240,14 @@ describe('the swaps desk in the tab', () => {
     assert.ok(days.slice(4).every((d) => String(d['date']) < TODAY), 'and one day of each');
   });
 
+  it('says what a bad day would cost the desk it has become, once asked again', async () => {
+    await desk.stress();
+    assert.equal(desk.counts.stresses, 2);
+    const sum = (of: readonly Row[], column: string): number => of.reduce((all, r) => all + number(r, column), 0);
+    const up = await rows(`${STRESS}->filter(s|($s.scenario == 'All rates +100bp') && ($s.point != 'Convexity'))`);
+    near(sum(up, 'pnl'), 100 * sum(await rows(RISK), 'dv01'), 0.01, 'after five moves of the market and a new deal');
+  });
+
   it('says why at every moment of a move: the rates landed, the values not yet priced from them', async () => {
     await explained();
     const conn = db.connect() as { query(sql: string): { toArray(): Record<string, unknown>[] } };
@@ -209,6 +262,8 @@ describe('the swaps desk in the tab', () => {
     assert.equal(values.length, 2 * (SWAPS + QUOTED) - MORNING + 1);
     const deltas = await rows('#P{swaps::Desk.swap_deltas}#', deployed);
     assert.equal(new Set(deltas.map((d) => `${d['VALUATION_ID']} ${d['TRADE_ID']}`)).size, values.length, 'each has its deltas');
+    const stress = await rows('#P{swaps::Desk.book_stress}#', deployed);
+    assert.ok(new Set(stress.map((s) => s['SCENARIO_ID'])).size > 500 && stress.every((s) => typeof s['PNL'] === 'number'), `${stress.length} rows of the stress run`);
     const fixings = await rows("#P{swaps::Desk.fixings_of('USD-SOFR')}#", deployed);
     assert.ok(fixings.length > 250 && fixings.every((f) => number(f, 'FIXING_RATE') > 0), `${fixings.length} fixings`);
     const tables = await planner.tables(model);
@@ -226,7 +281,7 @@ describe('the swaps desk in the tab', () => {
   });
 
   it('has a page saved as any is: its queries the model\'s own functions, over its data space, of the columns the compiler gives', async () => {
-    assert.deepEqual(readPage(file).sheets.map((s) => s.name), ['Book', 'P&L', 'Risk', 'Swaps', 'Rates', 'Clients', 'History']);
+    assert.deepEqual(readPage(file).sheets.map((s) => s.name), ['Book', 'P&L', 'Risk', 'Stress', 'Swaps', 'Rates', 'Clients', 'History']);
     await checkDeskFile(file, planner, { of: /^swaps::screens::\w+\(\)$/, project: SWAPS_PROJECT, space: SWAPS_SPACE, context: SWAPS_IN_TAB.name });
   });
 
@@ -234,7 +289,7 @@ describe('the swaps desk in the tab', () => {
     const models = modelShelf(await planner.modelElements(model), (...of) => planner.mapped(model, ...of));
     const at = models.places.find((p) => p.title === 'Swaps desk: In this tab (DuckDB)');
     const classes = models.at(at!.id).map((o) => `${o.of}::${o.name}`);
-    for (const name of ['swaps::Swap', 'swaps::SwapValue', 'swaps::SwapDelta', 'curves::CurvePoint', 'counterparty::Counterparty', 'positions::Book']) {
+    for (const name of ['swaps::Swap', 'swaps::SwapValue', 'swaps::SwapDelta', 'swaps::BookStress', 'swaps::BookDelta', 'curves::CurvePoint', 'counterparty::Counterparty', 'positions::Book']) {
       assert.ok(classes.includes(name), `${name} among ${classes.join(', ')}`);
     }
   });

@@ -143,8 +143,12 @@ class FixtureWriteCensusTest {
      *  and its rows written through the very sessions the tests are about, which no model's data can say
      *  (SharedDuckDbFilesTest, 10; DuckDbClashedWritesTest, 8). 972 -> 973 (2026-12-23, the same proposal's read-only
      *  transactions): a request that reads shown refused a change to its file and still making a temporary table of its
-     *  own, which no model's data can say (KeptDuckDbFilesTest, 1). */
-    private static final int CEILING = 973;
+     *  own, which no model's data can say (KeptDuckDbFilesTest, 1). 973 -> 976 (2026-12-23, history loads on
+     *  Snowflake): each test's own schema on the account, made and dropped, and how the suite's session is sent its
+     *  rows (an ALTER SESSION), none of them a row (HistoryLoadsSnowflakeTest, 3). 976 -> 977 (2026-12-23, those loads
+     *  rebuilt with a lock for each ingest): the test that a load waits for its own ingest's alone holds that ingest's
+     *  lock in a session of its own, by an UPDATE that changes nothing and is rolled back. */
+    private static final int CEILING = 977;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -175,6 +179,10 @@ class FixtureWriteCensusTest {
             // memory shown spilling to its folder needs some 400 MB generated in the engine itself (one CREATE ... AS
             // SELECT from range), which no model's data says
             Map.entry("core/src/test/java/com/legend/exec/DuckDbEngineBudgetTest.java", 1),
+            // 2026-12-23, history loads on Snowflake: each test's own schema there, made and dropped, and its session's
+            // formats (the ceiling's note)
+            // 3 -> 4 (2026-12-23): an ingest's lock held by another session (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsSnowflakeTest.java", 4),
             // 2026-11-12, the C checkpoint's MUST-FIX 1: the savepoint's three stand-in texts, typed by Unplanned.sql
             Map.entry("core/src/test/java/com/legend/exec/ProgramRunnerTest.java", 3),
             Map.entry("core/src/test/java/com/legend/exec/ExecutorTest.java", 4),

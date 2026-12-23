@@ -781,8 +781,7 @@ public final class Sessions {
     }
 
     /** The opening for {@code def}: its database's connector's, from its specification, with its authentication
-     *  checked first: one that carries a credential is refused by name, never ignored (no session the platform opens
-     *  reads one yet). */
+     *  checked first: one that carries a credential is refused by name, never ignored. */
     public static Opening openingFor(com.legend.executionplan.Connection def) {
         if (!def.authentication().credentialFree()) {
             throw new com.legend.error.NotImplementedException(def.authentication().getClass().getSimpleName()
@@ -828,23 +827,35 @@ public final class Sessions {
                 session.state().settingsHeld(settings);
                 return session;
             }
-            return openedAt(DriverManager.getConnection(url.url(), connector.serverAccess()), settings);
+            return openedAt(connection(url, connector, connector.serverAccess()), settings);
         } catch (SQLException e) {
             throw RaisedErrors.connectionError(e);
         }
     }
 
-    /** A session on a connection to the server {@code url} reaches, signed in as {@code user}, for this session alone:
-     *  never pooled, so nothing signed in outlives it. */
-    static Session signedIn(Opening.Url url, DatabaseConnector connector, String user, String password,
+    /** A connection to {@code url}, or a refusal that says its database's driver is missing: not every one is part of the
+     *  program. */
+    private static Connection connection(Opening.Url url, DatabaseConnector connector, java.util.Properties access)
+            throws SQLException {
+        try {
+            DriverManager.getDriver(url.url());
+        } catch (SQLException e) {
+            throw new SQLException("the class path has no JDBC driver for " + connector.type() + ": add its jar",
+                    e.getSQLState(), e);
+        }
+        return DriverManager.getConnection(url.url(), access);
+    }
+
+    /** A session on a connection to the server {@code url} reaches, signed in with {@code credentials} (the connector's
+     *  {@link DatabaseConnector#signsIn}), for this session alone: never pooled, so nothing signed in outlives it. */
+    static Session signedIn(Opening.Url url, DatabaseConnector connector, java.util.Properties credentials,
             com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {
         com.legend.base.RunScope.opening("a session opened");
         asDeclared(connector, settings);
         java.util.Properties access = connector.serverAccess();
-        access.setProperty("user", user);
-        access.setProperty("password", password);
+        access.putAll(credentials);
         try {
-            return openedAt(DriverManager.getConnection(url.url(), access), settings);
+            return openedAt(connection(url, connector, access), settings);
         } catch (SQLException e) {
             throw RaisedErrors.connectionError(e);
         }

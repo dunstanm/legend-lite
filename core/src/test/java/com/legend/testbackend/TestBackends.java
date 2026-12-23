@@ -78,6 +78,12 @@ public final class TestBackends {
         };
     }
 
+    /** The properties file the clouds' backends sign in with ({@link CloudBackend}): what a test declares a connection
+     *  from. */
+    public static java.util.Properties cloudAccounts() {
+        return CloudBackend.properties();
+    }
+
     /** The platform's engine ({@code Databases.PLATFORM}, DuckDB) on a database in {@code file}, on a connection of its
      *  own ({@link DuckDbBackend#openFile}): the Arrow scorecard's relation and its raw read. */
     public static Connection platformFile(java.nio.file.Path file) throws SQLException {

@@ -34,7 +34,7 @@ public final class ViewFrames {
         if (md == null) {
             return null;
         }
-        for (var cb : md.classBindingsWithIncludes(cs.classFqn(), ctx::findMapping)) {
+        for (var cb : com.legend.compiler.element.MappingIncludes.ofClass(ctx, md, cs.classFqn())) {
             if (!(cb instanceof com.legend.model.MappingDefinition
                             .ClassBinding.Relational rb)
                     || !(rb.source() instanceof com.legend.model

@@ -49,8 +49,8 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
 - **Pass the two tables,** filtered as you like, and not a class's rows, which would be read again at every use.
 - **A trade not done by then, or cancelled, has no row.** One of quantity 0 has only its payments.
 - **Values are in each payout's own currency,** and are not summed across currencies.
-- **Priced so far:** fixed, term-rate and overnight legs, known amounts, and a trade's own payments. An FRA, a
-  lookback, a shift, a lock-out and booked cashflows are refused (`UNPRICED_TERMS`) until version 1's second part.
+- **Priced so far:** swaps, FRAs and deposits: fixed, term-rate and overnight legs, known amounts, and a trade's own
+  payments. A lookback, a shift, a lock-out and booked cashflows are refused (`UNPRICED_TERMS`) until version 1's last part.
 - **The reasons a trade is refused for** are listed in the version 1 design, under Refusals.
 
 ### What a basis point is worth
@@ -148,7 +148,7 @@ Lite's server answers the same queries over the same model text, and runs the wr
 | Product | Payouts |
 | --- | --- |
 | swap | 2 rate, one of each direction |
-| FRA struck at K | 1 rate: frequency `TERM`, timing `PERIOD_START_DISCOUNTED`, fixed rate K and an index |
+| FRA struck at K | 1 rate: frequency `TERM`, timing `PERIOD_START_DISCOUNTED`, fixed rate K and an index; direction 1, so that its buyer gains where the index fixes above K |
 | deposit | 1 rate (frequency `TERM`) and 2 amount: the principal out, and back |
 | bond | 1 rate and 1 amount: the principal back |
 

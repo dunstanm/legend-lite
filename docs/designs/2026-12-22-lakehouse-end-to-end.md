@@ -49,8 +49,11 @@ support". What `main` does today (read at `f1aae6aab1`; the partition row was al
    re-runs and reads of the past.
 3. **Access points as views,** or as functions where they take parameters.
 4. **Materialized views.**
-5. **Snowflake, BigQuery and Databricks:** steps 2 to 4 in one go. It needs lite's server to sign in to a database
-   first: the design named above, which nobody has started and which can be built beside steps 2 to 4.
+5. **Snowflake, BigQuery and Databricks:** steps 3 and 4 there. It needs lite's server to sign in to a database first:
+   the design named above, which nobody has started and which can be built beside steps 2 to 4. Step 2's loads need no
+   server, so they do not wait for it: one database a pull request. (Amended 2026-12-23; this had step 2 wait with the
+   others. The user: "We need to also run these on the cloud databases", "Append and snapshot too, everything we built
+   needs to run on those".)
 6. **Barriers, availability and schedules.**
 7. **Data quality rules,** run as ordinary queries.
 
@@ -133,18 +136,22 @@ Batch 2 is a corrected Tuesday, in a snapshot partitioned by day:
 
 The browser tab's live target gets partitions too, keeping only the current rows.
 
-**A batch lands whole or not at all.** In one transaction it takes the ingest's lock, which gives its number; loads the
-files into temporary tables, each value converted to its column's type; checks that every key is there once; closes and
-adds; and records itself. Any failure undoes everything and names the cause.
+**A batch lands whole or not at all.** In one transaction it loads the files into temporary tables, each value
+converted to its column's type; checks that every key is there once; makes the tables that are missing; takes the
+ingest's lock, which gives its number; closes and adds; and records itself. Any failure undoes everything and names the
+cause. (Amended 2026-12-23: the lock came first. This order is one that every database can follow.)
 
 **Two loads never mix.** On Postgres the second waits for the first. DuckDB lets one program at a time write a file, so
 there the second is refused at once, and so is a load into a file that a running lite server has open: the server lets
 go ten minutes after its last query.
 
-**Lite's own two tables** sit beside the data: `batch_metadata`, with the nine columns `#I{…|metadata}#` returns, a row
-for each dataset in each batch; and `batch_lock`, a row for each ingest, with its last batch number. The lock is a table
-of its own, as it is in legend-engine's loader: it has to be there before a batch begins, and `batch_metadata` lists the
-batches that landed.
+**Lite's own two tables** sit beside the data, in the schema its ingest's tables are in: `batch_metadata`, with the nine
+columns `#I{…|metadata}#` returns, a row for each dataset in each batch; and `batch_lock`, a row for each ingest, with
+its last batch number (on Snowflake, a table for each ingest). (Amended 2026-12-23: they were in the database's own
+schema, whatever the ingest's.) The lock is a table of its own, as it is in legend-engine's loader: it has to be there
+before a batch begins, and `batch_metadata` lists the batches that landed. A dataset's table that holds rows, and of
+which that `batch_metadata` has no batch, is refused: numbered from 1, the next batches would be mixed with the ones
+that brought those rows.
 
 **The same load twice lands once.** A load has a request id: the caller's (`eod-2026-12-22`), or else the SHA-256 of its
 files. An id that has landed does nothing and says which batch it was; the same id with other files is refused. Two
@@ -188,6 +195,44 @@ and data only; exec opens the session and runs it.
   it says nothing they are ISO 8601's, in UTC. A value written any other way is refused, so a file means the same on
   every database. (Added 2026-12-22; the user: "Why not do it properly right now".)
 
+**On Snowflake** the same deliveries leave the same rows, sent in the way Snowflake is fast at. (Added 2026-12-23. A
+first version sent Postgres's steps there, some 30 statements, with one lock for all of a schema: two rows took 16
+seconds or more, and loads of different ingests waited for one another. The user, to the way below: "that should be a
+single very very very fast copy into command, then a merge from that to real table, we can skip that step completely for
+append only and for snapshot that do full insert", "with right cluster key/knobs merge can be fast", "lock should only be
+by ingest spec".)
+- *The files* go to a temporary place of the load's own. Lite checks that each is the one planned, cuts one of over 16 MB
+  between two of its rows, and compresses and sends the parts eight at a time: Snowflake reads one file on one thread, and
+  many at once.
+- *One `COPY INTO` reads a file,* converts its values and makes every check of a value: straight into the dataset's table
+  where that is append only or a snapshot rewritten in full, else into a private table, whose rows are then compared with
+  the current ones by their digest. The digest is the other databases' `MD5` (the user: "I think keep MD5 so it's
+  consistent everywhere").
+- *All that follows the files is one text,* which Snowflake runs as one transaction by itself. It finishes or undoes the
+  batch whatever becomes of the program that sent it, so a load that dies holds up no other. The tables are made before
+  the transaction, since a statement that makes one ends the one it is in: a first batch refused after that, an empty
+  snapshot say, leaves them behind, with no rows.
+- *Each ingest has a lock of its own,* a table `batch_lock_` and its path, with its last batch's number, since an update
+  there locks its whole table. Loads of one ingest take turns for the last step. Loads of different ones wait for each
+  other only as they commit, since all of them write a row to `batch_metadata`: a second or two, with eight at once.
+- *A cluster key:* a table whose rows are compared is made `CLUSTER BY (LAKE_OUT_ID)`, which keeps its current rows
+  together. Closing and adding 10,000 rows among 27 million took 4 seconds with it and 8 without. Downside: Snowflake
+  sorts the table again after loads, and bills for that.
+- *A refusal* by Snowflake's own conversion is in its words, with the file, the line and the column. The name of a file's
+  later part says which line of the file it begins after.
+- *An old file* of a partitioned snapshot rewritten in full is judged before it is read, by the partitions of the rows
+  its batch added. Where that batch still compared, and left some rows as they were, the file is refused once any
+  partition has changed, not only its own.
+- *Signing in* is by key: the model names the user (`auth: SnowflakePublic`), and the command reads the private key and
+  its pass phrase from the environment, as it reads a password.
+- *The driver,* Snowflake's own, is about 100 MB, so it is not part of the program. Whoever loads there puts its jar on
+  the class path, and a load without it is refused in those words.
+- *Time,* with the program as shipped, its start and its signing in included: two rows took 11 to 15 seconds. A million
+  rows of four columns took 15 to 17 appended, and 20 to 21 as a snapshot, the first or one with 1% changed; of 50
+  columns (495 MB), 23 appended, 30 as a first snapshot and 26 as a later one. Eight loads of eight ingests, sent at the
+  same moment by one running program, were all in after 14 seconds, where the first version took 76. A load killed in
+  its last step was finished by Snowflake, and the next one took its usual time.
+
 **Upstream's cleaning settings** (`preprocessors`: drop exact duplicates, the highest version wins, trim spaces, keep
 the times beside the batch numbers) come last in the step. Until then they are refused by name, as today.
 
@@ -198,10 +243,11 @@ the times beside the batch numbers) come last in the step. Until then they are r
 - **Step 4:** the loader's stage is tested (`docs/records/deephaven-matview-spike-2026-12-20.md`). On a history target a
   view's rows land as a batch: a snapshot of its function, or only what `|incoming` holds (whose `LAKE_BATCH_ID` and
   `LAKE_APPEND_TIME` are a row's `LAKE_IN_ID` and that batch's time).
-- **Step 5:** one small partitioned load was tried on each cloud database on 2026-12-22, and a batch that broke halfway
-  left nothing behind on any of them (`docs/records/lakehouse-cloud-trial-2026-12-22.md`). Snowflake and BigQuery do it
-  in one transaction. Databricks' ordinary tables cannot join one, so there a batch is one `MERGE` a table, and its
-  record is a second statement: a re-run must notice a batch that landed unrecorded.
+- **The loads on BigQuery and Databricks:** one small partitioned load was tried on each cloud database on 2026-12-22,
+  and a batch that broke halfway left nothing behind on any of them
+  (`docs/records/lakehouse-cloud-trial-2026-12-22.md`). Snowflake and BigQuery do it in one transaction. Databricks'
+  ordinary tables cannot join one, so there a batch is one `MERGE` a table, and its record is a second statement: a
+  re-run must notice a batch that landed unrecorded.
 - **Step 6:** only the shape of a barrier and of an availability is public, not how they run. Watermarks, which
   `asReproducible` and `forWatermarkId` name, belong here.
 - **Step 7:** upstream has three kinds of rule: on classes, on relations, and a comparison of two relations.
@@ -220,7 +266,8 @@ the times beside the batch numbers) come last in the step. Until then they are r
 - **Step 1:** an access point's rows are its function's; `#I{}` answers what `#>{ingest.DATASET}#` answers; `latest()`
   over a table holding closed rows; each refusal by name; one dataset and one access point opened as a grid and as a
   saved query, in the tab and on a real Deephaven server.
-- **Step 2, on both databases:**
+- **Step 2, on DuckDB and Postgres with every pull request, and on each cloud database, once its loads are there, every
+  night:**
   - legend-engine's own cases, its input files landed by lite and compared with its expected rows (every column but the
     digest, which its files name): append only, snapshots with and without partitions, incremental with and without
     deletes;
@@ -262,13 +309,15 @@ Five questions, put on 2026-12-22 and answered "Yes" the same day, each as recom
 
 ## Tier and landing
 
-This page lands on the user's word. Its ten pull requests are tier 2, in order:
+This page lands on the user's word. Its pull requests are tier 2, in order:
 
 - **Step 1:** (a) partitions refused; (b) `#P{}` in core, with parameters; (c) `#I{}` and `latest()` in core; (d) both
   in Query, DataCube, saved queries and the demo.
 - **Step 2:** (a) the history target, its two tables and append only, from CSV files; (b) the `load` command, its
   sign-in and safe re-runs; (c) snapshots, both options, with partitions, the wider key and the index; (d) incremental;
-  (e) reading the past and `|metadata`; (f) Parquet and JSON files, and the cleaning settings.
+  then all of these on Snowflake, on BigQuery and on Databricks, one each; (e) reading the past and `|metadata`; (f)
+  Parquet and JSON files, and the cleaning settings.
 
-None needs `run-cloud`. New register rows: `#I{}`, `latest()`, the history target and the empty snapshot. Amended:
-`data-product-shape`, `batch-milestoned-digest`, `ingest-read-modes`, `lakehouse-ingest-grammar`, `deployment-element`.
+The three for the cloud databases need `run-cloud`; the others do not. New register rows: `#I{}`, `latest()`, the
+history target and the empty snapshot. Amended: `data-product-shape`, `batch-milestoned-digest`, `ingest-read-modes`,
+`lakehouse-ingest-grammar`, `deployment-element`.

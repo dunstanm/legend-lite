@@ -133,8 +133,7 @@ public final class MetamodelSeeds {
     /** The REFLEXIVE-transitive include closure: a mapping sees its own
      * sets and every included mapping's (engine
      * {@code _classMappingByIdRecursive}); bare include paths resolve in
-     * the includer's package (the {@code classBindingsWithIncludes}
-     * rule); cycle-safe. The third cell is the engine's VISIT ORDER
+     * the includer's package; cycle-safe. The third cell is the engine's VISIT ORDER
      * ({@code include_rank}): includes first, depth-first, the viewer
      * itself last — {@code _classMappingByClass} concatenates the
      * includes' sets before its own, and {@code rootClassMappingByClass}

@@ -41,10 +41,11 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
     /** The connection names no user, so its driver signs in as the account this test runs as: the server's own, which
      *  the target's {@code user.name} says. */
     @Override
-    String database() {
+    Db database() {
         databases.add(TestBackends.of(DatabaseType.Postgres).openWorkspaceSession());
-        return "type: Postgres; specification: Static { name: '" + server().texts("SELECT current_database()").getFirst()
-                .getFirst() + "'; host: '127.0.0.1'; port: " + EmbeddedPostgres.shared().port() + "; }; auth: Test;";
+        return new Db("type: Postgres; specification: Static { name: '" + server().texts("SELECT current_database()")
+                .getFirst().getFirst() + "'; host: '127.0.0.1'; port: " + EmbeddedPostgres.shared().port()
+                + "; }; auth: Test;", null);
     }
 
     private Fixture server() {
@@ -84,7 +85,7 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
      *  rows are all current, and it has none. */
     @Test
     void currentRowsHaveAnIndexOfTheirOwn() throws Exception {
-        String database = database();
+        Db database = database();
         Project p = new Project(database, "t::Snap", "Snapshot<CSV> writeMode=BatchMilestoned",
                 "[ T( ID: BigInt[1], 'Free Text': Varchar(9)[1] ) pk=[ ID, 'Free Text' ]; ]", "");
         p.load(null, "T", "ID,Free Text\n1,a\n");
@@ -100,7 +101,7 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
      *  a server that asks for a password refuses another one, and what lands is that user's. */
     @Test
     void aLoadSignsInAsItsEnvironmentSays() throws Exception {
-        String open = database();
+        Db open = database();
         for (String made : List.of("CREATE ROLE loader LOGIN PASSWORD 'its secret'",
                 "GRANT CREATE ON SCHEMA public TO loader")) {
             server().execute(made);
@@ -112,8 +113,8 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         while (server().texts("SELECT pg_conf_load_time()").equals(read)) {
             Thread.onSpinWait();
         }
-        Planned load = new Project(open.replace("auth: Test;", "auth: UserNamePassword { baseVaultReference: 'LAKE_';"
-                + " userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD'; };"), "t::One",
+        Planned load = new Project(new Db(open.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference:"
+                + " 'LAKE_'; userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD'; };"), null), "t::One",
                 "[ T( ID: BigInt ); ]").planned(null, "T", "ID\n1\n");
         Project p = new Project(open, "t::One", "[ T( ID: BigInt ); ]");
         String said = String.valueOf(assertThrows(DataError.class, () -> load.run(new RunControl(), Map.of("LAKE_USER",
@@ -148,8 +149,8 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
     void aLoadOnASilentNetworkEndsWhenItsConnectionIsCut() throws Exception {
         int port = EmbeddedPostgres.shared().port();
         try (SilentNetwork network = new SilentNetwork(port)) {
-            Project p = new Project(database().replace("port: " + port, "port: " + network.port()), "t::One",
-                    "[ T( ID: BigInt, NAME: String ); ]");
+            Project p = new Project(new Db(database().body().replace("port: " + port, "port: " + network.port()), null),
+                    "t::One", "[ T( ID: BigInt, NAME: String ); ]");
             RunControl control = new RunControl();
             CompletableFuture<List<String>> running = whileItsFileIsSent(p, control);
             network.silence();

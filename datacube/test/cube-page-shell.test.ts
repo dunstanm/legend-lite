@@ -300,6 +300,14 @@ async function drawn(): Promise<void> {
   await settle();
 }
 
+/** How many queries a tick of grid `id` runs, its own among them. */
+async function tickCost(id: string): Promise<number> {
+  const before = engine.queries;
+  await (pg().grid(id) as CubeApp).tick();
+  await drawn();
+  return engine.queries - before;
+}
+
 const SUM: ChartMeasure = { column: 'notional', fn: 'sum' };
 const MAX: ChartMeasure = { column: 'notional', fn: 'max' };
 
@@ -1087,6 +1095,44 @@ describe('sheets: tiles dragged onto tabs, sheets deleted and reopened, one page
     await new Promise((r) => setTimeout(r, 200));
     const again = tile(back.id).querySelector('.dc-ts-banner')?.textContent ?? '';
     assert.ok(!/not on the page/.test(again), `it draws from it: ${again}`);
+  });
+
+  it('a grid kept off the board ticks: its detached chart draws again, on the page and on the page reopened', async () => {
+    const { b } = await twoGrids();
+    const [chart] = await detached(b);
+    await drawn();
+    assert.equal(await tickCost(b), 2, 'its own query, and its chart\'s');
+    reopen(pg().document('Q3')!);
+    await drawn();
+    assert.equal(pill(chart!), 'Detached');
+    assert.equal(await tickCost(b), 2, 'a saved page\'s, whose grid was never on the board, as well');
+  });
+
+  it('a grid ticks: a timeseries that reads it asks again -- one on a sheet not shown, once it is', async () => {
+    newPage();
+    const a = pg().addGrid(over('trades.csv'));
+    await settle();
+    const doc = pg().document('Q3')!;
+    const spec: TimeseriesSpec = {
+      sources: [{ alias: 't', cube: a, date: 'region' }], series: [{ id: 'A', text: writtenText({ kind: 'column', column: 'notional' }, []) }],
+    };
+    reopen({
+      ...doc,
+      views: [...doc.views, { id: 'ts', kind: 'timeseries', title: 'Notional', spec }],
+      sheets: [...doc.sheets, { id: 'sheet-ts', name: 'Series', layout: { kind: 'bands', fit: true, bands: [{ height: 1, node: { tile: 'ts' } }] } }],
+    });
+    clickTab('Series');
+    await shown(host, '[data-tile="ts"] .dc-ts-bar');
+    await drawn();
+    assert.ok(pg().showsGrid(a), 'its rows are on screen, in the timeseries alone');
+    assert.ok(await tickCost(a) > 1, 'the timeseries asked, beside the grid\'s own query');
+    clickTab('trades.csv');
+    await drawn();
+    assert.equal(await tickCost(a), 1, 'its sheet not shown, the grid\'s own query alone');
+    const hidden = engine.queries;
+    clickTab('Series');
+    await drawn();
+    assert.ok(engine.queries > hidden, 'its sheet shown again, it asks');
   });
 
   // the second audit's A-B1: a page reopened whose kept cube's source is not opened again (a file not given) wrote the

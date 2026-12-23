@@ -203,14 +203,15 @@ public class Databricks extends AnsiSqlRenderer {
     /** Native lists (the carrier strategies stand aside, as on DuckDB), the pivot's unqualified arguments, the
      *  substring start clamp (Spark reads a start of 0 as 1), averages delivered as DOUBLE (an average of a decimal
      *  is a decimal here), a constant GROUP BY or ORDER BY key as a typed expression (Spark reads an integer one
-     *  as a position), and the root's DECIMAL(p,s) and HUGEINT columns cast to their declared types (Spark widens a
-     *  computed decimal's precision, and a HUGEINT sum is a DECIMAL(20,0)). QUALIFY is native. */
+     *  as a position), the root's DECIMAL(p,s) and HUGEINT columns cast to their declared types (Spark widens a
+     *  computed decimal's precision, and a HUGEINT sum is a DECIMAL(20,0)), and the values a row looks up by key from
+     *  joins (LookupsAsJoins). QUALIFY is native. */
     @Override
     protected List<com.legend.sql.SqlRewriter> passes() {
         return List.of(new CarrierStrategies(CAPS),
                 new UnqualifyPivotArgs(), new CheckedDefectsToLists(),
                 new SubstringClamp(), new AggregatesDeliverDouble(java.util.Set.of(SqlAgg.Fn.AVG)),
-                new ConstantKeysAsExpressions(), new RootNumericTypes());
+                new ConstantKeysAsExpressions(), new RootNumericTypes(), new LookupsAsJoins());
     }
 
     /** Several lists exploded side by side: DuckDB's unnests in one select are ALIGNED (the shorter padded with NULL),
