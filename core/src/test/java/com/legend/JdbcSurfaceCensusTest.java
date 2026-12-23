@@ -141,9 +141,8 @@ class JdbcSurfaceCensusTest {
                 + "|\\.(set|get)TransactionIsolation\\(|\\.(set|release)Savepoint\\("),
         /** Closes a connection or a client, or asks whether one is closed or still valid. A try-with-resources
          *  close spells nothing (every registered owner closes explicitly today; a new one that does not would read
-         *  as not closing -- the reviewer reads the row). Or closes one under the thread that waits on it, from the
-         *  stopping thread (2026-12-23, a run on a network gone silent, where no cancel arrives; PR #412). */
-        CLOSES("\\.close\\(\\)|\\.isClosed\\(\\)|\\.isValid\\(|\\.abort\\(");
+         *  as not closing -- the reviewer reads the row). */
+        CLOSES("\\.close\\(\\)|\\.isClosed\\(\\)|\\.isValid\\(");
 
         final Pattern spelled;
 

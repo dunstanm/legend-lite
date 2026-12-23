@@ -45,7 +45,7 @@ that the contributor should decide the two "with our facts - and our suggestion 
   under each.
 
 Changed by the contributor since, awaiting the owner's ruling: how a clash is told from another failure (departure (l)),
-how the closing past the most kept is shared (departure (f)), and what a run's stop does on a network gone silent
+how the closing past the most kept is shared (departure (f)), and how long a read waits on a network gone silent
 (departure (m)).
 
 The list of what exec may do beyond sending a plan's statements names the rerun as its fourth case, (d), on the owner's
@@ -409,46 +409,62 @@ Fixing these one at a time means owning a pool implementation. The contributor p
   - What it does not promise: turns. Under many clients on one row a write may run out of tries (Evidence, "Requests
     sharing one open file"), where one session lent in turn refuses none.
 
-- **(m) A run's stop closes the connections the run still holds, ten seconds after it (D21: the stopping thread "only
-  signals").** Asked for on the pull request from the owner's side, 2026-12-23; how it is done, and the wording below, are
-  the contributor's, awaiting the owner's ruling.
+- **(m) A read on a connection to a URL is bounded by its run's deadline, and each driver's open by its connector.**
+  Asked for on the pull request from the owner's side, 2026-12-23; how it is done is the contributor's, awaiting the
+  owner's ruling.
   - Why: on a network that carries nothing and closes nothing, the driver's cancel never arrives, and the run's thread
     waits in the driver's read with no bound. The request passes its deadline unanswered and keeps its `--max-queries`
     place. `main` has it too.
-  - What is done: a session on a database a URL reaches has its run hold its connection from the opening to the
-    give-back (`RunControl.hold`), and the transport, ten seconds after a stop, closes each one still held
-    (`RunControl.cutHeld`, JDBC's `Connection.abort`, from `Runs.stop`). The run's thread meets the failure, the request
-    is answered as stopped, its place is free, and the pool closes the connection rather than keep it. One given back is
-    held no longer, so no stop reaches the next request's. An in-memory database's connection is never held: the database
-    would end with it.
-  - Proposed for D21, and for its amendment of Q4 in `docs/PLAN_AND_RESULT_MODEL_2026_10_18.md`: "A thread that is not the
-    run's may call the driver's cancel of a statement the run has open, and, once ten seconds have passed since the stop,
-    close a connection the run opened for itself alone and still holds. It carries no row, sends no statement and decides
-    nothing."
-  - Why the connection and not, as in the trial on the pull request, a statement's third cancel: a transaction's end at
-    the give-back, a connection's setup and a file's bytes wait on the same network, and the first two have no statement
-    that a cancel of this run's reaches. The third cancel also comes 150 ms after a stop, on a healthy network too.
-  - Why ten seconds: the PostgreSQL driver's own cancel waits as long for a network that does not answer, and a shorter
-    time would cut a run that is undoing its work.
-  - The close goes by the clock, not by finding the network silent: on a healthy network too, a stopped run still
-    committing or undoing after ten seconds has its connection closed: undone work stays undone, and a commit
-    on its way may or may not have landed, as on any connection lost then.
-  - What it does not cover: a thread stuck writing over TLS (a file's bytes on their way as the network goes silent),
-    which Java's TLS socket waits for before it closes, so that load ends only when the operating system gives the
-    connection up (tried on PostgreSQL 17: a read over TLS ends at once, a write not within 15 seconds); MongoDB's
-    sessions, which hold no JDBC connection; and a driver whose own cancel waits longer than ten seconds, which the close
-    waits for.
-  - Shown on PostgreSQL alone. What the other drivers' `abort` does was read in their code, not run on a silent network:
-    - MariaDB's, which MySQL is reached with too: while a query runs, it first asks the server to `KILL` the connection,
-      on another it opens for that, then closes the socket; so the close waits for that other connection to fail.
-    - Snowflake's, BigQuery's, Databricks', Trino's and ClickHouse's: the driver's own `close`, which may itself ask the
-      service first, over the same network (Snowflake's does). No request to the server signs in to Snowflake today: a
-      connection that carries a credential is refused (`Sessions.openingFor`).
-    - H2's and SQLite's: nothing.
+  - What is done: where a run takes a connection to a database a URL reaches, a read that gets no byte for as long as the
+    run has left, and ten seconds more, fails (`Sessions.readsBoundedByTheRun`, JDBC's `Connection.setNetworkTimeout`),
+    and the driver closes the connection. The run was stopped at its deadline, so the request is answered as stopped; its
+    place is free, and the pool closes the connection rather than keep it. The driver's own bound is put back as a
+    connection is given back, and is never made longer: Trino's is two minutes.
+  - On a network that works the cancel ends the read first, so the bound ends nothing a stop would not have. It is set
+    only for a run whose timer cancels it (`RunControl.untilCancelled`): a run that reads the clock itself never
+    cancels a statement, and the bound would end one that is only slow.
+  - D21 stays as it is: no other thread touches the connection.
+  - What it replaced, 2026-12-23: the transport closing a stopped run's connections ten seconds after the stop, from
+    another thread (JDBC's `abort`). That freed the place of a client that had left sooner, but took a list of held
+    connections, a change to D21, and cut a healthy run still committing ten seconds after its stop. It was said here to
+    cover a file's bytes; only the server stops a run, and it runs no load, so it never did.
+  - What others do when a cancel gets no answer, each read in its source or its documentation, 2026-12-23:
+    - SQL Server's JDBC driver has `cancelQueryTimeout` for a connection "silently dropped": it closes the connection
+      that long after `queryTimeout` (off by default;
+      https://github.com/MicrosoftDocs/sql-docs/blob/live/docs/connect/jdbc/setting-the-connection-properties.md).
+    - Npgsql sends the cancel, waits `Cancellation Timeout`, 2 seconds by default, then breaks its connection
+      (`NpgsqlConnector.PerformUserCancellationUnsynchronized`).
+    - pgx sets a deadline on the socket when the caller's context ends (`pgconn.DeadlineContextWatcherHandler`).
+    - HikariCP calls `abort` on the connections in use only as the pool shuts down (`HikariPool.abortActiveConnections`).
+    - legend-engine calls `Statement.cancel` alone.
+  - Why not the driver's own setting, PostgreSQL's `socketTimeout`: one number for every read of every run, so it would
+    have to be the longest deadline, and it would end a run that nothing cancels.
+  - How long it takes. The bound counts from the last byte, so a read that starts late waits all of it past the deadline.
+    Over TLS it is waited twice: Java's TLS socket, as the driver closes it, reads once more for as long
+    (`SSLSocketImpl.bruteForceCloseInput`), and PostgreSQL's driver uses TLS wherever the server offers it. At the default
+    deadline of 10 minutes, a request whose network is lost at its start is answered after about 10 minutes, or 20 over
+    TLS. The transport's close, which it replaced, took 10 in both.
+  - What it does not cover: a request whose client left or whose server is stopping ends no sooner than that; a wait to
+    write; the load command, which has no deadline; MongoDB's sessions, which hold no JDBC connection.
+  - Tried on PostgreSQL 17 with a bound of 3 seconds: a read on a silent network ended at 3.0 seconds, and over TLS at
+    6.0, the connection closed and its rollback failing at once; a query of 6 seconds on a network that works ended at
+    3.0, which is why the bound follows the deadline; a file's bytes being written did not end within 12.
+  - Every driver as its connector configures it, on a server that accepts and never answers (`DriverTimeoutsTest`):
+    - PostgreSQL's login ends at 10 seconds, as before. MariaDB's and MySQL's now does too; it was the driver's 30.
+    - Trino opens without asking its server; its first query ends at 30 seconds, since its driver reads the bound between
+      attempts of that length.
+    - H2 over TCP waits: its driver ignores `setNetworkTimeout`, and its own `NETWORK_TIMEOUT` is for a connection's whole
+      life. The test names it.
+    - Snowflake's login waits past a minute, with `loginTimeout` set too; with `HTTP_CLIENT_SOCKET_TIMEOUT` at 10 seconds
+      beside it, it ends at 21. That one bounds every read of the driver's, so it is to be set once run on an account. The
+      test names it. No request to the server signs in to Snowflake today (`Sessions.openingFor`).
+    - A new database does not compile there until its row says how its server is reached, and a connector that begins to
+      open one fails until it does.
+  - MariaDB's and MySQL's bound on a read was read in their driver (the socket's own timeout), not run on a silent
+    network.
   - `SilentNetworkPostgresTest`: two requests that hold every place, the network silent under them, each answered 504, the
-    next request on another road answered while it is still silent. `ServerPoolPostgresTest` and
-    `HistoryLoadsPostgresTest`: a read, a transaction's end, a setup and a file's bytes (pooled, and signed in on a
-    connection of its own) each end once cut, the connection not kept, and one given back not cut.
+    next request on another road answered while it is still silent. `ServerPoolPostgresTest`: a transaction's end and a
+    setup each end, neither connection kept, and the bound of one run is gone for the next.
 
 ## The one-seam goal
 

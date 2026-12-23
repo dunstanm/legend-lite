@@ -7,6 +7,7 @@ import com.legend.base.RunControl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -92,25 +93,22 @@ final class RunControlTest {
     }
 
     @Test
-    @DisplayName("a connection the run holds is cut once, only once the run is marked; one it let go is not")
-    void whatTheRunHoldsIsCutOnce() {
-        RunControl control = new RunControl();
-        List<String> cut = new ArrayList<>();
-        IllegalStateException cutFailed = new IllegalStateException("the cut failed");
-        RunControl.Held kept = control.hold(() -> cut.add("kept"));
-        RunControl.Held gone = control.hold(() -> cut.add("gone"));
-        control.hold(() -> {
-            throw cutFailed;
-        });
-        assertThrows(IllegalStateException.class, control::cutHeld, "no cut before the run is marked");
-        assertEquals(false, gone.letGo());
-        control.stop(RunControl.Reason.GONE);
-        assertEquals(List.of(), cut, "a stop's cancels cut nothing");
-        control.cutHeld();
-        control.cutHeld();
-        assertEquals(List.of("kept"), cut);
-        assertEquals(true, kept.letGo(), "the run learns that it was cut");
-        assertEquals(List.of(cutFailed), List.of(control.stoppedBy(new IllegalStateException()).getSuppressed()));
+    @DisplayName("the time until its timer stops a run is its earliest bound's; a run with no timer has none")
+    void theTimeUntilARunIsCancelled() {
+        RunControl timed = new RunControl((run, left) -> { });
+        assertNull(timed.untilCancelled(), "no bound yet");
+        timed.bound(Duration.ofHours(2));
+        timed.bound(Duration.ofHours(1));
+        timed.bound(Duration.ofHours(3));
+        Duration left = timed.untilCancelled();
+        assertTrue(left.compareTo(Duration.ofHours(1)) <= 0 && left.compareTo(Duration.ofMinutes(59)) > 0, "" + left);
+        timed.bound(Duration.ZERO);
+        assertEquals(Duration.ZERO, timed.untilCancelled());
+        assertNull(timed.untilBound(), "its timer stops it, not its own reading of the clock");
+
+        RunControl own = new RunControl();
+        own.bound(Duration.ofHours(1));
+        assertNull(own.untilCancelled(), "nothing cancels its statement");
     }
 
     @Test

@@ -19,7 +19,7 @@ for good; a failed alive check left a connection open outside the count. A maint
 
 It changes D35 (one keeper, no library), D27 (how a file is opened, and "never a retry"), D13 (a second before busy), the
 server pool's 8 connections (`docs/designs/2026-12-13-server-database-pool.md`), and the core reaching no jar. It keeps
-D12's cap of 64 and its idle close of 10 minutes. (m) would change D21.
+D12's cap of 64 and its idle close of 10 minutes.
 
 The owner's words, 2026-12-23: "Yes", to files opened to write even for a read (they had asked for the read-only
 transactions: "we want to lock down read with begin tran read only"), to a clashed write run again, and to the tests that
@@ -57,24 +57,28 @@ facts - and our suggestion and why".
 - **(l)** A write DuckDB refused for a clash is run again, six times at most, 0.3 to 1.3 seconds in all; its transaction
   was rolled back whole. *Changed, to rule:* a clash is told by DuckDB's kind for the error and a closed list of the words
   it opens with, where the ruling said "never by its text": DuckDB gives every failed commit the same kind.
-- **(m)** *New, to rule:* ten seconds after a run's stop, the connections it opened to a URL and still holds are closed.
-  On a network gone silent the driver's cancel never arrives, so the request was never answered and kept its place.
-  Proposed for D21: "A thread that is not the run's may call the driver's cancel of a statement the run has open, and,
-  once ten seconds have passed since the stop, close a connection the run opened for itself alone and still holds. It
-  carries no row, sends no statement and decides nothing."
+- **(m)** *New, to rule:* a read on a connection to a URL fails once the network has given it nothing for the time its
+  run had left when it took the connection, and ten seconds more (JDBC's `setNetworkTimeout`). On a network gone silent
+  the driver's cancel never arrives, so the request was never answered and kept its place. D21 stays as it is. Each
+  driver's open is bounded by its connector, and `DriverTimeoutsTest` holds every driver to both. To rule: the ten
+  seconds, and the two drivers that test names as still waiting.
 
 ## What it will not do
 
 - MongoDB and the HTTP warehouses stay as they are. PostgreSQL's reads are not held read-only.
-- (m) is shown on PostgreSQL alone; the other drivers' `abort` was read, not run (the record), and H2's does nothing. It
-  does not free a load stuck writing over TLS: Java's TLS socket waits for that write before it closes.
+- (m) bounds a wait to read, never one to write, and only a run its deadline cancels: a server's request, not the load
+  command. A request whose client left, or whose server is stopping, frees its place no sooner than its deadline would.
+  Over TLS, which PostgreSQL's driver uses wherever the server offers it, the wait is twice the bound: Java's TLS socket
+  waits as long again as it closes. A request lost at its start is then answered 20 minutes on, at the default deadline.
+  H2 over TCP and Snowflake's login still wait. The bound on a read is shown on PostgreSQL and Trino.
 - (l) promises no turns: many clients on one row may run out of tries.
 
 ## The proof
 
 - The pool: `CommonsConnectionPoolTest`, `ServerPoolPostgresTest`, `KeptDatabaseIdleCloseTest`.
 - Files and clashes: `KeptDuckDbFilesTest`, `SharedDuckDbFilesTest`, `DuckDbClashedWritesTest`.
-- (m): `SilentNetworkPostgresTest`, on a real server whose network goes silent.
+- (m): `SilentNetworkPostgresTest`, on a real server whose network goes silent; `DriverTimeoutsTest`, every driver on a
+  server that accepts and never answers.
 - Tests that moved or went, for the owner: `KeeperTest` (its cases are the pool's), one case of `RunStopTest` (no run
   waits for a file now), `KeptDuckDbFilesTest` rewritten, `BusyTest`'s default.
 

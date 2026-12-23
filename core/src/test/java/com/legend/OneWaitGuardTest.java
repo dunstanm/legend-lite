@@ -150,9 +150,8 @@ class OneWaitGuardTest {
                 "synchronized"));
         r.put("core/src/main/jetty/com/legend/server/jetty/Runs.java", row("a run's stop: the scheduled stop's own"
                 + " fields under a monitor that calls nothing blocking; a virtual thread of the server's that asks the"
-                + " database to cancel again, at most four times, and ten seconds after the stop closes the connections"
-                + " the run still holds (2026-12-23, PR #412); the scheduler's thread joined for 5 s at the server's"
-                + " stop", "synchronized", "Thread.sleep", "join()"));
+                + " database to cancel again, at most four times; the scheduler's thread joined for 5 s at the"
+                + " server's stop", "synchronized", "Thread.sleep", "join()"));
         // 2026-12-23, history loads on Snowflake (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): a load's own
         // thread waits for the threads that send its file's parts, which no other run shares or waits for; its run's stop
         // closes what they read, which ends them.

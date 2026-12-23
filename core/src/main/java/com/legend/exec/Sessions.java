@@ -147,18 +147,11 @@ public final class Sessions {
         private final boolean owning;
         private final SessionState state = new SessionState();
         private final @com.legend.base.Nullable FileFolder folder;
-        private final com.legend.base.RunControl.@com.legend.base.Nullable Held held;
 
         Jdbc(Connection c, boolean owning, @com.legend.base.Nullable FileFolder folder) {
-            this(c, owning, folder, null);
-        }
-
-        Jdbc(Connection c, boolean owning, @com.legend.base.Nullable FileFolder folder,
-                com.legend.base.RunControl.@com.legend.base.Nullable Held held) {
             this.c = c;
             this.owning = owning;
             this.folder = folder;
-            this.held = held;
         }
 
         @Override
@@ -185,25 +178,32 @@ public final class Sessions {
                 c.close();
             } catch (SQLException e) {
                 throw RaisedErrors.connectionError(e);
-            } finally {
-                letGo(held);
             }
         }
     }
 
-    /**
-     * {@code c}, a connection to a database a URL reaches, held by the run on this thread ({@link
-     * com.legend.base.RunControl#hold}): what the run's stop closes where a cancel cannot reach the database. Null
-     * where nothing stops the run. Never a connection an in-memory database lives by: it would end with it.
-     */
-    private static com.legend.base.RunControl.@com.legend.base.Nullable Held heldByItsRun(Connection c) {
-        com.legend.base.RunControl control = com.legend.base.RunScope.waitControl();
-        return control == null ? null : control.hold(() -> c.abort(Runnable::run));
-    }
+    /** How long after its run is cancelled a read still waits for the database: far longer than a cancelled
+     *  statement's answer and a rollback take. */
+    private static final java.time.Duration AFTER_CANCEL = java.time.Duration.ofSeconds(10);
 
-    /** {@code held} let go by its run; answers whether its connection was closed under the run meanwhile. */
-    private static boolean letGo(com.legend.base.RunControl.@com.legend.base.Nullable Held held) {
-        return held != null && held.letGo();
+    /**
+     * {@code c}'s reads bounded by the run on this thread: one that gets no byte for as long as the run has left, and
+     * {@link #AFTER_CANCEL} more, fails, and the driver closes the connection. A cancel ends any other read first; it
+     * cannot cross a network that lost the database. Never longer than the driver's own bound, which is answered (0:
+     * none), and no bound where nothing cancels the run.
+     */
+    private static int readsBoundedByTheRun(Connection c) throws SQLException {
+        int own = c.getNetworkTimeout();
+        com.legend.base.RunControl control = com.legend.base.RunScope.waitControl();
+        java.time.Duration left = control == null ? null : control.untilCancelled();
+        if (left != null) {
+            // an int of milliseconds is 24 days, and no run's deadline is longer than one
+            int within = (int) left.plus(AFTER_CANCEL).toMillis();
+            if (own == 0 || within < own) {
+                c.setNetworkTimeout(Runnable::run, within);
+            }
+        }
+        return own;
     }
 
     /**
@@ -891,9 +891,17 @@ public final class Sessions {
         java.util.List<String> rest = new java.util.ArrayList<>();
         rest.add(connector.identity());
         rest.addAll(texts);
-        Session session = new OnPooled(ConnectionPool.inUse().<Connection, SQLException>borrow(pooling,
+        ConnectionPool.Lent<Connection> borrowed = ConnectionPool.inUse().<Connection, SQLException>borrow(pooling,
                 ConnectionPool.Key.of(url, rest), () -> openedForPool(url, connector, opening),
-                com.legend.base.RunScope.waitControl()));
+                com.legend.base.RunScope.waitControl());
+        int own;
+        try {
+            own = readsBoundedByTheRun(borrowed.held());
+        } catch (SQLException e) {
+            borrowed.giveBack(false);
+            throw e;
+        }
+        Session session = new OnPooled(borrowed, own);
         session.state().connectionOpenedWith(texts);
         return session;
     }
@@ -919,14 +927,14 @@ public final class Sessions {
     private static Connection openedForPool(String url, DatabaseConnector connector,
             java.util.List<com.legend.executionplan.PlannedSql> opening) throws SQLException {
         Connection made = DriverManager.getConnection(url, connector.serverAccess());
-        com.legend.base.RunControl.Held held = heldByItsRun(made);
         boolean setUp = false;
         try {
+            int own = readsBoundedByTheRun(made);
             JdbcStatements.setUp(made, opening);
+            made.setNetworkTimeout(Runnable::run, own);
             setUp = true;
             return made;
         } finally {
-            letGo(held);
             if (!setUp) {
                 closeAfterFailure(made);
             }
@@ -949,12 +957,13 @@ public final class Sessions {
      *  it ({@link SessionState#sentProgramsOwnSql}). */
     private static final class OnPooled extends Session {
         private final ConnectionPool.Lent<Connection> borrowed;
-        private final com.legend.base.RunControl.@com.legend.base.Nullable Held held;
+        /** The driver's own bound on the connection's reads, put back as it is given back. */
+        private final int ownReads;
         private final Jdbc session;
 
-        OnPooled(ConnectionPool.Lent<Connection> borrowed) {
+        OnPooled(ConnectionPool.Lent<Connection> borrowed, int ownReads) {
             this.borrowed = borrowed;
-            this.held = heldByItsRun(borrowed.held());
+            this.ownReads = ownReads;
             this.session = new Jdbc(borrowed.held(), false, null);
         }
 
@@ -974,20 +983,19 @@ public final class Sessions {
         }
 
         /** The connection's transaction ended, then the connection given back to be kept; given back to be closed
-         *  where that failed (a connection gone dead, a database restarted), its run's stop closed it, or a program's
-         *  own SQL ran on it. Let go before it is given back, so no stop of this run closes it under the next. */
+         *  where that failed (a connection gone dead, a database restarted) or a program's own SQL ran on it. */
         @Override
         public void close() {
             boolean ended = false;
             try {
                 JdbcStatements.endTransaction(borrowed.held());
+                borrowed.held().setNetworkTimeout(Runnable::run, ownReads);
                 ended = true;
             } catch (SQLException e) {
                 // not as it was lent: never lent again (dropped, as a close's failure is: the product writes no log of
                 // its own, and the next request opens another)
             } finally {
-                boolean cut = letGo(held);
-                borrowed.giveBack(ended && !cut && !state().sentProgramsOwnSql());
+                borrowed.giveBack(ended && !state().sentProgramsOwnSql());
             }
         }
     }
@@ -1001,11 +1009,15 @@ public final class Sessions {
         return session;
     }
 
-    /** {@link #opened}, for a connection to a database a URL reaches: held by its run until the session closes. */
-    private static Session openedAt(Connection connection, com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) {
-        Session session = new Jdbc(connection, true, null, heldByItsRun(connection));
-        session.state().settingsHeld(settings);
-        return session;
+    /** {@link #opened}, for a connection to a database a URL reaches: its reads bounded by its run. */
+    private static Session openedAt(Connection connection, com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings) throws SQLException {
+        try {
+            readsBoundedByTheRun(connection);
+        } catch (SQLException e) {
+            closeAfterFailure(connection);
+            throw e;
+        }
+        return opened(connection, settings);
     }
 
     /** Opens a session on {@code named}'s in-memory database {@code name}, which outlives it, with {@code settings}. */

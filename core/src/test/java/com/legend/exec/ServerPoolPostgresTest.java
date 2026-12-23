@@ -23,6 +23,11 @@ import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -502,49 +507,59 @@ class ServerPoolPostgresTest {
         assertEquals(2, pool.open(Sessions.SERVER_CONNECTIONS, url));
     }
 
-    /** A stopped run's thread waiting on a silent network, where no cancel arrives, for its rows. */
+    /** A run's deadline bounds the reads of the connection it borrows, and of no run after it. */
     @Test
-    void aReadOnASilentNetworkEndsWhenItsConnectionIsCut() throws Exception {
+    void aRunsDeadlineBoundsItsConnectionsReadsAlone() throws Exception {
         String url = database();
-        cutOnASilentNetwork(url, OPENING, s -> assertThrows(SQLException.class, () -> one(s.connection(), "SELECT 1")));
+        int kept;
+        try (var serving = com.legend.base.RunScope.serving(stoppedIn(Duration.ofSeconds(60)));
+                Sessions.Session s = borrow(url)) {
+            kept = backend(s.connection());
+            int within = s.connection().getNetworkTimeout();
+            assertTrue(within > 60_000 && within <= 70_000, "the time the run has left and ten seconds: " + within);
+        }
+        try (Sessions.Session next = borrow(url)) {
+            assertEquals(kept, backend(next.connection()));
+            assertEquals(0, next.connection().getNetworkTimeout(), "a run nothing cancels");
+        }
     }
 
-    /** The same for its transaction's end, as its connection is given back: no statement is open for a cancel. */
+    /** On a silent network, where no cancel arrives, a transaction's end as its connection is given back and a
+     *  connection's setup each end once the run's time is past, and neither connection is kept. */
     @Test
-    void aRollbackOnASilentNetworkEndsWhenItsConnectionIsCut() throws Exception {
-        cutOnASilentNetwork(database(), OPENING, s -> { });
-    }
-
-    private interface Reads {
-        void on(Sessions.Session s) throws Exception;
-    }
-
-    /** A session of a run on a connection to {@code url}'s database, its network silent before {@code reads} and the
-     *  session's close: both wait until the run's connections are cut, and the connection is not lent again. */
-    private void cutOnASilentNetwork(String url, List<PlannedSql> opening, Reads reads) throws Exception {
-        com.legend.base.RunControl control = new com.legend.base.RunControl();
-        try (SilentNetwork network = new SilentNetwork(EmbeddedPostgres.shared().port())) {
-            String through = through(network, url);
+    void aRollbackAndASetUpOnASilentNetworkEnd() throws Exception {
+        String url = database();
+        try (SilentNetwork network = new SilentNetwork(EmbeddedPostgres.shared().port());
+                Connection admin = DriverManager.getConnection(url)) {
+            String through = url.replace(":" + EmbeddedPostgres.shared().port() + "/", ":" + network.port() + "/");
             Sessions.Session session;
-            try (var serving = com.legend.base.RunScope.serving(control)) {
-                session = Sessions.pooled(through, PostgresConnector.INSTANCE, Sessions.SERVER_CONNECTIONS, opening);
+            try (var serving = com.legend.base.RunScope.serving(stoppedIn(Duration.ofSeconds(1)))) {
+                session = borrow(through);
             }
             session.connection().setAutoCommit(false);
             int lost = backend(session.connection());
-            network.silence();
-            java.util.concurrent.FutureTask<Void> run = new java.util.concurrent.FutureTask<>(() -> {
-                try (session) {
-                    reads.on(session);
+            one(admin, "SELECT pg_advisory_lock(1)");
+            List<PlannedSql> waits = PlannedSql.allFromPlan(List.of("SELECT pg_advisory_lock(1)"));
+            FutureTask<Void> setUp = started(() -> {
+                try (var serving = com.legend.base.RunScope.serving(stoppedIn(Duration.ofSeconds(1)));
+                        Sessions.Session never = Sessions.pooled(through, PostgresConnector.INSTANCE,
+                                Sessions.SERVER_CONNECTIONS, waits)) {
+                    return null;
                 }
+            });
+            while (!setUp.isDone() && one(admin, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT"
+                    + " granted").equals("0")) {
+                Thread.onSpinWait();
+            }
+            network.silence();
+            FutureTask<Void> rollback = started(() -> {
+                session.close();
                 return null;
             });
-            Thread.ofPlatform().daemon().start(run);
-            assertThrows(java.util.concurrent.TimeoutException.class, () -> run.get(300,
-                    java.util.concurrent.TimeUnit.MILLISECONDS), "nothing ends it while the network is silent");
-            control.mark(com.legend.base.RunControl.Reason.GONE);
-            control.cutHeld();
-            run.get(10, java.util.concurrent.TimeUnit.SECONDS);
-            assertEquals(0, pool.open(Sessions.SERVER_CONNECTIONS, through), "not kept");
+            assertThrows(TimeoutException.class, () -> rollback.get(500, TimeUnit.MILLISECONDS));
+            rollback.get(20, TimeUnit.SECONDS);
+            assertThrows(ExecutionException.class, () -> setUp.get(20, TimeUnit.SECONDS));
+            assertEquals(0, pool.open(Sessions.SERVER_CONNECTIONS, through), "neither is kept");
             network.restore();
             try (Sessions.Session next = borrow(through)) {
                 assertNotEquals(lost, backend(next.connection()));
@@ -552,57 +567,16 @@ class ServerPoolPostgresTest {
         }
     }
 
-    /** {@code url}, its server reached by {@code network}. */
-    private static String through(SilentNetwork network, String url) {
-        return url.replace(":" + EmbeddedPostgres.shared().port() + "/", ":" + network.port() + "/");
+    /** A control whose timer stops its run {@code within}: here never, as no cancel arrives. */
+    private static com.legend.base.RunControl stoppedIn(Duration within) {
+        com.legend.base.RunControl control = new com.legend.base.RunControl((run, left) -> { });
+        control.bound(within);
+        return control;
     }
 
-    /** The same for a connection being set up, which no run of the borrower's watches: the borrow fails, and none is
-     *  kept. */
-    @Test
-    void aSetUpOnASilentNetworkEndsWhenItsConnectionIsCut() throws Exception {
-        String url = database();
-        com.legend.base.RunControl control = new com.legend.base.RunControl();
-        try (SilentNetwork network = new SilentNetwork(EmbeddedPostgres.shared().port());
-                Connection admin = DriverManager.getConnection(url)) {
-            String through = through(network, url);
-            one(admin, "SELECT pg_advisory_lock(1)");
-            java.util.concurrent.FutureTask<Void> run = new java.util.concurrent.FutureTask<>(() -> {
-                try (var serving = com.legend.base.RunScope.serving(control);
-                        Sessions.Session never = Sessions.pooled(through, PostgresConnector.INSTANCE,
-                                Sessions.SERVER_CONNECTIONS, PlannedSql.allFromPlan(List.of(
-                                        "SELECT pg_advisory_lock(1)")))) {
-                    return null;
-                }
-            });
-            Thread.ofPlatform().daemon().start(run);
-            while (!run.isDone() && one(admin, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT"
-                    + " granted").equals("0")) {
-                Thread.onSpinWait();
-            }
-            network.silence();
-            control.mark(com.legend.base.RunControl.Reason.GONE);
-            assertTrue(!control.cancelOpen(), "its statement is no run's of the borrower's");
-            control.cutHeld();
-            assertThrows(java.util.concurrent.ExecutionException.class, () -> run.get(10,
-                    java.util.concurrent.TimeUnit.SECONDS));
-            assertEquals(0, pool.open(Sessions.SERVER_CONNECTIONS, through), "not kept");
-        }
-    }
-
-    /** A run's stop closes no connection the run gave back: the next request may have it. */
-    @Test
-    void aConnectionGivenBackIsNotCut() throws Exception {
-        String url = database();
-        com.legend.base.RunControl control = new com.legend.base.RunControl();
-        int kept;
-        try (var serving = com.legend.base.RunScope.serving(control); Sessions.Session s = borrow(url)) {
-            kept = backend(s.connection());
-        }
-        try (Sessions.Session next = borrow(url)) {
-            control.mark(com.legend.base.RunControl.Reason.GONE);
-            control.cutHeld();
-            assertEquals(kept, backend(next.connection()));
-        }
+    private static FutureTask<Void> started(Callable<Void> work) {
+        FutureTask<Void> task = new FutureTask<>(work);
+        Thread.ofPlatform().daemon().start(task);
+        return task;
     }
 }

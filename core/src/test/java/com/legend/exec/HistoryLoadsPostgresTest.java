@@ -9,7 +9,6 @@ import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackends;
 import com.legend.testing.EmbeddedPostgres;
-import com.legend.testing.SilentNetwork;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +20,6 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -113,7 +111,8 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         while (server().texts("SELECT pg_conf_load_time()").equals(read)) {
             Thread.onSpinWait();
         }
-        Planned load = new Project(signingIn(open), "t::One",
+        Planned load = new Project(new Db(open.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference:"
+                + " 'LAKE_'; userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD'; };"), null), "t::One",
                 "[ T( ID: BigInt ); ]").planned(null, "T", "ID\n1\n");
         Project p = new Project(open, "t::One", "[ T( ID: BigInt ); ]");
         String said = String.valueOf(assertThrows(DataError.class, () -> load.run(new RunControl(), Map.of("LAKE_USER",
@@ -131,73 +130,15 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
     @Test
     void aLoadStoppedWhileItsFileIsSentLeavesNothing() throws Exception {
         Project p = new Project(database(), "t::One", "[ T( ID: BigInt, NAME: String ); ]");
-        RunControl control = new RunControl();
-        CompletableFuture<List<String>> running = whileItsFileIsSent(p, control, Map.of());
-        control.stop(RunControl.Reason.GONE);
-        assertInstanceOf(RunControl.Stopped.class, assertThrows(ExecutionException.class, () -> running.get(20,
-                TimeUnit.SECONDS)).getCause());
-        assertEquals(List.of(), p.everything());
-        assertEquals(List.of("0,ISO, MDY"), p.rows("SELECT count(*), current_setting('datestyle') FROM pg_class WHERE"
-                + " relnamespace = pg_my_temp_schema()"));
-        assertEquals(List.of("T,1,false,1,1,0,0"), p.load(null, "T", "ID,NAME\n1,\n"));
-    }
-
-    /** The network goes silent while the server is reading a file's bytes, where no cancel arrives: the load ends when
-     *  its connection is cut, and nothing is left. */
-    @Test
-    void aLoadOnASilentNetworkEndsWhenItsConnectionIsCut() throws Exception {
-        Db open = database();
-        endsOnceCut(open, open, Map.of());
-    }
-
-    /** The same of a load that signs in, whose connection is its own and no pool's. */
-    @Test
-    void aSignedInLoadOnASilentNetworkEndsWhenItsConnectionIsCut() throws Exception {
-        Db open = database();
-        String user = server().texts("SELECT current_user").getFirst().getFirst();
-        endsOnceCut(open, signingIn(open), Map.of("LAKE_USER", user, "LAKE_PASSWORD", "not asked for"));
-    }
-
-    /** {@code open}, signed in to as the environment says. */
-    private static Db signingIn(Db open) {
-        return new Db(open.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference: 'LAKE_';"
-                + " userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD'; };"), null);
-    }
-
-    /** A load into {@code database}, reached as {@code loaded} says, ends once cut; what it left is read as
-     *  {@code database} says. */
-    private void endsOnceCut(Db database, Db loaded, Map<String, String> environment) throws Exception {
-        int port = EmbeddedPostgres.shared().port();
-        try (SilentNetwork network = new SilentNetwork(port)) {
-            Project p = new Project(new Db(loaded.body().replace("port: " + port, "port: " + network.port()), null),
-                    "t::One", "[ T( ID: BigInt, NAME: String ); ]");
-            Project read = new Project(database, "t::One", "[ T( ID: BigInt, NAME: String ); ]");
-            RunControl control = new RunControl();
-            CompletableFuture<List<String>> running = whileItsFileIsSent(p, control, environment);
-            network.silence();
-            assertThrows(TimeoutException.class, () -> running.get(500, TimeUnit.MILLISECONDS));
-            control.mark(RunControl.Reason.GONE);
-            control.cutHeld();
-            assertInstanceOf(RunControl.Stopped.class, assertThrows(ExecutionException.class, () -> running.get(20,
-                    TimeUnit.SECONDS)).getCause());
-            network.restore();
-            assertEquals(List.of(), read.everything());
-            assertEquals(List.of("T,1,false,1,1,0,0"), p.planned(null, "T", "ID,NAME\n1,\n").run(new RunControl(),
-                    environment));
-        }
-    }
-
-    /** A load of {@code p}'s, its run {@code control}'s, once the server is reading its file's bytes. */
-    private CompletableFuture<List<String>> whileItsFileIsSent(Project p, RunControl control,
-            Map<String, String> environment) throws Exception {
         StringBuilder rows = new StringBuilder("ID,NAME\n");
         for (int i = 0; i < 1_000_000; i++) {
             rows.append(i).append(",a name long enough to take a while\n");
         }
         Planned load = p.planned(null, "T", rows.toString());
+        RunControl control = new RunControl();
         CompletableFuture<List<String>> running = CompletableFuture.supplyAsync(() -> {
             try {
-                return load.run(control, environment);
+                return load.run(control);
             } catch (java.io.IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
@@ -206,6 +147,12 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
                 .isEmpty()) {
             Thread.onSpinWait();
         }
-        return running;
+        control.stop(RunControl.Reason.GONE);
+        assertInstanceOf(RunControl.Stopped.class, assertThrows(ExecutionException.class, () -> running.get(20,
+                TimeUnit.SECONDS)).getCause());
+        assertEquals(List.of(), p.everything());
+        assertEquals(List.of("0,ISO, MDY"), p.rows("SELECT count(*), current_setting('datestyle') FROM pg_class WHERE"
+                + " relnamespace = pg_my_temp_schema()"));
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.load(null, "T", "ID,NAME\n1,\n"));
     }
 }

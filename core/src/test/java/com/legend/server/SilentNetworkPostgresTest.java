@@ -27,15 +27,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * REQUESTS WHOSE DATABASE A SILENT NETWORK TOOK AWAY, through the server: a cancel cannot reach the database, so the
- * transport closes their connections ({@code Runs.stop}); each is answered as stopped at its deadline, and the places
- * they held serve the next requests.
+ * REQUESTS WHOSE DATABASE A SILENT NETWORK TOOK AWAY, through the server: a cancel cannot reach the database, so their
+ * connections' own bound on a read ends them ({@code Sessions}); each is answered as stopped at its deadline, and the
+ * places they held serve the next requests.
  */
 class SilentNetworkPostgresTest {
 
     private static final Duration DEADLINE = Duration.ofSeconds(2);
 
-    /** The transport's ten seconds after the deadline, and slack for a loaded machine. */
+    /** The ten seconds a read waits past the deadline, and slack for a loaded machine. */
     private static final Duration ENDED = DEADLINE.plusSeconds(20);
 
     private static final int PLACES = 2;
