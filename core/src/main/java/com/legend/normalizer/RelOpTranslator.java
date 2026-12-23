@@ -456,27 +456,24 @@ final class RelOpTranslator {
                     yield parts.size() == 1 ? parts.get(0)
                             : Calls.infixRun("plus", parts);
             }
-            // extractFromSemiStructured(col, 'path', 'SQLTYPE'): the ENGINE's
-            // semistructured scalar extraction (core_relational grammar —
-            // probe json-get-spelling) — real pure's to(get(col, 'path'),
-            // @Type) (the same emission the JSON-source synthesizer uses:
-            // text-extraction then cast).
+            // extractFromSemiStructured(col, 'a.b[0]', 'SQLTYPE'): real pure's to(get(get(get(col, 'a'), 'b'), 0), @Type)
             case RelationalOperation.FunctionCall call
                     when dyna(call) == DynaFn.EXTRACT_FROM_SEMI_STRUCTURED
                     && call.args().size() == 3
+                    && call.args().get(1) instanceof RelationalOperation.Literal written
+                    && written.value() instanceof String path
                     && call.args().get(2) instanceof RelationalOperation.Literal lit
-                    && lit.value() instanceof String sqlType ->
-                    Calls.platform("to", List.of(
-                            Calls.platform("get", List.of(
-                                    translate(call.args().get(0), tableScope, targetVarOrNull,
-                                            rowBindOrNull, pipeline),
-                                    translate(call.args().get(1), tableScope, targetVarOrNull,
-                                            rowBindOrNull, pipeline))),
-                            new TypeAnnotation.Named(
-                                    new TypeExpression.NameRef(pureTypeFor(sqlType, pipeline)))));
-            // extractFromSemiStructured written any other way (two arguments, a type that is no string): legend-engine
-            // compiles it, and lite writes no Pure for it yet. A gap (until 2026-12-19 it fell to dynaFnName below: a
-            // failure inside lite, which failed a whole model where a view wrote it)
+                    && lit.value() instanceof String sqlType -> {
+                ValueSpecification value = translate(call.args().get(0), tableScope, targetVarOrNull,
+                        rowBindOrNull, pipeline);
+                for (ValueSpecification step : SemiStructuredPath.steps(path)) {
+                    value = Calls.platform("get", List.of(value, step));
+                }
+                yield Calls.platform("to", List.of(value, new TypeAnnotation.Named(
+                        new TypeExpression.NameRef(pureTypeFor(sqlType, pipeline)))));
+            }
+            // written any other way (two arguments, a path or a type that is no string): legend-engine compiles it, and
+            // lite writes no Pure for it yet
             case RelationalOperation.FunctionCall call when dyna(call) == DynaFn.EXTRACT_FROM_SEMI_STRUCTURED ->
                     throw gap("extractFromSemiStructured is written here with other arguments than a value, a path"
                             + " and a type's name; that shape is not supported by this platform yet");

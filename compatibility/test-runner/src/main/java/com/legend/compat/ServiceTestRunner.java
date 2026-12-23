@@ -21,6 +21,7 @@ import com.legend.model.ServiceDefinition;
 import com.legend.protocol.Protocol;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.CString;
+import com.legend.protocol.spec.EnumValue;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.test.PureTestRunner;
@@ -218,6 +219,23 @@ public final class ServiceTestRunner implements AutoCloseable {
         }
     }
 
+    /** The program {@code statements}, {@code admitted}, as legend-engine's runner plans it: one that answers a Relation
+     *  has Pure's substring indexes, the flag written in it as its own code would; any other (a legacy TDS among them) has
+     *  the database's ({@code TestExecutionContextHelper}). */
+    private static com.legend.TypedQuery asRun(com.legend.test.Audience door, PureModelContext ctx,
+            List<ValueSpecification> statements, com.legend.TypedQuery admitted) {
+        if (!(admitted.body().get(admitted.body().size() - 1).info().type()
+                instanceof com.legend.compiler.element.type.Type.GenericType g
+                && com.legend.compiler.element.type.PlatformTypes.RELATION_CARRIERS.contains(g.rawFqn()))) {
+            return admitted;
+        }
+        List<ValueSpecification> flagged = new ArrayList<>(statements);
+        flagged.add(new AppliedFunction("meta::pure::executionPlan::featureFlag::withFeatureFlags",
+                List.of(flagged.remove(flagged.size() - 1), new EnumValue("meta::pure::executionPlan::features::Feature",
+                        "CORRECT_SQL_SUBSTRING_INDEXING"))));
+        return admit(door, ctx, Compiler.resolveQuery(flagged, new ImportScope(List.of()), ctx));
+    }
+
     /** One test's computed answer, as its serialization format spells it,
      *  before any assertion judges it (rebuild D23: the rows a second engine
      *  is compared with). */
@@ -360,8 +378,9 @@ public final class ServiceTestRunner implements AutoCloseable {
                     }
                     ValueSpecification resolved = fixture ? fixtureBody(ctx)
                             : Compiler.resolveQuery(p.statements(), new ImportScope(List.of()), ctx);
+                    com.legend.TypedQuery admitted = admit(EngineProjectAudience.INSTANCE, ctx, resolved);
                     return com.legend.testexecutionplan.TestPlanJson.write(TestExecution.planBody(
-                            EngineProjectAudience.INSTANCE.admitted(Compiler.queryResolved(ctx, resolved)),
+                            fixture ? admitted : asRun(EngineProjectAudience.INSTANCE, ctx, p.statements(), admitted),
                             runtimeFqn, options));
                 }
             }
@@ -392,7 +411,8 @@ public final class ServiceTestRunner implements AutoCloseable {
         try {
             java.io.StringWriter out = new java.io.StringWriter();
             try {
-                com.legend.TypedQuery admitted = admit(door, rt.ctx(), resolved);
+                com.legend.TypedQuery admitted = asRun(door, rt.ctx(), program.statements(),
+                        admit(door, rt.ctx(), resolved));
                 privateSession = policy == Sessions.FRESH_PER_TEST
                         || com.legend.testdoor.TestExecution.statementEffects(admitted);
                 conn = privateSession ? opener.open() : shared(door, rt);
