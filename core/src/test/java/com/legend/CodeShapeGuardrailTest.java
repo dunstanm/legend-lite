@@ -407,10 +407,6 @@ class CodeShapeGuardrailTest {
             // (SharedRelations.Frame), set at lower(List)'s entry and cleared at its exit -- the same per-statement
             // lifecycle as aliasCounter
             "Lowerer.shareRelations", "Lowerer.sharing",
-            // JSON source frames (XStore §1): the execution context's
-            // JsonModelConnection map, set per from()-scope — same
-            // per-resolution frame lifecycle as `temporal`
-            "ClassSources.jsonSources",
             // serialize(..., config) type-key config: set at the serialize
             // arm, consumed at the envelope build — same per-resolution
             // frame lifecycle as `temporal`

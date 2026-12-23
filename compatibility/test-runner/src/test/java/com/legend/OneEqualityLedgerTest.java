@@ -241,7 +241,9 @@ class OneEqualityLedgerTest {
     // SqlTextVerdicts at 430, which build 1's audits brought to 428, -2: 13,831 - 144 + 172 - 2 = 13,857.)
     // 13,857 -> 13,840 (2026-12-22, a shrink, docs/designs/2026-12-22-planning-visits-once.md): RootComparison's own
     // walk for the names a statement's lambdas bind is deleted, FreeVars.binders in its place.
-    private static final int LINES = 13_840;
+    // 13,840 -> 13,836 (2026-12-23, PR #469, a shrink): SqlTextAtTheDoor's own reading of a runtime argument is gone,
+    // ExecuteChainAssembly.contextOf in its place.
+    private static final int LINES = 13_836;
 
     /** The ceiling of the CLEAN equality's own classes ({@link #CLEAN_EQUALITY}), counted apart from the
      *  old code (the user, 2026-11-28: "Yes own pin for new classes"; the ceiling ruled the same day with the design,

@@ -1461,6 +1461,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                 || foreignConnections.contains(fqn);
     }
 
+    public java.util.Optional<com.legend.model.ModelChainConnectionDefinition> findModelChainConnection(String fqn) {
+        return java.util.Optional.ofNullable(modelChainConnections.get(fqn));
+    }
+
     /**
      * O(1). Returns all {@link Function} overloads for {@code fqn}.
      * Empty list if none are declared. The list is unmodifiable.
