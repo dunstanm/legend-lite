@@ -82,18 +82,24 @@ describe('the swaps desk in the tab', () => {
     for (const s of book) {
       const at = String(s['trade']);
       for (const name of ['book', 'trader', 'client', 'index', 'maturityBucket']) assert.ok(s[name], `${at} has no ${name}`);
+      // its size is in its own currency, as it was dealt, and in dollars beside it
+      assert.equal(number(s, 'notional') % 1_000_000, 0, at);
+      if (s['currency'] === 'USD') assert.equal(s['notionalUsd'], s['notional'], at);
       // paying the fixed rate is worth something where a new swap's is higher, and gains when rates rise
-      const pays = s['direction'] === 'Pays fixed' ? 1 : -1;
-      assert.equal(Math.sign(number(s, 'npv')), pays * Math.sign(number(s, 'parRate') - number(s, 'fixedRate')), at);
+      const pays = s['direction'] === 'We pay fixed' ? 1 : -1;
+      assert.equal(Math.sign(number(s, 'npv')), pays * Math.sign(number(s, 'breakEvenRate') - number(s, 'fixedRate')), at);
       if (number(s, 'yearsToMaturity') > 2) assert.equal(Math.sign(number(s, 'dv01')), pays, at);
     }
-    // a swap dealt today opened at nothing: all it is worth, it made today
+    // a swap dealt today, a few days longer than its tenor, stands in its tenor's group; it opened at nothing: all it is
+    // worth, it made today
+    const GROUP: Record<string, string> = { '01Y': '00-01Y', '02Y': '01-03Y', '03Y': '01-03Y', '05Y': '03-07Y', '07Y': '03-07Y', '10Y': '07-12Y', '15Y': '12-30Y', '20Y': '12-30Y', '30Y': '12-30Y' };
     const today = book.filter((s) => s['today'] === true);
     assert.equal(today.length, MORNING);
     for (const s of today) {
+      assert.equal(s['maturityBucket'], GROUP[String(s['tenor'])], String(s['trade']));
       assert.equal(s['dayPnl'], s['npv'], String(s['trade']));
       // and is worth a basis point for each its rate is away from a new swap's
-      const away = (number(s, 'parRate') - number(s, 'fixedRate')) * 10_000;
+      const away = (number(s, 'breakEvenRate') - number(s, 'fixedRate')) * 10_000;
       near(number(s, 'npv') / number(s, 'dv01'), away, 0.06 * Math.abs(away), String(s['trade']));
     }
   });
@@ -112,11 +118,14 @@ describe('the swaps desk in the tab', () => {
       const most = all.reduce((a, b) => of(b) > of(a) ? b : a);
       if (number(s, 'yearsToMaturity') > 2) near(number(most, 'tenorYears'), number(s, 'yearsToMaturity'), 5, at);
       for (const r of all) {
-        const opened = s['today'] === true ? 0 : number(r, 'dv01AtOpen');
-        assert.deepEqual([r['dv01AtOpen'], r['book'], r['currency']], [opened, s['book'], s['currency']], at);
+        const opened = s['today'] === true ? 0 : number(r, 'dv01AtClose');
+        assert.deepEqual([r['dv01AtClose'], r['book'], r['currency']], [opened, s['book'], s['currency']], at);
         near(number(r, 'dv01Change'), number(r, 'dv01') - opened, 0.01, at);
       }
     }
+    // each point stands in the group of its tenor
+    const groups = new Map([...points.values()].flat().map((r) => [r['tenor'], r['tenorBucket']]));
+    assert.deepEqual(['00Y 9M', '01Y 6M', '07Y', '08Y', '15Y'].map((t) => groups.get(t)), ['00-01Y', '01-03Y', '03-07Y', '07-12Y', '12-30Y']);
     // each point is named so that they sort along the curve
     const along = [...new Map([...points.values()].flat().map((r) => [String(r['tenor']), number(r, 'tenorYears')]))].sort(([a], [b]) => a < b ? -1 : 1);
     assert.deepEqual(along.map(([, years]) => years), along.map(([, years]) => years).sort((a, b) => a - b));
@@ -130,7 +139,7 @@ describe('the swaps desk in the tab', () => {
     // library's rate, from its every date, is within a basis point of it
     const struck = new Map((await rows("swaps::Swap.all()->filter(s|$s.book.bookType == 'QUOTES')->project(~[index: s|$s.floatingIndex, years: s|dateDiff($s.startDate, $s.maturityDate, DurationUnit.YEARS), rate: s|$s.fixedRate])"))
       .map((s) => [`${s['index']} ${s['years']}`, number(s, 'rate') * 100]));
-    for (const q of quotes) near(number(q, 'parRateAtOpen'), struck.get(`${q['index']} ${q['years']}`)!, 0.01, `${q['index']} ${q['tenor']}`);
+    for (const q of quotes) near(number(q, 'parRateAtClose'), struck.get(`${q['index']} ${q['years']}`)!, 0.01, `${q['index']} ${q['tenor']}`);
   });
 
   it('moves with the market, a client dealing every few moves', async () => {
@@ -144,7 +153,7 @@ describe('the swaps desk in the tab', () => {
     assert.equal(book.length, SWAPS + 1, 'the new swap is in the book');
     assert.deepEqual([book[0]!['today'], book[0]!['dayPnl']], [true, book[0]!['npv']], 'and is the last dealt, priced');
     const after = await rows(QUOTES);
-    assert.ok(after.every((q, i) => q['parRate'] !== before[i]!['parRate'] && q['parRateAtOpen'] === before[i]!['parRateAtOpen']), 'every rate moved, and none the day opened with');
+    assert.ok(after.every((q, i) => q['parRate'] !== before[i]!['parRate'] && q['parRateAtClose'] === before[i]!['parRateAtClose']), 'every rate moved, and none the day opened with');
     // the last day of each curve's past is today's, as it stands
     const days = await rows(`${HISTORY}->filter(h|$h.tenor == '10Y')->sort(~date->descending())->limit(8)`);
     assert.deepEqual(days.slice(0, 4).map((d) => String(d['date']).slice(0, 10)), [TODAY, TODAY, TODAY, TODAY]);

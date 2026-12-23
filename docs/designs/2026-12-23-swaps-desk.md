@@ -45,13 +45,23 @@ user, 2026-12-23: "I hope no bespoke code? Just a saved datacube page?" It has s
 rates of new swaps, its clients, the curves' past), and every grid and chart reads one of four functions of the model.
 
 **A swap's DV01,** what it gains if a rate rises by a basis point, is the pricing library's exact derivative at each point of
-each curve, never a second pricing. The Risk tab adds it up by tenor and currency, and by book, curve and tenor down to
-each swap, now and at the open. The Book tab's is a swap's added over every tenor.
+each curve, never a second pricing. The Risk tab adds it up by tenor and curve, and by currency, curve, book and tenor down
+to each swap, now and at last close. The Book tab's is a swap's added over every tenor.
 
 **Columns and headings carry the names swaps traders use:** NPV, day P&L, par rate, DV01, tenor (the user, 2026-12-23:
 "Should we use column names that traders recognize? Is this dv01/Delta?"). Some quote DV01 for a rate that falls, with the
-opposite sign, so the Book and Risk tabs say, where they first show it, that the rate rises. A tenor is written `00Y 6M`,
-`01Y`, `10Y` so that it sorts: a chart orders an axis by its own text or by its value, and by no other column.
+opposite sign, so its headings say +1bp. A tenor is written `00Y 6M`, `01Y`, `10Y` so that it sorts: a chart orders an axis
+by its own text or by its value, and by no other column.
+
+**What the screens keep to,** from two expert reviews of them, a swaps market maker's and a risk controller's, both an AI's
+(the user, 2026-12-23: "Is it worth running all of our pricing and risk screens through an expert trader audit?"):
+- Risk stands at the curve points that drive it, never at a swap's final maturity, in groups around 2Y, 5Y, 10Y and 30Y.
+- Each curve stands on its own: the three euro curves are not added up under one heading. Each index is named.
+- Every grid that groups has its total row. Money is in thousands.
+- A swap's size is in its own currency, and its direction is the desk's: we pay, we receive.
+- The rate that would make a running swap worth nothing is its break-even rate, not its par rate: it counts the coupon under
+  way whole.
+- The day's P&L is since last close. The rates on History are zero rates, and those on Rates par rates; both say so.
 
 **The one part that is code** is the simulated bank: it deals the swaps, moves the curves and publishes both as a bank's
 systems would.
