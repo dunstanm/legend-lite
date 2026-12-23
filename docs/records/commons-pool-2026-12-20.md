@@ -499,6 +499,9 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     connection, and lite read only JDBC's own types of that class, so it answered 422 `data`, as if the query were at
     fault. The class is now read by its code too (`RaisedErrors.lost`). It holds for every error of class 08 on every
     driver, however the connection was lost, and for the few of that class where it was not: a protocol violation, 08P01.
+    It holds too for the five codes that begin 57P, with which PostgreSQL ends or refuses a session: a server stopped or
+    restarted under a query sends 57P01, which was told as the query's (found by the independent review of #475). A
+    cancelled query, 57014, stays the query's, and so do 25P03 and 25P04, a session ended by a time limit set on it.
   - MariaDB's driver raises JDBC's own type (SQLSTATE 08000), so its kind was right already. Lite then asks the session
     for a raise it may hold; that fails on a closed connection and is kept beside the first error, which stands (read in
     `JdbcStatements.held`, not run on a dead network).

@@ -237,18 +237,21 @@ public final class RaisedErrors {
             return new com.legend.error.DataError(String.valueOf(un.getMessage()), un);
         }
         // no envelope: the database's own failure (phase D's Phase 2, item 4, 2026-11-16), its message verbatim and its
-        // SQLSTATE; a connection lost (SQLSTATE class 08) a connection's failure
+        // SQLSTATE; a connection lost a connection's failure
         String own = String.valueOf(un.getMessage());
         return com.legend.error.DataError.database(lost(un) ? com.legend.error.ErrorKind.CONNECTION_ERROR
                 : com.legend.error.ErrorKind.DATABASE_ERROR, un.getSQLState(), own, own, un);
     }
 
     /** Whether {@code e} is a connection's failure: the SQLSTATE class 08 (connection exception), by JDBC's own types
-     *  of it or by the code of a driver that raises a plain {@code SQLException} (PgJDBC) -- never the text. */
+     *  of it or by the code of a driver that raises a plain {@code SQLException} (PgJDBC); or 57P, the codes with which
+     *  PostgreSQL ends a session itself (a server stopped or restarted), where 57014 is a query cancelled -- never the
+     *  text. */
     private static boolean lost(java.sql.SQLException e) {
         String state = e.getSQLState();
         return e instanceof java.sql.SQLNonTransientConnectionException
-                || e instanceof java.sql.SQLTransientConnectionException || state != null && state.startsWith("08");
+                || e instanceof java.sql.SQLTransientConnectionException
+                || state != null && (state.startsWith("08") || state.startsWith("57P"));
     }
 
     /** A session's open or close that failed (phase D's Phase 2, item 4, 2026-11-16): {@code CONNECTION_ERROR}, the

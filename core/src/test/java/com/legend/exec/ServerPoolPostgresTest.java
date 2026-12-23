@@ -596,23 +596,45 @@ class ServerPoolPostgresTest {
         try (SilentNetwork network = new SilentNetwork(EmbeddedPostgres.shared().port());
                 Connection admin = DriverManager.getConnection(url)) {
             String through = url.replace(":" + EmbeddedPostgres.shared().port() + "/", ":" + network.port() + "/");
-            FutureTask<Void> read = started(() -> {
-                try (Sessions.Session s = borrow(through)) {
-                    com.legend.testbackend.Fixture.on(s, ConnectionDefinition.DatabaseType.Postgres)
-                            .execute("SELECT pg_sleep(60)");
-                }
-                return null;
-            });
-            while (!read.isDone() && one(admin, "SELECT count(*) FROM pg_stat_activity WHERE datname ="
-                    + " current_database() AND wait_event = 'PgSleep'").equals("0")) {
-                Thread.onSpinWait();
-            }
+            FutureTask<Void> read = reading(through, admin);
             network.close();
-            Throwable failed = assertThrows(ExecutionException.class, () -> read.get(20, TimeUnit.SECONDS)).getCause();
-            assertEquals(com.legend.error.ErrorKind.CONNECTION_ERROR,
-                    assertInstanceOf(com.legend.error.DataError.class, failed).kind(), failed.getMessage());
-            assertEquals(0, pool.open(Sessions.SERVER_CONNECTIONS, through), "it is not kept");
+            assertAConnectionsFailure(read, through);
         }
+    }
+
+    /** So is a session the server ends itself, as it does when it is stopped or restarted. */
+    @Test
+    void aSessionTheServerEndsUnderAReadIsAConnectionsFailure() throws Exception {
+        String url = database();
+        try (Connection admin = DriverManager.getConnection(url)) {
+            FutureTask<Void> read = reading(url, admin);
+            assertEquals("1", one(admin, "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname ="
+                    + " current_database() AND wait_event = 'PgSleep'"));
+            assertAConnectionsFailure(read, url);
+        }
+    }
+
+    /** A minute's query on a connection to {@code url}, once the server that {@code admin} asks is running it. */
+    private static FutureTask<Void> reading(String url, Connection admin) throws SQLException {
+        FutureTask<Void> read = started(() -> {
+            try (Sessions.Session s = borrow(url)) {
+                com.legend.testbackend.Fixture.on(s, ConnectionDefinition.DatabaseType.Postgres)
+                        .execute("SELECT pg_sleep(60)");
+            }
+            return null;
+        });
+        while (!read.isDone() && one(admin, "SELECT count(*) FROM pg_stat_activity WHERE datname ="
+                + " current_database() AND wait_event = 'PgSleep'").equals("0")) {
+            Thread.onSpinWait();
+        }
+        return read;
+    }
+
+    private void assertAConnectionsFailure(FutureTask<Void> read, String url) {
+        Throwable failed = assertThrows(ExecutionException.class, () -> read.get(20, TimeUnit.SECONDS)).getCause();
+        assertEquals(com.legend.error.ErrorKind.CONNECTION_ERROR,
+                assertInstanceOf(com.legend.error.DataError.class, failed).kind(), failed.getMessage());
+        assertEquals(0, pool.open(Sessions.SERVER_CONNECTIONS, url), "it is not kept");
     }
 
     /** A control whose timer stops its run {@code within}: here never, as no cancel arrives. */

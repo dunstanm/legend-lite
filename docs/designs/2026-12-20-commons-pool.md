@@ -67,7 +67,8 @@ facts - and our suggestion and why".
   sign of life every 5 (TCP keepalive), and is lost after 3 that nothing answers: a read on a dead network fails in
   about 25 seconds instead of at (m)'s bound, and a slow query is not cut, since the server's system answers for it. A
   connection lost under a query is then the connection's failure, 500 `internal`, not the query's (422) nor a stop's
-  (504). To rule: the three numbers, and that answer for every error of SQLSTATE class 08.
+  (504). To rule: the three numbers, and that answer for every error of SQLSTATE class 08 and for 57P, the codes with
+  which PostgreSQL ends a session itself.
 
 ## What it will not do
 
