@@ -10,9 +10,12 @@ proposes to reverse these of the owner's rulings, each named where it is departe
   the library, never the library's `maxTotal` (departure (f), changed 2026-12-21: it was gone). D12's idle close
   (10 minutes) stays.
 - **D27's file holder** (ruled 2026-12-13: "a file kept open across requests, closed when idle, opened read-only where
-  lite only reads"): a file is still kept open and closed when idle, but as one read-write session, kept and lent one
-  request at a time as an in-memory database is: never opened read-only, and no connection of each session's own
-  beside a holder (departure (g)).
+  lite only reads"): a file is still kept open and closed when idle, and each request still has a connection of its own
+  on it, but it is opened read-write for a read too; a read's transactions are read-only instead (departure (g),
+  changed 2026-12-23).
+- **D27's "never a retry (invariant 4)"**, and with it the three things exec may do beyond sending a plan's statements
+  (`docs/TENET_CHARTER.md`, A3): a write that clashed with another write on a DuckDB file is run again, six times at
+  most (departure (l), 2026-12-23).
 - **D13's wait before busy** (a second; the server's `--busy-wait` since 2026-12-15): 30 seconds by default
   (departure (i)).
 - **The server database pool's limit** (`docs/designs/2026-12-13-server-database-pool.md`, signed off 2026-12-13: at
@@ -72,7 +75,7 @@ Fixing these one at a time means owning a pool implementation. The contributor p
    - A `Key` is a list of strings with value equality. A connection's is its URL, identity and opening statements
      (the keeper's `PoolKey`). An in-memory database's is its keeping key (`PlanSessions.projectKey`). A file's is its
      URL alone: every target on a declared file carries its dialect's same session statements (`Targets.of`), which
-     the run sends on the session as on any other, so one session a file.
+     the run sends on the session as on any other, so one open file a URL.
    - The `Opener` is the borrowing session's, run on the borrowing thread. Exec sends no statement through the pool.
      The session still ends its transaction before it gives a connection back. Plan, planner and A3 are unchanged.
 2. **The kinds.**
@@ -86,11 +89,12 @@ Fixing these one at a time means owning a pool implementation. The contributor p
      of its own (`Sessions.joinKept`) and gives the database back at once, so requests on it still run at once, as on
      the keeper. One the pool closes stays alive while a joined session is open; the next request makes another,
      under a name of its own (`PlanSessions.ATTEMPTS`).
-   - `Sessions.KEPT_FILES`: a kept database, the same kind as an in-memory database's (`Sessions.keptDatabases`):
-     one session on the file, read-write (read-only where lite may not write the file), opened by its connector
-     (`DatabaseConnector.keepFile`: DuckDB's, through its C library), `DATABASE`, lent as an in-memory database is
-     (`Sessions.lent`). Files have no path of their own. A file that is not there is made by a session that writes and
-     refused for one that reads, as on `main`: whether a session writes reaches the connector for that alone.
+   - `Sessions.KEPT_FILES`: a database file open in this process, read-write (read-only where lite may not write it),
+     `DATABASE`, opened by its connector (`DatabaseConnector.keepFile`: DuckDB's, through its C library). It is borrowed
+     only to open it or to join it (`ConnectionPool.join`), the shape a named in-memory database has: the request joins
+     with a connection of its own (`OpenFile.connect`) and gives the file back at once, so requests on it run at once. A
+     file the pool closes stays open while a request is still on it. One that is not there is made by a session that
+     writes and refused for one that reads, as on `main`.
 3. **The library pools places, not things.** The library makes an empty `Slot`, which costs nothing. The borrower opens
    the thing into it on its own thread, after the library's wait, inside its run.
    - Why: in 2.13.1, `reuseCapacity()` runs `create()` for whichever key has the most waiters, on the thread that freed
@@ -131,7 +135,7 @@ Fixing these one at a time means owning a pool implementation. The contributor p
 | a server database: 8 connections a key, lent and idle together | `CONNECTIONS`: `maxTotalPerKey` 100, `maxIdlePerKey` 100, `minIdlePerKey` 0; departure (k) |
 | an in-memory database: one, lent one request at a time (`Sessions#lent`'s turn) | `DATABASE`: `maxTotalPerKey` 1, `maxIdlePerKey` 1; the borrow is the turn |
 | a named in-memory database: made once, joined by many sessions at once | `DATABASE`, borrowed to make or join it, given back at once |
-| a file: one holder, many sessions beside it; a write waits for read-only sessions to drain; reads join a read-write holder | `DATABASE`: one read-write session, lent one request at a time, as an in-memory database; departure (g) |
+| a file: one holder, many sessions beside it; a write waits for read-only sessions to drain; reads join a read-write holder | `DATABASE`, borrowed to open or join it, given back at once: one open file, read-write, a connection a request; departure (g) |
 | no bound across keys for connections; 64 kept things for files and databases (D12's cap) | `maxTotal` -1 for every kind, so the library's `clearOldest` never runs; the cap is exec's own (`ConnectionPool.capped`, `Settings.most`); departure (f) |
 | the most recently given back is lent first | `lifo` true |
 | waiters served in the order they asked | `fairness` true (a fair lock on the key's idle deque) |
@@ -226,44 +230,48 @@ Fixing these one at a time means owning a pool implementation. The contributor p
   - Not the library's `maxTotal`, which stays -1: with a bound, its `create()` runs `clearOldest()`, which closes
     15% + 1 of all idle things, even for a borrower waiting on a busy key; with every thing lent, it refuses the
     borrower as busy, where the keeper never refused for the count.
-- **(g) A kept file is one read-write session, lent to one request at a time (D27).** Proposed by the contributor on
-  2026-12-20, awaiting the owner's ruling: no path of its own for files, which are kept databases, tuned later where a
-  measurement asks (the contributor's production deployment reads no DuckDB).
-  - On the keeper, many sessions read a file at once, each a connection of its own on one read-only holder; a write
-    waited for them to drain and took the file read-write, and reads that came meanwhile joined its holder.
-  - What is kept: the file stays open between requests (not opened once a request: the case that HOMEWORK 15 (c) found
-    refusing "Unique file handle conflict", and against which `knee/runs.txt`, run 5, measured 13 to 36% more queries a
-    second with it kept); closed when idle; a waiter stopped with its run; requests served in the order they asked; a
-    file that is not there made by a write and refused for a read.
-  - What changes:
-    - Requests on one file no longer run at once. At lite's own door, a request on a file another request holds waits
-      the busy wait (30 s by default, departure (i)) and is answered 503 `busy`, where the keeper never refused a file;
-      at legend-engine's door it waits its turn. Requests on different files are not held up.
-    - The file is opened read-write, never read-only for a read. While lite keeps it (until 10 minutes idle), no other
-      program opens it, where one could read a file lite only read (the round 9 audit's should-fix 1). A file lite may
-      not write (its permission, a read-only mount) is opened read-only instead, decided as it is opened
-      (`Files.isWritable`), so it is still read and a write to it fails: opened read-write, DuckDB refused it
-      ("Permission denied", probed 2026-12-20). In a folder lite may not write, the file is read and a write fails at
-      its commit (DuckDB's write-ahead log).
-    - A request runs on the file's kept session, whose state outlives it, as an in-memory database's does; on the keeper
-      each session was a connection of its own. A seed step's memo now holds across requests on the file, as on an
-      in-memory database, and is accurate: every write to the file goes through its one session. A target's loads run
-      on each query, as before (they are not memoed).
-    - A session a program's own SQL ran on (an effect's script, `executeInDb`'s) is closed as its request ends, never
-      lent again, as a server database's pooled connection is: such SQL may leave anything on the session. Kept, the
-      next request read the program's variable, its temporary table and its uncommitted delete (the Fable review of
-      2026-12-21, should-fix 5: a count of 10 for 1,000 rows committed). This holds for every kept database
-      (`Sessions.Lent`), in memory too: there, the next request makes the database again, its loads run again, where
-      the keeper lent it on.
-  - Measured by the Fable review, 2026-12-21, on macOS: eight reads of one file at once took 83 to 667 ms each, all
-    done in 615 to 668 ms, where the keeper's shape (one read-only holder, a connection a read) took 104 to 130 ms,
-    all done in 124 to 130 ms. While lite keeps a file it only read, a second process opening it `READ_ONLY` is
-    refused ("Conflicting lock is held"); held read-only, as the keeper held a file it only read, it was read. The
-    review's alternative, a file held as a named database is (the database borrowed, a connection of each request's
-    own, the holder given back at once), was not taken (the contributor's choice, 2026-12-21): two writers on one file
-    would then meet DuckDB's write conflicts. They meet them on the keeper too, where a write waits only for read-only
-    sessions and two writes run at once: of 160 updates of one row, four at a time, 114 failed on `main` ("Conflict on
-    update!") and none here, where the second write waits for the first (2026-12-22, on macOS).
+- **(g) A kept file is opened once, read-write, and each request joins it with a connection of its own (D27).** Changed
+  2026-12-23: proposed on the pull request from the owner's side, awaiting the owner's ruling. Until then this page lent
+  one read-write session a file to one request at a time.
+  - As on the keeper: the file stays open between requests (not opened once a request: the case that HOMEWORK 15 (c)
+    found refusing "Unique file handle conflict", and against which `knee/runs.txt`, run 5, measured 13 to 36% more
+    queries a second with it kept) and is closed when idle; requests on it run at once, each on a connection of its own,
+    closed with the request, so nothing one leaves on its session reaches the next; none is answered busy for the file;
+    a file that is not there is made by a write and refused for a read.
+  - What changes from the keeper: the file is open one way, read-write, for a read too. DuckDB holds "read-only or
+    read-write" for the whole open file, not for a connection, so the keeper, which opened a file read-only for its
+    reads, had to wait for every read to end before a write could open it again, the reads that came meanwhile waiting
+    behind the write. Now no request waits for another.
+  - What it gives up, for a file lite may write:
+    - While lite keeps it (until 10 minutes idle), no other program opens it. On the keeper another program could read a
+      file lite had only read, if it asked for read-only (the round 9 audit's should-fix 1).
+    - While another program has it open, even only to read, lite cannot open it: the request fails in DuckDB's words
+      ("Could not set lock on file"). On the keeper a read succeeded beside a program that only reads.
+    - A file lite may not write (its permission, a read-only mount) gives up neither: it is opened read-only, decided
+      as it is opened (`Files.isWritable`), any program reads it beside lite, and a write to it fails. That is how a
+      file is shared with other programs. A process run as root may write any file its mount lets it, so there it is
+      the mount that says so. In a folder lite may not write, the file is read and a write fails at its commit (DuckDB's
+      write-ahead log).
+  - A read is held to reading by its transactions, since the file no longer does it: a reading request's connection
+    begins each with `BEGIN TRANSACTION READ ONLY` (`DuckDatabase.connect(true)`), one for each statement in auto-commit,
+    and DuckDB refuses it any change to the file ("transaction is launched in read-only mode"). What a read makes of its
+    own still works: a temporary table, a setting, a pivot, an exported file (each tried on 2.0.1). This guards against
+    lite's own mistake, a plan that says it reads and changes something; it keeps no user out of anything. PostgreSQL
+    has the same command, so its reads could be held the same way: proposed, not done here.
+  - Two writes at once may clash: departure (l).
+  - Not taken:
+    - One session a file, lent in turn (this page until 2026-12-23): one long read held up every other request on its
+      file (Evidence, "Requests sharing one open file").
+    - A read/write lock around connections of each request's own (the contributor's spike, 2026-12-22): its reads run at
+      once and no write clashes, but a write waits for the reads before it, and every write pays for two openings of
+      the file. It keeps a file readable by other programs between writes, which this gives up.
+    - Kept read-only until a write, as on the keeper: the wait above.
+    - One engine for every file, each attached to it, which shares DuckDB's threads and memory between files, and
+      DuckDB's own server (Quack), which would let other programs in: each a bigger change, neither ruled out later.
+  - A session a program's own SQL ran on (an effect's script, `executeInDb`'s) is closed as its request ends, never lent
+    again, as a server database's pooled connection is (the Fable review of 2026-12-21, should-fix 5). For a file that is
+    every request's connection; for a kept in-memory database (`Sessions.Lent`), the next request makes the database
+    again, its loads run again, where the keeper lent it on.
 - **(h) A run that borrows one in-memory database or file twice, on one thread, is refused at once.** The keeper's
   turn on an in-memory database is reentrant for a thread, and on `main` a run could hold two sessions on one file at
   once; the library's slot is neither, and the second borrow would wait on itself, with no bound where the door names
@@ -313,6 +321,24 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     below were made on 8 connections a key and stand as made; the same cases at 100 are measured beside them
     (Evidence, "At 100 connections a key").
 
+- **(l) A write that clashed with another on a DuckDB file is run again, six times at most (D27's "never a retry";
+  charter A3).** Proposed 2026-12-23 with (g), awaiting the owner's ruling.
+  - DuckDB makes no write wait for another: where two transactions change one row, it refuses the second ("Conflict on
+    update!"), as its statement runs or at its commit. On `main` the client gets that refusal. DuckDB's documentation
+    says what to do with it: "A common workaround when a transaction conflict is encountered is to rerun the transaction"
+    (https://duckdb.org/docs/2.0/connect/concurrency).
+  - What is run again: a plan that changes its database, from its start, when DuckDB refused it for a clash, told by
+    DuckDB's own kind for the error, never by its text (`Statements.clashed`). Nothing else is: not a read, not another
+    failure, not a transaction its caller holds (the test runner's).
+  - Why nothing is applied twice, or told twice: the plan is one transaction and was rolled back whole, its answer is held
+    until its commit, and a product plan carries no SQL of the program's own (`executeInDb` is refused by name).
+  - The bound: a pause before each, doubling: 5 to 20 ms before the first, 160 to 640 ms before the sixth, 0.3 to 1.3 s
+    in all, stopped with its run. Where in that range is the run's own, from its id, so that two writes which clashed do
+    not meet again (exec draws nothing at random). A write still clashing then is refused in DuckDB's words, as on
+    `main`.
+  - What it does not promise: turns. Under many clients on one row a write may run out of tries (Evidence, "Requests
+    sharing one open file"), where one session lent in turn refuses none.
+
 ## The one-seam goal
 
 `ConnectionPool` is no hook: there is one implementation, the same for every door, edition and deployment.
@@ -341,16 +367,24 @@ database, connections), never by who is asking, so it is no flag by the ruling's
 - **`KeptDatabaseIdleCloseTest`** runs on a pool of its own: the evictor closes an idle project database, where the
   keeper's sweep did; its answers are unchanged. It takes in the spike's `PooledKeptDatabaseTest` (deleted: the same
   cases), whose busy case it keeps.
-- **`KeptDuckDbFilesTest`** (departure (g)): rewritten for one read-write session a file; a request no longer says
-  whether it reads or writes. Its read-only assertions are gone: a file is read-write in every case (it was read-only
-  for a read), and the file's session is kept after its request (the request's own connection closed with it). A read
-  that waited for a write, and a read that came while a write waited, are now a second request waiting for the first
-  and seeing its row, and three requests served in the order they asked. New: one session a file whatever the
-  target's session statements; a file lite may not write opened read-only and read. Unchanged in substance: kept and let go when released, a waiting request stopped with
-  its request or its run, a missing file refused and made by none, 200 overlapping requests each answered.
-- **`ConnectionLeaseTest.leaseReleasesOwnedKeepsBorrowed`** (departure (g)): its file-backed arm's answer moves. The
-  session is open after the lease, where it was closed: it is the file's kept session, the pool's, as the in-memory
-  arm's is. The test now checks that the pool closes it on release, so none leaks.
+- **`KeptDuckDbFilesTest`** (departure (g)): rewritten, on `main`'s cases, for one open file and a connection a request.
+  - Its read-only assertions are now about what a request sends: a file is open read-write in every case (`main` opened
+    it read-only for a read), and a request that reads is refused a change to it.
+  - A read that waited for a write, and a read that came while a write waited, are now a second request that waits for
+    nobody and sees the first's committed write. A waiting request stopped with its request or its run has no counterpart
+    (nobody waits for a file); a write stopped between two tries is `DuckDbClashedWritesTest`'s.
+  - New: one open file whatever the target's session statements; a file lite may not write opened read-only and read
+    (run it as an ordinary user: root may write any file). Unchanged in substance: kept, and let go when released; a
+    missing file refused and made by none; 200 overlapping requests each answered.
+- **`RunStopTest.aRunWaitingForItsFileIsStoppedByItsDeadline` is deleted** (departure (g)): a run waited for its file
+  while another held it, and no run waits for a file now. Its other cases, a run stopped while it runs, are unchanged.
+- **`ConnectionLeaseTest.leaseReleasesOwnedKeepsBorrowed`** is `main`'s again (departure (g)): a file's session closes
+  with its request.
+- **New for departures (g) and (l):** `SharedDuckDbFilesTest` (requests on one file at once, each seeing what was
+  committed; nothing on one's connection reaching the next; sixteen threads on two files as the evictor closes them),
+  `DuckDbClashedWritesTest` (a clashed write run again and applied once, refused as it runs and at its commit; refused in
+  DuckDB's words after its last try; another failure, and a caller's transaction, not run again; stopped between tries),
+  and in the binding's `DuckRoundTripTest`, a read-only connection reading as any other and refused every change.
 - **`BusyTest`** (departure (i)): checks the default is 30 seconds, where it checked a second, and runs its server with
   a wait of two seconds, its `Retry-After` still 1.
 - **`CommonsConnectionPoolTest`, `KeptSessionTurnTest`, `WaitTest`** (departure (i)): each drops its assert that the
@@ -363,8 +397,6 @@ database, connections), never by who is asking, so it is no flag by the ruling's
   on CI's runner); many requests past the most at once, the count back to the most at the next open (departure (f));
   a thread asking again for a database it holds refused at once, and lent it again once it is given back on another
   thread (departure (h)).
-- **New in `KeptDuckDbFilesTest`** (the Fable review, 2026-12-21): a session a program's own SQL ran on is closed as
-  its request ends, and the next request does not see the program's variable (departure (g)).
 - **`CommonsConnectionPoolTest`'s busy and stop cases** (`aWaitForADatabaseEndsBusyOrStopped`,
   `aStopBeforeTheBorrowOrABoundPassingInTheWaitEndsIt`) hold the database on another thread, where they held it on
   the test's own: a thread asking again for one it holds is refused now (departure (h)). Their answers are unchanged.
@@ -469,6 +501,26 @@ database, connections), never by who is asking, so it is no flag by the ruling's
     counter's row names `DuckDbConnector`. `ConnectionPool` has no JDBC row: it holds no JDBC.
 - **Not run locally:** `run-heavy`, the other platforms, MySQL and MariaDB, the cloud lanes, compatibility's suites
   and the corpus (the pull request's CI runs every per-push lane).
-- **Throughput on one file under concurrent requests** (departure (g)), measured 2026-12-22 on macOS through
-  `Sessions.open`, eight threads reading one file, a read of about 7.6 ms: 144 reads a second here, 993 on `main`. With
-  a write every 100 ms beside them: 145 here, 995 on `main`; the write took 58 ms here and 0.8 ms on `main` (medians).
+- **Requests sharing one open file** (departures (g) and (l)), measured 2026-12-23 on Linux, 4 cores, DuckDB 2.0.1,
+  through the shipped server over HTTP, by benchmarks in the session's scratch, never committed: at most 8 requests
+  running a query at once (`--max-queries`), 32 for the long read and the clashing clients. "Lent in turn" is this
+  page's one session a file until then (`798b7c36`):
+
+  | On one file | `main` | lent in turn | shared |
+  |---|---|---|---|
+  | one read, nothing beside it (median) | 72 ms | 68 ms | 65 ms |
+  | 8 clients reading | 42 a second | 22 | 45 |
+  | the same beside a write every 100 ms: reads, the write's median | 44, 85 ms | 24, 356 ms | 44, 73 ms |
+  | 4 clients writing rows (the median of six alternating runs) | 254 a second | 212 | 255 |
+  | 4 clients updating one row: refused | 536 of 1,002 | 0 of 744 | 2 of 599 |
+  | small reads during one read of 2.6 to 2.9 s (median) | 30 ms | 1,333 ms | 26 ms |
+  | the same, a write arriving too: the write, the small reads | 2,404 ms, 1,401 ms | 2,283 ms, 1,293 ms | 45 ms, 25 ms |
+
+  - Clients updating one row as fast as they can, refused of all: 2 clients, `main` 33 of 189, lent in turn none, shared
+    none of 303; 4 clients, 209 of 371, none, 1 of 486; 8 clients, 373 of 456, none, 6 of 644; 16 clients, 475 of 513,
+    none, 20 of 650. In each, every accepted update was in the file, once.
+  - A small read costs DuckDB about 1.0 ms alone and 1.5 ms in a read-only transaction of its own (from Python).
+- **Throughput on one file under concurrent requests**, one session a file lent in turn, measured 2026-12-22 on macOS
+  through `Sessions.open`, eight threads reading one file, a read of about 7.6 ms: 144 reads a second here, 993 on
+  `main`. With a write every 100 ms beside them: 145 here, 995 on `main`; the write took 58 ms here and 0.8 ms on `main`
+  (medians).
