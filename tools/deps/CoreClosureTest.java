@@ -25,11 +25,11 @@ import org.junit.jupiter.api.Test;
 class CoreClosureTest {
 
     /**
-     * THE POOL EXEC KEEPS THINGS IN (SPIKE, 2026-12-20: docs/designs/2026-12-20-commons-pool.md, proposed by the
-     * contributor, awaiting the owner's ruling; it lands only on the owner's word): Apache Commons Pool 2.13.1, one jar with no
-     * required dependency, reached by {@code //core:exec} alone, so by every JVM that runs exec (the server, the
-     * library, the test runner) and by no planner ({@link #noPlannerReachesTheServersJars}): no WASM or native build
-     * reaches exec (the planners' closures below). Until this, core reached no jar at all.
+     * THE POOL EXEC KEEPS THINGS IN (2026-12-20, docs/designs/2026-12-20-commons-pool.md, departure (a), the owner's
+     * ruling of 2026-12-23): Apache Commons Pool 2.13.1, one jar with no required dependency, reached by
+     * {@code //core:exec} alone, so by every JVM that runs exec (the server, the library, the test runner) and by no
+     * planner ({@link #noPlannerReachesTheServersJars}): no WASM or native build reaches exec (the planners' closures
+     * below). Until this, core reached no jar at all.
      */
     private static final List<String> EXEC_JARS = List.of("commons_pool2");
 

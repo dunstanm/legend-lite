@@ -188,8 +188,8 @@ public final class RunControl {
 
     /** How long until the run's bound stops it where only the run's thread reads the clock (a control with no timer, a
      *  bound set: {@link #bound}), none where it has passed; null where a timer stops the run or no bound is set. For a
-     *  wait that reads no clock of its own (a pooling library's, SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md),
-     *  so it ends at the bound as a wait that reads {@link #stopDue} would. */
+     *  wait that reads no clock of its own (a pooling library's), so it ends at the bound as one that reads
+     *  {@link #stopDue} would. */
     public java.time.@Nullable Duration untilBound() {
         Long at = boundAt.get();
         if (timer != null || at == null) {

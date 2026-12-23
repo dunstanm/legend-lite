@@ -24,14 +24,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * WHAT EXEC KEEPS OPEN ACROSS REQUESTS (SPIKE, 2026-12-20: docs/designs/2026-12-20-commons-pool.md, proposed by the
- * contributor, awaiting the owner's ruling): Apache Commons Pool's {@link GenericKeyedObjectPool}, one for each
- * {@link Kind} exec borrows, in every process that runs exec (the server, the library, the test runner). Exec borrows
- * a thing for a session and gives it back when the session closes, or joins one beside others ({@link #join}: a
- * database file). What is kept, and how it is opened, checked and closed, is the caller's ({@link Kind},
- * {@link Opener}): a connector's for its connections, exec's for its in-memory databases; this class knows no JDBC. The library keeps the counts, the idle things (the most recently given back
- * lent first), the waiting borrowers (in the order they asked) and the evictor. Exec sends no statement here: the
- * opener sets a thing up as it opens it, and the session ends its transaction before giving it back.
+ * WHAT EXEC KEEPS OPEN ACROSS REQUESTS (docs/designs/2026-12-20-commons-pool.md): Apache Commons Pool's
+ * {@link GenericKeyedObjectPool}, one for each {@link Kind} exec borrows, in every process that runs exec (the server,
+ * the library, the test runner). Exec borrows a thing for a session and gives it back when the session closes, or joins
+ * one beside others ({@link #join}: a database file). What is kept, and how it is opened, checked and closed, is the
+ * caller's ({@link Kind}, {@link Opener}): a connector's for its connections, exec's for its in-memory databases; this
+ * class knows no JDBC. The library keeps the counts, the idle things (the most recently given back lent first), the
+ * waiting borrowers (in the order they asked) and the evictor. Exec sends no statement here: the opener sets a thing up
+ * as it opens it, and the session ends its transaction before giving it back.
  *
  * <p><b>What the library pools is a place, not the thing</b> ({@link Slot}): the library makes an empty place, cheaply,
  * and the borrower opens the thing into it on its own thread, after the library's wait, inside its run (an in-memory
@@ -40,10 +40,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * the place is empty, and the waiter opens into it. A thing given back not to be kept is closed and its place given
  * back EMPTY ({@code returnObject}), never dropped: the library wakes a key's waiter by a place that comes back to its
  * idle ones, while a dropped place is made again only for a borrower already parked, so one between its refused make
- * and its park would wait with no place coming (the Fable review of 2026-12-21, must-fix 1). For connections, an empty
- * place may be lent ahead of a live idle one (the last given back is lent first): one more open, never a wrong
- * answer. The evictor still drops the places it closes, the one way left for that wait (a period of the evictor's at
- * most; the design page's departure (j)).
+ * and its park would wait with no place coming. For connections, an empty place may be lent ahead of a
+ * live idle one (the last given back is lent first): one more open, never a wrong answer. The evictor still drops the
+ * places it closes, the one way left for that wait (a period of the evictor's at most; the design page's departure
+ * (j)).
  *
  * <p>The rules, by the kind's shape: a {@link Shape#DATABASE} one a key, lent one request at a time (the borrow is the
  * request's turn), alive where it answers so, never closed for its age; a {@link Shape#CONNECTIONS} up to
@@ -139,10 +139,9 @@ public final class ConnectionPool {
      *  evictor runs (none: zero), and how many things of the {@link Shape#DATABASE} kinds are kept at once. */
     public record Settings(int connections, Duration idle, Duration lifetime, Duration evictEvery, int most) {
 
-        /** 100 connections a key (legend-engine's pool size, {@code legend.relational.maxPoolSize}; the keeper's 8 on
-         *  main until 2026-12-22, SPIKE, docs/designs/2026-12-20-commons-pool.md departure (k), awaiting the owner's
-         *  ruling), 10 minutes idle, 30 minutes a connection, 64 databases kept (the keeper's limits on main, D12;
-         *  HikariCP's lifetime), evicted every minute. */
+        /** 100 connections a key (legend-engine's pool size, {@code legend.relational.maxPoolSize}), 10 minutes idle,
+         *  30 minutes a connection (HikariCP's), 64 databases kept (each holds an engine's threads and memory), evicted
+         *  every minute. */
         public static final Settings DEFAULT = new Settings(100, Duration.ofMinutes(10), Duration.ofMinutes(30),
                 Duration.ofMinutes(1), 64);
 
@@ -225,9 +224,9 @@ public final class ConnectionPool {
     }
 
     /** While more than {@link Settings#most} things of the {@link Shape#DATABASE} kinds are kept, lent or idle, the
-     *  idle one unused longest closed, its place given back empty (main's {@code Keeper.capped}, D12); one lent
-     *  meanwhile passed over for the next. Where every one is lent, more stay kept until one is not: a request is never
-     *  refused for the count (the server's {@code --max-queries} bounds the requests that hold one).
+     *  idle one unused longest closed, its place given back empty; one lent meanwhile passed
+     *  over for the next. Where every one is lent, more stay kept until one is not: a request is never refused for the
+     *  count (the server's {@code --max-queries} bounds the requests that hold one).
      *
      *  <p>Each borrower that opens one takes on, in one step, what the count is over by, and closes as many before it
      *  goes on: closing keeps pace with opening however many open at once, and none is counted by two. What it
@@ -466,7 +465,6 @@ public final class ConnectionPool {
         }
 
         private com.legend.error.Busy busy(@Nullable Duration busy) {
-            // the keeper's words for a database, and the keeper pool's for connections (on main until 2026-12-20)
             String what = kind.shape() == Shape.DATABASE ? "the database this request reads is in another request's use"
                     : "every " + kind.name() + " is in other requests' use (" + settings.connections() + ")";
             return new com.legend.error.Busy(what + ", and was not free within " + (busy == null ? 0 : busy.toMillis())

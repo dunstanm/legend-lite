@@ -91,17 +91,15 @@ public final class PlanSessions {
     }
 
     /** The sessions kept by a target's content: a platform database or a held in-memory one, set up once, kept by the
-     *  process's pool (SPIKE, 2026-12-20, {@link ConnectionPool}, Commons Pool's: closed when idle and made again, the
-     *  serving path's step 6, the one keeper's until then). */
+     *  process's pool ({@link ConnectionPool}), closed when idle and made again. */
     private static final ConnectionPool.Kind<Sessions.Session> SHARED = Sessions.keptDatabases(
             "a plan's kept database");
 
     /** The named in-memory databases kept alive by a keeper session (the session that opened them): closing it lets
-     *  the database go once no session joined to it is open. Kept in the process's pool (SPIKE, 2026-12-20,
-     *  docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling), one a key, borrowed only to make or join
-     *  it: each request's session is a connection of its own joined to it by its name, so requests on it run at once.
-     *  One the pool closes stays alive while a joined session is open, and the next request makes another, under a
-     *  name of its own ({@link #ATTEMPTS}). */
+     *  the database go once no session joined to it is open. Kept in the process's pool, one a key,
+     *  borrowed only to make or join it: each request's session is a connection of its own joined to it by its name, so
+     *  requests on it run at once. One the pool closes stays alive while a joined session is open, and the next request
+     *  makes another, under a name of its own ({@link #ATTEMPTS}). */
     private static final ConnectionPool.Kind<Named> NAMED = new ConnectionPool.Kind<>("named in-memory database",
             ConnectionPool.Shape.DATABASE, held -> !Sessions.closed(held.keeper()), held -> held.keeper().close());
 
@@ -444,8 +442,7 @@ public final class PlanSessions {
     }
 
     /** The projects' own databases (C5), kept by their identity: made once, then reused, closed when idle and made
-     *  again by the process's pool (SPIKE, 2026-12-20, {@link ConnectionPool}, Commons Pool's; the one keeper's until
-     *  then, the serving path's step 6). */
+     *  again by the process's pool ({@link ConnectionPool}). */
     private static final ConnectionPool.Kind<Sessions.Session> PROJECTS = Sessions.keptDatabases(
             "a project's database");
 

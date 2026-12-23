@@ -69,10 +69,9 @@ final class DuckDbConnector implements DatabaseConnector {
     /** {@inheritDoc} The file opened through DuckDB's C library with no setting of the caller's, so read-write
      *  (DuckDB's default), as every other opening of it in this process, which shares its engine: no other program
      *  opens the file while it is kept. A file this process may not write (its permission, a read-only mount) is
-     *  opened read-only instead, decided as it is opened (opened read-write, DuckDB refuses it: "Permission denied",
-     *  probed 2026-12-20); a write to it fails. A file that is not there is made for a session that writes, as on
-     *  {@code main}, and refused for one that reads, before DuckDB would make it (a read made one when a read opened the
-     *  file read-write: the round 9 audit). */
+     *  opened read-only instead, decided as it is opened (opened read-write, DuckDB refuses it: "Permission denied");
+     *  a write to it fails. A file that is not there is made for a session that writes, and refused for one that reads,
+     *  before DuckDB would make it. */
     @Override
     public OpenFile keepFile(String path, boolean writes) {
         library();
@@ -175,9 +174,7 @@ final class DuckDbConnector implements DatabaseConnector {
 
     /** The memory an in-process engine may take, in bytes: four fifths of the machine's memory (what DuckDB takes for
      *  one engine by default, measured 2026-12-13: 10.6 GiB of the 13,674 MiB a container had) shared
-     *  {@link com.legend.base.EngineShare#ways} ways; 0 where nothing shares it (the database's own default). (The
-     *  keeper's until 2026-12-20, SPIKE, docs/designs/2026-12-20-commons-pool.md: the keeper is gone, and its one user
-     *  is this connector.) */
+     *  {@link com.legend.base.EngineShare#ways} ways; 0 where nothing shares it (the database's own default). */
     static long engineMemory() {
         int engines = com.legend.base.EngineShare.ways();
         if (engines == 0) {

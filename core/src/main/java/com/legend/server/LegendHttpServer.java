@@ -159,9 +159,8 @@ public class LegendHttpServer {
         this.transport = transport.bind(new Entry(), List.copyOf(runs), ALWAYS);
     }
 
-    /** The wait before busy where the settings name none: 30 seconds (SPIKE, 2026-12-20, the contributor's proposal
-     *  with the one pool, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling: a second until then,
-     *  the serving path's D13; a setting since the user's ruling of 2026-12-15). */
+    /** The wait before busy where the settings name none: 30 seconds, as long as legend-engine waits
+     *  for a connection. */
     public static final java.time.Duration BUSY_WAIT = java.time.Duration.ofSeconds(30);
 
     /** No wait before busy is longer than this. */

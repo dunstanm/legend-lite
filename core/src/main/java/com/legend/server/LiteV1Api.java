@@ -464,8 +464,7 @@ public final class LiteV1Api {
         }
 
         /** {@link #answer}, telling the client to ask again after a second ({@code Retry-After: 1}): a {@code busy}
-         *  refusal's, whatever the wait the request was given (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md,
-         *  departure (i), awaiting the owner's ruling: that wait until then, a second by default, now 30). */
+         *  refusal's, whatever the wait the request was given. */
         public Answer busyAnswer() {
             return new Answer(kind.status(), json(), "application/json", null, Map.of("Retry-After", "1"));
         }

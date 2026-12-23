@@ -21,14 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A REQUEST FOR A KEPT DATABASE IN ANOTHER REQUEST'S USE IS ANSWERED BUSY AT LITE'S OWN DOOR (the serving path's D13;
  * the kind, a 503 telling the client when to ask again, is signed with the design of 2026-12-14; the wait is the
- * door's, the server's {@code --busy-wait}, 30 seconds by default (SPIKE, 2026-12-20, awaiting the owner's ruling;
- * a second until then), and legend-engine's door names none: the user's ruling of 2026-12-15, {@code EdgeBusyTest}
- * its other half): a real server, lite's own routes on Jetty, here with a wait of two seconds, and a request for an
- * in-memory database another holds waits them, then is answered 503 with {@code Retry-After: 1}, a second whatever the
- * wait (SPIKE, 2026-12-20, departure (i): the wait until then)
- * and the kind {@code busy}; once the other lets it go, the same request is answered. The server's other routes are
- * not held meanwhile: {@code /health} answers while the request waits. The setting itself is read by name, refused
- * out of its range.
+ * door's, the server's {@code --busy-wait}, 30 seconds by default), and legend-engine's door names none: the user's
+ * ruling of 2026-12-15, {@code EdgeBusyTest} its other half): a real server, lite's own routes on Jetty, here with a
+ * wait of two seconds, and a request for an in-memory database another holds waits them, then is answered 503 with
+ * {@code Retry-After: 1}, a second whatever the wait, and the kind {@code busy}; once the other lets it go, the same
+ * request is answered. The server's other routes are not held meanwhile: {@code /health} answers while the request
+ * waits. The setting itself is read by name, refused out of its range.
  */
 final class BusyTest {
 

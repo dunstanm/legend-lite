@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * EXEC'S POOL (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): Commons
+ * EXEC'S POOL (docs/designs/2026-12-20-commons-pool.md): Commons
  * Pool's keyed pool ({@link ConnectionPool}), which knows no JDBC, on three kinds:
  * <ul>
  *   <li>a server database's JDBC connections ({@link Sessions#SERVER_CONNECTIONS}), on the in-process database its

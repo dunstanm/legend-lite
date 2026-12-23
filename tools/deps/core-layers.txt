@@ -124,7 +124,7 @@ setup	base cache compiler error execution_plan model protocol sql sql_dialect
 # 2026-12-14 (the serving path's step 8, PR #276, docs/records/serving-path-2026-12-11/PLAN.md D16): exec reaches `duckdb`
 # (//duckdb, below core beside base and json: DuckDB's C library through FFM, the binding) -- a DuckDB session is the
 # binding's connection, its rows read from DuckDB's vectors, never DuckDB's JDBC driver; no other layer reaches it.
-# 2026-12-20 (SPIKE, docs/designs/2026-12-20-commons-pool.md, proposed by the contributor, awaiting the owner's ruling):
+# 2026-12-20 (docs/designs/2026-12-20-commons-pool.md, departure (a), the owner's ruling of 2026-12-23):
 # exec reaches Apache Commons Pool's jar, the pool it keeps a server database's connections, its in-memory databases and
 # its database files' holders in, in every process that runs exec.
 exec	@@+product_jars+commons_pool2//jar:jar base cache diagnostics duckdb error execution_plan json result sql values

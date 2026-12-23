@@ -41,10 +41,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * full pool answers busy after its wait; one past its lifetime or idle past the idle close is closed. Each test its own
  * database, so its own pool (a pool is the URL's and its setup's), but the one that runs lite's query.
  *
- * <p>SPIKE (2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): the pool is the shipped
- * server's, Commons Pool's ({@link ConnectionPool}), installed for each test with the keeper's limits, its
- * evictor run by the test; the rules are the keeper's pool's, and these are its tests, plus a stop that ends a
- * borrow's wait and a close that fails as a connection is given back.
+ * <p>The pool is the shipped server's ({@link ConnectionPool}), one installed for each test, its evictor run by the
+ * test.
  */
 class ServerPoolPostgresTest {
 

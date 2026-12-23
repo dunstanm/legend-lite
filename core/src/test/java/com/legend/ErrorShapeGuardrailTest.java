@@ -63,7 +63,7 @@ class ErrorShapeGuardrailTest {
             Map.entry("FunctionCompiler.java", 1),
             // (HandleStore.java's 2, the D5 carrier's tunnel: gone 2026-12-13 with the class, PR #276's step 6 -- the
             // one keeper, exec.Keeper, keeps the in-memory databases it kept, with no carrier and no broad catch; the
-            // process's pool, exec.ConnectionPool, since 2026-12-20, SPIKE, docs/designs/2026-12-20-commons-pool.md)
+            // process's pool, exec.ConnectionPool, since 2026-12-20, docs/designs/2026-12-20-commons-pool.md)
             // step 3 (reviewed 2026-10-09, docs/EXECUTION_PLAN_BOUNDARY_2026_10_05.md §9; the audit's S5): the runner's
             // shared sessions close a connection whose setup failed, whatever the failure, and rethrow it as it is, a
             // failed close suppressed on it -- a narrowed list would leak the connection on the next kind
@@ -135,7 +135,7 @@ class ErrorShapeGuardrailTest {
             // Executor.java's one (the rollback below) moved to Sessions.java with inTransaction, 2026-10-27 (the result
             // boundary program's phase 5, the legacy executor deleted): the same catch, rethrown unchanged
             Map.entry("Sessions.java", 1),
-            // 0 -> 3 (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling: Commons
+            // 0 -> 3 (2026-12-20, docs/designs/2026-12-20-commons-pool.md: Commons
             // Pool in exec, one pool for every process): the library's borrowObject declares Exception (the unchecked
             // rethrown as they are, the rest wrapped; nothing checked comes from the factory); its invalidateObject
             // declares Exception, dropped on a give-back; and a kind's close, whose failure, checked or not, is dropped,

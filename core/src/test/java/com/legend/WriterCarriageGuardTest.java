@@ -357,13 +357,13 @@ class WriterCarriageGuardTest {
             // a reported decimal's scale floored at zero; a reported type NAME tested for a zone (E1 item 3)
             Map.entry("WireTypes.java", Map.of("Math.", 1, "startsWith(\"\")", 1, "contains(\"\")", 1,
                     "endsWith(\"\")", 2)),
-            // time, never a cell (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's
-            // ruling: the pool moved into exec from the server's module, where this scan did not look): a borrow's wait
-            // against its run's bound, a kept thing's idle time against the alive check's threshold and the evictor's
-            // idle close, and its age against its lifetime; the time left of a busy wait floored at none (Math.max).
-            // Math. 1 -> 2 (2026-12-23, the independent review of PR #412, must-fix 1: the kept databases grew past the
-            // most): the count of kept databases, never a cell, brought down to the most in the one step in which a
-            // borrower takes on what is over it (Math.min)
+            // time, never a cell (2026-12-20, docs/designs/2026-12-20-commons-pool.md: the pool moved into exec from
+            // the server's module, where this scan did not look): a borrow's wait against its run's bound, a kept
+            // thing's idle time against the alive check's threshold and the evictor's idle close, and its age against
+            // its lifetime; the time left of a busy wait floored at none (Math.max). Math. 1 -> 2 (2026-12-23, the
+            // independent review of PR #412, must-fix 1: the kept databases grew past the most): the count of kept
+            // databases, never a cell, brought down to the most in the one step in which a borrower takes on what is
+            // over it (Math.min)
             Map.entry("ConnectionPool.java", Map.of("compareTo", 4, "Math.", 2)));
 
     // (noWriterAppliesAPrintsTail, a source scan for the tail's name in a list of writer files, stood here for one day,

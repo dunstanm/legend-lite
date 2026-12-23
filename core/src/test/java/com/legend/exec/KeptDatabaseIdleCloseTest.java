@@ -25,8 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * its proof for kept databases; the audit of layer 4, 2026-12-15, found the idle close shown only on stand-ins and on
  * a server database's pool). A project's query on the server's road builds the project's own in-memory database from
  * the project's Data rows and keeps it; asked again it is the same database. Once nothing has used it for the
- * pool's idle time the pool's evictor closes it (SPIKE, 2026-12-20, docs/designs/2026-12-20-commons-pool.md, awaiting
- * the owner's ruling: Commons Pool's, the keeper's sweep until then), and the same query asked after that builds it
+ * pool's idle time the pool's evictor closes it, and the same query asked after that builds it
  * again from the same rows and answers them. A request for it while another holds it waits its turn and is refused
  * busy past its door's wait.
  *

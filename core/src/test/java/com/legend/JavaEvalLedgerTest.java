@@ -631,10 +631,10 @@ class JavaEvalLedgerTest {
                     // against its run's control and ended got, busy, stopped or with the server's stop. It orders
                     // threads; it sends nothing, and no value is evaluated, produced or compared
                     "Wait.java",
-                    // (Keeper.java, the one keeper, D27 and D35, PR #276: left 2026-12-20, SPIKE,
-                    // docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling; what it kept, the pool
+                    // (Keeper.java, the one keeper, D27 and D35, PR #276: left 2026-12-20,
+                    // docs/designs/2026-12-20-commons-pool.md; what it kept, the pool
                     // below keeps)
-                    // SPIKE, 2026-12-20 (docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): what
+                    // 2026-12-20 (docs/designs/2026-12-20-commons-pool.md): what
                     // exec keeps open across requests, in Commons Pool's keyed pool: a server database's connections,
                     // the in-memory databases and the database files' holders, each opened by its borrower and closed
                     // by its kind, given back, found dead, idle or past its lifetime. It counts them; nothing is sent,

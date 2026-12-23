@@ -109,7 +109,7 @@ class CodeShapeGuardrailTest {
             // outer name)
             "Wait.holder", "Wait.holds",
             // (Keeper.loans, Keeper.idleSince and Keeper.open, the serving path's phase 3: left 2026-12-20 with the
-            // keeper, SPIKE, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling; what it counted under
+            // keeper, docs/designs/2026-12-20-commons-pool.md; what it counted under
             // its Wait's guard, Commons Pool counts in its own)
             // 2026-11-12, C2 (D4): the error read-back the plan's target declared when it last checked the session, a
             // session's fact as its checked driver is -- what the seam sends after a statement, or a bracket's commit,

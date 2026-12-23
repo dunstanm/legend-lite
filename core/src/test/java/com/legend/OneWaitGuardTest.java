@@ -113,7 +113,7 @@ class OneWaitGuardTest {
         r.put("core/src/main/java/com/legend/exec/Wait.java", row("the one place that waits",
                 "ReentrantLock", "Condition", "await", "lock()"));
         // (Keeper.java's row, the keeper's sweep thread, the serving path's phase 3: left 2026-12-20 with the keeper,
-        // SPIKE, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling; the idle close is Commons
+        // docs/designs/2026-12-20-commons-pool.md; the idle close is Commons
         // Pool's evictor, a daemon thread of the library's, and a wait for a kept file or database is the pool's)
         // The rows below are 2026-12-15's too, the guard's first measure: what stood in exec, the server and the
         // transport when the kept session's and the catalog's turns moved onto exec.Wait. One is a request's wait
@@ -140,7 +140,7 @@ class OneWaitGuardTest {
         r.put("core/src/main/java/com/legend/server/QueryLog.java", row("the log's own writer thread takes lines from"
                 + " its queue (no request's thread); sync() is a test's and the capture's, bounded at a minute; close()"
                 + " joins the writer at the server's stop", "LinkedBlockingQueue", "CountDownLatch", "await", "join()"));
-        // SPIKE, 2026-12-20 (docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling): a request's wait for
+        // 2026-12-20 (docs/designs/2026-12-20-commons-pool.md): a request's wait for
         // a pooled thing is the library's (Commons Pool's borrowObject, bounded by the run's busy wait and bound and
         // ended by its stop's interrupt, confined to the wait), the design's departure (c) from exec.Wait; the one
         // primitive here is the Waiter's lock, held to set or read two flags, never across a wait or a driver call

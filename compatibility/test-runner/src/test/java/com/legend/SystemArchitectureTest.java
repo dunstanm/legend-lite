@@ -2083,7 +2083,7 @@ class SystemArchitectureTest {
             // three calls deep by the statements' stamps and the trace; it mints none (execMakesNoValueOfItsOwn)
             java.util.Map.entry("com.legend.base.RunScope.EXECUTION", StaticKind.RUN_GUARD),
             // the plans' named databases' numbering, each made under a name of its own (the databases the process
-            // keeps, the server's project databases, the plans' own and their named ones, left 2026-12-20, SPIKE,
+            // keeps, the server's project databases, the plans' own and their named ones, left 2026-12-20,
             // docs/designs/2026-12-20-commons-pool.md: each is a kind now, a constant, kept by the process's pool,
             // ConnectionPool.PROCESS below)
             java.util.Map.entry("com.legend.exec.PlanSessions.ATTEMPTS", StaticKind.RESOURCE),
@@ -2092,17 +2092,17 @@ class SystemArchitectureTest {
             // a private in-memory database's unique name
             java.util.Map.entry("com.legend.exec.H2Connector.PRIVATE_IDS", StaticKind.RESOURCE),
             // (Keeper.FILES, SWEEPING, KINDS and LIMITS, the one keeper's, D27 and D35, PR #276: left 2026-12-20 with the
-            // keeper, SPIKE, docs/designs/2026-12-20-commons-pool.md, awaiting the owner's ruling; its files, in-memory
+            // keeper, docs/designs/2026-12-20-commons-pool.md; its files, in-memory
             // databases, sweep and limits are the process's one pool's, ConnectionPool.PROCESS below)
             // 2026-12-13, PR #276's step 6 (a budget per engine): each in-process database's spill folder numbered, and
             // how many ways their memory is shared (a server's queries at once, set where it starts; none in a test);
             // DuckDB's connector numbers them (DuckDbConnector.spillFolder), the one in-process database that spills
             // (the row named the connector while the counter stood there, PR #276's step 8; the keeper from the serving
-            // path's phase 6, 2026-12-15; the connector again since 2026-12-20, the keeper gone: SPIKE,
+            // path's phase 6, 2026-12-15; the connector again since 2026-12-20, the keeper gone:
             // docs/designs/2026-12-20-commons-pool.md)
             java.util.Map.entry("com.legend.exec.DuckDbConnector.SPILLS", StaticKind.RESOURCE),
-            // (Keeper.POOLS, PR #276's step 6, left 2026-12-20: SPIKE, docs/designs/2026-12-20-commons-pool.md, awaiting
-            // the owner's ruling) what exec keeps open across requests: the process's one pool, Commons Pool's keyed
+            // (Keeper.POOLS, PR #276's step 6, left 2026-12-20, docs/designs/2026-12-20-commons-pool.md)
+            // what exec keeps open across requests: the process's one pool, Commons Pool's keyed
             // pool, for every process that runs exec (a test swaps its own in and closes it)
             java.util.Map.entry("com.legend.exec.ConnectionPool.PROCESS", StaticKind.RESOURCE),
             java.util.Map.entry("com.legend.base.EngineShare.WAYS", StaticKind.RESOURCE),

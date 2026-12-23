@@ -426,8 +426,8 @@ public final class Sessions {
     }
 
     /** {@code kind}'s kept in-memory database {@code key} names, borrowed from the process's pool
-     *  ({@link ConnectionPool#borrow}, SPIKE, 2026-12-20, Commons Pool's): made by {@code make} on this thread where none is kept, lent to this request alone
-     *  until the view is closed (the borrow is its turn), and given back then, to be closed where it was spoiled. */
+     *  ({@link ConnectionPool#borrow}): made by {@code make} on this thread where none is kept, lent to this request
+     *  alone until the view is closed (the borrow is its turn), and given back then, closed where it was spoiled. */
     static Session lent(ConnectionPool.Kind<Session> kind, com.legend.cache.Hash key,
             java.util.function.Supplier<Session> make) {
         return lent(kind, new ConnectionPool.Key(java.util.List.of(key.hex())), make);
@@ -439,7 +439,7 @@ public final class Sessions {
         return new Lent(ConnectionPool.inUse().borrow(kind, key, make::get, com.legend.base.RunScope.waitControl()));
     }
 
-    /** A kept in-memory database's kind (SPIKE, 2026-12-20): one a key, lent one request at a time, alive while its
+    /** A kept in-memory database's kind: one a key, lent one request at a time, alive while its
      *  connection is open ({@link #closed}), closed by its session's close. */
     static ConnectionPool.Kind<Session> keptDatabases(String name) {
         return new ConnectionPool.Kind<>(name, ConnectionPool.Shape.DATABASE, held -> !closed(held), Session::close);
@@ -448,8 +448,7 @@ public final class Sessions {
     /** {@link #lent}'s view: the borrowed database's connection and state; its close gives it back, to be kept unless
      *  it was spoiled ({@link #spoil}) or a program's own SQL ran on it ({@link SessionState#sentProgramsOwnSql}: it
      *  may leave anything on the session, a temporary table, a variable, a transaction it opened, and the next request
-     *  would read it), as a server database's pooled connection is closed then (the Fable review of 2026-12-21,
-     *  should-fix 5). */
+     *  would read it), as a server database's pooled connection is closed then. */
     private static final class Lent extends Session {
         private final ConnectionPool.Lent<Session> borrowed;
         private final java.util.concurrent.atomic.AtomicBoolean spoiled = new java.util.concurrent.atomic.AtomicBoolean();
@@ -888,7 +887,7 @@ public final class Sessions {
         return session;
     }
 
-    /** A server database's JDBC connections, as a pool keeps them (SPIKE, 2026-12-20): alive where the driver answers
+    /** A server database's JDBC connections, as a pool keeps them: alive where the driver answers
      *  so within a second ({@link Connection#isValid}; a failure answers no), closed by the driver: the kind of a
      *  connector that pools its connections ({@link DatabaseConnector#pooled}). */
     static final ConnectionPool.Kind<Connection> SERVER_CONNECTIONS = new ConnectionPool.Kind<>(

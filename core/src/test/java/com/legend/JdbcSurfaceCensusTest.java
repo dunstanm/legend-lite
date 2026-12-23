@@ -215,11 +215,11 @@ class JdbcSurfaceCensusTest {
                     + " nothing. CHECKS left 2026-11-05: no plan names a server version (one H2), so no session's"
                     + " version is read; a handed session's database is its connector's product read",
                     Act.OPENS, Act.TRANSACTS, Act.CLOSES),
-            // (Keeper.java's row left 2026-12-20, SPIKE, docs/designs/2026-12-20-commons-pool.md: its file holder is
+            // (Keeper.java's row left 2026-12-20, docs/designs/2026-12-20-commons-pool.md: its file holder is
             // DuckDB's C library, and a server database's pool, its one JDBC, is a library's now, exec's, in every
             // process)
             // (exec's pool, ConnectionPool, Commons Pool's, holds no JDBC: what is kept is checked and closed by its
-            // kind, a connection's named by Sessions, 2026-12-20, SPIKE)
+            // kind, a connection's named by Sessions, 2026-12-20)
             row("core/src/main/java/com/legend/exec/Connectors.java",
                     "which database a session is on, the driver's product name (the dialect program's Phase 5,"
                     + " 2026-10-16); the connectors found by ServiceLoader",

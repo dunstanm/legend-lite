@@ -138,7 +138,7 @@ public final class DuckDbSessions {
                     c.close();
                 } catch (IllegalStateException e) {
                     // the binding's call failing is its one failure (Duck.fail), a DataError as the holder's close is
-                    // (the round 13 audit's nit 1; the pool drops any close's failure, its evictor going on)
+                    // (the pool drops any close's failure, its evictor going on)
                     throw new com.legend.error.DataError("DuckDB's connection did not close: " + e.getMessage(), e);
                 }
             }
