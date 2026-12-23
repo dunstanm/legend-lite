@@ -49,7 +49,7 @@ class SharedReadsTest {
     }
 
     @ParameterizedTest
-    @EnumSource(names = {"INNER", "LEFT", "RIGHT", "FULL"})
+    @EnumSource(names = {"INNER", "LEFT", "RIGHT", "FULL", "ASOF_LEFT"})
     void aSideThatOnlyRenamesIsTheRelationItReads(Kind kind) {
         SqlSelect read = SqlSelect.starOf(joined(A, kind, side(s -> s), "s", "id2"))
                 .withProjections(List.of(as(col("a", "x"), "x"), as(col("s", "z"), "z"))).withWhere(SqlExpr.Call.of(SqlFn.EQUAL, col("s", "z"), col("a", "x")));
@@ -59,6 +59,18 @@ class SharedReadsTest {
         // on the left too
         assertEquals(SqlSelect.starOf(joined(B, kind, A, "b", "id")).withProjections(List.of(as(col("b", "y"), "z"))),
                 SharedReads.direct(SqlSelect.starOf(joined(side(s -> s), kind, A, "s", "id2")).withProjections(List.of(as(col("s", "z"), "z")))));
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"CROSS_LATERAL", "LEFT_LATERAL"})
+    void aLateralsRightSideStaysAQuery(Kind kind) {
+        SqlSource right = new SqlSource.Subselect(SqlSelect.starOf(A).withProjections(List.of(as(col("a", "x"), "w"))), "r", null);
+        SqlExpr on = kind == Kind.LEFT_LATERAL ? new SqlExpr.BoolLit(true) : null;
+        stays(SqlSelect.starOf(new SqlSource.Join(A, right, kind, on)).withProjections(List.of(as(col("r", "w"), "w"))));
+        // its left side is the relation it reads, as any join's
+        assertEquals(SqlSelect.starOf(new SqlSource.Join(B, right, kind, on)).withProjections(List.of(as(col("b", "y"), "z"), as(col("r", "w"), "w"))),
+                SharedReads.direct(SqlSelect.starOf(new SqlSource.Join(side(s -> s), right, kind, on))
+                        .withProjections(List.of(as(col("s", "z"), "z"), as(col("r", "w"), "w")))));
     }
 
     @Test

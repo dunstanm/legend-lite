@@ -343,6 +343,17 @@ class LetSharingTest extends AbstractDatabaseTest {
                         + "->select(~[number, years])->sort(ascending(~number));}"));
     }
 
+    @Test
+    @DisplayName("a lateral join over a let: its right side stays a query, though it only renames the let's columns")
+    void aLateralOverALet() {
+        for (String people : List.of(PEOPLE, CLASS_ROWS)) {
+            List<Integer> ids = people.equals(PEOPLE) ? List.of(1, 2, 3) : List.of(28, 30, 45);
+            assertEquals(ids.stream().flatMap(a -> ids.stream().map(b -> List.of(a, b))).toList(), integers(
+                    "{|let p = " + people + "; $p->lateral(x|$p->rename(~ID, ~ID2)->select(~[ID2]))"
+                            + "->select(~[ID, ID2])->sort([ascending(~ID), ascending(~ID2)]);}"), people);
+        }
+    }
+
     /** The answer's rows, each its two whole numbers. */
     private List<List<Integer>> integers(String query) {
         return executeRelation(query).rows().stream()

@@ -13,7 +13,6 @@ import com.legend.sql.TypeFact;
 
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -23,7 +22,7 @@ import java.util.Set;
  * ({@code (SELECT t1.a AS b FROM __let0 AS t1) AS t2}) is that expression, and what read the side's columns reads the
  * expression's own ({@code t2.b} is {@code t1.a}). A lowered statement's aliases are unique
  * ({@link com.legend.sql.SourceLabels}), so one map from the sides' columns holds for all of it, a correlated read's
- * included. A side that a {@code *} reads stays.
+ * included. A side that a {@code *} reads stays, and so does a lateral join's right side.
  */
 final class SharedReads {
 
@@ -80,14 +79,20 @@ final class SharedReads {
         @Override
         protected SqlSource source(SqlSource s) {
             if (s instanceof SqlSource.Join j) {
-                for (SqlSource side : List.of(j.left(), j.right())) {
-                    Picked picked = picked(side);
-                    if (picked != null) {
-                        sides.put(side.alias(), picked);
-                    }
+                side(j.left());
+                // SQL's LATERAL takes a query, and no name
+                if (j.kind() != SqlSource.Join.Kind.CROSS_LATERAL && j.kind() != SqlSource.Join.Kind.LEFT_LATERAL) {
+                    side(j.right());
                 }
             }
             return s;
+        }
+
+        private void side(SqlSource side) {
+            Picked picked = picked(side);
+            if (picked != null) {
+                sides.put(side.alias(), picked);
+            }
         }
 
         @Override

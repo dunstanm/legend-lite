@@ -37,9 +37,9 @@ library's next product added, DuckDB runs it on one core.
    one step can be read under two mappings, and is then two.
 2. **A join reads a shared step directly** (`lowering.SharedReads`). Where a side of a join only picks and renames a
    step's columns, `(SELECT t1.a AS b FROM __let0 AS t1) AS t2`, the side is now `__let0 AS t1`, and `t2.b` is `t1.a`.
-   A side that does more, or that a `*` reads, stays. Without this, writing small steps once made one family of
-   legend-engine's tests 2% longer on H2, with 51 nested selects where it had 39. With it the family is 14% shorter, with
-   27.
+   A side that does more, or that a `*` reads, stays, and so does a lateral join's right side, which SQL takes only as a
+   query. Without this, writing small steps once made one family of legend-engine's tests 2% longer on H2, with 51 nested
+   selects where it had 39. With it the family is 14% shorter, with 27.
 3. **A statement's own steps are not steps it lacks** (`FrameCtes.referenced`). A statement that reads an earlier
    answer checks that every step it names is defined, and forgot the ones it defines itself. One of legend-engine's
    tests met that once its row was written once.
@@ -54,9 +54,9 @@ library's next product added, DuckDB runs it on one core.
 
 | SQL on DuckDB | Today | With this change | And with booked cashflows |
 |---|---|---|---|
-| A book's values | 81,553 characters | 80,215 | 79,572 |
-| Its values and deltas | 102,643 | 100,989 | 99,919 |
-| Its values under scenarios | 116,635 | 112,347 | 108,777 |
+| A book's values | 81,553 characters | 80,215 | 80,013 |
+| Its values and deltas | 102,643 | 100,989 | 100,394 |
+| Its values under scenarios | 116,635 | 112,347 | 109,252 |
 
 - **Scenarios stay fast.** Two years of past days on a book of 10,000 swaps take 1.1 to 1.4 s with booked cashflows in the
   library. Without this change they take 2.5 to 3.5 s.
@@ -77,9 +77,10 @@ filter on one read no longer reaches into it.
 - **`LetSharingTest`**, on DuckDB, H2 and SQLite: forty steps over a class query, each reading the one before it twice
   (joined, grouped, windowed, in a union), written by the query and by a function, read the table once, and three give
   the right rows. With the first part taken out, it never plans. One step read under two mappings gives each mapping's
-  rows; remembered without the mapping, it gave wrong ages, and the test said so.
+  rows; remembered without the mapping, it gave wrong ages, and the test said so. A lateral join over a step gives its
+  rows on DuckDB and SQLite; H2 has none.
 - **`SharedReadsTest`:** each kind of join, a side on the left and on the right, a query inside that reads it, and the
-  sides that must stay.
+  sides that must stay, a lateral join's right among them.
 - **`FrameCtesTest`** for the third part.
 - **Every lane a PR runs,** with no answer moved and no SQL limit risen; those that fell are lowered.
 - **The pricing library's own answers** against QuantLib, before and after.
