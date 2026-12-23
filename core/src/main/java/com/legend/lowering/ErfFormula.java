@@ -4,6 +4,7 @@
 package com.legend.lowering;
 
 import com.legend.sql.Draws;
+import com.legend.sql.OuterReads;
 import com.legend.sql.OutputCol;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -57,7 +58,7 @@ final class ErfFormula {
         }
         SqlSelect row = select(new SqlExpr.Cast(argument, SqlType.Scalar.DOUBLE, SqlExpr.Reason.OPERATOR),
                 new SqlSource.Dual());
-        if (!readsAQuery(argument) || !ExprPool.ofNoRow(argument) || OncePerRow.readsOutside(row)) {
+        if (!readsAQuery(argument) || !ExprPool.ofNoRow(argument) || OuterReads.in(row)) {
             return formula(argument);
         }
         // no rule moves a value that reads a query, so the formula reads it from a row of its own

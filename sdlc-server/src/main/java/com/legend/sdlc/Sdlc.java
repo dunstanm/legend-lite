@@ -54,6 +54,14 @@ public final class Sdlc {
         List<String> importedByItself();
     }
 
+    /** What a {@link Grammar} wrote of a model, as its document: as deep as the model's functions nest, which a
+     *  request's depth limit does not hold. */
+    static Json.Obj document(String modelJson) {
+        return (Json.Obj) Json.parse(modelJson, DEEP);
+    }
+
+    private static final Json.Config DEEP = new Json.Config(4096);
+
     /** An element's path and the text of its own file. */
     public record ElementText(String path, String pureCode) {}
 
@@ -1390,7 +1398,7 @@ public final class Sdlc {
     private Read read(String path, String text) {
         List<Json.Node> elements;
         try {
-            elements = Json.parseObject(grammar.modelJson(text)).getArr("elements").items();
+            elements = document(grammar.modelJson(text)).getArr("elements").items();
         } catch (RuntimeException e) {
             return new Read(null, List.of(e.getMessage() == null ? e.getClass().getName() : e.getMessage()));
         }

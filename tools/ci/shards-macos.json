@@ -458,13 +458,13 @@
   },
   {
    "key": "shard-06",
-   "title": "shard-06: core 42, pct_channel_b 4, sdlc 4, pct_duckdb 2, edge_net 1, parser_equivalence 1",
+   "title": "shard-06: core 43, pct_channel_b 4, sdlc 4, pct_duckdb 2, edge_net 1, parser_equivalence 1",
    "stage": "early",
    "noc": true,
    "est_s": 156,
    "waits_for": [],
    "lanes": {
-    "core": 42,
+    "core": 43,
     "pct_channel_b": 4,
     "sdlc": 4,
     "pct_duckdb": 2,
@@ -492,6 +492,7 @@
     "//core:keyed_expansion_conformance_test",
     "//core:lite_api_conformance_test",
     "//core:planner_on_java_base_test",
+    "//core:pricing_postgres_test",
     "//core:pure_meaning_postgres_test",
     "//core:raise_envelope_conformance_test",
     "//core:relation_to_one_postgres_test",
@@ -966,7 +967,7 @@
   },
   {
    "key": "shard-22",
-   "title": "shard-22: datacube 1",
+   "title": "shard-22: datacube 2",
    "stage": "late",
    "noc": false,
    "est_s": 363,
@@ -974,9 +975,10 @@
     "product"
    ],
    "lanes": {
-    "datacube": 1
+    "datacube": 2
    },
    "targets": [
+    "//datacube:swaps_desk_test",
     "//datacube:timeseries_ts_parity_test"
    ]
   },
@@ -1461,6 +1463,7 @@
    "//core:lite_api_conformance_test",
    "//core:planner_on_java_base_test",
    "//core:postgres_arm_test",
+   "//core:pricing_postgres_test",
    "//core:pure_meaning_postgres_test",
    "//core:raise_envelope_conformance_test",
    "//core:relation_to_one_postgres_test",
@@ -1707,6 +1710,7 @@
    "//datacube:state_guardrail_test",
    "//datacube:stress_markets_test",
    "//datacube:style_test",
+   "//datacube:swaps_desk_test",
    "//datacube:table_output_test",
    "//datacube:text_files_test",
    "//datacube:tile_icons_test",
@@ -1949,6 +1953,7 @@
   "//core:deephaven_messages_test",
   "//core:history_loads_postgres_test",
   "//core:history_loads_test",
+  "//core:pricing_postgres_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
   "//core:update_stress_corpus_23_test",
@@ -1959,6 +1964,7 @@
   "//datacube:project_sources_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
+  "//datacube:swaps_desk_test",
   "//engine-client:deephaven_engine_test",
   "//engine-client:deephaven_held_test",
   "//engine-client:deephaven_ipc_test",

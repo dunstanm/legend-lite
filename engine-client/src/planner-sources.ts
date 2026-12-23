@@ -57,7 +57,8 @@ export interface TabDuckDbPlanner extends HostOperationsSource {
   sessionSetup(databaseType: string): Promise<readonly PlannedSql[]>;
 }
 
-/** Where a dataset's landing plans come from: legend-lite's planner (WasmGrammar, DataCube's LitePlanner). */
+/** Where datasets' landing plans come from: legend-lite's planner (WasmGrammar, DataCube's LitePlanner). */
 export interface IngestPlansSource {
-  ingestPlans(request: IngestPlansRequest): Promise<IngestPlans>;
+  /** Each table's, in the request's order. */
+  ingestPlans(request: IngestPlansRequest): Promise<IngestPlans[]>;
 }

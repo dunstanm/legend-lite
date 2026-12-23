@@ -69,9 +69,9 @@ Database live::DB
 )
 `;
 
-/** A dataset's landing, asked of the planner as the tab's live market asks it. */
-const ask = (table: string, model = MODEL) => planner.ingestPlans({
-  databaseType: 'DuckDB', model, database: 'live::DB', schema: 'default', table, held: 'batch',
+/** Datasets' landings, asked of the planner as the tab's live market asks them. */
+const ask = (tables: readonly string[], model = MODEL) => planner.ingestPlans({
+  databaseType: 'DuckDB', model, tables: tables.map((table) => ({ database: 'live::DB', schema: 'default', table })), held: 'batch',
 });
 
 /** A live engine of its own, its tables made by their plans and declared: emitted by the test, no timer. `whole`: its
@@ -84,7 +84,9 @@ async function opened(whole = false): Promise<LiveDuckDb> {
   ]);
   const live = await LiveDuckDb.open({ connect: () => new DuckDbEngine(counted(), { whole }),
     transaction: { begin: begin ?? [], commit: commit ?? [] }, timer: false });
-  await live.declare(await Promise.all(['PRINTS', 'NEWS', 'QUOTES', 'TAPE'].map(async (name) => ({ name, held: 'batch', plans: await ask(name) }))));
+  const names = ['PRINTS', 'NEWS', 'QUOTES', 'TAPE'];
+  const plans = await ask(names);
+  await live.declare(names.map((name, i) => ({ name, held: 'batch', plans: plans[i]! })));
   return live;
 }
 
@@ -231,7 +233,7 @@ describe('the live DuckDB', () => {
     assert.equal(told.length, 1);
     assert.equal(live.counts.trims, 1);
     // a duration reads when each row arrived, which a DuckDB table does not record
-    await assert.rejects(ask('PRINTS', MODEL.replace('retention=LastRows(10)', "retention=Last('PT30S')")),
+    await assert.rejects(ask(['PRINTS'], MODEL.replace('retention=LastRows(10)', "retention=Last('PT30S')")),
       /keeps Last\('PT30S'\), which reads when each row arrived/);
     await live.close();
   });
@@ -298,7 +300,7 @@ describe('the live DuckDB', () => {
     const [n, rows] = prints(3, 2);
     await live.write('PRINTS', n, { PRICE: rows.PRICE!, SYMBOL: rows.SYMBOL!, SEQ: rows.SEQ! });
     const landed = writer.slice(before);
-    const { land } = await ask('PRINTS');
+    const { land } = (await ask(['PRINTS']))[0]!;
     assert.ok(landed.length > 0 && landed.every((sql) => land.includes(JSON.stringify(sql))), `the land plan's statements alone: ${landed.join(' | ')}`);
     const table = await look('SELECT SYMBOL, SEQ, PRICE FROM PRINTS ORDER BY SEQ');
     assert.deepEqual(table.columns.map((c) => c.values.map((v) => (typeof v === 'bigint' ? Number(v) : v))), [
@@ -312,6 +314,26 @@ describe('the live DuckDB', () => {
     const ticked = await reader.execute(COUNT, 2);
     assert.equal(value(ticked), 6);
     assert.equal(ticked.elapsedMs, 0);
+    await live.close();
+  });
+
+  it('a table is filled from a query over the others: its answer landed as the table lands any batch, whoever follows it told', async () => {
+    live = await opened(true);
+    const { told } = await following(live, plan('SELECT ASK FROM QUOTES', ['ASK', 'Float']));
+    // each name's lowest and highest price, its columns in an order of the query's own
+    const range = plan('SELECT max(PRICE) AS ASK, SYMBOL, min(PRICE) AS BID FROM PRINTS GROUP BY SYMBOL', ['ASK', 'Float'], ['SYMBOL', 'String'], ['BID', 'Float']);
+    const book = async () => (await look('SELECT SYMBOL, BID, ASK FROM QUOTES ORDER BY SYMBOL')).columns.map((c) => c.values);
+    await live.write('PRINTS', ...prints(0, 6));
+    assert.equal(await live.fill('QUOTES', range), 3);
+    assert.deepEqual(await book(), [['AAPL', 'MSFT', 'NVDA'], [100, 101, 102], [103, 104, 105]]);
+    await live.write('PRINTS', ...prints(6, 1));
+    await live.fill('QUOTES', range);
+    assert.deepEqual(await book(), [['AAPL', 'MSFT', 'NVDA'], [100, 101, 102], [106, 104, 105]]);
+    await live.emit();
+    assert.equal(told.length, 1);
+    await assert.rejects(live.fill('QUOTES', plan("SELECT 'IBM' AS SYMBOL, 1.5 AS BID", ['SYMBOL', 'String'], ['BID', 'Decimal'])),
+      /a live table is not filled from a column of type Decimal \(BID\)/);
+    await assert.rejects(live.fill('NOPE', range), /NOPE is not a live table: declare it first/);
     await live.close();
   });
 

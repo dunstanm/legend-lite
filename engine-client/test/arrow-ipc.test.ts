@@ -75,6 +75,14 @@ describe('rows a page makes, as Arrow', () => {
     ]);
   });
 
+  it('truths that are null in every row: NULLs a BOOLEAN takes', async () => {
+    await asTest(engine).run(unplanned('CREATE TABLE made_unknown (n INTEGER, ok BOOLEAN)'), 0);
+    await asTest(engine).exclusive((held) => held.insertArrow(arrowIpcStream(2, { n: { integers: (i) => i }, ok: { truths: () => null } }), { table: 'made_none' }, true));
+    await asTest(engine).run(unplanned('INSERT INTO made_unknown SELECT * FROM made_none'), 0);
+    const rows = await asTest(engine).run(unplanned('SELECT n, ok FROM made_unknown ORDER BY n'), 0);
+    assert.deepEqual(rows.columns.map((c) => c.values), [[0, 1], [null, null]]);
+  });
+
   it('a value outside its kind is refused, by its row', () => {
     assert.throws(() => arrowIpcStream(1, { at: { instants: () => 0.5 } }), /row 0: 0.5 is not a whole number of milliseconds/);
     assert.throws(() => arrowIpcStream(1, { n: { integers: () => 2 ** 31 } }), /row 0: 2147483648 is not a 32-bit whole number/);
