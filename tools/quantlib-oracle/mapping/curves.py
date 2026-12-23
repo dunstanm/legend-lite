@@ -16,6 +16,7 @@ from mapping.tables import OracleRefusal
 KINDS = ("ZERO_RATE", "DISCOUNT_FACTOR")
 INTERPS = ("LINEAR_ZERO", "LOG_LINEAR_DF", "LINEAR_DF")
 EXTRAPS = ("FLAT_FORWARD", "FLAT_ZERO")
+HORIZON = 60 * 365  # days from the market's day a curve is built to; values.py refuses a payment after it
 
 
 def knots(book, model, market, name):
@@ -43,7 +44,7 @@ def _curve(book, model, market, name):
     if is_factor and kind["INTERP_METHOD"] == "LINEAR_ZERO":
         points = [(d, v) for d, v in points if d > today]
     zero = [(d, -math.log(v) / t(d) if d > today else 0.0) if is_factor else (d, v) for d, v in points]
-    far = today + 40 * 365
+    far = today + HORIZON
     # before the first knot the zero rate is flat; after the last QuantLib carries the forward rate on, or a last knot
     # far out with the same zero rate keeps that flat
     nodes = ([(today, zero[0][1])] if zero[0][0] > today else []) + zero
@@ -65,7 +66,7 @@ def _curve(book, model, market, name):
                 return math.exp(-zero[-1][1] * x) if flat_zero else p1 * math.exp((p1 - p0) / (x1 - x0) / p1 * (x - x1))
             (a, pa), (b, pb) = next(s for s in zip(p, p[1:]) if x <= s[1][0])
             return pa + (pb - pa) * (x - a) / (b - a)
-        every = [today + i for i in range(20 * 365)]
+        every = [today + i for i in range(HORIZON + 1)]
         c = ql.DiscountCurve(every, [linear(t(d)) for d in every], act)
     c.enableExtrapolation()
     return ql.YieldTermStructureHandle(c)

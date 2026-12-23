@@ -112,8 +112,9 @@ answers in the columns `pricing::values` returns, so a test compares row with ro
 | `overnight_terms` | `pricing_v1`'s markets, calendars and fixings, with `books/overnight_terms/trades.csv` in place of its trades (13 trades) | `books/overnight_terms/values.csv` (84 values) | nothing yet: the library refuses these terms as `UNPRICED_TERMS` until version 1's second part |
 
 `overnight_terms` is the overnight rate's other forms: a lookback, a lookback with an observation shift, a lock-out,
-both together, an averaged rate, a spread, on SOFR, SONIA and ESTR, under way and yet to start. Each form was first
-checked against a daily calculation by hand, every fixing known: equal to the last digit.
+both together, an averaged rate, a spread, on SOFR, SONIA and ESTR, under way and yet to start. `mapping/hand.py`
+holds each form to a daily calculation written out there, with every day fixed, half of them and none (1e-13 at the
+worst); `--check` runs it, so a QuantLib whose words change their meaning is noticed.
 
 ```
 tools/quantlib-oracle/snap.sh --write | --check          the cases above, then every book
@@ -148,6 +149,7 @@ python -I tools/quantlib-oracle/books.py curves book
 | `legs.py` | `PR_RATE_PAYOUT`, `PR_AMOUNT_PAYOUT` | a payout's flows |
 | `values.py` | `TC_TRADE`, `TC_TRADE_VERSION`, `TC_TRADE_PAYMENT`, `PR_TERMS`, `PR_PAYOUT`, the CSA and the bindings | each payout's and payment's worth |
 | `names.py` | a curve's knot | its name (below) |
+| `hand.py` | nothing | the overnight forms' daily calculation, held to QuantLib's coupon |
 
 A new product is a module and its rows. **A row the mapping cannot give QuantLib is refused by name, never valued as
 if the column were not there.** A refused row stops its book: a skipped row would be a missing answer.
@@ -157,7 +159,9 @@ if the column were not there.** A refused row stops its book: a skipped row woul
 | `UNSUPPORTED_BY_ORACLE` | a word or a term no module reads yet: a payment at a period's start, a stub's rate other than the index's, an averaged rate with a lookback or a lock-out (QuantLib prices none) |
 | `QUANTLIB_DIFFERS` | QuantLib's answer is known not to be the contract's (below) |
 | `QUANTLIB_REFUSES` | QuantLib's own error, most often a fixing it was not given |
-| `ROWS` | a row that should be there once is there twice or not at all |
+| `ROWS` | a row that should be there once is there twice or not at all (the terms or the trade's version in force, a value's key); a number that is not one; a flag that is not 0 or 1; a comma in a key |
+
+A curve is built to 60 years from its market's day, and a payment after that is refused.
 
 ### Where QuantLib and a contract differ
 

@@ -9,6 +9,10 @@ takes the place of the same table in an earlier one, so a book of new trades sha
 import csv
 
 
+# pricing::values' columns.  Here, with nothing of QuantLib's, so that a file of values is read and compared without it
+COLUMNS = ("VALUATION_ID", "MODEL_ID", "TRADE_ID", "PART", "PART_ID", "CCY", "VALUE")
+
+
 class OracleRefusal(ValueError):
     """A row QuantLib cannot be asked about as it stands.  Named, never skipped: a skipped row is a missing answer."""
 

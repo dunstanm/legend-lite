@@ -8,14 +8,13 @@ coupons and the discounting are QuantLib's.
 """
 import QuantLib as ql
 
-from mapping.conventions import SIDE, day, word
-from mapping.curves import curve
+from mapping.conventions import SIDE, day, number, word
+from mapping.curves import HORIZON, curve
 from mapping.indices import fix
 from mapping.legs import amount_flows, rate_flows
 from mapping.schedules import boundaries
-from mapping.tables import OracleRefusal
+from mapping.tables import COLUMNS, OracleRefusal  # noqa: F401 (COLUMNS is this module's to give)
 
-COLUMNS = ("VALUATION_ID", "MODEL_ID", "TRADE_ID", "PART", "PART_ID", "CCY", "VALUE")
 
 
 def models(book):
@@ -35,10 +34,15 @@ def csa(book, version, iso, time):
         return version["SIDE_LETTER_CSA"]
     pair = dict(BOOKING_ENTITY_ID=book.one("CB_BOOK", BOOK_ID=version["BOOK_ID"])["LEGAL_ENTITY_ID"],
                 COUNTERPARTY_ENTITY_ID=book.one("TC_COUNTERPARTY", COUNTERPARTY_ID=version["COUNTERPARTY_ID"])["ENTITY_ID"])
-    agreed = book.in_force("TC_ENTITY_CSA", iso, time, **pair)
-    if len(agreed) != 1:
-        raise OracleRefusal("ROWS", "%d rows of TC_ENTITY_CSA in force for %s" % (len(agreed), pair))
-    return agreed[0]["CSA"]
+    return only(book, "TC_ENTITY_CSA", iso, time, **pair)["CSA"]
+
+
+def only(book, table, iso, time, **key):
+    """The one row in force.  None, or two, is refused: the first of two would be a guess."""
+    found = book.in_force(table, iso, time, **key)
+    if len(found) != 1:
+        raise OracleRefusal("ROWS", "%d rows of %s in force on %s as at %s for %s" % (len(found), table, iso, time, key))
+    return found[0]
 
 
 def values(book, valuation, model):
@@ -49,7 +53,10 @@ def values(book, valuation, model):
     ql.Settings.instance().evaluationDate = today
     fix(book, iso, time)
     for t in book.rows("TC_TRADE"):
-        for r in book.in_force("TC_TRADE_VERSION", iso, time, TRADE_ID=t["TRADE_ID"]):
+        versions = book.in_force("TC_TRADE_VERSION", iso, time, TRADE_ID=t["TRADE_ID"])
+        if len(versions) > 1:
+            raise OracleRefusal("ROWS", "%d versions of %s in force on %s as at %s" % (len(versions), t["TRADE_ID"], iso, time))
+        for r in versions:
             if r["VERSION_STATUS"] == "CANCELLED":
                 continue
             agreed = csa(book, r, iso, time)
@@ -62,9 +69,9 @@ def values(book, valuation, model):
                 bound = book.one("MD_INDEX_BINDING", MODEL_ID=model, CSA=agreed, RATE_INDEX=name)
                 return curve(book, model, market, bound["PROJ_CURVE_ID"])
 
-            held = word(SIDE, r, "SIDE", "TC_TRADE_VERSION") * float(r["VERSION_QUANTITY"])
+            held = word(SIDE, r, "SIDE", "TC_TRADE_VERSION") * number(r, "VERSION_QUANTITY", "TC_TRADE_VERSION")
             if held:
-                terms = book.in_force("PR_TERMS", iso, time, INSTRUMENT_ID=r["INSTRUMENT_ID"])[0]
+                terms = only(book, "PR_TERMS", iso, time, INSTRUMENT_ID=r["INSTRUMENT_ID"])
                 key = dict(INSTRUMENT_ID=r["INSTRUMENT_ID"], TERMS_VERSION=terms["TERMS_VERSION"])
                 legs = book.rows("PR_RATE_PAYOUT", **key)
                 for p in book.rows("PR_PAYOUT", **key):
@@ -77,6 +84,11 @@ def values(book, valuation, model):
                         flows = rate_flows(book, a, over, a["RATE_INDEX"] and projects(a["RATE_INDEX"]))
                     else:
                         raise OracleRefusal("UNSUPPORTED_BY_ORACLE", "PR_PAYOUT.PAYOUT_KIND = %s" % p["PAYOUT_KIND"])
+                    late = [d for d, _ in flows if d > today + HORIZON]
+                    if late:
+                        raise OracleRefusal("UNSUPPORTED_BY_ORACLE", "%s of %s is paid on %s, after the %d years a "
+                                            "curve is built to" % (p["PAYOUT_ID"], t["TRADE_ID"], late[0].ISO(),
+                                                                   HORIZON // 365))
                     try:
                         worth = sum(amount() * discount(a["CCY"])(d) for d, amount in flows if d > today)
                     except RuntimeError as e:  # QuantLib's own refusal: a fixing it has not been given, most often
@@ -91,4 +103,14 @@ def values(book, valuation, model):
 
 
 def every(book):
-    return [r for valuation, model in valuations(book) for r in values(book, valuation, model)]
+    """Every value of a book.  A key that would not survive its file (a comma), or that is there twice, is refused."""
+    found = [r for valuation, model in valuations(book) for r in values(book, valuation, model)]
+    seen = set()
+    for r in found:
+        key = tuple(map(str, r[:-1]))
+        if any(c in part for part in key for c in ',"\r\n'):
+            raise OracleRefusal("ROWS", "a comma, a quote or a line end in the key %s" % (key,))
+        if key in seen:
+            raise OracleRefusal("ROWS", "two values for %s" % (key,))
+        seen.add(key)
+    return found

@@ -23,6 +23,24 @@ def word(known, row, column, table):
     return known[row[column]]
 
 
+def number(row, column, table, whole=False, least=None):
+    """A column's number.  No value, a word, or one under the least it may be, is refused."""
+    try:
+        value = int(row[column]) if whole else float(row[column])
+    except (TypeError, ValueError):
+        raise OracleRefusal("ROWS", "%s.%s = %s is not a number" % (table, column, row[column])) from None
+    if value != value or value in (float("inf"), float("-inf")) or (least is not None and value < least):
+        raise OracleRefusal("ROWS", "%s.%s = %s" % (table, column, row[column]))
+    return value
+
+
+def flag(row, column, table):
+    """A column that is 0 or 1; no value is 0."""
+    if row[column] not in (None, "0", "1"):
+        raise OracleRefusal("ROWS", "%s.%s = %s is not 0 or 1" % (table, column, row[column]))
+    return row[column] == "1"
+
+
 def day(text):
     if text not in _DAYS:
         y, m, d = map(int, text.split("-"))

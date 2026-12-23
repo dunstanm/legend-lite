@@ -4,7 +4,7 @@
 import QuantLib as ql
 
 from mapping.calendars import calendar
-from mapping.conventions import MOVE, count, day, word
+from mapping.conventions import MOVE, count, day, flag, number, word
 from mapping.indices import index
 from mapping.schedules import boundaries
 from mapping.tables import OracleRefusal
@@ -25,7 +25,9 @@ def overnight(book, p, days):
     spread compounded daily, and an averaged rate with a lookback or a lock-out, which QuantLib does not price.
     """
     how = dict(word(METHOD, p, "OVERNIGHT_METHOD", T)) if p["OVERNIGHT_METHOD"] else {}
-    back, shift, lock = int(p["LOOKBACK_DAYS"] or 0), p["IS_OBSERVATION_SHIFT"] == "1", int(p["LOCKOUT_DAYS"] or 0)
+    back = number(p, "LOOKBACK_DAYS", T, whole=True, least=0) if p["LOOKBACK_DAYS"] else 0
+    lock = number(p, "LOCKOUT_DAYS", T, whole=True, least=0) if p["LOCKOUT_DAYS"] else 0
+    shift = flag(p, "IS_OBSERVATION_SHIFT", T)
     if shift and not back:
         raise OracleRefusal("UNSUPPORTED_BY_ORACLE", "%s.IS_OBSERVATION_SHIFT = 1 with no LOOKBACK_DAYS" % T)
     if back or lock:
@@ -34,7 +36,7 @@ def overnight(book, p, days):
         if closed:
             raise OracleRefusal("QUANTLIB_DIFFERS", "%s of %s turns on %s, a day %s does not fix, with a lookback or "
                                 "a lock-out" % (p["PAYOUT_ID"], p["INSTRUMENT_ID"], closed[0].ISO(), p["RATE_INDEX"]))
-    if p["OVERNIGHT_METHOD"] == "COMPOUNDED_WITH_SPREAD" and float(p["SPREAD"] or 0):
+    if p["OVERNIGHT_METHOD"] == "COMPOUNDED_WITH_SPREAD" and number(p, "SPREAD", T):
         # measured on QuantLib 1.44.1: a coupon wholly ahead, 10 bp compounded daily, is worth what it is with none
         raise OracleRefusal("QUANTLIB_DIFFERS", "QuantLib leaves a spread compounded daily out of the days it "
                             "forecasts: %s of %s" % (p["PAYOUT_ID"], p["INSTRUMENT_ID"]))
@@ -54,19 +56,20 @@ def rate_flows(book, p, over, projects):
         if p[column] not in plain:
             raise OracleRefusal("UNSUPPORTED_BY_ORACLE", "%s.%s = %s" % (T, column, p[column]))
     turns = boundaries(book, p)
-    terms = dict(nominals=[float(p["NOTIONAL"])], schedule=ql.Schedule(turns),
-                 paymentCalendar=calendar(book, p["PAYMENT_CALENDAR_ID"]), paymentLag=int(p["PAYMENT_LAG_DAYS"]))
+    terms = dict(nominals=[number(p, "NOTIONAL", T)], schedule=ql.Schedule(turns),
+                 paymentCalendar=calendar(book, p["PAYMENT_CALENDAR_ID"]),
+                 paymentLag=number(p, "PAYMENT_LAG_DAYS", T, whole=True, least=0))
     days, move = count(p, "DAY_COUNT", T, over), word(MOVE, p, "PAYMENT_CONVENTION", T)
     if p["RATE_INDEX"] is None:
-        leg = ql.FixedRateLeg(dayCount=days, couponRates=[float(p["FIXED_RATE"])], paymentAdjustment=move, **terms)
+        leg = ql.FixedRateLeg(dayCount=days, couponRates=[number(p, "FIXED_RATE", T)], paymentAdjustment=move, **terms)
     else:
         terms.update(index=index(book, p["RATE_INDEX"], projects), paymentDayCounter=days, paymentConvention=move,
-                     spreads=[float(p["SPREAD"])])
+                     spreads=[number(p, "SPREAD", T)])
         if p["FIXING_OFFSET_DAYS"] is None:
             leg = ql.OvernightLeg(**terms, **overnight(book, p, turns))
         else:
             # the rate over the index's own period, not over the coupon's
-            leg = ql.IborLeg(fixingDays=[int(p["FIXING_OFFSET_DAYS"])], withIndexedCoupons=True, **terms)
+            leg = ql.IborLeg(fixingDays=[number(p, "FIXING_OFFSET_DAYS", T, whole=True, least=0)], withIndexedCoupons=True, **terms)
     return [(c.date(), c.amount) for c in leg]
 
 
@@ -74,4 +77,5 @@ def amount_flows(book, a):
     """A known amount, on its day moved as the row says."""
     paid = calendar(book, a["PAYMENT_CALENDAR_ID"]).adjust(day(a["PAY_DATE"]),
                                                           word(MOVE, a, "BUSINESS_DAY_CONVENTION", "PR_AMOUNT_PAYOUT"))
-    return [(paid, lambda: float(a["AMOUNT"]))]
+    amount = number(a, "AMOUNT", "PR_AMOUNT_PAYOUT")
+    return [(paid, lambda: amount)]

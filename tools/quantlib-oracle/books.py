@@ -46,7 +46,7 @@ def sha(*paths):
     h = hashlib.sha256()
     for path in paths:
         with open(path, "rb") as f:
-            h.update(f.read())
+            h.update(f.read().replace(b"\r\n", b"\n"))  # a checkout's line endings are not a change
     return h.hexdigest()
 
 
@@ -56,7 +56,7 @@ def mapping_sha():
     for path in sorted([os.path.join(HERE, "books.py")] + [os.path.join(HERE, "mapping", f)
                        for f in os.listdir(os.path.join(HERE, "mapping")) if f.endswith(".py")]):
         with open(path, "rb") as f:
-            h.update(os.path.basename(path).encode() + b"\0" + f.read() + b"\0")
+            h.update(os.path.basename(path).encode() + b"\0" + f.read().replace(b"\r\n", b"\n") + b"\0")
     return h.hexdigest()
 
 
@@ -88,7 +88,7 @@ def answers(book):
 def text(found, path):
     """The answers as a file.  One already frozen keeps its digits where the new one differs only by NOISE, so a
     snap on another machine changes the lines that changed."""
-    from mapping.values import COLUMNS
+    from mapping.tables import COLUMNS
     was = {}
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
@@ -102,8 +102,18 @@ def text(found, path):
 
 
 def kept(path):
+    """A file of values by key.  Other columns than pricing::values', or a key there twice, is refused."""
+    from mapping.tables import COLUMNS
     with open(path, encoding="utf-8") as f:
-        return {tuple(r.values())[KEY]: float(list(r.values())[-1]) for r in csv.DictReader(f.read().splitlines())}
+        rows = list(csv.reader(f.read().splitlines()))
+    if not rows or tuple(rows[0]) != COLUMNS:
+        sys.exit("%s: its columns are not %s" % (path, ",".join(COLUMNS)))
+    found = {}
+    for r in rows[1:]:
+        if len(r) != len(COLUMNS) or tuple(r[KEY]) in found:
+            sys.exit("%s: a row of another width, or a key twice: %s" % (path, ",".join(r)))
+        found[tuple(r[KEY])] = float(r[-1])
+    return found
 
 
 def ledger():
@@ -139,6 +149,13 @@ def write(name):
 def check(name):
     quantlib()
     rows, issues = ledger(), []
+    from mapping import hand
+    gap, where = hand.worst()
+    print("HAND %d overnight forms, fixed, half fixed and ahead: furthest from QuantLib %.1e (%s)" % (
+        len(hand.FORMS), gap, where))
+    if not gap <= hand.TOLERANCE:
+        issues.append("HAND: %s is %.1e from its daily calculation: QuantLib's words no longer mean the contract's" % (
+            where, gap))
     for book in chosen(name):
         b, led = book["book"], rows.get(book["book"])
         if led is None:
