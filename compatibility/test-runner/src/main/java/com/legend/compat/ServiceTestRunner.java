@@ -588,15 +588,27 @@ public final class ServiceTestRunner implements AutoCloseable {
         String connName = rtName + "$conn";
         Map<String, String> ids = new LinkedHashMap<>();
         runtime.connectionIds().forEach((id, s) -> ids.put(id, s));
-        RuntimeDefinition rt = new RuntimeDefinition(rtName, runtime.mappings(),
-                Map.of(store, List.of(connName)), List.of(), List.of(), ids);
+        // legend-engine's test runtime keeps every store's connections (TestRuntimeBuilder); here, beside the
+        // provisioned store, the model connections: a ModelChainConnection is the layer the mappings' sources are read
+        // through. Another database's connection stays out: nothing provisions it
+        Map<String, List<String>> kept = new LinkedHashMap<>();
+        runtime.connectionBindings().forEach((s, connections) -> {
+            List<String> models = connections.stream().filter(ctx::isModelConnection).toList();
+            if (!s.equals(store) && !models.isEmpty()) {
+                kept.put(s, models);
+            }
+        });
+        Map<String, List<String>> bodies = new LinkedHashMap<>(kept);
+        bodies.put(store, List.of(connName));
+        RuntimeDefinition rt = new RuntimeDefinition(rtName, runtime.mappings(), bodies, List.of(), List.of(), ids);
         // the bodies' runtime: the same store on a connection that carries no data; the fixture's (its seeding
         // runtime): the data, as the connection's declared test data (the fixture section above)
         ConnectionDefinition bare = new ConnectionDefinition(connName, store, sessionType,
                 ConnectionSpecification.carryingTestData(null), new AuthenticationSpec.TestAuth());
         String seedName = rtName + "$seed";
-        RuntimeDefinition seedRt = new RuntimeDefinition(seedName, runtime.mappings(),
-                Map.of(store, List.of(connName + "$seed")), List.of(), List.of(), ids);
+        Map<String, List<String>> seeds = new LinkedHashMap<>(kept);
+        seeds.put(store, List.of(connName + "$seed"));
+        RuntimeDefinition seedRt = new RuntimeDefinition(seedName, runtime.mappings(), seeds, List.of(), List.of(), ids);
         ConnectionDefinition seedConn = new ConnectionDefinition(connName + "$seed", store, sessionType,
                 ConnectionSpecification.carryingTestData(csv.toString()), new AuthenticationSpec.TestAuth());
         TestRuntime built = new TestRuntime(ctx.withExecutionOverlay(rt, bare), rtName, key.provisions(),

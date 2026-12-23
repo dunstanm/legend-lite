@@ -134,17 +134,16 @@ final class RoutingContext {
         return c;
     }
 
-    /** Per-class dispatch: the runtime candidate that BINDS the class wins
-     * (chain-aware — ClassSources owns the binding logic). */
     /** The memo key of a context-dependent resolution (audit 23: runtime
-     * + chain mappings participate — a mixed read poisoned the cache
-     * across an in-chain from()). */
+     * + chain mappings + JSON sources participate — a mixed read poisoned
+     * the cache across an in-chain from()). */
     static String contextKey(StoreResolver.Context c) {
         return (c.explicitMapping() == null ? "" : c.explicitMapping())
                 + '\u0000'
                 + (c.runtimeFqn() == null ? "" : c.runtimeFqn())
                 + (c.chainMappings().isEmpty() ? ""
-                        : '\u0000' + String.join(",", c.chainMappings()));
+                        : '\u0000' + String.join(",", c.chainMappings()))
+                + (c.jsonSources().isEmpty() ? "" : "\u0000" + c.jsonSources());
     }
 
 }

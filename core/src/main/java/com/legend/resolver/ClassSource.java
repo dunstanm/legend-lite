@@ -32,8 +32,11 @@ import java.util.Map;
  *                   mapping ~filter / joinslots / groupBy / distinct intact
  * @param rowVar     the map lambda's row parameter name
  * @param bindings   property name &rarr; the {@code ^Class} value expression
- *                   (LinkedHashMap: declaration order is load-bearing)
+ *                   (LinkedHashMap: declaration order is load-bearing); a
+ *                   {@code TypedRefusal} for a property that cannot be read
  * @param rowType    the pipeline's output row schema
+ * @param over       the source a model-to-model set is composed over, its
+ *                   source class's; null for a set that reads its own rows
  */
 public record ClassSource(
         String mappingFqn,
@@ -43,8 +46,7 @@ public record ClassSource(
         String rowVar,
         Map<String, TypedSpec> bindings,
         Type.RelationType rowType,
-        @com.legend.base.Nullable String sourceClass,
-        Map<String, String> deferredWalls,
+        @com.legend.base.Nullable ClassSource over,
         String composedPrefix,
         @com.legend.base.Nullable String castGate,
         @com.legend.base.Nullable String scope) {
@@ -57,8 +59,6 @@ public record ClassSource(
 
     public ClassSource {
         bindings = Collections.unmodifiableMap(new LinkedHashMap<>(bindings));
-        deferredWalls = Collections.unmodifiableMap(
-                new LinkedHashMap<>(deferredWalls));
     }
 
     /** Without a scope. */
@@ -66,11 +66,10 @@ public record ClassSource(
             @com.legend.base.Nullable String setId, TypedSpec pipeline,
             String rowVar, Map<String, TypedSpec> bindings,
             Type.RelationType rowType,
-            @com.legend.base.Nullable String sourceClass,
-            Map<String, String> deferredWalls, String composedPrefix,
+            @com.legend.base.Nullable ClassSource over, String composedPrefix,
             @com.legend.base.Nullable String castGate) {
         this(mappingFqn, classFqn, setId, pipeline, rowVar, bindings,
-                rowType, sourceClass, deferredWalls, composedPrefix, castGate, null);
+                rowType, over, composedPrefix, castGate, null);
     }
 
     /**
@@ -85,7 +84,7 @@ public record ClassSource(
      */
     public ClassSource withScope(@com.legend.base.Nullable String scope) {
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, rowVar,
-                bindings, rowType, sourceClass, deferredWalls, composedPrefix, castGate,
+                bindings, rowType, over, composedPrefix, castGate,
                 scope);
     }
 
@@ -94,20 +93,9 @@ public record ClassSource(
             @com.legend.base.Nullable String setId, TypedSpec pipeline,
             String rowVar, Map<String, TypedSpec> bindings,
             Type.RelationType rowType,
-            @com.legend.base.Nullable String sourceClass,
-            Map<String, String> deferredWalls, String composedPrefix) {
+            @com.legend.base.Nullable ClassSource over, String composedPrefix) {
         this(mappingFqn, classFqn, setId, pipeline, rowVar, bindings,
-                rowType, sourceClass, deferredWalls, composedPrefix, null, null);
-    }
-
-    public ClassSource(String mappingFqn, String classFqn,
-            @com.legend.base.Nullable String setId, TypedSpec pipeline,
-            String rowVar, Map<String, TypedSpec> bindings,
-            Type.RelationType rowType,
-            @com.legend.base.Nullable String sourceClass,
-            Map<String, String> deferredWalls) {
-        this(mappingFqn, classFqn, setId, pipeline, rowVar, bindings,
-                rowType, sourceClass, deferredWalls, "");
+                rowType, over, composedPrefix, null, null);
     }
 
     /** The chain was ->cast(@gate) over a PARTIAL-membership row: reads
@@ -116,16 +104,16 @@ public record ClassSource(
      * do not conform were made to RAISE by the chain's gate filter. */
     public ClassSource withCastGate(@com.legend.base.Nullable String gate) {
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, rowVar,
-                bindings, rowType, sourceClass, deferredWalls, composedPrefix, gate, scope);
+                bindings, rowType, over, composedPrefix, gate, scope);
     }
 
     public ClassSource(String mappingFqn, String classFqn,
             @com.legend.base.Nullable String setId, TypedSpec pipeline,
             String rowVar, Map<String, TypedSpec> bindings,
             Type.RelationType rowType,
-            @com.legend.base.Nullable String sourceClass) {
+            @com.legend.base.Nullable ClassSource over) {
         this(mappingFqn, classFqn, setId, pipeline, rowVar, bindings,
-                rowType, sourceClass, Map.of());
+                rowType, over, "");
     }
 
     /** A FLATTENED (re-rooted) source: this class's own physical columns
@@ -134,20 +122,10 @@ public record ClassSource(
      * (the depth leg, 2026-09-02). Empty on a root source. */
     public ClassSource withComposedPrefix(String prefix) {
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, rowVar,
-                bindings, rowType, sourceClass, deferredWalls, prefix, castGate, scope);
+                bindings, rowType, over, prefix, castGate, scope);
     }
 
-    /** A binding whose M2M composition walled PER KEY (ledger cluster
-     * 21): the wall throws at READ time — a query that never demands the
-     * property composes cleanly. Consult on a null bindings().get(). */
-    public void throwIfDeferred(String prop) {
-        String wall = deferredWalls.get(prop);
-        if (wall != null) {
-            throw new com.legend.error.NotImplementedException(wall);
-        }
-    }
-
-    /** No known upstream source class (relational sets, synthesized
+    /** A source composed over no other (relational sets, synthesized
      * unions) — consumers requiring source identity fall back to
      * structural checks (audit 24 F4). */
     public ClassSource(String mappingFqn, String classFqn,
@@ -156,5 +134,22 @@ public record ClassSource(
             Map<String, TypedSpec> bindings, Type.RelationType rowType) {
         this(mappingFqn, classFqn, setId, pipeline, rowVar, bindings,
                 rowType, null);
+    }
+
+    /** The mapping that {@code step}, a navigate step of this source's pipeline, finds its target in: that of the
+     *  innermost source holding the step, for a composed source keeps the steps of the one it is over. */
+    String mappingOf(com.legend.compiler.spec.typed.TypedNavigate step) {
+        return over != null && Pipelines.outerNavSteps(over.pipeline()).values().stream()
+                .anyMatch(s -> s.alias().equals(step.alias()) && s.target().equals(step.target()))
+                ? over.mappingOf(step) : mappingFqn;
+    }
+
+    /** The mapping that {@code sourceClass}, the class of a source this one is composed over, is read in. */
+    String mappingOfSource(String sourceClass) {
+        if (over == null) {
+            throw new IllegalStateException("resolver bug: '" + classFqn + "' in '" + mappingFqn
+                    + "' is composed over no source of class '" + sourceClass + "'");
+        }
+        return over.classFqn().equals(sourceClass) ? over.mappingFqn() : over.mappingOfSource(sourceClass);
     }
 }

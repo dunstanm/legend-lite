@@ -541,7 +541,8 @@ private static @com.legend.base.Nullable List<String> parentEquiKeys(@com.legend
                 : Pipelines.materialize(cs.pipeline(), slotDemand, navDemand,
                         cs.classFqn(),
                         (al2, tc2) -> Pipelines.materialize(
-                                sources.navTarget(cs, tc2, ClassSources.stepOf(cs, al2), al2).pipeline(),
+                                sources.navTarget(cs, tc2, ClassSources.stepOf(cs, al2),
+                                        InnerDemand.headOf(al2, navByHead)).pipeline(),
                                 java.util.Set.of(), tc2).pipeline());
         Map<String, Substitution.SubNav> subNavs = new LinkedHashMap<>();
         for (var e : navByHead.entrySet()) {
@@ -551,7 +552,7 @@ private static @com.legend.base.Nullable List<String> parentEquiKeys(@com.legend
             if (pfx == null || !(stepT instanceof TypedGetAll stg)) {
                 continue;
             }
-            ClassSource sub = sources.navTarget(cs, stg.classFqn(), stepN, e.getValue());
+            ClassSource sub = sources.navTarget(cs, stg.classFqn(), stepN, e.getKey());
             subNavs.put(e.getKey(), new Substitution.SubNav(
                     pfx, sub.rowVar(), sub.bindings()));
         }
@@ -1564,7 +1565,7 @@ private static boolean referencesVar(TypedSpec n, String var) {
         }
         var stepN = java.util.Objects.requireNonNull(navSteps.get(alias), "navSteps.get(alias)");
         return stepN.target() instanceof com.legend.compiler.spec.typed.TypedGetAll g
-                ? sources.navTarget(parent, g.classFqn(), stepN, alias) : null;
+                ? sources.navTarget(parent, g.classFqn(), stepN, seg) : null;
     }
 
 record CompositeChain(TypedSpec pipeline,
@@ -1904,17 +1905,14 @@ static void collectParamColumnReads(TypedLambda cond, Set<String> out) {
 
 
 static TypedSpec predFilteredPipe(TypedSpec tPipe, ClassSource target,
-            Map<String, String> slotPrefixes, TypedLambda pred,
-            String mappingFqn) {
-        return predFilteredPipe(tPipe, target, slotPrefixes, Map.of(),
-                pred, mappingFqn);
+            Map<String, String> slotPrefixes, TypedLambda pred) {
+        return predFilteredPipe(tPipe, target, slotPrefixes, Map.of(), pred);
     }
 
 
 static TypedSpec predFilteredPipe(TypedSpec tPipe, ClassSource target,
             Map<String, String> slotPrefixes,
-            Map<String, Substitution.SubNav> subNavs, TypedLambda pred,
-            String mappingFqn) {
+            Map<String, Substitution.SubNav> subNavs, TypedLambda pred) {
         Set<String> unconverted = new LinkedHashSet<>(
                 Pipelines.slotAliases(target.pipeline()));
         unconverted.removeAll(slotPrefixes.keySet());
@@ -1936,7 +1934,7 @@ static TypedSpec predFilteredPipe(TypedSpec tPipe, ClassSource target,
         registerSubTypeSubs(target, pred, null, navAssocs);
         Substitution predSub = new Substitution(new Substitution.Target(
                 new Substitution.RowScope(pred.parameters().get(0),
-                        target.rowVar(), target.classFqn(), mappingFqn,
+                        target.rowVar(), target.classFqn(), target.mappingFqn(),
                         target.rowVar(), target.bindings(), rowT,
                         unconverted, slotPrefixes, Map.of()),
                 navAssocs.isEmpty() ? Substitution.Registries.NONE

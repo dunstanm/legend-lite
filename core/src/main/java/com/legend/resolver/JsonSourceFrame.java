@@ -152,7 +152,7 @@ final class JsonSourceFrame {
                     + "' declares no scalar properties — nothing to realize");
         }
         return new ClassSource(mappingFqn, classFqn, "json", pipeline,
-                rowVar, bindings, rowType, classFqn);
+                rowVar, bindings, rowType);
     }
 
     private static TypedFunction fn(ModelContext ctx, String fqn, int arity) {
@@ -174,40 +174,41 @@ final class JsonSourceFrame {
             StoreResolver.Context outer, ClassSources sources,
             java.util.Map<String, com.legend.compiler.spec.typed.TypedSpec>
                     letBindings) {
-        if (!fr.jsonSources().isEmpty()) {
-            sources.setJsonSources(substituteUrlParams(
-                    fr.jsonSources(), letBindings));
+        java.util.Map<String, String> json = substituteUrlParams(fr.jsonSources(), letBindings);
+        if (!json.isEmpty()) {
+            sources.setJsonSources(json);
         }
-        return scoped(fr, outer).withExecutedExtent(fr.executedExtent())
+        return scoped(fr, outer, json).withExecutedExtent(fr.executedExtent())
                 .withExtentFrame(fr.extentFrame());
     }
 
     private static StoreResolver.Context scoped(
             com.legend.compiler.spec.typed.TypedFrom fr,
-            StoreResolver.Context outer) {
-        // a from() that declares no chain of its own INHERITS the enclosing
-        // one (a plan execution re-evaluated as a value under a chained
-        // runtime)
+            StoreResolver.Context outer, java.util.Map<String, String> json) {
+        // a from() that declares no chain, or no JSON sources, of its own
+        // INHERITS the enclosing one's (a plan execution re-evaluated as a
+        // value under a chained runtime)
         var bound = fr.context().inheritingChain(outer.chainMappings());
+        java.util.Map<String, String> inScope = json.isEmpty() ? outer.jsonSources() : json;
         if (fr.mapping().isPresent()) {
             return new StoreResolver.Context(fr.mapping().get().fullPath(),
                     fr.runtime().map(r -> r.fullPath())
                             .orElse(outer.runtimeFqn()),
-                    bound.chainMappings(), fr.jsonSources(), null);
+                    bound.chainMappings(), inScope, null);
         }
         if (fr.runtime().isPresent()) {
             return new StoreResolver.Context(null,
                     fr.runtime().get().fullPath(),
-                    bound.chainMappings(), fr.jsonSources(), null);
+                    bound.chainMappings(), inScope, null);
         }
-        if (!fr.chainMappings().isEmpty() || !fr.jsonSources().isEmpty()) {
+        if (!fr.chainMappings().isEmpty() || !json.isEmpty()) {
             // INSTANCE-runtime from() (no mapping ref, no runtime ref)
             // still carries the chain channel — dropping it sent
             // query-side withChainedMappings chains to the ambient
             // candidate list (slice-1 job 1)
             return new StoreResolver.Context(outer.explicitMapping(),
                     outer.runtimeFqn(),
-                    fr.chainMappings(), fr.jsonSources(), null);
+                    fr.chainMappings(), json, null);
         }
         return outer;
     }

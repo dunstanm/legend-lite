@@ -44,7 +44,7 @@ final class NavProvenance {
         if (src.composedPrefix().isEmpty()) {
             return null;
         }
-        ClassSource own = sources.get(src.mappingFqn(), src.classFqn(), src.setId(), null, "", src.scope());
+        ClassSource own = sources.get(src.mappingFqn(), src.classFqn(), src.setId(), StoreResolver.Context.NONE, src.scope());
         var ownSteps = Pipelines.navSteps(own.pipeline());
         TypedSpec ob = own.bindings().get(hop);
         String oa = ob == null ? null
@@ -76,8 +76,8 @@ final class NavProvenance {
                         com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
                 oa, ob.info()));
         return new ClassSource(src.mappingFqn(), src.classFqn(), src.setId(), st2,
-                src.rowVar(), bindings, src.rowType(), src.sourceClass(),
-                src.deferredWalls(), src.composedPrefix())
+                src.rowVar(), bindings, src.rowType(), src.over(),
+                src.composedPrefix())
                 .withScope(src.scope());
     }
 
@@ -97,30 +97,28 @@ final class NavProvenance {
             java.util.Set<List<String>> downstreamPaths,
             Map<String, NavMaterializer.NavMat> nestedMats) {
         List<List<String>> through = FlattenOps.tailsThrough(a2, headNavAlias, downstreamPaths);
+        String head2 = InnerDemand.headOf(a2, headNavAlias);
         if (!through.isEmpty()) {
-            String head2 = headNavAlias.entrySet().stream()
-                    .filter(e -> e.getValue().equals(a2)).map(Map.Entry::getKey)
-                    .findFirst().orElse(a2);
             NavMaterializer.NavMat nm = navMaterializer.navTargetMaterialized(
                     temporal, sources.navTarget(owner, tc2, ClassSources.stepOf(owner, a2), head2),
-                    src.mappingFqn(), tc2, src.scope(), through,
-                    head2, TemporalContext.NONE);
+                    tc2, through, head2, TemporalContext.NONE);
             nestedMats.put(a2, nm);
             return nm.pipeline();
         }
         return Pipelines.materialize(
-                NestedUnionKeys.pipeline(sources, owner, tc2, a2, headNavAlias, downstreamPaths),
+                NestedUnionKeys.pipeline(sources, owner, tc2, a2, head2, headNavAlias, downstreamPaths),
                 java.util.Set.of(), tc2).pipeline();
     }
 
     /** The hop's demanded NAV HEADS as provenance (flattenNavSlot): each
      * head's target rides the composed pipeline under {@code prefix +
-     * its inner prefix}; a head whose nested target materialized WITH
+     * its inner prefix}, the heads being {@code owner}'s, the hop's own
+     * target; a head whose nested target materialized WITH
      * its own demanded slots (the depth leg) carries its join-slot
      * prefixes (nav-HEAD bindings stay bare — their SubNav dispatches
      * them) and its SubNav tree, so the next flatten registers each as
      * a head. Returns the hop's SubNav map (hoisted-filter dispatch). */
-    Map<String, Substitution.SubNav> registerHopHeads(ClassSource src, String prefix,
+    Map<String, Substitution.SubNav> registerHopHeads(ClassSource owner, String prefix,
             Map<String, String> headNavAlias, Map<String, String> innerPrefixes,
             Map<String, TypedNavigate> tNavSteps,
             Map<String, NavMaterializer.NavMat> nestedMats,
@@ -136,7 +134,7 @@ final class NavProvenance {
             if (!(navT instanceof com.legend.compiler.spec.typed.TypedGetAll ng)) {
                 continue;
             }
-            ClassSource sub = sources.navTarget(src, ng.classFqn(), navN, he.getValue());
+            ClassSource sub = sources.navTarget(owner, ng.classFqn(), navN, he.getKey());
             NavMaterializer.NavMat nmat = nestedMats.get(he.getValue());
             if (nmat == null) {
                 provOut.put(he.getKey(), new Substitution.AssocSub(

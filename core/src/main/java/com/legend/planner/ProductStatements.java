@@ -158,7 +158,7 @@ public final class ProductStatements {
         // inlining a program installed went with build 3 of the one-edition program's commit Z, 2026-12-04)
         StepAfterInlining.checked(body);
         // the stamp on the model's and the mappings' code its audience's own Java runs, read off the body's shape
-        com.legend.resolver.StampedCode outside = stampedCode(body);
+        com.legend.resolver.StampedCode outside = stampedCode(body, ctx, runtime);
         body = BodyPlanner.resolver(specs, env, outside).resolve(body, runtime);   // Phase H
         // the SQL is for this runtime's session: the runtime decided first (no runtime is refused there, by name),
         // then every store the statement touches must be bound to it (C3b)
@@ -179,10 +179,14 @@ public final class ProductStatements {
      *  resolver to stamp as it brings it in ({@code resolver.StampedCode}; the edition program's step 2). Read off the
      *  body: whether it fetches a graph, and whether it reads through a chain of mappings. The query's own filters on a
      *  class a model-to-model mapping makes are its code, placed with the mapping's ({@link Placement}). */
-    private static com.legend.resolver.StampedCode stampedCode(List<TypedSpec> body) {
+    private static com.legend.resolver.StampedCode stampedCode(List<TypedSpec> body, ModelContext ctx,
+            @com.legend.base.Nullable String runtime) {
         boolean fetchesAGraph = reads(body, n -> n instanceof com.legend.compiler.spec.typed.TypedGraphFetch);
-        boolean chained = reads(body, n -> n instanceof com.legend.compiler.spec.typed.TypedFrom f
-                && !f.context().chainMappings().isEmpty());
+        // a chain the query's runtime value carries, or one a declared runtime binds: the statement's, or a from's
+        boolean chained = !ctx.modelChains(runtime).isEmpty()
+                || reads(body, n -> n instanceof com.legend.compiler.spec.typed.TypedFrom f
+                        && (!f.context().chainMappings().isEmpty() || f.context().runtime()
+                                .map(r -> !ctx.modelChains(r.fullPath()).isEmpty()).orElse(false)));
         return new com.legend.resolver.StampedCode(true, Placement.transformsOutside(fetchesAGraph, chained),
                 Placement.filtersOutside(fetchesAGraph, chained));
     }
@@ -190,8 +194,9 @@ public final class ProductStatements {
     /** {@link #stampedCode} for a JUDGED SIDE of a test body ({@code BodyPlanner.stagedSide}): a side is the test's
      *  code around its frames, so its mapping code is placed as a statement's is ({@link Placement}, P10,
      *  2026-12-02). */
-    static com.legend.resolver.StampedCode sideStamp(List<TypedSpec> body) {
-        return stampedCode(body);
+    static com.legend.resolver.StampedCode sideStamp(List<TypedSpec> body, ModelContext ctx,
+            @com.legend.base.Nullable String runtime) {
+        return stampedCode(body, ctx, runtime);
     }
 
     /** Whether any node of {@code body} is one {@code what} names. */

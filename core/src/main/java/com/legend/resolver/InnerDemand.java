@@ -312,16 +312,14 @@ final class InnerDemand {
         return demand;
     }
 
-    /** The nav-step ALIAS a binding reads (a bare class-typed slot read,
-     * toOne-wrapped or not), null otherwise. */
+    /** The nav-step ALIAS a binding reads (a class-typed slot read, toOne-wrapped or not, handed on to a
+     * model-to-model set or not), null otherwise. */
     static @com.legend.base.Nullable String navSlotAlias(
             @com.legend.base.Nullable TypedSpec binding, String rowVar,
                                        Set<String> navAliases) {
-        TypedSpec inner = binding;
-        if (inner instanceof TypedNativeCall c
-                && c.args().size() == 1
-                && com.legend.builtin.Pure.isToOneCall(c.callee().qualifiedName())) {
-            inner = c.args().get(0);
+        TypedSpec inner = binding == null ? null : Pipelines.unwrapToOne(binding);
+        while (inner instanceof com.legend.compiler.spec.typed.TypedNewInstanceCast cast) {
+            inner = Pipelines.unwrapToOne(cast.source());
         }
         if (inner instanceof TypedPropertyAccess pa
                 && pa.source() instanceof com.legend.compiler.spec.typed.TypedVariable v
@@ -330,6 +328,12 @@ final class InnerDemand {
             return pa.property();
         }
         return null;
+    }
+
+    /** The property that demanded the step {@code alias}: {@code aliasByHead} holds each demanded property's step. */
+    static String headOf(String alias, java.util.Map<String, String> aliasByHead) {
+        return aliasByHead.entrySet().stream().filter(e -> e.getValue().equals(alias))
+                .map(java.util.Map.Entry::getKey).findFirst().orElse(alias);
     }
 
     private static void demandStep(ClassSource t, Set<String> navStepKeys,
