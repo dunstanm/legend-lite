@@ -210,6 +210,8 @@ own_corpus.matched:src/test/java/com/legend/exec/ContainsOverloadTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/exec/ContentBundleTest.java	4
 
+own_corpus.matched:src/test/java/com/legend/exec/DuckDbClashedWritesTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/exec/ExecuteFrameTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/exec/ExecuteInDbDuckDbTest.java	6
