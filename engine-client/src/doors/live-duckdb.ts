@@ -7,25 +7,24 @@
 
 import type { DuckDbEngine } from '../duckdb.ts';
 import { LiveDuckDb } from '../duckdb-live.ts';
-import type { HostOperationsSource, IngestPlansSource } from '../planner-sources.ts';
-import type { IngestPlansRequest } from '../requests.ts';
+import type { HostOperationsSource, IngestPlansSource, ProjectDataSource } from '../planner-sources.ts';
+import type { IngestPlansRequest, LandedTable } from '../requests.ts';
+import { inRun } from '../run-frame.ts';
 
 /** The database a live table's plans are asked for: the tab's DuckDB (the planner's name for it). */
 const DATABASE = 'DuckDB';
-
-/** A table the live engine writes: its name, the name a batch is held under while its land plan runs, and the rest of
- *  what its plans are asked for with (its model, database, schema and deployment). */
-export interface LiveTableAsked {
-  readonly name: string;
-  readonly held: string;
-  readonly request: Omit<IngestPlansRequest, 'databaseType' | 'table' | 'held'>;
-}
 
 export interface LiveDuckDbDoorOptions {
   /** A connection of the tab's DuckDB, set up (duckdb-tab.ts DuckDbInTab.connect): the writer's and each reader's. */
   readonly connect: () => DuckDbEngine | Promise<DuckDbEngine>;
   readonly planner: HostOperationsSource & IngestPlansSource;
-  readonly tables: readonly LiveTableAsked[];
+  /** The tables the live engine writes, and what their plans are asked for with: the model that declares them, the
+   *  deployment that says what each keeps, and the name a batch is held under while it lands. */
+  readonly tables: readonly LandedTable[];
+  readonly landing: Omit<IngestPlansRequest, 'databaseType' | 'tables'>;
+  /** The tables kept apart, in a database of the project's own inside the tab's (project-data.ts): two projects that both
+   *  land a BOOK never write each other's. Its model, the planner that names it, and a connection it is made on. */
+  readonly apart?: { readonly model: string; readonly planner: ProjectDataSource; readonly on: Pick<DuckDbEngine, 'run'> };
   /** False: no timer, the caller emits. */
   readonly timer?: boolean;
 }
@@ -37,14 +36,20 @@ export async function openLiveDuckDb(o: LiveDuckDbDoorOptions): Promise<{
   readonly madeMs: number;
 }> {
   const t0 = performance.now();
-  const [[begin, commit], plans] = await Promise.all([
+  const [[begin, commit], plans, own] = await Promise.all([
     o.planner.hostOperations(DATABASE, [{ op: 'transaction', step: 'begin' }, { op: 'transaction', step: 'commit' }]),
-    Promise.all(o.tables.map((t) => o.planner.ingestPlans({ ...t.request, databaseType: DATABASE, table: t.name, held: t.held }))),
+    o.planner.ingestPlans({ ...o.landing, databaseType: DATABASE, tables: o.tables }),
+    o.apart?.planner.projectData(o.apart.model, DATABASE),
   ]);
   const t1 = performance.now();
+  if (own !== undefined) {
+    await inRun("a live project's own database", async () => {
+      for (const statement of own.open) await o.apart!.on.run(statement, 0);
+    });
+  }
   const live = await LiveDuckDb.open({ connect: o.connect, transaction: { begin: begin ?? [], commit: commit ?? [] },
-    timer: o.timer ?? true });
+    ...(own === undefined ? {} : { setup: own.use }), timer: o.timer ?? true });
   if (live.databaseType !== DATABASE) throw new Error(`the live engine runs on ${live.databaseType}, its plans were asked for ${DATABASE}`);
-  await live.declare(o.tables.map((t, i) => ({ name: t.name, held: t.held, plans: plans[i]! })));
+  await live.declare(o.tables.map((t, i) => ({ name: t.table, held: o.landing.held, plans: plans[i]! })));
   return { live, askedMs: t1 - t0, madeMs: performance.now() - t1 };
 }

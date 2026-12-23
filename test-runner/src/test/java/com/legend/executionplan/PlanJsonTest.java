@@ -274,8 +274,9 @@ class PlanJsonTest {
         // the typed SQL tree's listElements source (the heavy-failures program's C3); 63 since 2026-12-18: a statement's
         // request (docs/designs/2026-12-17-deephaven-statement-request.md, amended the same day); 64 since 2026-12-19: a
         // request's reads of a table its session holds, and the tree's held source (phase 5 of the Deephaven landing,
-        // its first unit: docs/designs/2026-12-18-deephaven-landing-phase-5.md)
-        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":64,"), json);
+        // its first unit: docs/designs/2026-12-18-deephaven-landing-phase-5.md); 65 since 2026-12-22: a delivered file's
+        // bytes sent to its database (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2)
+        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":65,"), json);
     }
 
     /** A target on a database that is sent requests, with nothing else said: found by asking each type, so the test
@@ -425,17 +426,18 @@ class PlanJsonTest {
      *  (a raise record's words as data, CONSTRAINT_UNEVALUABLE) never read as a v61 one (B2b's S7a, 2026-11-25); a v61
      *  plan (no listElements source) never read as a v62 one (C3, 2026-12-10); a v62 plan (no statement's request)
      *  never read as a v63 one (the statement-request design, 2026-12-18); a v63 plan (no request's reads of a held
-     *  table) never read as a v64 one (phase 5 of the Deephaven landing, its first unit, 2026-12-19). */
+     *  table) never read as a v64 one (phase 5 of the Deephaven landing, its first unit, 2026-12-19); a v64 plan never
+     *  read as a v65 one. */
     @Test
     void aV55PlanIsRefusedByItsVersion() {
         Target t = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
         String json = PlanJson.write(ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
                 new Sql("select 1", List.of(), t, null))));
-        for (int old : List.of(55, 56, 57, 58, 59, 60, 61, 62, 63)) {
-            String older = json.replace("\"version\":64,", "\"version\":" + old + ",");
+        for (int old : List.of(55, 56, 57, 58, 59, 60, 61, 62, 63, 64)) {
+            String older = json.replace("\"version\":65,", "\"version\":" + old + ",");
             assertTrue(!older.equals(json), json);
             var refused = assertThrows(IllegalArgumentException.class, () -> PlanJson.read(older));
-            assertTrue(refused.getMessage().contains("not a legend-lite-plan v64 plan (format legend-lite-plan, version "
+            assertTrue(refused.getMessage().contains("not a legend-lite-plan v65 plan (format legend-lite-plan, version "
                     + old + ")"), refused.getMessage());
         }
     }
@@ -457,7 +459,7 @@ class PlanJsonTest {
     void anotherFormatIsRefusedByName() {
         var refused = assertThrows(IllegalArgumentException.class,
                 () -> PlanJson.read("{\"_type\":\"simple\",\"rootExecutionNode\":{}}"));
-        assertTrue(refused.getMessage().contains("not a legend-lite-plan v64 plan"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("not a legend-lite-plan v65 plan"), refused.getMessage());
     }
 
     /**

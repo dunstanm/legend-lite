@@ -37,19 +37,19 @@ input).
 
 | dialect | database types | spelled | emulated | refused | not here | written, not reached by PCT |
 |---|---|---:|---:|---:|---:|---:|
-| H2 ([functions](functions.md#h2), [aggregates](aggregates.md#h2)) | H2 | 81 | 90 | 50 | 18 | 39 |
-| Postgres ([functions](functions.md#postgres), [aggregates](aggregates.md#postgres)) | Postgres | 76 | 136 | 9 | 18 | 46 |
-| Snowflake ([functions](functions.md#snowflake), [aggregates](aggregates.md#snowflake)) | Snowflake | 97 | 117 | 7 | 18 | 49 |
-| Trino ([functions](functions.md#trino), [aggregates](aggregates.md#trino)) | Trino | 86 | 129 | 6 | 18 | 49 |
-| BigQuery ([functions](functions.md#bigquery), [aggregates](aggregates.md#bigquery)) | BigQuery | 73 | 135 | 13 | 18 | 46 |
-| Databricks ([functions](functions.md#databricks), [aggregates](aggregates.md#databricks)) | Databricks | 100 | 113 | 8 | 18 | 47 |
-| DuckDb ([functions](functions.md#duckdb), [aggregates](aggregates.md#duckdb)) | DuckDB | 149 | 71 | 0 | 19 | 55 |
-| ClickHouse ([functions](functions.md#clickhouse), [aggregates](aggregates.md#clickhouse)) | ClickHouse | 68 | 145 | 8 | 18 | 47 |
-| SQLite ([functions](functions.md#sqlite), [aggregates](aggregates.md#sqlite)) | SQLite | 60 | 153 | 8 | 18 | 49 |
-| MariaDb ([functions](functions.md#mariadb), [aggregates](aggregates.md#mariadb)) | MariaDB | 56 | 156 | 9 | 18 | 48 |
-| MySql ([functions](functions.md#mysql), [aggregates](aggregates.md#mysql)) | MySQL | 56 | 156 | 9 | 18 | 48 |
-| MongoDb ([functions](functions.md#mongodb), [aggregates](aggregates.md#mongodb)) | MongoDB | 0 | 206 | 15 | 18 | 206 |
-| Deephaven ([functions](functions.md#deephaven), [aggregates](aggregates.md#deephaven)) | Deephaven | 1 | 70 | 142 | 26 | 71 |
+| H2 ([functions](functions.md#h2), [aggregates](aggregates.md#h2)) | H2 | 81 | 90 | 50 | 19 | 39 |
+| Postgres ([functions](functions.md#postgres), [aggregates](aggregates.md#postgres)) | Postgres | 77 | 136 | 9 | 18 | 47 |
+| Snowflake ([functions](functions.md#snowflake), [aggregates](aggregates.md#snowflake)) | Snowflake | 97 | 117 | 7 | 19 | 49 |
+| Trino ([functions](functions.md#trino), [aggregates](aggregates.md#trino)) | Trino | 86 | 130 | 6 | 18 | 50 |
+| BigQuery ([functions](functions.md#bigquery), [aggregates](aggregates.md#bigquery)) | BigQuery | 73 | 135 | 13 | 19 | 46 |
+| Databricks ([functions](functions.md#databricks), [aggregates](aggregates.md#databricks)) | Databricks | 100 | 113 | 8 | 19 | 47 |
+| DuckDb ([functions](functions.md#duckdb), [aggregates](aggregates.md#duckdb)) | DuckDB | 149 | 71 | 0 | 20 | 55 |
+| ClickHouse ([functions](functions.md#clickhouse), [aggregates](aggregates.md#clickhouse)) | ClickHouse | 68 | 146 | 8 | 18 | 48 |
+| SQLite ([functions](functions.md#sqlite), [aggregates](aggregates.md#sqlite)) | SQLite | 60 | 153 | 8 | 19 | 49 |
+| MariaDb ([functions](functions.md#mariadb), [aggregates](aggregates.md#mariadb)) | MariaDB | 56 | 156 | 9 | 19 | 48 |
+| MySql ([functions](functions.md#mysql), [aggregates](aggregates.md#mysql)) | MySQL | 56 | 156 | 9 | 19 | 48 |
+| MongoDb ([functions](functions.md#mongodb), [aggregates](aggregates.md#mongodb)) | MongoDB | 0 | 206 | 15 | 19 | 206 |
+| Deephaven ([functions](functions.md#deephaven), [aggregates](aggregates.md#deephaven)) | Deephaven | 1 | 70 | 143 | 26 | 71 |
 
 ## Functions
 
@@ -107,6 +107,7 @@ input).
 | `LOG10` | S | E | E | S | E | S | S | S | S | S | S | E· | E· |
 | `POW` | S | E | S | S | E | S | S | S | S | S | S | E· | E· |
 | `PI` | S | S | S | S | E | S | S | S | S | E | E | E· | R |
+| `ERF` | – | S· | – | E· | – | – | – | E· | – | – | – | – | R |
 | `SIN` | S | S | S | S | S | S | S | S | S | S | S | E· | E· |
 | `COS` | S | S | S | S | S | S | S | S | S | S | S | E· | E· |
 | `TAN` | S | S | S | S | S | S | S | S | S | S | S | E· | E· |

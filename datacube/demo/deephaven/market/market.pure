@@ -2,7 +2,7 @@
 // project, after the one trading model (the stress corpus's classes, store and mappings, //scripts/corpus:trading_model).
 // What every screen of the desk shows is a function here, over the desk's classes as its data product publishes them
 // (desk::Desk, below: each area's data space and the world's status included, and the links the desk owns): the desk's
-// saved queries name them (market/screens.ts), and DataCube adds a person's groups, filters and sorts after them.
+// saved queries name them (trading-desk.page.json), and DataCube adds a person's groups, filters and sorts after them.
 // Each call is inlined where it is made, so a screen's plan is the plan its body would have written by hand. Where it
 // runs is the third file's (environments.pure, the data space's execution contexts: the tab's DuckDB, a Deephaven
 // server's joining it with phase 3). PROGRAMS, not the platform's: the database computes every value they define, live.

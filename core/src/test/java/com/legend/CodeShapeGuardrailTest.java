@@ -121,10 +121,18 @@ class CodeShapeGuardrailTest {
             // 2026-11-10, the A checkpoint's tenets audit (2): the session's checked target's connector, learned at
             // check as the driver's decoding is, whose facts (a transaction taken, an error aborting it) a run acts on
             "JdbcStatements.declared",
+            // 2026-12-22, phase 6's step 2 (docs/designs/2026-12-22-lakehouse-end-to-end.md): a delivered file is read
+            // once and never held whole, so its reader keeps how many bytes have passed and whether their end was
+            // checked; one instance a file read, a stream's own position
+            "DataLoads.size", "DataLoads.ended",
             // 2026-12-14, the serving path's step 8 (PR #276): the same two facts in JdbcStatements' twin over DuckDB's
             // C library, learned at check as they are there
             "DuckDbStatements.driver", "DuckDbStatements.declared",
             "Lowerer.dbTimeZone",
+            // 2026-12-22 (docs/designs/2026-12-21-erf.md): what the target's dialect says of its database (sql.TargetFacts),
+            // builder-style, set once by the planner's lowerer factories before lower(), as the time zone is; in the place
+            // of floatLiteralKind, the same for one of those facts alone, which this scan read past (its type wrapped a line)
+            "Lowerer.target",
             // 2026-11-08, the plan-as-data design's step 3 (docs/PLAN_AS_DATA_2026_11_07.md 2.8): the open program's end, set once when the program ends (its reads refused after it), and the
             // test run's handing of the program's reader to the judges, once at the first callback
             "ProgramRunner.closed",

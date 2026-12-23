@@ -891,6 +891,8 @@ public class LegendHttpServer {
                                   (libduckdb_java.so_linux_amd64 and its kin; `bazel run //core:server` names it).
                                   None given, the file of that name beside the server's jar; with neither, a query on
                                   DuckDB is refused by name
+            legend-lite load --help says how to land a delivery's files on a deployment's history target, which starts
+            no server.
             A DuckDB database file a connection names is kept open between requests, read-only while the server only
             reads it, until no request has used it for 10 minutes, more than 64 databases are kept (the one unused
             longest is let go first) or the process ends: while it is kept no other program can write it (one may
@@ -954,6 +956,10 @@ public class LegendHttpServer {
      *  the transport module's ({@code com.legend.server.jetty.Main}, the serving path's step 2, 2026-12-12), which
      *  calls this with its own {@code transport}: the core names none. */
     public static void launch(String[] args, Transport.Maker transport) throws IOException {
+        if (LoadCommand.asked(args)) {
+            System.exit(LoadCommand.run(args, System.getenv(), System.out, System.err));
+            return;
+        }
         Mount mount;
         try {
             mount = configured(engineOf(args));
@@ -964,6 +970,15 @@ public class LegendHttpServer {
             return;
         }
         serve(args, mount, transport);
+    }
+
+    /** DuckDB's C library read from {@code library}, refused by name where there is no such file. */
+    static void useLibrary(String library) {
+        java.nio.file.Path file = java.nio.file.Path.of(library).toAbsolutePath();
+        if (!java.nio.file.Files.isRegularFile(file)) {
+            throw new IllegalArgumentException("--duckdb-library " + library + ": no such file");
+        }
+        System.setProperty("legend.duckdb.library", file.toString());
     }
 
     /** The engine the startup settings name: {@code --engine NAME} of {@code args}, else none. */
@@ -1083,11 +1098,7 @@ public class LegendHttpServer {
         }
 
         if (library != null) {
-            java.nio.file.Path file = java.nio.file.Path.of(library).toAbsolutePath();
-            if (!java.nio.file.Files.isRegularFile(file)) {
-                throw new IllegalArgumentException("--duckdb-library " + library + ": no such file");
-            }
-            System.setProperty("legend.duckdb.library", file.toString());
+            useLibrary(library);
         }
         String bind = System.getenv("LEGEND_LITE_BIND");
         java.net.InetAddress address = bind == null || bind.strip().isEmpty()

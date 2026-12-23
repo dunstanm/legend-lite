@@ -6,6 +6,7 @@ package com.legend.sql.dialect;
 import com.legend.sql.DialectCapability;
 
 import com.legend.sql.DateFmt;
+import com.legend.sql.Draws;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -14,6 +15,7 @@ import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
 import com.legend.sql.SqlType;
 import com.legend.sql.SqlUnion;
+import com.legend.sql.SqlWith;
 
 import static com.legend.sql.dialect.ExplosionMarkers.explodedRead;
 import static com.legend.sql.dialect.ExplosionMarkers.isMarker;
@@ -293,6 +295,27 @@ public class SQLite extends AnsiSqlRenderer {
     @Override
     protected SqlWriter pivotSource(SqlWriter writer, SqlSource.Pivot p, int depth) {
         throw new DialectCapability("a pivot reached SQLite unemulated: it has no PIVOT");
+    }
+
+    /** A derived table that draws at random ends in {@code OFFSET 0}. SQLite writes a derived table's columns into what
+     *  reads them, so that each read of a drawn one would draw again; one with an OFFSET it computes first. */
+    @Override
+    protected SqlWriter subselectSource(SqlWriter writer, SqlSource.Subselect sub, int depth) {
+        return super.subselectSource(writer, Draws.inAColumnOf(sub.inner())
+                ? new SqlSource.Subselect(computedFirst(sub.inner(), sub.alias()), sub.alias(), sub.frameName()) : sub,
+                depth);
+    }
+
+    /** {@code q} ending in an OFFSET. A branch of a UNION takes none here, so one that draws reads itself as a derived
+     *  table, under {@code alias}. */
+    private static SqlQuery computedFirst(SqlQuery q, String alias) {
+        return switch (q) {
+            case SqlSelect s -> s.offset() != null ? s
+                    : s.withLimit(s.limit() == null ? Long.valueOf(-1) : s.limit()).withOffset(0L);
+            case SqlUnion u -> new SqlUnion(u.branches().stream().map(b -> Draws.inAColumnOf(b)
+                    ? SqlSelect.starOf(new SqlSource.Subselect(b, alias, null)) : b).toList(), u.all(), u.outputs());
+            case SqlWith w -> w.with(w.ctes(), computedFirst(w.body(), alias));
+        };
     }
 
     /** A CTE is evaluated once when the plan says so (MATERIALIZED, SQLite 3.35). */
@@ -1727,7 +1750,7 @@ public class SQLite extends AnsiSqlRenderer {
             // a Float's full-precision text: SQLite's own printf at seventeen significant digits (its cast writes
             // fifteen), the NULL kept
             case FLOAT_FULL_TEXT -> writer.piece(exactText(w -> w.expr(c.args().get(0), 0)));
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, ERF ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case HASH -> hashSigned(writer, c.args());
@@ -3397,6 +3420,7 @@ public class SQLite extends AnsiSqlRenderer {
                     + " drop are no one statement's, and none is left behind silently");
             case com.legend.sql.SqlDdl.CreateTable ct -> {
                 StringBuilder sb = new StringBuilder(ct.temporary() ? "Create Temporary Table " : "Create Table ")
+                        .append(ct.ifNotExists() ? "if not exists " : "")
                         .append(qualified(ct.schema(), ct.table(), ct.quoting())).append("(");
                 List<String> keys = new ArrayList<>();
                 for (int i = 0; i < ct.columns().size(); i++) {

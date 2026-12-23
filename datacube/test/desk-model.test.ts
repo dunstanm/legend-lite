@@ -1,8 +1,8 @@
-// THE TRADING DESK'S MODEL (demo/deephaven/market/market.pure; the user, 2026-10-27: "screens as model"): every source
-// the desk's screens read is a function of the desk's own model, and each is planned here on both of its data space's
-// contexts (environments.pure: docs/ONE_CONNECTION_DESK_2026_10_28.md D2) by the product's planner -- no server: the
-// model compiles, each function's body types against the columns it declares, and each plan is Deephaven's table
-// operations on the one context and DuckDB's SQL on the other. Running the plans is the desk's own lanes' (on a server,
+// THE TRADING DESK'S MODEL (demo/deephaven/market/market.pure; the user, 2026-10-27: "screens as model") AND ITS PAGE, a
+// saved file (trading-desk.page.json): every source the page's grids read is a function of the desk's own model, and each
+// is planned here on both of its data space's contexts (environments.pure: docs/ONE_CONNECTION_DESK_2026_10_28.md D2) by
+// the product's planner -- no server: the model compiles, each function's body types against the columns it declares, and
+// each plan is Deephaven's table operations on the one context and DuckDB's SQL on the other. Running the plans is the desk's own lanes' (on a server,
 // each screen against DuckDB's answer to the same call: //datacube:deephaven_corpus_test, in every pull request's
 // lane, //gates:deephaven; in the tab, //datacube:verify_live_desk_test).
 
@@ -10,12 +10,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { runfileFromEnv } from '../../tools/js/runfiles.mts';
-import { DESK_IN_TAB, DESK_MODEL, DESK_ON_DEEPHAVEN, IN_TAB, ON_DEEPHAVEN } from '../demo/deephaven/market/model.ts';
-import * as screens from '../demo/deephaven/market/screens.ts';
+import { DESK_IN_TAB, DESK_MODEL, DESK_ON_DEEPHAVEN, DESK_SPACE, IN_TAB, MARKET_PROJECT, ON_DEEPHAVEN } from '../demo/deephaven/market/model.ts';
 import { MARKET_TABLES } from '../demo/market-sim/tables.ts';
 import { modelShelf } from '../src/project-sources.ts';
-import { engineOf, runtimeConnections } from '../src/runtime-connections.ts';
+import { engineOf, runtimeConnections, runtimesOf } from '../src/runtime-connections.ts';
+import { OPENED_BY } from '../src/saved-queries.ts';
 import { plannerFor } from './catalog-builder.ts';
+import { checkDeskFile, readsOf } from './desk-file.ts';
 import { statementRequest, type StatementRequest } from '../../engine-client/src/deephaven-requests.ts';
 
 const corpus = readFileSync(runfileFromEnv('TRADING_MODEL'), 'utf8');
@@ -29,12 +30,11 @@ const inTab = plannerFor(model, IN_TAB.runtime);
 const deployed = planner.withModel(model, DESK_ON_DEEPHAVEN);
 const deployedInTab = planner.withModel(model, DESK_IN_TAB);
 
-/** The module's texts, by the name each is exported under. */
-const texts: readonly (readonly [string, string])[] = Object.entries(screens as Readonly<Record<string, unknown>>)
-  .flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : []));
-
-/** Every source the screens name: a call of one of the desk's model's functions. */
-const sources = texts.filter(([, text]) => text.startsWith('market::screens::'));
+/** The desk's page, and every query its grids read. */
+const file = readFileSync(runfileFromEnv('DESK_PAGE'), 'utf8');
+const onPage = readsOf(file);
+/** The model's functions no grid of the page reads: every print, a stock's day, and the names the page starts on. */
+const sources = [...onPage, 'market::screens::tape()', 'market::screens::day()', 'market::screens::largestNames(1)', 'market::screens::largestNames(5)'];
 
 /** A source's plan: its operations as the Deephaven target writes them -- its statement's text, the readable form
  *  (docs/designs/2026-12-17-deephaven-statement-request.md: a person's and a test's; no session reads it) -- and the
@@ -59,12 +59,14 @@ async function deephaven(op: string, args: Readonly<Record<string, unknown>>): P
 
 describe('the trading desk\'s model', () => {
   it('its contexts run on the tab and on the Deephaven server its environments name, read from its elements', async () => {
-    // the model's elements as DataCube reads them (lite's own grammarToJson: its Deephaven connection lite's own JSON)
-    const elements = await planner.modelElements(model);
+    // the model's elements as DataCube reads them to open a query (lite's own JSON: its Deephaven connection's)
+    const elements = await planner.modelElements(model, OPENED_BY);
     assert.deepEqual(engineOf(IN_TAB.runtime, runtimeConnections(elements, IN_TAB.runtime)), { kind: 'tab' });
     assert.deepEqual(engineOf(ON_DEEPHAVEN.runtime, runtimeConnections(elements, ON_DEEPHAVEN.runtime)), {
       kind: 'deephaven', server: { host: 'localhost', port: 10000, useTls: true, keyVaultReference: 'deephaven.psk' },
     });
+    // every runtime and deployment of the model runs on what the whole list says it does
+    assert.deepEqual(runtimesOf(elements), runtimesOf(await planner.modelElements(model)));
   });
 
   it('its server lands by its deployment: a plan for lite\'s loader, each table from its topic or its delivered file', async () => {
@@ -94,17 +96,13 @@ describe('the trading desk\'s model', () => {
     }
   });
 
-  it('every source a screen reads is a function of the desk\'s model, its arguments the only text the screens write', () => {
-    assert.ok(sources.length >= 20, `the screens' sources: ${sources.map(([n]) => n).join(', ')}`);
-    for (const [name, text] of sources) {
-      assert.match(text, /^market::screens::\w+\((?:[\d.]+(?:, [\d.]+)*)?\)$/, `${name} is a call of a screen's function: ${text}`);
-    }
-    // and no query written here: no class read, no relation function applied
-    for (const [name, text] of texts) assert.doesNotMatch(text, /\.all\(\)|->/, `${name} writes a query of its own: ${text}`);
+  it('its page is a saved one: every source a function of the desk\'s model over its data space, of the columns the compiler gives', async () => {
+    assert.ok(onPage.length >= 17, `the page's sources: ${onPage.join(', ')}`);
+    await checkDeskFile(file, inTab, { of: /^market::screens::\w+\((?:[\d.]+(?:, [\d.]+)*)?\)$/, project: MARKET_PROJECT, space: DESK_SPACE, context: IN_TAB.name });
   });
 
-  for (const [name, text] of sources) {
-    it(`${name}, ${text}, plans on the market's Deephaven runtime as one statement the server is sent as its request`, async () => {
+  for (const text of sources) {
+    it(`${text} plans on the market's Deephaven runtime as one statement the server is sent as its request`, async () => {
       const { ops, columns, request } = await opsOf(text);
       assert.ok(ops.length > 0 && columns > 0, `${text}: ${ops.length} operations, ${columns} columns`);
       // its statement's request, an answer an operation, its result the last export: the table the session keeps on
@@ -115,7 +113,7 @@ describe('the trading desk\'s model', () => {
       assert.match(request.identity, /^[0-9a-f]{64}$/);
     });
 
-    it(`${name} plans in the tab too: the same query, DuckDB's SQL, the same columns`, async () => {
+    it(`${text} plans in the tab too: the same query, DuckDB's SQL, the same columns`, async () => {
       const [onServer, here] = await Promise.all([planner.parse(`|${text}`).then((q) => planner.plan(q)), inTab.parse(`|${text}`).then((q) => inTab.plan(q))]);
       assert.match(here.sql, /^\s*(SELECT|WITH)\b/i, `${text} in the tab: ${here.sql.slice(0, 120)}`);
       assert.ok(here.columns.length > 0, `${text}: no column`);
@@ -173,7 +171,9 @@ describe('the trading desk\'s model', () => {
     // the model's functions inlined write d1 wherever they read it -- each greek a thousand characters and more, which
     // the server parses in time growing faster than their length; the Deephaven target computes a subtree its columns
     // share once, as a helper column (DeephavenBatch.withShared), so no formula is long
-    for (const text of [screens.OPTION_CHAIN, screens.OPTION_BOOK]) {
+    const options = sources.filter((q) => /::option(Chain|Book)\(/.test(q));
+    assert.equal(options.length, 2, 'the page reads the option chain and the option book');
+    for (const text of options) {
       const { ops } = await opsOf(text);
       const formulas = ops.flatMap((o) => (Object.values(o)[0]?.['columnSpecs'] as string[] | undefined) ?? []);
       const longest = formulas.reduce((a, b) => (b.length > a.length ? b : a), '');
@@ -183,8 +183,8 @@ describe('the trading desk\'s model', () => {
   });
 
   it('a watchlist starts on the market\'s five largest names, ranked on the server', async () => {
-    // the watchlist itself is the person's (its pane's filter, saved with the page); its default is the model's ranking
-    const { ops } = await opsOf(screens.WATCHLIST_START);
+    // the watchlist itself is the person's (its pane's filter, saved with the page); its first names are the model's ranking
+    const { ops } = await opsOf('market::screens::largestNames(5)');
     const kinds = ops.map((o) => Object.keys(o)[0]);
     const head = ops.findIndex((o) => o['head']?.['numRows'] === '5');
     assert.ok(head > 0 && kinds[head - 1] === 'sort', `the five largest: ${kinds.join(' ')}`);

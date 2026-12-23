@@ -173,11 +173,11 @@ final class StressOnDeephaven {
 
     /**
      * THE TRADING DESK'S SCREENS ON BOTH TARGETS (2026-10-27; the user: "no code difference between duckdb vs DeepHaven?
-     * Is it all abstracted by legend query?"): each screen as the desk calls it (datacube/demo/deephaven/market/
-     * screens.ts, its arguments the desk's: EMA_ALPHA, OPTION_RATE, BLOCK_SHARES and BLOCK_NOTIONAL, the watchlist's
-     * five and the stock's one), over the corpus's tables -- planned on a Deephaven runtime as every corpus test is,
-     * its expectation the rows the same call answers on DuckDB through the same runtime's mappings, serialized as the
-     * stress suites serialize a DuckDB answer. The same model, the same query; only the target differs.
+     * Is it all abstracted by legend query?"): each of the desk's functions, with the arguments its page calls it with
+     * (datacube/demo/deephaven/market/trading-desk.page.json), over the corpus's tables -- planned on a Deephaven
+     * runtime as every corpus test is, its expectation the rows the same call answers on DuckDB through the same
+     * runtime's mappings, serialized as the stress suites serialize a DuckDB answer. The same model, the same query; only
+     * the target differs.
      *
      * <p>Over the corpus's tables with a few rows of the desk's added (datacube/test/deephaven/desk-rows.csv: its limits,
      * option positions, FX crosses and answered quotes, which the corpus's seed does not hold, so six screens answered

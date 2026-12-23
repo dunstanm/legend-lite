@@ -3,6 +3,7 @@
 
 package com.legend.exec;
 
+import com.legend.cache.Hash;
 import com.legend.error.DataError;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
@@ -74,7 +75,7 @@ class DataLoadsTest {
         ExecutionPlan.LoadStep.Delivery delivery = new ExecutionPlan.LoadStep.Delivery.Reads(reads.statements(),
                 reads.after(), planned(reads.sites()));
         return new ExecutionPlan.LoadStep.File(new DataRef(DataRef.Namespace.RESOURCE, name,
-                DataStores.sha256(bytes), bytes.length, DataRef.Csv.DEFAULT), delivery, limitMegabytes);
+                Hash.of(bytes).hex(), bytes.length, DataRef.Csv.DEFAULT), delivery, limitMegabytes);
     }
 
     private static ExecutionPlan.Load load(TestBackend b, ExecutionPlan.LoadStep.File file) {
@@ -243,7 +244,7 @@ class DataLoadsTest {
             SqlDialect.CsvLoad reads = b.dialect().csvLoad(semi);
             java.util.function.Function<byte[], ExecutionPlan.LoadStep.File> file = bytes -> new ExecutionPlan.LoadStep
                     .File(new DataRef(DataRef.Namespace.RESOURCE, bytes == good ? "good.csv" : "wide.csv",
-                            DataStores.sha256(bytes), bytes.length, new DataRef.Csv(';', '"')),
+                            Hash.of(bytes).hex(), bytes.length, new DataRef.Csv(';', '"')),
                             new ExecutionPlan.LoadStep.Delivery.Reads(reads.statements(), reads.after(),
                                     planned(reads.sites())), 500);
             assertEquals(List.of(List.of("Joe", "Bloggs", 21)), loaded(b, stores, load(b, file.apply(good))), b.name());
@@ -298,7 +299,7 @@ class DataLoadsTest {
         for (String name : List.of("/tmp/employees.csv", "C:\\data\\employees.csv", "c:/data.csv", "a/../b.csv",
                 "a\\b.csv", "", "a//b.csv", "./a.csv")) {
             assertThrows(IllegalArgumentException.class, () -> new DataRef(DataRef.Namespace.RESOURCE, name,
-                    DataStores.sha256(new byte[0]), 0, DataRef.Csv.DEFAULT), name);
+                    Hash.of(new byte[0]).hex(), 0, DataRef.Csv.DEFAULT), name);
         }
     }
 

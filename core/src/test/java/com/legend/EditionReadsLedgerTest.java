@@ -223,7 +223,9 @@ class EditionReadsLedgerTest {
             // edition package's calls from after the type-checker, uncounted until OutsideAStoreQuery and OfTheDatabase
             // were carriers -- the theme-E spike's 7 (docs/records/spike-theme-e-2026-12-06/SPIKE.md). B1b moves them
             // into the type-checker and takes these rows to zero
-            Map.entry("compiler.spec.UserCallInliner -> compiler.spec.edition.OutsideAStoreQuery.node", 2),
+            // UserCallInliner's node 2 -> 1 (2026-12-22, PR #445, planning visits each part of a program once; a down
+            // move): its two walks that place a statement's calls, all of them or those around its boundaries, are one
+            Map.entry("compiler.spec.UserCallInliner -> compiler.spec.edition.OutsideAStoreQuery.node", 1),
             Map.entry("compiler.spec.UserCallInliner -> compiler.spec.edition.OutsideAStoreQuery.placedAlike", 1),
             Map.entry("planner.BodyPlanner -> compiler.spec.edition.OfTheDatabase.settle", 1),
             Map.entry("resolver.ClassSources -> compiler.spec.edition.OutsideAStoreQuery.all", 1),

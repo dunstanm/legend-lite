@@ -48,7 +48,7 @@ public final class CrossStoreGuard {
         // no runtime binds it, the executor routes it to the system database
         var touched = new TreeSet<String>();
         for (TypedSpec n : body) {
-            stores(n, touched);
+            BodyPlanner.collectStores(n, touched);
         }
         touched.remove(com.legend.builtin.SystemMetamodel.STORE_FQN);
         if (touched.isEmpty()) {
@@ -106,7 +106,7 @@ public final class CrossStoreGuard {
     }
 
     /** A deployment holds the datasets it loads and nothing else: a read of any other table is refused by name, since its
-     *  live target may hold one of that name with other rows. */
+     *  database may hold one of that name with other rows. */
     private static void onDeployment(List<TypedSpec> body, ModelContext ctx, String deployment) {
         var tables = new java.util.LinkedHashSet<TypedTableReference>();
         for (TypedSpec n : body) {
@@ -171,23 +171,13 @@ public final class CrossStoreGuard {
         return out;
     }
 
-    /** The stores {@code n} reads, by its table references, into {@code into}. */
-    private static void stores(TypedSpec n, TreeSet<String> into) {
-        if (n instanceof TypedTableReference t) {
-            into.add(t.store());
-        }
-        for (TypedSpec c : n.children()) {
-            stores(c, into);
-        }
-    }
-
     /** The table references of {@code n}, the platform's own metamodel store's aside, into {@code into}. */
     private static void tables(TypedSpec n, java.util.Set<TypedTableReference> into) {
-        if (n instanceof TypedTableReference t && !t.store().equals(com.legend.builtin.SystemMetamodel.STORE_FQN)) {
-            into.add(t);
-        }
-        for (TypedSpec c : n.children()) {
-            tables(c, into);
-        }
+        n.eachNode(r -> {
+            if (r instanceof TypedTableReference t
+                    && !t.store().equals(com.legend.builtin.SystemMetamodel.STORE_FQN)) {
+                into.add(t);
+            }
+        });
     }
 }

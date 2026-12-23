@@ -1,0 +1,275 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.planner;
+
+import com.legend.Compiler;
+import com.legend.compiler.element.ModelContext;
+import com.legend.executionplan.DataRef;
+import com.legend.executionplan.ExecutionPlan;
+import com.legend.executionplan.PlanJson;
+import org.junit.jupiter.api.Test;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * What a deployment's history target takes and refuses, by name, and the plan that lands a batch on one
+ * ({@link HistoryPlanner}; docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2). The batches themselves run in
+ * {@code exec.HistoryLoads}, on each database.
+ */
+class HistoryPlannerTest {
+
+    private static final String CONNECTIONS = """
+            ###Relational
+            Database t::DB ( )
+
+            ###Connection
+            RelationalDatabaseConnection t::File
+            {
+              store: t::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test;
+            }
+            RelationalDatabaseConnection t::Server
+            {
+              store: t::DB; type: Postgres; specification: Static { name: 'lake'; host: 'lake.test'; port: 5432; };
+              auth: Test;
+            }
+            RelationalDatabaseConnection t::InMemory
+            {
+              store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test;
+            }
+            RelationalDatabaseConnection t::NamedInMemory
+            {
+              store: t::DB; type: DuckDB; specification: DuckDB { path: ':memory:'; }; auth: Test;
+            }
+            RelationalDatabaseConnection t::NoPath
+            {
+              store: t::DB; type: DuckDB; specification: DuckDB { path: ''; }; auth: Test;
+            }
+            RelationalDatabaseConnection t::H2
+            {
+              store: t::DB; type: H2; specification: LocalH2 { }; auth: DefaultH2;
+            }
+            """;
+
+    private static final String TRADES = "TRADES( ID: Varchar(20)[1], QTY: BigInt ) pk=[ ID ];";
+
+    private static ModelContext model(String ingests, String deploys, String history) {
+        return Compiler.compileModel(CONNECTIONS + "###Lakehouse\n" + ingests + "\nDeployment t::D { deploys: [ " + deploys
+                + " ]; history: " + history + "; }");
+    }
+
+    private static String appended(String datasets) {
+        return "Ingest t::Trades Delta<CSV> writeMode=AppendOnly [ " + datasets + " ]";
+    }
+
+    private static String snapshots(String datasets) {
+        return "Ingest t::Trades Snapshot<CSV> writeMode=BatchMilestoned [ " + datasets + " ]";
+    }
+
+    private static String deltas(String datasets) {
+        return "Ingest t::Trades Delta<CSV> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y'])"
+                + " writeMode=BatchMilestoned [ " + datasets + " ]";
+    }
+
+    private static List<String> problems(String ingest, String history) {
+        return DeploymentPlanner.validate(model(ingest, "t::Trades", history), "t::D");
+    }
+
+    private static void refused(String ingest, String history, String words) {
+        List<String> problems = problems(ingest, history);
+        assertTrue(problems.stream().anyMatch(p -> p.contains(words)), words + " in: " + problems);
+    }
+
+    @Test
+    void aHistoryTargetKeepsEveryRowOnADatabaseThatOutlastsItsProgram() {
+        String trades = appended(TRADES);
+        for (String on : List.of("t::File", "t::Server")) {
+            assertEquals(List.of(), problems(trades, on));
+            assertEquals(List.of(), problems(trades, on + " keep [ appended: all, milestoned: versions ]"));
+        }
+        for (String on : List.of("t::InMemory", "t::NamedInMemory", "t::NoPath")) {
+            refused(trades, on, "history target " + on + " is a database in the memory of the program that opens it");
+        }
+        refused(trades, "t::H2", "history target t::H2 is a H2 connection, on which lite keeps no history yet");
+        refused(trades, "t::Nowhere", "history target t::Nowhere is no connection the model declares");
+        for (String keep : List.of("appended: LastRows(10)", "milestoned: current", "appended: versions", "TRADES: all")) {
+            refused(trades, "t::File keep [ " + keep + " ]", "history target keeps "
+                    + keep.substring(0, keep.indexOf(':')) + " by a rule of its own");
+        }
+    }
+
+    @Test
+    void whatNoHistoryTargetLandsYetIsRefusedByName() {
+        String only = "is not one a history target lands so far: CSV files (Delta<CSV>, Snapshot<CSV>), appended or"
+                + " milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
+        refused(appended(TRADES).replace("<CSV>", "<JSON>"), "t::File", only);
+        refused(snapshots(TRADES).replace("<CSV>", "<Parquet>"), "t::File", only);
+        refused(deltas(TRADES).replace("<CSV>", "<Parquet>"), "t::File", only);
+        for (String ingest : List.of(appended(TRADES), snapshots(TRADES))) {
+            refused(ingest.replaceFirst("writeMode=\\w+", ""), "t::File", only);
+        }
+        refused(appended(TRADES).replace("Delta<CSV>", "Snapshot<CSV>"), "t::File",
+                "a snapshot keeps its history in a dataset declared BatchMilestoned");
+        String partitioned = TRADES.replace(";", " ingestPartitionColumns=[ QTY ];");
+        for (String ingest : List.of(snapshots(partitioned), deltas(partitioned))) {
+            refused(ingest, "t::File", "is partitioned by [QTY] (ingestPartitionColumns), which its key [ID] does not hold: a"
+                    + " key could be current in two partitions at once (add it to pk)");
+            for (String on : List.of("t::File", "t::Server")) {
+                assertEquals(List.of(), problems(ingest.replace("[ ID ]", "[ ID, QTY ]"), on));
+            }
+        }
+        for (String on : List.of("t::File", "t::Server")) {
+            // a batch that is appended ends no row, whatever its partitions
+            assertEquals(List.of(), problems(appended(partitioned), on));
+        }
+        for (String added : List.of("lake_in_id", "LAKE_OUT_ID")) {
+            refused(appended(TRADES.replace("QTY", added)), "t::File",
+                    "declares the column " + added + ", which its history adds");
+            refused(deltas(TRADES).replace("GONE", added), "t::File",
+                    "declares the column " + added + ", which its history adds");
+        }
+        for (String on : List.of("t::File", "t::Server")) {
+            refused(deltas(TRADES.replace("QTY", "'Gone'")), on, "has no column 'GONE', the field its ingest's delete indicator"
+                    + " reads, but Gone, the same name to a database: write the field as the column is");
+            assertEquals(List.of(), problems(deltas(TRADES.replace("QTY", "GONE")), on));
+        }
+        for (String group : List.of("", " datasetGroup=main")) {
+            refused(appended(TRADES.replace("TRADES", "BATCH_LOCK")).replace(" [", group + " ["), "t::File",
+                    "is named as a table of lite's own");
+            assertEquals(List.of("the deployment t::D keeps the datasets t::Trades.TRADES and t::Again.Trades in one"
+                    + " table: put one in a dataset group of its own (datasetGroup=...)"), DeploymentPlanner.validate(model(
+                            appended(TRADES) + "\n" + appended(TRADES).replace("t::Trades", "t::Again").replace("TRADES",
+                                    "Trades").replace(" [", group + " ["), "t::Trades, t::Again", "t::File"), "t::D"));
+        }
+        assertEquals(List.of(), problems(appended(TRADES).replace(" [", " datasetGroup=main ["), "t::Server"));
+        for (String ingest : List.of(appended(TRADES.replace("TRADES", "'" + "A".repeat(62) + "é'")),
+                appended(TRADES.replace("QTY", "A".repeat(64))), deltas(TRADES).replace("GONE", "A".repeat(64)),
+                appended(TRADES).replace(" [", " datasetGroup=" + "A".repeat(64) + " ["))) {
+            refused(ingest, "t::Server", ", of which a Postgres database keeps the first 63 bytes");
+            assertEquals(List.of(), problems(ingest, "t::File"));
+        }
+        assertEquals(List.of(), problems(appended(TRADES.replace("TRADES", "A".repeat(63))), "t::Server"));
+    }
+
+    /** What an ingest says of its files' dates and times that lite cannot follow, on each database alike, and what it can. */
+    @Test
+    void whatAFormatOfDatesCannotSayIsRefusedByName() {
+        String trades = appended("TRADES( ID: BigInt, DAY: StrictDate, AT: Timestamp );");
+        Map<String, String> refused = new LinkedHashMap<>();
+        refused.put("dateFormat='dd/MM/yy'", "its dateFormat 'dd/MM/yy' says 'yy', and lite reads yyyy, MM, M, MMM, MMMM, dd,");
+        refused.put("timestampFormat='yyyy-MM-dd HH:mm:ssXXX'", "says 'XXX', and lite reads");
+        refused.put("timestampFormat='yyyy-MM-dd HH:mm:ss.SS'", "says 'SS', and lite reads");
+        refused.put("dateFormat='yyyy年'", "says '年', and lite reads");
+        refused.put("dateFormat='yyyy-MM'", "says no day");
+        refused.put("dateFormat=''", "says no year");
+        refused.put("dateFormat='MM/MMM/yyyy'", "says its month twice");
+        refused.put("dateFormat='yyyy-MM-dd HH'", "says a time of day, and a StrictDate has none");
+        refused.put("timestampFormat='yyyy-MM-dd hh:mm'", "an hour of twelve (h, hh) and its half of the day (a) together");
+        refused.put("timestampFormat='yyyy-MM-dd HH:mm a'", "an hour of twelve (h, hh) and its half of the day (a) together");
+        refused.put("timestampFormat='yyyy-MM-dd HH.ss'", "says a second and no minute");
+        refused.put("dateFormat='dMyyyy'", "one text could be two dates");
+        refused.put("dateFormat='yyyy-MM-dd\\'1\\''", "has a quote that is not closed, or holds more than letters");
+        refused.put("timestampFormat='yyyy-MM-dd\\'T'", "has a quote that is not closed, or holds more than letters");
+        refused.put("timeZone='EST'", "its timeZone 'EST' is neither UTC nor a region's name");
+        refused.put("timeZone='+01:00'", "its timeZone '+01:00' is neither UTC nor a region's name");
+        refused.put("columnOverrides=[ColumnOverride(column='day')]", "name the column day, which no dataset has");
+        refused.put("columnOverrides=[ColumnOverride(column='DAY'), ColumnOverride(column='DAY')]", "the column DAY twice");
+        refused.put("columnOverrides=[ColumnOverride(column='AT', dateFormat='yyyy-MM-dd')]", "it holds no StrictDate");
+        refused.put("columnOverrides=[ColumnOverride(column='DAY', timeZone='UTC')]", "it holds no Timestamp");
+        refused.put("columnOverrides=[ColumnOverride(column='DAY', dateFormat='yy')]", "its dateFormat 'yy' says 'yy'");
+        refused.forEach((said, words) -> {
+            for (String on : List.of("t::File", "t::Server")) {
+                refused(trades.replace("CSV", "CSV(" + said + ")"), on, words);
+            }
+        });
+        for (String said : List.of("dateFormat='yyyyMMdd'", "dateFormat='MMMM d, yyyy'", "dateFormat='d MMM_yyyy'",
+                "timestampFormat='yyyy-MM-dd'", "timestampFormat='yyyyMMdd\\'T\\'HHmmssSSS'", "timeZone='Europe/London'",
+                "timestampFormat='M/d/yyyy h:mm a'", "timestampFormat='dd.MM.yyyy H:mm:ss.SSSSSS', timeZone='UTC'",
+                "columnOverrides=[ColumnOverride(column='ID'), ColumnOverride(column='AT', timeZone='Asia/Tokyo')]")) {
+            assertEquals(List.of(), problems(trades.replace("CSV", "CSV(" + said + ")"), "t::Server"), said);
+        }
+    }
+
+    private static DataRef file(String name, String digest) {
+        return new DataRef(DataRef.Namespace.HOST, name, digest.repeat(64), 1, DataRef.Csv.DEFAULT);
+    }
+
+    private static void refusedLoad(ModelContext ctx, String ingest, Map<String, DataRef> files, String request,
+            String words) {
+        refusedLoad(ctx, ingest, files, Set.of(), request, words);
+    }
+
+    private static void refusedLoad(ModelContext ctx, String ingest, Map<String, DataRef> files, Set<String> mayBeEmpty,
+            String request, String words) {
+        String said = String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.load(ctx, "t::D",
+                ingest, files, mayBeEmpty, request)).getMessage());
+        assertTrue(said.contains(words), words + " in: " + said);
+    }
+
+    @Test
+    void aLoadTakesAFileForEachDatasetItsDeploymentLands() {
+        ModelContext ctx = model(appended(TRADES + " NOTES( ID: Varchar(20)[1] );"), "t::Trades", "t::File");
+        DataRef a = file("a.csv", "a");
+        Map<String, DataRef> both = Map.of("TRADES", a, "NOTES", file("b.csv", "b"));
+        refusedLoad(ctx, "t::Trades", Map.of("TRADES", a), null,
+                "one file for each dataset the deployment t::D lands of it, [TRADES, NOTES], and was given [TRADES]");
+        refusedLoad(ctx, "t::Other", both, null, "the deployment t::D lands no dataset of t::Other");
+        refusedLoad(ctx, "t::Trades", both, Set.of("NOTE"), null, "a load of t::Trades lands [TRADES, NOTES], and was told"
+                + " that [NOTE] may be empty");
+        refusedLoad(ctx, "t::Trades", both, " ", "a load's request id is 1 to 64 characters");
+        refusedLoad(ctx, "t::Trades", both, "x".repeat(65), "a load's request id is 1 to 64 characters");
+        refusedLoad(ctx, "t::Trades", Map.of("TRADES", a, "NOTES", new DataRef(DataRef.Namespace.HOST, "b.parquet",
+                "b".repeat(64), 1, DataRef.Parquet.PARQUET)), null, "the file b.parquet is Parquet");
+        ModelContext live = Compiler.compileModel(CONNECTIONS + "###Lakehouse\nIngest t::Trades Snapshot<CSV>"
+                + " writeMode=BatchMilestoned [ " + TRADES + " ]\nDeployment t::D { deploys: [ t::Trades ];"
+                + " live: t::InMemory keep [ milestoned: current ]; }");
+        refusedLoad(live, "t::Trades", Map.of("TRADES", a), null, "the deployment t::D has no history target");
+    }
+
+    /** The plan is data alone, the same for the same delivery, its files named by their digests: its request id, where
+     *  the caller gives none, is theirs. */
+    @Test
+    void theSamePlanForTheSameDelivery() {
+        String trades = TRADES.replace("QTY: BigInt", "DAY: StrictDate");
+        for (String on : List.of("t::File", "t::Server")) {
+            for (String ingest : List.of(appended(trades), deltas(trades), snapshots(trades), snapshots(trades.replace(";",
+                    " preprocessors=[ OverwriteOnSnapshot ];")))) {
+                ModelContext ctx = model(ingest, "t::Trades", on);
+                ExecutionPlan plan = load(ctx, "a", Set.of());
+                PlanJson.requireRoundTrip(plan);
+                assertTrue(plan.writes());
+                assertEquals(plan, load(ctx, "a", Set.of()));
+                assertNotEquals(plan, load(ctx, "b", Set.of()));
+                // only a snapshot is refused for being empty
+                assertEquals(ingest.contains("Snapshot<"), !plan.equals(load(ctx, "a", Set.of("TRADES"))), ingest);
+            }
+        }
+    }
+
+    private static ExecutionPlan load(ModelContext ctx, String digest, Set<String> mayBeEmpty) {
+        return HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", digest)), mayBeEmpty, null);
+    }
+
+    /** A query on a deployment with a history target alone runs there, and a page lists its tables with why it opens
+     *  none. */
+    @Test
+    void aQueryOnADeploymentThatKeepsHistoryAloneRunsOnIt() {
+        ModelContext ctx = model(appended(TRADES), "t::Trades", "t::Server");
+        ExecutionPlan plan = Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
+        ExecutionPlan.Database on = ((ExecutionPlan.TdsResult) plan.root()).sql().target().database();
+        assertEquals("t::Server", ((ExecutionPlan.Database.Declared) on).connection().qualifiedName());
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, List.of(),
+                "the deployment t::D keeps its history alone, with no live tables to open")), DeploymentPlanner.tables(ctx));
+        assertEquals(List.of(), DeploymentPlanner.onConnect(ctx, "t::D"));
+        assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.deephaven(ctx,
+                "t::D")).getMessage()).contains("the deployment t::D has no live target"));
+    }
+}

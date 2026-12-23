@@ -5,6 +5,7 @@ package com.legend.lowering;
 
 import com.legend.base.Nullable;
 import com.legend.sql.Conditions;
+import com.legend.sql.OuterReads;
 import com.legend.sql.OutputCol;
 import com.legend.sql.SourceLabels;
 import com.legend.sql.SqlAgg;
@@ -397,6 +398,7 @@ final class OncePerRow extends SqlRewriter {
             case SqlSource.GridReport g -> false;
             case SqlSource.Catalog c -> false;
             case SqlSource.Pivot p -> false;
+            case SqlSource.Unpivot u -> false;   // a dialect's, written after this
         };
     }
 
@@ -472,7 +474,8 @@ final class OncePerRow extends SqlRewriter {
         lowest.addAll(computed.getFirst());
         SqlSelect level = new SqlSelect(lowest, false, at.from(), below, List.of(), null, null, List.of(), null, null,
                 List.of());
-        if (readsOutside(level)) {
+        // a derived table that reads a row around it: not every database lets one
+        if (OuterReads.in(level)) {
             return null;
         }
         for (int i = 1; i < levels.size(); i++) {
@@ -496,23 +499,6 @@ final class OncePerRow extends SqlRewriter {
             return t;
         }
         throw new IllegalStateException("a column with no type: " + e);
-    }
-
-    /** Whether {@code s}, to be a derived table, reads a row of a select around it, which not every database lets one
-     *  do. */
-    private static boolean readsOutside(SqlSelect s) {
-        Set<String> read = new HashSet<>();
-        new SqlRewriter() {
-            @Override
-            protected SqlExpr expr(SqlExpr e) {
-                if (e instanceof SqlExpr.Column c && c.table() != null) {
-                    read.add(c.table());
-                }
-                return e;
-            }
-        }.rewrite(s);
-        sourcesIn(s).forEach(own -> read.remove(own.alias()));
-        return !read.isEmpty();
     }
 
     /** {@code s} with each star written as the columns it passes on; null where a star names them otherwise. */

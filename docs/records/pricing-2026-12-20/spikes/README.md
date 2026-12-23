@@ -22,6 +22,9 @@ and how the method works, every attempt in order with why it changed, the result
 | 4. Options with `erf` (#107) | 5 FX options (Garman-Kohlhagen), 4 caps and floors (81 caplets), 5 European swaptions; Black and Bachelier; four curve set-ups; 100,002 at scale (below) | within 2.9e-9 of QuantLib on notionals of 5e6 to 2e7 (4e-14 relative); every caplet's dates and forward exact; 100,002 options: within 4.8e-9 on every database | 14 options 0.13 s; 100,002 in 0.85 s on one DuckDB, 8.5 to 13.5 s on Snowflake, 6.3 to 6.7 s on Databricks |
 | 5. Curve building with quote deltas | EUR_D from 12 ESTR OIS quotes, then EUR_3M from a deposit, 3 FRAs and 7 swaps discounted on it, by QuantLib's iterative bootstrap; exact quote deltas; up to 100,000 quote sets in one query (below) | knots within 3.8e-15 (linear zero) and 6.8e-15 (log-linear) of QuantLib; 736 quote deltas within 1.6e-11 of each trade's largest delta, against bump and rebuild | both curves 0.27 to 0.33 s; 100,000 quote sets 12.5 s, 6.0 s with lets stored, 4.0 s on 4 single-thread DuckDBs (QuantLib's fastest: about 20 s on 4 cores); written by hand, 7 to 8 times faster than lite's SQL on one thread, twice numpy's time (below) |
 
+**Rewritten later, the same programs run 2.6 to 75 times faster in the same lite,** within 2.5 times of the best SQL we
+could write by hand ("How fast DuckDB can go: the other spikes", below). The table's speeds are the first programs'.
+
 Spike 3 covers: business-day calendars from holiday lists (TARGET, US SOFR and their join), QuantLib's backward
 schedule rule with stubs and end of month, payment lags on another calendar, five day counts (ACT/360, ACT/365F,
 30/360 bond basis, 30E/360, ACT/ACT ISDA), term-rate coupons with the index's own value and maturity dates, overnight
@@ -464,137 +467,218 @@ The list that did help is the simplest: EUR_D's knots as one list per quote set,
 
 For four cores or more, four DuckDBs on a quarter of the quote sets each beat one DuckDB on four threads.
 
-## How fast DuckDB can go: the other spikes written by hand (2026-12-22)
+## How fast DuckDB can go: the other spikes, by hand and in better programs (2026-12-22)
 
-The user, 2026-12-22: "And start duckdb optimization session too". Same work as the bootstrap's above, for the options,
-Monte Carlo, the trees and the swaps: lite's SQL from that day's `main` (with #423), then the fastest SQL we could
-write that gives the same answers from the same tables. The code is `scripts/duckdb_speed/`; lite's statements are
-`data/*_duckdb.sql`.
+The user, 2026-12-22: "And start duckdb optimization session too"; then, on the result: "see if we missed anything or
+any smarter ways to relook with fresh eyes". The options, Monte Carlo, the trees and the swaps, three ways, on the same
+tables and with the same answers:
 
-| What | Lite, 1 thread | By hand, 1 thread | Lite, 4 threads | By hand, 4 threads | To compare (one thread) |
-|---|---|---|---|---|---|
-| 100,002 options | 2.3 s | **0.49 s** | 0.83 s | **0.26 s** | QuantLib about 12 s |
-| European call, 1 million paths | 0.31 s | **0.05 s** | 0.29 s | **0.02 s** | numpy 0.05 to 0.07 s |
-| Asian call, 1 million paths x 12 dates | 4.8 s | **0.78 s** | 3.2 s | **0.30 s** | numpy 1.2 s, QuantLib 4.2 s |
-| American puts, 100 strikes x 1,000 steps | 7.3 s | **0.64 s** | 5.4 s | **0.62 s** | numpy 0.18 s, QuantLib 0.40 s |
-| Bermudan swaptions, 100 strikes x 600 steps | 20.6 s | **0.77 s** | 9.0 s | **0.76 s** | numpy 1.3 s, QuantLib 37 s |
-| 100,002 swaps | 4.7 s | **0.65 s** | 1.5 s | **0.29 s** | QuantLib about 33 s |
-| Their exact deltas, 1.13 million | 8.9 s | **1.8 s** | 2.7 s | **0.82 s** | none |
-| Them under 89 scenarios, 8.9 million prices | about 114 s | **6.3 s** | 33 s | **2.3 s** | none |
+- **the spike's program**, with the SQL lite wrote for it that day (with #423, and for the options #107's `erf`):
+  `data/*_duckdb.sql`;
+- **by hand**: the fastest SQL we could write, in `scripts/duckdb_speed/`;
+- **a better program**: what that taught, written in Pure and planned by the same lite, unchanged. They are in
+  `scripts/duckdb_speed/pure/`, each beside the SQL lite writes for it.
 
-- **The answers are the same.** Every row lite gives and no other, within 8e-14 of the column's largest value (the
-  scenarios on an eighth of the book; the whole book was checked between two hand-written versions). Against
-  QuantLib's own files (`against_quantlib.py`) the hand-written SQL is as close as lite's: options within 3.5e-9, swaps
-  6.1e-8, scenarios 3.1e-8, deltas 2.0e-11 of each trade's largest, trees 4e-13.
-- **How it was timed.** DuckDB 2.0.1's Python package, set up as lite's sessions run; a 4-core cloud machine; the best
-  of 2 to 5 runs (one for the swaptions and lite's scenarios); the statement and the fetch of its answer. Times move by
-  10 to 30% from run to run. Lite's scenarios run in 8 slices, because the whole needs too much memory; one slice was
-  timed on one thread, and multiplied by 8. The hand-written one ran whole.
-- **QuantLib's times** are from Python, each trade built and priced once: 1,400 options and 700 swaps, scaled up.
-- **Nothing here uses that the test book repeats itself.** The tables made per day cost the same for any book.
+Seconds on one thread / on four:
 
-### What the gap is made of
+| What | The spike's program | A better program | By hand | To compare (one thread) |
+|---|---|---|---|---|
+| European call, 1 million paths | 0.27 / 0.26 | **0.10 / 0.04** | 0.04 / 0.02 | numpy 0.05 to 0.07 |
+| Asian call, 1 million paths x 12 dates | 4.4 / 3.1 | **1.5 / 0.52** | 0.76 / 0.25 | numpy 1.2, QuantLib 4.2 |
+| American puts, 100 strikes x 1,000 steps | 7.5 / 5.3 | **0.34 / 0.35** | 0.27 / 0.30 | numpy 0.18, QuantLib 0.40 |
+| Bermudan swaptions, 100 strikes x 600 steps | 22 / 8.2 | **0.29 / 0.32** | 0.44 / 0.52 | numpy 1.3, QuantLib 37 |
+| 100,002 options | 2.5 / 0.90 | **0.98 / 0.45** | 0.45 / 0.28 | QuantLib about 12 |
+| 100,002 swaps | 4.3 / 1.5 | **0.74 / 0.35** | 0.55 / 0.28 | QuantLib about 33 |
+| Their exact deltas, 1.13 million | 8.3 / 2.8 | **2.1 / 0.87** | 1.7 / 0.73 | none |
+| Them under 89 scenarios, 8.9 million prices | about 146 / 33 | **7.2 / 2.2** | 6.3 / 2.1 | none |
 
-**Most of the gap is in how the programs are written, not in how lite writes their SQL.** Where a change lite could make
-to any query applied, it gave 10 to 30% (65% on the European call, and half on the Asian one with four threads). The
-rest, a factor of 2 to 23, came from writing the program differently. Each table's rows keep the changes above them unless they say otherwise; "who" says
-whether lite could do it for any query or the program has to.
+- **The programs were the gap, not lite.** With lite unchanged, the better programs run 2.6 to 75 times faster on one
+  thread, and take at most 2.5 times as long as the SQL written by hand.
+- **What is left is mostly two things lite writes.** On Monte Carlo it is the checks: each division, logarithm and root
+  first asks whether it can be computed, a third of the European call's time. DuckDB answers `1/0` with infinity, so
+  the checks are what makes it an error, and they stay; the ways of writing one that we tried are within 4 ns a row of
+  each other. On the options it is `erf`: lite writes its argument out 154 times. With `erf`'s inner values made
+  columns, the same program runs in 0.63 / 0.33 s. With the `erf` that has landed since, it runs in 0.61 / 0.31
+  (`../erf/`).
+- **The answers are the same:** every row and no other, within 8e-14 of the column's largest value (8e-13 for the
+  random book's deltas, below). Against QuantLib's own files (`against_quantlib.py`) the hand-written SQL is as close
+  as the spikes': options within 3.5e-9, swaps 6.1e-8, scenarios 3.1e-8, deltas 2.0e-11 of each trade's largest, trees
+  4e-13.
+- **A book that repeats less gains as much.** The test book is 7 swaps copied 14,286 times. A random one (100,002 swaps
+  starting on any day of 3.5 years, 13 tenors, a stub on one in five, about 190 kinds of terms) takes 9.0 / 2.7 s with
+  the spike's program, 1.1 / 0.45 with the better one and 1.2 / 0.45 by hand. On four threads its deltas go from 4.9 to
+  0.82 s, and 12,000 of its swaps under the scenarios from 13 to 0.99 s.
+- **How it was timed.** DuckDB 2.0.1's Python package, set up as lite's sessions run, on a 4-core cloud machine: the
+  statement and the fetch of its answer, the best of up to 9 runs (one for the slowest), the versions of a table taking
+  turns (`runall.sh`). The machine's speed moves by up to 40% from one minute to the next. Each session stays open, so
+  a time holds DuckDB's own planning but not lite's (below). The spike's scenarios ran in 8 slices, since the whole
+  book needs too much memory: the four-thread time is their sum, the one-thread time 8 times one of them. QuantLib's
+  times are from Python, each trade built and priced once: 1,400 options and 700 swaps, scaled up.
+
+### What the better programs do
+
+1. **What depends on the day is made once a day, not once a coupon:** a start day's forward, a payment day's discount
+   factor.
+2. **A schedule's periods are counted from its two dates,** so it needs no window.
+3. **Overnight days are added up once,** as running totals; a coupon is the difference of two.
+4. **A row holds several values as columns:** a tree's nodes, a path's dates, a set of scenarios. A step, a sum or a
+   lookup is then done for all of them at once.
+5. **What cannot change the answer is left out.** A put far enough above its strike is worth nothing, and one far
+   enough below is exercised at once: 110,738 of the 500,500 nodes are left, at a strike of 100. The swaptions' tree
+   reaches 46 standard deviations of the rate, and 10 are enough. In numpy both give the same prices to the last bit
+   (`trees_numpy.py`).
+6. **Rows are filtered before they are looked up:** the caps and the swaptions each look up only their own coupons.
+
+The programs with several values to a row were written by a throwaway script, one expression a column (24,000
+characters for the swaptions). We know of no form in Pure for one expression over many columns.
+
+### What each step is worth
+
+"Who" says whether lite could do it for any query, or the program has to. Each table's rows keep the changes above them
+unless they say otherwise.
 
 **Options**
 
-| Version | What changed | 1 thread | 4 threads | Who |
-|---|---|---|---|---|
-| `lite` | | 2.3 s | 0.83 s | |
-| `grouped` | a window that gives each leg's largest value is a group, joined back | 1.66 s | 0.72 s | lite |
-| `row_test` | instead of that: each date asks in its own row whether it is the first | 1.65 s | 0.68 s | the program |
-| `no_window` | the number of periods comes from the leg's two dates, so the schedule needs no window at all | 1.06 s | 0.68 s | the program |
-| `per_day` | each index's forward and each payment's discount factor are made once per day, not once per coupon | 0.49 s | 0.49 s | the program |
-| `split` | caps and swaptions apart, so no step has to be stored | 0.49 s | 0.26 s | the program |
+| Version | What changed | 1 thread / 4 threads | Who |
+|---|---|---|---|
+| `lite` | | 2.5 / 0.90 s | |
+| `grouped` | a window that gives each leg's largest value is a group, joined back | 1.8 / 0.79 s | lite |
+| `row_test` | instead of that: each date asks in its own row whether it is the first | 2.0 / 0.78 s | the program |
+| `no_window` | the number of periods comes from the leg's two dates, so the schedule needs no window at all | 0.88 / 0.40 s | the program |
+| `per_day` | each index's forward and each payment's discount factor are made once per day, not once per coupon | 0.45 / 0.28 s | the program |
 
-`not_stored`, lite's SQL with its shared steps computed at each read, was slower: 3.6 s. The option formula, `erf`
-included, is a small part: 0.15 s of lite's time. With #423, `erf` of a plain expression is as fast as the two
-workarounds of spike 4 (1.9, 2.2 and 2.0 s in one sitting).
+Lite's SQL with its shared steps computed at each read, not stored, was slower (`not_stored`, 3.7 / 1.5 s). Pricing the
+caps and the swaptions apart, so that no step has to be stored, was no faster (`split`).
 
 **Monte Carlo**
 
-| Version | What changed | European, 1 and 4 threads | Asian, 1 and 4 threads | Who |
+| Version | What changed | European | Asian | Who |
 |---|---|---|---|---|
-| `lite` | | 0.31, 0.29 s | 4.8, 3.2 s | |
-| `as_table` | the paths' numbers come from `FROM range(..)`. Lite writes `UNNEST(range(0, 1000000))`, which DuckDB builds as a list of a million values while planning | 0.11, 0.11 s | 4.1, 2.6 s | lite |
-| `shared` | those rows are made in blocks after a `GROUP BY`, so threads share them; one generated source is read by one thread | 0.12, 0.06 s | 4.6, 1.3 s | lite |
-| `hand` | one row a path and a column a date: the running sum is an addition, with no window and no group | 0.05, 0.05 s | 0.78, 0.69 s | the program |
-| `blocks` | `hand`, shared out as `shared` | 0.05, 0.02 s | 0.86, 0.30 s | both |
-
-Lite's checks for a zero divisor cost 0.03 to 0.05 s per million normal numbers: 30 to 45% of the European call once
-the list is gone, nothing that shows elsewhere. They are what makes a zero divisor an error, so they stay.
+| `lite` | | 0.27 / 0.26 s | 4.4 / 3.1 s | |
+| `as_table` | the paths' numbers come from `FROM range(..)`. Lite writes `UNNEST(range(0, 1000000))`, which DuckDB builds as a list of a million values while planning | 0.10 / 0.11 s | 4.0 / 2.5 s | lite |
+| `shared` | those rows are made in blocks after a `GROUP BY`, so threads share them; one generated source is read by one thread | 0.11 / 0.04 s | 4.2 / 1.3 s | either |
+| `hand` | one row a path and a column a date: the running sum is an addition, with no window and no group | 0.04 / 0.04 s | 0.76 / 0.76 s | the program |
+| `blocks` | `hand`, shared out as `shared` | 0.04 / 0.02 s | 0.76 / 0.25 s | the program |
 
 **Trees**
 
-| Version | What changed | 1 thread | 4 threads | Who |
-|---|---|---|---|---|
-| American puts: `lite` | one row a node, its neighbour by a window: 50 million rows through it | 7.3 s | 5.4 s | |
-| `put_10x10` | a row holds 10 neighbouring nodes and takes 10 steps a round, as arithmetic between columns | 1.9 s | 0.91 s | the program |
-| `put_10x10_join` | the next row by a join on a whole-number key, not a window | 0.85 s | 0.80 s | the program |
-| `put_10x5_once` | 5 steps a round; each round's exercise values are columns made once | 0.64 s | 0.62 s | the program |
-| Bermudan swaptions: `lite` | | 20.6 s | 9.0 s | |
-| `layers_once` | a table each round reads (a row a layer) is made once, before the recursion. DuckDB made it again from 351,000 rows in each of 600 rounds | 13.7 to 18.0 s | 7.4 s | lite |
-| `swaption_2x1` | the branches are the same at every step but for the discount, which comes out of the recursion; the swap's bonds are computed once, not per strike | 6.6 s | 4.5 s | the program |
-| `swaption_10x5` | a row holds 10 nodes and takes 5 steps a round | 0.77 s | 0.76 s | the program |
+| Version | What changed | 1 thread / 4 threads | Who |
+|---|---|---|---|
+| American puts: `lite` | one row a node, its neighbour by a window: 50 million rows through it | 7.5 / 5.3 s | |
+| `put_levels` | the rows stand for fixed prices and take two steps a round, so a row keeps its place; only the nodes that matter | 1.3 / 1.2 s | the program |
+| `put_10x10` | instead of that: a row holds 10 neighbouring nodes and takes 10 steps a round, as arithmetic between columns | 1.9 / 1.0 s | the program |
+| `put_10x10_join` | the next row by a join on a whole-number key, not a window | 0.88 / 0.86 s | the program |
+| `put_10x5_once` | 5 steps a round; each round's exercise values are columns made once | 0.69 / 0.69 s | the program |
+| `put_band_10x8` | and `put_levels`' fixed prices and left-out nodes | 0.27 / 0.30 s | the program |
+| Bermudan swaptions: `lite` | | 22 / 8.2 s | |
+| `layers_once` | a table each round reads (a row a layer) is made once, before the recursion. DuckDB made it again from 351,000 rows in each of 600 rounds | 17 / 7.5 s | lite |
+| `swaption_2x1` | the branches are the same at every step but for the discount, which comes out of the recursion; the swap's bonds are computed once, not per strike | 5.2 / 4.4 s | the program |
+| `swaption_10x5` | a row holds 10 nodes and takes 5 steps a round | 0.72 / 0.76 s | the program |
+| `swaption_cut_11x5` | only the nodes within 10 standard deviations | 0.44 / 0.52 s | the program |
 
-- The join in place of the window helps only once a row holds several nodes. With one, both take 7.2 to 7.4 s.
-- Bigger blocks were slower: with 20 nodes and 20 steps, 1.7 s against 0.75 s.
+- With a node a row, the better programs take 1.5 / 1.4 s for the puts and 2.5 / 2.1 s for the swaptions
+  (`puts_rows.pure`, `swaptions_rows.pure`): 27 and 39 lines, written by hand.
+- The join in place of the window helps only once a row holds several nodes. Bigger blocks were no faster.
 - The swaptions' trick needs a tree with constant volatility and equal steps, as this one has.
 - An early version dropped a branch at the tree's outermost nodes, and every price still agreed. The final one was
-  checked at each of the 1,003 nodes against numpy: within 1e-14.
+  checked at each of the 1,003 nodes against numpy: within 1e-14 (`trees_numpy.py`).
 
 **Swaps**
 
-| Version | What changed | 1 thread | 4 threads | Who |
-|---|---|---|---|---|
-| `lite` | | 4.7 s | 1.5 s | |
-| `by_day` | the options' changes: no window, forwards and payments made once a day | 0.95 s | 0.44 s | the program |
-| `hand` | an overnight coupon is the difference of two running totals per day, not its 250 days one by one | 0.65 s | 0.29 s | the program |
-| Deltas: `lite` | | 8.9 s | 2.7 s | |
-| `deltas_hand` | the same, with each day's sensitivities made once and summed by curve segment before they are split between its two knots | 1.8 s | 0.82 s | the program |
-| Scenarios, an eighth of the book: `lite` | | 14.2 s | 4.5 s | |
-| `scenarios_1` | the swaps' changes, a row a scenario | 6.9 s | 2.0 s | the program |
-| `scenarios_30` | a row holds 30 scenarios as columns, so a coupon looks its dates up 3 times, not 89 | 1.7 s | 0.82 s | the program |
+| Version | What changed | 1 thread / 4 threads | Who |
+|---|---|---|---|
+| `lite` | | 4.3 / 1.5 s | |
+| `by_day` | the options' changes: no window, forwards and payments made once a day | 0.98 / 0.39 s | the program |
+| `hand` | an overnight coupon is the difference of two running totals per day, not its 250 days one by one | 0.55 / 0.28 s | the program |
+| Deltas: `lite` | | 8.3 / 2.8 s | |
+| `deltas_hand` | the same, with each day's sensitivities made once and summed by curve segment before they are split between its two knots | 1.7 / 0.73 s | the program |
+| Scenarios, an eighth of the book: `lite` | | 18 / 5.3 s | |
+| `scenarios_1` | the swaps' changes, a row a scenario | 7.1 / 2.0 s | the program |
+| `scenarios_15` | a row holds 15 scenarios as columns, so a coupon looks its dates up 6 times, not 89 | 2.3 / 0.72 s | the program |
+
+### Pricing again when the market moves
+
+A book's dates and amounts do not change when the curves move. Kept in tables, they leave only the curves' part to run
+again (`stored.py`, by hand). 100,004 trades, the same answers:
+
+| Book | All in one statement, 1 thread / 4 threads | Again, from the tables | The tables, made once |
+|---|---|---|---|
+| the test book | 0.57 / 0.29 s | **0.21 / 0.11 s** | 1.1 / 0.67 s |
+| the random one | 1.2 / 0.43 s | **0.43 / 0.17 s** | 1.8 / 0.79 s |
+
+Keeping only the per-day tables helps a small book most: 9 trades go from 0.19 to 0.05 s, the test book from 0.60 to
+0.45 s.
+
+**It can also hurt.** The spike's own program with its per-day tables stored takes 10 / 5.7 s, against 4.8 / 1.4 in one
+statement: the first spikes' "4.5 times slower staged". DuckDB then knows the stored tables' true sizes, still takes
+the 7.2 million overnight days for one or two rows, and so builds its hash tables on those. The better programs have no
+such rows.
+
+### How long lite takes to plan
+
+| Program | Lite planned it in | Lite plans it in now | DuckDB plans it in | DuckDB runs it in, 4 threads | Nodes in the typed program | Nodes one walk visited |
+|---|---|---|---|---|---|---|
+| options | 0.15 s | 0.08 s | 0.25 s | 0.45 s | 3,340 | 77,859 |
+| swaps | 0.3 s | 0.14 s | 0.19 s | 0.35 s | 4,034 | 169,735 |
+| deltas | **2.9 s** | 0.18 s | 0.32 s | 0.87 s | 5,669 | 2,102,263 |
+| scenarios | **4.8 s** | 0.38 s | 0.40 s | 2.2 s | 12,620 | 3,309,315 |
+
+In a warm process, the fourth time each is planned. A `let` that several places read is one shared object, but some
+twenty of the planner's walks went through it again at each read, and lets that read lets multiply. Each of them visits
+a node once now, and lite writes the same SQL to the byte (`docs/designs/2026-12-22-planning-visits-once.md`).
 
 ### What DuckDB 2.0.1 likes and does not
 
 - **Windows are its slowest step here.** On 1.8 million rows with wide rows, a group's largest value took 0.26 s by a
   window, 0.07 s by a group joined back, and nothing that shows when taken from the list before it is unnested
-  (`micro_window.py`).
-- **A table of up to 122,880 rows is worked by one thread** until a group or a window shares its rows out. A book of
-  100,000 trades is one such block, which is why four threads often add little above.
+  (`micro_window.py`). A running total costs about 100 ns a value (`micro_running.py`).
+- **A lookup is nearly free when its keys are whole numbers within a million:** 3 ns a row by an inner join. Keys
+  spread further apart, or a left join, take 17 to 19; one long list indexed by the day takes 8, and a list per curve,
+  joined, 33,000 (`micro_lookup.py`).
 - **A lookup's key must come from one table.** The same lookup took 8.2 s with a key computed from two tables in the
   join's condition, and 0.007 s with that key made a column in a subquery first (`micro_keys.py`). It is the likely
-  cause of Snowflake's 28-billion-row join above. Two weak keys and an `OR` did the same to the deltas: 8.4 s, and
-  2.2 s with one whole-number key a lookup.
-- **Lists are slow here too:** 2.9 s for the Asian call against 0.78 s as columns, 2.4 s for the puts against 0.64 s.
+  cause of Snowflake's 28-billion-row join above. Two weak keys and an `OR` did the same to the deltas: 8.4 s, and 2.2
+  s with one whole-number key a lookup.
+- **It takes a range written as a list for one row.** Two lookups into a calendar made that way ran out of 4 GB after 6
+  s; with the range written as a table they took 0.01 s (`micro_range.py`). Our own SQL had the same trap: with its
+  periods unnested from a list in the `SELECT`, DuckDB took 3 million of them for 10,000, and storing the per-day tables
+  made it 2 to 5 times slower, not faster. Its periods now come from a range written as a table.
+- **A table of up to 122,880 rows is worked by one thread** until a group or a window shares its rows out. A book of
+  100,000 trades is one such block, which is why four threads often add little above.
+- **Lists as a row's values are slow:** 3.1 s for the Asian call against 0.76 s as columns, 2.3 s for the puts against
+  0.69 s.
 - **Arithmetic is cheap:** 0.3 to 0.5 ns an operation and row, `greatest` 2.3 ns, `exp` 3.5 ns (`micro_arith.py`).
+
+### What did not help
+
+- **Pricing each distinct roll of dates once** (`swaps_roll.py`): swaps with the same terms that roll on the same day
+  of the month share their coupons, so a swap is the difference of two totals along the roll. 0.40 / 0.22 s against
+  0.64 / 0.27 s on the test book, which repeats itself; 1.2 / 0.56 against 1.2 / 0.41 s on the random one.
+- **Ranges written as tables, for speed** (`lite_tables`, `better_tables`). The European call aside, it cuts both ways:
+  the better swaps program ran a fifth faster on one thread, the better options one a fifth slower on four, the deltas
+  the same. It is worth it for the case above, where DuckDB runs out of memory.
+- **Denser keys for the swaps' lookups, storing the legs, switching back on the DuckDB optimizer lite switches off, and
+  a divisor computed once for its check and its division:** nothing beyond the noise.
+- **Recomputing only what a scenario moves** was measured no further than a bound. 72 of the 89 scenarios move one
+  point of one curve. The other 17 take 0.9 of the 2.6 s on four threads, and one-point moves cost about what the
+  deltas do, so it could save a third at most. With hundreds of curve points it would save most of the time.
 
 ### What lite could change, ranked
 
-General changes only; none is started, and each needs its own one-page design first.
+General changes only. The first two are done. Each of the others needs its own one-page design first.
 
 | | Change | Worth | Risk |
 |---|---|---|---|
-| 1 | **Write a generated range as a table** (`FROM range(a, b)`) where its bounds are constants | European call 0.31 to 0.11 s, Asian 0.6 s less | Low: the same rows. Bounds that come from a row keep today's form |
-| 2 | **Make a `let` that a recursion's step reads once, before the recursion** | Bermudan swaptions 10 to 30% less; more where the `let` is bigger | Low. A `let` that raises would raise even if no round ran, so the laziness rule applies |
-| 3 | **Join each recursion round to one row** ("lockstep", in the bootstrap above) | 15 to 20% of the bootstrap on one thread | A design question: how a program says its rows move together, and the error when they do not |
-| 4 | **Share a big generated range among the threads** | Asian call on four threads 2.6 to 1.3 s; nothing on one | Low to medium: more SQL for a gain only above about 100,000 generated rows |
-| 5 | **A window over a whole group becomes a group, joined back** | Options 10 to 30% less on one thread | Medium: the rows are read twice, so it loses where they are dear to make; null keys need care |
-| 6 | **A join key computed from two tables becomes a column first** | Huge where it happens (8.2 to 0.007 s). None of these programs hits it on DuckDB; lite already does it for a key made in an `extend` | Low |
+| 1 | **Visit a shared part of a program once while planning it** (`BUGS.md` 25). *Done* | The two biggest programs planned in 2.9 and 4.8 s, longer than they run on four threads. Now 0.18 and 0.38 s | The same SQL, byte for byte |
+| 2 | **Compute `erf`'s inner values once a row**: step 2 of `docs/designs/2026-12-21-compute-once-per-row.md`. *Done, by a shorter formula* (`docs/designs/2026-12-21-erf.md`) | The options from 0.95 to 0.61 s, and no database refuses `erf` of a computed value | |
+| 3 | **Make a `let` that a recursion's step reads once, before the recursion** (`BUGS.md` 13) | The spike's swaptions 9 to 23% less; nothing for a program that reads it twice, which lite already stores | Low. A `let` that raises would raise even if no round ran, so the laziness rule applies |
+| 4 | **Write a range with constant bounds as a table** (`BUGS.md` 14) | Queries that run out of memory do not. For speed it cuts both ways, by up to a fifth | Low to medium: DuckDB's plans change, some for the worse |
+| 5 | **Join each recursion round to one row** ("lockstep", in the bootstrap above) | 15 to 20% of the bootstrap on one thread | A design question: how a program says its rows move together, and the error when they do not |
+| 6 | **A window over a whole group becomes a group, joined back** | The spike's options 28% less on one thread, 12% on four; the better programs have no such window | Medium: the rows are read twice, so it loses where they are dear to make; null keys need care |
+| 7 | **A way to write one expression over many columns** | Programs with several values to a row could be written by hand, not by a script | A question of language, not of speed |
 
-**The bigger gain is in the programs,** so in the pricing library:
-
-- make forwards, payment dates and discount factors once a day, not once a coupon;
-- count a schedule's periods from its dates;
-- add overnight days up once, as running totals;
-- hold several nodes, dates or scenarios in one row.
-
-Whether Pure can write that last one well was not checked: it needs one expression repeated over many columns.
+Two of the first look's proposals are dropped. A program can share a big range among the threads itself (`shared`), and
+lite already makes a join's key a column when the program makes it in an `extend`.
 
 ## What it taught about lite
 
@@ -629,8 +713,9 @@ Whether Pure can write that last one well was not checked: it needs one expressi
   slower to plan.
 - **Stored lets decide whether a warehouse can run a big query at all.** Without them neither Snowflake nor Databricks
   compiled spike 5's one statement in over 11 minutes; with them Snowflake ran it in 50 to 55 s. On DuckDB they halved
-  spike 5 (12.5 to 6.0 s) but made the linear-rates book 4.5 times slower; lite already stores shared lets on
-  ClickHouse. When to store a let differs by engine and by query: a design.
+  spike 5 (12.5 to 6.0 s) but made the linear-rates book 4.5 times slower ("Pricing again when the market moves",
+  above, says why); lite already stores shared lets on ClickHouse. When to store a let differs by engine and by query:
+  a design.
 - **Recursions:** Databricks refuses a recursion past 100 rounds or a million rows unless the query raises both (`MAX
   RECURSION LEVEL`, `LIMIT ALL`), which lite does not write (`scripts/databricks-recursion-spike.diff`); lite writes a
   filter on the recursive reference as a derived table, which Snowflake refuses ("'__WALK0' is an invalid Recursive
@@ -653,9 +738,9 @@ The five spikes are done. Open for the user:
   join. Whether a knot gets a fixed number of Newton steps and an error, instead of being dropped without one after 30
   rounds, is a change of behaviour for the user to decide. Folding the bootstrap inside each row with lists was 3
   times slower on DuckDB.
-- **DuckDB speed, the other spikes:** by hand, 5 to 27 times faster than lite on one thread ("the other spikes written
-  by hand"). Six general changes to lite are ranked there for the user to choose from; most of the gain is in how the
-  programs are written.
+- **DuckDB speed, the other spikes:** better programs, planned by lite as it is, run within 2.5 times of the best SQL we
+  could write by hand ("the other spikes, by hand and in better programs"). For the pricing library: its patterns are
+  listed there. For lite: a ranked list. Its first, the time lite took to plan a big program, is done.
 - **Money:** a bigger book or bigger warehouses; spike 5's staged runs on Databricks and its 10,000 log-linear run on
   Snowflake (paused with the warehouses).
 
@@ -749,9 +834,15 @@ version and checks its knots against that reference. They write to `$CURVE_SPEED
 `runall.sh` and `par4.sh` run the comparisons with numpy. `fold_parts.py` and the `micro_*.py` scripts each
 measure one DuckDB feature, with its usage in its first lines.
 
-The other spikes' hand-written versions (`scripts/duckdb_speed/`) need the same package and numpy, and make their tables
-from `data/`. `python3 scripts/duckdb_speed/bench.py <options|monte_carlo|trees|swaps> <version,version> 1,4 3` times
-versions on one and four threads and checks each against the first; the versions are each module's `VERSIONS`.
-`runall.sh <python>` runs every one in the tables above, `slices.py` lite's scenarios, `prof.py` shows where one
-statement's time goes, `against_quantlib.py` checks the answers against QuantLib's files, and `references.py` times
-QuantLib and numpy. `trees_numpy.py` checks the swaptions' tree at every node.
+The other spikes' hand-written versions and better programs (`scripts/duckdb_speed/`) need the same package and numpy,
+and make their tables from `data/`. `python3 scripts/duckdb_speed/bench.py <options|monte_carlo|trees|swaps|swaps_roll>
+<version,version> 1,4 3` times versions on one and four threads and checks each against the first; the versions are
+each module's `VERSIONS`. `runall.sh <python>` runs every one in the tables above, `slices.py` the spike's scenarios,
+`stored.py` the stored tables; `prof.py` shows where one statement's time goes, `against_quantlib.py` checks the
+answers against QuantLib's files, and `references.py` times QuantLib and numpy. `trees_numpy.py` checks the swaptions'
+tree at every node, and that the nodes left out change nothing. Each `micro_*.py` measures one thing DuckDB does.
+
+`PricingSpikePlanTest` plans the better programs again: a target like the first one above, with the four test files it
+takes tables from (`Lr`, `Opt`, `Mc`, `Hw`) and its own in `srcs`, `env_inherit = ["SPIKE_PURE"]` and #107's commit.
+With `SPIKE_PURE` naming the folder of `.pure` files, and `--spawn_strategy=local --strategy=TestRunner=local` so that
+the test may write there, it puts lite's SQL beside each.

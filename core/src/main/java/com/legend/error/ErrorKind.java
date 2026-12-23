@@ -128,6 +128,30 @@ public enum ErrorKind implements ErrorCode {
             + " judge compares by no typed value: refused")),
     /** [the table's column count]: lite's own, a CSV record wider than its table (a load). */
     CSV_TOO_WIDE(Form.of(1, "a record of the CSV file has more cells than its table's %1$s column(s)")),
+    /** [the table], or [the table, the column, its type]: lite's own, a table a load lands in that was made otherwise. */
+    TABLE_NOT_AS_DECLARED(Form.of(1, "the table %1$s has a column the model does not declare"),
+            Form.of(3, "the table %1$s has no column %2$s of type %3$s, which the model declares")),
+    /** [the columns]: lite's own. */
+    FILE_HEADER_DIFFERS(Form.of(1, "its header is not the columns the model declares, in order: %1$s")),
+    /** [the column]: lite's own. */
+    FILE_NUMBER_NOT_WHOLE(Form.of(1, "a number in its column %1$s is not a whole one")),
+    /** [the column, the format]: lite's own. */
+    FILE_DATE_WRITTEN_OTHERWISE(Form.of(2, "a value in its column %1$s is not written as %2$s")),
+    /** [the column, the characters]: lite's own. */
+    FILE_TEXT_TOO_LONG(Form.of(2, "a text in its column %1$s has more than %2$s characters")),
+    /** [the zone]: lite's own. */
+    TIME_ZONE_NOT_KNOWN(Form.of(1, "the database has no time zone named %1$s")),
+    /** [the table]: lite's own. */
+    TABLE_OF_ANOTHER_INGEST(Form.of(1, "the table %1$s holds another ingest's rows: give this one a dataset group of its"
+            + " own (datasetGroup=...)")),
+    /** [the request's id]: lite's own. */
+    REQUEST_LANDED_OTHERWISE(Form.of(1, "the request %1$s has landed with other files: another delivery needs an id of"
+            + " its own")),
+    /** [the dataset]: lite's own. */
+    SNAPSHOT_EMPTY(Form.of(1, "the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)")),
+    /** [the dataset]: lite's own. */
+    FILE_LANDED_BEFORE(Form.of(1, "the file for %1$s landed before, and its rows or how it is read have changed since: to land"
+            + " it again, give it an id of its own (--request)")),
     /** legend-engine's rows()/_range() assert, verbatim (#81's frame guard). */
     WINDOW_FRAME_INVERTED(Form.any("Invalid window frame boundary - lower bound of window frame cannot be greater than"
             + " the upper bound!")),

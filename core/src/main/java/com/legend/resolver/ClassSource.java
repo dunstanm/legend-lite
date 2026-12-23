@@ -27,7 +27,7 @@ import java.util.Map;
  *
  * @param mappingFqn the mapping this extraction was resolved against
  * @param classFqn   the mapped class
- * @param setId      the binding's set id, or {@code null} for the default set
+ * @param setId      the set's effective id ({@code SetId}), or null for a source no binding gives (a JSON frame)
  * @param pipeline   the relation pipeline (body minus the map terminal) —
  *                   mapping ~filter / joinslots / groupBy / distinct intact
  * @param rowVar     the map lambda's row parameter name

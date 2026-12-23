@@ -40,6 +40,7 @@ import com.legend.compiler.spec.typed.TypedMilestonedAccess;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNavigate;
 import com.legend.compiler.spec.typed.TypedNewInstance;
+import com.legend.compiler.spec.typed.TypedNewInstanceCast;
 import com.legend.compiler.spec.typed.TypedProject;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedRename;
@@ -304,9 +305,12 @@ public final class StoreResolver {
      * in the join condition, the pipe joins raw. Runs over the FULLY
      * resolved tree, after every consumer decision (the grouped routes'
      * internals hoist identically — same rows, engine shape). */
-    private static TypedSpec onFormPass(TypedSpec n,
+    private static TypedSpec onFormPass(TypedSpec stmt,
             com.legend.compiler.element.TypedFunction andFn) {
-        n = n.mapChildren(c -> onFormPass(c, andFn));
+        return stmt.rewriteNodes(n -> true, n -> onForm(n, andFn));
+    }
+
+    private static TypedSpec onForm(TypedSpec n, com.legend.compiler.element.TypedFunction andFn) {
         if (n instanceof TypedJoin j
                 && ("LEFT".equals(j.kind().value())
                         || "INNER".equals(j.kind().value()))) {
@@ -474,13 +478,12 @@ public final class StoreResolver {
      *  the descent preserves identity where nothing changes (a slot-free
      *  INERT tree comes back as itself); a slot outside a view node is the
      *  resolver's own escapee wall (a normalizer emission this arm cannot own). */
-    private TypedSpec viewSlots(TypedSpec n) {
-        if (n instanceof com.legend.compiler.spec.typed.TypedViewRelation v) {
-            return new com.legend.compiler.spec.typed.TypedViewRelation(v.view(),
-                    Pipelines.materialize(v.body(), Set.of(), "view " + v.view()).pipeline(),
-                    v.info());
-        }
-        return n.mapChildren(this::viewSlots);
+    private TypedSpec viewSlots(TypedSpec stmt) {
+        return stmt.rewriteNodes(n -> !(n instanceof com.legend.compiler.spec.typed.TypedViewRelation),
+                n -> n instanceof com.legend.compiler.spec.typed.TypedViewRelation v
+                        ? new com.legend.compiler.spec.typed.TypedViewRelation(v.view(),
+                                Pipelines.materialize(v.body(), Set.of(), "view " + v.view()).pipeline(), v.info())
+                        : n);
     }
 
     /** An OBJECT-space node: by the spine rules the only non-chain shape
@@ -1839,7 +1842,7 @@ public final class StoreResolver {
         Map<String, String> navHeadByAlias = new LinkedHashMap<>();
         // H5c: heads whose binding is a class-typed M2M cast — the
         // AssocSub's bindings swap to the cast target's composed source
-        Map<String, String> castHeads = new LinkedHashMap<>();
+        Map<String, TypedNewInstanceCast> castHeads = new LinkedHashMap<>();
         // SECOND identities on one physical slot (date-fingerprinted /
         // filter-lifted synthetic heads beside the base): the slot
         // materializes once for the FIRST identity; every other identity
@@ -1900,17 +1903,17 @@ public final class StoreResolver {
             }
             // H5c cast-nav (CastNav): a class-typed M2M binding
             // (^Target($src.slot)) demands the UPSTREAM navigate slot
-            String castFqn = CastNav.castTarget(cs, drill);
-            if (castFqn != null) {
-                drill = CastNav.castSource(drill);
+            TypedNewInstanceCast cast = CastNav.castOf(cs, drill);
+            if (cast != null) {
+                drill = CastNav.castSource(cast);
             }
             String alias = InnerDemand.navSlotAlias(drill, cs.rowVar(), navSteps.keySet());
             if (alias == null) {
                 continue;
             }
             String headKey = String.join(".", path.subList(0, mid));
-            if (castFqn != null) {
-                castHeads.putIfAbsent(headKey, castFqn);
+            if (cast != null) {
+                castHeads.putIfAbsent(headKey, cast);
             }
             // a lifted head's predicate reads are TAILS too: they pull the
             // target's own slots exactly like demanded leaves
@@ -3018,7 +3021,7 @@ public final class StoreResolver {
             g = new TypedGetAll(g.classFqn(), List.of(   // dates resolve NOW
                     SubQueryLift.resolveDatesRelation(g.milestoning().get(0),
                             chainContext, letBindings, this::nested)),
-                    false, true, g.info());
+                    false, true, g.info(), g.setId());
         }
         if (g.milestoning().size() > 2) {
             throw new MappingResolutionException("class fetch of '"

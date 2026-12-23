@@ -660,6 +660,11 @@ public final class Pure {
          *  its caller names without renaming it first. Upstream reads a column only as a reflected {@code Column}
          *  evaluated on a row ({@code $rel->columns()}, typed {@code Any}); a {@code ColSpec} there is a name alone. */
         public static final String READ = PKG + "read";
+        /** {@code erf(x: Number[1]): Float[1]}, the error function, {@code 2 / sqrt(pi)} times the integral of
+         *  {@code exp(-t^2)} from 0 to x (register: erf). The normal distribution function is
+         *  {@code (1 + erf(x / sqrt(2))) / 2}. The database's own where it has one ({@code SqlFn.ERF}), else a formula of
+         *  functions it has ({@code lowering.ErfFormula}). */
+        public static final String ERF = PKG + "erf";
 
         /** Two sides' elements the same in ANY order (the user, 2026-11-27, the edition program's step 6: {@code ==}
          *  on two tables is strict, and "a separate function" compares them when the order does not matter: "Yeah or
@@ -1075,13 +1080,14 @@ public final class Pure {
                     liteLocalName(Lite.EMA),
                     liteLocalName(Lite.WITHOUT),
                     liteLocalName(Lite.READ),
-                    liteLocalName(Lite.HAS_SAME_ELEMENTS));
+                    liteLocalName(Lite.HAS_SAME_ELEMENTS),
+                    liteLocalName(Lite.ERF));
 
     /** The same surface by FUNCTION ID: each bare name ({@link #LITE_SURFACE}) and the lite overloads it stands for,
      *  the catalog's generated AT_ groups. EngineHandlers adds them to the engine surface, joined by id like the
      *  engine's own rows. A method, not a field: the AT_ groups are initialized after this point in the class. */
     public static java.util.Map<String, List<com.legend.model.FunctionId>> liteSurfaceFunctions() {
-        // eleven names since ema joined them (2026-12-11, register: ema-moving-average): Map.of takes ten
+        // Map.of takes ten
         return java.util.Map.ofEntries(
                 java.util.Map.entry(liteLocalName(Lite.NAVIGATE), AT_LEGEND_LITE_NAVIGATE),
                 java.util.Map.entry(liteLocalName(Lite.SOURCE_URL), AT_LEGEND_LITE_SOURCE_URL),
@@ -1093,7 +1099,8 @@ public final class Pure {
                 java.util.Map.entry(liteLocalName(Lite.EMA), AT_LEGEND_LITE_EMA),
                 java.util.Map.entry(liteLocalName(Lite.WITHOUT), AT_LEGEND_LITE_WITHOUT),
                 java.util.Map.entry(liteLocalName(Lite.READ), AT_LEGEND_LITE_READ),
-                java.util.Map.entry(liteLocalName(Lite.HAS_SAME_ELEMENTS), AT_LEGEND_LITE_HAS_SAME_ELEMENTS));
+                java.util.Map.entry(liteLocalName(Lite.HAS_SAME_ELEMENTS), AT_LEGEND_LITE_HAS_SAME_ELEMENTS),
+                java.util.Map.entry(liteLocalName(Lite.ERF), AT_LEGEND_LITE_ERF));
     }
 
     /** Every registered native in the lite-internal package — the
@@ -1772,6 +1779,7 @@ public final class Pure {
     // of the contract (identity/primitive/collection/model-defined equality).
     public static final NativeFunctionDefinition EQUAL__ANY_MANY__ANY_MANY = signature("native function meta::pure::functions::boolean::equal(left:meta::pure::metamodel::type::Any[*], right:meta::pure::metamodel::type::Any[*]):meta::pure::metamodel::type::Boolean[1];");
     public static final NativeFunctionDefinition EQ__ANY_1__ANY_1 = signature("native function meta::pure::functions::boolean::eq(left:meta::pure::metamodel::type::Any[1], right:meta::pure::metamodel::type::Any[1]):meta::pure::metamodel::type::Boolean[1];");
+    public static final NativeFunctionDefinition ERF__NUMBER_1 = signature("native function meta::legend::lite::erf(x:meta::pure::metamodel::type::Number[1]):meta::pure::metamodel::type::Float[1];");
     // Identity (pointer equality) — real pure essential/boolean/equality/
     // is.pure:23 (<<PCT.platformOnly>>). NO SQL lowering: the assertIs
     // K-arm adjudicates identity in World 1 for statically-identified
@@ -2071,11 +2079,8 @@ public final class Pure {
     public static final NativeFunctionDefinition NAVIGATE__T_MANY__FUNCTION_1 = signature("native function meta::legend::lite::navigate<T>(target:T[*], pred:meta::pure::metamodel::function::Function<{T[1]->meta::pure::metamodel::type::Boolean[1]}>[1]):T[*];");
     public static final NativeFunctionDefinition LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1 = signature("native function meta::legend::lite::legacyNavigate<S,C,T,Z>(rel:meta::pure::metamodel::relation::Relation<S>[1], target:meta::pure::metamodel::relation::FuncColSpec<{->C[*]},Z>[1], tgtRows:meta::pure::metamodel::relation::Relation<T>[1], cond:meta::pure::metamodel::function::Function<{S[1],T[1]->meta::pure::metamodel::type::Boolean[1]}>[1]):meta::pure::metamodel::relation::Relation<S+Z>[1];");
 
-    // 5-arg overload: the STRICT member-PAIRED variant of a MERGED union
-    // navigate condition rides as a fifth lambda (internal plumbing — the
-    // engine's relational path merges diagonal union routes while its
-    // graph executor pairs strictly; TypedNavigate.pairedPredicate).
-    public static final NativeFunctionDefinition LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1__FUNCTION_1 = signature("native function meta::legend::lite::legacyNavigate<S,C,T,Z>(rel:meta::pure::metamodel::relation::Relation<S>[1], target:meta::pure::metamodel::relation::FuncColSpec<{->C[*]},Z>[1], tgtRows:meta::pure::metamodel::relation::Relation<T>[1], cond:meta::pure::metamodel::function::Function<{S[1],T[1]->meta::pure::metamodel::type::Boolean[1]}>[1], pairedCond:meta::pure::metamodel::function::Function<{S[1],T[1]->meta::pure::metamodel::type::Boolean[1]}>[1]):meta::pure::metamodel::relation::Relation<S+Z>[1];");
+    // 5-arg overload: the id of the set the line names (e[x]: @J), where it is not its class's default id.
+    public static final NativeFunctionDefinition LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1__STRING_1 = signature("native function meta::legend::lite::legacyNavigate<S,C,T,Z>(rel:meta::pure::metamodel::relation::Relation<S>[1], target:meta::pure::metamodel::relation::FuncColSpec<{->C[*]},Z>[1], tgtRows:meta::pure::metamodel::relation::Relation<T>[1], cond:meta::pure::metamodel::function::Function<{S[1],T[1]->meta::pure::metamodel::type::Boolean[1]}>[1], setId:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::relation::Relation<S+Z>[1];");
     // SEVERAL-ROUTE legacyNavigate (legacy routes as composition): the slot's
     // declared class rides the colspec thunk; each route carries its target
     // set's function, its rows and its condition. The checker types every
@@ -3242,6 +3247,7 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_EQUAL_AS_WRITTEN = com.legend.model.FunctionId.ofAll(EQUAL_AS_WRITTEN__ANY_MANY__ANY_MANY);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_EQUAL_AS_WRITTEN_IN_PLACE = com.legend.model.FunctionId.ofAll(EQUAL_AS_WRITTEN_IN_PLACE__ANY_MANY__ANY_MANY);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_EQUAL_OF_THE_DATABASE = com.legend.model.FunctionId.ofAll(EQUAL_OF_THE_DATABASE__ANY_MANY__ANY_MANY);
+    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_ERF = com.legend.model.FunctionId.ofAll(ERF__NUMBER_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_EXECUTE_IN_DB_AS_THE_DATABASE_HOLDS = com.legend.model.FunctionId.ofAll(EXECUTE_IN_DB_AS_THE_DATABASE_HOLDS__STRING_1__CONN_1__INTEGER_1__INTEGER_1, EXECUTE_IN_DB_AS_THE_DATABASE_HOLDS__STRING_1__CONN_1, EXECUTE_IN_DB_AS_THE_DATABASE_HOLDS__STRING_1__CONNECTION_STORE_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_FLOAT_CAST_OF_THE_DATABASE = com.legend.model.FunctionId.ofAll(FLOAT_CAST_OF_THE_DATABASE__STRING_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_FLOAT_TEXT_AS_THE_DATABASE = com.legend.model.FunctionId.ofAll(FLOAT_TEXT_AS_THE_DATABASE__FLOAT_1);
@@ -3274,7 +3280,7 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEAST_KEEPING_TIES = com.legend.model.FunctionId.ofAll(LEAST_KEEPING_TIES__T_MANY, LEAST_KEEPING_TIES__T_1_MANY);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_ASSOC_PREDICATE = com.legend.model.FunctionId.ofAll(LEGACY_ASSOC_PREDICATE__A_1__B_1__RELATION_1__RELATION_1__FUNCTION_1, LEGACY_ASSOC_PREDICATE__A_1__B_1__STRING_1__STRING_1__FUNCTION_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_LOCAL_PROPERTY = com.legend.model.FunctionId.ofAll(LEGACY_LOCAL_PROPERTY__ANY_1__STRING_1);
-    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_NAVIGATE = com.legend.model.FunctionId.ofAll(LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1, LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1__FUNCTION_1, LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__ANY_MANY);
+    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_NAVIGATE = com.legend.model.FunctionId.ofAll(LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1, LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1__STRING_1, LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__ANY_MANY);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LESS_THAN = com.legend.model.FunctionId.ofAll(LESS_THAN_ANY__ANY_1__ANY_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LESS_THAN_AS_WRITTEN = com.legend.model.FunctionId.ofAll(LESS_THAN_AS_WRITTEN__ANY_0_1__ANY_0_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LESS_THAN_EQUAL = com.legend.model.FunctionId.ofAll(LESS_THAN_EQUAL_ANY__ANY_1__ANY_1);

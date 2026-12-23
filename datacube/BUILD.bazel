@@ -411,8 +411,18 @@ _NEXT_LINK_FILE = "src/share/link-%s.ts" % _NEXT_LINK_VERSION
 _EXTRA_ENV = {
     "warehouse-session-http": {"SQLAPI_PAGE": "$(rlocationpath //warehouse:sqlapi_page_dir)"},
     "desk-model": {
+        "DESK_PAGE": "$(rlocationpath demo/deephaven/market/trading-desk.page.json)",
         "ENVIRONMENTS_PURE": "$(rlocationpath demo/deephaven/market/environments.pure)",
         "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
+        "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
+    },
+    # the swaps desk's project -- the one trading model, the pricing library beside it, the desk's own and its
+    # environment -- and its saved page
+    "swaps-desk": {
+        "PRICING_LIBRARY": "$(rlocationpath //projects:pricing_library)",
+        "SWAPS_ENVIRONMENTS": "$(rlocationpath demo/swaps/environments.pure)",
+        "SWAPS_PAGE": "$(rlocationpath demo/swaps/swaps-desk.page.json)",
+        "SWAPS_PURE": "$(rlocationpath demo/swaps/swaps.pure)",
         "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
     },
     # the door's protocol, the world through it, and the desk model's topics (docs/DESK_DATA_ROADMAP_2026_10_29.md B1)
@@ -496,6 +506,8 @@ _DUCKDB_USERS = [
     "timeseries-ts-parity",
     # the timeseries over the trading model's classes, its rows the markets sample's (2026-10-27, Phase 6)
     "stress-markets",
+    # the swaps desk, its swaps priced and its screens' queries run (demo/swaps)
+    "swaps-desk",
     # the Pure library spike: one function of each family against today's writer (2026-10-27)
     "pure-library-spike",
     "timeseries-view-dom",
@@ -553,16 +565,27 @@ _EXTRA_DATA = {
         "//studio:src",
     ],
     "warehouse-session-http": ["//warehouse:sqlapi_page_dir"],
-    # the trading desk's three model files' sources -- the corpus, the desk's own, the connections' writer -- and the
-    # screens that name its functions, with the page's writers they import (:src: the generated list follows a test's
-    # imports under src/ only, not through demo/)
+    # the trading desk's three model files' sources -- the corpus, the desk's own, its environments -- and its saved page,
+    # which names the model's functions
     "desk-model": [
         "demo/deephaven/market/environments.pure",
         "demo/deephaven/market/market.pure",
         "demo/deephaven/market/model.ts",
-        "demo/deephaven/market/screens.ts",
+        "demo/deephaven/market/trading-desk.page.json",
         "demo/market-sim/tables.ts",
+        "test/desk-file.ts",
+        "//scripts/corpus:trading_model",
+    ],
+    # the swaps desk run whole: its project, its simulated systems and what lands them (demo/swaps)
+    "swaps-desk": [
+        "demo/swaps/environments.pure",
+        "demo/swaps/swaps-desk.page.json",
+        "demo/swaps/swaps.pure",
+        "test/desk-file.ts",
+        ":market_sim",
         ":src",
+        ":swaps_desk",
+        "//projects:pricing_library",
         "//scripts/corpus:trading_model",
     ],
     # the door and its feed, the world's tables and the desk's model (B1)
@@ -691,6 +714,7 @@ _WASM_TESTS = [
     "cube-page-shell",
     "one-api-gestures",
     "stress-markets",
+    "swaps-desk",
     "pure-library-spike",
     "timeseries-view-dom",
     "calc-fix",
@@ -1151,6 +1175,12 @@ node_test(
 filegroup(
     name = "market_sim",
     srcs = glob(["demo/market-sim/*.ts"]),
+)
+
+# THE SWAPS DESK IN THE TAB (demo/swaps): its simulated systems, and what lands and prices them
+filegroup(
+    name = "swaps_desk",
+    srcs = glob(["demo/swaps/*.ts"]),
 )
 
 node_test(
@@ -2528,12 +2558,36 @@ copy_file(
     out = "demo/releases/trader-screens/market.pure",
 )
 
+# the desk's page, a saved one (File ▸ Export Page File…), beside its project's files (demo/live-desk.ts reads it)
+copy_file(
+    name = "site_desk_page",
+    src = "demo/deephaven/market/trading-desk.page.json",
+    out = "demo/releases/trader-screens/trading-desk.page.json",
+)
+
 # the desk's environments: its data space's contexts, the tab's DuckDB and a Deephaven server on this machine
 # (docs/ONE_CONNECTION_DESK_2026_10_28.md D2)
 copy_file(
     name = "site_environments",
     src = "demo/deephaven/market/environments.pure",
     out = "demo/releases/trader-screens/environments.pure",
+)
+
+# THE SWAPS DESK'S PROJECT (demo/swaps/model.ts), a version the site releases: the one trading model (the markets
+# project's copy, as above), the pricing library, the desk's own model and its environment -- and the desk's saved page
+copy_to_directory(
+    name = "swaps_project",
+    srcs = [
+        "demo/swaps/environments.pure",
+        "demo/swaps/swaps-desk.page.json",
+        "demo/swaps/swaps.pure",
+        "//projects:pricing_library",
+    ],
+    out = "demo/releases/swaps-desk",
+    root_paths = [
+        "datacube/demo/swaps",
+        "projects",
+    ],
 )
 
 # Everything a browser fetches: pages, styles, models, bundles, runtimes.
@@ -2551,8 +2605,10 @@ filegroup(
         ":markets_project",
         ":planner_worker",
         ":projects",
+        ":site_desk_page",
         ":site_environments",
         ":site_market_model",
+        ":swaps_project",
         ":vendor",
         ":widget",
         ":widget_loader",
@@ -2727,6 +2783,7 @@ _HARNESSES = [
     "verify-real-data",
     "verify-remote",
     "verify-smoke",
+    "verify-swaps-desk",
     "verify-upload",
     "verify-wasm-browser",
 ]
@@ -2777,6 +2834,9 @@ _BROWSER_TESTS = {
     # L3-L4): its ten tabs drawn and ticking, nothing asked of the network
     "verify-live-desk": "large",
     "verify-page": "large",
+    # the swaps desk on DataCube's static site, its swaps priced in the tab's own DuckDB (demo/swaps): its five tabs drawn
+    # and moving, and the trading desk opened beside it
+    "verify-swaps-desk": "large",
     "verify-upload": "large",
     "verify-wasm-browser": "large",
 }

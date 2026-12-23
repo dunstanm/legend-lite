@@ -402,6 +402,7 @@ read modes and its `LatestByKey` write mode are retired, each refused by name wi
   LEGEND_ENGINE refuses it as an unknown section, in the engine's own words ("'Lakehouse' is not a known section
   parser").
 - **JSON:** `{"_type": "ingestDefinition", ...}`, Legend's fields as Studio's fixtures write them, lite's additions in
-  the same manner; an older `appDirDeployment` owner, test suites and preprocessors are refused by name.
+  the same manner; an older `appDirDeployment` owner, test suites and every preprocessor but `OverwriteOnSnapshot` are refused by
+  name.
 - **DECISION:** DECIDED: **KEEP** (the user, 2026-10-29: the desk's tables declared by ingests, its API data products).
   A row is added only with a test that exercises the construct, and pinned in both census tests in the same change.

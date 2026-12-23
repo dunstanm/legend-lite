@@ -66,7 +66,8 @@ fwds AS (SELECT q.xi, q.k, q.fixd, (v.df / m.df - 1.0E0) / ((q.mat - q.v) / 360.
   JOIN grid v ON v.gkey = q.pcid * 100000 + (q.v - DATE '2026-12-21')
   JOIN grid m ON m.gkey = q.pcid * 100000 + (q.mat - DATE '2026-12-21')),
 """
-# lg: one row per leg with its number of periods, found from its two dates, and what its periods' lookups need
+# lg: one row per leg with its number of periods, found from its two dates, and what its periods' lookups need; whole: its
+# first period is a regular one
 def month_day(d):
     return "(year(%s) * 12 + month(%s) - 24300) * 32 + day(%s)" % (d, d, d)
 LEGS = """
@@ -82,7 +83,7 @@ legs4 AS (SELECT *, CASE WHEN eom = 1 AND ceom THEN last_day(CAST(end_d - to_mon
 lg AS (SELECT l.trade, l.kind, {COLUMNS} l.notional, l.dc, l.ri, coalesce(x.xi, 0) AS xi, l.months * 32 AS ms,
     l.mb + (year(l.end_d) * 12 + month(l.end_d) - 24300) * 32 + CASE WHEN l.eom = 1 AND (l.ceom OR t.beom = 1) THEN 31 ELSE day(l.end_d) END AS mk,
     l.mb + """ + month_day("l.end_d") + """ AS ek, l.mb + """ + month_day("l.start_d") + """ AS sk,
-    CASE WHEN l.km = 0 THEN 1 ELSE l.km + CASE WHEN r.a <> s.a THEN 1 ELSE 0 END END AS np
+    CASE WHEN l.km = 0 THEN 1 ELSE l.km + CASE WHEN r.a <> s.a THEN 1 ELSE 0 END END AS np, l.km > 0 AND r.a = s.a AND NOT (l.eom = 1 AND t.beom = 1 AND NOT l.ceom) AS whole
   FROM legs4 l JOIN adjd s ON s.akey = l.cb + (l.start_d - DATE '2026-12-01')
   JOIN adjd t ON t.akey = l.cb + (l.end_d - DATE '2026-12-01')
   JOIN adjd r ON r.akey = l.cb + (l.rm - DATE '2026-12-01')
@@ -97,11 +98,12 @@ paydays AS (SELECT r.ri, a.k, u.cid, CASE WHEN r.paylag = 0 THEN a.a ELSE b.bt E
 pays AS (SELECT p.ri * 100000 + p.k AS pkey, g.df, g.sg, g.sa, g.sb FROM paydays p
   JOIN grid g ON g.gkey = p.cid * 100000 + (p.pay - DATE '2026-12-21') WHERE p.pay > DATE '2026-12-21'),
 """
-# per: one row per period, with its two dates' keys; e and s, its end and start, then join on them
+# per: one row per period, with its two dates' keys; e and s, its end and start, then join on them. The range is written as
+# a table: from a list unnested in the SELECT, DuckDB takes the 3 million periods for 10 thousand
 PERIODS = """
 per AS NOT MATERIALIZED (SELECT * EXCLUDE (ek, sk, mk, ms, np, j), CASE WHEN j = 0 THEN ek ELSE mk - j * ms END AS e_k,
     CASE WHEN j = np - 1 THEN sk ELSE mk - (j + 1) * ms END AS s_k
-  FROM (SELECT *, CAST(unnest(range(0, np)) AS INTEGER) AS j FROM lg)),
+  FROM (SELECT lg.*, CAST(r.j AS INTEGER) AS j FROM lg CROSS JOIN range(0, lg.np) AS r(j))),
 """
 YEAR_FRACTION = """CASE WHEN p.dc = 'ACT_360' THEN (e.a - s.a) / 360.0E0 WHEN p.dc = 'ACT_365F' THEN (e.a - s.a) / 365.0E0
       WHEN p.dc = '30_360' THEN (360 * (year(e.a) - year(s.a)) + 30 * (month(e.a) - month(s.a)) + CASE WHEN day(e.a) = 31 AND day(s.a) >= 30 THEN 30 ELSE day(e.a) END - least(day(s.a), 30)) / 360.0E0

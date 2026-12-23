@@ -2098,6 +2098,11 @@ public final class Protocol {
             return pkg.isEmpty() ? name : pkg + "::" + name;
         }
 
+        /** The target a query on this deployment runs on: its live one, or its history where it has no other. */
+        public @com.legend.base.Nullable PDeploymentTarget queried() {
+            return live != null ? live : history;
+        }
+
         /** This deployment with its names in place of its own (the name resolver's rewrite to full paths). */
         public PDeployment withNames(List<String> deploys, List<PDeploymentSource> sources,
                 @com.legend.base.Nullable PDeploymentTarget live, @com.legend.base.Nullable PDeploymentTarget history) {
@@ -2227,10 +2232,55 @@ public final class Protocol {
 
     /** What each delivery of an ingest holds -- Legend's read modes (legend-studio {@code V1_IngestReadModeType}):
      *  {@code Snapshot} (the whole set each time: a key missing is gone) or {@code Delta} (the changes), in a format
-     *  ({@code CSV}, {@code Parquet}, {@code JSON}, {@code Avro}: {@code V1_IngestMessageFormatType}; null when the rows
-     *  are a query's, a pull's), a delta's deletes marked by a delete indicator. */
-    public record PIngestReadMode(String kind, @com.legend.base.Nullable String format,
+     *  (null when the rows are a query's, a pull's), a delta's deletes marked by a delete indicator. */
+    public record PIngestReadMode(String kind, @com.legend.base.Nullable PIngestFormat format,
                                   @com.legend.base.Nullable PIngestDeleteIndicator deleteIndicator) {
+        /** The format's word, null where there is no format. */
+        public @com.legend.base.Nullable String formatType() {
+            return format == null ? null : format.type();
+        }
+    }
+
+    /** {@code CSV}, {@code Parquet}, {@code JSON} or {@code Avro} ({@code V1_IngestMessageFormatType}); and how a CSV
+     *  file writes its dates and times ({@code V1_IngestCsvMessageFormat}): every column as {@code times} says, but what
+     *  {@code columnOverrides} says of one. */
+    public record PIngestFormat(String type, PIngestTimes times, List<PIngestColumnOverride> columnOverrides) {
+        public PIngestFormat {
+            columnOverrides = List.copyOf(columnOverrides);
+        }
+
+        /** A format that says nothing of its dates and times. */
+        public PIngestFormat(String type) {
+            this(type, new PIngestTimes(null, null, null), List.of());
+        }
+
+        /** Whether it says anything of its dates and times. */
+        public boolean saysTimes() {
+            return !equals(new PIngestFormat(type));
+        }
+
+        /** How {@code column}'s dates and times are written: as its override says, else as every column's are. */
+        public PIngestTimes timesOf(String column) {
+            return columnOverrides.stream().filter(o -> o.column().equals(column)).findFirst()
+                    .map(o -> o.times().over(times)).orElse(times);
+        }
+    }
+
+    /** {@code dateFormat='dd/MM/yyyy', timestampFormat='dd/MM/yyyy HH:mm', timeZone='America/New_York'}, in Java's
+     *  letters: each null where it is not said. */
+    public record PIngestTimes(@com.legend.base.Nullable String dateFormat,
+                               @com.legend.base.Nullable String timestampFormat,
+                               @com.legend.base.Nullable String timeZone) {
+
+        private PIngestTimes over(PIngestTimes every) {
+            return new PIngestTimes(dateFormat != null ? dateFormat : every.dateFormat,
+                    timestampFormat != null ? timestampFormat : every.timestampFormat,
+                    timeZone != null ? timeZone : every.timeZone);
+        }
+    }
+
+    /** What a CSV file's {@code column} writes otherwise than its format says of every column. */
+    public record PIngestColumnOverride(String column, PIngestTimes times) {
     }
 
     /** {@code deleteIndicator=DeleteIndicator(deleteField='DELETED', deleteValues=['true'])}: a delta's row whose
@@ -2256,8 +2306,8 @@ public final class Protocol {
     /**
      * One dataset: its name (the table it lands as), its primary key, its source (its columns written out, or a
      * function whose result it is), how its rows land when it says ({@code writeMode}, the wire's value), how much
-     * history it keeps (lite's {@code retention}), and the other wire fields Legend writes for a dataset, kept as
-     * read.
+     * history it keeps (lite's {@code retention}), what is done to a delivery as it lands ({@code preprocessors}), and
+     * the other wire fields Legend writes for a dataset, kept as read.
      */
     public record PIngestDataset(String name,
                                  List<String> primaryKey,
@@ -2268,14 +2318,24 @@ public final class Protocol {
                                  List<String> ingestPartitionColumns,
                                  List<String> storageLayoutPartitionColumns,
                                  List<String> storageLayoutClusterColumns,
+                                 List<PIngestPreprocessor> preprocessors,
                                  @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) {
 
         /** This dataset made by {@code function} in place of its source. */
         public PIngestDataset withFunction(com.legend.protocol.spec.LambdaFunction function) {
             return new PIngestDataset(name, primaryKey, new PIngestFunction(function), writeMode, retention,
                     privacyClassification, ingestPartitionColumns, storageLayoutPartitionColumns,
-                    storageLayoutClusterColumns, sourceInformation);
+                    storageLayoutClusterColumns, preprocessors, sourceInformation);
         }
+    }
+
+    /** What is done to a delivery as it lands. Upstream has five more, each refused by name where it is read. */
+    public sealed interface PIngestPreprocessor permits PIngestOverwriteOnSnapshot {
+    }
+
+    /** {@code OverwriteOnSnapshot}: a snapshot closes every row it finds open and adds every one of its own, where
+     *  another leaves alone those that did not change. */
+    public record PIngestOverwriteOnSnapshot() implements PIngestPreprocessor {
     }
 
     /** Where a dataset's rows come from. */

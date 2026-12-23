@@ -2,8 +2,8 @@
 
 The user, 2026-12-21: "We should definitely fix all of these bugs … Let's write down list of bugs so we don't lose
 them". Each is to be fixed in lite as a product change, with its own tests; the spike's workaround is named only to say
-how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 12, but for a recursion's
-step.
+how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 6, 10, 12, 16, 17, 25, 32
+and 33, but for what each says is left.
 
 ## Wrong answers
 
@@ -42,7 +42,8 @@ step.
    - *Upstream:* worth reporting to ClickHouse as well.
 3. **Snowflake refuses a filter on a recursion's own rows.** Lite writes `$r->filter(...)` in a recursive step as a
    derived table over the recursive reference, which Snowflake refuses: "'__WALK0' is an invalid Recursive CTE".
-   - *Fix:* write the filter as the recursive step's own `WHERE`.
+   - *Fix:* write the filter as the recursive step's own `WHERE`. It would not be enough for the trees, whose step reads a
+     neighbouring row: Snowflake refuses a window function there too (`../snowflake-by-hand.md`, "Trees").
    - *Spike's workaround:* the round cap goes in the join's condition.
 4. **Databricks refuses a recursion past 100 rounds or a million rows.** These are its defaults, and both are
    refused by name.
@@ -53,9 +54,10 @@ step.
 5. **On DuckDB an Integer window sum is a HUGEINT, which `range` refuses.**
    - *Fix:* write the bounds `range` is handed as BIGINT; whether to do it at the sum or at `range` is part of the fix.
    - *Spike's workaround:* the bounds go through a Float, exact below 2^53.
-6. **`erf` of a computed value is refused on H2, Snowflake, Databricks, MariaDB, MySQL and MongoDB.** This is #107's
-   own open item, "a column shared within a step", and every option formula computes its argument.
-   - *Fix:* belongs to the design "compute a value once per row" below.
+6. **`erf` of a computed value was refused on H2, Snowflake, Databricks, MariaDB, MySQL and MongoDB.** *Fixed.* This was
+   #107's own open item, "a column shared within a step", and every option formula computes its argument.
+   - *Fix:* the lowering writes `erf`'s formula, and what it reads more than once is computed once as any other value is
+     (`docs/designs/2026-12-21-erf.md`).
    - *Spike's workaround:* `distinct()` before the calls.
 7. **H2 dialect gaps:** lite's H2 dialect writes no placement for an unnest and no column list on a recursive CTE.
    H2 itself has both (common mistake 12).
@@ -92,6 +94,16 @@ step.
     expression over an aggregate whatever its test says.
     - *Fix:* the aggregate computed in a level of its own, over which MySQL reads the test (measured by hand). It is
       what `WindowsComputedBelow` does for a window.
+24. **On DuckDB, whole numbers read from an INTEGER column overflow at 32 bits.** `($x.trade * 100000) * 1000` stops
+    with "Overflow in multiplication of INT32 (99 * 100000000)!", where Pure's Integer holds the product.
+    - *Why:* lite writes the column as it is (`t0."trade" * 100000 * 1000`), and DuckDB multiplies two INTEGERs in 32
+      bits.
+    - *Spike's workaround:* lookup keys kept below 2^31.
+    - *Fix:* widen a column narrower than BIGINT where arithmetic reads it. Not measured: its cost, and the other
+      databases.
+
+27. **On Snowflake a query that answers a list of decimals is refused.** `range(1, 5)->map(x | $x * 1.50D)` stops with
+    "an UNNEST Snowflake cannot place reached the writer"; DuckDB and BigQuery answer it.
 
 ## Slow
 
@@ -99,20 +111,31 @@ step.
     `GET(list, INDEX)`, which builds the list again for each element; an overnight coupon's 250 days cost 250 x 250.
     - *Fix:* flatten the list itself and read `VALUE` (`scripts/snowflake-flatten-spike.diff`).
     - *Measured:* the staged book went from over 5 minutes to 18 to 25 s.
+    - *BigQuery did the same* (`xs[SAFE_OFFSET(position)]`): a Monte Carlo of 100,000 paths had not finished in 85 s.
+    - *It was never only ranges:* a query that answers a list of 100,000 numbers had not finished in a minute on either.
+    - *Fixed* on both: a list alone is expanded itself. Where one of its elements may be NULL, which Snowflake's FLATTEN
+      drops, each element is first put in a list of its own.
+    - *Left:* lists side by side on both, a list of structs on BigQuery, and every list on MariaDB and SQLite are still
+      read by position.
 11. **A let over a recursion's result, read twice, is written out at each read, and the recursion runs twice.**
     - *Spike's workaround:* spike 5 reads each recursion by name.
 12. **A row-level let, or a function's body, is written out at every read.**
     - The inverse normal as a Pure function made 52k characters of SQL and ran 2 to 6 times slower than the same
       steps as columns.
-    - `erf` costs about 5,500 characters a call, which Snowflake pays for in compiling.
+    - `erf` cost about 5,500 characters a call, which Snowflake pays for in compiling; 1,350 to 2,400 since (6).
     - Spike 5's fastest SQL needs it first: the function and its derivative both read each Newton step's
       exponentials (README, "How fast DuckDB can go").
     - *Fixed* outside a recursion's step by step 1 of `docs/designs/2026-12-21-compute-once-per-row.md`; step 3 is
       the recursion's.
+    - *Left there:* a value that reads both the row and a query, as `$r.x / $total` does, is written at each read
+      (`erf`'s formula has 44). Computed in the step before, it is a column.
 13. **A once-used let inside a recursive step is recomputed every round.** The Hull-White tree's first form took 38 s.
 14. **DuckDB misjudges sizes lite leaves it to guess.** These are not DuckDB bugs, but lite's SQL meets them.
     - It estimates `UNNEST(range(...))` at one row. Lookups that shared a calendar-name key were joined to each other
       first, filling 26 GB of temporary space. One integer key per lookup fixed it.
+    - *Fix for that one:* write a range whose bounds are constants as a table, `FROM range(0, 9000)`, which DuckDB sizes
+      right. The same two lookups then take 0.01 s, where the unnested list runs out of 4 GB in 6 s
+      (`scripts/duckdb_speed/micro_range.py`). It is for safety, not speed: README, "What did not help".
     - It cannot size a common table expression. Spike 5 joined 8 million discount factors to 2.3 million quotes on
       the quote set alone, making 184 million rows twice. Storing the lets as tables fixed it.
 16. **Snowflake compiles a formula at its written-out size, however short its SQL.** It writes a subquery's columns back
@@ -130,12 +153,82 @@ step.
     day from one table plus a lag from another) made it join two calendars first, 500 million rows. With 11 legs in the
     book it picked a better order by itself; with 63 it did not, in six of the seven rates, options and risk statements.
     - *Fix, by hand:* the key made a plain column of a level Snowflake cannot see through. All seven statements then
-      run in 0.5 to 2.0 s, and 100,002 swaps in 11 s (`../snowflake-by-hand.md`). Not built.
+      run in 0.5 to 2.0 s, and 100,002 swaps in 11 s (`../snowflake-by-hand.md`). Built in #429.
 18. **Inside a recursion, Snowflake writes a shared part out again at every read.** Spike 5's bootstrap comes to 107
     million characters and does not compile. Its quote deltas have no recursion, but square a matrix again and again,
     seven parts deep, most reading the ones before twice: 357 million.
     - *Fix, by hand:* both written with folds, in one statement each, with nothing stored: 12 to 23 s of compiling and
       1 to 2 s of running (`../snowflake-by-hand.md`). The Pure program changes, and 19 to 21 come first.
+25. **While it planned, lite walked a shared part of a program again at every read.** *Fixed.* The better programs for
+    the swaps' deltas and scenarios (README, "How long lite takes to plan") took 2.9 s and 4.8 s to plan in a warm
+    process, longer than DuckDB takes to run them on four threads.
+    - *Why:* a `let` of a relation is one object that each of its reads points to. Some twenty of the planner's walks
+      followed every pointer and remembered nothing, so the deltas' 5,669 nodes were visited 2.1 million times a walk.
+      Lets that read lets multiply.
+    - *The library's shape was worse.* A function's body added seven more such walks, a class query one and a parameter
+      one. The pricing library's first program, some 35 lets in functions with a class query joined at the end, did not
+      plan in two minutes.
+    - *Fix:* each of those walks visits a node once (`docs/designs/2026-12-22-planning-visits-once.md`). The two
+      programs plan in 0.18 and 0.38 s, and lite writes the same SQL byte for byte. Forty lets in any of those places,
+      each reading the one before it twice, plan in under 0.1 s.
+28. **A let over a class query, or one read inside a filter, is written out again at every read.** A let over a table
+    or a list is not: it is one common table expression, however often it is read.
+    - *Measured (2026-12-22):* twelve lets over `Person.all()`, each joining the one before it to itself, came to
+      1,139,867 characters and read the table 4,096 times. Twelve over a table, each filtering the one before it by a
+      count of its own rows (`$a->filter(r | $a->filter(q | $q.id == $r.id)->size() > 0)`), came to 384,754.
+    - *Why:* the class query is turned into a query of its table at each read, so each read is a different object, and
+      only one object read twice is shared. What a filter reads is written inside that filter.
+    - *Fix:* a design of its own, since it changes the SQL.
+29. **A formula's lets are lowered again at each read.** The SQL is short, since what repeats is computed once in it,
+    but lite works through the formula's every path to write it.
+    - *Measured (2026-12-22):* sixteen lets of a number, each reading the one before it twice (`$x * 0.5 + $x * 0.25`),
+      take 2.1 s to plan and come to 2,389 characters. Each further one doubles the time.
+    - *Fix:* the lowering remembers what it wrote for a value within one row.
+30. **In a function generic over its relation, each let doubles the time lite plans it in.** The SQL doubled too; now
+    each let is one common table expression there, as in any other function.
+    - *Measured (2026-12-22):* twelve lets, each joined to its own totals, came to 2,024,336 characters and now come to
+      2,942, planned in 0.08 s. Sixteen take 0.45 s and twenty do not finish.
+    - *Why:* such a body is typed into its call as functions within functions, one for each let, and the inliner goes
+      through what the inner ones wrote again.
+32. **SQLite and MySQL drew again at each read of a random draw's column.** *Fixed.* `extend(~u: x|random())` and then
+    a formula that reads `$x.u` twice read two numbers: both databases write a derived table's columns into what reads
+    them. `erf`'s formula reads its argument 44 times, so there `erf($x.u)` came out as nonsense.
+    - *Fix:* such a derived table ends in `OFFSET 0` on SQLite and in a `LIMIT` on MySQL, which each then computes
+      first. On SQLite so does a union's branch that draws; MySQL computes a union first by itself.
+    - *Measured:* DuckDB, H2, Postgres, MariaDB, Trino, ClickHouse and MongoDB drew once without it. MariaDB must not
+      have it: `SELECT DISTINCT RAND() .. LIMIT n` answers one row there, not one a draw.
+    - *Checked by hand on 2026-12-23:* Snowflake, Databricks and BigQuery draw once without it.
+33. **On Snowflake a Float looked up for a whole statement was rounded to ten digits, with no error.** *Fixed.* It is
+    how lite reads one value beside rows: `filter(p | $p.k == 2)->map(p | $p.x)->toOne()`, a column's `max()`, `erf` of
+    a query's value, each alone or in a `let`.
+    - *What happened:* on a table of Snowflake's own samples, 1918.6466666666665 looked up came back as 1918.646666667,
+      so a filter that compares the column with it found no row.
+    - *Why:* Snowflake runs a subquery that reads no row around it first, and writes its value into the statement as
+      text: ten digits of a FLOAT. A decimal, a date-time and a text keep every digit, and so does a joined value.
+    - *Fix:* there the subquery answers the Float's full text, read back as a Float (`SubqueryFloatsAsText`). 1,119
+      doubles of every size come back exactly, the largest and the smallest too. `LookedUpValuesTest` holds every
+      database to it, the warehouses in the nightly and by `run-cloud`.
+    - *Cost:* the 230 statements tuned for Snowflake (these spikes', the pricing library's, the time series gallery's)
+      hold no such value, and their SQL is unchanged. Over 15 million rows, one such value took at most 11 ms more to
+      compile and ten took 17 ms, less than the runs vary by, and neither took longer to run.
+    - *Where it costs:* lite writes a looked-up value's query again at each read (12), and each copy is 317 characters
+      longer now. An option price over three such values takes 0.4 s to compile worked out in steps, before and after.
+      Written as one formula, which reads them 634 times, it took 4.3 to 4.5 s and now takes 6.3 to 7.3 s. A `WITH` for
+      each does not help (6.5 s): Snowflake writes it back into every read.
+    - *Left:* 34 and 35.
+34. **On Snowflake a list's Float beside rows keeps sixteen digits, and some need seventeen.** `first`, `at`, `average`,
+    `sum`, `percentile` and every fold read a list, and Snowflake writes the list into the statement as text too (33).
+    - *Measured:* a filter that compares a column with its own value taken from such a list found no row for
+      1918.6466666666665 (the SQL by hand, on a sample table). Some three doubles in ten need the seventeenth digit.
+    - *Fix:* carry the list's Floats as 33 carries one. It lengthens every such list, so its cost comes first.
+35. **On Snowflake a value looked up by the row's own key is refused on a table.** A column that reads
+    `filter(p | $p.k == $r.k)->map(p | $p.x)->toOne()` stops with "Unsupported subquery type cannot be evaluated". Over
+    rows written in the query it runs, so no test sees it.
+    - *Measured:* the SQL by hand, in the shape lite writes.
+    - *Fix:* an aggregate and a count of its rows, which raises on a second one. Snowflake takes that, and it kept every
+      digit (measured).
+36. **On SQLite a value looked up that matches two rows is the first of them.** SQLite answers a subquery of many rows
+    with its first. DuckDB, H2, Snowflake, Databricks and BigQuery refuse it (`LookedUpValuesTest.twoRowsAreRefused`).
 
 ## To check
 
@@ -146,6 +239,15 @@ step.
 21. **A group's values gathered into one list.** `groupBy(~[dept], ~[v: r | $r.age : y | $y->toVariant()])` stops with
     an internal message ("an instance literal has no row scope for $y"). A fold over a curve's rows needs such a list.
     What upstream answers comes first.
+
+26. **A list inside another list, in `project` over written instances, stays a list.**
+    `[^P(kids=[^K(k=1, toys=['t', 'u'])])]->project(~[k: p | $p.kids.k, toy: p | $p.kids.toys])` answers one row whose
+    `toy` is the list `['t', 'u']` on DuckDB; Snowflake and BigQuery refuse it where another instance has no kids. Lite
+    expands only the first list on the way (`InstanceProjection`). What upstream answers comes first.
+
+31. **A `groupBy` column of two aggregates is refused with an internal message.** `~v: r | $r.x : y | $y->sum() +
+    $y->count()` stops with "aggregate reducer argument of kind TypedCollection is not supported (literals only)". One
+    aggregate in a formula, or two under an `if`, runs. What upstream answers comes first.
 
 ## Designs they point to
 
@@ -158,6 +260,10 @@ step.
 
 ## Database limits, not lite bugs
 
+- Databricks does not finish `erf(erf(erf(0.5)))`, three deep on a number written in the query (cancelled after ten
+  minutes, 2026-12-23). Lite's SQL is 5,755 characters. Most likely its optimizer writes a constant's formula into every
+  place that reads it, and each `erf` reads the one below it 44 times. Two deep takes 0.3 s, and three deep on a column
+  0.4 s.
 - SQLite allows no subquery over the recursion's rows in a recursive step. Lite writes a filter on a window that way
   on SQLite (it has no QUALIFY), so SQLite refused the corrected tree ("circular reference"). It ran a window in a
   recursive step when nothing filtered on it (the tree's first form).

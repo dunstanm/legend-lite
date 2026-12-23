@@ -373,6 +373,19 @@ public final class Compiler {
     public static ParsedModule parseSources(List<ModelSource> sources,
             java.util.function.@com.legend.base.Nullable BiConsumer<String, String> parseWallSink,
             com.legend.parser.GrammarLevel dialect) {
+        return parsed(sources, (source, e) -> {
+            if (parseWallSink == null) {
+                throw e;
+            }
+            parseWallSink.accept(source, String.valueOf(e.getMessage()).split("\n")[0]);
+        }, dialect, true);
+    }
+
+    /** {@code sources} parsed and merged: {@code unparsed} is told of a file that does not parse, which is left out;
+     *  of a name defined twice the first alone is kept where {@code firstWins}, else both, for the build to refuse. */
+    private static ParsedModule parsed(List<ModelSource> sources,
+            java.util.function.BiConsumer<String, com.legend.error.LegendCompileException> unparsed,
+            com.legend.parser.GrammarLevel dialect, boolean firstWins) {
         Objects.requireNonNull(sources, "sources");
         List<com.legend.model.PackageableElement> elements = new java.util.ArrayList<>();
         java.util.Map<String, Integer> offsets = new java.util.HashMap<>();
@@ -388,11 +401,7 @@ public final class Compiler {
             try {
                 unit = ModelFromText.parse(src.text(), dialect);
             } catch (com.legend.error.LegendCompileException e) {
-                if (parseWallSink == null) {
-                    throw e;
-                }
-                parseWallSink.accept(src.name(),
-                        String.valueOf(e.getMessage()).split("\n")[0]);
+                unparsed.accept(src.name(), e);
                 continue;
             }
             for (com.legend.model.PackageableElement el : unit.elements()) {
@@ -410,7 +419,7 @@ public final class Compiler {
                                 .reduce("", (x, y) -> x + "," + y) + ")"
                         : el.getClass().getSimpleName() + "::" + el.qualifiedName();
                 String prior = seen.putIfAbsent(key, src.name());
-                if (prior != null) {
+                if (prior != null && firstWins) {
                     // FIRST definition wins (the corpus carries alternative
                     // models in parent directories); the drop is REPORTED,
                     // never silent
@@ -817,10 +826,14 @@ public final class Compiler {
 
     /**
      * Compile a multi-source MODULE. Errors carry the offending element's
-     * SOURCE NAME and [line:col] within that source.
+     * SOURCE NAME and [line:col] within that source. A name two of its files
+     * define is refused, as in one text.
      */
     public static ModelContext compileModel(List<ModelSource> sources) {
-        ParsedModule module = parseSources(sources);
+        ParsedModule module = parsed(sources, (source, e) -> {
+            throw com.legend.error.ModelException.placed(e, e.record() == null || e.position() == null ? source
+                    : source + " " + e.position());
+        }, com.legend.parser.GrammarLevel.LEGEND_LITE, false);
         try {
             return buildModel(module.model());
         } catch (com.legend.error.ModelException e) {
@@ -903,7 +916,7 @@ public final class Compiler {
      * </ul>
      * No runtime, an undefined runtime, a runtime binding no connection at all, and a runtime mixing
      * databases are refused, by name. A deployment's name stands where a runtime's does: its tables are on its live
-     * target, so a query on it runs there.
+     * target, or on its history target where it has no other, so a query on it runs there.
      */
     public static com.legend.database.Target executesOn(ModelContext ctx,
             @com.legend.base.Nullable String runtimeFqn) {
@@ -918,12 +931,12 @@ public final class Compiler {
         boolean modelData = false;
         var deployment = ctx.findDeployment(runtimeFqn);
         if (deployment.isPresent()) {
-            var live = deployment.get().deployment().live();
-            if (live == null) {
-                throw new com.legend.error.MappingResolutionException(place + " has no live target, where a query on it"
+            var on = deployment.get().deployment().queried();
+            if (on == null) {
+                throw new com.legend.error.MappingResolutionException(place + " has no target, where a query on it"
                         + " would run", runtimeFqn);
             }
-            bound.add(live.connection());
+            bound.add(on.connection());
         } else {
             var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new com.legend.error.MappingResolutionException(
                     place + " is not defined", runtimeFqn));
@@ -1086,9 +1099,8 @@ public final class Compiler {
                 // the query's connection's data: the name its object references give it (register S362; census C12d;
                 // the connection's own since 2026-12-06)
                 .withObjectReferenceConnection(() -> executesOn(ctx, runtimeFqn).objectReferenceName())
-                // a Float literal as the runtime's database computes it (register S20, Phase 5b)
-                .withFloatLiteralKind(() -> runtimeFqn == null ? null
-                        : com.legend.database.Databases.dialect(executesOn(ctx, runtimeFqn)).floatLiteralKind());
+                .withTarget(() -> runtimeFqn == null ? null
+                        : com.legend.database.Databases.dialect(executesOn(ctx, runtimeFqn)).facts());
         return lw.lower(body);
     }
 

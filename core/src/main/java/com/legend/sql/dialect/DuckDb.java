@@ -168,6 +168,11 @@ public class DuckDb extends AnsiSqlRenderer {
         return DuckDbHostOperations.INSTANCE;
     }
 
+    @Override
+    public BatchLanding batchLanding() {
+        return new DuckDbBatchLanding(new DuckDb());
+    }
+
     /** DuckDB's own name for an in-memory database: a connection's path ({@code jdbc:duckdb::memory:}, which
      *  legend-engine's DuckDB opens) and an {@code ATTACH}'s. */
     static final String IN_MEMORY = ":memory:";
@@ -629,7 +634,7 @@ public class DuckDb extends AnsiSqlRenderer {
             case FLOAT_TO_TEXT -> floatToText(writer, c.args().get(0));
             // a Float's full-precision text: DuckDB's own cast (its shortest digits, which read back)
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, ERF ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case LIST_FILTER, LIST_TRANSFORM, LIST_CONCAT, LIST_GET, LIST_AT, LIST_POSITION, LIST_ZIP, LIST_DISTINCT,

@@ -101,7 +101,7 @@ final class NavMaterializer {
             List<TypedLambda> parkedPreds, Set<String> splitChains) {
         // H5 SET-ID DISPATCH: a route naming a specific set of a
         // (possibly rootless) multi-set target resolves through the
-        // set-discriminated binding (ClassSources.getForNav).
+        // set-discriminated binding (ClassSources.navTarget).
         String prefix = java.util.Objects.requireNonNull(chainPrefix,
                 "nav materialization without a set-id dispatch prefix");
         // the HEAD this target hangs off (its identity suffix included) —
@@ -280,9 +280,9 @@ final class NavMaterializer {
             if (prop == null || p == null) {
                 continue;
             }
-            ClassSource subCs = sources.get(mappingFqn,
+            ClassSource subCs = sources.navTarget(t,
                     java.util.Objects.requireNonNull(
-                            subClsByAlias.get(sm.getKey())), t.scope());
+                            subClsByAlias.get(sm.getKey())), ClassSources.stepOf(t, sm.getKey()), sm.getKey());
             Substitution.SubNav sn = new Substitution.SubNav(p, subCs.rowVar(),
                     subCs.bindings(),
                     composeSubNavPrefixes(p, sm.getValue().subNavs()));
@@ -1125,8 +1125,8 @@ final class NavMaterializer {
                             com.legend.compiler.element.type
                                     .Multiplicity.Bounded.ONE),
                 false /* resolver-synth */);
-            ClassSource subCs = sources.get(mappingFqn,
-                    java.util.Objects.requireNonNull(subClsByAlias.get(na)), t.scope());
+            ClassSource subCs = sources.navTarget(t,
+                    java.util.Objects.requireNonNull(subClsByAlias.get(na)), st, na);
             subTree.put(prop + "#p", new Substitution.SubNav(prefix2,
                     subCs.rowVar(), subCs.bindings(),
                     composeSubNavPrefixes(prefix2,

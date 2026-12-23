@@ -252,8 +252,10 @@ class PlannerSurfaceTest {
                     "live", OPTION, "schema", NAME, "relation", NAME)),
             // 2026-11-16 (claude/deephaven-3-browser, the merge of main 4dfbb5b7; the desk roadmap's C0, the user's go of
             // 2026-11-14): a dataset's three landing plans, its batch by the name the host holds it under -- never a row
-            door("ingestPlans", p("request", REQUEST), fields("databaseType", NAME, "model", MODEL_TEXT, "database", NAME,
-                    "schema", NAME, "table", NAME, "held", DATA_REFERENCE, "deployment", NAME)),
+            // 2026-12-23 (the swaps desk, docs/designs/2026-12-23-swaps-desk.md): several datasets in one question, each by
+            // its database, schema and table, so the model is read once for all of them
+            door("ingestPlans", p("request", REQUEST), fields("databaseType", NAME, "model", MODEL_TEXT, "tables", OBJECT,
+                    "database", NAME, "schema", NAME, "table", NAME, "held", DATA_REFERENCE, "deployment", NAME)),
             // 2026-11-17 on the Deephaven line (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8, the user's go of 2026-11-16);
             // on main from phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md: a Deephaven server's planning
             // alone -- its topics, a deployment's plan and validation, what a runtime's servers hold -- each operation
@@ -863,9 +865,9 @@ class PlannerSurfaceTest {
                     // merged main 3a217086a (#81), 2026-11-14: tsItem's one #TS item, a query's text core's parser reads
                     "text", LAMBDA,
                     // lite's API v1 (2026-11-17, the HOST stream): a query's tree, query/print's style, query/run's
-                    // parameters' values and its format; elements the parse door's document, read back, never the
-                    // request's
-                    "query", LAMBDA, "style", OPTION, "params", VALUE, "format", OPTION, "elements", INTERNAL)),
+                    // parameters' values and its format. 2026-12-23: kinds, the kinds of element model/elements is asked
+                    // for; elements, the parse door's document read back, no longer read: the door writes the answer
+                    "query", LAMBDA, "style", OPTION, "params", VALUE, "format", OPTION, "kinds", OPTION)),
             "TestDataRoutes.java", new TreeMap<>(fields("_type", OPTION, "columnValuePairs", OBJECT, "function",
                     LAMBDA, "hashStrings", OPTION, "mapping", NAME, "model", MODEL_TEXT, "name", NAME,
                     "parameterValues", VALUE, "query", LAMBDA, "rowIdentifiers", OBJECT, "runtime", NAME, "schema",
@@ -960,7 +962,8 @@ class PlannerSurfaceTest {
      *  closed route to its {@code read}. */
     static final Map<String, String> LITE_ROUTES = new TreeMap<>(Map.ofEntries(
             Map.entry("/api/lite/v1/model/check", "CLOSED \"a model/check request\": model"),
-            Map.entry("/api/lite/v1/model/elements", "CLOSED \"a model/elements request\": model"),
+            // 2026-12-23 (opening a project reads only what it opens): kinds, the kinds of element asked for
+            Map.entry("/api/lite/v1/model/elements", "CLOSED \"a model/elements request\": model; optional kinds"),
             Map.entry("/api/lite/v1/query/parse", "CLOSED \"a query/parse request\": text"),
             Map.entry("/api/lite/v1/query/print", "CLOSED \"a query/print request\": query; optional style"),
             Map.entry("/api/lite/v1/query/type", "CLOSED \"a query/type request\": model, query"),
@@ -1175,6 +1178,13 @@ class PlannerSurfaceTest {
             // since 2026-12-12 (the serving path's step 3: the server's request's, which its transport stops)
             Map.entry("Execution#runOnProjectDatabases(TypedQuery, String, String, Map<String, ?>, Output, RunControl)",
                     List.of(LAMBDA, NAME, OPTION, VALUE, OUTPUT, CONTROL)),
+            // a delivery's files landed on a history target (2026-12-22, docs/designs/2026-12-22-lakehouse-end-to-end.md,
+            // step 2): a deployment and an ingest by name, each file by its digest, the datasets whose snapshot may be
+            // empty by name, the delivery's id as a value; its environment is the user and the password the run signs in
+            // with, never planned
+            Map.entry("Execution#load(ModelContext, String, String, Map<String, DataRef>, Set<String>, String, DataStores,"
+                    + " Map<String, String>, Output, RunControl)",
+                    List.of(MODEL, NAME, NAME, DATA_REFERENCE, NAME, VALUE, DATA_REFERENCE, SESSION, OUTPUT, CONTROL)),
             // TestExecution: a test body planned, then run, its verdicts to the caller's listener and the referee
             Map.entry("TestExecution#planBody(TypedQuery, String, ExecuteOptions)", List.of(LAMBDA, NAME, OPTION)),
             // a test body's facts, data, before it is planned (C5-J item 2, 2026-11-15): the record its plan carries

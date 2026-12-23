@@ -56,6 +56,27 @@ class ReleasedVersionsTest {
     }
 
     @Test
+    void aVersionWhoseFilesAreNotToldIsKnownByName_andSaidOnceSomethingReadsIt() {
+        ReleasedVersions r = new ReleasedVersions(new CoreGrammar());
+        r.expect("demo", "desk", "1.0.0");
+        assertEquals(List.of("1.0.0"), r.versions("demo", "desk"));
+        assertTrue(r.holds("demo:desk:1.0.0"));
+        assertNull(r.release("demo", "desk", "2.0.0"));
+        assertNull(r.unread(), "its name alone reads no file");
+        for (org.junit.jupiter.api.function.Executable reads : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> r.release("demo", "desk", "1.0.0"), () -> r.hash("demo", "desk", "1.0.0"),
+                () -> r.elements("demo", "desk", "1.0.0"))) {
+            assertThrows(IllegalStateException.class, reads);
+            assertEquals("demo:desk:1.0.0", r.unread());
+            assertNull(r.unread(), "said once");
+        }
+        r.add("demo", "desk", "1.0.0", List.of(new ReleasedVersions.File("desk/model.pure", MODEL)));
+        r.expect("demo", "desk", "1.0.0");
+        assertEquals(released().hash("demo", "desk", "1.0.0"), r.hash("demo", "desk", "1.0.0"));
+        assertNull(r.unread());
+    }
+
+    @Test
     void aVersionsHashIsItsFiles() {
         ReleasedVersions r = released();
         String before = r.hash("demo", "desk", "1.0.0");
@@ -118,6 +139,22 @@ class ReleasedVersionsTest {
         r.add("demo", "desk", "1.0.0", List.of(new ReleasedVersions.File("desk/model.pure", MODEL + "\n")));
         Sdlc.Response view = sdlc.handle("GET", "/projects/demo:desk/workspaces/elsewhere", null);
         assertEquals(true, Json.parseObject(view.body()).getObj("releasedFrom").getBool("changed"), view.body());
+    }
+
+    @Test
+    void aFunctionMayNestDeeperThanARequest_inAReleasedVersionAndInTheWorkspaceStartedFromIt() {
+        String deep = "function demo::deep(x: Integer[1]): Integer[1] { " + "abs(".repeat(100) + "$x" + ")".repeat(100) + " }";
+        ReleasedVersions r = new ReleasedVersions(new CoreGrammar());
+        r.add("demo", "deep", "1.0.0", List.of(new ReleasedVersions.File("deep.pure", deep)));
+        String entities = r.release("demo", "deep", "1.0.0").entitiesJson();
+        assertTrue(entities.contains("\"path\":\"demo::deep_Integer_1__Integer_1_\""), entities);
+        Sdlc sdlc = new Sdlc(new MemoryStorage(), "me", "Me", new CoreGrammar(), () -> 0L);
+        sdlc.released(r);
+        Sdlc.Response made = sdlc.handle("POST", "/projects/demo:deep/workspaces/w", "{\"releasedVersion\":\"1.0.0\"}");
+        assertEquals(200, made.status(), made.body());
+        Sdlc.Response read = sdlc.handle("GET", "/projects/demo:deep/workspaces/w/entities", null);
+        assertEquals(200, read.status(), read.body());
+        assertTrue(read.body().contains("\"path\":\"demo::deep_Integer_1__Integer_1_\""), read.body());
     }
 
     @Test

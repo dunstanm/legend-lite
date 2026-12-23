@@ -20,15 +20,16 @@ export interface ModelHomeConfig {
   /**
    * The folder of the versions the site releases, for `"page"` (docs/ONE_CONNECTION_DESK_2026_10_28.md D5): its
    * `index.json` -- `{"versions": [{"groupId", "artifactId", "versionId", "files": ["path/in/folder.pure", ...]}]}` --
-   * and the files, fetched at every open and held by the page's model home, never in the browser's storage. A server's
+   * and the files, each version's fetched when it is first read and held by the page's model home, never in the browser's
+   * storage. A server's
    * model home reads its own (`--releases DIR`). Absent: none.
    */
   readonly releases?: string;
 }
 
-/** The versions a site releases, read from its folder (`ModelHomeConfig.releases`): refused, in words, when the folder
- *  or a file is not served. A file several versions name (the site's trading model, in the markets project and the
- *  trading desk's) is fetched once. */
+/** The versions a site releases, as its folder's index names them (`ModelHomeConfig.releases`), each one's files fetched
+ *  when it is first read: refused, in words, when the folder or a file is not served. A file several versions name (the
+ *  site's trading model) is fetched once. */
 export async function releasedVersions(folder: string, fetcher: typeof fetch = fetch): Promise<ReleasedVersion[]> {
   const base = new URL(folder.endsWith('/') ? folder : `${folder}/`, globalThis.location?.href);
   const text = async (url: URL): Promise<string> => {
@@ -40,13 +41,16 @@ export async function releasedVersions(folder: string, fetcher: typeof fetch = f
   const file = (path: string): Promise<string> => {
     const url = new URL(path, base);
     let pureCode = read.get(url.href);
-    if (pureCode === undefined) read.set(url.href, pureCode = text(url));
+    if (pureCode === undefined) {
+      read.set(url.href, pureCode = text(url));
+      pureCode.catch(() => read.delete(url.href));
+    }
     return pureCode;
   };
-  return Promise.all((await releasesIndex(base, text)).map(async (v) => ({
+  return (await releasesIndex(base, text)).map((v) => ({
     groupId: v.groupId, artifactId: v.artifactId, versionId: v.versionId, ...(v.title ? { title: v.title } : {}),
-    files: await Promise.all(v.files.map(async (path) => ({ path, pureCode: await file(path) }))),
-  })));
+    files: () => Promise.all(v.files.map(async (path) => ({ path, pureCode: await file(path) }))),
+  }));
 }
 
 /** A releases folder's `index.json`: each version, its title and its files' paths in the folder. */

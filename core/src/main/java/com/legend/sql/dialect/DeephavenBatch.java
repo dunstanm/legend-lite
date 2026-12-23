@@ -1640,6 +1640,8 @@ final class DeephavenBatch {
                     + " not read as a grid yet");
             case SqlSource.SourceUrl u -> throw new DialectCapability("sourceUrl reached Deephaven: no external"
                     + " source");
+            case SqlSource.Unpivot up -> throw new DialectCapability("an UNPIVOT reached Deephaven, whose passes write"
+                    + " none");
             case SqlSource.Pivot p -> throw new DialectCapability("a native pivot reached Deephaven: a pivot is a"
                     + " group of conditional aggregates there, not shaped from this node yet");
             case SqlSource.GridReport g -> throw new DialectCapability("a grid's report (a dynamic pivot's keys)"
@@ -2024,6 +2026,10 @@ final class DeephavenBatch {
     private static String createTable(SqlDdl.CreateTable t) {
         if (t.temporary()) {
             throw new DialectCapability("a temporary table (" + t.table() + ") reached Deephaven, which has none");
+        }
+        if (t.ifNotExists()) {
+            throw new DialectCapability("a table made only if it is missing (" + t.table() + ") reached Deephaven,"
+                    + " where a table made under a name replaces the one there");
         }
         String name = tableName(t.schema(), t.table());
         List<String> columns = new ArrayList<>();

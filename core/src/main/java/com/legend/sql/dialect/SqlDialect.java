@@ -19,6 +19,15 @@ public interface SqlDialect {
      *  override, the edge program's §6 row 21, was deleted 2026-11-25 by the user's ruling; register S20). */
     com.legend.sql.SqlExpr.FloatLit.Kind floatLiteralKind();
 
+    /** Whether this dialect writes {@code erf} itself: for one that does not, the lowering writes a formula in its place
+     *  ({@code lowering.ErfFormula}). */
+    boolean hasErf();
+
+    /** What the planner tells the lowering of this dialect's database. */
+    default com.legend.sql.TargetFacts facts() {
+        return new com.legend.sql.TargetFacts(floatLiteralKind(), hasErf());
+    }
+
     /** A query as SQL text: a statement with no bound parameters (one reaching the text is refused). */
     String render(SqlQuery query);
 
@@ -411,6 +420,12 @@ public interface SqlDialect {
      *  the dialect's class, naming two databases outside their owners (the dialect program's owner guard). */
     default HostOperations hostOperations() {
         return new HostOperations.Refused(getClass().getSimpleName());
+    }
+
+    /** How this database lands a batch in tables that keep their history, written beside its dialect; null where it is
+     *  not written yet. */
+    default @com.legend.base.Nullable BatchLanding batchLanding() {
+        return null;
     }
 
     /** An effect segment's statements as ONE script (block-compiler stage 3): the

@@ -534,35 +534,42 @@ public final class Boundary {
     }
 
     /**
-     * HOW A DATASET'S ROWS LAND, AS PLANS (an ingest's plans: docs/DESK_DATA_ROADMAP_2026_10_29.md C0, the user's go of
-     * 2026-11-14): {@code request} is {@code {"databaseType", "model", "database", "schema", "table", "held"}} -- the
-     * host's database's type, the model's text, a table an ingest's dataset makes (reached from that Database through its
-     * includes), and the name the host holds each batch under. Any other key is refused by name, so no row can ride in
-     * one. The answer is {@code {"make", "land", "keep", "keepEvery"}}: the three plans (PlanJson's text; {@code keep}
+     * HOW DATASETS' ROWS LAND, AS PLANS (an ingest's plans: docs/DESK_DATA_ROADMAP_2026_10_29.md C0, the user's go of
+     * 2026-11-14): {@code request} is {@code {"databaseType", "model", "tables", "held"}} -- the host's database's type,
+     * the model's text, read once for every table, the tables ({@code {"database", "schema", "table"}}, each one an
+     * ingest's dataset makes, reached from that Database through its includes), and the name the host holds each batch
+     * under. Any other key is refused by name, so no row can ride in one. The answer is an array, each table's
+     * {@code {"make", "land", "keep", "keepEvery"}} in order: the three plans (PlanJson's text; {@code keep}
      * and its cadence {@code keepEvery}, rows arrived between two runs, null for a dataset that keeps every row), each one
      * HOST_SESSION load the host's runner runs ({@code com.legend.planner.IngestPlanner}). A model this host holds is
      * read as held, compiled no more.
      */
     public static String ingestPlans(String request) {
         com.legend.json.Json.Obj in = com.legend.json.Json.parseObject(request);
-        only(in, "an ingest's plans", "databaseType", "model", "database", "schema", "table", "held", "deployment");
+        only(in, "an ingest's plans", "databaseType", "model", "tables", "held", "deployment");
         String databaseType = in.getString("databaseType");
         com.legend.sql.dialect.SqlDialect dialect = dialectOf(databaseType);
         com.legend.executionplan.DatabaseType type =
                 com.legend.planner.ConnectionPlans.type(com.legend.database.Databases.named(databaseType));
         return MODELS.withText(in.getString("model"), ctx -> {
-            com.legend.planner.IngestPlanner.Plans plans = com.legend.planner.IngestPlanner.plans(dialect, type,
-                    new com.legend.planner.LoadPlanner.DeclaredTable(ctx, in.getString("database"),
-                            in.getString("schema"), in.getString("table")), in.getString("held"),
-                    // what the table keeps: the deployment's keep for its dataset (docs/DEPLOYMENT_DESIGN_2026_11_14.md
-                    // step 5), else the ingest's own retention
-                    in.has("deployment") ? in.getString("deployment") : null);
-            java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
-            out.put("make", com.legend.executionplan.PlanJson.write(plans.make()));
-            out.put("land", com.legend.executionplan.PlanJson.write(plans.land()));
-            out.put("keep", plans.keep() == null ? null : com.legend.executionplan.PlanJson.write(plans.keep()));
-            out.put("keepEvery", plans.keepEvery());
-            return com.legend.json.Json.toCompact(out);
+            java.util.List<Object> all = new java.util.ArrayList<>();
+            for (com.legend.json.Json.Node n : in.getArr("tables").items()) {
+                com.legend.json.Json.Obj table = (com.legend.json.Json.Obj) n;
+                only(table, "a table landed", "database", "schema", "table");
+                com.legend.planner.IngestPlanner.Plans plans = com.legend.planner.IngestPlanner.plans(dialect, type,
+                        new com.legend.planner.LoadPlanner.DeclaredTable(ctx, table.getString("database"),
+                                table.getString("schema"), table.getString("table")), in.getString("held"),
+                        // what the table keeps: the deployment's keep for its dataset
+                        // (docs/DEPLOYMENT_DESIGN_2026_11_14.md step 5), else the ingest's own retention
+                        in.has("deployment") ? in.getString("deployment") : null);
+                java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+                out.put("make", com.legend.executionplan.PlanJson.write(plans.make()));
+                out.put("land", com.legend.executionplan.PlanJson.write(plans.land()));
+                out.put("keep", plans.keep() == null ? null : com.legend.executionplan.PlanJson.write(plans.keep()));
+                out.put("keepEvery", plans.keepEvery());
+                all.add(out);
+            }
+            return com.legend.json.Json.toCompact(all);
         });
     }
 

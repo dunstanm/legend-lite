@@ -22,6 +22,7 @@ Mapping market_data::Mapping
       ACT_365F: ['ACT_365F'],
       THIRTY_360: ['THIRTY_360'],
       THIRTY_E_360: ['THIRTY_E_360'],
+      THIRTY_E_360_ISDA: ['THIRTY_E_360_ISDA'],
       ACT_ACT_ISDA: ['ACT_ACT_ISDA']
    }
 
@@ -71,18 +72,27 @@ Mapping market_data::Mapping
       fixings[mdFixing]: [market_data::Store]@Md_FixingIndex
    }
 
+   market_data::MdMarket[mdMarket]: Relational
+   {
+      ~primaryKey ( [market_data::Store]MD_MARKET.MARKET_ID )
+      ~mainTable [market_data::Store]MD_MARKET
+      marketId: [market_data::Store]MD_MARKET.MARKET_ID,
+      marketDate: [market_data::Store]MD_MARKET.MARKET_DATE,
+      knots[mdCurveKnot]: [market_data::Store]@Md_KnotMarket
+   }
+
    market_data::MdFixing[mdFixing]: Relational
    {
       ~primaryKey
       (
          [market_data::Store]MD_FIXING.RATE_INDEX,
          [market_data::Store]MD_FIXING.FIXING_DATE,
-         [market_data::Store]MD_FIXING.PUBLISHED_AT
+         [market_data::Store]MD_FIXING.RECEIVED_AT
       )
       ~mainTable [market_data::Store]MD_FIXING
       rateIndex: [market_data::Store]MD_FIXING.RATE_INDEX,
       fixingDate: [market_data::Store]MD_FIXING.FIXING_DATE,
-      publishedAt: [market_data::Store]MD_FIXING.PUBLISHED_AT,
+      receivedAt: [market_data::Store]MD_FIXING.RECEIVED_AT,
       fixingRate: [market_data::Store]MD_FIXING.FIXING_RATE
    }
 
@@ -121,7 +131,8 @@ Mapping market_data::Mapping
       pillar: [market_data::Store]MD_CURVE_KNOT.PILLAR,
       knotDate: [market_data::Store]MD_CURVE_KNOT.KNOT_DATE,
       knotValue: [market_data::Store]MD_CURVE_KNOT.KNOT_VALUE,
-      curve[mdCurve]: [market_data::Store]@Md_KnotCurve
+      curve[mdCurve]: [market_data::Store]@Md_KnotCurve,
+      market[mdMarket]: [market_data::Store]@Md_KnotMarket
    }
 
    market_data::MdDiscountBinding[mdDiscountBinding]: Relational
@@ -145,10 +156,12 @@ Mapping market_data::Mapping
       ~primaryKey
       (
          [market_data::Store]MD_INDEX_BINDING.MODEL_ID,
+         [market_data::Store]MD_INDEX_BINDING.CSA,
          [market_data::Store]MD_INDEX_BINDING.RATE_INDEX
       )
       ~mainTable [market_data::Store]MD_INDEX_BINDING
       modelId: [market_data::Store]MD_INDEX_BINDING.MODEL_ID,
+      csa: [market_data::Store]MD_INDEX_BINDING.CSA,
       rateIndex: [market_data::Store]MD_INDEX_BINDING.RATE_INDEX,
       projCurveId: [market_data::Store]MD_INDEX_BINDING.PROJ_CURVE_ID,
       projCurve[mdCurve]: [market_data::Store]@Md_ProjectionCurve,

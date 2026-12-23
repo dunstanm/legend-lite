@@ -203,7 +203,7 @@ public final class Compiler {
         return answer(a);
     }
 
-    /** How a dataset's rows land, as plans ({@code Boundary.ingestPlans}: an ingest's make, land and keep, the roadmap's C0):
+    /** How datasets' rows land, as plans ({@code Boundary.ingestPlans}: an ingest's make, land and keep, the roadmap's C0):
      *  the tab's {@code ingestPlansOrError}, a headless host's. */
     @CEntryPoint(name = "lite_ingest_plans")
     static CCharPointer ingestPlans(IsolateThread thread, CCharPointer request) {

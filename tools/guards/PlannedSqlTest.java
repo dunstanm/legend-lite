@@ -230,7 +230,9 @@ class PlannedSqlTest {
             Map.entry("datacube/demo/widget-loader.ts", List.of("model.send(")),
             // 2026-11-15 (C5-T step 4): the bridge's connection moved out of host.ts into its own run module, the same send
             Map.entry("datacube/src/headless/connection.ts", List.of("calls.query(")),
-            Map.entry("engine-client/src/duckdb.ts", List.of("conn.insertArrowFromIPCStream", "conn.query(", "prepared.query(", "prepared.query(", "prepared.send(", "this.#conn.prepare(", "this.#conn.query(")),
+            // 2026-12-23 (the swaps desk's start): a planned query's answer made the table a land plan attaches, as DuckDB
+            // wrote it (HeldConnection.answerInto): its send, a PlannedSql, and its import
+            Map.entry("engine-client/src/duckdb.ts", List.of("conn.insertArrowFromIPCStream", "conn.insertArrowTable", "conn.insertArrowTable", "conn.query(", "conn.query(", "prepared.query(", "prepared.query(", "prepared.send(", "this.#conn.prepare(", "this.#conn.query(")),
             Map.entry("query/src/app/app.ts", List.of("recent.query(")),
             Map.entry("query/src/ui/queries.ts", List.of("recent.query(")));
     /** Each worker the product starts, by call site (2026-11-15, the C5-T last round's T4). */
@@ -249,8 +251,11 @@ class PlannedSqlTest {
             // the desk's model home; the market world's crypto feed (K2: a public WebSocket, OTHER_HTTP_KEPT); and the
             // live DuckDB's connections, each a DuckDbEngine the tab's DuckDbInTab.connect makes (the live market's host
             // and stage A's measurement)
-            Map.entry("datacube/demo/deephaven/market/desk.ts", List.of("modelHome.connect(")),
-            Map.entry("datacube/demo/market-sim/local-host.ts", List.of("o.duck.connect(")),
+            // (2026-12-23, the swaps desk, docs/designs/2026-12-23-swaps-desk.md: the host the two desks share asks the
+            // model home, where the trading desk's own did, and each desk's world connects the tab's DuckDB)
+            Map.entry("datacube/demo/live-desk.ts", List.of("modelHome.connect(")),
+            Map.entry("datacube/demo/market-sim/local-host.ts", List.of("duck.connect(")),
+            Map.entry("datacube/demo/swaps/local-host.ts", List.of("duck.connect(")),
             Map.entry("datacube/demo/market-sim/market.ts", List.of("feed.connect(", "this.feed.connect(")),
             Map.entry("datacube/demo/market-sim/measure/measure.ts", List.of("tab.connect(")),
             Map.entry("datacube/demo/torture.mjs", List.of("db.connect(")),
@@ -316,6 +321,9 @@ class PlannedSqlTest {
             Map.entry("datacube/demo/engine.ts", List.of("fetch(input")),
             Map.entry("datacube/demo/page-config.ts", List.of("fetch(url")),
             Map.entry("datacube/demo/planners.ts", List.of("fetch(health")),
+            // 2026-12-23 (the swaps desk, docs/designs/2026-12-23-swaps-desk.md; the trading desk's since that day too): a
+            // desk's saved page, a file of the site's
+            Map.entry("datacube/demo/live-desk.ts", List.of("fetch(desk.page")),
             Map.entry("datacube/demo/verify-calc-vocabulary.mjs", List.of("fetch(`${ENGINE}/api/server/v1/info`")),
             Map.entry("datacube/demo/verify-engine-differential.mjs", List.of("fetch(`${ENGINE}/api/server/v1/info`")),
             Map.entry("datacube/demo/verify-engine.mjs", List.of("fetch(`${API}${path}`")),

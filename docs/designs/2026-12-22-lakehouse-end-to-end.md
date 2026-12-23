@@ -90,15 +90,38 @@ Deployment trades::OnPostgres
 }
 ```
 
+**What a row says.** Every table has the same two columns after its dataset's own: `LAKE_IN_ID`, the batch a row came
+in, and `LAKE_OUT_ID`, the last batch it was current in, which is 999999999 while it is. So one rule reads the current
+rows of any table, and one reads any table as of a batch. All else about a batch is in `batch_metadata`, below.
+
 **What a batch does.** To close a row is to set its `LAKE_OUT_ID` to the batch before.
 
 | The dataset | The batch |
 |---|---|
-| Append only | adds its rows and changes none |
+| Append only | adds its rows, and none is ever closed |
 | Snapshot | compares: closes the rows that changed or are gone, adds the changed and new ones, leaves the rest alone |
-| Snapshot with `OverwriteOnSnapshot` | closes every open row and adds every row, with no compare |
+| Snapshot with `OverwriteOnSnapshot` | closes every open row and adds every row, with no compare and no digest |
 | Snapshot with partitions | does either of those, but only within the partitions its rows hold |
-| Incremental, with partitions or without | matches by key, whichever partition the old row is in: closes and adds what changed, only closes what is marked deleted, touches no other key |
+| Incremental, with partitions or without | matches by key: closes and adds what changed, only closes what is marked deleted, touches no other key |
+
+**A partition is part of the key,** so to match by key is to match by partition too. A snapshot or an incremental whose
+key leaves out one of its partition columns is refused by name: one key could be current in two partitions at once, and
+a join would take both.
+
+**What marks a row deleted** is the ingest's `deleteIndicator`: a field, and the values of it that say so. A field that
+is one of the dataset's columns stays in its table, as on a live target. One that is not, as in most of legend-studio's
+own examples, is the file's last column, read only to mark. (Added 2026-12-23.)
+
+**A row's digest,** `LAKE_DIGEST`, which a milestoned table has before those two columns, is worked out only where rows
+are compared. With `OverwriteOnSnapshot` the column is there and empty: legend-studio lists it for such a dataset too,
+and a dataset can then go from one way to the other without its table being made again.
+
+(Amended 2026-12-22. The user: "Data tables need batch in and batch out right?", "Append only only ever adds 99999999
+rows", "Partition does by PK and partition", "Then everything else goes in metadata table?"; then "Digest of each row
+for snapshot only if not doing the full rewrite please"; and "Let's do it" to what was put, the lock's own table and the
+index below among it. This page had an append-only table keep `LAKE_BATCH_ID` and `LAKE_APPEND_TIME`, wrongly as
+upstream's: in legend-studio those are the columns of a dataset's append log, `|incoming`. And it had an incremental
+batch match a key whichever partition the old row was in.)
 
 Batch 2 is a corrected Tuesday, in a snapshot partitioned by day:
 
@@ -119,19 +142,38 @@ there the second is refused at once, and so is a load into a file that a running
 go ten minutes after its last query.
 
 **Lite's own two tables** sit beside the data: `batch_metadata`, with the nine columns `#I{…|metadata}#` returns, a row
-for each dataset in each batch; and `batch_lock`, a row for each ingest, with its last batch number.
+for each dataset in each batch; and `batch_lock`, a row for each ingest, with its last batch number. The lock is a table
+of its own, as it is in legend-engine's loader: it has to be there before a batch begins, and `batch_metadata` lists the
+batches that landed.
 
 **The same load twice lands once.** A load has a request id: the caller's (`eod-2026-12-22`), or else the SHA-256 of its
 files. An id that has landed does nothing and says which batch it was; the same id with other files is refused. Two
 deliveries that really are alike, byte for byte, each need an id of their own.
 
+A snapshot's file that landed before and comes again with no id of the caller's does nothing while its rows are as it
+left them. Once a later batch has changed them, in its partitions where it has any, its delivery is refused: it may come
+late, or the data may have gone back to it, and only its sender knows which. An incremental's file is the same for the
+keys it holds. So is either's where its delivery would do nothing, and the model has since changed how it is read: its key
+or partitions, what marks a row deleted, or how it writes its dates. Its rows are then not what it says now. Downside: a
+script that sends no ids can stop at an old file, or after such a change.
+(Added 2026-12-22; this page had such a snapshot do nothing, which left the table wrong where the data had gone back.
+The user: "Okay", asked "Want me to build option 5 into #448, and then merge it into main once its checks and the second
+review pass?", option 5 being this, the narrowest of five put with their downsides. Amended 2026-12-23: it was said of
+snapshots alone, and of a whole delivery, so an old file sent beside another dataset's new one still landed; and a file
+sent again once the model's reading of it was put right did nothing.)
+
 **A key now has many rows.** Lite's class queries match rows by a table's declared key, so over every version they could
 mix a key's versions together. The table's key becomes the dataset's key with `LAKE_IN_ID`, as legend-engine's own
 tests declare theirs. A live landing, which keeps one row a key, goes on matching by the dataset's own key.
 
+**On Postgres a milestoned table has an index of its open rows alone,** since every full rewrite leaves another whole
+set of closed ones to read past. With 200,000 rows a batch, reading the current rows took 21 ms after one batch and
+180 ms after twenty; with the index it took 19 ms, and the next batch 2.8 s where it had taken 2.7 s. DuckDB took under
+2 ms throughout, and needs none.
+
 **Reading the past.** `->forVectorJSON('{"trades__Trades": {"batchId": 102}}')`, upstream's, gives the rows as they were
-at batch 102: `LAKE_IN_ID <= 102 AND LAKE_OUT_ID >= 102`. An append-only table keeps each row's batch and time in
-upstream's `LAKE_BATCH_ID` and `LAKE_APPEND_TIME`, which a plain read does not show, so it reads the same way.
+at batch 102: `LAKE_IN_ID <= 102 AND LAKE_OUT_ID >= 102`, on every table. A plain read of an append-only dataset shows
+neither column, as in legend-studio.
 
 **The load command** is `load`, in the server's own program. It takes the model, the deployment, the ingest, a file for
 each dataset and an optional request id, and prints the batch's number and its counts. The planner writes the plan, SQL
@@ -139,7 +181,12 @@ and data only; exec opens the session and runs it.
 - *Signing in:* the model names the user and the password (`auth: UserNamePassword`), and the command reads each from
   the environment variable of that name, as legend-engine's environment vault does. Whoever runs it is the caller.
 - *Files:* DuckDB reads the file itself, as today. Postgres is on another machine, so the plan gains one kind of step:
-  lite hands the file's bytes to Postgres's own reader (`COPY`) and parses nothing.
+  lite hands the file's bytes to Postgres's own reader (`COPY`) and changes none of them. It refuses a file with a line
+  that reader would take, without an error, for other rows. (Amended 2026-12-22; this said "and parses nothing".)
+- *Dates and times in a file* are written as the ingest says, in Legend's own settings, for the whole file or for one
+  column: `Delta<CSV(dateFormat='dd/MM/yyyy', timestampFormat='dd/MM/yyyy HH:mm', timeZone='America/New_York')>`. Where
+  it says nothing they are ISO 8601's, in UTC. A value written any other way is refused, so a file means the same on
+  every database. (Added 2026-12-22; the user: "Why not do it properly right now".)
 
 **Upstream's cleaning settings** (`preprocessors`: drop exact duplicates, the highest version wins, trim spaces, keep
 the times beside the batch numbers) come last in the step. Until then they are refused by name, as today.
@@ -149,7 +196,8 @@ the times beside the batch numbers) come last in the step. Until then they are r
 - **Step 3:** whether lite's own `#P{}` reads use the deployed view. Recommended: no, so that an answer never depends on
   what is deployed. The views and functions are for other tools.
 - **Step 4:** the loader's stage is tested (`docs/records/deephaven-matview-spike-2026-12-20.md`). On a history target a
-  view's rows land as a batch: a snapshot of its function, or only what `|incoming` holds.
+  view's rows land as a batch: a snapshot of its function, or only what `|incoming` holds (whose `LAKE_BATCH_ID` and
+  `LAKE_APPEND_TIME` are a row's `LAKE_IN_ID` and that batch's time).
 - **Step 5:** one small partitioned load was tried on each cloud database on 2026-12-22, and a batch that broke halfway
   left nothing behind on any of them (`docs/records/lakehouse-cloud-trial-2026-12-22.md`). Snowflake and BigQuery do it
   in one transaction. Databricks' ordinary tables cannot join one, so there a batch is one `MERGE` a table, and its
@@ -176,8 +224,8 @@ the times beside the batch numbers) come last in the step. Until then they are r
   - legend-engine's own cases, its input files landed by lite and compared with its expected rows (every column but the
     digest, which its files name): append only, snapshots with and without partitions, incremental with and without
     deletes;
-  - the two snapshot options give the same current rows, and so do a history target and the tab's live target given the
-    same deliveries;
+  - the two snapshot options give the same current rows, their digests aside, and so do a history target and the tab's
+    live target given the same deliveries;
   - after every batch the current rows are saved, and at the end a read at each batch gives them back;
   - a class read over every version, with a total over its children, gives each version its own total;
   - a batch that breaks at each stage leaves nothing; the same load twice lands once; two loads at once never mix;
@@ -195,7 +243,9 @@ Five questions, put on 2026-12-22 and answered "Yes" the same day, each as recom
    written. Without it, lite compares, and an unchanged row is left alone; an incremental batch always compares.
    November's default closed everything, with the compare as an option. That the setting means this is read from two
    public sources, not seen on a real Lakehouse: legend-studio drops the digest for such a dataset, and the loader needs
-   a digest only to compare. Downside: a large snapshot that does not set it loads more slowly.
+   a digest only to compare. Downside: a large snapshot that does not set it loads more slowly. (Corrected 2026-12-22:
+   not where few rows change. Of 1,000,000 rows with 1% changed, the compare took 4.1 s on Postgres, and closing and
+   writing everything 7.3 s.)
 2. **Batches are numbered for each ingest, not for each table,** as November had it. Upstream reads the past by one
    batch number for each ingest, and its loader can number several datasets together. Downside: two datasets of one
    ingest cannot load at the same moment.
@@ -205,8 +255,10 @@ Five questions, put on 2026-12-22 and answered "Yes" the same day, each as recom
    could write to the database. Downsides: whoever runs the command needs the model and the database's password on that
    machine, and a DuckDB file must not be open in a running lite server.
 5. **A snapshot keeps history only in a dataset declared `BatchMilestoned`.** The user's words of 2026-12-18 gave an
-   append-only one the same. It has no columns to close a row with, so a history target refuses the pair by name and
-   says which word to write. Downside: a model that pairs them must change that word; none of the demos does.
+   append-only one the same. Its rows are never closed, and a plain read of it would show every snapshot's rows with
+   nothing to tell the current ones by, so a history target refuses the pair by name and says which word to write.
+   Downside: a model that pairs them must change that word; none of the demos does. (Amended 2026-12-22; this said that
+   an append-only table has no columns to close a row with, and it has them now.)
 
 ## Tier and landing
 
@@ -215,8 +267,8 @@ This page lands on the user's word. Its ten pull requests are tier 2, in order:
 - **Step 1:** (a) partitions refused; (b) `#P{}` in core, with parameters; (c) `#I{}` and `latest()` in core; (d) both
   in Query, DataCube, saved queries and the demo.
 - **Step 2:** (a) the history target, its two tables and append only, from CSV files; (b) the `load` command, its
-  sign-in and safe re-runs; (c) snapshots, both options, with partitions and the wider key; (d) incremental; (e)
-  reading the past and `|metadata`; (f) Parquet and JSON files, and the cleaning settings.
+  sign-in and safe re-runs; (c) snapshots, both options, with partitions, the wider key and the index; (d) incremental;
+  (e) reading the past and `|metadata`; (f) Parquet and JSON files, and the cleaning settings.
 
 None needs `run-cloud`. New register rows: `#I{}`, `latest()`, the history target and the empty snapshot. Amended:
 `data-product-shape`, `batch-milestoned-digest`, `ingest-read-modes`, `lakehouse-ingest-grammar`, `deployment-element`.

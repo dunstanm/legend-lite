@@ -131,9 +131,14 @@ export function enumsAsStrings(source: ValueSpecification, named: ReadonlySet<st
   return out;
 }
 
+/** The kinds of element a saved query is opened by: what it names (a data space, a data product), what its runtime runs on
+ *  (runtime-connections.ts), and the enumerations its columns may be of. */
+export const OPENED_BY: readonly string[] = ['dataSpace', 'dataProduct', 'runtime', 'connection', 'lakehouseDeployment', 'Enumeration'];
+
 /** What reads a project's model for a saved query: the host's compiler -- its elements, a lambda's text parsed. */
 export interface QueryReading {
-  elements(model: string): Promise<readonly unknown[]>;
+  /** The model's elements, of `kinds` alone where given. */
+  elements(model: string, kinds?: readonly string[]): Promise<readonly unknown[]>;
   parse(text: string): Promise<Lambda>;
 }
 
@@ -191,7 +196,7 @@ export async function savedQueryRead(
   q: Pick<Query, 'name' | 'groupId' | 'artifactId' | 'versionId' | 'content' | 'executionContext' | 'defaultParameterValues'>,
   model: string, reading: QueryReading, deploymentOf = noDeployment,
 ): Promise<SavedQueryRead> {
-  const elements = await reading.elements(model) as ModelElement[];
+  const elements = await reading.elements(model, OPENED_BY) as ModelElement[];
   const context = contextOf(q, elements);
   const parsed = await reading.parse(q.content);
   const values = new Map<string, BoundValue>();

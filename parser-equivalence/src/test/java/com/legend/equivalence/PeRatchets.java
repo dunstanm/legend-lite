@@ -65,6 +65,10 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/integration/TsEwmaFormsTest.java 0 -> 1 (2026-12-11, PR #247, a"
                     + " new test file): its model template, whose connection is a %s the test fills per database, which"
                     + " the reference parser cannot read, as TsDocumentsTest's; its store matches (own_corpus.matched 1)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/ErfIntegrationTest.java 0 -> 1 (2026-12-21, PR #107,"
+                    + " a new test file): its model template, whose connection's type and test data are each a %s the"
+                    + " test fills per database, which the reference parser cannot read, as TsEwmaFormsTest's; it has no"
+                    + " other element",
             "own_corpus.rejected:src/test/java/com/legend/sql/dialect/NarrowedStarReadsTest.java 0 -> 3 (2026-12-12, PR"
                     + " #249, a new test file): its model is joined from pieces around each case's column names and"
                     + " connection, so the reference parser reads three fragments, never the model; it has no other"
@@ -201,7 +205,28 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/integration/PricingTablesTest.java 0 -> 1 (2026-12-22, PR #436, a"
                     + " new test file): its connection and runtime, whose database type and seeded rows are %s the test"
                     + " fills per database, which the reference parser cannot read, as TsDocumentsTest's; the model it"
-                    + " compiles is the projects' own files, and it has no other element");
+                    + " compiles is the projects' own files, and it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/integration/PricingValuesTest.java 0 -> 1 (2026-12-22, PR #449, a"
+                    + " new test file): its connections and runtimes, whose database type and seeded rows are %s the test"
+                    + " fills per database, as PricingTablesTest's; the model it compiles is the projects' own files, and it"
+                    + " has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/exec/HistoryLoads.java 0 -> 1, a new test file (2026-12-22, step"
+                    + " 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day): its one model"
+                    + " template, whose ingest, datasets and database are each a %s a test fills, which the reference"
+                    + " parser cannot read; it lands a ###Lakehouse ingest on a Deployment's history target, lite's own"
+                    + " declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/exec/HistorySnapshots.java 0 -> 1, a new test file (2026-12-22, the"
+                    + " snapshots of step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that"
+                    + " day): the class, the mapping and the runtime a test reads its history by, over a database that"
+                    + " includes the ingest of HistoryLoads's template, its connection a %s the test fills; lite's own"
+                    + " declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java 0 -> 2, a new test file (2026-12-22,"
+                    + " the load command, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user"
+                    + " that day): its model's two files, a ###Lakehouse ingest and the Deployments that land it, lite's"
+                    + " own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/CompilerModuleTest.java 0 -> 1 (2026-12-22, the load command,"
+                    + " whose model is several files): a class no parser reads, for the test that its refusal names the"
+                    + " file it is in");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

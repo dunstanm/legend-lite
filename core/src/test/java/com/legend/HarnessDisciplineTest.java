@@ -189,6 +189,10 @@ class HarnessDisciplineTest {
             // CrossStoreGuard: the stores and connections a query names, collected in sorted sets and maps so the
             // refusal's message names them in one order (names, not a result)
             Map.entry("CrossStoreGuard.java", 5),
+            // HistoryPlanner (2026-12-22, the load command's review, M1): a delivery's files, each digest with its
+            // table's name, sorted before they are hashed into the id of a load given none, so that the order the
+            // model writes its datasets in changes no id (names, not a result)
+            Map.entry("HistoryPlanner.java", 1),
             // MetamodelSeeds: two record accessors, a relation's declared DISTINCT flag and a mapping's distinct()
             // -- false positives of the regex
             Map.entry("MetamodelSeeds.java", 2),

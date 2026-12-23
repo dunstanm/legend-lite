@@ -11,6 +11,11 @@ times are instants; curves that read each other are solved together. Signed off 
 all", to "Shall I add points 1 to 5 to the design on #404, review it, merge it into main, and post this reply to
 dunstanm there?"
 
+**Amended 2026-12-22** by `2026-12-22-pricing-data-model.md` (the data-model page below), which now holds the tables:
+contracts' terms apart from trades, valuations apart from scenarios, and the history of both. Signed off by the user,
+2026-12-22: "Yes sign off with swaps first and ask Dunstan", to "Do you sign off #442 with swaps priced first, and
+shall I post its five questions to dunstanm there?"
+
 This page is the shape of pricing and risk in lite for every product a bank trades, and the order to build it in.
 Version 1, linear rates, is its first phase: `2026-12-20-pricing-v1-linear-rates.md`, revised to match. The work starts
 with spikes (below). dunstanm's review continues alongside them, and can still change names, project boundaries and the
@@ -55,8 +60,8 @@ rate/discount should all be configurable", what "the right shape of the tables a
   outside lite. Their answers are test input, frozen in the repository. Nothing in lite or its tests runs them.
 - **G6, G7 and invariant 4:** the database does the work. Nothing falls back and nothing defaults: every convention a
   valuation reads is stated in data, or the row that lacks it is refused by name.
-- **G10, determinism:** a valuation reruns to the same answer. Fixings carry the time they were published, and
-  simulations their seed.
+- **G10, determinism:** a valuation reruns to the same answer. What it reads keeps its history (the data-model page),
+  and simulations their seed.
 - **#TS's lean SQL:** `2026-12-12-ts-lean-sql.md` and `2026-12-13-ts-line-check-once.md`. SQL size pins only go down,
   and each check runs once, where its input is first read.
 - **The project contract** (`projects/CONTRACT.md`): one project a folder, its own prefix, its dependencies declared in
@@ -68,18 +73,19 @@ rate/discount should all be configurable", what "the right shape of the tables a
 
 ## The approach
 
-### The shape: five inputs, three steps, one chain for risk
+### The shape: six inputs, three steps, one chain for risk
 
 ```
  reference data   calendars; rate indices and their conventions
- trades           a trade, its payouts, and each payout's terms
+ contracts        a contract's payouts, and each payout's terms
+ trades           who is in a contract, on which side, and since when
  market data      a market's curve knots, fixings; later quotes, surfaces, spots
  curve models     which curves exist, how each is read, which discounts or projects what
- scenarios        a base market, a valuation time, and shocks over risk factors
+ valuations       a market and a time; and scenarios: shocks over risk factors
                                     |
  1. resolve   (dates only)   payouts -> primitive rows, one shape for each kind
  2. static    (dates only)   the dates each curve is asked, their interpolation weights, year fractions
- 3. warm      (rates)        each scenario's market -> discount factors, forwards -> values -> sums
+ 3. warm      (rates)        each market, shocked -> discount factors, forwards -> values -> sums
  risk                        the same rows, chained by joins: value -> its inputs -> knots -> quotes
 ```
 
@@ -102,9 +108,9 @@ describes the product.
 | Our kind | CDM's | What it is | Phase |
 |---|---|---|---|
 | rate | `InterestRatePayout` | a leg: fixed, term-rate or overnight compounded coupons; later inflation and CMS | 1 |
-| amount | (held inside other payouts) | known amounts on known dates: principal exchanges, fees, a bond's redemption | 1 |
+| amount | (held inside other payouts) | known amounts on known dates: principal exchanges, a bond's redemption. A trade's own fees are trade-capture's | 1 |
 | settlement | `SettlementPayout` | a forward exchange: an FX forward, or a forward on a bond or on shares | 2 |
-| option | `OptionPayout` | a right, at its exercise times, to enter other payouts of the same trade or to end them | 3 (European), 5 (Bermudan, American) |
+| option | `OptionPayout` | a right, at its exercise times, to enter other payouts of the same contract or to end them | 3 (European), 5 (Bermudan, American) |
 | performance | `PerformancePayout` | an equity's or an index's return and its dividends; later variance | 3 |
 | credit default | `CreditDefaultPayout` | protection on a reference entity; its premium is a rate payout | 4 |
 | commodity | `CommodityPayout` | a commodity's floating price | later |
@@ -129,54 +135,55 @@ How products combine:
 | Credit default swap | 1 rate (the premium) and 1 credit default |
 | Autocallable note | 1 scripted: its coupons, its early redemption and its final redemption |
 
-The tables, in the pricing project:
-- **`PR_PAYOUT`**: one row for each payout, keyed by `(TRADE_ID, PAYOUT_ID)`, with its kind and its direction (+1
-  received or bought, −1 paid or sold). It lets the library list a trade's payouts and refuse a payout whose terms are
-  missing or held twice. It is also what an option names when it says which payouts it is a right over.
-- **One terms table for each kind**, keyed the same way: `PR_RATE_PAYOUT` and `PR_AMOUNT_PAYOUT` in phase 1, the
-  others in their phases.
-- **`PR_CASHFLOW`**, #108's booked cashflows, stays as an input. A book resolved elsewhere enters at the primitive
-  level.
+**The tables are the data-model page's:** each contract's terms by version, a list of its payouts, one terms table for
+each kind, and #108's booked cashflows, which enter at the primitive level.
+- A payout has a kind and a direction (+1 received, −1 paid, as the contract's buyer sees it). The list lets the library
+  refuse a payout whose terms are missing or held twice. It is also what an option names when it says which payouts it
+  is a right over.
+- Phase 1 has the rate and amount payouts. Each later kind brings its terms table in its phase.
 - **An option's exercise times are instants** (a date and time in UTC), not dates. The cut (10:00 in New York, 15:00
   in Tokyo) and daylight saving move an FX option's value in its last days, so its time to expiry runs from the
   valuation's instant to the exercise's.
-- **The trade itself** is trade-capture's (`TC_TRADE`). Netting sets, which XVA needs, come with phase 6.
+- **The trade itself** is trade-capture's (`TC_TRADE_VERSION`). Netting sets, which XVA needs, come with phase 6.
 - **A trade's CSA picks its discount curve.** It names a set of collateral terms (euro cash at €STR, say, or no
   collateral), not a legal agreement. It is found by a stated rule:
-  - the trade's own, where it has one (a side letter: a nullable column on the trade);
-  - else the one its two legal entities trade under, from a table keyed by the pair: its book's entity (everything in
-    one book belongs to one entity) and its counterparty's;
+  - the trade's own, where it has one (a side letter: a nullable column on the trade's version);
+  - else the one its two legal entities trade under on that day, from a table keyed by the pair: its book's entity
+    (everything in one book belongs to one entity) and its counterparty's;
   - else the trade is refused by name.
 
   `legal-core` and `collateral-core` keep the agreements themselves. The pair's row is the label pricing reads, so two
-  entities with no collateral, or with an old agreement and a new one, still have one answer. A clearing house is a
-  counterparty like any other. A trade that will clear carries the clearing house's CSA as its own from its trade
-  date, so its value does not jump when it clears.
+  entities with no collateral, or with an old agreement and a new one, still have one answer on any day. Trades that
+  stay under the old one name it as their own. A clearing house is a counterparty like any other. A trade that will
+  clear carries the clearing house's CSA as its own from its trade date, so its value does not jump when it clears.
 
 ### Conventions are data, from closed lists
 
-- **Every choice a valuation depends on is a column**, on the curve, the rate index or the payout. Its values come from
-  a closed list: a Pure enumeration with an enumeration mapping, as #108 already does for interpolation (its review
-  item: an unknown method "priced silently", fixed by an enumeration).
+- **Every choice a valuation depends on is a column**, on the curve, the rate index or the payout, or sets the flag
+  that says the contract has a term the columns do not hold. A column's values come from a closed list: a Pure
+  enumeration with an enumeration mapping, as #108 already does for interpolation (its review item: an unknown method
+  "priced silently", fixed by an enumeration).
 - **Nothing defaults.** A payout states every convention it uses, and the library never fills one in. A booking tool
   may copy a rate index's conventions into a new payout, but that is the booking's business: what is stored is what is
   priced. A missing or unknown value is refused by name (`INVALID_PAYOUT`, `INVALID_CURVE`).
-- **Each value on a list costs three things:** its formula, its sensitivity (for the risk chain) and a frozen QuantLib
-  case. So a value joins its list when a real book needs it, not before.
+- **Each value a phase prices costs three things:** its formula, its sensitivity (for the risk chain) and a frozen
+  QuantLib case. So a value is priced when a real book needs it. A list can hold a value sooner, and it is refused by
+  name until then.
 - **Phase 1's lists** (the details are version 1's):
-  - **Day counts:** ACT/360, ACT/365F, 30/360 (ISDA's bond basis), 30E/360 and ACT/ACT (ISDA). ACT/ACT (ICMA) comes
-    with bonds in phase 2, and BUS/252 when a book needs it. A day count reads the period it accrues, not two bare
-    dates: 30E/360 (ISDA) treats the last day of February differently when the period ends on the termination date,
-    and ACT/ACT (ICMA) needs the coupon's reference period. So a new day count is one new formula, and its callers do
-    not change.
-  - **Business-day conventions:** following, modified following, preceding, modified preceding and unadjusted, with or
-    without the end-of-month rule.
+  - **Day counts:** ACT/360, ACT/365F, 30/360 (ISDA's bond basis), 30E/360, 30E/360 (ISDA) and ACT/ACT (ISDA). ACT/ACT
+    (ICMA) comes with bonds in phase 2, and BUS/252 when a book needs it. A day count reads the period it accrues, not
+    two bare dates: 30E/360 (ISDA) treats the last day of February differently when the period ends on the contract's
+    termination date, and ACT/ACT (ICMA) needs the coupon's reference period. So a new day count is one new formula,
+    and its callers do not change.
+  - **Business-day conventions:** following, modified following, preceding, modified preceding and unadjusted. The
+    start, the end, the periods between them and the payment each have their own.
   - **Calendars:** core-calendar's weekends and holidays, and joint calendars (a business day in each calendar
     named).
-  - **Schedules:** frequency, roll day, stub (short or long, at the front or the back, or none: dates that do not fit
-    are refused), and payment lag in business days.
+  - **Schedules:** frequency; the roll (a day of the month, the month's end, or IMM's third Wednesday); the first and
+    last regular dates, outside which a period is odd; and payment lag in business days. Dates that do not fit are
+    refused.
   - **Overnight compounding:** lookback (days), observation shift (yes or no) and lockout (days); a payment delay is
-    the schedule's payment lag. Averaging comes later.
+    the schedule's payment lag. Averaging and a compounded spread are on the list, and refused until later.
   - **Curves:**
     - interpolation: #108's three methods (log-linear discount factors, linear zero rates, linear discount factors);
     - after the last knot: a flat zero rate, or a flat forward rate (the forward at the last knot, held); before the
@@ -186,18 +193,19 @@ The tables, in the pricing project:
   tenor, the index period's day count and business-day convention, fixing calendar and fixing offset. A term-rate
   coupon reads two sets of conventions, both stated:
   - its index's, for the forward rate's period and year fraction (τ<sub>obs</sub>);
-  - its own payout's, for its accrual (τ).
+  - its own payout's, for its accrual (τ) and for how long before a period its rate is fixed.
 
 ### Market data and curve models
 
-- **A market is a snapshot,** named by a `MARKET_ID` on each of its rows.
+- **A market is one day's snapshot,** named by a `MARKET_ID` on each of its rows. `MD_MARKET` says which day, and its
+  curves are measured from it.
 - **A curve model** (#108's `MODEL_ID`) says which curves exist, how each is read, and which curve discounts or projects
   what:
   - **a curve's definition**, one row per `(MODEL_ID, CURVE_ID)`: its currency, what its knots hold, its interpolation,
     and its rule after the last knot. #108 keeps the method on every knot and refuses mixed methods; one row per curve
     makes mixed methods impossible.
-  - **bindings**, #108's as they stand: the discount curve by `(MODEL_ID, CCY, CSA)` and the projection curve by
-    `(MODEL_ID, RATE_INDEX)`.
+  - **bindings**, from #108: the discount curve by `(MODEL_ID, CCY, CSA)` and the projection curve by
+    `(MODEL_ID, CSA, RATE_INDEX)`, since one index has a different swap rate at each clearing house.
   - **from phase 2,** the instruments each curve is calibrated to (its nodes), and the curves each instrument reads.
     The order follows from those: a curve is built after the curves it reads, and curves that read each other are
     built together.
@@ -209,9 +217,9 @@ The tables, in the pricing project:
   - In phase 1 knots are given. From phase 2 they are the calibration's output, and may still be given.
   - A layer adds knots on top of a curve's own: a turn-of-year jump, or steps at central-bank meetings. Phase 2's
     calibration keys its unknowns by layer from the start, though only `BASE` has rows until a layer is added.
-- **Fixings** are keyed by `(RATE_INDEX, FIXING_DATE, PUBLISHED_AT)` and hold the rate.
-  - The valuation's time (#108's `VALUATION_TS`) decides what is known: the latest publication at or before it.
-  - A correction is a later publication, so a past valuation reruns exactly (G10).
+- **Fixings** are keyed by `(RATE_INDEX, FIXING_DATE, RECEIVED_AT)` and hold the rate.
+  - The valuation's time (#108's `VALUATION_TS`) decides what is known: the latest to reach us at or before it.
+  - A correction is a later row, so a past valuation reruns exactly (G10).
   - Whether today's fixing is known is then a fact in the data, not a rule in code.
 - **Later market data,** each in the phase that first needs it:
   - phase 2: quotes for calibration; FX spots and forward points (core-fx's `CFX_RATE` already holds them);
@@ -322,12 +330,12 @@ a product with no assigned model is refused, and the table's `FALLBACK_MODEL_COD
 
 ### Scenarios: one model, shared with risk-core
 
-- **A scenario is a base market, a valuation time and a set of shocks;** a scenario set is the scenarios valued
-  together.
-  - A scenario with no shocks values a market given whole, as #108's "each bump a market" does.
-  - A bump, a stress, a regulator's shift or a historical day's moves (for VaR) is a set of shocks over a base market,
-    as version 1's shocks are.
-  - Both are rows of one model.
+- **A scenario is a set of shocks, and nothing else;** a scenario set is the scenarios valued together. What they are
+  applied to is a *valuation*: a market and a time.
+  - A bump, a stress, a regulator's shift or a historical day's moves (for VaR) is a set of shocks, as version 1's
+    shocks are. One serves every valuation.
+  - A market given whole, as #108's "each bump a market" does, is a valuation of its own. The difference between two
+    markets is the difference between two valuations.
 - **Risk factors are the stable names of what moves:**
   - rates: a curve's pillar;
   - FX: a currency pair;
@@ -335,28 +343,27 @@ a product with no assigned model is refused, and the table's `FALLBACK_MODEL_COD
   - credit: a credit curve's pillar.
 - **risk-core already has the right tables:**
   - `RSK_RISK_FACTOR` is the registry of factors;
-  - `RSK_SCENARIO_SHOCK` (scenario, factor → shock type, value, unit, relative) is a shock, once it says which pillar
-    it moves (below).
+  - `RSK_SCENARIO_SHOCK` (scenario, factor → shock type, value, unit) is a shock, once it says which pillar it moves
+    (below).
 - **What risk-core gains:**
-  - its scenario table, today `RSK_STRESS_SCENARIO`, takes #108's `PR_SCENARIO` columns: the base market, the
-    valuation date and the valuation time;
+  - `RSK_VALUATION`, which is #108's `PR_SCENARIO` under a truer name: a market and a time. The market says the day;
   - a scenario-set table joins scenarios into sets, each set naming its base scenario;
-  - a shock gains the pillar it moves. Risk-core already treats a rates factor as a whole curve, with its points and
-    its sensitivities by tenor (`TENOR_CODE`); a shock to one pillar is what it cannot yet say. The factor's
-    `CURVE_NAME` is the curve's `CURVE_ID`.
+  - a shock gains the pillar it moves, or `ALL` for every pillar its curve has that day. Risk-core already treats a
+    rates factor as a whole curve, with its points and its sensitivities by tenor (`TENOR_CODE`); a shock to one
+    pillar is what it cannot yet say. The factor's `CURVE_NAME` is the curve's `CURVE_ID`.
 - **Pricing keeps no scenario tables of its own.** It reads risk-core's.
 
 ### Results
 
 - **The library returns relations and stores nothing.** Each function takes relations and returns one, so a caller can
   narrow the book or the scenarios before asking. The results and their grains:
-  - **values:** (model, scenario, trade, currency, CSA) → value, #108's grain;
-  - **sensitivities:** (model, scenario, trade or book, risk factor, pillar) → delta; later vega and gamma;
-  - **scenario values:** (scenario set, scenario, book) → value, base value and P&L.
-- **Each result has a home in an existing table:** risk-core's `RSK_SENSITIVITY` and `RSK_STRESS_RESULT`, and
-  product-pricing's `PPR_PRODUCT_PRICE` and `PPR_GREEK`. Keeping a run's results there is a join to each trade's
-  position and portfolio, then a load (data enters a database through a load: `docs/DATA_IN_THE_PLAN_2026_11_09.md`).
-  The numbers are never reshaped.
+  - **values:** (valuation, model, scenario, trade, payout, currency) → value;
+  - **sensitivities:** (valuation, model, scenario, trade or book, risk factor, pillar, currency) → delta; later vega
+    and gamma;
+  - **scenario values:** (valuation, model, scenario set, scenario, book, currency) → value, base value and P&L.
+- **No table keeps them yet.** Risk-core's `RSK_SENSITIVITY` and `RSK_STRESS_RESULT` and product-pricing's
+  `PPR_PRODUCT_PRICE` cannot hold one trade's value under one model and one scenario. A table that can comes when
+  someone stores a run, by a load (data enters a database through a load: `docs/DATA_IN_THE_PLAN_2026_11_09.md`).
 - **Numbers are floating point from end to end,** as #108's are. The risk-core columns pricing reads or writes that
   are decimals today (`NUMERIC(24,8)`) become floats when that project is aligned.
 
@@ -367,10 +374,10 @@ a product with no assigned model is refused, and the table's `FALLBACK_MODEL_COD
 | `core-calendar` | calendars and holidays | `CC_` | none | read as it is |
 | `core-fx` | currency pairs, FX rates and forward points | `CFX_` | none | read from phase 2 |
 | `core-book` | books, desks, business units | `CB_` | none | extended: the legal entity each book belongs to |
-| `market-data` (new) | rate indices and their conventions, fixings, curve models (definitions and bindings), knots; later quotes, surfaces, credit and inflation curves | `MD_` | core-calendar, core-fx | new: #108's curve, binding and knot tables move here, renamed |
-| `risk-core` | risk factors, scenarios, shocks, scenario sets; sensitivities, stress results, VaR, expected shortfall | `RSK_` | core-instrument, core-price, market-data | extended: base market, valuation time, scenario sets, pillar factors |
-| `trade-capture` | trades | `TC_` | as now | extended: a trade's own CSA, and the CSA each pair of entities trades under |
-| `pricing` (#108) | payouts and their terms, booked cashflows, the business-day table, the library's functions | `PR_` | core-calendar, market-data, risk-core, trade-capture | #108's, reshaped |
+| `market-data` (new) | rate indices and their conventions, fixings, markets and their days, curve models (definitions and bindings), knots; later quotes, surfaces, credit and inflation curves | `MD_` | core-calendar, core-fx | new: #108's curve, binding and knot tables move here, renamed |
+| `risk-core` | risk factors, valuations, scenarios, shocks, scenario sets; sensitivities, stress results, VaR, expected shortfall | `RSK_` | core-instrument, core-price, market-data | extended: valuations, scenario sets, shocks by pillar |
+| `trade-capture` | trades | `TC_` | as now | extended: each trade's history, its own payments and CSA, and the CSA each pair of entities trades under |
+| `pricing` (#108) | contracts' terms as payouts, booked cashflows, the business-day table, the library's functions | `PR_` | core-calendar, market-data, risk-core, trade-capture | #108's, reshaped |
 | `product-pricing` | model inventory and assignment, prices, greeks, reserves | `PPR_` | product-core, valuation-core; market-data from phase 2 | its curve and surface tables become views over market-data's, or go (phase 2) |
 
 - **No cycles.** market-data reads only layer-0 projects. risk-core reads market-data, pricing reads risk-core, and
@@ -455,8 +462,9 @@ Lite's own planned SQL measured within about 13% of the hand-written SQL on Duck
 2. **Conventions: all the standard ones, as data, from closed lists** (above). Each payout states its own, and each rate
    index carries its own. The overnight variants (lookback, observation shift, lockout, and a payment delay as the
    schedule's lag) are on the list from the start.
-   - With a lookback and no shift, or with a lockout, version 1's telescoping no longer holds. Such coupons are
-     compounded from daily forwards: more rows, the same SQL shape.
+   - With a lookback and no shift, with a lockout, or where a period starts or ends on a day its index does not fix,
+     version 1's telescoping no longer holds. Such coupons are compounded from daily forwards: more rows, the same SQL
+     shape.
 3. **Interpolation and the last knot: chosen per curve.**
    - Interpolation: #108's three methods.
    - After the last knot: a flat zero rate (#108's) or a flat forward rate, the instantaneous forward at the last knot
@@ -469,20 +477,19 @@ Lite's own planned SQL measured within about 13% of the hand-written SQL on Duck
    - Either form is converted once, on the way in.
    - Each knot has a stable name (its pillar) and a date.
    - From phase 2, quotes are the input and knots are the calibration's output.
-5. **Fixings: with the time they were published.**
-   - Keyed by (index, fixing date, publication time), holding the rate.
-   - The valuation time decides what is known, and a correction is a later publication.
+5. **Fixings: with the time they reached us.**
+   - Keyed by (index, fixing date, that time), holding the rate.
+   - The valuation time decides what is known, and a correction is a later row.
    - A fixing that should be known and is not is refused (`MISSING_FIXING`).
-6. **Scenarios: both forms, one model.** These are risk-core's scenarios and shocks: a scenario names its base market
-   and valuation time, shocks move risk factors, and sets group scenarios.
+6. **Scenarios: both forms.** A valuation names its market and time. A scenario's shocks move risk factors, and sets
+   group scenarios. A market given whole is a valuation of its own.
 
 ### Decisions for dunstanm and the user
 
 1. **The project boundaries above:**
    - a new `market-data` project, taking #108's curve, binding and knot tables (renamed from `PR_` to `MD_`);
    - risk-core holding the scenarios, and reading market-data.
-2. **The trade's own columns:** trade-capture's trade requires a quantity, a price and an instrument, which a swap
-   fills only formally.
+2. **The trade's own columns:** settled by the data-model page. A swap trade is a quantity of 1 in its own instrument.
 3. **Names:** the payout kinds, the tables, and the library's functions.
 4. **The phases' order,** if a user's book needs another.
 
@@ -528,10 +535,11 @@ For each phase:
   need a crazy audit of the design").
 - **Then spikes:** the riskiest parts, built in lite for real, end to end, against QuantLib's answers, and measured,
   before the data model is fixed. Each answers one question, and its answer is recorded.
-- **Then the data model, in one PR:**
+- **Then the data model.** #436 put the first tables on `main`:
   - the `market-data` project, with #108's tables moved and keeping dunstanm's authorship;
   - risk-core's, core-book's and trade-capture's extensions;
   - pricing's payout tables.
 
-  It has no valuation yet. Its projects compile alone and together.
+  A second PR changes them as the data-model page says. Neither values anything, and their projects compile alone and
+  together.
 - **Then version 1's three PRs, then a design for each later phase.**

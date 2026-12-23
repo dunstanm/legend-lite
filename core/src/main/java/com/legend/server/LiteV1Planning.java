@@ -60,10 +60,18 @@ public final class LiteV1Planning {
         return Json.toCompact(Map.of("errors", errors));
     }
 
-    /** {@code model/elements}: {@code {elements}}, the model's protocol elements, read through the parse door. */
-    public static String modelElements(String model) {
-        Json.Obj document = Json.parseObject(com.legend.door.Parse.documentJson(model, false));
-        return Json.toCompact(Map.of("elements", document.get("elements")));
+    /** {@code model/elements}: {@code {elements}}, the model's protocol elements, read through the parse door -- of the
+     *  kinds in {@code kinds} alone (each an element's {@code _type}, any other refused by name), or every one where it is
+     *  null: a project's data spaces asked for do not cost its classes written out. */
+    public static String modelElements(String model, @com.legend.base.Nullable Set<String> kinds) {
+        if (kinds != null) {
+            for (String kind : kinds) {
+                if (!com.legend.protocol.ProtocolEmitter.isKind(kind)) {
+                    throw new LiteV1Api.MalformedRequest("a model has no elements of the kind '" + kind + "'");
+                }
+            }
+        }
+        return "{\"elements\":" + com.legend.door.Parse.elementsJson(model, kinds) + "}";
     }
 
     /** {@code query/parse}: {@code {query}}, the lambda's tree, its numbers as written. Text without a leading {@code |}

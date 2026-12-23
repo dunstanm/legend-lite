@@ -614,8 +614,12 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  452,600 -> 453,100 (2026-12-22, phase 6's step 1(d), docs/designs/2026-12-22-lakehouse-end-to-end.md: the source
  *  picker's Models and Tables, whose own code is fetched when one is first shown, and the deployment a grid over a
  *  table keeps; the user, 2026-12-19, "Bump the download limits if needed"). Measured 453,016 on Linux x86-64, 452,506
- *  before; the rest is room for Linux arm64's 13 more. */
-const BUDGET = 453_100;
+ *  before; the rest is room for Linux arm64's 13 more.
+ *  453,100 -> 453,700 (2026-12-22, phase 6's step 2, docs/designs/2026-12-22-lakehouse-end-to-end.md: the raise table
+ *  this page carries says why a delivered file cannot land, in seven kinds more; the same word of the user's). Measured
+ *  453,406 on Linux x86-64; the rest is room for the kinds the step's load command, its snapshots and its incremental
+ *  batches add, so that this moves once. Main f8a8d01bb6 measured 453,098, less room than Linux arm64 takes. */
+const BUDGET = 453_700;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
@@ -624,7 +628,10 @@ const BUDGET = 453_100;
  *  its market's world is when its market starts). Measured 2,467. The user, 2026-12-19, asked whether the market demo
  *  lands with these 2,467 bytes fetched at every start of the grid page, under this budget of their own: "Yes accept
  *  market demo". 2,561 with the desk's words on its Deephaven context beside them (phase 3's unit 2, 2026-12-19: the
- *  context offered in Run on). */
+ *  context offered in Run on).
+ *  2026-12-23 (the swaps desk, docs/designs/2026-12-23-swaps-desk.md): the offer of every desk (demo/desks.ts), within
+ *  the same budget: what starts a desk's world left the chunk, fetched when it is asked for, and the swaps desk's words
+ *  came in. Measured 2,451 on Linux x86-64; 2,640 with both desks' pages read from their files. */
 const DESK_OFFER_BUDGET = 3_000;
 
 /** The engine page's (demo/engine.html: DataCube on Python's engine, which runs its queries) startup download,
@@ -883,8 +890,10 @@ const DESK_OFFER_BUDGET = 3_000;
  *  the same tree. PRs measure Linux x86-64 only, so a raise leaves room for arm64).
  *  Measured 435,346 on Linux x86-64 (main 4e5c2a683b) and 435,359 on Linux arm64 (c33b814fab).
  *  435,450 -> 436,100 (2026-12-22, phase 6's step 1(d), the source picker's Models and Tables -- the grid-only page's
- *  note of the same date). Measured 435,988 on Linux x86-64. */
-const ENGINE_BUDGET = 436_100;
+ *  note of the same date). Measured 435,988 on Linux x86-64.
+ *  436,100 -> 436,200 (2026-12-22, room for Linux arm64, as the grid-only page's note of phase 6's step 2). Measured
+ *  436,067 on Linux x86-64, 436,065 on main f8a8d01bb6. */
+const ENGINE_BUDGET = 436_200;
 
 /** What a page's first chart fetches beyond its startup, gzipped: ECharts (its chunk) and the drawing (chart-option.ts).
  *  Set 2026-10-14 at its first measure (DataCube charts batch 2, docs/DATACUBE_CHARTS_DESIGN_2026_10_09.md §5: "the
@@ -1438,8 +1447,10 @@ const EXAMPLE_BUDGET = 4_000;
  *  would pass every PR and fail the arm64 nightly).
  *  Measured 464,393 on Linux x86-64 (main 4e5c2a683b); it passed on Linux arm64 at c33b814fab.
  *  464,500 -> 465,100 (2026-12-22, phase 6's step 1(d), the source picker's Models and Tables -- the grid-only page's
- *  note of the same date). Measured 465,009 on Linux x86-64. */
-const WIDGET_BUDGET = 465_100;
+ *  note of the same date). Measured 465,009 on Linux x86-64.
+ *  465,100 -> 465,200 (2026-12-22, room for Linux arm64, as the grid-only page's note of phase 6's step 2). Measured
+ *  465,099 on Linux x86-64, 465,095 on main f8a8d01bb6. */
+const WIDGET_BUDGET = 465_200;
 const LOADER_BUDGET = 10_000;
 
 describe('the page loads ECharts only when a chart draws', () => {
@@ -1567,20 +1578,20 @@ describe('the page loads ECharts only when a chart draws', () => {
     assert.ok(example > 0 && example <= EXAMPLE_BUDGET, `the example page is ${example.toLocaleString()} bytes gzipped (budget ${EXAMPLE_BUDGET.toLocaleString()})`);
   });
 
-  it(`the trading desk's offer fetches at most ${DESK_OFFER_BUDGET.toLocaleString()} bytes, gzipped, its screens and its market's world not with it`, () => {
+  it(`the desks' offer fetches at most ${DESK_OFFER_BUDGET.toLocaleString()} bytes, gzipped, no desk's world with it`, () => {
     const start = new Set(startup());
-    const offer = chunksOf().filter((f) => holds(f, 'demo/market-sim/local-host.ts'));
-    assert.equal(offer.length, 1, `the desk's offer is in ${offer.length} chunks`);
-    assert.ok(!start.has(offer[0]!), 'the desk\'s offer is among the files the page loads at startup');
+    const offer = chunksOf().filter((f) => holds(f, 'demo/desks.ts'));
+    assert.equal(offer.length, 1, `the desks' offer is in ${offer.length} chunks`);
+    assert.ok(!start.has(offer[0]!), 'the desks\' offer is among the files the page loads at startup');
     // what the offer fetches beyond the start: its chunk and what that imports statically
     const fetched = startup(offer[0]).filter((f) => !start.has(f));
-    for (const f of [...start, ...fetched]) {
-      assert.ok(!holds(f, 'demo/deephaven/market/screens.ts') && !holds(f, 'demo/market-sim/live-market.ts'),
-        `${f} carries the desk's screens or its market's world`);
+    const later = ['demo/market-sim/local-host.ts', 'demo/market-sim/live-market.ts', 'demo/swaps/local-host.ts', 'demo/swaps/live-swaps.ts', 'demo/swaps/world.ts'];
+    for (const module of later) {
+      for (const f of [...start, ...fetched]) assert.ok(!holds(f, module), `${f} carries ${module}`);
+      assert.ok(chunksOf().some((f) => holds(f, module)), `${module} is in a chunk of the bundle`);
     }
-    assert.ok(chunksOf().some((f) => holds(f, 'demo/deephaven/market/screens.ts')), 'the desk\'s screens are a chunk of the bundle');
     const size = fetched.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0);
-    assert.ok(size > 0 && size <= DESK_OFFER_BUDGET, `the desk's offer fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${DESK_OFFER_BUDGET.toLocaleString()}`);
+    assert.ok(size > 0 && size <= DESK_OFFER_BUDGET, `the desks' offer fetches ${size.toLocaleString()} bytes gzipped, over its budget of ${DESK_OFFER_BUDGET.toLocaleString()}`);
   });
 
   it(`a grid-only page downloads at most ${BUDGET.toLocaleString()} bytes of script, gzipped`, () => {

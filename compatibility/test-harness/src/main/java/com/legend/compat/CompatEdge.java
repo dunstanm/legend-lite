@@ -76,6 +76,10 @@ public final class CompatEdge implements Edge {
                     switch (f.delivery()) {
                         case ExecutionPlan.LoadStep.Delivery.Reads reads -> recorder.recordRead(
                                 new RawLedger.FileRead(bytes(f, copy), reads.statements(), reads.after()));
+                        // a delivered file's bytes sent to a server: a history target's load, never a seed's
+                        case ExecutionPlan.LoadStep.Delivery.Copies c -> throw new IllegalStateException("the referee's"
+                                + " copy sends the bytes of '" + f.ref().name() + "' to its database, which no seed"
+                                + " does");
                     }
                 }
                 // a host's statement, bound from its own store (B3's Q3): a HOST_SESSION load's alone, never a seed's
@@ -99,9 +103,10 @@ public final class CompatEdge implements Edge {
                         "the referee's copy holds every content text it reads").getBytes(
                         java.nio.charset.StandardCharsets.UTF_8)
                 : stores.read(ref.namespace(), ref.name());
-        if (bytes.length != ref.size() || !DataStores.sha256(bytes).equals(ref.digest())) {
+        String digest = java.util.HexFormat.of().formatHex(DataStores.sha256().digest(bytes));
+        if (bytes.length != ref.size() || !digest.equals(ref.digest())) {
             throw new IllegalStateException("the referee's copy of the file '" + ref.name() + "' is not the data the"
-                    + " plan's load read: " + bytes.length + " bytes of digest " + DataStores.sha256(bytes)
+                    + " plan's load read: " + bytes.length + " bytes of digest " + digest
                     + ", where the plan names " + ref.size() + " bytes of digest " + ref.digest());
         }
         return bytes;
