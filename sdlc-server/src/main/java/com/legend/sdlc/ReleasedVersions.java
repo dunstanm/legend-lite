@@ -91,8 +91,11 @@ public final class ReleasedVersions implements ArtifactSource {
     }
 
     private final Sdlc.Grammar grammar;
-    /** Each version, by {@code group:artifact:version}, in the order released. */
-    private final Map<String, Version> versions = new LinkedHashMap<>();
+    /** Each version, by {@code group:artifact:version}, in the order released; null while its files are not told
+     *  ({@link #expect}). */
+    private final Map<String, @Nullable Version> versions = new LinkedHashMap<>();
+    /** The version last read whose files are not told ({@link #unread}). */
+    private @Nullable String unread;
 
     public ReleasedVersions(Sdlc.Grammar grammar) {
         this.grammar = grammar;
@@ -100,6 +103,31 @@ public final class ReleasedVersions implements ArtifactSource {
 
     private static String key(String groupId, String artifactId, String versionId) {
         return groupId + ":" + artifactId + ":" + versionId;
+    }
+
+    /** Version {@code versionId} of {@code groupId:artifactId} is released, its files told ({@link #add}) once something
+     *  reads them ({@link #unread}): a page that fetches a version's files when it opens it. */
+    public void expect(String groupId, String artifactId, String versionId) {
+        String key = key(groupId, artifactId, versionId);
+        if (!versions.containsKey(key)) versions.put(key, null);
+    }
+
+    /** The version ({@code group:artifact:version}) something read whose files are not told, or null; asked once. What
+     *  read it failed: it is asked again once they are told. */
+    public @Nullable String unread() {
+        String was = unread;
+        unread = null;
+        return was;
+    }
+
+    private @Nullable Version read(String groupId, String artifactId, String versionId) {
+        String key = key(groupId, artifactId, versionId);
+        Version v = versions.get(key);
+        if (v == null && versions.containsKey(key)) {
+            unread = key;
+            throw new IllegalStateException("the files of version " + versionId + " of " + groupId + ":" + artifactId + " are not read yet");
+        }
+        return v;
     }
 
     /**
@@ -128,7 +156,7 @@ public final class ReleasedVersions implements ArtifactSource {
      * the grammar cannot read or an element whose section imports what a file of one element cannot hold.
      */
     public @Nullable List<Sdlc.ElementText> elements(String groupId, String artifactId, String versionId) {
-        Version v = versions.get(key(groupId, artifactId, versionId));
+        Version v = read(groupId, artifactId, versionId);
         if (v == null) return null;
         List<Sdlc.ElementText> out = new ArrayList<>();
         for (File f : v.files()) {
@@ -197,7 +225,7 @@ public final class ReleasedVersions implements ArtifactSource {
 
     /** A released version's hash (its files'), or null when none is released at those coordinates. */
     public @Nullable String hash(String groupId, String artifactId, String versionId) {
-        Version v = versions.get(key(groupId, artifactId, versionId));
+        Version v = read(groupId, artifactId, versionId);
         return v == null ? null : v.hash();
     }
 
@@ -230,7 +258,7 @@ public final class ReleasedVersions implements ArtifactSource {
 
     @Override
     public @Nullable Release release(String groupId, String artifactId, String versionId) {
-        Version v = versions.get(key(groupId, artifactId, versionId));
+        Version v = read(groupId, artifactId, versionId);
         return v == null ? null : v.release();
     }
 

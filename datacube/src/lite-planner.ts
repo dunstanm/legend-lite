@@ -754,9 +754,10 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
     return lambda(query.parameters, ...query.body.slice(0, -1), fn('from', body, element(mapping), element(this.#options.runtime)));
   }
 
-  /** A model's elements, as the compiler reads its text (the boundary's modelElements; H2): data spaces, enumerations. */
-  async modelElements(text: string): Promise<unknown[]> {
-    const json = decode(await this.#call({ kind: 'modelElements', request: JSON.stringify({ model: text }) }), text);
+  /** A model's elements, as the compiler reads its text (the boundary's modelElements; H2): data spaces, enumerations --
+   *  those of `kinds` alone, where given (each a protocol `_type`): the rest are neither written nor sent. */
+  async modelElements(text: string, kinds?: readonly string[]): Promise<unknown[]> {
+    const json = decode(await this.#call({ kind: 'modelElements', request: JSON.stringify({ model: text, ...(kinds ? { kinds } : {}) }) }), text);
     const elements = (JSON.parse(json) as { elements?: unknown }).elements;
     if (!Array.isArray(elements)) throw new PlanError('the model came back without elements', text);
     return elements;

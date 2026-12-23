@@ -865,9 +865,9 @@ class PlannerSurfaceTest {
                     // merged main 3a217086a (#81), 2026-11-14: tsItem's one #TS item, a query's text core's parser reads
                     "text", LAMBDA,
                     // lite's API v1 (2026-11-17, the HOST stream): a query's tree, query/print's style, query/run's
-                    // parameters' values and its format; elements the parse door's document, read back, never the
-                    // request's
-                    "query", LAMBDA, "style", OPTION, "params", VALUE, "format", OPTION, "elements", INTERNAL)),
+                    // parameters' values and its format. 2026-12-23: kinds, the kinds of element model/elements is asked
+                    // for; elements, the parse door's document read back, no longer read: the door writes the answer
+                    "query", LAMBDA, "style", OPTION, "params", VALUE, "format", OPTION, "kinds", OPTION)),
             "TestDataRoutes.java", new TreeMap<>(fields("_type", OPTION, "columnValuePairs", OBJECT, "function",
                     LAMBDA, "hashStrings", OPTION, "mapping", NAME, "model", MODEL_TEXT, "name", NAME,
                     "parameterValues", VALUE, "query", LAMBDA, "rowIdentifiers", OBJECT, "runtime", NAME, "schema",
@@ -962,7 +962,8 @@ class PlannerSurfaceTest {
      *  closed route to its {@code read}. */
     static final Map<String, String> LITE_ROUTES = new TreeMap<>(Map.ofEntries(
             Map.entry("/api/lite/v1/model/check", "CLOSED \"a model/check request\": model"),
-            Map.entry("/api/lite/v1/model/elements", "CLOSED \"a model/elements request\": model"),
+            // 2026-12-23 (opening a project reads only what it opens): kinds, the kinds of element asked for
+            Map.entry("/api/lite/v1/model/elements", "CLOSED \"a model/elements request\": model; optional kinds"),
             Map.entry("/api/lite/v1/query/parse", "CLOSED \"a query/parse request\": text"),
             Map.entry("/api/lite/v1/query/print", "CLOSED \"a query/print request\": query; optional style"),
             Map.entry("/api/lite/v1/query/type", "CLOSED \"a query/type request\": model, query"),

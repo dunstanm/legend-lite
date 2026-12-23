@@ -12,6 +12,7 @@ import com.legend.protocol.Protocol.PureModelContextData;
 import com.legend.protocol.SourceInfo;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * The ONLY upstream-shaped code in legend-lite.
@@ -43,15 +44,8 @@ public final class ProtocolEmitter {
 
     public static String emit(PureModelContextData pmcd) {
         StringBuilder b = new StringBuilder(1024);
-        b.append("{\"_type\":\"data\",\"elements\":[");
-        List<Element> els = pmcd.elements();
-        for (int i = 0; i < els.size(); i++) {
-            if (i > 0) {
-                b.append(',');
-            }
-            element(b, els.get(i));
-        }
-        b.append(']');
+        b.append("{\"_type\":\"data\",\"elements\":");
+        elements(b, pmcd.elements());
         if (pmcd.origin() != null) {
             b.append(",\"origin\":{\"_type\":\"pointer\",\"sdlcInfo\":");
             sdlc(b, pmcd.origin().sdlcInfo());
@@ -66,6 +60,30 @@ public final class ProtocolEmitter {
             serializer(b, pmcd.serializer());
         }
         return finish(b.append('}'));
+    }
+
+    /** {@code elements} as a JSON array -- of the kinds in {@code kinds} alone (each an element's {@code _type}), the others
+     *  never written; every one where it is null. */
+    public static String emitElements(List<Element> elements, @com.legend.base.Nullable Set<String> kinds) {
+        StringBuilder b = new StringBuilder(1024);
+        elements(b, kinds == null ? elements : elements.stream().filter(e -> kinds.contains(ElementFamilies.typeOf(e))).toList());
+        return finish(b);
+    }
+
+    /** Whether {@code kind} is an element's {@code _type}. */
+    public static boolean isKind(String kind) {
+        return ElementFamilies.BY_TYPE.containsKey(kind);
+    }
+
+    private static void elements(StringBuilder b, List<Element> elements) {
+        b.append('[');
+        for (int i = 0; i < elements.size(); i++) {
+            if (i > 0) {
+                b.append(',');
+            }
+            element(b, elements.get(i));
+        }
+        b.append(']');
     }
 
     /** {@code {"name":..,"version":..}}, a null field left out. */

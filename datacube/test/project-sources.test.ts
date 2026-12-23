@@ -118,9 +118,10 @@ DataSpace t::Desk
 `;
 
 const planner = plannerFor(MODEL, 't::TabRuntime');
-const reading = { elements: () => planner.modelElements(MODEL), parse: (text: string) => planner.parse(text) };
-const models = async (): Promise<Shelf> => modelShelf(await reading.elements(), (...of) => planner.mapped(MODEL, ...of));
-const tables = async (): Promise<Shelf> => tableShelf(await reading.elements(), await planner.tables(MODEL));
+// a query is opened from the kinds of element it asks for, and nothing else of the project
+const reading = { elements: (model: string, kinds?: readonly string[]) => planner.modelElements(model, kinds), parse: (text: string) => planner.parse(text) };
+const models = async (): Promise<Shelf> => modelShelf(await reading.elements(MODEL), (...of) => planner.mapped(MODEL, ...of));
+const tables = async (): Promise<Shelf> => tableShelf(await reading.elements(MODEL), await planner.tables(MODEL));
 
 const named = (offers: readonly Offer[], name: string): Offer => {
   const found = offers.find((o) => o.name === name);
