@@ -323,11 +323,12 @@ public final class HistoryPlanner {
         ExecutionPlan plan() {
             landing.locks(ingest, Stream.concat(Stream.of(lock, metadata), landings.stream().map(Batch::kept)).toList())
                     .forEach(s -> effect("a lock", s));
-            if (lock.schema() != null) {
-                SqlDdl.CreateSchema schema = new SqlDdl.CreateSchema(lock.schema(), lock.quoting().schema());
+            SqlDdl.CreateSchema schema = lock.schema() == null ? null : new SqlDdl.CreateSchema(lock.schema(),
+                    lock.quoting().schema());
+            if (schema != null) {
                 ddl(schema);
-                landing.enters(schema).forEach(s -> effect("a schema's use", s));
             }
+            landing.enters(schema).forEach(s -> effect("a schema's use", s));
             if (!zones.isEmpty()) {
                 steps.add(new ExecutionPlan.Check(PlanMaker.sql(landing.known(zones), dialect, target)));
             }

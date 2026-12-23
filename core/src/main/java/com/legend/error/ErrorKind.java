@@ -134,11 +134,13 @@ public enum ErrorKind implements ErrorCode {
     /** [the columns]: lite's own. */
     FILE_HEADER_DIFFERS(Form.of(1, "its header is not the columns the model declares, in order: %1$s")),
     /** [the column]: lite's own. */
-    FILE_NUMBER_NOT_WHOLE(Form.of(1, "a number in its column %1$s is not a whole one")),
+    FILE_NUMBER_NOT_WHOLE(Form.of(1, "a value in its column %1$s is not a whole number the column holds")),
     /** [the column, the format]: lite's own. */
     FILE_DATE_WRITTEN_OTHERWISE(Form.of(2, "a value in its column %1$s is not written as %2$s")),
     /** [the column, the characters]: lite's own. */
     FILE_TEXT_TOO_LONG(Form.of(2, "a text in its column %1$s has more than %2$s characters")),
+    /** [the key's columns]: lite's own. */
+    FILE_KEY_TWICE(Form.of(1, "two of its rows have the same %1$s")),
     /** [the zone]: lite's own. */
     TIME_ZONE_NOT_KNOWN(Form.of(1, "the database has no time zone named %1$s")),
     /** [the table]: lite's own. */

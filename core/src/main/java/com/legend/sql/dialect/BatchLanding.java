@@ -36,9 +36,9 @@ public abstract class BatchLanding {
      *  refuses the second load. */
     public abstract List<String> locks(String ingest, List<SqlDdl.CreateTable> tables);
 
-    /** The statements that put the session in {@code schema}, made just before: where a table of the session's own is in one
-     *  too. None where it is in none. */
-    public List<String> enters(SqlDdl.CreateSchema schema) {
+    /** The statements that put the session in {@code schema}, made just before, or in {@link #defaultSchema} where that is
+     *  null: where a table of the session's own is in one too. None where it is in none. */
+    public List<String> enters(SqlDdl.@Nullable CreateSchema schema) {
         return List.of();
     }
 
@@ -96,10 +96,10 @@ public abstract class BatchLanding {
             StringBuilder sql = new StringBuilder("SELECT CASE");
             for (int i = 0; i < made.columns().size(); i++) {
                 SqlDdl.Column c = made.columns().get(i);
-                sql.append(" WHEN bool_or(m.place = ").append(i + 1).append(" AND t.name IS NULL) THEN ")
+                sql.append(" WHEN count(CASE WHEN m.place = ").append(i + 1).append(" AND t.name IS NULL THEN 1 END) > 0 THEN ")
                         .append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name, c.name(), dialect.ddlType(c.type())));
             }
-            return new RenderedStatement(sql.append(" WHEN bool_or(m.name IS NULL) THEN ")
+            return new RenderedStatement(sql.append(" WHEN count(CASE WHEN m.name IS NULL THEN 1 END) > 0 THEN ")
                     .append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name)).append(" ELSE NULL END FROM (")
                     .append(columnsOf(made)).append(") m FULL JOIN (").append(columnsOf(table))
                     .append(") t ON m.name = t.name AND m.type = t.type").toString(), List.of());
@@ -108,7 +108,7 @@ public abstract class BatchLanding {
 
     /** The statement that raises where the database's own list has no time zone by a name in {@code zones}. A conversion
      *  does not ask it: Postgres makes a zone of its own of any letters with a number after them. */
-    public final RenderedStatement known(List<String> zones) {
+    public RenderedStatement known(List<String> zones) {
         return dialect.collectingRaises(() -> new RenderedStatement("SELECT CASE" + zones.stream().map(z ->
                 " WHEN count(*) FILTER (WHERE name = " + literal(z) + ") = 0 THEN "
                         + raise(RaiseKind.TIME_ZONE_NOT_KNOWN, z)).collect(Collectors.joining())
@@ -179,15 +179,10 @@ public abstract class BatchLanding {
         if (written.format() == null) {
             asWritten = matches(text, "^" + ISO_DAY + (day ? "" : "(" + ISO_TIME + (zone == null ? ISO_OFFSET : "") + ")?")
                     + "$");
-            value = "CAST(" + text + (day ? " AS DATE)" : zone == null ? " AS TIMESTAMPTZ) AT TIME ZONE 'UTC'"
-                    : " AS TIMESTAMP)");
+            value = iso(text, day, zone == null);
         } else {
-            String format = literal(written.format().stream().map(f -> {
-                String word = dialect.formatText(new SqlExpr.FormatLit(List.of(f.part())));
-                return f.bare() ? bare(word) : word;
-            }).collect(Collectors.joining()));
-            String read = read(text, format);
-            String back = write(read, format);
+            String read = read(text, written.format());
+            String back = write(read, written.format());
             // a month's name, or the half of the day, in capitals or not
             boolean named = written.format().stream().anyMatch(f -> f.part() == DateFmt.Part.MONTH_ABBREV
                     || f.part() == DateFmt.Part.MONTH_NAME || f.part() == DateFmt.Part.AMPM);
@@ -195,7 +190,7 @@ public abstract class BatchLanding {
             value = day ? "CAST(" + read + " AS DATE)" : read;
         }
         if (zone != null) {
-            value += " AT TIME ZONE " + literal(zone) + " AT TIME ZONE 'UTC'";
+            value = inUtc(value, literal(zone));
         }
         String within = value + (day ? " BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'"
                 : " BETWEEN TIMESTAMP '0001-01-01 00:00:00' AND TIMESTAMP '9999-12-31 23:59:59.999999'");
@@ -220,7 +215,9 @@ public abstract class BatchLanding {
         }).toList()) + ")";
     }
 
-    private String asText(SqlDdl.Column c) {
+    /** {@code c}'s value, which is no text and no double, as {@link #md5} writes it: a time with no zero at its end past
+     *  the seconds. */
+    String asText(SqlDdl.Column c) {
         return "CAST(" + name(c) + " AS VARCHAR)";
     }
 
@@ -232,8 +229,8 @@ public abstract class BatchLanding {
      *  {@code ||} is slow for a wide row and deeper than a database reads for a wider one. */
     abstract String line(List<String> texts);
 
-    /** The double {@code x} in seventeen digits, {@code 1.5000000000000000e+00}: zero without its sign, and
-     *  {@code nan}, {@code inf} and {@code -inf}. */
+    /** The double {@code x} as a text no other has, zero without its sign: in seventeen digits,
+     *  {@code 1.5000000000000000e+00}, and {@code nan}, {@code inf} and {@code -inf}, where the database can write them. */
     abstract String digits(String x);
 
     /** {@code value} where {@code holds}, else {@code c}'s refusal by {@code kind}. */
@@ -248,11 +245,31 @@ public abstract class BatchLanding {
     /** Whether {@code text} matches {@code pattern}, one every database here reads alike. */
     abstract String matches(String text, String pattern);
 
-    /** {@code text} read by the database's own {@code format}, a time of no zone: NULL or an error where it cannot be. */
-    abstract String read(String text, String format);
+    /** {@code text}, a date or a time in ISO 8601's form, as one of its column's type; where it {@code tells} an offset, or
+     *  may, in UTC. */
+    String iso(String text, boolean day, boolean tells) {
+        return "CAST(" + text + (day ? " AS DATE)" : tells ? " AS TIMESTAMPTZ) AT TIME ZONE 'UTC'" : " AS TIMESTAMP)");
+    }
 
-    /** {@code value} written by the database's own {@code format}. */
-    abstract String write(String value, String format);
+    /** The time {@code value} by the clock of {@code zone}, a literal, in UTC: of an hour that clock shows twice, the
+     *  second. */
+    String inUtc(String value, String zone) {
+        return value + " AT TIME ZONE " + zone + " AT TIME ZONE 'UTC'";
+    }
+
+    /** {@code text} read by a file's own {@code format}, a time of no zone: NULL or an error where it cannot be. */
+    abstract String read(String text, List<Field> format);
+
+    /** {@code value} written by a file's own {@code format}. */
+    abstract String write(String value, List<Field> format);
+
+    /** {@code format} in the database's own words, as a literal. */
+    final String words(List<Field> format) {
+        return literal(format.stream().map(f -> {
+            String word = dialect.formatText(new SqlExpr.FormatLit(List.of(f.part())));
+            return f.bare() ? bare(word) : word;
+        }).collect(Collectors.joining()));
+    }
 
     /** The database's {@code word} for a number, with no leading zero. */
     abstract String bare(String word);
@@ -271,8 +288,9 @@ public abstract class BatchLanding {
         record AtItsPath(SqlDialect.CsvLoad load) implements Reading {
         }
 
-        /** From its session: {@code statement}, then the file's bytes, then what makes of them what the table keeps, its
-         *  raises {@code sites}. */
+        /** From its session: {@code statement}, the one that reads the file's bytes or, where the driver sends a file by
+         *  itself, the place it goes to; then the bytes; then what makes of them what the table keeps, its raises
+         *  {@code sites}. */
         record FromTheSession(String statement, List<String> then, List<RaiseSite> sites) implements Reading {
             public FromTheSession {
                 then = List.copyOf(then);

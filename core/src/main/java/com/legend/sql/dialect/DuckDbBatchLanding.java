@@ -115,13 +115,13 @@ final class DuckDbBatchLanding extends BatchLanding {
     }
 
     @Override
-    String read(String text, String format) {
-        return "try_strptime(" + text + ", " + format + ")";
+    String read(String text, List<Field> format) {
+        return "try_strptime(" + text + ", " + words(format) + ")";
     }
 
     @Override
-    String write(String value, String format) {
-        return "strftime(" + value + ", " + format + ")";
+    String write(String value, List<Field> format) {
+        return "strftime(" + value + ", " + words(format) + ")";
     }
 
     @Override

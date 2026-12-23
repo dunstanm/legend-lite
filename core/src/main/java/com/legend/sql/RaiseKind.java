@@ -71,13 +71,15 @@ public enum RaiseKind {
     TABLE_NOT_AS_DECLARED,
     /** A delivered file whose header is not its dataset's columns. Operand: those columns. */
     FILE_HEADER_DIFFERS,
-    /** A delivered file's number with a fraction, in a column of whole numbers. Operand: the column. */
+    /** A delivered file's value that is no whole number of its column's size. Operand: the column. */
     FILE_NUMBER_NOT_WHOLE,
     /** A delivered file's date or time that is not written as its ingest says. Operands: the column, how it says. */
     FILE_DATE_WRITTEN_OTHERWISE,
     /** A delivered file's text that its column cannot hold. Operands: the column, the most characters it holds. */
     FILE_TEXT_TOO_LONG,
-    /** A time zone an ingest names that the database's own list has not. Operand: the zone. */
+    /** A delivered file with one key in two of its rows. Operand: the key's columns. */
+    FILE_KEY_TWICE,
+    /** A time zone an ingest names that the database has not. Operand: the zone. */
     TIME_ZONE_NOT_KNOWN,
     /** A table a load lands in that holds another ingest's rows. Operand: the table. */
     TABLE_OF_ANOTHER_INGEST,

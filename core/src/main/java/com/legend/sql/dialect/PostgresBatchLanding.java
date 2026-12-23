@@ -127,13 +127,13 @@ final class PostgresBatchLanding extends BatchLanding {
     }
 
     @Override
-    String read(String text, String format) {
-        return "(to_timestamp(" + text + ", " + format + ") AT TIME ZONE 'UTC')";
+    String read(String text, List<Field> format) {
+        return "(to_timestamp(" + text + ", " + words(format) + ") AT TIME ZONE 'UTC')";
     }
 
     @Override
-    String write(String value, String format) {
-        return "to_char(" + value + ", " + format + ")";
+    String write(String value, List<Field> format) {
+        return "to_char(" + value + ", " + words(format) + ")";
     }
 
     @Override
