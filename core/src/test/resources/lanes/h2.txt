@@ -112,6 +112,7 @@ PivotCheckerTest$MultiColumnPivot#testTwoColumnPivot	measured 2026-11-11 (B3, th
 PivotCheckerTest$SqlGeneration#testMultiColumnPivotSql	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; H2 has no EXCLUDE): Should use EXCLUDE clause ==> expected: <true> but was: <false>
 PricingValuesTest#aCalendarsDaysFollowItsWeekendsAndItsHolidays	measured 2026-12-22: UNNEST reached a dialect without an unnest placement
 PricingValuesTest#aSmallSwapIsWorthTheSameOnEveryDatabase	measured 2026-12-22: UNNEST reached a dialect without an unnest placement
+PricingValuesTest#aTableMayHoldMoreThanTheLibraryReads	measured 2026-12-23: UNNEST reached a dialect without an unnest placement
 PricingValuesTest#aTradeThatCannotBeValuedIsRefusedByName	measured 2026-12-22: UNNEST reached a dialect without an unnest placement
 PricingValuesTest#itsSqlOnlyGetsShorter	measured 2026-12-22: UNNEST reached a dialect without an unnest placement
 PricingValuesTest#theBookIsWorthWhatQuantLibSays	measured 2026-12-22: UNNEST reached a dialect without an unnest placement
