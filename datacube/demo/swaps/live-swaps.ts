@@ -4,6 +4,7 @@
 // the database's, computed from those tables. No SQL is written here: each statement is the planner's.
 
 import { openLiveDuckDb, type LiveDuckDbDoorOptions } from '../../../engine-client/src/doors/live-duckdb.ts';
+import { parameterKind, type ParameterKind } from '../../../engine-client/src/types.ts';
 import type { LitePlanner } from '../../src/lite-planner.ts';
 import { isoDay } from '../market-sim/format.ts';
 import { TableRows, type ColumnKind, type MarketTable } from '../market-sim/tables.ts';
@@ -24,9 +25,9 @@ const LANDED: Readonly<Record<string, readonly string[]>> = {
 /** The name each batch is held under while its land plan runs (the plans are asked for with it). */
 const HELD = 'batch';
 
-/** A column's kind, by the type the compiler gives it. */
-const KIND: Readonly<Record<string, ColumnKind>> = {
-  String: 'text', Float: 'double', Decimal: 'double', Integer: 'integer', DateTime: 'instant', StrictDate: 'day', Boolean: 'truth',
+/** How a simulated row holds a column, by the kind of the type the compiler gives it. */
+const KIND: Readonly<Partial<Record<ParameterKind, ColumnKind>>> = {
+  string: 'text', float: 'double', decimal: 'double', integer: 'integer', instant: 'instant', day: 'day', boolean: 'truth',
 };
 
 export interface LiveSwapsOptions {
@@ -83,7 +84,8 @@ export async function openLiveSwaps(o: LiveSwapsOptions): Promise<LiveSwaps> {
     // each table's columns as the compiler types them, so none is written down here
     Promise.all(tables.map(async ({ database, table: name }): Promise<MarketTable> => ({
       name, shape: Object.fromEntries((await o.planner.relationType(await o.planner.parse(`|#>{${database}.${name}}#`))).map((c) => {
-        const kind = KIND[c.type];
+        const type = parameterKind(c.type);
+        const kind = type && KIND[type];
         if (kind === undefined) throw new Error(`${name}.${c.name} is a ${c.type}, which no simulated row holds`);
         return [c.name, kind];
       })),

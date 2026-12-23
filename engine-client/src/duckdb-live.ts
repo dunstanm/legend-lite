@@ -34,6 +34,7 @@ import type { PlannedSql, PlanText } from './planned-sql.ts';
 import type { LiveEvent, LiveReader } from './live.ts';
 import type { Plan } from './relation-type.ts';
 import type { ResultTable } from './result.ts';
+import { parameterKind } from './types.ts';
 
 /** A table the live engine writes and follows: as the model declares it (MARKET_TRADE), and the plans its ingest lands
  *  its rows by (requests.ts IngestPlans, the planner's: Boundary.ingestPlans), each batch held under `held`. */
@@ -462,16 +463,16 @@ function landed(answer: ResultTable): LiveRows {
       const v = values[row] ?? null;
       return v === null ? null : as(v);
     };
-    switch (type) {
-      case 'String': {
+    switch (parameterKind(type)) {
+      case 'string': {
         const text = [...new Set(values)].filter((v) => v !== null).map(String);
         const place = new Map(text.map((v, i) => [v, i]));
         return [name, { text, pick: at((v) => place.get(String(v))!) }];
       }
-      case 'Float': return [name, { doubles: at(Number) }];
-      case 'Integer': return [name, { integers: at(Number) }];
-      case 'Boolean': return [name, { truths: at((v) => v === true) }];
-      case 'StrictDate': return [name, { days: at((v) => Date.parse(String(v)) / 86_400_000) }];
+      case 'float': return [name, { doubles: at(Number) }];
+      case 'integer': return [name, { integers: at(Number) }];
+      case 'boolean': return [name, { truths: at((v) => v === true) }];
+      case 'day': return [name, { days: at((v) => Date.parse(String(v)) / 86_400_000) }];
       default: throw new Error(`a live table is not filled from a column of type ${type} (${name})`);
     }
   }));
