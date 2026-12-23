@@ -24,8 +24,9 @@ import java.util.function.UnaryOperator;
  * {@code testDataSetupCsv}, {@code quoteIdentifiers}, {@code timeZone},
  * {@code type}, {@code element}, {@code url}) — over a typed value, a
  * let-bound variable (chased through {@code bind}) or a helper call's raw
- * body (through {@code overloads}; nested helpers depth-capped). Package-
- * private: readers are minted through {@link ExecutionContext#reader()}.
+ * body (through {@code overloads}; the setups' and the database type's nested
+ * helpers depth-capped). Package-private: readers are minted through
+ * {@link ExecutionContext#reader()}.
  */
 final class ContextReading {
     private final Function<String, List<com.legend.compiler.element.TypedFunction>> overloads;
@@ -655,10 +656,11 @@ final class ContextReading {
 
     private Known known(@com.legend.base.Nullable TypedSpec n) {
         TypedSpec v = n == null ? null : chase(n);
+        String text = foldLiteral(v);
         return switch (v) {
             case TypedPackageableRef ref -> new Known(List.of(ref.fullPath()), null);
-            case TypedCollection c -> Known.all(c.elements().stream().map(this::known).toList(), foldLiteral(c));
-            case null, default -> new Known(null, foldLiteral(v));
+            case TypedCollection c -> Known.all(c.elements().stream().map(this::known).toList(), text);
+            case null, default -> new Known(null, text);
         };
     }
 

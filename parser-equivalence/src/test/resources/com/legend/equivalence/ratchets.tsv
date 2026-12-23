@@ -259,7 +259,7 @@ own_corpus.matched:src/test/java/com/legend/integration/CsvJsonColumnTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationTest.java	2
 
-own_corpus.matched:src/test/java/com/legend/integration/DeclaredChainRuntimeTest.java	37
+own_corpus.matched:src/test/java/com/legend/integration/DeclaredChainRuntimeTest.java	50
 
 own_corpus.matched:src/test/java/com/legend/integration/DeclaredQuotedTableH2Test.java	4
 
