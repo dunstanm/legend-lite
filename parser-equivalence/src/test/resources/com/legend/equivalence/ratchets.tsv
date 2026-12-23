@@ -293,7 +293,7 @@ own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTe
 
 own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	28
 
-own_corpus.matched:src/test/java/com/legend/integration/LetSharingTest.java	3
+own_corpus.matched:src/test/java/com/legend/integration/LetSharingTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/LineSetRowsTest.java	16
 
