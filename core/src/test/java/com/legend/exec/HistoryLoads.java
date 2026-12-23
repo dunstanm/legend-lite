@@ -478,6 +478,8 @@ abstract class HistoryLoads {
         }
         assertEquals(List.of("Trades,1,false,1,1,0,0"), new Project(database, "t::Other2", "datasetGroup=other [ Trades" + columns)
                 .load(null, "Trades", "ID\n3\n"));
+        assertEquals(List.of("t::First", "t::Other"), first.rows("SELECT ingest FROM batch_lock ORDER BY 1"),
+                "each schema keeps its own ingests' numbers");
         // a table whose batches do not say whose they are, as another program would leave them
         first.change("UPDATE batch_metadata SET additional_metadata = NULL");
         assertTrue(refused("nobody's", () -> first.load(null, "Trades", "ID\n9\n")).contains(
