@@ -538,6 +538,38 @@ class PricingValuesTest extends AbstractDatabaseTest {
         assertEquals(List.of(), wrong, "out by more than rounding");
     }
 
+    /** Each paid on day 9 and reading days 5 and 7, or 6 and 8 where those are closed: a part for each pair of days it has a share of, and one for what is known. */
+    @Test
+    void aPeriodHasAPartForEachPairOfDaysItReads() throws Exception {
+        String periods = """
+                #TDS
+                PR,SLOPE,FROM_SHARE,TO_SHARE,SETTLES
+                1,0.0,0.0,0.0,0.0
+                2,2.0,0.0,0.0,0.0
+                3,1.0,0.0,0.0,1.0
+                4,2.0,0.25,0.5,0.0
+                5,2.0,0.0,1.0,0.0
+                #->project(~[PR: p|$p.PR->toOne(), I: p|0, ANNUITY: p|0.25, INDEX_RATE: p|1.0, PAID_AT: p|9, SLOPE: p|$p.SLOPE->toOne(), FROM_AT: p|5, TO_AT: p|7, FROM_NEXT: p|6, FROM_SHARE: p|$p.FROM_SHARE->toOne(),
+                    TO_NEXT: p|8, TO_SHARE: p|$p.TO_SHARE->toOne(), SETTLES: p|$p.SETTLES->toOne()])""";
+        try (Book book = new Book(TWO_CALENDARS)) {
+            // a known rate; a term rate; an FRA still to fix; an overnight rate from a closed day to another; one within a night
+            assertEquals("""
+                    1|0|9|9|9|0.0|0.25|0.25
+                    2|0|9|5|7|0.0|0.0|0.5
+                    2|0|9|9|9|0.0|0.25|-0.25
+                    3|0|9|5|7|1.0|0.25|-0.25
+                    3|0|9|9|9|0.0|0.0|0.5
+                    4|0|9|5|7|0.0|0.0|0.1875
+                    4|0|9|5|8|0.0|0.0|0.1875
+                    4|0|9|6|7|0.0|0.0|0.0625
+                    4|0|9|6|8|0.0|0.0|0.0625
+                    4|0|9|9|9|0.0|0.25|-0.25
+                    5|0|9|5|8|0.0|0.0|0.5
+                    5|0|9|9|9|0.0|0.25|-0.25
+                    """, lines(book.rows("|pricing::periods::parts(" + periods + ")")));
+        }
+    }
+
     /** The rows of a table that a column names. */
     private static String in(String table, String column, List<String> names) {
         return table + "->filter(r|$r." + column + "->in([" + names.stream().map(n -> "'" + n + "'").collect(Collectors.joining(", ")) + "]))";

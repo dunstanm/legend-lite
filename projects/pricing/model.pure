@@ -906,12 +906,17 @@ function pricing::periods::parts(periods: Relation<(PR:Integer[1], I:Integer[1],
         1,1,0
         1,0,1
         1,1,1
-      #, JoinKind.INNER, {p, w|($w.READS == 0) || ($p.SLOPE != 0.0)})
+      #, JoinKind.INNER, {p, w|($w.READS == 0) || (($p.SLOPE != 0.0) && (pricing::periods::share($w.LATE_FROM, $p.FROM_SHARE) != 0.0) && (pricing::periods::share($w.LATE_TO, $p.TO_SHARE) != 0.0))})
     ->project(~[MR: p|$p.PR, MI: p|$p.I, PAID_AT: p|$p.PAID_AT, FROM_AT: p|if($p.READS == 0, |$p.PAID_AT, |if($p.LATE_FROM == 0, |$p.FROM_AT, |$p.FROM_NEXT)), TO_AT: p|if($p.READS == 0, |$p.PAID_AT, |if($p.LATE_TO == 0, |$p.TO_AT, |$p.TO_NEXT)),
-        SETTLES: p|$p.READS->toFloat() * ($p.SETTLES * (($p.SLOPE * (1.0 + ($p.SETTLES * $p.INDEX_RATE->toOne()))) - $p.INDEX_RATE->toOne())),
+        SETTLES: p|if($p.READS == 0, |0.0, |$p.SETTLES * (($p.SLOPE * (1.0 + ($p.SETTLES * $p.INDEX_RATE->toOne()))) - $p.INDEX_RATE->toOne())),
         ON_RATE: p|if(($p.READS == 0) == ($p.SETTLES == 0.0), |$p.ANNUITY->toOne(), |0.0),
-        ON_INDEX: p|$p.ANNUITY->toOne() * if($p.READS == 0, |$p.INDEX_RATE->toOne() - $p.BY, |$p.BY * (if($p.LATE_FROM == 0, |1.0 - $p.FROM_SHARE, |$p.FROM_SHARE) * if($p.LATE_TO == 0, |1.0 - $p.TO_SHARE, |$p.TO_SHARE)))])
-    ->filter(p|($p.ON_RATE != 0.0) || ($p.ON_INDEX != 0.0));
+        ON_INDEX: p|$p.ANNUITY->toOne() * if($p.READS == 0, |$p.INDEX_RATE->toOne() - $p.BY, |$p.BY * (pricing::periods::share($p.LATE_FROM, $p.FROM_SHARE) * pricing::periods::share($p.LATE_TO, $p.TO_SHARE)))]);
+}
+
+// The share of its rate that a period reads at the next open day (late), or at the day itself.
+function pricing::periods::share(late: Integer[1], share: Float[1]): Float[1]
+{
+  if($late == 0, |1.0 - $share, |$share)
 }
 
 // ---- scenarios ---------------------------------------------------------------------------------------------------------
