@@ -17,8 +17,9 @@ off #442 with swaps priced first, and shall I post its five questions to dunstan
 
 **Amended 2026-12-22** with what building the first part showed: H2 cannot run the library ("Where it runs"), a
 valuation whose market is not on file is `MISSING_MARKET`, `MISSING_VERSION` says what #446 built, a fixing no days
-before a closed day is on the last open one, and `DUPLICATE_KEY` covers any row that is there twice. Waiting for the
-user's word.
+before a closed day is on the last open one, and `DUPLICATE_KEY` covers any row that is there twice. Signed off by the
+user, 2026-12-23: "Yes", to "Do you accept these five corrections to the pricing page, so I can record your yes there
+and merge #449 into main once its checks pass?"
 
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
