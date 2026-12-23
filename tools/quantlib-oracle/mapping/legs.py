@@ -11,7 +11,7 @@ from mapping.tables import OracleRefusal
 
 T = "PR_RATE_PAYOUT"
 # what a row may hold in a column this module does not yet read; anything else would be valued as if it were not there
-PLAIN = {"PAYMENT_TIMING": ("PERIOD_END",), "STUB_RATE": (None, "INDEX")}
+PLAIN = {"PAYMENT_TIMING": ("PERIOD_END", "PERIOD_START_DISCOUNTED"), "STUB_RATE": (None, "INDEX")}
 METHOD = {"COMPOUNDED": dict(), "COMPOUNDED_WITH_SPREAD": dict(compoundSpreadDaily=True),
           "AVERAGED": dict(averagingMethod=ql.RateAveraging.Simple)}
 
@@ -60,17 +60,32 @@ def rate_flows(book, p, over, projects):
                  paymentCalendar=calendar(book, p["PAYMENT_CALENDAR_ID"]),
                  paymentLag=number(p, "PAYMENT_LAG_DAYS", T, whole=True, least=0))
     days, move = count(p, "DAY_COUNT", T, over), word(MOVE, p, "PAYMENT_CONVENTION", T)
+    early = p["PAYMENT_TIMING"] == "PERIOD_START_DISCOUNTED"
+    if early and (p["RATE_INDEX"] is None or p["FIXING_OFFSET_DAYS"] is None):
+        raise OracleRefusal("UNSUPPORTED_BY_ORACLE", "%s.PAYMENT_TIMING = PERIOD_START_DISCOUNTED on a leg that is "
+                            "not a term rate's: %s of %s" % (T, p["PAYOUT_ID"], p["INSTRUMENT_ID"]))
     if p["RATE_INDEX"] is None:
         leg = ql.FixedRateLeg(dayCount=days, couponRates=[number(p, "FIXED_RATE", T)], paymentAdjustment=move, **terms)
     else:
         terms.update(index=index(book, p["RATE_INDEX"], projects), paymentDayCounter=days, paymentConvention=move,
-                     spreads=[number(p, "SPREAD", T)])
+                     spreads=[number(p, "SPREAD", T) if p["SPREAD"] is not None else 0.0])
         if p["FIXING_OFFSET_DAYS"] is None:
             leg = ql.OvernightLeg(**terms, **overnight(book, p, turns))
         else:
             # the rate over the index's own period, not over the coupon's
             leg = ql.IborLeg(fixingDays=[number(p, "FIXING_OFFSET_DAYS", T, whole=True, least=0)], withIndexedCoupons=True, **terms)
-    return [(c.date(), c.amount) for c in leg]
+    if not early:
+        return [(c.date(), c.amount) for c in leg]
+
+    # an FRA settles at its period's start, discounted over the period at the period's own rate (what
+    # ql.ForwardRateAgreement pays, which works it out only for a period that is its index's own)
+    fixed = number(p, "FIXED_RATE", T)
+
+    def settles(c):
+        years, rate = c.accrualPeriod(), c.indexFixing()
+        return c.nominal() * years * (rate - fixed) / (1 + years * rate)
+    return [(terms["paymentCalendar"].advance(c.accrualStartDate(), terms["paymentLag"], ql.Days, move),
+             lambda c=c: settles(c)) for c in map(ql.as_floating_rate_coupon, leg)]
 
 
 def amount_flows(book, a):

@@ -1,6 +1,8 @@
 # THE QUANTLIB ORACLE'S BOOKS (tools/quantlib-oracle/README.md, "Books"): each book is rows of legend-lite's own
 # tables, and QuantLib's answers for it in the columns the pricing library returns. Paths are from the repository's
-# root. books.py --write freezes the answers; a test reads them and never runs QuantLib.
-book	input	values
-pricing_v1	core/src/test/resources/pricing/book.csv	core/src/test/resources/pricing/quantlib.csv
-overnight_terms	core/src/test/resources/pricing/book.csv+tools/quantlib-oracle/books/overnight_terms/trades.csv	tools/quantlib-oracle/books/overnight_terms/values.csv
+# root. `input` is one file, then others each as add:<file> (its rows join the tables before it) or replace:<file>
+# (its tables take their place), parted by a space. `values` is pricing::values' rows and `deltas` pricing::deltas'; a
+# dash is none. books.py --write freezes the answers; a test reads them and never runs QuantLib.
+book	input	values	deltas
+pricing_v1	core/src/test/resources/pricing/book.csv	core/src/test/resources/pricing/quantlib.csv	core/src/test/resources/pricing/quantlib-deltas.csv
+overnight_terms	core/src/test/resources/pricing/book.csv replace:tools/quantlib-oracle/books/overnight_terms/trades.csv	tools/quantlib-oracle/books/overnight_terms/values.csv	-

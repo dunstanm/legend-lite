@@ -3,14 +3,18 @@
 """A book: rows of legend-lite's tables, as a test database's file holds them.
 
 The file is blocks parted by a line that is a dash; a block is a schema's name, a table's name, the columns, the rows.
-An empty cell is no value.  A table the file lacks has no rows.  A book may be several files: a table in a later one
-takes the place of the same table in an earlier one, so a book of new trades shares another's markets and calendars.
+An empty cell is no value.  A table the file lacks has no rows.  A book may be several files: a later one's rows are
+added to the tables before it, or its tables take their place, as books.tsv says, so a book of new trades shares
+another's markets and calendars.
 """
 import csv
 
 
-# pricing::values' columns.  Here, with nothing of QuantLib's, so that a file of values is read and compared without it
+# What each answer's rows are, by the function that gives them: its columns, the last one the value.  Here, with nothing
+# of QuantLib's, so that a file of answers is read and compared without it.
 COLUMNS = ("VALUATION_ID", "MODEL_ID", "TRADE_ID", "PART", "PART_ID", "CCY", "VALUE")
+DELTA_COLUMNS = ("VALUATION_ID", "MODEL_ID", "TRADE_ID", "CURVE_ID", "PILLAR", "CCY", "DELTA")
+ANSWERS = {"values": COLUMNS, "deltas": DELTA_COLUMNS}
 
 
 class OracleRefusal(ValueError):
@@ -20,15 +24,24 @@ class OracleRefusal(ValueError):
         super().__init__("%s: %s" % (reason, detail))
         self.reason, self.detail = reason, detail
 
+    def __reduce__(self):  # so that one raised in another process comes back as itself
+        return OracleRefusal, (self.reason, self.detail)
+
 
 class Book:
     def __init__(self, *texts):
+        """Each text is a file, or a pair of a file and whether its tables take the place of those before it."""
         self.tables, self.cache = {}, {}
         for text in texts:
+            text, replaces = text if isinstance(text, tuple) else (text, False)
             for block in text.split("\n-\n"):
                 lines = block.strip("\n").split("\n")
                 if len(lines) > 2:
-                    self.tables[lines[1]] = [{k: v or None for k, v in r.items()} for r in csv.DictReader(lines[2:])]
+                    rows = [{k: v or None for k, v in r.items()} for r in csv.DictReader(lines[2:])]
+                    held = self.tables.get(lines[1])
+                    if held and not replaces and list(held[0]) != lines[2].split(","):
+                        raise OracleRefusal("ROWS", "%s has other columns in a later file" % lines[1])
+                    self.tables[lines[1]] = rows if replaces or held is None else held + rows
 
     def rows(self, table, **key):
         return [r for r in self.tables.get(table, []) if all(r[k] == v for k, v in key.items())]

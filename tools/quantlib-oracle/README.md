@@ -104,11 +104,12 @@ derived by `snap.py`'s independent daily-compounding cross-check (which verifies
 
 A book is rows of the tables the pricing library reads: trades and their versions, a contract's terms and payouts,
 curves and their bindings, fixings, calendars, valuations. `books.py` reads those rows, asks QuantLib, and writes its
-answers in the columns `pricing::values` returns, so a test compares row with row. `books.tsv` lists the books:
+answers in the columns the library's functions return (`pricing::values`, `pricing::deltas`), so a test compares row
+with row. `books.tsv` lists the books:
 
 | Book | Its rows | QuantLib's answers | Held to them |
 |---|---|---|---|
-| `pricing_v1` | `core/src/test/resources/pricing/book.csv` (94 trades) | `core/src/test/resources/pricing/quantlib.csv` (883 values) | `PricingValuesTest` |
+| `pricing_v1` | `core/src/test/resources/pricing/book.csv` (103 trades) | `core/src/test/resources/pricing/quantlib.csv` (949 values) and `quantlib-deltas.csv` (2,758 deltas) | `PricingValuesTest` |
 | `overnight_terms` | `pricing_v1`'s markets, calendars and fixings, with `books/overnight_terms/trades.csv` in place of its trades (13 trades) | `books/overnight_terms/values.csv` (84 values) | nothing yet: the library refuses these terms as `UNPRICED_TERMS` until version 1's second part |
 
 `overnight_terms` is the overnight rate's other forms: a lookback, a lookback with an observation shift, a lock-out,
@@ -128,10 +129,11 @@ python -I tools/quantlib-oracle/books.py curves book
   where the new one differs only in the last ones (1e-12 of the value), so a snap on another machine changes the lines
   that changed and no others.
 - **To add a book:** one row of `books.tsv`. Any database's rows in the same file format will do, a demo's included.
-  A book may be several files joined by `+`: a table in a later file takes the place of the same table in an earlier
-  one, so a book of new trades shares another's markets and calendars and holds them once.
-- **To judge any run:** `compare` takes a file of rows in `pricing::values`' columns, from a test, a notebook or a
-  demo's DuckDB file, and prints each row that is missing, extra or further off than the tolerance (1e-10 of the larger
+  A book may be several files: after the first, each is `add:<file>` (its rows join the tables before it, as a test's
+  seed is put together) or `replace:<file>` (its tables take their place), so a book of new trades shares another's
+  markets and calendars and holds them once.
+- **To judge any run:** `compare` takes a file of rows in `pricing::values`' or `pricing::deltas`' columns, from a
+  test, a notebook or a demo's DuckDB file, and prints each row that is missing, extra or further off than the tolerance (1e-10 of the larger
   of 1 and the value), and the row furthest apart. It needs no QuantLib.
 - **`books.ledger.tsv`** holds, for each book, the digests of its rows, of its answers and of the mapping's code.
   `--check` says `STALE` when any of the three is no longer what the answers were frozen from.
@@ -147,6 +149,7 @@ python -I tools/quantlib-oracle/books.py curves book
 | `indices.py` | `MD_RATE_INDEX`, `MD_FIXING` | an index, and the fixings that had arrived by a time |
 | `schedules.py` | `PR_RATE_PAYOUT`'s dates and roll | the days a leg's periods start and end on |
 | `legs.py` | `PR_RATE_PAYOUT`, `PR_AMOUNT_PAYOUT` | a payout's flows |
+| `deltas.py` | `MD_CURVE_KNOT`, and all `values.py` reads | each trade's gain for a basis point on each knot of each curve |
 | `values.py` | `TC_TRADE`, `TC_TRADE_VERSION`, `TC_TRADE_PAYMENT`, `PR_TERMS`, `PR_PAYOUT`, the CSA and the bindings | each payout's and payment's worth |
 | `names.py` | a curve's knot | its name (below) |
 | `hand.py` | nothing | the overnight forms' daily calculation, held to QuantLib's coupon |
@@ -156,12 +159,25 @@ if the column were not there.** A refused row stops its book: a skipped row woul
 
 | Reason | When |
 |---|---|
-| `UNSUPPORTED_BY_ORACLE` | a word or a term no module reads yet: a payment at a period's start, a stub's rate other than the index's, an averaged rate with a lookback or a lock-out (QuantLib prices none) |
+| `UNSUPPORTED_BY_ORACLE` | a word or a term no module reads yet: a payment at a period's start on a leg that is not a term rate's, a stub's rate other than the index's, an averaged rate with a lookback or a lock-out (QuantLib prices none) |
 | `QUANTLIB_DIFFERS` | QuantLib's answer is known not to be the contract's (below) |
 | `QUANTLIB_REFUSES` | QuantLib's own error, most often a fixing it was not given |
 | `ROWS` | a row that should be there once is there twice or not at all (the terms or the trade's version in force, a value's key); a number that is not one; a flag that is not 0 or 1; a comma in a key |
 
 A curve is built to 60 years from its market's day, and a payment after that is refused.
+
+### Deltas: to a curve's own knots
+
+`pricing::deltas` is what a trade gains as the zero rate at one knot of one curve rises by a basis point, the other
+knots staying: a sensitivity to the model's own numbers, not to a quote, since no curve here is fitted. `deltas.py`
+has QuantLib value the book with the knot 1 and 2 basis points higher and lower, and puts the two slopes together
+(Richardson), so that only rounding is left. A trade's payouts and payments in a currency are one delta; one under
+1e-7 is left out. A delta is rounded to 8 places, and is held to 1e-7 of the larger of 1 and itself where a value is
+held to 1e-12.
+
+An FRA (`PAYMENT_TIMING` of `PERIOD_START_DISCOUNTED`) pays at its period's start, discounted over the period at the
+period's own rate: what `ql.ForwardRateAgreement` pays, written out in `legs.py`, since that class works it out only
+for a period that is its index's own.
 
 ### Where QuantLib and a contract differ
 
@@ -176,8 +192,9 @@ A curve is built to 60 years from its market's day, and a payment after that is 
   422,176.11). The spread is counted on the days already fixed and left out of the days forecast. Refused, so this
   form has no oracle here yet.
 
-`mapping/` began as `core/src/test/resources/pricing/quantlib.py` of #449, taken apart by concept. It writes that
-script's output byte for byte (both run on one machine), and the 883 answers frozen by #449 are unchanged.
+`mapping/` began as `core/src/test/resources/pricing/quantlib.py` of #449, taken apart by concept, and follows it
+through #460 (deltas) and #468 (FRAs). The 949 values and 2,758 deltas that script froze are unchanged: every one is
+within the tolerance above of what the mapping gives, and keeps its digits.
 
 ### One name for each market value
 
