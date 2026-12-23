@@ -99,3 +99,87 @@ derived by `snap.py`'s independent daily-compounding cross-check (which verifies
 - `LOCKOUT_3B`: 3-business-day lockout.
 - `PAYMENT_LAG_2B`: 2-business-day payment lag.
 - `SEASONED_PARTIAL_FIXINGS`: seasoned period with explicit deterministic historical fixings stored in the case JSON.
+
+## Books: legend-lite's own tables in, the pricing library's own rows out
+
+A book is rows of the tables the pricing library reads: trades and their versions, a contract's terms and payouts,
+curves and their bindings, fixings, calendars, valuations. `books.py` reads those rows, asks QuantLib, and writes its
+answers in the columns `pricing::values` returns, so a test compares row with row. `books.tsv` lists the books:
+
+| Book | Its rows | QuantLib's answers | Held to them |
+|---|---|---|---|
+| `pricing_v1` | `core/src/test/resources/pricing/book.csv` (94 trades) | `core/src/test/resources/pricing/quantlib.csv` (883 values) | `PricingValuesTest` |
+| `overnight_terms` | `pricing_v1`'s markets, calendars and fixings, with `books/overnight_terms/trades.csv` in place of its trades (13 trades) | `books/overnight_terms/values.csv` (84 values) | nothing yet: the library refuses these terms as `UNPRICED_TERMS` until version 1's second part |
+
+`overnight_terms` is the overnight rate's other forms: a lookback, a lookback with an observation shift, a lock-out,
+both together, an averaged rate, a spread, on SOFR, SONIA and ESTR, under way and yet to start. Each form was first
+checked against a daily calculation by hand, every fixing known: equal to the last digit.
+
+```
+tools/quantlib-oracle/snap.sh --write | --check          the cases above, then every book
+python -I tools/quantlib-oracle/books.py --write [book]  freeze a book's answers and its ledger row
+python -I tools/quantlib-oracle/books.py --check [book]  DRIFT, STALE, UNSNAPPED or GONE
+python -I tools/quantlib-oracle/books.py compare book rows.csv [tolerance]
+python -I tools/quantlib-oracle/books.py curves book
+```
+
+- **To add a trade:** add its rows to the book, run `--write`, and read what changed. A frozen answer keeps its digits
+  where the new one differs only in the last ones (1e-12 of the value), so a snap on another machine changes the lines
+  that changed and no others.
+- **To add a book:** one row of `books.tsv`. Any database's rows in the same file format will do, a demo's included.
+  A book may be several files joined by `+`: a table in a later file takes the place of the same table in an earlier
+  one, so a book of new trades shares another's markets and calendars and holds them once.
+- **To judge any run:** `compare` takes a file of rows in `pricing::values`' columns, from a test, a notebook or a
+  demo's DuckDB file, and prints each row that is missing, extra or further off than the tolerance (1e-10 of the larger
+  of 1 and the value), and the row furthest apart. It needs no QuantLib.
+- **`books.ledger.tsv`** holds, for each book, the digests of its rows, of its answers and of the mapping's code.
+  `--check` says `STALE` when any of the three is no longer what the answers were frozen from.
+
+### The mapping, one module for each thing a row describes
+
+| `mapping/` | Reads | Gives QuantLib |
+|---|---|---|
+| `tables.py` | the book's file | rows by key, and the rows in force on a day as on record at a time |
+| `conventions.py` | the words a column holds | its object for each: a day's move, a day count, a weekday, a side |
+| `calendars.py` | `CC_CALENDAR`, `CC_HOLIDAY`, `PR_JOINT_CALENDAR` | a calendar of its weekend and holidays, or two joined |
+| `curves.py` | `MD_CURVE`, `MD_CURVE_KNOT`, `MD_MARKET` | a curve of a model on a market's day |
+| `indices.py` | `MD_RATE_INDEX`, `MD_FIXING` | an index, and the fixings that had arrived by a time |
+| `schedules.py` | `PR_RATE_PAYOUT`'s dates and roll | the days a leg's periods start and end on |
+| `legs.py` | `PR_RATE_PAYOUT`, `PR_AMOUNT_PAYOUT` | a payout's flows |
+| `values.py` | `TC_TRADE`, `TC_TRADE_VERSION`, `TC_TRADE_PAYMENT`, `PR_TERMS`, `PR_PAYOUT`, the CSA and the bindings | each payout's and payment's worth |
+| `names.py` | a curve's knot | its name (below) |
+
+A new product is a module and its rows. **A row the mapping cannot give QuantLib is refused by name, never valued as
+if the column were not there.** A refused row stops its book: a skipped row would be a missing answer.
+
+| Reason | When |
+|---|---|
+| `UNSUPPORTED_BY_ORACLE` | a word or a term no module reads yet: a payment at a period's start, a stub's rate other than the index's, an averaged rate with a lookback or a lock-out (QuantLib prices none) |
+| `QUANTLIB_DIFFERS` | QuantLib's answer is known not to be the contract's (below) |
+| `QUANTLIB_REFUSES` | QuantLib's own error, most often a fixing it was not given |
+| `ROWS` | a row that should be there once is there twice or not at all |
+
+### Where QuantLib and a contract differ
+
+- **A lock-out's count.** A contract's lock-out of n days uses the frozen rate n times (ISDA's memorandum on
+  compounding); QuantLib's `lockoutDays` of n uses it n + 1 times. `LOCKOUT_DAYS` holds the contract's count and
+  QuantLib is given n - 1, so a contract's 1 day is no lock-out at all. The case `LOCKOUT_3B` above is QuantLib's 3: a
+  contract's 4 days.
+- **A period that turns on a day its index does not fix,** with a lookback, a shift or a lock-out: QuantLib and ISDA
+  count from different days. Refused.
+- **A spread compounded daily** (`COMPOUNDED_WITH_SPREAD`): measured on QuantLib 1.44.1, a coupon wholly ahead with
+  10 bp compounded daily is worth exactly what it is with no spread (411,530.15 on 10 million for a year at 4%; by hand
+  422,176.11). The spread is counted on the days already fixed and left out of the days forecast. Refused, so this
+  form has no oracle here yet.
+
+`mapping/` began as `core/src/test/resources/pricing/quantlib.py` of #449, taken apart by concept. It writes that
+script's output byte for byte (both run on one machine), and the 883 answers frozen by #449 are unchanged.
+
+### One name for each market value
+
+`names.py` writes and checks the names proposed on #442: `<ROLE>~<TYPE>~<ASSET>~<CLASS>~<INDEX>...`, where `MD` is
+market data (`MD~IR~USD~SOFR-SWAP~5Y`, `MD~FX~EURUSD~SPOT`) and `MM` is a market model's number
+(`MM~IR~USD_SOFR~ZERO~5Y`). The tables hold no quotes yet, so the one use today is a knot's name: `books.py curves`
+prints each knot of a book by its name, with the discount factor QuantLib reads there, which says whether a value
+that is off is off in the curve or in the coupon. Quotes, a fit's knots and sensitivities (`name|name`) are to be
+keyed the same way when they come.

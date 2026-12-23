@@ -2,7 +2,7 @@
 # The QuantLib oracle (README.md): snap.py on the checkout's .venv (or QUANTLIB_ORACLE_PYTHON), with every pin of
 # pins.env installed from requirements.txt when the interpreter holds another release -- never into a system Python:
 # with no .venv and no QUANTLIB_ORACLE_PYTHON this refuses, naming the fix.
-#   tools/quantlib-oracle/snap.sh --write    snap the cases, answers.jsonl.gz and ledger.tsv
+#   tools/quantlib-oracle/snap.sh --write    snap the cases, answers.jsonl.gz and ledger.tsv, then the books (books.py)
 #   tools/quantlib-oracle/snap.sh --check    report DRIFT, UNSNAPPED, STALE, GONE or VERSION (exit 1 on any)
 # or `bazel run //tools/quantlib-oracle:snap -- --check`.
 set -e
@@ -48,4 +48,5 @@ if [ -n "$missing" ]; then
     "$python" -m pip install -r "$wanted"
   fi
 fi
-exec "$python" -I "$here/snap.py" "$here" "$@"
+"$python" -I "$here/snap.py" "$here" "$@"
+exec "$python" -I "$here/books.py" "$@"

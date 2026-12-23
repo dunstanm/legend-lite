@@ -1,5 +1,6 @@
 # THE QUANTLIB ORACLE (README.md): QuantLib's answers for coupled multi-curve fits, schedules/day counts/calendars,
-# and overnight compounded coupons, snapped into the committed answers.jsonl.gz by a person running QuantLib locally,
+# and overnight compounded coupons, snapped into the committed answers.jsonl.gz, and for books of legend-lite's own
+# tables (books.py, books.tsv), each valued into the file its test reads, by a person running QuantLib locally,
 # never by a test or CI. CI never runs QuantLib and never installs it.
 #   bazel run //tools/quantlib-oracle:snap -- --check   (or --write; tools/quantlib-oracle/snap.sh runs without Bazel)
 # A hand tool: manual, so a wildcard build does not build it, and the checks lane builds it (tools_build_test), as
@@ -12,6 +13,8 @@ load("//tools/guards:defs.bzl", "guards_package")
 exports_files(
     [
         "answers.jsonl.gz",
+        "books.ledger.tsv",
+        "books.tsv",
         "cases/multicurve_tenor_basis.json",
         "cases/multicurve_xccy_usd_csa.json",
         "cases/overnight_compounded_coupons.json",
