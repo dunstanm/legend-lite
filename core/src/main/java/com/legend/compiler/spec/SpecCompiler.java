@@ -211,7 +211,7 @@ public final class SpecCompiler {
         CompiledFunction typedParent;
         try {
             typedParent = compile(parent);
-        } catch (RuntimeException e) {
+        } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
             raised.add(parent);
             return check(fn, refused);
         }

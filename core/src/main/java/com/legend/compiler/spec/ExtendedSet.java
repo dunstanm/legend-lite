@@ -10,7 +10,6 @@ import com.legend.compiler.spec.typed.Evaluation;
 import com.legend.compiler.spec.typed.TypedCopyInstance;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedMap;
-import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNavigate;
 import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedRefusal;
@@ -51,11 +50,8 @@ final class ExtendedSet {
     /** The function of the set that {@code fn}'s set extends, where both are relational sets of one mapping (so of
      *  one edition: a function's is its mapping's package's); null for any other function. */
     static @com.legend.base.Nullable TypedFunction parentOf(TypedFunction fn, ModelContext ctx) {
-        if (!(fn.definition() instanceof FunctionDefinition written) || written.synthesizedFrom() == null
-                || written.synthesizedFrom().hat() != SynthHat.CLASS || !written.synthesizedFrom().relationalLanguage()) {
-            return null;
-        }
-        MappingDefinition mapping = ctx.findMapping(written.synthesizedFrom().ownerFqn()).orElse(null);
+        FunctionDefinition.Synthesized from = relationalSet(fn);
+        MappingDefinition mapping = from == null ? null : ctx.findMapping(from.ownerFqn()).orElse(null);
         if (mapping == null) {
             return null;
         }
@@ -68,7 +64,19 @@ final class ExtendedSet {
             return null;
         }
         java.util.Collection<TypedFunction> functions = ctx.findFunction(parent.functionFqn());
-        return functions.size() == 1 ? functions.iterator().next() : null;
+        if (functions.size() != 1) {
+            return null;
+        }
+        TypedFunction parentFn = functions.iterator().next();
+        return relationalSet(parentFn) == null ? null : parentFn;
+    }
+
+    /** What {@code fn} was written from, where it is a relational set's function: the mapping language's translation,
+     *  whose comparisons name no body they were written in. Null for any other function. */
+    private static FunctionDefinition.@com.legend.base.Nullable Synthesized relationalSet(TypedFunction fn) {
+        return fn.definition() instanceof FunctionDefinition definition && definition.synthesizedFrom() != null
+                && definition.synthesizedFrom().hat() == SynthHat.CLASS
+                && definition.synthesizedFrom().relationalLanguage() ? definition.synthesizedFrom() : null;
     }
 
     /**
@@ -80,8 +88,8 @@ final class ExtendedSet {
      */
     static Map<ValueSpecification, TypedSpec> shared(TypedFunction child, TypedFunction parent,
             CompiledFunction typedParent) {
-        Written c = Written.of(child);
-        Written p = Written.of(parent);
+        Written c = written(child);
+        Written p = written(parent);
         if (c == null || p == null || !c.mapper.parameters().equals(p.mapper.parameters())
                 || typedParent.body().size() != 1 || !(typedParent.body().get(0) instanceof TypedMap map)
                 || map.mapper().body().size() != 1
@@ -163,24 +171,25 @@ final class ExtendedSet {
      *  ({@code filtered->filter(condition)}) or not. */
     private record Written(ValueSpecification rows, @com.legend.base.Nullable ValueSpecification filtered,
             @com.legend.base.Nullable ValueSpecification condition, LambdaFunction mapper, NewInstance made) {
+    }
 
-        static @com.legend.base.Nullable Written of(TypedFunction fn) {
-            List<ValueSpecification> body = fn.body().orElse(null);
-            if (body == null || body.size() != 1 || !(body.get(0) instanceof AppliedFunction map)
-                    || !map.function().equals("map") || map.parameters().size() != 2
-                    || !(map.parameters().get(1) instanceof LambdaFunction mapper) || mapper.body().size() != 1
-                    || !(mapper.body().get(0) instanceof AppliedFunction construction)
-                    || !construction.function().equals("new") || construction.parameters().size() != 2
-                    || !(construction.parameters().get(1) instanceof NewInstance made)) {
-                return null;
-            }
-            ValueSpecification rows = map.parameters().get(0);
-            if (rows instanceof AppliedFunction filter && filter.function().equals("filter")
-                    && filter.parameters().size() == 2) {
-                return new Written(rows, filter.parameters().get(0), filter.parameters().get(1), mapper, made);
-            }
-            return new Written(rows, null, null, mapper, made);
+    /** {@code fn}'s body read as a set's function is written; null where it is written another way. */
+    private static @com.legend.base.Nullable Written written(TypedFunction fn) {
+        List<ValueSpecification> body = fn.body().orElse(null);
+        if (body == null || body.size() != 1 || !(body.get(0) instanceof AppliedFunction map)
+                || !map.function().equals("map") || map.parameters().size() != 2
+                || !(map.parameters().get(1) instanceof LambdaFunction mapper) || mapper.body().size() != 1
+                || !(mapper.body().get(0) instanceof AppliedFunction construction)
+                || !construction.function().equals("new") || construction.parameters().size() != 2
+                || !(construction.parameters().get(1) instanceof NewInstance made)) {
+            return null;
         }
+        ValueSpecification rows = map.parameters().get(0);
+        if (rows instanceof AppliedFunction filter && filter.function().equals("filter")
+                && filter.parameters().size() == 2) {
+            return new Written(rows, filter.parameters().get(0), filter.parameters().get(1), mapper, made);
+        }
+        return new Written(rows, null, null, mapper, made);
     }
 
     /** A typed part of the parent's function as the child's own: each identity in it replaced by one of the child's,
@@ -188,7 +197,7 @@ final class ExtendedSet {
     private static final class Own {
         private final Map<Object, Object> identities = new IdentityHashMap<>();
         /** The part holds what is the parent function's alone: a property the typer refused there, whose error
-         *  names the parent's class and frame, or a comparison that names the function it was written in. */
+         *  names the parent's class and frame. */
         boolean none;
 
         TypedSpec of(TypedSpec typed) {
@@ -212,7 +221,7 @@ final class ExtendedSet {
                         step.predicate(), step.pairedPredicate(), step.frameName(), step.form(), step.info(),
                         step.routes());
             }
-            if (walked instanceof TypedRefusal || walked instanceof TypedNativeCall call && call.bodyOf() != null) {
+            if (walked instanceof TypedRefusal) {
                 none = true;
             }
             return walked;

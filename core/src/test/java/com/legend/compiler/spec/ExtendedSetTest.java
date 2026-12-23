@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -26,16 +27,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ExtendedSetTest {
 
-    private static final String CLASSES = """
-            Class m::Account { id: String[1]; kind: String[1]; balance: Float[0..1]; owner: m::Owner[0..1]; }
+    /** The model every case extends: the sets a case adds go before the mapping's last line. */
+    private static final String MODEL = """
+            Class m::Account
+            {
+               id: String[1]; kind: String[1]; balance: Float[0..1]; cutoff: StrictTime[0..1]; owner: m::Owner[0..1];
+            }
             Class m::Cash extends m::Account { }
             Class m::Margin extends m::Account { limit: Float[0..1]; }
             Class m::Segregated extends m::Cash { }
             Class m::Owner { name: String[1]; }
             Class m::Ledger { id: String[1]; kind: StrictTime[0..1]; balance: Float[0..1]; owner: m::Owner[0..1]; }
-            """;
-
-    private static final String STORE = """
             ###Relational
             Database m::DB
             (
@@ -48,9 +50,9 @@ class ExtendedSetTest {
                Filter MarginRows(ACCOUNT.KIND = 'MARGIN')
                Filter SegregatedRows(ACCOUNT.SEGREGATED = 1)
             )
-            """;
-
-    private static final String BASE = """
+            ###Mapping
+            Mapping m::M
+            (
                *m::Account[base]: Relational
                {
                   ~mainTable [m::DB]ACCOUNT
@@ -60,10 +62,21 @@ class ExtendedSetTest {
                   owner: [m::DB]@Account_Owner
                }
                *m::Owner[owner]: Relational { ~mainTable [m::DB]OWNER  name: [m::DB]OWNER.NAME }
+            )
             """;
 
+    private static final String CASH = "   m::Cash[cash] extends [base]: Relational { ~filter [m::DB]CashRows }\n";
+
     private static String model(String sets) {
-        return CLASSES + STORE + "###Mapping\nMapping m::M\n(\n" + BASE + sets + ")\n";
+        int end = MODEL.lastIndexOf(')');
+        return MODEL.substring(0, end) + sets + MODEL.substring(end);
+    }
+
+    /** {@code model} with its one {@code from} written as {@code to}. */
+    private static String with(String model, String from, String to) {
+        assertEquals(model.indexOf(from), model.lastIndexOf(from), from);
+        assertTrue(model.contains(from), from);
+        return model.replace(from, to);
     }
 
     private static TypedFunction set(ModelContext ctx, String name) {
@@ -83,9 +96,7 @@ class ExtendedSetTest {
 
     @Test
     void aSetThatAddsAFilterTakesItsParentsRowsAndValues() {
-        ModelContext ctx = Compiler.compileModel(model("""
-                   m::Cash[cash] extends [base]: Relational { ~filter [m::DB]CashRows }
-                """));
+        ModelContext ctx = Compiler.compileModel(model(CASH));
         SpecCompiler compiler = new SpecCompiler(ctx);
         TypedMap parent = typed(compiler, set(ctx, "m::M$class$m::Account"));
         TypedMap child = typed(compiler, set(ctx, "m::M$class$m::Cash"));
@@ -95,10 +106,8 @@ class ExtendedSetTest {
         // a plain column carries no identity: the child's value is the parent's typing itself
         assertSame(made(parent).properties().get("id"), made(child).properties().get("id"));
         assertSame(made(parent).properties().get("balance"), made(child).properties().get("balance"));
-        // the child's rows are its own filter over the parent's rows
-        TypedFilter filtered = (TypedFilter) child.source();
-        assertEquals(parent.source().info().type().toString().replace("RelationStoreAccessor", "Relation"),
-                filtered.source().info().type().toString().replace("RelationStoreAccessor", "Relation"));
+        // the child's rows are its own filter over the parent's rows, which carry no identity either
+        assertSame(parent.source(), assertInstanceOf(TypedFilter.class, child.source()).source());
         assertNoDifference(ctx, 1);
     }
 
@@ -126,8 +135,7 @@ class ExtendedSetTest {
 
     @Test
     void aSetThatExtendsASetThatExtendsAnother() {
-        ModelContext ctx = Compiler.compileModel(model("""
-                   m::Cash[cash] extends [base]: Relational { ~filter [m::DB]CashRows }
+        ModelContext ctx = Compiler.compileModel(model(CASH + """
                    m::Segregated[segregated] extends [cash]: Relational { ~filter [m::DB]SegregatedRows }
                 """));
         SpecCompiler compiler = new SpecCompiler(ctx);
@@ -147,37 +155,22 @@ class ExtendedSetTest {
                 """);
         List<String> errors = Compiler.compileErrors(model);
         assertEquals(1, errors.size(), errors.toString());
-        assertTrue(errors.get(0).contains("m::M$class$m::Ledger")
-                && errors.get(0).contains("property 'kind' of 'm::Ledger': expected StrictTime, got String"), errors.get(0));
+        assertTrue(errors.get(0).contains("m::M$class$m::Ledger") && errors.get(0).contains(
+                "property 'kind' of 'm::Ledger': expected StrictTime, got String"), errors.get(0));
         assertNoDifference(Compiler.compileModel(model), 1);
     }
 
     @Test
     void aPropertyRefusedInTheParentIsRefusedInTheChildsOwnWords() {
-        // the parent maps a string column to a StrictTime property: refused there, and in the child in the child's words
-        String model = """
-                Class m::Account { id: String[1]; kind: String[1]; cutoff: StrictTime[0..1]; }
-                Class m::Cash extends m::Account { }
-                """ + STORE + """
-                ###Mapping
-                Mapping m::M
-                (
-                   *m::Account[base]: Relational
-                   {
-                      ~mainTable [m::DB]ACCOUNT
-                      id: [m::DB]ACCOUNT.ID,
-                      kind: [m::DB]ACCOUNT.KIND,
-                      cutoff: [m::DB]ACCOUNT.KIND
-                   }
-                   m::Cash[cash] extends [base]: Relational { ~filter [m::DB]CashRows }
-                )
-                """;
+        // the parent maps a string column to a StrictTime property: refused there, and in the child in its own words
+        String model = with(model(CASH), "balance: [m::DB]ACCOUNT.BALANCE,",
+                "balance: [m::DB]ACCOUNT.BALANCE, cutoff: [m::DB]ACCOUNT.KIND,");
         List<String> errors = Compiler.compileErrors(model);
         assertEquals(2, errors.size(), errors.toString());
-        assertTrue(errors.stream().anyMatch(e -> e.contains("m::M$class$m::Account")
-                && e.contains("property 'cutoff' of 'm::Account': expected StrictTime, got String")), errors.toString());
-        assertTrue(errors.stream().anyMatch(e -> e.contains("m::M$class$m::Cash")
-                && e.contains("property 'cutoff' of 'm::Cash': expected StrictTime, got String")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("m::M$class$m::Account") && e.contains(
+                "property 'cutoff' of 'm::Account': expected StrictTime, got String")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("m::M$class$m::Cash") && e.contains(
+                "property 'cutoff' of 'm::Cash': expected StrictTime, got String")), errors.toString());
 
         ModelContext ctx = Compiler.compileModel(model);
         SpecCompiler compiler = new SpecCompiler(ctx);
@@ -191,46 +184,32 @@ class ExtendedSetTest {
 
     @Test
     void aSetWhoseParentRaisesIsTypedFromItsOwnCode() {
-        // the parent's filter calls a function nothing defines: its function raises, and the child, which has a filter
-        // of its own, compiles
-        String model = CLASSES + STORE.replace("Filter Open(", "Filter Broken(noSuchFn(ACCOUNT.KIND) = 1)\n   Filter Open(")
-                + """
-                ###Mapping
-                Mapping m::M
-                (
-                   *m::Account[base]: Relational
-                   {
-                      ~filter [m::DB]Broken
-                      ~mainTable [m::DB]ACCOUNT
-                      id: [m::DB]ACCOUNT.ID,
-                      kind: [m::DB]ACCOUNT.KIND,
-                      balance: [m::DB]ACCOUNT.BALANCE
-                   }
-                   m::Cash[cash] extends [base]: Relational { ~filter [m::DB]CashRows }
-                   m::Margin[margin] extends [base]: Relational { ~filter [m::DB]MarginRows }
-                )
-                """;
+        // the parent's filter calls a function nothing defines: its function raises, and each child, which has a
+        // filter of its own, compiles
+        String model = with(with(model(CASH + """
+                           m::Margin[margin] extends [base]: Relational { ~filter [m::DB]MarginRows }
+                        """),
+                "Filter Open(", "Filter Broken(noSuchFn(ACCOUNT.KIND) = 1)\n   Filter Open("),
+                "~mainTable [m::DB]ACCOUNT\n", "~filter [m::DB]Broken\n      ~mainTable [m::DB]ACCOUNT\n");
         List<String> errors = Compiler.compileErrors(model);
         assertEquals(1, errors.size(), errors.toString());
-        assertTrue(errors.get(0).contains("m::M$class$m::Account") && errors.get(0).contains("noSuchFn"), errors.toString());
+        assertTrue(errors.get(0).contains("m::M$class$m::Account") && errors.get(0).contains("noSuchFn"),
+                errors.toString());
         assertNoDifference(Compiler.compileModel(model), 2);
     }
 
     @Test
-    void aWrongFilterOfTheChildsOwnIsItsError() {
-        String model = CLASSES + STORE.replace("Filter CashRows(ACCOUNT.KIND = 'CASH')",
-                "Filter CashRows(ACCOUNT.KIND = 'CASH' and ACCOUNT.NO_SUCH_COLUMN = 1)")
-                + "###Mapping\nMapping m::M\n(\n" + BASE + """
-                   m::Cash[cash] extends [base]: Relational { ~filter [m::DB]CashRows }
-                )
-                """;
-        List<RuntimeException> asTyped = Compiler.compileFailures(model, com.legend.compiler.spec.edition.Edition.LITE);
-        assertEquals(1, asTyped.size(), asTyped.toString());
-        assertTrue(String.valueOf(asTyped.get(0).getMessage()).contains("NO_SUCH_COLUMN"), asTyped.toString());
+    void anErrorInTheChildsOwnFilterIsItsError() {
+        String model = with(model(CASH), "Filter CashRows(ACCOUNT.KIND = 'CASH')",
+                "Filter CashRows(noSuchFn(ACCOUNT.KIND) = 'CASH')");
+        List<String> errors = Compiler.compileErrors(model);
+        assertEquals(1, errors.size(), errors.toString());
+        assertTrue(errors.get(0).contains("m::M$class$m::Cash") && errors.get(0).contains("noSuchFn"),
+                errors.toString());
+        assertNoDifference(Compiler.compileModel(model), 1);
     }
 
-    /** Every generated function of {@code ctx} types as its own code does, and {@code extending} sets extend another,
-     *  each taking a part of its parent's typing. */
+    /** Every generated function of {@code ctx} types as its own code does; {@code extending} sets extend another. */
     private static void assertNoDifference(ModelContext ctx, int extending) {
         ExtendedSetTypings.Found found = ExtendedSetTypings.of(ctx);
         assertEquals(List.of(), found.differences());
