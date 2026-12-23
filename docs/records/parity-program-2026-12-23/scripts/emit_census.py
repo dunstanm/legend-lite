@@ -56,3 +56,15 @@ print('models with any test construct', sum(1 for m in permodel if m[4]['testSui
 print('\nfeatures by domain (models tagged):')
 for d in sorted(set(f.split(':')[0] for f in feat)):
     print(' ',d+':', ', '.join(f"{f.split(':',1)[1]}({feat[f]})" for f in sorted(feat) if f.split(':')[0]==d))
+
+# how thinly the models cover and stack their features
+core_domains=('mapping','store','milestoning','grammar')
+core=[f for f in feat if f.split(':')[0] in core_domains]
+print('\nmapping/store/milestoning/grammar features used',len(core),'in exactly one model',sum(1 for f in core if feat[f]==1))
+stack=collections.Counter()
+for y in sorted(models):
+    s=open(y,encoding='utf-8',errors='replace').read()
+    m=re.search(r'^features:\s*\n((?:\s+-\s+.*\n)+)',s,re.M)
+    fs=[x.strip()[2:].strip() for x in m.group(1).splitlines()] if m else []
+    stack[sum(1 for x in fs if x.split(':')[0] in core_domains)]+=1
+print('models by how many of those features each stacks',sorted(stack.items()))

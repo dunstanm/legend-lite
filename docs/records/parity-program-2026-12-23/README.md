@@ -74,6 +74,13 @@ persistence 9, grammar 7, model-to-model 4, service 4, one configuration model a
   milestoning 7, persistence 12, store 20 (109 with one a model uses that the table omits, the stress plan's count).
   The models at the pin use 91 of them.
 
+**EMIT is thin where features meet.** Of the 67 mapping, store, milestoning and grammar features its models use, 34
+appear in exactly one model. No model stacks more than six of them: 34 models stack none, 19 one, 29 two, 14 three, 10
+four, 3 five, 5 six. No model is rated `advanced`. The stress corpus stacks up to 15 constructs in one test
+(`stacking.py`), and legend-engine fails 116 of its tests, about 40 findings (`scripts/corpus/quarantine.py`,
+`docs/UPSTREAM_FINDINGS.md`). So EMIT and MFT are a floor to pass, not a measure of completeness (the user,
+2026-12-23: "it's a big blind spot of legend-engine itself which is why I started stress corpus").
+
 Lite's test runner (`compatibility/test-runner`, `ServiceTestRunner`) runs **service** suites whose assertion is
 `EqualToJson`; any other assertion kind fails by name. Nothing runs a mapping test suite or a function test suite, so
 the 60 mapping suites the stress corpus generates (`99-mapping-tests`) and most of EMIT's 75 cannot run today.
