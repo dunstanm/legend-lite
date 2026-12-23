@@ -222,7 +222,7 @@ how the spike got past it. Evidence is in this folder's README and scripts. Fixe
     - *Why:* the class query was turned into a query of its table at each read, so each read was a different object, and
       only one object read twice is shared. What a filter reads is written inside that filter.
     - *Fixed (2026-12-23):* a class query is turned into a query of its table once under each mapping
-      (`docs/designs/2026-12-23-a-class-step-is-written-once.md`). The first twelve come to 1,810 characters and read the
+      (`docs/designs/2026-12-23-a-class-step-is-written-once.md`). The first twelve come to 1,246 characters and read the
       table once.
     - *Left:* what a filter reads.
 29. **A formula's lets are lowered again at each read.** The SQL is short, since what repeats is computed once in it,
