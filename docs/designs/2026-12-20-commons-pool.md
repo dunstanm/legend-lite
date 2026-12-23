@@ -32,9 +32,9 @@ and answered "Yes":
 3. The tests change to match: `KeptDuckDbFilesTest`, and the deleted case of `RunStopTest` ("Tests moved, changed or
    deleted", below).
 
-Still to do before this lands: the list of what exec may do beyond sending a plan's statements names three cases, not
-yet this one, in `docs/TENET_CHARTER.md` (A3), `AGENTS.md` (invariant 3) and `docs/TOTAL_WALL_START_HERE_2026_11_11.md`
-(§5.5).
+The list of what exec may do beyond sending a plan's statements names the rerun as its fourth case, (d), on the owner's
+word of the same day: `docs/TENET_CHARTER.md` (A3), `AGENTS.md` (invariant 3) and its ruling
+(`docs/decisions/the-invariants.md`), and `docs/TOTAL_WALL_START_HERE_2026_11_11.md` (§5.5).
 
 Draft PR #410 patches the keeper's sweep (below). If this lands, the keeper and #410's patches go with it; #410 is left
 as it is.
