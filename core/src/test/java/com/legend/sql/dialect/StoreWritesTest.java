@@ -186,9 +186,10 @@ class StoreWritesTest {
     @Test
     void snowflakeWritesTheStandardInsertAndUpdate() {
         Snowflake sf = new Snowflake();
-        assertEquals("INSERT INTO T (ID, NAME, AGE) SELECT \"s\".ID AS \"ID\", \"s\".NAME AS \"NAME\", \"s\".AGE AS"
-                + " \"AGE\" FROM SRC AS \"s\";", oneLine(sf.render(insert())));
-        assertEquals("UPDATE T AS \"t0\" SET AGE = \"t0\".AGE + 1 WHERE \"t0\".ID > 1;", oneLine(sf.render(update())));
+        assertEquals("INSERT INTO \"T\" (\"ID\", \"NAME\", \"AGE\") SELECT \"s\".\"ID\" AS \"ID\", \"s\".\"NAME\" AS \"NAME\","
+                + " \"s\".\"AGE\" AS \"AGE\" FROM \"SRC\" AS \"s\";", oneLine(sf.render(insert())));
+        assertEquals("UPDATE \"T\" AS \"t0\" SET \"AGE\" = \"t0\".\"AGE\" + 1 WHERE \"t0\".\"ID\" > 1;",
+                oneLine(sf.render(update())));
         refuses(sf, delete());
         refuses(sf, merge());
     }
