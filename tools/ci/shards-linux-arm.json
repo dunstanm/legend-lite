@@ -65,7 +65,7 @@
   },
   {
    "key": "shard-02",
-   "title": "shard-02: core 26, pct_channel_b 4, pct_duckdb 3, pct_h2 2, pct_postgres 2, edge_net 1, perf 1, stress 1",
+   "title": "shard-02: core 26, pct_channel_b 4, pct_duckdb 3, pct_h2 2, pct_postgres 2, edge_net 1, perf 1, stress 2",
    "stage": "early",
    "noc": true,
    "est_s": 445,
@@ -78,10 +78,9 @@
     "pct_postgres": 2,
     "edge_net": 1,
     "perf": 1,
-    "stress": 1
+    "stress": 2
    },
    "targets": [
-    "//compatibility/test-runner:stress_suites",
     "//core:arrow_scorecard_test",
     "//core:arrow_writer_test",
     "//core:core_edge_tests_integration_h2",
@@ -114,6 +113,8 @@
     "//pct:pct_h2_relation",
     "//pct:pct_postgres_essential",
     "//pct:update_batteries_0_test",
+    "//scripts/corpus:update_parity_0_test",
+    "//scripts/corpus:update_parity_1_test",
     "//test-runner:runner_tests_executionplan",
     "//test-runner:runner_tests_integration",
     "//test-runner:runner_tests_integration_h2",
@@ -1731,8 +1732,9 @@
    "//sdlc-server:released_versions_test"
   ],
   "stress": [
-   "//compatibility/test-runner:stress_suites",
-   "//compatibility/test-runner:stress_suites_h2"
+   "//compatibility/test-runner:stress_suites_h2",
+   "//scripts/corpus:update_parity_0_test",
+   "//scripts/corpus:update_parity_1_test"
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",

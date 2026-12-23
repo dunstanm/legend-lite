@@ -665,6 +665,22 @@ class PureV1ApiTest {
         assertEquals(200, stray.status(), stray.json());
     }
 
+    /** legend-engine's plan refuses only a parameter whose lower bound is above zero: one that may be empty and is
+     *  given no value is empty. */
+    @Test
+    void e8_execute_aParameterThatMayBeEmpty_givenNoValue_isEmpty() {
+        String lam = com.legend.edge.PureV1Routes.grammarToJsonLambda("{region:String[0..1]|#>{trades::h2::DB.TRADES_SCHEMA.TRADES}#"
+                + "->filter(r|$region->isEmpty() || $r.region == $region)->from(trades::h2::RT)}", false).json();
+        LiteV1Api.Answer leftOut = execute("{\"function\":" + lam + ",\"model\":" + textModel() + "}");
+        assertEquals(200, leftOut.status(), leftOut.json());
+        LiteV1Api.Answer given = execute("{\"function\":" + lam + ",\"model\":" + textModel()
+                + ",\"parameterValues\":[{\"name\":\"region\",\"value\":{\"_type\":\"string\",\"value\":\"EMEA\"}}]}");
+        assertEquals(200, given.status(), given.json());
+        int every = Json.parseObject(leftOut.json()).getObj("result").getArr("rows").items().size();
+        int emea = Json.parseObject(given.json()).getObj("result").getArr("rows").items().size();
+        assertTrue(emea > 0 && emea < every, "every region " + every + ", EMEA " + emea);
+    }
+
     /**
      * E8 in upstream's Arrow format, its plan half ({@code arrowPlan}): the schema metadata is the engine's answer
      * to the same request (recorded with its bytes, {@code e8-arrow-groupby-sort.json}), recorded difference 1
