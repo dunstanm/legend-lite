@@ -34,9 +34,9 @@ const START = Date.parse(`${TODAY}T14:00:00Z`);
 
 type Row = Readonly<Record<string, unknown>>;
 
-/** The desk's page, the saved file as it is, and the four queries its grids read. */
+/** The desk's page, the saved file as it is, and the five queries its grids read. */
 const file = readFileSync(runfileFromEnv('SWAPS_PAGE'), 'utf8');
-const [BOOK, RISK, QUOTES, HISTORY] = ['book', 'risk', 'quotes', 'history'].map((name) => readsOf(file).find((q) => q === `swaps::screens::${name}()`)!) as [string, string, string, string];
+const [BOOK, RISK, LADDER, QUOTES, HISTORY] = ['book', 'risk', 'ladder', 'quotes', 'history'].map((name) => readsOf(file).find((q) => q === `swaps::screens::${name}()`)!) as [string, string, string, string, string];
 
 let db: NodeDuckDb;
 let desk: LiveSwaps;
@@ -60,6 +60,39 @@ const number = (row: Row | undefined, column: string): number => {
   return v as number;
 };
 const near = (a: number, b: number, within: number, what: string): void => assert.ok(Math.abs(a - b) <= within, `${what}: ${a} against ${b}`);
+
+/** Every swap's day P&L, the book priced twice, against its DV01s times how far each rate moved; and the ladder's sums. */
+async function explained(): Promise<void> {
+  const made = new Map<string, number[]>();
+  const along = new Map<string, { made: number; moved: number | null }>();
+  let furthest = 0;
+  for (const r of await rows(RISK)) {
+    const [at, point] = [String(r['trade']), `${String(r['curve'])} ${String(r['tenor'])}`];
+    const moved = r['rateMove'] === null ? null : number(r, 'rateMove');
+    furthest = Math.max(furthest, Math.abs(moved ?? 0) / 10_000);
+    near(number(r, 'pnlRates'), number(r, 'dv01AtClose') * (moved ?? 0), 0.01, `${at} ${point}`);
+    made.set(at, [...made.get(at) ?? [], number(r, 'pnlRates')]);
+    const so = along.get(point) ?? { made: 0, moved: null };
+    along.set(point, { made: so.made + number(r, 'pnlRates'), moved: moved ?? so.moved });
+  }
+  assert.ok(furthest > 0.00001 && furthest < 0.001, `the rates moved, by a day's worth: ${furthest * 10_000}bp`);
+  for (const s of await rows(BOOK)) {
+    const [at, points] = [String(s['trade']), made.get(String(s['trade']))!];
+    near(points.reduce((a, b) => a + b, 0), number(s, 'pnlRates'), 0.01, at);
+    near(number(s, 'pnlRates') + number(s, 'pnlNewTrades') + number(s, 'pnlUnexplained'), number(s, 'dayPnl'), 0.01, at);
+    if (s['today'] === true) assert.deepEqual([s['pnlRates'], s['pnlNewTrades']], [0, s['dayPnl']], at);
+    // the two pricings and the DV01s are worked out apart; what they leave is of the second order: a rate's own move
+    // again, over the thirty years a swap lasts at most
+    else near(number(s, 'dayPnl'), number(s, 'pnlRates'), 1 + 30 * furthest * points.reduce((a, b) => a + Math.abs(b), 0), at);
+  }
+  const ladder = await rows(LADDER);
+  assert.equal(ladder.length, along.size, 'the ladder has each point the risk has, once');
+  for (const l of ladder) {
+    const point = `${String(l['curve'])} ${String(l['tenor'])}`;
+    near(number(l, 'pnlRates'), along.get(point)!.made, 0.01, point);
+    assert.equal(l['rateMove'], along.get(point)!.moved, point);
+  }
+}
 
 describe('the swaps desk in the tab', () => {
   before(async () => {
@@ -132,26 +165,7 @@ describe('the swaps desk in the tab', () => {
     assert.ok(along.length > 15 && along.some(([name]) => name === '00Y 6M') && along.some(([name]) => name === '10Y'), along.map(([name]) => name).join(', '));
   });
 
-  it('says why it made what it made: what the rates did to the DV01s it had, and its new trades', async () => {
-    const made = new Map<string, number[]>();
-    let furthest = 0;
-    for (const r of await rows(RISK)) {
-      const moved = r['rateMove'] === null ? 0 : number(r, 'rateMove');
-      furthest = Math.max(furthest, Math.abs(moved) / 10_000);
-      near(number(r, 'pnlRates'), number(r, 'dv01AtClose') * moved, 0.01, `${String(r['trade'])} ${String(r['curve'])} ${String(r['tenor'])}`);
-      made.set(String(r['trade']), [...made.get(String(r['trade'])) ?? [], number(r, 'pnlRates')]);
-    }
-    for (const s of await rows(BOOK)) {
-      const [at, points] = [String(s['trade']), made.get(String(s['trade']))!];
-      near(points.reduce((a, b) => a + b, 0), number(s, 'pnlRates'), 0.01, at);
-      near(number(s, 'pnlRates') + number(s, 'pnlNewTrades') + number(s, 'pnlUnexplained'), number(s, 'dayPnl'), 0.01, at);
-      if (s['today'] === true) assert.deepEqual([s['pnlRates'], s['pnlNewTrades']], [0, s['dayPnl']], at);
-      // the two pricings and the DV01s are worked out apart; what they leave is of the second order: a rate's own move
-      // again, over the thirty years a swap lasts at most
-      else near(number(s, 'dayPnl'), number(s, 'pnlRates'), 1 + 30 * furthest * points.reduce((a, b) => a + Math.abs(b), 0), at);
-    }
-    assert.ok(furthest > 0.00001 && furthest < 0.001, `the rates moved, by a day's worth: ${furthest * 10_000}bp`);
-  });
+  it('says why it made what it made: what the rates did to the DV01s it had, and its new trades', explained);
 
   it('quotes a new swap at the rate that makes it worth nothing', async () => {
     const quotes = await rows(QUOTES);
@@ -179,6 +193,15 @@ describe('the swaps desk in the tab', () => {
     const days = await rows(`${HISTORY}->filter(h|$h.tenor == '10Y')->sort(~date->descending())->limit(8)`);
     assert.deepEqual(days.slice(0, 4).map((d) => String(d['date']).slice(0, 10)), [TODAY, TODAY, TODAY, TODAY]);
     assert.ok(days.slice(4).every((d) => String(d['date']) < TODAY), 'and one day of each');
+  });
+
+  it('says why at every moment of a move: the rates landed, the values not yet priced from them', async () => {
+    await explained();
+    const conn = db.connect() as { query(sql: string): { toArray(): Record<string, unknown>[] } };
+    const [own] = conn.query("SELECT table_catalog || '.' || table_schema AS place FROM information_schema.tables WHERE table_name = 'MD_CURVE_KNOT'").toArray();
+    const landed = conn.query(`UPDATE ${String(own!['place'])}.MD_CURVE_KNOT SET KNOT_VALUE = KNOT_VALUE + 0.001 WHERE MARKET_ID = 'NOW' RETURNING PILLAR`).toArray();
+    assert.ok(landed.length > 50, `${landed.length} rates moved, by ten basis points`);
+    await explained();
   });
 
   it('answers its tables on its deployment, as its data product publishes them', async () => {
