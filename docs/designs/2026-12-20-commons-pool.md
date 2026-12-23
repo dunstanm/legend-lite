@@ -1,9 +1,11 @@
 # What exec keeps open, kept by Commons Pool in exec (2026-12-20)
 
-**Status:** proposed by the contributor, awaiting the owner's ruling, but for departures (g) and (l), ruled 2026-12-23
-(below this list). Not signed off. A spike on the scratch branch `claude/commons-pool-spike` implements it, and its
-tests pass (below). Nothing here lands without the owner's word. It proposes to reverse these of the owner's rulings,
-each named where it is departed from:
+**Signed off:** the user, 2026-12-23: "All approved", their answer to the ten departures then open; (g) and (l) they had
+approved earlier that day ("Yes"). Two numbers they leave to the contributor, (i)'s wait and (k)'s connections. What was
+asked and answered is below this list.
+
+A spike on the scratch branch `claude/commons-pool-spike` implements it, and its tests pass (below). It reverses these
+of the owner's rulings, each named where it is departed from:
 - **D35** (ruled 2026-12-13, "3 - okay": one keeper in exec for files and in-memory databases, no library) and the
   serving path's step 6, which put the server database's pool in that keeper: `exec.Keeper` is deleted, and everything
   it kept is kept in one Apache Commons Pool in exec (departure (b)).
@@ -24,13 +26,21 @@ each named where it is departed from:
 - **The core reaches no jar** (`tools/deps/CoreClosureTest`, "a design change: it is the user's word"): exec reaches
   `commons-pool2` (departure (a)).
 
-**Ruled 2026-12-23: departures (g) and (l), and nothing else on this page.** The owner was asked to approve three things
-and answered "Yes":
+**Ruled 2026-12-23, in two answers.** The first was on departures (g) and (l). The owner was asked to approve three
+things and answered "Yes":
 1. DuckDB files are opened to write, even when lite only reads them (departure (g)). They had asked for its read-only
    transactions themselves: "we want to lock down read with begin tran read only".
 2. A write is run again when two clash (departure (l)).
 3. The tests change to match: `KeptDuckDbFilesTest`, and the deleted case of `RunStopTest` ("Tests moved, changed or
    deleted", below).
+
+The second was on the ten others, put to them as eight to accept and two to change. They answered "All approved", and
+that the contributor should decide the two "with our facts - and our suggestion and why":
+- **(a), (b), (c), (d), (e), (f), (h) and (j)** are accepted as written here, on one condition: a test keeps the library
+  inside `ConnectionPool` (`ArchitectureTest`), since the owner wants it in exec and nowhere else.
+- **(i) and (k)**: the contributor chooses the wait before busy and the connections a server database, and writes the
+  choice and its reason here. The measurements are on the pull request (#412). The owner's suggestion is 5 seconds, and
+  8 connections with a server setting to raise them.
 
 The list of what exec may do beyond sending a plan's statements names the rerun as its fourth case, (d), on the owner's
 word of the same day: `docs/TENET_CHARTER.md` (A3), `AGENTS.md` (invariant 3) and its ruling
@@ -212,9 +222,8 @@ Fixing these one at a time means owning a pool implementation. The contributor p
   a named database too, whose make the keeper never answered busy. At lite's own door (30 s by default, departure (i)), a request arriving during
   a long load is answered 503 `busy` and asks again. At legend-engine's door, which names no busy wait, nothing
   changes.
-- **(f) D12's cap, kept outside the library.** Changed 2026-12-21 (proposed by the contributor, awaiting the owner's
-  ruling); until then there was no cap. The Fable review measured what none costs (must-fix 2, on a 16-core macOS
-  machine, N requests on N in-memory DuckDB databases, each ended): 64 kept, 5,082 threads and 563 MB; 200 kept,
+- **(f) D12's cap, kept outside the library.** Changed 2026-12-21; until then there was no cap. The
+  Fable review measured what none costs (must-fix 2, on a 16-core macOS machine, N requests on N in-memory DuckDB databases, each ended): 64 kept, 5,082 threads and 563 MB; 200 kept,
   15,826 threads and 1.5 GB; 400, `OutOfMemoryError: unable to create native thread` (macOS's 16,384 threads a
   process). A project database's key hashes its model's loads, so each edited model is a new key.
   - The bound is the keeper's: at most `Settings.most` (64) things of the `DATABASE` kinds kept at once, lent or idle;
@@ -296,9 +305,9 @@ Fixing these one at a time means owning a pool implementation. The contributor p
   With files and named databases on the pool, the suites run locally pass with no hang (below); compatibility's suites,
   the corpus, the engine runner and PCT are not run locally for it. If a run ever does, it fails at once, naming the
   defect.
-- **(i) The wait before busy is 30 seconds by default (D13: a second).** Proposed by the contributor on 2026-12-20,
-  awaiting the owner's ruling. It is still the server's `--busy-wait`, 0 to 3600 seconds; legend-engine's door names
-  none and waits its turn. A request of lite's own API behind another's query of up to 30 s is served, not refused; a
+- **(i) The wait before busy is 30 seconds by default (D13: a second).** Proposed by the contributor on 2026-12-20;
+  the number is theirs to choose (above). It is still the server's `--busy-wait`, 0 to 3600 seconds; legend-engine's
+  door names none and waits its turn. A request of lite's own API behind another's query of up to 30 s is served, not refused; a
   client waits up to 30 s for a 503 where it waited a second. The 503's `Retry-After` stays 1 second, as on `main`,
   but is now the door's own constant (`LiteV1Api`'s busy answer), not the wait: tied to it, a client that had waited
   30 s would have been told to wait 30 more. `com.legend.error.Busy` no longer carries a retry time.
@@ -313,9 +322,9 @@ Fixing these one at a time means owning a pool implementation. The contributor p
   answered busy at lite's door's wait if that comes first. It needs a key idle for the idle close (10 minutes) and a
   borrow on it within the evictor's few instructions; not reproduced. With no evictor (`evictEvery` zero: tests only)
   and no busy wait, it would not end. Every other close gives the slot back empty: a give-back, the cap and
-  `closeIdle`. Closing idle things without the library's evictor, which would end it, is left for the owner's ruling.
-- **(k) A server database's key holds up to 100 connections (main: 8).** Proposed by the contributor on 2026-12-22,
-  awaiting the owner's ruling. `Settings.DEFAULT.connections` is 100, legend-engine's default pool size
+  `closeIdle`. Closing idle things without the library's evictor would end it; the owner accepted it as it is.
+- **(k) A server database's key holds up to 100 connections (main: 8).** Proposed by the contributor on 2026-12-22;
+  the number is theirs to choose (above). `Settings.DEFAULT.connections` is 100, legend-engine's default pool size
   (`DataSourceSpecification`: `legend.relational.maxPoolSize`, 100, read in the pinned legend-engine sources; one
   Hikari pool for each data source, identity and credential type, `minimumIdle` 0, a 30 s wait for a connection, and
   no bound across pools, as here).
