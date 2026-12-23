@@ -108,6 +108,36 @@ class PureModelContextTest {
     }
 
     @Test
+    @DisplayName("a table is typed once, through an include too, its facts in declaration order")
+    void findTableTypesATableOnce() {
+        var ctx = com.legend.Compiler.compileModel("""
+                ###Relational
+                Database store::Base
+                (
+                  Schema S
+                  (
+                    Table T (ID INTEGER PRIMARY KEY, "odd name" VARCHAR(10), AMOUNT DECIMAL(10, 2) NOT NULL)
+                  )
+                  Table U (ID INTEGER)
+                )
+                Database store::DB
+                (
+                  include store::Base
+                )
+                """);
+        TypedTable t = ctx.findTable("store::Base", "S.T").orElseThrow();
+        assertSame(t, ctx.findTable("store::Base", "S.T").orElseThrow());
+        assertSame(t, ctx.findTable("store::DB", "S.T").orElseThrow());
+        assertEquals(List.of("ID", "odd name", "AMOUNT"),
+                t.rows().columns().stream().map(com.legend.compiler.element.type.Type.Column::name).toList());
+        assertEquals(List.of("odd name"), List.copyOf(t.quotedColumns()));
+        assertEquals(List.of("ID", "odd name", "AMOUNT"), List.copyOf(t.storedTypes().keySet()));
+        assertEquals(List.of("ID"), t.key());
+        assertTrue(ctx.findTable("store::DB", "U").isPresent());
+        assertTrue(ctx.findTable("store::DB", "S.Missing").isEmpty());
+    }
+
+    @Test
     @DisplayName("enum materializes to its ordered values")
     void findEnumMaterializesValues() {
         TypedEnum color = fixture().findEnum("model::Color").orElseThrow();

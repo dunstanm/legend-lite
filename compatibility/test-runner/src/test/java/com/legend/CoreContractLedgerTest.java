@@ -217,7 +217,11 @@ class CoreContractLedgerTest {
     // parameter values by the edge's one binding, as an execute request's are bound, where it ran the parameterised
     // lambda as a value (171 stress tests refused). A binding of the runner's own reached five members instead (a
     // parameter's type and multiplicity, the empty collection, its cast), and was a second rule beside the edge's
-    static final int CONTRACT_MEMBERS = 1396;
+    // 1,396 -> 1,395 (2026-12-23, a table typed once, the model compile's timing work; a shrink):
+    // ModelContext#findTable out -- it answers a table as a reference to it is typed, and the test planner's CSV load
+    // reads its columns' names from the table's definition it already holds, where it looked the table up a second
+    // time by its bare name
+    static final int CONTRACT_MEMBERS = 1395;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and
