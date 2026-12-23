@@ -380,6 +380,13 @@ function swaps::screens::risk(): Relation<(trade:String[1], today:Boolean[1], bo
     ->select(~[trade, today, book, trader, client, clientType, currency, direction, index, maturity, maturityBucket, curve, tenor, tenorYears, tenorBucket, dv01, dv01AtClose, dv01Change])
 }
 
+// THE LADDER: the desk's DV01 at each point of each curve, every swap's added up: what its charts and its ladder read, so that
+// none of them asks for each swap's.
+function swaps::screens::ladder(): Relation<(currency:String[1], curve:String[1], tenor:String[1], tenorYears:Float[1], tenorBucket:String[1], dv01:Float[1], dv01AtClose:Float[1])>[1]
+{
+  swaps::screens::risk()->groupBy(~[currency, curve, tenor, tenorYears, tenorBucket], ~[dv01: r|$r.dv01 : y|$y->sum(), dv01AtClose: r|$r.dv01AtClose : y|$y->sum()])
+}
+
 // THE DESK'S QUOTES: the par rate, a new swap's, at each tenor, now and at last close, in per cent, and the change in basis points.
 function swaps::screens::quotes(): Relation<(currency:String[1], index:String[1], years:Integer[1], tenor:String[1], parRate:Float[1], parRateAtClose:Float[1], change:Float[1])>[1]
 {

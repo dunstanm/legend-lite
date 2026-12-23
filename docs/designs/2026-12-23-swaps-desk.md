@@ -42,10 +42,10 @@ Two data products, a deployment to the tab and a data space publish them, as the
 
 **The page** is a saved page, one file exported by DataCube's own menu (File ▸ Export Page File…); no code writes it. The
 user, 2026-12-23: "I hope no bespoke code? Just a saved datacube page?" It has six tabs (the book, its risk, its swaps, the
-rates of new swaps, its clients, the curves' past), and every grid and chart reads one of four functions of the model.
+rates of new swaps, its clients, the curves' past), and every grid and chart reads one of five functions of the model.
 
 **A swap's DV01,** what it gains if a rate rises by a basis point, is the pricing library's exact derivative at each point of
-each curve, never a second pricing. The Risk tab adds it up by tenor and curve, and by currency, curve, book and tenor down
+each curve, never a second pricing. The Risk tab adds it up by tenor and curve, and by currency, book, curve and tenor down
 to each swap, now and at last close. The Book tab's is a swap's added over every tenor.
 
 **Columns and headings carry the names swaps traders use:** NPV, day P&L, par rate, DV01, tenor (the user, 2026-12-23:
@@ -56,7 +56,7 @@ by its own text or by its value, and by no other column.
 **What the screens keep to,** from two expert reviews of them, a swaps market maker's and a risk controller's, both an AI's
 (the user, 2026-12-23: "Is it worth running all of our pricing and risk screens through an expert trader audit?"):
 - Risk stands at the curve points that drive it, never at a swap's final maturity, in groups around 2Y, 5Y, 10Y and 30Y.
-- Each curve stands on its own: the three euro curves are not added up under one heading. Each index is named.
+- The Risk tab shows each curve on its own: three euro curves added up hide what stands between them. Each index is named.
 - Every grid that groups has its total row. Money is in thousands.
 - A swap's size is in its own currency, and its direction is the desk's: we pay, we receive.
 - The rate that would make a running swap worth nothing is its break-even rate, not its par rate: it counts the coupon under
