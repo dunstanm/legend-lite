@@ -205,8 +205,9 @@ and data only; exec opens the session and runs it.
 - *Loads into one schema take turns* once their files are read, whatever their ingests: an update there locks its whole
   table. A load whose program dies in its turn holds up the next one for about five minutes, until Snowflake undoes what
   the dead one had changed.
-- *Time:* a load is some 36 statements of a few tenths of a second each, so one of two rows took 18 to 21 seconds. A
-  million rows took 29 appended, 36 as a first snapshot, and 37 as a second with one row in a hundred changed.
+- *Time:* a load is some 30 statements of a few tenths of a second each, so one of two rows took 16 to 19 seconds on a
+  warehouse in use, and 43 on one that was asleep, 20 of them for it to wake. A million rows took 26 appended, 37 as a
+  first snapshot, and 36 to 47 as a later one with one row in a hundred changed.
 
 **Upstream's cleaning settings** (`preprocessors`: drop exact duplicates, the highest version wins, trim spaces, keep
 the times beside the batch numbers) come last in the step. Until then they are refused by name, as today.
