@@ -501,7 +501,7 @@ final class OncePerRow extends SqlRewriter {
 
     /** Whether {@code s}, to be a derived table, reads a row of a select around it, which not every database lets one
      *  do. */
-    private static boolean readsOutside(SqlSelect s) {
+    static boolean readsOutside(SqlSelect s) {
         Set<String> read = new HashSet<>();
         new SqlRewriter() {
             @Override

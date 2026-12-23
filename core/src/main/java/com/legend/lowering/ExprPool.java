@@ -46,13 +46,26 @@ final class ExprPool {
 
     /** The aliases whose columns the select below reads. */
     private final Set<String> aliases;
+    /** Whether a query may be part of what the select below computes. */
+    private final boolean queries;
     private final Map<Key, SqlExpr> pool = new HashMap<>();
     private final Map<SqlExpr, SqlExpr> ones = new IdentityHashMap<>();
     private final Map<SqlExpr, Fact> facts = new IdentityHashMap<>();
     private final List<SqlExpr> partsFirst = new ArrayList<>();
 
     ExprPool(Set<String> aliases) {
+        this(aliases, false);
+    }
+
+    private ExprPool(Set<String> aliases, boolean queries) {
         this.aliases = aliases;
+        this.queries = queries;
+    }
+
+    /** Whether {@code e} is one value whatever row or group it stands in, what the queries in it read aside. */
+    static boolean ofNoRow(SqlExpr e) {
+        ExprPool pool = new ExprPool(Set.of(), true);
+        return pool.fact(pool.one(e)).movable();
     }
 
     /** The one object equal to {@code e}. */
@@ -143,7 +156,7 @@ final class ExprPool {
     }
 
     /** Whether the select below could compute {@code e} itself, its parts aside: it reads what that select reads, is one
-     *  value for the row wherever it is written, and is no aggregate, window or subquery. */
+     *  value for the row wherever it is written, and is no aggregate or window, nor a query but where one may be. */
     private boolean moves(SqlExpr e) {
         return switch (e) {
             case SqlExpr.Column c -> c.table() == null || aliases.contains(c.table());
@@ -181,10 +194,10 @@ final class ExprPool {
             case SqlExpr.TaggedList x -> false;
             case SqlExpr.CheckedDefects x -> false;
             case SqlExpr.CheckedChildValue x -> false;
-            case SqlExpr.Exists x -> false;
-            case SqlExpr.ScalarSubquery x -> false;
-            case SqlExpr.InSubquery x -> false;
-            case SqlExpr.Quantified x -> false;
+            case SqlExpr.Exists x -> queries;
+            case SqlExpr.ScalarSubquery x -> queries;
+            case SqlExpr.InSubquery x -> queries;
+            case SqlExpr.Quantified x -> queries;
             case SqlExpr.WindowCall x -> false;
             case SqlExpr.OrderedListAgg x -> false;
             case SqlExpr.JsonArrayAgg x -> false;

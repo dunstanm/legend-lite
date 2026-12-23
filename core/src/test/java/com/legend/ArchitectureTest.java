@@ -1105,7 +1105,9 @@ final class ArchitectureTest {
             // kind, passed to the lowering as data -- the product's for lowerResolved's runtime, the plan environment's
             // for the edge's engine SQL (row 21, legend-engine's DECIMAL, until the user deleted it 2026-11-25: the
             // edge's dialects now say the product's kind); the user, 2026-11-17, approved 5b's landing ('Okay')
-            "lowering.Lowerer#withFloatLiteralKind(java.util.function.Supplier)", "com.legend.Compiler",
+            // 2026-12-22 (docs/designs/2026-12-21-erf.md, signed by the user that day): withFloatLiteralKind renamed
+            // withTarget, the kind one of the target's facts beside whether its database has an erf of its own
+            "lowering.Lowerer#withTarget(java.util.function.Supplier)", "com.legend.Compiler",
             // (the audit's K6, 2026-11-17: a Lowerer's style chosen, never an implicit product default --
             // Lowerer#withStyled, Styled#PRODUCT and PlanEnv#styled(): deleted 2026-12-03 with the plan style's text
             // facets, census C10 and C11 of the one-edition program -- a list's text is Pure's in every edition, and a

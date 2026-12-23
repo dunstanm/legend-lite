@@ -66,7 +66,7 @@ public enum SqlFn {
     LIST_FLATTEN,
     JSON_MERGE_PATCH,   // json_merge_patch(obj, patch) — null patch keys DROP (RFC 7386)
     // Math (ROUND is HALF-EVEN — Pure's banker's rounding — per the contract)
-    SQRT, CBRT, EXP, LN, LOG10, POW, PI,
+    SQRT, CBRT, EXP, LN, LOG10, POW, PI, ERF,
     SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, SINH, COSH, TANH,
     /** acos and asin of a value the statement's own guard holds within [-1, 1] (the lowering's rule raises outside it,
      *  as legend-pure does: register S119): the database's function alone, with none of the dialect's own handling of

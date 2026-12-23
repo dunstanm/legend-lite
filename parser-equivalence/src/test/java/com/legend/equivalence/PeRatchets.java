@@ -65,6 +65,10 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/integration/TsEwmaFormsTest.java 0 -> 1 (2026-12-11, PR #247, a"
                     + " new test file): its model template, whose connection is a %s the test fills per database, which"
                     + " the reference parser cannot read, as TsDocumentsTest's; its store matches (own_corpus.matched 1)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/ErfIntegrationTest.java 0 -> 1 (2026-12-21, PR #107,"
+                    + " a new test file): its model template, whose connection's type and test data are each a %s the"
+                    + " test fills per database, which the reference parser cannot read, as TsEwmaFormsTest's; it has no"
+                    + " other element",
             "own_corpus.rejected:src/test/java/com/legend/sql/dialect/NarrowedStarReadsTest.java 0 -> 3 (2026-12-12, PR"
                     + " #249, a new test file): its model is joined from pieces around each case's column names and"
                     + " connection, so the reference parser reads three fragments, never the model; it has no other"

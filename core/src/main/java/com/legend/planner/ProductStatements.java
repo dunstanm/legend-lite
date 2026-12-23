@@ -417,7 +417,7 @@ public final class ProductStatements {
             ObjectSites sites) {
         // the environment's time zone and relation-text facet (PlanEnv.configure, B17 2026-11-17)
         Lowerer made = env.configure(configured(query, streaming, slots, sites)).withOptions(env.options())
-                .withFloatLiteralKind(env::floatLiteralKind);
+                .withTarget(env::targetFacts);
         // a comparison of two whole sides is answered by the planner's statement for it, wherever it stands
         // (RootComparison.over): each side lowered as the statement it is, by a lowerer made as this one. Handed
         // with no condition: the lowering asks for it where the product's own rule lowers the comparison

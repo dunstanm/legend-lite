@@ -2,8 +2,8 @@
 
 The user, 2026-12-21: "We should definitely fix all of these bugs … Let's write down list of bugs so we don't lose
 them". Each is to be fixed in lite as a product change, with its own tests; the spike's workaround is named only to say
-how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 10, 12, 16 and 17, but for
-what each says is left.
+how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 6, 10, 12, 16, 17, 25 and
+32, but for what each says is left.
 
 ## Wrong answers
 
@@ -54,9 +54,10 @@ what each says is left.
 5. **On DuckDB an Integer window sum is a HUGEINT, which `range` refuses.**
    - *Fix:* write the bounds `range` is handed as BIGINT; whether to do it at the sum or at `range` is part of the fix.
    - *Spike's workaround:* the bounds go through a Float, exact below 2^53.
-6. **`erf` of a computed value is refused on H2, Snowflake, Databricks, MariaDB, MySQL and MongoDB.** This is #107's
-   own open item, "a column shared within a step", and every option formula computes its argument.
-   - *Fix:* belongs to the design "compute a value once per row" below.
+6. **`erf` of a computed value was refused on H2, Snowflake, Databricks, MariaDB, MySQL and MongoDB.** *Fixed.* This was
+   #107's own open item, "a column shared within a step", and every option formula computes its argument.
+   - *Fix:* the lowering writes `erf`'s formula, and what it reads more than once is computed once as any other value is
+     (`docs/designs/2026-12-21-erf.md`).
    - *Spike's workaround:* `distinct()` before the calls.
 7. **H2 dialect gaps:** lite's H2 dialect writes no placement for an unnest and no column list on a recursive CTE.
    H2 itself has both (common mistake 12).
@@ -121,11 +122,13 @@ what each says is left.
 12. **A row-level let, or a function's body, is written out at every read.**
     - The inverse normal as a Pure function made 52k characters of SQL and ran 2 to 6 times slower than the same
       steps as columns.
-    - `erf` costs about 5,500 characters a call, which Snowflake pays for in compiling.
+    - `erf` cost about 5,500 characters a call, which Snowflake pays for in compiling; 1,350 to 2,400 since (6).
     - Spike 5's fastest SQL needs it first: the function and its derivative both read each Newton step's
       exponentials (README, "How fast DuckDB can go").
     - *Fixed* outside a recursion's step by step 1 of `docs/designs/2026-12-21-compute-once-per-row.md`; step 3 is
       the recursion's.
+    - *Left there:* a value that reads both the row and a query, as `$r.x / $total` does, is written at each read
+      (`erf`'s formula has 44). Computed in the step before, it is a column.
 13. **A once-used let inside a recursive step is recomputed every round.** The Hull-White tree's first form took 38 s.
 14. **DuckDB misjudges sizes lite leaves it to guess.** These are not DuckDB bugs, but lite's SQL meets them.
     - It estimates `UNNEST(range(...))` at one row. Lookups that shared a calendar-name key were joined to each other
@@ -187,6 +190,14 @@ what each says is left.
       2,942, planned in 0.08 s. Sixteen take 0.45 s and twenty do not finish.
     - *Why:* such a body is typed into its call as functions within functions, one for each let, and the inliner goes
       through what the inner ones wrote again.
+32. **SQLite and MySQL drew again at each read of a random draw's column.** *Fixed.* `extend(~u: x|random())` and then
+    a formula that reads `$x.u` twice read two numbers: both databases write a derived table's columns into what reads
+    them. `erf`'s formula reads its argument 44 times, so there `erf($x.u)` came out as nonsense.
+    - *Fix:* such a derived table ends in `OFFSET 0` on SQLite and in a `LIMIT` on MySQL, which each then computes
+      first. On SQLite so does a union's branch that draws; MySQL computes a union first by itself.
+    - *Measured:* DuckDB, H2, Postgres, MariaDB, Trino, ClickHouse and MongoDB drew once without it. MariaDB must not
+      have it: `SELECT DISTINCT RAND() .. LIMIT n` answers one row there, not one a draw.
+    - *Not checked:* Snowflake, Databricks and BigQuery.
 
 ## To check
 
