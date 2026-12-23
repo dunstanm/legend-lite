@@ -139,6 +139,8 @@ own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.ja
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/ExactIntegerFoldTest.java	1
 
+own_corpus.matched:src/test/java/com/legend/compiler/spec/ExtendedSetTest.java	11
+
 own_corpus.matched:src/test/java/com/legend/compiler/spec/InferenceKernelTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/InlinerMatchCaptureTest.java	3
@@ -730,6 +732,8 @@ own_corpus.rejected:src/test/java/com/legend/compiler/spec/CompileFunctionTest.j
 own_corpus.rejected:src/test/java/com/legend/compiler/spec/CrossTypeComparisonsTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/compiler/spec/CrossTypeRuleTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/compiler/spec/ExtendedSetTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/compiler/spec/SpecCompilerTest.java	6
 
