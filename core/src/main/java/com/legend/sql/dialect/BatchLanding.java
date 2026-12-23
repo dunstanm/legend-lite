@@ -36,6 +36,18 @@ public abstract class BatchLanding {
      *  refuses the second load. */
     public abstract List<String> locks(String ingest, List<SqlDdl.CreateTable> tables);
 
+    /** The statements that put the session in {@code schema}, made just before: where a table of the session's own is in one
+     *  too. None where it is in none. */
+    public List<String> enters(SqlDdl.CreateSchema schema) {
+        return List.of();
+    }
+
+    /** Whether dropping a table ends the transaction the drop is in, and with it the batch: its own tables then go when its
+     *  session does. */
+    public boolean dropEndsTransaction() {
+        return false;
+    }
+
     /** The statements that make {@code table} where it is missing, and {@code made}, an empty one of the session's own
      *  with its columns, for {@link #asDeclared}. {@code open}: how a table that keeps a key's every version tells the
      *  current ones, or null. */
