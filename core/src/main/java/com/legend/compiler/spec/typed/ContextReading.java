@@ -544,7 +544,10 @@ final class ContextReading {
                     chain(chain, out);
             case TypedNewInstance json when PlatformTypes.JSON_MODEL_CONNECTION.equals(json.classFqn()) ->
                     json(json, out);
-            case TypedNewInstance other -> held(other).allMatch(p -> modelConnections(p, out));
+            // a function it still holds is called by nothing here
+            case TypedNewInstance other -> other.properties().values().stream()
+                    .filter(p -> PlatformTypes.functionTypeOf(p.info().type()) == null)
+                    .allMatch(p -> modelConnections(p, out));
             case TypedSpec open when !FreeVars.of(open).isEmpty() -> false;
             case TypedUserCall call -> throw new NotImplementedException("the model connections of '"
                     + call.callee().qualifiedName() + "', a function that cannot be inlined, are not supported yet");
@@ -593,9 +596,10 @@ final class ContextReading {
         return new NotImplementedException(what + " not known when the query is planned is not supported yet");
     }
 
-    /** Whether {@code n} may hold a model connection: it builds one, or reads a declared runtime that has one, or it is
-     *  what is not known here: a call, until the function stands inlined, and a variable no let binds. A value whose
-     *  type says it holds none does not, a relational connection among them, whatever its post-processors call. */
+    /** Whether {@code n} may hold a model connection, by all it is made of: it builds one, or reads a declared runtime
+     *  that has one, or it is what is not known here: a call, until the function stands inlined, and a variable no let
+     *  binds. A value whose type says it holds none does not, a relational connection among them, whatever its
+     *  post-processors call. */
     private boolean mayHold(TypedSpec n) {
         boolean none = switch (n.info().type()) {
             case com.legend.compiler.element.type.Type.Primitive p -> true;
@@ -615,13 +619,7 @@ final class ContextReading {
                 || n instanceof TypedNewInstance ni && PlatformTypes.isModelConnection(ni.classFqn())
                 || n instanceof TypedPackageableRef ref && namesARuntime(ref)
                         && declaresModelConnection.test(ref.fullPath())
-                || (n instanceof TypedNewInstance ni ? held(ni) : n.children().stream()).anyMatch(this::mayHold);
-    }
-
-    /** What {@code instance} holds that is a value: a property that is a function is code, whatever it calls. */
-    private static java.util.stream.Stream<TypedSpec> held(TypedNewInstance instance) {
-        return instance.properties().values().stream()
-                .filter(p -> PlatformTypes.functionTypeOf(p.info().type()) == null);
+                || n.children().stream().anyMatch(this::mayHold);
     }
 
     // ---- setup SQL / CSV -------------------------------------------

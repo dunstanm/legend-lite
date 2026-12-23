@@ -526,6 +526,25 @@ class DeclaredChainRuntimeTest {
         }
     }
 
+    /** So does a function an instance holds, called where the runtime is written. */
+    @Test
+    void soAreThoseOfARuntimeAnInstancesFunctionAnswers() {
+        for (Map.Entry<String, String> held : Map.of("json::fixed()", "[[Jay Son]]", "json::of(raw::Person, '[]')", "[]",
+                "json::RT.runtimeValue", "[[Ray Son]]", "json::declared()", "[[Ray Son]]", "chain::fixed()", BY_CHAIN)
+                .entrySet()) {
+            String holder = "^meta::pure::functions::collection::AggregateValue<Integer, meta::core::runtime::Runtime,"
+                    + " Integer>(mapFn = {i: Integer[1] | " + held.getKey() + "},"
+                    + " aggregateFn = {r: meta::core::runtime::Runtime[*] | $r->size()})";
+            String runtime = holder + ".mapFn->eval(1)->toOne()";
+            String from = NAMES + "->from(json::BesideOther, ";
+            for (String query : List.of(from + runtime + ")", "|let runtime = " + runtime + "; " + from + "$runtime);",
+                    "|let holder = " + holder + "; " + from + "$holder.mapFn->eval(1)->toOne());",
+                    "|meta::pure::router::execute(|" + NAMES + ", json::BesideOther, " + runtime + ", []).values")) {
+                assertEquals(held.getValue(), answer(query, "model::InOneRT"), query);
+            }
+        }
+    }
+
     /** A function a runtime holds is code: what it calls is no connection of the runtime, and hides none it has. */
     @Test
     void aFunctionARuntimeHoldsIsNotReadForThem() {
