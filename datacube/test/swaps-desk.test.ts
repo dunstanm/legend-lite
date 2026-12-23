@@ -132,6 +132,27 @@ describe('the swaps desk in the tab', () => {
     assert.ok(along.length > 15 && along.some(([name]) => name === '00Y 6M') && along.some(([name]) => name === '10Y'), along.map(([name]) => name).join(', '));
   });
 
+  it('says why it made what it made: what the rates did to the DV01s it had, and its new trades', async () => {
+    const made = new Map<string, number[]>();
+    let furthest = 0;
+    for (const r of await rows(RISK)) {
+      const moved = r['rateMove'] === null ? 0 : number(r, 'rateMove');
+      furthest = Math.max(furthest, Math.abs(moved) / 10_000);
+      near(number(r, 'pnlRates'), number(r, 'dv01AtClose') * moved, 0.01, `${String(r['trade'])} ${String(r['curve'])} ${String(r['tenor'])}`);
+      made.set(String(r['trade']), [...made.get(String(r['trade'])) ?? [], number(r, 'pnlRates')]);
+    }
+    for (const s of await rows(BOOK)) {
+      const [at, points] = [String(s['trade']), made.get(String(s['trade']))!];
+      near(points.reduce((a, b) => a + b, 0), number(s, 'pnlRates'), 0.01, at);
+      near(number(s, 'pnlRates') + number(s, 'pnlNewTrades') + number(s, 'pnlUnexplained'), number(s, 'dayPnl'), 0.01, at);
+      if (s['today'] === true) assert.deepEqual([s['pnlRates'], s['pnlNewTrades']], [0, s['dayPnl']], at);
+      // the two pricings and the DV01s are worked out apart; what they leave is of the second order: a rate's own move
+      // again, over the thirty years a swap lasts at most
+      else near(number(s, 'dayPnl'), number(s, 'pnlRates'), 1 + 30 * furthest * points.reduce((a, b) => a + Math.abs(b), 0), at);
+    }
+    assert.ok(furthest > 0.00001 && furthest < 0.001, `the rates moved, by a day's worth: ${furthest * 10_000}bp`);
+  });
+
   it('quotes a new swap at the rate that makes it worth nothing', async () => {
     const quotes = await rows(QUOTES);
     assert.equal(quotes.length, QUOTED);
@@ -182,7 +203,7 @@ describe('the swaps desk in the tab', () => {
   });
 
   it('has a page saved as any is: its queries the model\'s own functions, over its data space, of the columns the compiler gives', async () => {
-    assert.deepEqual(readPage(file).sheets.map((s) => s.name), ['Book', 'Risk', 'Swaps', 'Rates', 'Clients', 'History']);
+    assert.deepEqual(readPage(file).sheets.map((s) => s.name), ['Book', 'P&L', 'Risk', 'Swaps', 'Rates', 'Clients', 'History']);
     await checkDeskFile(file, planner, { of: /^swaps::screens::\w+\(\)$/, project: SWAPS_PROJECT, space: SWAPS_SPACE, context: SWAPS_IN_TAB.name });
   });
 
