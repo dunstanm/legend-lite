@@ -718,6 +718,7 @@ legend_java_library(
             "src/test/java/com/legend/exec/DataLoadsPostgresTest.java",
             # a batch landed on a history target is the history_loads targets' alone: they read legend-engine's own
             # cases, and one of them the embedded Postgres
+            "src/test/java/com/legend/exec/HistoryIncrementals.java",
             "src/test/java/com/legend/exec/HistoryLoads*.java",
             "src/test/java/com/legend/exec/HistorySnapshots.java",
             # a server database's pool on Postgres is :server_pool_postgres_test's alone (the serving path's step 6,
@@ -1722,9 +1723,15 @@ _LOADER_CASES = _LOADER + "legend-engine-xt-persistence-component-relational-duc
 
 _APPENDED_CASE = _LOADER_CASES + "input/vanilla_case/data_pass1.csv"
 
-_SNAPSHOT_CASES = _LOADER + "legend-engine-xt-persistence-component-relational-h2/src/test/resources/data/unitemporal-snapshot-milestoning/"
+_MILESTONED_CASES = _LOADER + "legend-engine-xt-persistence-component-relational-h2/src/test/resources/data/unitemporal-"
+
+_SNAPSHOT_CASES = _MILESTONED_CASES + "snapshot-milestoning/"
 
 _SNAPSHOT_CASE = _SNAPSHOT_CASES + "input/batch_id_based/without_partition/staging_data_pass1.csv"
+
+_INCREMENTAL_CASES = _MILESTONED_CASES + "incremental-milestoning/"
+
+_INCREMENTAL_CASE = _INCREMENTAL_CASES + "input/batch_id_based/without_delete_ind/staging_data_pass1.csv"
 
 _HISTORY_LOADS_DATA = [
     _APPENDED_CASE,
@@ -1732,12 +1739,14 @@ _HISTORY_LOADS_DATA = [
     _LOADER_CASES + "expected/vanilla_case/expected_pass1.csv",
     _LOADER_CASES + "expected/vanilla_case/expected_pass2.csv",
 ] + [
-    _SNAPSHOT_CASES + side + "/batch_id_based/" + case + "/" + kind + "_pass%d.csv" % number
-    for case, passes in [
-        ("without_partition", 3),
-        ("without_partition_delete_all", 3),
-        ("with_partition", 3),
-        ("with_multi_values_partition", 2),
+    cases + side + "/batch_id_based/" + case + "/" + kind + "_pass%d.csv" % number
+    for cases, case, passes in [
+        (_SNAPSHOT_CASES, "without_partition", 3),
+        (_SNAPSHOT_CASES, "without_partition_delete_all", 3),
+        (_SNAPSHOT_CASES, "with_partition", 3),
+        (_SNAPSHOT_CASES, "with_multi_values_partition", 2),
+        (_INCREMENTAL_CASES, "without_delete_ind", 3),
+        (_INCREMENTAL_CASES, "with_delete_ind", 3),
     ]
     for number in range(1, passes + 1)
     for side, kind in [("input", "staging_data"), ("expected", "expected")]
@@ -1750,6 +1759,7 @@ junit_test(
     memory_mb = 768,
     size = "medium",
     srcs = [
+        "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
         "src/test/java/com/legend/exec/HistoryLoadsDuckDbTest.java",
         "src/test/java/com/legend/exec/HistorySnapshots.java",
@@ -1758,6 +1768,7 @@ junit_test(
     jvm_flags = [
         "-Dlegend.engine.appended=$(rlocationpath %s)" % _APPENDED_CASE,
         "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
+        "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
     ],
     select = ["--select-class=com.legend.exec.HistoryLoadsDuckDbTest"],
     runtime_deps = [":drivers"],
@@ -1776,6 +1787,7 @@ junit_test(
     memory_mb = 768,
     size = "medium",
     srcs = [
+        "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
         "src/test/java/com/legend/exec/HistoryLoadsPostgresTest.java",
         "src/test/java/com/legend/exec/HistorySnapshots.java",
@@ -1788,6 +1800,7 @@ junit_test(
         "-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
         "-Dlegend.engine.appended=$(rlocationpath %s)" % _APPENDED_CASE,
         "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
+        "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
         # the account a connection that names no user signs in as: the server's own
         "-Duser.name=postgres",
     ],

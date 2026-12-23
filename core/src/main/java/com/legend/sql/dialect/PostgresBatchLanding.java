@@ -77,7 +77,7 @@ final class PostgresBatchLanding extends BatchLanding {
      *  and one pass is quicker than a row at a time. {@code OFFSET 0} keeps Postgres from working a conversion out again for
      *  the digest. A decimal column would keep {@code NaN}, which no reader of it can answer: refused. */
     @Override
-    public Staging staging(SqlDdl.CreateTable staged, SqlDdl.@Nullable Column digest, char delimiter, char quote,
+    public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, char delimiter, char quote,
             Map<String, Written> dates) {
         List<SqlDdl.Column> columns = staged.columns();
         List<String> read = new ArrayList<>();
@@ -91,8 +91,8 @@ final class PostgresBatchLanding extends BatchLanding {
                 values.add((value == null ? name(c) : value) + " AS " + name(c));
             }
             List<String> then = new ArrayList<>(List.of("INSERT INTO " + named(staged) + " SELECT v.*"
-                    + (digest == null ? "" : ", " + md5(columns)) + " FROM (SELECT " + String.join(", ", values) + " FROM "
-                    + READ + " OFFSET 0) v"));
+                    + (digest == null ? "" : ", " + md5(digest.of())) + " FROM (SELECT " + String.join(", ", values)
+                    + " FROM " + READ + " OFFSET 0) v"));
             String key = columns.stream().filter(SqlDdl.Column::primaryKey).map(this::name)
                     .collect(Collectors.joining(", "));
             if (!key.isEmpty()) {
@@ -105,7 +105,7 @@ final class PostgresBatchLanding extends BatchLanding {
         }, (made, sites) -> new Reading.FromTheSession(made.statement(), made.then(), sites));
         return new Staging(List.of("CREATE TEMPORARY TABLE " + READ + " (" + String.join(", ", read) + ")",
                 "CREATE TEMPORARY TABLE " + named(staged) + " (" + (digest == null ? columns.stream()
-                        : Stream.concat(columns.stream(), Stream.of(digest))).map(c -> name(c) + " "
+                        : Stream.concat(columns.stream(), Stream.of(digest.column()))).map(c -> name(c) + " "
                                 + dialect.ddlType(c.type())).collect(Collectors.joining(", ")) + ")"), reading);
     }
 

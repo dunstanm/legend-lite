@@ -50,7 +50,7 @@ final class DuckDbBatchLanding extends BatchLanding {
      *  row first; and it rounds a number read into a column of whole ones, so such a number is read with its fraction and
      *  refused for it. */
     @Override
-    public Staging staging(SqlDdl.CreateTable staged, SqlDdl.@Nullable Column digest, char delimiter, char quote,
+    public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, char delimiter, char quote,
             Map<String, Written> dates) {
         List<SqlDdl.Column> columns = staged.columns();
         String options = ", delim = " + literal(String.valueOf(delimiter)) + ", quote = "
@@ -84,9 +84,9 @@ final class DuckDbBatchLanding extends BatchLanding {
             String rows = "SELECT " + String.join(", ", values) + " FROM read_csv(?, header = true" + options
                     + String.join(", ", types) + "})";
             return new SqlDialect.CsvLoad(List.of(header, "INSERT INTO " + named(staged) + " " + (digest == null ? rows
-                    : "SELECT *, " + md5(columns) + " FROM (" + rows + ")")), List.of());
+                    : "SELECT *, " + md5(digest.of()) + " FROM (" + rows + ")")), List.of());
         }, SqlDialect.CsvLoad::withSites);
-        return new Staging(List.of(dialect.render(digest == null ? staged : staged.with(digest))),
+        return new Staging(List.of(dialect.render(digest == null ? staged : staged.with(digest.column()))),
                 new Reading.AtItsPath(load));
     }
 

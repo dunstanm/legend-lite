@@ -54,9 +54,16 @@ public abstract class BatchLanding {
     /** How {@code staged}, a table of the session's own, is made and filled from a CSV file: a header of its columns'
      *  names in their order, each value converted to its column's type, an empty cell NULL. {@code dates}: how the file
      *  writes each date and time column, by its name; one written otherwise is refused, and so is a text longer than its
-     *  column. {@code digest}: one more column, after the file's, that holds each row's {@link #md5}, or null. */
-    public abstract Staging staging(SqlDdl.CreateTable staged, SqlDdl.@Nullable Column digest, char delimiter, char quote,
+     *  column. {@code digest}: one more column, after the file's, or null. */
+    public abstract Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, char delimiter, char quote,
             Map<String, Written> dates);
+
+    /** {@code column}, which holds the {@link #md5} of each row's columns {@code of}. */
+    public record Digest(SqlDdl.Column column, List<SqlDdl.Column> of) {
+        public Digest {
+            of = List.copyOf(of);
+        }
+    }
 
     /** The schema of a table whose name says none. */
     public abstract String defaultSchema();
