@@ -196,6 +196,11 @@ export class LiveDuckDb {
     return [...this.#readers].some((r) => r.following > 0);
   }
 
+  /** Whether any grid is following a result read from `table`: what a page asks before it works out that table again. */
+  follows(table: string): boolean {
+    return [...this.#readers].some((r) => r.follows(table));
+  }
+
   /** The declared tables `sql` reads, by name, and whether it reads the clock. */
   reads(sql: string): { readonly tables: readonly string[]; readonly clock: boolean } {
     const tables = [...this.#tables.keys()].filter((name) => new RegExp(`(?<![\\w$])${escaped(name)}(?![\\w$])`, 'i').test(sql));
@@ -382,8 +387,17 @@ export class DuckDbLiveReader implements LiveReader {
 
   /** How many results it follows now. */
   get following(): number {
+    return this.#followed().length;
+  }
+
+  /** Whether it follows a result read from `table`. */
+  follows(table: string): boolean {
+    return this.#followed().some((k) => k.tables.includes(table));
+  }
+
+  #followed(): Kept[] {
     const floor = this.#floor;
-    return floor === null ? 0 : [...this.#kept.values()].filter((k) => k.epoch >= floor).length;
+    return floor === null ? [] : [...this.#kept.values()].filter((k) => k.epoch >= floor);
   }
 
   /**
@@ -405,6 +419,8 @@ export class DuckDbLiveReader implements LiveReader {
       for (const sql of this.#snapshot.begin) await this.#conn.run(sql, 0);
       try {
         for (const [i, kept] of stale.entries()) {
+          // its grid gone meanwhile (`close`): no one is left to tell
+          if (this.#closed) return;
           let result: ResultTable;
           try {
             result = await this.#conn.execute(kept.plan, kept.epoch);
@@ -422,7 +438,8 @@ export class DuckDbLiveReader implements LiveReader {
           kept.versions = versions[i] ?? [];
         }
       } finally {
-        for (const sql of this.#snapshot.commit) await this.#conn.run(sql, 0);
+        // a connection that closes ends its snapshot with it
+        if (!this.#closed) for (const sql of this.#snapshot.commit) await this.#conn.run(sql, 0);
       }
     });
     if (this.#closed) return;
