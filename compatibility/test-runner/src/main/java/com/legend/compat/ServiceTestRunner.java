@@ -23,7 +23,6 @@ import com.legend.model.ServiceDefinition;
 import com.legend.protocol.Protocol;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.CString;
-import com.legend.protocol.spec.EnumValue;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.test.PureTestRunner;
@@ -233,8 +232,8 @@ public final class ServiceTestRunner implements AutoCloseable {
         }
         List<ValueSpecification> flagged = new ArrayList<>(statements);
         flagged.add(new AppliedFunction("meta::pure::executionPlan::featureFlag::withFeatureFlags",
-                List.of(flagged.remove(flagged.size() - 1), new EnumValue("meta::pure::executionPlan::features::Feature",
-                        "CORRECT_SQL_SUBSTRING_INDEXING"))));
+                List.of(flagged.remove(flagged.size() - 1), ((LambdaFunction) Compiler.parseQuery(
+                        "{|meta::pure::executionPlan::features::Feature.CORRECT_SQL_SUBSTRING_INDEXING}")).body().get(0))));
         return admit(door, ctx, Compiler.resolveQuery(flagged, new ImportScope(List.of()), ctx));
     }
 
@@ -295,8 +294,8 @@ public final class ServiceTestRunner implements AutoCloseable {
         } else if (testable instanceof LegacyMappingDefinition mapping) {
             for (Protocol.PMappingTestSuite suite : mapping.tests().suites()) {
                 for (Protocol.PMappingTest test : suite.tests()) {
-                    out.add(run(new Id(mapping.qualifiedName(), suite.id(), test.id()),
-                            () -> test(mapping, suite, test)));
+                    out.add(run(new Id(testable.qualifiedName(), suite.id(), test.id()),
+                            () -> test(testable.qualifiedName(), suite, test)));
                 }
             }
         }
@@ -349,7 +348,7 @@ public final class ServiceTestRunner implements AutoCloseable {
 
     /** A mapping's test: the suite's query over the mapping and the stores the test gives data, answered {@code RAW}
      *  (legend-engine's {@code MappingTestRunner}). */
-    private Test test(LegacyMappingDefinition mapping, Protocol.PMappingTestSuite suite, Protocol.PMappingTest test) {
+    private Test test(String mapping, Protocol.PMappingTestSuite suite, Protocol.PMappingTest test) {
         List<Provision> provisions = new ArrayList<>();
         for (Protocol.PStoreTestData d : test.storeTestData()) {
             Protocol.PEmbeddedDataValue data = d.data();
@@ -360,8 +359,8 @@ public final class ServiceTestRunner implements AutoCloseable {
         if (provisions.isEmpty()) {
             throw new Refused("the test gives no store any data");
         }
-        RuntimeDefinition runtime = new RuntimeDefinition(mapping.qualifiedName(), List.of(mapping.qualifiedName()),
-                Map.of(), List.of(), List.of(), Map.of());
+        RuntimeDefinition runtime = new RuntimeDefinition(mapping, List.of(mapping), Map.of(), List.of(), List.of(),
+                Map.of());
         return new Test(testRuntime(runtime, provisions), statements(suite.func(), Map.of()), "RAW",
                 test.assertions());
     }
@@ -422,10 +421,10 @@ public final class ServiceTestRunner implements AutoCloseable {
                     }
                     ValueSpecification resolved = fixture ? fixtureBody(ctx)
                             : Compiler.resolveQuery(p.statements(), new ImportScope(List.of()), ctx);
-                    com.legend.TypedQuery admitted = admit(EngineProjectAudience.INSTANCE, ctx, resolved);
+                    com.legend.test.Audience door = EngineProjectAudience.INSTANCE;
+                    com.legend.TypedQuery admitted = admit(door, ctx, resolved);
                     return com.legend.testexecutionplan.TestPlanJson.write(TestExecution.planBody(
-                            fixture ? admitted : asRun(EngineProjectAudience.INSTANCE, ctx, p.statements(), admitted),
-                            runtimeFqn, options));
+                            fixture ? admitted : asRun(door, ctx, p.statements(), admitted), runtimeFqn, options));
                 }
             }
         }
