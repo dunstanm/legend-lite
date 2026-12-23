@@ -145,12 +145,13 @@ cause. (Amended 2026-12-23: the lock came first. This order is one that every da
 there the second is refused at once, and so is a load into a file that a running lite server has open: the server lets
 go ten minutes after its last query.
 
-**Lite's own two tables** sit beside the data, in the schema its ingest's tables are in: `batch_metadata`, with the
-nine columns `#I{…|metadata}#` returns, a row for each dataset in each batch; and `batch_lock`, a row for each ingest,
-with its last batch number. (Amended 2026-12-23: they were in the database's own schema, whatever the ingest's.) The
-lock is a table of its own, as it is in legend-engine's loader: it has to be there before a batch begins, and
-`batch_metadata` lists the batches that landed. A dataset's table that holds rows, and of which that `batch_metadata`
-has no batch, is refused: numbered from 1, the next batches would be mixed with the ones that brought those rows.
+**Lite's own two tables** sit beside the data, in the schema its ingest's tables are in: `batch_metadata`, with the nine
+columns `#I{…|metadata}#` returns, a row for each dataset in each batch; and `batch_lock`, a row for each ingest, with
+its last batch number (on Snowflake, a table for each ingest). (Amended 2026-12-23: they were in the database's own
+schema, whatever the ingest's.) The lock is a table of its own, as it is in legend-engine's loader: it has to be there
+before a batch begins, and `batch_metadata` lists the batches that landed. A dataset's table that holds rows, and of
+which that `batch_metadata` has no batch, is refused: numbered from 1, the next batches would be mixed with the ones
+that brought those rows.
 
 **The same load twice lands once.** A load has a request id: the caller's (`eod-2026-12-22`), or else the SHA-256 of its
 files. An id that has landed does nothing and says which batch it was; the same id with other files is refused. Two
@@ -194,20 +195,35 @@ and data only; exec opens the session and runs it.
   it says nothing they are ISO 8601's, in UTC. A value written any other way is refused, so a file means the same on
   every database. (Added 2026-12-22; the user: "Why not do it properly right now".)
 
-**On Snowflake** the same deliveries leave the same rows. What is different there (added 2026-12-23):
+**On Snowflake** the same deliveries leave the same rows, sent in the way Snowflake is fast at. (Added 2026-12-23. A
+first version sent Postgres's steps there, some 30 statements, with one lock for all of a schema: two rows took 16
+seconds or more, and loads of different ingests waited for one another. The user, to the way below: "that should be a
+single very very very fast copy into command, then a merge from that to real table, we can skip that step completely for
+append only and for snapshot that do full insert", "with right cluster key/knobs merge can be fast", "lock should only be
+by ingest spec".)
+- *The files* go to a temporary place of the load's own. Lite checks that each is the one planned, cuts one of over 16 MB
+  between two of its rows, and compresses and sends the parts eight at a time: Snowflake reads one file on one thread, and
+  many at once.
+- *One `COPY INTO` reads a file,* converts its values and makes every check of a value: straight into the dataset's table
+  where that is append only or a snapshot rewritten in full, else into a private table, whose rows are then compared with
+  the current ones by their digest. The digest is the other databases' `MD5` (the user: "I think keep MD5 so it's
+  consistent everywhere").
+- *All that follows the files is one text,* which Snowflake runs as one transaction by itself. It finishes or undoes the
+  batch whatever becomes of the program that sent it, so a load that dies holds up no other. The tables are made before
+  the transaction, since a statement that makes one ends the one it is in: a first batch refused after that, an empty
+  snapshot say, leaves them behind, with no rows.
+- *Each ingest has a lock of its own,* a table `batch_lock_` and its path, with its last batch's number, since an update
+  there locks its whole table. Loads of one ingest take turns for the last step. Loads of different ones do not wait.
+- *A cluster key:* a table whose rows are compared is made `CLUSTER BY (LAKE_OUT_ID)`, which keeps its current rows
+  together. Closing and adding 10,000 rows among 27 million took 4 seconds with it and 8 without. Downside: Snowflake
+  sorts the table again after loads, and bills for that.
+- *A refusal* by Snowflake's own conversion is in its words, with the file, the line and the column. The name of a file's
+  later part says which line of the file it begins after.
 - *Signing in* is by key: the model names the user (`auth: SnowflakePublic`), and the command reads the private key and
   its pass phrase from the environment, as it reads a password.
 - *The driver,* Snowflake's own, is about 100 MB, so it is not part of the program. Whoever loads there puts its jar on
   the class path, and a load without it is refused in those words.
-- *The files* are sent by that driver to a temporary place of the load's own, and Snowflake's reader reads them there.
-- *The transaction* begins at the lock, since a statement that makes a table ends the one it is in. A first batch refused
-  that late, an empty snapshot say, leaves its tables behind, with no rows.
-- *Loads into one schema take turns* once their files are read, whatever their ingests: an update there locks its whole
-  table. A load whose program dies in its turn holds up the next one for about five minutes, until Snowflake undoes what
-  the dead one had changed.
-- *Time:* a load is some 30 statements of a few tenths of a second each, so one of two rows took 16 to 19 seconds on a
-  warehouse in use, and 43 on one that was asleep, 20 of them for it to wake. A million rows took 26 appended, 37 as a
-  first snapshot, and 36 to 47 as a later one with one row in a hundred changed.
+- *Time:* TIMES
 
 **Upstream's cleaning settings** (`preprocessors`: drop exact duplicates, the highest version wins, trim spaces, keep
 the times beside the batch numbers) come last in the step. Until then they are refused by name, as today.
