@@ -64,21 +64,14 @@ public final class ClassSources {
 
     private final ModelContext ctx;
     private final SpecCompiler specs;
-    private final Map<String, ClassSource> memo = new LinkedHashMap<>();
-    /** class FQN -> data: URL from the execution context's
-     * JsonModelConnections (XStore §1), for the lookups that carry no
-     * context: the last from() with any, STATEMENT-scoped like this
-     * instance itself. Two from() scopes with DIFFERENT json sources for
-     * the SAME class in ONE statement would collide there — accepted and
-     * documented (no corpus shape does this; a collision surfaces as a
-     * wrong-rows FAIL, never silence). */
-    private java.util.Map<String, String> jsonSources = java.util.Map.of();
+    private final Map<Asked, ClassSource> memo = new LinkedHashMap<>();
+    private final LinkedHashSet<Asked> resolving = new LinkedHashSet<>();
 
-    void setJsonSources(java.util.Map<String, String> sources) {
-        this.jsonSources = sources;
+    /** What a source is asked for by. The context is part of it: a model-to-model set, a JSON connection and a
+     *  constructed tree give the same class of the same mapping other rows in another context. */
+    private record Asked(String mappingFqn, String classFqn, @com.legend.base.Nullable String setId,
+            StoreResolver.Context context) {
     }
-
-    private final LinkedHashSet<String> resolving = new LinkedHashSet<>();
 
     /** The model context (H5 set-ID hint lookups ride it). */
     ModelContext ctx() {
@@ -120,15 +113,16 @@ public final class ClassSources {
      * A table the tree has no rows for keeps its scan (a real element
      * inside a constructed tree reads the graph).
      */
-    private ClassSource scoped(ClassSource built, String scope) {
+    private ClassSource scoped(ClassSource built, String scope, StoreResolver.Context context) {
         Map<String, List<List<String>>> rows = constructedRows.apply(scope);
-        if (rows.isEmpty()) {
-            return built.withScope(scope);
-        }
-        return new ClassSource(built.mappingFqn(), built.classFqn(), built.setId(),
-                inlineStoreLeaves(built.pipeline(), rows, constructedParameters.apply(scope)), built.rowVar(),
-                built.bindings(), built.rowType(), built.over(),
-                built.composedPrefix(), built.castGate(), scope);
+        ClassSource copy = new ClassSource(built.mappingFqn(), built.classFqn(), built.setId(),
+                rows.isEmpty() ? built.pipeline()
+                        : inlineStoreLeaves(built.pipeline(), rows, constructedParameters.apply(scope)),
+                built.rowVar(), built.bindings(), built.rowType(), built.over(),
+                built.composedPrefix(), built.castGate(), context);
+        // a stack's leaf registry follows its scoped copy
+        stacks.alias(built, copy);
+        return copy;
     }
 
     private static TypedSpec inlineStoreLeaves(TypedSpec n,
@@ -262,35 +256,22 @@ public final class ClassSources {
     }
 
 
-    /** The memoized extraction for {@code classFqn} under {@code mappingFqn},
-     * resolved under {@code scope} — the SOURCE's scope when fetching a
-     * target for it ({@link ClassSource#scope()}), null at a graph root. */
-    public ClassSource get(String mappingFqn, String classFqn,
-            @com.legend.base.Nullable String scope) {
-        return get(mappingFqn, classFqn, null, StoreResolver.Context.NONE, scope);
-    }
-
     /**
-     * {@code context} names the mapping a MODEL-TO-MODEL set reads its
-     * source class in ({@link #sourceMapping}); {@code Context.NONE}
-     * restricts resolution to this mapping (+ includes).
+     * The memoized extraction for {@code classFqn} under {@code mappingFqn}, read in {@code context}: the
+     * {@link ClassSource#context()} of the source a target is fetched for, the query's own at a root. It names the
+     * mapping a MODEL-TO-MODEL set reads its source class in ({@link #sourceMapping}) and the JSON connections;
+     * {@code Context.NONE} restricts resolution to this mapping (+ includes).
      */
-    ClassSource get(String mappingFqn, String classFqn, StoreResolver.Context context,
-            @com.legend.base.Nullable String scope) {
-        return get(mappingFqn, classFqn, null, context, scope);
+    ClassSource get(String mappingFqn, String classFqn, StoreResolver.Context context) {
+        return get(mappingFqn, classFqn, null, context);
     }
 
     /** {@code setId} non-null = H5 SET-ID DISPATCH: the source of the set of that id under {@code mappingFqn}; the
      * class's root where no mapping there writes such a set, as where it is null. */
     ClassSource get(String mappingFqn, String classFqn,
-            @com.legend.base.Nullable String setId, StoreResolver.Context context,
-            @com.legend.base.Nullable String scope) {
-        // The context participates in memoization because an M2M
-        // composition resolves its UPSTREAM through the runtime dispatch —
-        // the same mapping::class composed under different runtimes reads
-        // different stores (audit F1: memo poisoning was silent wrong data).
-        String contextKey = RoutingContext.contextKey(context);
-        String asked = sourceKey(mappingFqn, classFqn, setId, contextKey, scope);
+            @com.legend.base.Nullable String setId, StoreResolver.Context asIs) {
+        StoreResolver.Context context = asIs.ofSources();
+        Asked asked = new Asked(mappingFqn, classFqn, setId, context);
         ClassSource cached = memo.get(asked);
         if (cached != null) {
             return cached;
@@ -300,32 +281,24 @@ public final class ClassSources {
                         "unknown mapping '" + mappingFqn + "'", mappingFqn));
         MappingDefinition.ClassBinding set = findSet(mapping, classFqn, setId);
         // one source a set, asked for by its id or as its class's root
-        String own = sourceKey(mappingFqn, classFqn, set == null ? null : setIdOf(set), contextKey, scope);
+        Asked own = new Asked(mappingFqn, classFqn, set == null ? null : setIdOf(set), context);
         ClassSource source = memo.get(own);
         if (source == null) {
-            source = built(own, mapping, classFqn, set, context, scope);
+            source = built(own, mapping, set);
         }
         memo.put(asked, source);
         return source;
     }
 
-    private static String sourceKey(String mappingFqn, String classFqn, @com.legend.base.Nullable String setId,
-            String contextKey, @com.legend.base.Nullable String scope) {
-        return mappingFqn + '\u0000' + classFqn + '\u0000' + contextKey
-                + (setId == null ? "" : '\u0000' + setId)
-                + (scope == null ? "" : "\u0000scope=" + scope);
-    }
-
-    private ClassSource built(String key, MappingDefinition mapping, String classFqn,
-            MappingDefinition.@com.legend.base.Nullable ClassBinding set,
-            StoreResolver.Context context, @com.legend.base.Nullable String scope) {
+    private ClassSource built(Asked key, MappingDefinition mapping,
+            MappingDefinition.@com.legend.base.Nullable ClassBinding set) {
         if (!resolving.add(key)) {
             throw new IllegalStateException("resolver bug: class-source cycle "
-                    + String.join(" -> ", resolving) + " -> " + key
+                    + resolving + " -> " + key
                     + " (association targets mid-cycle must take the SHALLOW path)");
         }
         try {
-            ClassSource built = inScope(build(mapping, classFqn, set, context, null), scope);
+            ClassSource built = inScope(mapping, key.classFqn(), set, key.context(), null);
             memo.put(key, built);
             return built;
         } finally {
@@ -333,14 +306,14 @@ public final class ClassSources {
         }
     }
 
-    private ClassSource inScope(ClassSource built, @com.legend.base.Nullable String scope) {
-        if (scope == null) {
-            return built;
-        }
-        ClassSource copy = scoped(built, scope);
-        // a stack's leaf registry follows its scoped copy
-        stacks.alias(built, copy);
-        return copy;
+    /** {@link #build}, and the rows of the constructed tree {@code context} is in put in place of its tables. The
+     *  sources it is built from are read outside the tree: their tables name what the set is. */
+    private ClassSource inScope(MappingDefinition mapping, String classFqn,
+            MappingDefinition.@com.legend.base.Nullable ClassBinding set, StoreResolver.Context context,
+            @com.legend.base.Nullable ClassSource value) {
+        String scope = context.constructedScope();
+        ClassSource built = build(mapping, classFqn, set, context.withConstructedScope(null), value);
+        return scope == null ? built : scoped(built, scope, context);
     }
 
     /** The set of {@code setId}, or the class's root where it is null and where no mapping writes such a set; null
@@ -436,7 +409,7 @@ public final class ClassSources {
         List<String> ordered = mixedArmOrder(mappingFqn, classFqn, memberSetIds);
         List<StackBuilder.Arm> arms = new ArrayList<>();
         for (String setId : ordered) {
-            ClassSource m = get(mappingFqn, classFqn, setId, context, null);
+            ClassSource m = get(mappingFqn, classFqn, setId, context);
             arms.add(new StackBuilder.Arm(m, StackBuilder.withoutNavSteps(m.pipeline()), null));
         }
         if (arms.isEmpty()) {
@@ -446,7 +419,7 @@ public final class ClassSources {
         // the arms' class-typed steps (a Relational member's pinned join, a
         // Pure member's whole-source child) lift above the stack as routes —
         // the same keyed child union every operation's stack builds
-        return stacks.stackOf(mappingFqn, classFqn, mapping, arms);
+        return stacks.stackOf(mappingFqn, classFqn, mapping, arms, context);
     }
 
     /**
@@ -462,31 +435,24 @@ public final class ClassSources {
      */
     ClassSource routedUnionSource(String mappingFqn, String classFqn,
             List<com.legend.compiler.spec.typed.TypedNavigate.Route> routes,
-            @com.legend.base.Nullable String scope) {
-        // one source per (navigate step's routes, mapping, scope): every
+            StoreResolver.Context context) {
+        // one source per (navigate step's routes, mapping, context): every
         // lookup for the step — materialization, substitution, predicates —
         // reads the same bindings
-        String memoKey = mappingFqn + '\u0000' + classFqn + (scope == null ? "" : "\u0000scope=" + scope);
-        Map<String, ClassSource> perRoutes = routedSources.computeIfAbsent(routes,
+        Asked asked = new Asked(mappingFqn, classFqn, null, context);
+        Map<Asked, ClassSource> perRoutes = routedSources.computeIfAbsent(routes,
                 k -> new LinkedHashMap<>());
-        ClassSource memo = perRoutes.get(memoKey);
+        ClassSource memo = perRoutes.get(asked);
         if (memo != null) {
             return memo;
         }
-        ClassSource built = buildRoutedUnionSource(mappingFqn, classFqn, routes, scope);
-        if (scope != null) {
-            // the union carries the scope it was resolved under: everything
-            // navigating FROM it resolves there too
-            ClassSource unscoped = built;
-            built = built.withScope(scope);
-            stacks.alias(unscoped, built);
-        }
-        perRoutes.put(memoKey, built);
+        ClassSource built = buildRoutedUnionSource(mappingFqn, classFqn, routes, context);
+        perRoutes.put(asked, built);
         return built;
     }
 
     private final java.util.IdentityHashMap<List<com.legend.compiler.spec.typed.TypedNavigate.Route>,
-            Map<String, ClassSource>> routedSources = new java.util.IdentityHashMap<>();
+            Map<Asked, ClassSource>> routedSources = new java.util.IdentityHashMap<>();
 
     /**
      * THE TARGET OF A NAVIGATION — the one lookup: what {@code property} of {@code source}, whose binding reads
@@ -506,7 +472,7 @@ public final class ClassSources {
                     + source.classFqn() + "' reads '" + to.classFqn() + "' as '" + cast.classFqn()
                     + "', which is not milestoned the same way — not supported yet");
         }
-        return handedOn(source, cast, to, StoreResolver.Context.NONE);
+        return handedOn(source, cast, to);
     }
 
     /** What the class at the end of {@code path}, navigations from {@code source}, is read through; null where one of
@@ -555,8 +521,8 @@ public final class ClassSources {
      * its routed union (built from the navigator's own routes, memoized per
      * step); a step without routes lands on the set its line goes to.
      * {@code source} is the class source whose pipeline holds the step: the
-     * mapping that step is of ({@link ClassSource#mappingOf}) and the
-     * source's scope are the resolution context.
+     * target is found in the mapping that step is of ({@link ClassSource#mappingOf})
+     * and read in the source's own context.
      */
     ClassSource stepTarget(ClassSource source, String classFqn,
             com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedNavigate step) {
@@ -568,9 +534,9 @@ public final class ClassSources {
             // — never a per-class union that would drop the other arms and
             // join the property twice (the single-table hierarchy golden)
             String cls = step.target() instanceof TypedGetAll ga ? ga.classFqn() : classFqn;
-            return routedUnionSource(mappingFqn, cls, step.routes(), source.scope());
+            return routedUnionSource(mappingFqn, cls, step.routes(), source.context());
         }
-        return get(mappingFqn, classFqn, lineSet(step, classFqn), StoreResolver.Context.NONE, source.scope());
+        return get(mappingFqn, classFqn, lineSet(step, classFqn), source.context());
     }
 
     /** Whether the class {@code step}, a navigate step of {@code source}, goes to is bound where the step finds it. */
@@ -602,7 +568,7 @@ public final class ClassSources {
 
     private ClassSource buildRoutedUnionSource(String mappingFqn, String classFqn,
             List<com.legend.compiler.spec.typed.TypedNavigate.Route> routes,
-            @com.legend.base.Nullable String scope) {
+            StoreResolver.Context context) {
         // one ARM per (route, leaf of the route's target): a route naming a
         // set's function is one leaf; a route naming a class extent that is
         // a STACK spreads over its leaves — each leaf projects the route's
@@ -643,14 +609,14 @@ public final class ClassSources {
                 }
                 continue;
             }
-            ClassSource m = routeTarget(mappingFqn, classFqn, r.target(), scope);
+            ClassSource m = routeTarget(mappingFqn, classFqn, r.target(), context);
             List<ClassSource> leaves = stacks.leavesOf(m);
             for (ClassSource leaf0 : leaves != null ? leaves : List.of(m)) {
                 // a stack's registered leaves are its arms as built; the arm
-                // of THIS union is that leaf resolved under the caller's
-                // scope (a constructed scope reads inline rows, not the store)
+                // of THIS union is that leaf read in the caller's context
+                // (a constructed scope reads inline rows, not the store)
                 ClassSource leaf = leaves == null ? leaf0
-                        : get(mappingFqn, leaf0.classFqn(), leaf0.setId(), StoreResolver.Context.NONE, scope);
+                        : get(mappingFqn, leaf0.classFqn(), leaf0.setId(), context);
                 arms.add(new StackBuilder.Arm(leaf,
                         rebaseRows(r.rows(), StackBuilder.withoutNavSteps(leaf.pipeline())), r));
             }
@@ -660,7 +626,7 @@ public final class ClassSources {
                     + "' pins a set outside the class's root under mapping '" + mappingFqn
                     + "'", classFqn);
         }
-        return stacks.stackOf(mappingFqn, classFqn, mapping, arms, deadKeys, true);
+        return stacks.stackOf(mappingFqn, classFqn, mapping, arms, deadKeys, true, context);
     }
 
     /** The set id a route's target names (its set's function), or null for
@@ -700,7 +666,7 @@ public final class ClassSources {
      * whose realizing function it is, under this mapping's closure), or a
      * class extent (class-level dispatch). */
     private ClassSource routeTarget(String mappingFqn, String classFqn, TypedSpec target,
-            @com.legend.base.Nullable String scope) {
+            StoreResolver.Context context) {
         if (target instanceof com.legend.compiler.spec.typed.TypedUserCall uc) {
             MappingDefinition mapping = ctx.findMapping(mappingFqn).orElseThrow(() ->
                     new MappingResolutionException("unknown mapping '" + mappingFqn + "'",
@@ -712,10 +678,10 @@ public final class ClassSources {
                         + uc.callee().qualifiedName() + "' is not a set's function in"
                         + " mapping '" + mappingFqn + "' or its includes", classFqn);
             }
-            return get(mappingFqn, cb.classFqn(), setIdOf(cb), StoreResolver.Context.NONE, scope);
+            return get(mappingFqn, cb.classFqn(), setIdOf(cb), context);
         }
         if (target instanceof com.legend.compiler.spec.typed.TypedGetAll ga) {
-            return get(mappingFqn, ga.classFqn(), ga.setId(), StoreResolver.Context.NONE, scope);
+            return get(mappingFqn, ga.classFqn(), ga.setId(), context);
         }
         throw new NotImplementedException("route target must be a set's function or a"
                 + " class extent, got " + target.getClass().getSimpleName());
@@ -900,46 +866,30 @@ public final class ClassSources {
         }
     }
 
-    /** The sets composed over a source their mapping does not name for them, by that source. */
-    private final java.util.IdentityHashMap<ClassSource, Map<String, ClassSource>> handedOn =
+    /** The sets composed over a value handed to them, by the value's source. */
+    private final java.util.IdentityHashMap<ClassSource, Map<Asked, ClassSource>> handedOn =
             new java.util.IdentityHashMap<>();
 
-    /** The source an M2M line's value is read through: the set {@code cast} goes to, over {@code value}'s own source
-     *  ({@code raw}, or a cast's within it): the source the set itself maps from may be another set's, or another
-     *  class's, whose rows are not the value. */
-    ClassSource handedOn(ClassSource parent, TypedNewInstanceCast cast, ClassSource raw,
-            StoreResolver.Context context) {
+    /** The source an M2M line's value is read through: the set {@code cast} goes to, over the value's own source
+     *  ({@code raw}, or a cast's within it). The source the set itself maps from is not asked for: another set, another
+     *  class or the class's JSON connection may give it, whose rows are not the value. */
+    ClassSource handedOn(ClassSource parent, TypedNewInstanceCast cast, ClassSource raw) {
         MappingDefinition mapping = ctx.findMapping(parent.mappingFqn()).orElseThrow();
         MappingDefinition.ClassBinding set = findSet(mapping, cast.classFqn(), cast.targetSetId());
-        String from = mapsFrom(set);
-        if (from != null) {
-            // a cast within this one is written by the set the parent is composed over
-            ClassSource value = Pipelines.unwrapToOne(cast.source()) instanceof TypedNewInstanceCast within
-                    ? handedOn(parent.over() == null ? parent : parent.over(), within, raw, context) : raw;
-            // the set's own source serves where the value is the very source it maps from; elsewhere building it
-            // first would build another set's rows to throw them away, or be refused over a set nobody reads
-            if (from.equals(cast.classFqn()) || !from.equals(value.classFqn())
-                    || !isRoot(value, sourceMapping(from, parent.mappingFqn(), false, context), context)) {
-                Map<String, ClassSource> over = handedOn.computeIfAbsent(value, v -> new LinkedHashMap<>());
-                String key = sourceKey(parent.mappingFqn(), cast.classFqn(), cast.targetSetId(),
-                        RoutingContext.contextKey(context), parent.scope());
-                ClassSource known = over.get(key);
-                if (known == null) {
-                    known = inScope(build(mapping, cast.classFqn(), set, context, value), parent.scope());
-                    over.put(key, known);
-                }
-                return known;
-            }
+        if (!mapsFromAClass(set)) {
+            return get(parent.mappingFqn(), cast.classFqn(), cast.targetSetId(), parent.context());
         }
-        return get(parent.mappingFqn(), cast.classFqn(), cast.targetSetId(), context, parent.scope());
-    }
-
-    /** Whether {@code source} is the one of its class's root in {@code mappingFqn}. */
-    private boolean isRoot(ClassSource source, String mappingFqn, StoreResolver.Context context) {
-        MappingDefinition.ClassBinding root = findBinding(ctx.findMapping(mappingFqn).orElseThrow(), source.classFqn(),
-                new LinkedHashSet<>());
-        return source == memo.get(sourceKey(mappingFqn, source.classFqn(), root == null ? null : setIdOf(root),
-                RoutingContext.contextKey(context), null));
+        // a cast within this one is written by the set the parent is composed over
+        ClassSource value = Pipelines.unwrapToOne(cast.source()) instanceof TypedNewInstanceCast within
+                ? handedOn(parent.over() == null ? parent : parent.over(), within, raw) : raw;
+        Map<Asked, ClassSource> over = handedOn.computeIfAbsent(value, v -> new LinkedHashMap<>());
+        Asked asked = new Asked(parent.mappingFqn(), cast.classFqn(), cast.targetSetId(), parent.context());
+        ClassSource known = over.get(asked);
+        if (known == null) {
+            known = inScope(mapping, cast.classFqn(), set, parent.context(), value);
+            over.put(asked, known);
+        }
+        return known;
     }
 
     /** Whether {@code setId} is the root of {@code classFqn} in {@code mappingFqn}, or no set there. */
@@ -949,15 +899,15 @@ public final class ClassSources {
                 findBinding(mapping, classFqn, new LinkedHashSet<>()));
     }
 
-    /** The class a model-to-model set maps from; null for a set of any other kind. */
-    private @com.legend.base.Nullable String mapsFrom(MappingDefinition.@com.legend.base.Nullable ClassBinding set) {
+    /** Whether {@code set} is a model-to-model one, which maps from a class. */
+    private boolean mapsFromAClass(MappingDefinition.@com.legend.base.Nullable ClassBinding set) {
         if (!(set instanceof MappingDefinition.ClassBinding.Pure)) {
-            return null;
+            return false;
         }
         List<TypedSpec> body = specs.compile(realizing(set)).body();
         return body.get(body.size() - 1) instanceof TypedMap map
                 && Type.relationSchema(map.source().info().type()) == null
-                && Type.asClassType(map.source().info().type()) instanceof Type.ClassType from ? from.fqn() : null;
+                && Type.asClassType(map.source().info().type()) instanceof Type.ClassType;
     }
 
     /** The one function that realizes {@code set}. */
@@ -986,7 +936,7 @@ public final class ClassSources {
         if (!itself && binds(mappingFqn, from)) {
             return mappingFqn;
         }
-        if (next < chain.size() && context.chainMappings().isEmpty()) {
+        if (next < chain.size() && context.chainMappings() == null) {
             throw new MappingResolutionException("class '" + from + "', which a set of mapping '" + mappingFqn
                     + "' maps from, is not mapped in '" + chain.get(next) + "', the next mapping of the chain runtime '"
                     + context.runtimeFqn() + "' binds", from);
@@ -994,14 +944,13 @@ public final class ClassSources {
         return dispatch(context, from, itself ? mappingFqn : null);
     }
 
-    /** The url of the JSON connection {@code context} gives {@code classFqn}: its runtime value's, else the declared
-     *  runtime's; null where it gives none. */
+    /** The url of the JSON connection {@code context} gives {@code classFqn}: its runtime value's, or the declared
+     *  runtime's where it is no value; null where it gives none. */
     private @com.legend.base.Nullable String jsonConnection(String classFqn, StoreResolver.Context context) {
-        String url = (context.isNone() ? jsonSources : context.jsonSources()).get(classFqn);
-        if (url != null || context.runtimeFqn() == null) {
-            return url;
+        if (context.jsonSources() != null) {
+            return context.jsonSources().get(classFqn);
         }
-        return ctx.findRuntime(context.runtimeFqn())
+        return java.util.Optional.ofNullable(context.runtimeFqn()).flatMap(ctx::findRuntime)
                 .flatMap(rt -> rt.jsonConnections().stream().filter(j -> j.className().equals(classFqn)).findFirst())
                 .map(com.legend.model.JsonModelConnection::url).orElse(null);
     }
@@ -1014,10 +963,10 @@ public final class ClassSources {
                 && set.source() instanceof MappingDefinition.RelationalSource.Json json && json.url().equals(url);
     }
 
-    /** The mappings {@code context}'s model store is a chain of: those its runtime value carries, else those the
-     *  declared runtime binds. */
+    /** The mappings {@code context}'s model store is a chain of: those the query or its runtime value carries, or
+     *  those the declared runtime binds where neither says. */
     private List<String> chainOf(StoreResolver.Context context) {
-        if (!context.chainMappings().isEmpty()) {
+        if (context.chainMappings() != null) {
             return context.chainMappings();
         }
         List<List<String>> chains = ctx.modelChains(context.runtimeFqn());
@@ -1050,7 +999,7 @@ public final class ClassSources {
             String jsonUrl = jsonConnection(classFqn, context);
             if (jsonUrl != null) {
                 return JsonSourceFrame.frame(ctx, mappingFqn, classFqn,
-                        jsonUrl);
+                        jsonUrl, context);
             }
             throw new MappingResolutionException("class '" + classFqn
                     + "' is not mapped in mapping '" + mappingFqn + "'"
@@ -1157,7 +1106,7 @@ public final class ClassSources {
                 : mapping.bindings().ofClasses(ctx.subtree(classFqn))) {
             ClassSource sub;
             try {
-                sub = get(mappingFqn, cb.classFqn(), null);
+                sub = get(mappingFqn, cb.classFqn(), context);
             } catch (RuntimeException notBuildable) {
                 // a broken subclass mapping must not poison the PARENT
                 // source — casts to it stay loud at their own read
@@ -1251,7 +1200,7 @@ public final class ClassSources {
         }
 
         return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
-                pipeline, mapper.parameters().get(0), bindings, rowType);
+                pipeline, mapper.parameters().get(0), bindings, rowType, context);
     }
 
     private static boolean anchoredInFlow(TypedSpec n) {
@@ -1302,15 +1251,15 @@ public final class ClassSources {
             }
             inner = value;
         } else if (jsonUrl == null) {
-            inner = get(sourceMapping(srcType.fqn(), mappingFqn, selfSourced, context), srcType.fqn(), context, null);
+            inner = get(sourceMapping(srcType.fqn(), mappingFqn, selfSourced, context), srcType.fqn(), context);
         } else if (!selfSourced && readsJson(mappingFqn, srcType.fqn(), jsonUrl)) {
-            inner = get(mappingFqn, srcType.fqn(), context, null);
+            inner = get(mappingFqn, srcType.fqn(), context);
         } else {
             // the source class's JsonModelConnection gives it (TradeLinkage
             // cross-store golden), before any mapping's set of the class: the
             // JSON frame IS the source layer
             inner = JsonSourceFrame.frame(ctx, mappingFqn,
-                    srcType.fqn(), jsonUrl);
+                    srcType.fqn(), jsonUrl, context);
         }
         String srcVar = mapper.parameters().get(0);
         TypedSpec composedPipeline = inner.pipeline();
@@ -1371,8 +1320,7 @@ public final class ClassSources {
                 continue;
             }
             try {
-                ClassSource child = get(mappingFqn, nic.classFqn(), nic.targetSetId(),
-                        context, null);
+                ClassSource child = get(mappingFqn, nic.classFqn(), nic.targetSetId(), context);
                 composedPipeline = wholeSourceStep(mappingFqn, composedPipeline, e.getKey(),
                         inner, child, nic);
             } catch (NotImplementedException wall) {
@@ -1387,7 +1335,7 @@ public final class ClassSources {
         // class (jsonSources key); two sets sharing it share the frame
         return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
                 composedPipeline, inner.rowVar(), composed, inner.rowType(),
-                inner);
+                inner, context);
     }
 
     /** Whether {@code transform} passes on, as it is, a stored property of the source that the source's own mapping
@@ -1738,7 +1686,7 @@ public final class ClassSources {
         }
         return new ClassSource(cs.mappingFqn(), cs.classFqn(), cs.setId(), tr.withFrame(frame),
                 cs.rowVar(), cs.bindings(), cs.rowType(), cs.over(),
-                cs.composedPrefix(), cs.castGate(), cs.scope());
+                cs.composedPrefix(), cs.castGate(), cs.context());
     }
 
     static com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedTableReference
@@ -1849,7 +1797,7 @@ public final class ClassSources {
             @com.legend.base.Nullable String exclude) {
         String explicitMapping = context.explicitMapping();
         String runtimeFqn = context.runtimeFqn();
-        List<String> chainMappings = context.chainMappings();
+        List<String> chainMappings = context.chainMappings() == null ? List.of() : context.chainMappings();
         if (explicitMapping != null) {
             // MAPPING CHAIN (XStore leg slice 1): a class the explicit
             // mapping does NOT bind resolves through the runtime value's

@@ -202,10 +202,10 @@ final class StackBuilder {
                 throw new IllegalStateException("resolver bug: operation '" + classFqn
                         + "' names itself, '" + setId + "', a member");
             }
-            ClassSource arm = sources.get(mappingFqn, cb.classFqn(), ClassSources.setIdOf(cb), context, null);
+            ClassSource arm = sources.get(mappingFqn, cb.classFqn(), ClassSources.setIdOf(cb), context);
             arms.add(new Arm(arm, withoutNavSteps(arm.pipeline()), null));
         }
-        return stackOf(mappingFqn, classFqn, mapping, arms);
+        return stackOf(mappingFqn, classFqn, mapping, arms, context);
     }
 
     // ------------------------------------------------------------------
@@ -231,15 +231,15 @@ final class StackBuilder {
     }
 
     ClassSource stackOf(String mappingFqn, String classFqn, MappingDefinition mapping,
-            List<Arm> arms) {
-        return stackOf(mappingFqn, classFqn, mapping, arms, List.of(), true);
+            List<Arm> arms, StoreResolver.Context context) {
+        return stackOf(mappingFqn, classFqn, mapping, arms, List.of(), true, context);
     }
 
     /** {@code extras}: demanded columns beyond the class's own; {@code lifts}
      * false = the arms' navigate steps stay INSIDE the arms (a mixed union's
      * per-member child dispatch reads them there). */
     ClassSource stackOf(String mappingFqn, String classFqn, MappingDefinition mapping,
-            List<Arm> arms, List<Extra> extras, boolean liftsWanted) {
+            List<Arm> arms, List<Extra> extras, boolean liftsWanted, StoreResolver.Context context) {
         var one = Multiplicity.Bounded.ONE;
         var optional = Multiplicity.Bounded.ZERO_ONE;
         var many = Multiplicity.Bounded.ZERO_MANY;
@@ -454,7 +454,7 @@ final class StackBuilder {
         }
         bindings.putAll(refused);
         ClassSource out = new ClassSource(mappingFqn, classFqn, ClassSource.UNION_SET_ID, pipeline,
-                ROW_VAR, bindings, fullRow);
+                ROW_VAR, bindings, fullRow, context);
         List<ClassSource> ls = new ArrayList<>();
         for (ClassSource a : srcs) {
             List<ClassSource> al = leaves.get(a);
@@ -1249,7 +1249,7 @@ final class StackBuilder {
         int gi = 0;
         for (Group g : groups.values()) {
             Map<String, String> modeled = everyArmRoutes
-                    ? modeledColumns(mapping, targetClass, g.target()) : Map.of();
+                    ? modeledColumns(mapping, targetClass, g.target(), arms.get(0).context()) : Map.of();
             for (Entry e : g.entries()) {
                 List<String> order = targetReadOrder(e);
                 for (String read : e.targetReads()) {
@@ -1442,7 +1442,7 @@ final class StackBuilder {
      * property that reads it directly (a set's function or the class extent
      * — its root/sole set — resolved under the queried mapping). */
     private Map<String, String> modeledColumns(MappingDefinition mapping, String targetClass,
-            TypedSpec target) {
+            TypedSpec target, StoreResolver.Context context) {
         ClassSource set;
         if (target instanceof TypedUserCall uc) {
             MappingDefinition.ClassBinding cb = sources.findBindingByFunction(mapping,
@@ -1450,13 +1450,13 @@ final class StackBuilder {
             if (cb == null || cb instanceof MappingDefinition.ClassBinding.Operation) {
                 return Map.of();
             }
-            set = sources.get(mapping.qualifiedName(), cb.classFqn(), ClassSources.setIdOf(cb), StoreResolver.Context.NONE, null);
+            set = sources.get(mapping.qualifiedName(), cb.classFqn(), ClassSources.setIdOf(cb), context);
         } else if (target instanceof TypedGetAll ga) {
             MappingDefinition.ClassBinding cb = extentBinding(mapping, ga);
             if (cb == null || cb instanceof MappingDefinition.ClassBinding.Operation) {
                 return Map.of();
             }
-            set = sources.get(mapping.qualifiedName(), ga.classFqn(), ga.setId(), StoreResolver.Context.NONE, null);
+            set = sources.get(mapping.qualifiedName(), ga.classFqn(), ga.setId(), context);
         } else {
             return Map.of();
         }

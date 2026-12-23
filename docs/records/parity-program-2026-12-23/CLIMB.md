@@ -61,6 +61,13 @@ whose class is mapped model-to-model and whose test runtime binds a `ModelChainC
   use it, and none looks a target up by its name any more. `CastNav`'s own road for the first hop is deleted.
 - A composed set keeps the source it is composed over (`ClassSource.over`), in place of that source's class name, so
   each later step knows the mapping it belongs to.
+- A class's source carries what it was read in, its mapping, runtime, chain and JSON connections
+  (`ClassSource.context`), and everything it navigates to is read there too. One field for the whole statement held the
+  JSON connections before, so one part of a query could read another's.
+- The model connections of a runtime a query writes as a value are read off that value once the functions around it and
+  in it are inlined (`ExecuteChainAssembly.contextOf`, the one reader; `edge.RuntimeContexts`, a copy of it, is gone). One
+  not known when the query is planned is refused. A query's own runtime stands alone, as legend-engine reads it: no
+  connection of the request's runtime, or of a `from()` around it, is read for what it does not have.
 - A transform lite cannot compose refuses its own property where a query reads it, in place of a separate list of
   deferred messages. In a union of model-to-model sets the same holds; a relational union is as it was.
 - A set that hands its whole source on (`economics: $src`) reads the same row through the set its line names, over a

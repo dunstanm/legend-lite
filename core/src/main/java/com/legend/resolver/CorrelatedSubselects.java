@@ -2054,7 +2054,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
             if (sources == null || !sources.binds(cs.mappingFqn(), fqn)) {
                 continue;
             }
-            ClassSource sub = sources.get(cs.mappingFqn(), fqn, cs.scope());
+            ClassSource sub = sources.get(cs.mappingFqn(), fqn, cs.context());
             Set<String> cols = new LinkedHashSet<>();
             for (TypedSpec b : sub.bindings().values()) {
                 collectVarColumnReads(b, sub.rowVar(), cols);
@@ -2140,7 +2140,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
      * unchanged (row-neutral — the plain stc-leaf path serves them).
      * Node-local: runs as the liftFilteredHeads canonicalizer hook.
      */
-    TypedSpec subTypeNavCastCanon(TypedSpec n,
+    TypedSpec subTypeNavCastCanon(TypedSpec n, StoreResolver.Context context,
             Function<String, String> mappingOf, TypedFunction isNotEmpty) {
         // FLATTENED-EMBEDDED leaf (ledger cluster 45): union synthesis
         // publishes an embedded subtype property ONLY as flat per-leaf
@@ -2159,7 +2159,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
                 && Type.asClassType(msc.info().type()) instanceof Type.ClassType msct
                 && Type.asClassType(msc.args().get(0).info().type())
                         instanceof Type.ClassType mnavCt) {
-            ClassSource mt = castTarget(mappingOf, mnavCt);
+            ClassSource mt = castTarget(context, mappingOf, mnavCt);
             String mwKey = com.legend.model.ClassMapping.subTypeColumn(
                     msct.fqn(), com.legend.model.ClassMapping.memberWitness());
             String plain = com.legend.model.ClassMapping.subTypeColumn(
@@ -2191,7 +2191,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
                 && Type.asClassType(sc0.info().type()) instanceof Type.ClassType sct0
                 && Type.asClassType(sc0.args().get(0).info().type())
                         instanceof Type.ClassType navCt0) {
-            ClassSource t0 = castTarget(mappingOf, navCt0);
+            ClassSource t0 = castTarget(context, mappingOf, navCt0);
             String wKey0 = com.legend.model.ClassMapping.subTypeColumn(
                     sct0.fqn(), com.legend.model.ClassMapping.memberWitness());
             if (t0 != null && t0.bindings().containsKey(wKey0)) {
@@ -2234,7 +2234,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
                 om = null;
             }
             if (om != null && sources.binds(om, ownCt.fqn())
-                    && Pipelines.unwrapToOne(sources.get(om, ownCt.fqn(), null /* binding-shape probe */)
+                    && Pipelines.unwrapToOne(sources.get(om, ownCt.fqn(), context)
                             .bindings().getOrDefault(ha.property(), ha))
                             instanceof com.legend.compiler.spec.typed
                                     .TypedNewInstance) {
@@ -2243,7 +2243,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
         }
         String wKey = com.legend.model.ClassMapping.subTypeColumn(sct.fqn(),
                 com.legend.model.ClassMapping.memberWitness());
-        ClassSource target = castTarget(mappingOf, navCt);
+        ClassSource target = castTarget(context, mappingOf, navCt);
         if (target == null || !target.bindings().containsKey(wKey)) {
             return n;
         }
@@ -2271,7 +2271,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
      * an UNDECIDABLE dispatch context (no runtime, unknown mapping) skips
      * canonicalization (null); a resolution failure AFTER binds()
      * confirmed the class is a real bug and propagates. */
-    private @com.legend.base.Nullable ClassSource castTarget(
+    private @com.legend.base.Nullable ClassSource castTarget(StoreResolver.Context context,
             Function<String, String> mappingOf, Type.ClassType navCt) {
         String m;
         try {
@@ -2280,7 +2280,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
             m = null;
         }
         return m != null && sources.binds(m, navCt.fqn())
-                ? sources.get(m, navCt.fqn(), null /* binding-shape probe */) : null;
+                ? sources.get(m, navCt.fqn(), context) : null;
     }
 
     /** {@code v | $v.<witness>->isNotEmpty()} — the member-routing filter. */

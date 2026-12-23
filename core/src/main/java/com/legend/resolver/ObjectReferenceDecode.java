@@ -133,7 +133,7 @@ final class ObjectReferenceDecode {
      * table key). */
     private static List<String> tableKey(ClassSources sources, ModelContext ctx,
             String mappingFqn, String classFqn) {
-        ClassSource cs = sources.get(mappingFqn, classFqn, null);
+        ClassSource cs = sources.get(mappingFqn, classFqn, StoreResolver.Context.NONE);
         return RelationalRootForm.primaryKeyColumns(classFqn, cs.pipeline(),
                 mappingFqn, ctx);
     }

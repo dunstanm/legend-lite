@@ -132,10 +132,10 @@ final class AssociationJoins {
                 // owner's table; the assoc join anchors there).
                 return new PassThrough(new ClassSource(cs.mappingFqn(),
                         stopCls, null, cs.pipeline(), cs.rowVar(),
-                        ni.properties(), cs.rowType()), hop);
+                        ni.properties(), cs.rowType(), cs.context()), hop);
             }
             return new PassThrough(
-                    sources.get(cs.mappingFqn(), stopCls, cs.scope()), hop);
+                    sources.get(cs.mappingFqn(), stopCls, cs.context()), hop);
         }
         return null;   // the whole path is ctor-drillable (or a scalar leaf)
     }
@@ -401,7 +401,7 @@ final class AssociationJoins {
             return null;
         }
         ClassSource t = new ClassSource(cs.mappingFqn(), ctor.classFqn(),
-                null, tPipe, tv, bnd, tRow);
+                null, tPipe, tv, bnd, tRow, cs.context());
         TypedSpec tPipe0 = temporal.temporalTargetPipe(cs, t, head,
                 temporal.applyJoinTemporalFilters(tPipe, t, Map.of()));
         tPipe0 = synthetics.applyToPipe(head, tPipe0, (p, pred) ->
@@ -719,7 +719,7 @@ final class AssociationJoins {
         for (String m : members) {
             ClassSource ms;
             try {
-                ms = sources.get(mappingFqn, m, unionTarget.scope());
+                ms = sources.get(mappingFqn, m, unionTarget.context());
             } catch (com.legend.error.MappingResolutionException e) {
                 continue;
             }
@@ -887,7 +887,7 @@ final class AssociationJoins {
         // predicate material FIRST (route A, XSTORE_LEG brief §3): it names
         // the target SET
         PredMaterial pm = predicateMaterial(cs, assoc, real, targetClass);
-        ClassSource target = sources.get(cs.mappingFqn(), targetClass, pm.targetSetId(), StoreResolver.Context.NONE, cs.scope());
+        ClassSource target = sources.get(cs.mappingFqn(), targetClass, pm.targetSetId(), cs.context());
         // The TARGET's own join slots materialize on demand too: a demanded
         // leaf whose binding reads a slot ($p.firm.country where country is
         // @FirmCountry-mapped) pulls that slot's LEFT join into the target

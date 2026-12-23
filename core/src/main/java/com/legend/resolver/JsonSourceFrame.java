@@ -78,7 +78,7 @@ final class JsonSourceFrame {
      *  payload's {@code data:} source relation, each class property a typed
      *  read of a record's {@code data} cell. */
     static ClassSource frame(ModelContext ctx, String mappingFqn,
-            String classFqn, String url) {
+            String classFqn, String url, StoreResolver.Context context) {
         String prefix = "data:application/json,";
         if (!url.startsWith(prefix)) {
             throw new NotImplementedException("JsonModelConnection url for '"
@@ -152,7 +152,7 @@ final class JsonSourceFrame {
                     + "' declares no scalar properties — nothing to realize");
         }
         return new ClassSource(mappingFqn, classFqn, "json", pipeline,
-                rowVar, bindings, rowType);
+                rowVar, bindings, rowType, context);
     }
 
     private static TypedFunction fn(ModelContext ctx, String fqn, int arity) {
@@ -171,45 +171,30 @@ final class JsonSourceFrame {
      * self-sourced M2M's upstream dispatch needs the candidate set). */
     static StoreResolver.Context fromContext(
             com.legend.compiler.spec.typed.TypedFrom fr,
-            StoreResolver.Context outer, ClassSources sources,
+            StoreResolver.Context outer,
             java.util.Map<String, com.legend.compiler.spec.typed.TypedSpec>
                     letBindings) {
-        java.util.Map<String, String> json = substituteUrlParams(fr.jsonSources(), letBindings);
-        if (!json.isEmpty()) {
-            sources.setJsonSources(json);
+        if (fr.runtimeValue() != null) {
+            throw com.legend.compiler.spec.typed.ExecutionContext.notKnown(fr.runtimeValue());
         }
-        return scoped(fr, outer, json).withExecutedExtent(fr.executedExtent())
+        return scoped(fr, outer, letBindings).withExecutedExtent(fr.executedExtent())
                 .withExtentFrame(fr.extentFrame());
     }
 
-    private static StoreResolver.Context scoped(
-            com.legend.compiler.spec.typed.TypedFrom fr,
-            StoreResolver.Context outer, java.util.Map<String, String> json) {
-        // a from() that declares no chain, or no JSON sources, of its own
-        // INHERITS the enclosing one's (a plan execution re-evaluated as a
-        // value under a chained runtime)
-        var bound = fr.context().inheritingChain(outer.chainMappings());
-        java.util.Map<String, String> inScope = json.isEmpty() ? outer.jsonSources() : json;
-        if (fr.mapping().isPresent()) {
-            return new StoreResolver.Context(fr.mapping().get().fullPath(),
-                    fr.runtime().map(r -> r.fullPath())
-                            .orElse(outer.runtimeFqn()),
-                    bound.chainMappings(), inScope, null);
+    /** {@code outer} as {@code fr} says otherwise. A runtime it names, declared or written as a value, stands alone:
+     *  no model connection of the enclosing context's is read under it. */
+    private static StoreResolver.Context scoped(com.legend.compiler.spec.typed.TypedFrom fr,
+            StoreResolver.Context outer, Map<String, TypedSpec> letBindings) {
+        Map<String, String> json = fr.jsonSources();
+        boolean ownRuntime = json != null || fr.runtime().isPresent();
+        if (!ownRuntime && fr.chainMappings() == null && fr.mapping().isEmpty()) {
+            return outer;
         }
-        if (fr.runtime().isPresent()) {
-            return new StoreResolver.Context(null,
-                    fr.runtime().get().fullPath(),
-                    bound.chainMappings(), inScope, null);
-        }
-        if (!fr.chainMappings().isEmpty() || !json.isEmpty()) {
-            // INSTANCE-runtime from() (no mapping ref, no runtime ref)
-            // still carries the chain channel — dropping it sent
-            // query-side withChainedMappings chains to the ambient
-            // candidate list (slice-1 job 1)
-            return new StoreResolver.Context(outer.explicitMapping(),
-                    outer.runtimeFqn(),
-                    fr.chainMappings(), json, null);
-        }
-        return outer;
+        return new StoreResolver.Context(
+                fr.mapping().isPresent() ? fr.mapping().get().fullPath()
+                        : fr.runtime().isPresent() ? null : outer.explicitMapping(),
+                fr.runtime().isPresent() ? fr.runtime().get().fullPath() : outer.runtimeFqn(),
+                ownRuntime || fr.chainMappings() != null ? fr.chainMappings() : outer.chainMappings(),
+                json != null ? substituteUrlParams(json, letBindings) : ownRuntime ? null : outer.jsonSources(), null);
     }
 }

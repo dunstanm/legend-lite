@@ -691,8 +691,7 @@ final class GraphEmission {
         String target = ((TypedGetAll) step.target()).classFqn();
         return !step.routes().isEmpty() || sources.binds(cs.mappingOf(step), target)
                 ? sources.stepTarget(cs, target, step)
-                : sources.get(dispatch.apply(context, target), target, ClassSources.lineSet(step, target), context,
-                        cs.scope());
+                : sources.get(dispatch.apply(context, target), target, ClassSources.lineSet(step, target), cs.context());
     }
 
     private TypedSpec rewriteNavReads(TypedSpec n, ClassSource cs,
@@ -1133,8 +1132,8 @@ final class GraphEmission {
         ClassSource child = raw;
         if (!childClass.equals(rawTarget)) {
             child = cast != null
-                    ? sources.handedOn(cs, cast, raw, context)
-                    : sources.get(cs.mappingFqn(), childClass, context, cs.scope());
+                    ? sources.handedOn(cs, cast, raw)
+                    : sources.get(cs.mappingFqn(), childClass, cs.context());
             // The slot predicate's right side reads the RAW TARGET's physical
             // columns — the child's composed pipeline must bottom at that same
             // row or the correlation filters the wrong relation (audit: the
@@ -1234,8 +1233,7 @@ final class GraphEmission {
                         .orElseThrow();
                 String ccFqn = ((Type.ClassType) declP.type()).fqn();
                 ClassSource ecs = sources.get(
-                        dispatch.apply(context, ccFqn), ccFqn, context,
-                        context.constructedScope());
+                        dispatch.apply(context, ccFqn), ccFqn, context);
                 Pipelines.Materialized eMat = Pipelines.materialize(
                         ecs.pipeline(), java.util.Set.of(), ccFqn);
                 var one0 = com.legend.compiler.element.type
@@ -1267,7 +1265,7 @@ final class GraphEmission {
             StoreResolver.Context context,
             String parentRowVar,
             Type.RelationType parentRowType) {
-        ClassSource rawParent = sources.get(cs.mappingOfSource(srcClassFqn), srcClassFqn, context, cs.scope());
+        ClassSource rawParent = sources.get(cs.mappingOfSource(srcClassFqn), srcClassFqn, cs.context());
         AssociationJoins.AssocJoin aj = assocMaterial.associationJoin(temporal, rawParent, assocProp, context, /*forExists*/ true);
         var prop = ctx.findProperty(cs.classFqn(), node.property()).orElseThrow(
                 () -> new IllegalStateException("resolver bug: graph child '"
@@ -1284,8 +1282,8 @@ final class GraphEmission {
                     + node.property() + "' is not class-typed");
         }
         ClassSource child = cast != null
-                ? sources.handedOn(cs, cast, aj.target(), context)
-                : sources.get(cs.mappingFqn(), childCls.fqn(), context, cs.scope());
+                ? sources.handedOn(cs, cast, aj.target())
+                : sources.get(cs.mappingFqn(), childCls.fqn(), cs.context());
         if (!child.rowVar().equals(aj.target().rowVar())) {
             throw new NotImplementedException("M2M graph child '" + node.property()
                     + "': the child class '" + childCls.fqn() + "' does not compose"
@@ -1439,7 +1437,7 @@ final class GraphEmission {
         java.util.Set<String> mapped;
         try {
             mapped = sources.get(dispatch.apply(context, ct.fqn()),
-                    ct.fqn(), context, context.constructedScope())
+                    ct.fqn(), context)
                     .bindings().keySet();
         } catch (RuntimeException unresolvable) {
             return null;
@@ -1873,7 +1871,7 @@ final class GraphEmission {
                 var embAssoc = ctx.findAssociationOf(childClass,
                         c.property());
                 if (embAssoc.isPresent()) {
-                    ClassSource embSrc = sources.get(cs.mappingFqn(), childClass, cs.scope());
+                    ClassSource embSrc = sources.get(cs.mappingFqn(), childClass, cs.context());
                     java.util.Set<String> embLeaves =
                             new java.util.LinkedHashSet<>();
                     for (TypedGraphTree cc2 : c.children()) {
@@ -2924,8 +2922,7 @@ final class GraphEmission {
                 // pipeline holds the binding); it rides INSIDE the
                 // member-gated branch, so non-member rows never emit it
                 ClassSource subCs = sources.get(cs.mappingFqn(),
-                        java.util.Objects.requireNonNull(node.subTypeFqn(), "node.subTypeFqn()"),
-                        context, cs.scope());
+                        java.util.Objects.requireNonNull(node.subTypeFqn(), "node.subTypeFqn()"), cs.context());
                 patchChildren.add(graphChild(subCs, sub, context,
                         rowVar, rowType,
                         Pipelines.materialize(subCs.pipeline(), Set.of(),

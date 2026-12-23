@@ -1142,9 +1142,6 @@ class JavaEvalLedgerTest {
                             // its substitutes for the door's rewrite went with the rewrite; the test-body door's
                             // order-free assert still builds its call here)
                             // (EngineSubstitutes.java: left for the tests' harness, 2026-11-30, step 9's S3 -- registered there)
-                            // 2026-11-18, J40's only-edge-callers census: the bound context of legend-engine's test natives'
-                            // runtime argument, moved from planner.BodyPlanner; a typed read, nothing evaluated
-                            "RuntimeContexts.java",
                             // 2026-11-18, J40's only-edge-callers census: legend-engine's toSQLString surface's inputs, moved from
                             // planner; a typed read, nothing evaluated
                             "SqlTextInputs.java",

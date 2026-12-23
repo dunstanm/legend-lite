@@ -113,12 +113,12 @@ final class UnionHeads {
         List<StackBuilder.Arm> arms = new ArrayList<>(members.size());
         for (Member m : members) {
             ClassSource branch = new ClassSource(cs.mappingFqn(), spec.classFqn(),
-                    ClassSource.UNION_SET_ID, m.pipe(), MEMBER_VAR, m.leaves(), m.row());
+                    ClassSource.UNION_SET_ID, m.pipe(), MEMBER_VAR, m.leaves(), m.row(), cs.context());
             arms.add(new StackBuilder.Arm(branch, m.pipe(), new TypedNavigate.Route(
                     m.pipe(), m.pipe(), m.cond(), m.keys(), m.keys())));
         }
         ClassSource target = sources.stacks().stackOf(cs.mappingFqn(), spec.classFqn(), mapping,
-                arms, List.of(), false);
+                arms, List.of(), false, cs.context());
         Type.RelationType urow = target.rowType();
         List<TypedNavigate.Route> routes = new ArrayList<>(arms.size());
         for (StackBuilder.Arm a : arms) {

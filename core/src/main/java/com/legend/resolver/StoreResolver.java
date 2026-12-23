@@ -224,23 +224,11 @@ public final class StoreResolver {
             @com.legend.base.Nullable String driverRuntimeFqn,
             @com.legend.base.Nullable String explicitMappingFqn) {
         com.legend.base.RunScope.planning("resolve a body");
-        return resolve(body, driverRuntimeFqn, explicitMappingFqn,
-                List.of());
-    }
-
-    /** {@code chainMappings}: ModelChainConnection mapping FQNs from the
-     * DRIVER runtime (execute threads via TypedFrom; plan-text here). */
-    public List<TypedSpec> resolve(List<TypedSpec> body,
-            @com.legend.base.Nullable String driverRuntimeFqn,
-            @com.legend.base.Nullable String explicitMappingFqn,
-            List<String> chainMappings) {
-        com.legend.base.RunScope.planning("resolve a body");
         // LAZY: runtime consulted only when a class fetch needs a
         // mapping; the runtime rides ALONGSIDE an explicit mapping
         // (self-sourced M2M upstream needs the candidate set)
         Context context = explicitMappingFqn != null
-                ? new Context(explicitMappingFqn, driverRuntimeFqn,
-                        chainMappings)
+                ? new Context(explicitMappingFqn, driverRuntimeFqn)
                 : driverRuntimeFqn == null ? Context.NONE
                 : Context.ofRuntime(driverRuntimeFqn);
         // The let env below is one flat map keyed by name and read ahead of
@@ -335,15 +323,18 @@ public final class StoreResolver {
      * The execution context: an explicit mapping, or a runtime whose
      * candidate mappings are dispatched PER FETCHED CLASS — the candidate
      * that binds the class wins; zero or several binders is loud (plan
-     * audit catch 1's precedence rule).
+     * audit catch 1's precedence rule). A null {@code chainMappings} or
+     * {@code jsonSources}: the query says none, and the runtime's own are read.
      */
     record Context(@com.legend.base.Nullable String explicitMapping,
-            @com.legend.base.Nullable String runtimeFqn, List<String> chainMappings,
-            Map<String, String> jsonSources, @com.legend.base.Nullable String constructedScope,
+            @com.legend.base.Nullable String runtimeFqn, @com.legend.base.Nullable List<String> chainMappings,
+            @com.legend.base.Nullable Map<String, String> jsonSources,
+            @com.legend.base.Nullable String constructedScope,
             boolean executedExtent, @com.legend.base.Nullable String extentFrame) {
         Context(@com.legend.base.Nullable String explicitMapping,
-                @com.legend.base.Nullable String runtimeFqn, List<String> chainMappings,
-                Map<String, String> jsonSources, @com.legend.base.Nullable String constructedScope) {
+                @com.legend.base.Nullable String runtimeFqn, @com.legend.base.Nullable List<String> chainMappings,
+                @com.legend.base.Nullable Map<String, String> jsonSources,
+                @com.legend.base.Nullable String constructedScope) {
             this(explicitMapping, runtimeFqn, chainMappings, jsonSources, constructedScope, false, null);
         }
         /** The planned class frame whose CTE is the extent's root table
@@ -354,11 +345,15 @@ public final class StoreResolver {
                             constructedScope, executedExtent, frame);
         }
         Context(@com.legend.base.Nullable String explicitMapping,
-                @com.legend.base.Nullable String runtimeFqn) { this(explicitMapping, runtimeFqn, List.of(), Map.of(), null); }
-        Context(@com.legend.base.Nullable String explicitMapping, @com.legend.base.Nullable String runtimeFqn,
-                List<String> chainMappings) { this(explicitMapping, runtimeFqn, chainMappings, Map.of(), null); }
-        Context withConstructedScope(String scope) {
-            return new Context(explicitMapping, runtimeFqn, chainMappings, jsonSources, scope, executedExtent, extentFrame);
+                @com.legend.base.Nullable String runtimeFqn) { this(explicitMapping, runtimeFqn, null, null, null); }
+        Context withConstructedScope(@com.legend.base.Nullable String scope) {
+            return java.util.Objects.equals(scope, constructedScope) ? this
+                    : new Context(explicitMapping, runtimeFqn, chainMappings, jsonSources, scope, executedExtent,
+                            extentFrame);
+        }
+        /** What a class source is read in: everything but the facts of the one extent a query asks for. */
+        Context ofSources() {
+            return withExecutedExtent(false).withExtentFrame(null);
         }
         /** The executed-extent fact of the from() envelope in scope
          * (TypedFrom.executedExtent — batch 78). */
@@ -690,7 +685,9 @@ public final class StoreResolver {
                     when RoutingContext.routedEntryMapping(nc, this::letBound) != null ->
                     structural(Pipelines.classEmptinessRewrite(nc,
                             this::objectSpace),
-                            RoutingContext.routedContext(nc, context, specs, this::letBound));
+                            RoutingContext.routedContext(nc, context, specs, letBindings.entrySet().stream()
+                                    .<TypedSpec>map(e -> new com.legend.compiler.spec.typed.TypedLet(e.getKey(),
+                                            e.getValue(), e.getValue().info())).toList()));
             // the identity of a mapped instance as a value (lite's elementId, the Cypher island's identity,
             // docs/CYPHER_TCK_TO_ZERO_PLAN_2026_10_17.md W2, 2026-10-17): the class's primary-key pseudo-binding
             // (the mapping's ~primaryKey, else the main table's PRIMARY KEY: ClassSources.pseudoBindings) read as
@@ -721,7 +718,7 @@ public final class StoreResolver {
                     GenericTypeReflection.resolve(vpa, x -> resolveNode(x, context),
                             f -> {
                                 Context sc = RoutingContext.spineContext(vpa, context, this::fromContext);
-                                return sources.get(dispatch(sc, f), f, sc.constructedScope()).pipeline();
+                                return sources.get(dispatch(sc, f), f, sc).pipeline();
                             },
                             ctx.elementFqns());
             // TDS.csv over a relation-shaped chain: structural, the lowerer renders
@@ -1097,8 +1094,8 @@ public final class StoreResolver {
                     t.rowVar(), prefix, src.rowVar(), rowInfo));
         }
         return new ClassSource(src.mappingFqn(), targetClass, t.setId(),
-                m.pipeline(), src.rowVar(), bindings, row)
-                .withComposedPrefix(prefix).withScope(src.scope());
+                m.pipeline(), src.rowVar(), bindings, row, src.context())
+                .withComposedPrefix(prefix);
     }
 
     /**
@@ -1290,8 +1287,8 @@ public final class StoreResolver {
                     aj.target().rowVar(), aj.prefix(), src.rowVar(), rowInfo));
         }
         return new ClassSource(src.mappingFqn(), aj.target().classFqn(),
-                aj.target().setId(), joined, src.rowVar(), bindings, row)
-                .withComposedPrefix(aj.prefix()).withScope(src.scope());
+                aj.target().setId(), joined, src.rowVar(), bindings, row, src.context())
+                .withComposedPrefix(aj.prefix());
     }
 
     /** MULTI-HOP flatten re-root (#63 testChainedFiltersGet): the hop's
@@ -1340,9 +1337,8 @@ public final class StoreResolver {
                     ch.getValue(), t);
         }
         return new ClassSource(src.mappingFqn(), pre.targetClassFqn(),
-                t.setId(), innerized, src.rowVar(), bindings, row)
-                .withComposedPrefix(pre.prefix())
-                .withScope(src.scope());
+                t.setId(), innerized, src.rowVar(), bindings, row, src.context())
+                .withComposedPrefix(pre.prefix());
     }
 
     private static Type sourceClassType(TypedSpec chain) {
@@ -1394,8 +1390,8 @@ public final class StoreResolver {
     private TypedSpec classWrite(TypedNativeCall nc, Context context) {
         var form = com.legend.builtin.NativeFn.ResolverForm.of(nc.callee().id()).orElseThrow();
         String classFqn = ClassWrites.classOf(nc);
-        ClassSource cs = sources.get(dispatch(context, classFqn), classFqn, null);
-        return ClassWrites.lower(nc, form, cs, c -> sources.get(dispatch(context, c), c, null), ctx, callees,
+        ClassSource cs = sources.get(dispatch(context, classFqn), classFqn, context);
+        return ClassWrites.lower(nc, form, cs, c -> sources.get(dispatch(context, c), c, context), ctx, callees,
                 assocMaterial);
     }
 
@@ -1410,7 +1406,7 @@ public final class StoreResolver {
                     + instance.info().type().typeName());
         }
         String classFqn = ct.fqn();
-        ClassSource cs = sources.get(dispatch(context, classFqn), classFqn, null);
+        ClassSource cs = sources.get(dispatch(context, classFqn), classFqn, context);
         List<String> keys = cs.bindings().keySet().stream()
                 .filter(com.legend.model.ClassMapping::isPrimaryKeyBinding).toList();
         if (keys.isEmpty()) {
@@ -2826,7 +2822,7 @@ public final class StoreResolver {
         // 2-hop heads whose join target carries the predicate.
         final Context canonCtx = RoutingContext
                 .spineContext(top, context, this::fromContext);
-        synthetics.setCanonicalizer(nn -> corrSubs.subTypeNavCastCanon(nn,
+        synthetics.setCanonicalizer(nn -> corrSubs.subTypeNavCastCanon(nn, canonCtx,
                 fqn -> dispatch(canonCtx, fqn),
                 java.util.Objects.requireNonNull(callees.isNotEmpty(), "callees.isNotEmpty()")));
         top = synthetics.liftFilteredHeads(top);
@@ -3037,8 +3033,7 @@ public final class StoreResolver {
             // the routing, a fact of the resolution (census C15, 2026-12-03): the view chosen, else the main set
             routedSets.add(aggSet != null ? aggSet : mainSet);
         }
-        ClassSource cs = sources.get(dispatch(fctx, g.classFqn()), g.classFqn(), aggSet, fctx,
-                fctx.constructedScope());
+        ClassSource cs = sources.get(dispatch(fctx, g.classFqn()), g.classFqn(), aggSet, fctx);
         if (fctx.extentFrame() != null) {
             // rung 12: the chain ranges over a PLANNED class frame — the pipeline
             // IS the frame's CTE for every reader (a count, a property read, a filter)
@@ -3689,7 +3684,7 @@ public final class StoreResolver {
                                       String freshRowVar, TypedLambda userLambda,
                                       Context context) {
         assocs = context.isNone() ? assocs
-                : CastNav.withWholeSourceCasts(sources, cs, assocs, context);
+                : CastNav.withWholeSourceCasts(sources, cs, assocs);
         return new Substitution(new Substitution.Target(
                 new Substitution.RowScope(userLambda.parameters().get(0),
                         freshRowVar, cs.classFqn(), cs.mappingFqn(),
@@ -3714,7 +3709,7 @@ public final class StoreResolver {
     /** ONE from()-scope entry: re-scoped Context + JSON source frames
      * (XStore §1) seeded into ClassSources' unmapped-class route. */
     private Context fromContext(TypedFrom fr, Context outer) {
-        return JsonSourceFrame.fromContext(fr, outer, sources, letBindings);
+        return JsonSourceFrame.fromContext(fr, outer, letBindings);
     }
 
     /** Rung 12: whether {@code root} (the plain extent at the root of the
@@ -3724,8 +3719,7 @@ public final class StoreResolver {
     public boolean plainClassPipeline(TypedFrom frame,
             com.legend.compiler.spec.typed.TypedGetAll root) {
         Context c = fromContext(frame, Context.NONE);
-        ClassSource cs = sources.get(dispatch(c, root.classFqn()), root.classFqn(),
-                c.constructedScope());
+        ClassSource cs = sources.get(dispatch(c, root.classFqn()), root.classFqn(), c);
         return ClassSources.plainPipeline(cs.pipeline());
     }
 
@@ -3733,7 +3727,7 @@ public final class StoreResolver {
      *  refused every other, as unmapped or by the reason its transform is not supported. */
     public List<String> mappedProperties(String mappingFqn, String runtimeFqn, String classFqn) {
         Context c = new Context(mappingFqn, runtimeFqn);
-        ClassSource cs = sources.get(dispatch(c, classFqn), classFqn, c, null);
+        ClassSource cs = sources.get(dispatch(c, classFqn), classFqn, c);
         // the bindings hold the resolver's own beside the class's: a row's key, a subtype's columns
         return cs.bindings().entrySet().stream()
                 .filter(b -> ctx.findProperty(classFqn, b.getKey()).isPresent()

@@ -185,7 +185,7 @@ public final class ProductStatements {
         // a chain the query's runtime value carries, or one a declared runtime binds: the statement's, or a from's
         boolean chained = !ctx.modelChains(runtime).isEmpty()
                 || reads(body, n -> n instanceof com.legend.compiler.spec.typed.TypedFrom f
-                        && (!f.context().chainMappings().isEmpty() || f.context().runtime()
+                        && (f.chainMappings() != null ? !f.chainMappings().isEmpty() : f.runtime()
                                 .map(r -> !ctx.modelChains(r.fullPath()).isEmpty()).orElse(false)));
         return new com.legend.resolver.StampedCode(true, Placement.transformsOutside(fetchesAGraph, chained),
                 Placement.filtersOutside(fetchesAGraph, chained));

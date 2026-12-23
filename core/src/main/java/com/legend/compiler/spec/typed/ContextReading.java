@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 /**
@@ -24,27 +25,28 @@ import java.util.function.UnaryOperator;
  * {@code testDataSetupCsv}, {@code quoteIdentifiers}, {@code timeZone},
  * {@code type}, {@code element}, {@code url}) — over a typed value, a
  * let-bound variable (chased through {@code bind}) or a helper call's raw
- * body (through {@code overloads}; the setups' and the database type's nested
- * helpers depth-capped). Package-private: readers are minted through
- * {@link ExecutionContext#reader()}.
+ * body (through {@code overloads}, nested helpers depth-capped; the model
+ * connections are read off the value alone, its helpers inlined).
+ * Package-private: readers are minted through {@link ExecutionContext#reader()}.
  */
 final class ContextReading {
     private final Function<String, List<com.legend.compiler.element.TypedFunction>> overloads;
     private final UnaryOperator<TypedSpec> bind;
-    private final UnaryOperator<String> canon;
     private final Function<TypedCopyInstance, @com.legend.base.Nullable String> dbOfCopy;
+    private final Predicate<String> declaresModelConnection;
 
     ContextReading(Function<String, List<com.legend.compiler.element.TypedFunction>> overloads,
-            UnaryOperator<TypedSpec> bind, UnaryOperator<String> canon,
-            Function<TypedCopyInstance, @com.legend.base.Nullable String> dbOfCopy) {
+            UnaryOperator<TypedSpec> bind,
+            Function<TypedCopyInstance, @com.legend.base.Nullable String> dbOfCopy,
+            Predicate<String> declaresModelConnection) {
         this.overloads = overloads;
         this.bind = bind;
-        this.canon = canon;
         this.dbOfCopy = dbOfCopy;
+        this.declaresModelConnection = declaresModelConnection;
     }
 
-    /** A helper's raw body by name: the first overload with one (the setups' rule; the model connections and the
-     *  database type read every overload of the call's arity). */
+    /** A helper's raw body by name: the first overload with one (the setups' rule; the database type reads every
+     *  overload of the call's arity). */
     private Optional<List<ValueSpecification>> fnBody(String fqn) {
         return overloads.apply(fqn).stream().map(com.legend.compiler.element.TypedFunction::body)
                 .filter(Optional::isPresent).map(Optional::get).findFirst();
@@ -55,22 +57,35 @@ final class ContextReading {
         if (runtimeArg == null) {
             return ExecutionContext.of(mapping, Optional.empty());
         }
-        if (runtimeArg instanceof TypedPackageableRef ref) {
-            return ExecutionContext.of(mapping, Optional.of(ref));
+        Optional<TypedPackageableRef> declared = declared(runtimeArg);
+        if (declared.isPresent()) {
+            return ExecutionContext.of(mapping, declared);
         }
         scope(runtimeArg, java.util.Set.of());
         scoped.add(runtimeArg);
-        ModelConnections model = new ModelConnections();
-        modelConnections(runtimeArg, model);
         List<String> sql = new ArrayList<>();
         List<ExecutionContext.CsvSetup> csv = new ArrayList<>();
         collectSetups(runtimeArg, sql, csv, null);
         TypedNewInstance conn = connectionInstance(runtimeArg);
-        return new ExecutionContext(mapping, Optional.empty(), model.chain(), model.json(), sql, csv,
+        boolean open = mayHold(runtimeArg);
+        return new ExecutionContext(mapping, Optional.empty(), open ? null : List.of(), open ? null : Map.of(), sql, csv,
                 timeZone(runtimeArg),
                 conn != null ? typeOf(conn) : helperDatabaseType(runtimeArg),
                 false, List.of(), postProcessors(runtimeArg),
                 java.util.Set.of());
+    }
+
+    /** The declared runtime {@code runtime} is: named itself, or by its value ({@code model::RT.runtimeValue}). */
+    Optional<TypedPackageableRef> declared(TypedSpec runtime) {
+        TypedSpec v = peel(runtime, this::chase);
+        return v instanceof TypedPackageableRef ref ? Optional.of(ref)
+                : v instanceof TypedPropertyAccess value && value.source() instanceof TypedPackageableRef ref
+                        && namesARuntime(ref) ? Optional.of(ref) : Optional.empty();
+    }
+
+    private static boolean namesARuntime(TypedSpec n) {
+        return n.info().type() instanceof com.legend.compiler.element.type.Type.ClassType c
+                && c.fqn().equals(PlatformTypes.PACKAGEABLE_RUNTIME);
     }
 
     /** The inline CSV test data {@code runtimeArg} carries, and nothing else of its context: {@link #read}'s
@@ -504,119 +519,98 @@ final class ContextReading {
 
     /** What a runtime value's model connections say: the mappings of its chain, in order, and the url each class's
      *  JSON is at. */
-    private record ModelConnections(List<String> chain, Map<String, String> json) {
+    record ModelConnections(List<String> chain, Map<String, String> json) {
 
         ModelConnections() {
             this(new ArrayList<>(), new LinkedHashMap<>());
         }
     }
 
-    private void modelConnections(TypedSpec n, ModelConnections out) {
-        switch (n) {
-            case TypedVariable v -> {
-                TypedSpec b = chase(v);
-                if (b != v) {
-                    modelConnections(b, out);
-                }
-            }
-            case TypedUserCall uc when uc.callee().body().isPresent() -> {
-                if (writesModelConnection(uc.callee().qualifiedName(), new java.util.HashSet<>())) {
-                    Map<String, Known> scope = new java.util.HashMap<>();
-                    for (int i = 0; i < uc.args().size(); i++) {
-                        scope.put(uc.callee().parameters().get(i).name(), known(uc.args().get(i)));
-                    }
-                    for (ValueSpecification b : uc.callee().body().get()) {
-                        modelConnections(b, scope, java.util.Set.of(uc.callee().qualifiedName()), out);
-                    }
-                }
-            }
-            case TypedNewInstance ni when PlatformTypes.MODEL_CHAIN_CONNECTION.equals(ni.classFqn()) ->
-                    chain(ni.properties().containsKey("mappings") ? known(ni.properties().get("mappings"))
-                            : Known.EMPTY, out);
-            case TypedNewInstance ni when PlatformTypes.JSON_MODEL_CONNECTION.equals(ni.classFqn()) ->
-                    json(known(ni.properties().get("class")), known(ni.properties().get("url")), out);
-            default -> {
-                for (TypedSpec c : n.children()) {
-                    modelConnections(c, out);
-                }
-            }
-        }
+    /** Those {@code runtime} holds, a value the functions it calls stand in; empty where a variable stands for one, or
+     *  for what one says. One that cannot be known is refused: without it, a set's source would be read elsewhere. */
+    Optional<ModelConnections> modelConnections(TypedSpec runtime) {
+        scope(runtime, java.util.Set.of());
+        scoped.add(runtime);
+        ModelConnections out = new ModelConnections();
+        return modelConnections(runtime, out) ? Optional.of(out) : Optional.empty();
     }
 
-    /** The same in a helper's body as it is written: {@code scope} is what its parameters and lets stand for,
-     *  {@code within} the helpers being read. */
-    private void modelConnections(ValueSpecification v, Map<String, Known> scope, java.util.Set<String> within,
-            ModelConnections out) {
-        if (v instanceof com.legend.protocol.spec.NewInstance ni
-                && PlatformTypes.isModelChainConnection(ni.className())) {
-            var mappings = ni.first("mappings");
-            chain(mappings == null ? Known.EMPTY : known(mappings.value(), scope), out);
-            return;
-        }
-        if (v instanceof com.legend.protocol.spec.NewInstance ni
-                && PlatformTypes.isJsonModelConnection(ni.className())) {
-            var cls = ni.first("class");
-            var url = ni.first("url");
-            json(cls == null ? Known.NOTHING : known(cls.value(), scope),
-                    url == null ? Known.NOTHING : known(url.value(), scope), out);
-            return;
-        }
-        Map<String, Known> inside = scope;
-        if (v instanceof com.legend.protocol.spec.LambdaFunction lambda) {
-            inside = new java.util.HashMap<>(scope);
-            for (var p : lambda.parameters()) {
-                inside.remove(p.name());
-            }
-        }
-        for (ValueSpecification c : v.children()) {
-            modelConnections(c, inside, within, out);
-        }
-        if (!(v instanceof com.legend.protocol.spec.AppliedFunction call)) {
-            return;
-        }
-        if (com.legend.compiler.ResolvedNames.names(call,
-                com.legend.builtin.Pure.LET_FUNCTION__STRING_1__T_m.qualifiedName())) {
-            if (call.parameters().get(0) instanceof com.legend.protocol.spec.CString name) {
-                scope.put(name.value(), known(call.parameters().get(1), scope));
-            }
-        } else if (writesModelConnection(call.function(), new java.util.HashSet<>())) {
-            ofHelper(call, scope, within, out);
-        }
+    private boolean modelConnections(TypedSpec n, ModelConnections out) {
+        TypedSpec v = peel(n, this::chase);
+        return switch (v) {
+            case TypedCollection c -> c.elements().stream().allMatch(e -> modelConnections(e, out));
+            case TypedNewInstance chain when PlatformTypes.MODEL_CHAIN_CONNECTION.equals(chain.classFqn()) ->
+                    chain(chain, out);
+            case TypedNewInstance json when PlatformTypes.JSON_MODEL_CONNECTION.equals(json.classFqn()) ->
+                    json(json, out);
+            case TypedNewInstance other ->
+                    other.properties().values().stream().allMatch(p -> modelConnections(p, out));
+            case TypedSpec none when !mayHold(none) -> true;
+            case TypedSpec open when !FreeVars.of(open).isEmpty() -> false;
+            case TypedUserCall call -> throw new NotImplementedException("the model connections of '"
+                    + call.callee().qualifiedName() + "', a function that cannot be inlined, are not supported yet");
+            default -> throw notKnown("a runtime whose model connections are");
+        };
     }
 
-    /** Those the helper {@code call} calls gives. Which of its overloads that is, the text does not say: they must
-     *  agree. */
-    private void ofHelper(com.legend.protocol.spec.AppliedFunction call, Map<String, Known> scope,
-            java.util.Set<String> within, ModelConnections out) {
-        if (within.contains(call.function())) {
-            throw new NotImplementedException("the model connections of '" + call.function()
-                    + "', a function that calls itself, are not supported yet");
+    private boolean chain(TypedNewInstance connection, ModelConnections out) {
+        List<String> mappings = new ArrayList<>();
+        TypedSpec written = connection.properties().get("mappings");
+        boolean known = written == null
+                || elements(written, mappings, "a ModelChainConnection whose mappings are");
+        mappings.stream().filter(m -> !out.chain().contains(m)).forEach(out.chain()::add);
+        return known;
+    }
+
+    private boolean json(TypedNewInstance connection, ModelConnections out) {
+        List<String> of = new ArrayList<>();
+        TypedSpec url = connection.properties().get("url");
+        if (!elements(connection.properties().get("class"), of, "a JsonModelConnection whose class is")) {
+            return false;
         }
-        java.util.Set<String> inner = new java.util.HashSet<>(within);
-        inner.add(call.function());
-        ModelConnections agreed = null;
-        for (com.legend.compiler.element.TypedFunction f : overloads.apply(call.function())) {
-            if (f.body().isEmpty() || f.parameters().size() != call.parameters().size()) {
-                continue;
-            }
-            Map<String, Known> args = new java.util.HashMap<>();
-            for (int i = 0; i < f.parameters().size(); i++) {
-                args.put(f.parameters().get(i).name(), known(call.parameters().get(i), scope));
-            }
-            ModelConnections read = new ModelConnections();
-            for (ValueSpecification b : f.body().get()) {
-                modelConnections(b, args, inner, read);
-            }
-            if (agreed != null && !agreed.equals(read)) {
-                throw new NotImplementedException("the functions named '" + call.function() + "' give different model"
-                        + " connections, and a helper's call of one of them is not supported yet");
-            }
-            agreed = read;
+        String text = foldLiteral(url);
+        if (text == null && url != null && !FreeVars.of(url).isEmpty()) {
+            return false;
         }
-        if (agreed != null) {
-            agreed.chain().forEach(m -> chained(m, out));
-            out.json().putAll(agreed.json());
+        if (text == null) {
+            throw notKnown("a JsonModelConnection of '" + of.get(0) + "' whose url is");
         }
+        out.json().put(of.get(0), text);
+        return true;
+    }
+
+    /** The elements {@code n} names, into {@code out}; false where a variable stands for one. */
+    private boolean elements(@com.legend.base.Nullable TypedSpec n, List<String> out, String what) {
+        TypedSpec v = n == null ? null : peel(n, this::chase);
+        return switch (v) {
+            case TypedPackageableRef ref -> out.add(ref.fullPath());
+            case TypedCollection c -> c.elements().stream().allMatch(e -> elements(e, out, what));
+            case TypedSpec open when !FreeVars.of(open).isEmpty() -> false;
+            case null, default -> throw notKnown(what);
+        };
+    }
+
+    private static NotImplementedException notKnown(String what) {
+        return new NotImplementedException(what + " not known when the query is planned is not supported yet");
+    }
+
+    /** Whether {@code n} may hold a model connection: it builds one, itself or in a function it calls, it reads a
+     *  declared runtime that has one, or a variable no let binds, which may be one. */
+    private boolean mayHold(TypedSpec n) {
+        if (n.info().type() instanceof com.legend.compiler.element.type.Type.Primitive
+                || n.info().type() instanceof com.legend.compiler.element.type.Type.EnumType) {
+            return false;
+        }
+        if (n instanceof TypedVariable) {
+            TypedSpec b = chase(n);
+            return b == n ? !lambdaBound.contains(n) : mayHold(b);
+        }
+        return n instanceof TypedNewInstance ni && PlatformTypes.isModelConnection(ni.classFqn())
+                || n instanceof TypedPackageableRef ref && namesARuntime(ref)
+                        && declaresModelConnection.test(ref.fullPath())
+                || n instanceof TypedUserCall uc
+                        && writesModelConnection(uc.callee().qualifiedName(), new java.util.HashSet<>())
+                || n.children().stream().anyMatch(this::mayHold);
     }
 
     /** Whether a function of this name writes a model connection, or calls one that does ({@code met}: those looked
@@ -627,81 +621,10 @@ final class ContextReading {
     }
 
     private boolean writesModelConnection(ValueSpecification v, java.util.Set<String> met) {
-        return v instanceof com.legend.protocol.spec.NewInstance ni
-                        && (PlatformTypes.isModelChainConnection(ni.className())
-                                || PlatformTypes.isJsonModelConnection(ni.className()))
+        return v instanceof com.legend.protocol.spec.NewInstance ni && PlatformTypes.isModelConnection(ni.className())
                 || v instanceof com.legend.protocol.spec.AppliedFunction call
                         && writesModelConnection(call.function(), met)
                 || v.children().stream().anyMatch(c -> writesModelConnection(c, met));
-    }
-
-    /** What an expression is, as far as the text says: the elements it names, or its text; null for each it is not. */
-    private record Known(@com.legend.base.Nullable List<String> elements, @com.legend.base.Nullable String text) {
-
-        static final Known NOTHING = new Known(null, null);
-        static final Known EMPTY = new Known(List.of(), null);
-
-        /** A collection's: its elements' elements, where each is known. */
-        static Known all(List<Known> of, @com.legend.base.Nullable String text) {
-            List<String> elements = new ArrayList<>();
-            for (Known k : of) {
-                if (k.elements() == null) {
-                    return new Known(null, text);
-                }
-                elements.addAll(k.elements());
-            }
-            return new Known(elements, text);
-        }
-    }
-
-    private Known known(@com.legend.base.Nullable TypedSpec n) {
-        TypedSpec v = n == null ? null : chase(n);
-        String text = foldLiteral(v);
-        return switch (v) {
-            case TypedPackageableRef ref -> new Known(List.of(ref.fullPath()), null);
-            case TypedCollection c -> Known.all(c.elements().stream().map(this::known).toList(), text);
-            case null, default -> new Known(null, text);
-        };
-    }
-
-    private static Known known(ValueSpecification v, Map<String, Known> scope) {
-        String text = foldRawLiteral(v, name -> scope.getOrDefault(name, Known.NOTHING).text());
-        return switch (v) {
-            case com.legend.protocol.spec.PackageableElementPtr ptr -> new Known(List.of(ptr.fullPath()), null);
-            case com.legend.protocol.spec.Variable var -> scope.getOrDefault(var.name(), Known.NOTHING);
-            case com.legend.protocol.spec.PureCollection c ->
-                    Known.all(c.values().stream().map(e -> known(e, scope)).toList(), text);
-            default -> new Known(null, text);
-        };
-    }
-
-    /** A chain's mappings into {@code out}. A connection not known here is refused, as a JSON one is: without it, a
-     *  set's source would be read elsewhere. */
-    private void chain(Known mappings, ModelConnections out) {
-        if (mappings.elements() == null) {
-            throw new NotImplementedException("a ModelChainConnection whose mappings are not known when the query is"
-                    + " planned is not supported yet");
-        }
-        mappings.elements().forEach(m -> chained(canon.apply(m), out));
-    }
-
-    private static void chained(String mapping, ModelConnections out) {
-        if (!out.chain().contains(mapping)) {
-            out.chain().add(mapping);
-        }
-    }
-
-    private void json(Known cls, Known url, ModelConnections out) {
-        if (cls.elements() == null || cls.elements().size() != 1) {
-            throw new NotImplementedException("a JsonModelConnection whose class is not known when the query is"
-                    + " planned is not supported yet");
-        }
-        String of = canon.apply(cls.elements().get(0));
-        if (url.text() == null) {
-            throw new NotImplementedException("the JsonModelConnection of '" + of + "' has a url that is not"
-                    + " known when the query is planned, which is not supported yet");
-        }
-        out.json().put(of, url.text());
     }
 
     // ---- setup SQL / CSV -------------------------------------------

@@ -145,7 +145,7 @@ final class DottedExists {
             String leaf = SyntheticHeads.realHead(leafName);
             ClassSource at = sources.sourceAt(cs, path.subList(0, path.size() - 1));
             ClassSource parent = at != null ? at
-                    : sources.get(cs.mappingFqn(), chain.targetClassFqn(), cs.scope());
+                    : sources.get(cs.mappingFqn(), chain.targetClassFqn(), cs.context());
             TypedLambda cond;
             TypedSpec tPipe;
             ClassSource t;

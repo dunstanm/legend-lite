@@ -44,8 +44,7 @@ final class CastNav {
      * stands. Returns {@code assocs} unchanged when nothing registers. */
     static java.util.Map<String, Substitution.AssocSub> withWholeSourceCasts(
             ClassSources sources, ClassSource cs,
-            java.util.Map<String, Substitution.AssocSub> assocs,
-            StoreResolver.Context context) {
+            java.util.Map<String, Substitution.AssocSub> assocs) {
         ClassSource value = cs.over();
         if (value == null) {
             return assocs;
@@ -61,7 +60,7 @@ final class CastNav {
                             instanceof com.legend.compiler.spec.typed
                                     .TypedVariable sv
                     && sv.name().equals(cs.rowVar())) {
-                ClassSource child = sources.handedOn(cs, nic, value, context);
+                ClassSource child = sources.handedOn(cs, nic, value);
                 if (!hasEveryRowOf(value, child)) {
                     continue;
                 }

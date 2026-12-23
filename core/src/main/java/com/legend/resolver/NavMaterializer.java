@@ -599,7 +599,7 @@ final class NavMaterializer {
                 // rows; stays loud until that rung is built
                 if (subClsOpt.isPresent()
                         && !Pipelines.containsConcatenate(sources
-                                .get(t.mappingFqn(), subClsOpt.get(), t.scope())
+                                .get(t.mappingFqn(), subClsOpt.get(), t.context())
                                 .pipeline())) {
                     String subChain = chainPrefix == null ? tail.get(0)
                             : chainPrefix + "." + tail.get(0);
@@ -892,7 +892,7 @@ final class NavMaterializer {
             String subChain = chainPrefix == null ? prop
                     : chainPrefix + "." + prop;
             AssociationJoins.AssocJoin aj = assocs.associationJoin(temporal,
-                    t, prop, StoreResolver.Context.NONE, false,
+                    t, prop, t.context(), false,
                     e.getValue(), subChain,
                     assocSubTails.getOrDefault(prop, Set.of()));
             // the sub-join's condition reads this target's KEY off the

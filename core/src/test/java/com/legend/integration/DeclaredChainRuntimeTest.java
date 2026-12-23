@@ -19,18 +19,19 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** A runtime the model declares whose model store is a {@code ModelChainConnection}: a model-to-model set reads its
- *  source in the chain's next mapping, as legend-engine reads it, also where the set's own mapping binds that class,
- *  and what the source navigates to is read where the source is. One mapping that includes them all answers the same.
- *  Each source class has two tables here: the chain's, and another only a mapping beside the chain reads. */
+/** A runtime whose model store is a {@code ModelChainConnection}, declared by the model or written as a value: a
+ *  model-to-model set reads its source in the chain's next mapping, as legend-engine reads it, also where the set's own
+ *  mapping binds that class, and what the source navigates to is read where the source is. One mapping that includes
+ *  them all answers the same. A {@code JsonModelConnection} of the source class comes before both. Each source class
+ *  has two tables here: the chain's, and another only a mapping beside the chain reads. */
 @org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
 class DeclaredChainRuntimeTest {
 
     private static final String MODEL = """
             ###Pure
-            Class raw::Person { first: String[1]; last: String[1]; age: Integer[1]; home: raw::City[0..1]; }
+            Class raw::Person { first: String[1]; last: String[1]; age: Integer[1]; cityId: Integer[0..1]; home: raw::City[0..1]; }
             Class raw::Team { name: String[1]; }
-            Class raw::City { name: String[1]; folk: raw::Person[*]; }
+            Class raw::City { name: String[1]; id: Integer[1]; folk: raw::Person[*]; }
             Association raw::PersonTeam { members: raw::Person[*]; team: raw::Team[0..1]; }
 
             Class model::Person
@@ -42,6 +43,7 @@ class DeclaredChainRuntimeTest {
             }
             Class model::Team { name: String[1]; members: model::Person[*]; }
             Class model::City { name: String[1]; folk: model::Person[*]; }
+            Association model::Living { residents: model::Person[*]; town: model::City[0..1]; }
 
             Class top::Person { title: String[1]; team: top::Team[0..1]; home: top::City[0..1]; }
             Class top::Team { title: String[1]; members: top::Person[*]; }
@@ -89,10 +91,24 @@ class DeclaredChainRuntimeTest {
             {
                 ^meta::external::store::model::ModelChainConnection(mappings = [$first]);
             }
+            function chain::mappings(): meta::pure::mapping::Mapping[*] { [raw::Mapping]; }
+            function chain::again(times: Integer[1]): meta::pure::mapping::Mapping[*]
+            {
+                if($times == 0, | chain::mappings(), | chain::again($times - 1));
+            }
             function chain::a(m: meta::pure::mapping::Mapping[1]): meta::core::runtime::Runtime[1] { chain::b($m); }
             function chain::b(m: meta::pure::mapping::Mapping[1]): meta::core::runtime::Runtime[1] { chain::c($m); }
             function chain::c(m: meta::pure::mapping::Mapping[1]): meta::core::runtime::Runtime[1] { chain::d($m); }
             function chain::d(m: meta::pure::mapping::Mapping[1]): meta::core::runtime::Runtime[1] { chain::of($m); }
+            function names::through(runtime: meta::core::runtime::Runtime[1]): meta::pure::metamodel::relation::Relation<Any>[1]
+            {
+                model::Person.all()->project(~[n: x | $x.name])->from(model::BesideOther, $runtime);
+            }
+            function names::over(connection: meta::core::runtime::Connection[1]): meta::pure::metamodel::relation::Relation<Any>[1]
+            {
+                let runtime = rt::over($connection);
+                names::through($runtime);
+            }
 
             ###Relational
             Database store::DB
@@ -118,10 +134,11 @@ class DeclaredChainRuntimeTest {
                     first: [store::DB] PERSON.FIRST,
                     last: [store::DB] PERSON.LAST,
                     age: [store::DB] PERSON.AGE,
+                    cityId: [store::DB] PERSON.CITY,
                     home: [store::DB] @PersonCity
                 }
                 raw::Team: Relational { name: [store::DB] TEAM.NAME }
-                raw::City: Relational { name: [store::DB] CITY.NAME, folk: [store::DB] @PersonCity }
+                raw::City: Relational { name: [store::DB] CITY.NAME, id: [store::DB] CITY.ID, folk: [store::DB] @PersonCity }
                 raw::PersonTeam: Relational
                 {
                     AssociationMapping (members: [store::DB] @PersonTeam, team: [store::DB] @PersonTeam)
@@ -134,10 +151,11 @@ class DeclaredChainRuntimeTest {
                     first: [store::DB] OTHER_PERSON.FIRST,
                     last: [store::DB] OTHER_PERSON.LAST,
                     age: [store::DB] OTHER_PERSON.AGE,
+                    cityId: [store::DB] OTHER_PERSON.CITY,
                     home: [store::DB] @OtherPersonCity
                 }
                 raw::Team: Relational { name: [store::DB] OTHER_TEAM.NAME }
-                raw::City: Relational { name: [store::DB] OTHER_CITY.NAME, folk: [store::DB] @OtherPersonCity }
+                raw::City: Relational { name: [store::DB] OTHER_CITY.NAME, id: [store::DB] OTHER_CITY.ID, folk: [store::DB] @OtherPersonCity }
                 raw::PersonTeam: Relational
                 {
                     AssociationMapping (members: [store::DB] @OtherPersonTeam, team: [store::DB] @OtherPersonTeam)
@@ -173,6 +191,24 @@ class DeclaredChainRuntimeTest {
             )
             Mapping model::InOne ( include model::Mapping include raw::Mapping )
             Mapping model::BesideOther ( include model::Mapping include raw::Other )
+
+            Mapping cross::Mapping
+            (
+                *model::Person[person]: Pure
+                {
+                    ~src raw::Person
+                    name: $src.first + ' ' + $src.last,
+                    +lives: Integer[0..1]: $src.cityId
+                }
+                *model::City[city]: Pure { ~src raw::City name: $src.name, +key: Integer[1]: $src.id }
+                model::Living: XStore
+                {
+                    town[person, city]: $this.lives == $that.key,
+                    residents[city, person]: $this.key == $that.lives
+                }
+            )
+            Mapping cross::InOne ( include cross::Mapping include raw::Mapping )
+            Mapping cross::BesideOther ( include cross::Mapping include raw::Other )
 
             Mapping top::Mapping
             (
@@ -326,16 +362,21 @@ class DeclaredChainRuntimeTest {
         }
     }
 
-    /** The chain a query names itself, on a runtime that binds none. */
+    /** The chain a query names itself, on a runtime that binds none: its first mapping is the query's, as legend-engine
+     *  reads it, or the {@code from()}'s is. */
     @Test
     void aQuerysOwnChainIsReadTheSame() {
-        String chained = NAMES + "->meta::pure::mapping::withChainedMappings([raw::Mapping])->from(";
+        String chained = NAMES + "->meta::pure::mapping::withChainedMappings([";
         assertEquals("[[Olga Other], [Omar Other]]", answer(NAMES + "->from(model::BesideOther, model::InOneRT)",
                 "model::InOneRT"));
         for (String mapping : List.of("model::Mapping", "model::BesideOther")) {
-            assertEquals("[[Jane Doe], [Jim Poe], [John Smith]]",
-                    answer(chained + mapping + ", model::InOneRT)", "model::InOneRT"), mapping);
+            for (String query : List.of(chained + mapping + ", raw::Mapping])->from(model::InOneRT)",
+                    chained + "raw::Mapping])->from(" + mapping + ", model::InOneRT)")) {
+                assertEquals("[[Jane Doe], [Jim Poe], [John Smith]]", answer(query, "model::InOneRT"), query);
+            }
         }
+        assertEquals("[[Ray Son]]", answer(chained + "json::BesideOther, raw::Mapping])->from(json::RT)",
+                "json::RT"));
     }
 
     @Test
@@ -364,6 +405,22 @@ class DeclaredChainRuntimeTest {
                 "top::InOneRT", "top::ChainRT", "top::BesideOtherRT");
     }
 
+    /** An association between two model-to-model sets joins their sources, each read where the chain says. */
+    @Test
+    void anAssociationBetweenTwoSetsReadsBothSourcesInTheChain() {
+        for (String query : List.of(
+                "model::Person.all()->project(~[n: x | $x.name, c: x | $x.town.name])",
+                "model::Person.all()->filter(x | $x.town.name == 'Rome')->project(~[n: x | $x.name])",
+                "model::City.all()->project(~[c: x | $x.name, n: x | $x.residents.name])")) {
+            String expected = answer(query + "->from(cross::InOne, model::InOneRT)", "model::InOneRT");
+            assertFalse(expected.equals("[]") || expected.contains("Other"), query + ": " + expected);
+            for (String of : List.of("cross::Mapping, model::ChainRT", "cross::BesideOther, model::BesideOtherRT",
+                    "cross::Mapping, chain::fixed()", "cross::BesideOther, chain::fixed()")) {
+                assertEquals(expected, answer(query + "->from(" + of + ")", "model::InOneRT"), of + ": " + query);
+            }
+        }
+    }
+
     /** A JSON connection of the source class comes before the chain, and before a set of the class beside the set. */
     @Test
     void theSourcesJsonConnectionComesFirst() {
@@ -372,16 +429,24 @@ class DeclaredChainRuntimeTest {
         }
     }
 
-    private static final String CONNECTION = "^meta::core::runtime::Runtime(connectionStores ="
-            + " ^meta::core::runtime::ConnectionStore(element = 'ModelStore', connection ="
-            + " ^meta::external::store::model::";
+    private static final String STORE = "^meta::core::runtime::ConnectionStore(element = 'ModelStore', connection = ";
+    private static final String RUNTIME = "^meta::core::runtime::Runtime(connectionStores = " + STORE;
+    private static final String CHAIN = "^meta::external::store::model::ModelChainConnection(mappings = raw::Mapping)";
+    private static final String JAY = "[{\"first\":\"Jay\",\"last\":\"Son\",\"age\":7}]";
+    private static final String BY_CHAIN = "[[Jane Doe], [Jim Poe], [John Smith]]";
+
+    private static String json(String cls, String records) {
+        return "^meta::external::store::model::JsonModelConnection(class = " + cls + ", url = 'data:application/json,"
+                + records + "')";
+    }
 
     /** A runtime written in the query, or answered by a function: its JSON connection is read whichever way its class
      *  and url are written, comes first there too, and is its own, not one that another runtime of the model has. */
     @Test
     void soDoesTheJsonConnectionOfARuntimeValue() {
-        String people = "'[{\"first\":\"Jay\",\"last\":\"Son\",\"age\":7}]'";
-        String inline = CONNECTION + "JsonModelConnection(class = raw::Person, url = 'data:application/json,' + ";
+        String people = "'" + JAY + "'";
+        String inline = RUNTIME + "^meta::external::store::model::JsonModelConnection(class = raw::Person,"
+                + " url = 'data:application/json,' + ";
         for (String mapping : List.of("json::Alone", "json::BesideOther")) {
             String from = NAMES + "->from(" + mapping + ", ";
             for (String query : List.of(
@@ -390,10 +455,15 @@ class DeclaredChainRuntimeTest {
                     "|let people = " + people + "; let runtime = " + inline + "$people))); " + from + "$runtime);",
                     from + "json::fixed())",
                     "|let runtime = json::fixed(); " + from + "$runtime);",
+                    from + "json::one())",
                     from + "json::of(raw::Person, " + people + "))",
                     "|let people = " + people + "; " + from + "json::of(raw::Person, $people));",
                     "|let people = " + people + "; let runtime = json::of(raw::Person, $people); " + from
-                            + "$runtime);")) {
+                            + "$runtime);",
+                    from + "rt::over(" + json("raw::Person", JAY) + "))",
+                    from + "rt::over(json::at(raw::Person, 'data:application/json,' + " + people + ")))",
+                    "|let connection = " + json("raw::Person", JAY) + "; " + from + "rt::over($connection));",
+                    from + "if(true, | json::fixed(), | chain::fixed()))")) {
                 assertEquals("[[Jay Son]]", answer(query, "model::ChainRT"), query);
             }
         }
@@ -402,37 +472,122 @@ class DeclaredChainRuntimeTest {
     /** So is a runtime value's chain, on a runtime that binds none. */
     @Test
     void theChainOfARuntimeValueIsReadHoweverItIsWritten() {
-        String inline = CONNECTION + "ModelChainConnection(mappings = ";
+        String inline = RUNTIME + "^meta::external::store::model::ModelChainConnection(mappings = ";
         for (String mapping : List.of("model::Mapping", "model::BesideOther")) {
             String from = NAMES + "->from(" + mapping + ", ";
             for (String query : List.of(
                     from + inline + "raw::Mapping))))",
                     from + inline + "[raw::Mapping]))))",
+                    from + inline + "chain::mappings()))))",
                     "|let first = raw::Mapping; " + from + inline + "$first))));",
                     "|let first = raw::Mapping; " + from + inline + "[$first]))));",
                     from + "chain::fixed())",
                     from + "chain::of(raw::Mapping))",
                     from + "chain::a(raw::Mapping))",
-                    "|let first = raw::Mapping; let runtime = chain::a($first); " + from + "$runtime);")) {
-                assertEquals("[[Jane Doe], [Jim Poe], [John Smith]]", answer(query, "model::InOneRT"), query);
+                    "|let first = raw::Mapping; let runtime = chain::a($first); " + from + "$runtime);",
+                    from + "rt::over(" + CHAIN + "))",
+                    from + "rt::over(chain::through(raw::Mapping)))",
+                    "|let connection = " + CHAIN + "; " + from + "rt::over($connection));")) {
+                assertEquals(BY_CHAIN, answer(query, "model::InOneRT"), query);
             }
         }
+    }
+
+    /** A function that takes the runtime, or the connection, reads what each call gives it. */
+    @Test
+    void soAreThoseOfARuntimeAFunctionIsGiven() {
+        for (String query : List.of("names::through(chain::fixed())", "names::through(chain::of(raw::Mapping))",
+                "names::through(" + RUNTIME + CHAIN + ")))", "names::over(" + CHAIN + ")",
+                "|let runtime = chain::fixed(); names::through($runtime);",
+                "names::through(model::BesideOtherRT.runtimeValue)")) {
+            assertEquals(BY_CHAIN, answer(query, "model::InOneRT"), query);
+        }
+        for (String query : List.of("names::through(json::fixed())", "names::over(" + json("raw::Person", JAY) + ")")) {
+            assertEquals("[[Jay Son]]", answer(query, "model::InOneRT"), query);
+        }
+        assertEquals("[[Olga Other], [Omar Other]]", answer("names::through(json::of(raw::City, '[]'))",
+                "model::InOneRT"));
+    }
+
+    /** A copy of a runtime has the connections it says, beside those it keeps. */
+    @Test
+    void aCopyHasTheConnectionsItSays() {
+        String from = NAMES + "->from(model::BesideOther, ";
+        String people = "|let runtime = " + RUNTIME + json("raw::Person", JAY) + ")); " + from;
+        assertEquals(BY_CHAIN, answer(people + "^$runtime(connectionStores = " + STORE + CHAIN + ")));",
+                "model::InOneRT"));
+        assertEquals("[[Jay Son]]", answer(people + "^$runtime(connectionStores += " + STORE + CHAIN + ")));",
+                "model::InOneRT"));
+        assertEquals(BY_CHAIN, answer("|let runtime = " + RUNTIME + json("raw::City", "[]") + ")); " + from
+                + "^$runtime(connectionStores += " + STORE + CHAIN + ")));", "model::InOneRT"));
+        assertEquals("[[Jay Son]]", answer("|let connection = " + json("raw::Person", "[]") + "; " + from
+                + "rt::over(^$connection(url = 'data:application/json," + JAY + "')));", "model::InOneRT"));
     }
 
     /** Never dropped: the class would then be read elsewhere. */
     @Test
     void aConnectionThatIsNotKnownIsRefused() {
-        assertEquals("the JsonModelConnection of 'raw::Person' has a url that is not known when the query is planned,"
-                + " which is not supported yet", refusal(NAMES
-                + "->from(json::Alone, json::of(raw::Person, '[]'->toUpper()))", "model::ChainRT"));
-        assertEquals("a ModelChainConnection whose mappings are not known when the query is planned is not supported"
-                + " yet", refusal(NAMES + "->from(model::BesideOther, " + CONNECTION
-                + "ModelChainConnection(mappings = [raw::Mapping]->filter(m | true)))))", "model::InOneRT"));
-        assertEquals("the model connections of 'json::again', a function that calls itself, are not supported yet",
-                refusal(NAMES + "->from(json::Alone, json::again(1))", "model::ChainRT"));
-        assertEquals("the functions named 'json::either' give different model connections, and a helper's call of one"
-                + " of them is not supported yet", refusal(NAMES + "->from(json::Alone, json::one())",
-                "model::ChainRT"));
+        String notKnown = " not known when the query is planned is not supported yet";
+        String from = NAMES + "->from(json::BesideOther, ";
+        assertEquals("a JsonModelConnection of 'raw::Person' whose url is" + notKnown,
+                refusal(from + "json::of(raw::Person, '[]'->toUpper()))", "model::ChainRT"));
+        assertEquals("a ModelChainConnection whose mappings are" + notKnown, refusal(from + RUNTIME
+                + "^meta::external::store::model::ModelChainConnection(mappings = chain::again(1)))))",
+                "model::InOneRT"));
+        assertEquals("a runtime whose model connections are" + notKnown,
+                refusal(from + "if('a'->toUpper() == 'A', | json::fixed(), | chain::fixed()))", "model::InOneRT"));
+        assertEquals("the model connections of 'json::again', a function that cannot be inlined, are not supported yet",
+                refusal(from + "json::again(1))", "model::ChainRT"));
+        assertEquals("a runtime whose model connections are" + notKnown, refusal(from
+                + "^meta::core::runtime::Runtime(connectionStores = json::RT.runtimeValue.connectionStores))",
+                "model::InOneRT"));
+        assertEquals("a runtime that is not known when the query is planned, as it depends on $people, is not supported"
+                + " yet", refusal("{people: String[1] | " + from + "json::of(raw::Person, $people))}",
+                "model::InOneRT"));
+    }
+
+    /** A query's own runtime stands alone, declared or a value: neither the request's nor that of a {@code from()}
+     *  around it is read for what it does not have. */
+    @Test
+    void aQuerysOwnRuntimeStandsAlone() {
+        String none = "[[Olga Other], [Omar Other]]";
+        String from = NAMES + "->from(json::BesideOther, ";
+        for (Map.Entry<String, String> own : Map.of("model::InOneRT", none, "model::InOneRT.runtimeValue", none,
+                "^meta::core::runtime::Runtime()", none, "json::of(raw::City, '[]')", none,
+                "json::fixed()", "[[Jay Son]]", "chain::fixed()", BY_CHAIN,
+                "model::BesideOtherRT", BY_CHAIN, "model::BesideOtherRT.runtimeValue", BY_CHAIN,
+                "json::RT", "[[Ray Son]]", "json::RT.runtimeValue", "[[Ray Son]]").entrySet()) {
+            String query = from + own.getKey() + ")";
+            for (String request : List.of("model::InOneRT", "model::BesideOtherRT", "json::RT")) {
+                assertEquals(own.getValue(), answer(query, request), request + ": " + query);
+                if (!own.getKey().endsWith("RT")) {
+                    String run = "|meta::pure::router::execute(|" + NAMES + ", json::BesideOther, " + own.getKey()
+                            + ", []).values";
+                    assertEquals(own.getValue(), answer(run, request), request + ": " + run);
+                }
+            }
+            for (String around : List.of("json::fixed()", "chain::fixed()", "json::RT")) {
+                String inner = query + "->from(json::BesideOther, " + around + ")";
+                assertEquals(own.getValue(), answer(inner, "model::InOneRT"), inner);
+            }
+        }
+    }
+
+    /** What a table's row navigates to is its own row's, beside a JSON connection of that class. */
+    @Test
+    void aJsonConnectionIsNoTargetOfATablesNavigation() {
+        String json = "->from(model::InOne, " + RUNTIME + json("raw::City", "[{\"name\":\"Json\"}]") + ")))";
+        String tables = "->from(model::InOne, model::InOneRT)";
+        String homes = "model::Person.all()->project(~[n: x | $x.home.name])";
+        String cities = "model::City.all()->project(~[n: x | $x.name])";
+        assertEquals("[[Json]]", answer(cities + json, "model::InOneRT"));
+        assertEquals("[[Oslo], [Rome], [null]]", answer(homes + json, "model::InOneRT"));
+        assertEquals("[[John Smith]]", answer("model::Person.all()->filter(x | $x.home.name == 'Rome')"
+                + "->project(~[n: x | $x.name])" + json, "model::InOneRT"));
+        for (String query : List.of(cities + json + "->concatenate(" + homes + tables + ")",
+                homes + tables + "->concatenate(" + cities + json + ")")) {
+            assertEquals("[[Json], [Oslo], [Rome], [null]]", answer(query, "model::InOneRT"), query);
+        }
     }
 
     /** Each part of a query reads its own runtime's: the JSON connection of one is no source of the other's. */

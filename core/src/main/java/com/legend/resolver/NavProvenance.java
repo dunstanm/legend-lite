@@ -44,7 +44,7 @@ final class NavProvenance {
         if (src.composedPrefix().isEmpty()) {
             return null;
         }
-        ClassSource own = sources.get(src.mappingFqn(), src.classFqn(), src.setId(), StoreResolver.Context.NONE, src.scope());
+        ClassSource own = sources.get(src.mappingFqn(), src.classFqn(), src.setId(), src.context());
         var ownSteps = Pipelines.navSteps(own.pipeline());
         TypedSpec ob = own.bindings().get(hop);
         String oa = ob == null ? null
@@ -76,9 +76,8 @@ final class NavProvenance {
                         com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
                 oa, ob.info()));
         return new ClassSource(src.mappingFqn(), src.classFqn(), src.setId(), st2,
-                src.rowVar(), bindings, src.rowType(), src.over(),
-                src.composedPrefix())
-                .withScope(src.scope());
+                src.rowVar(), bindings, src.rowType(), src.over(), src.context())
+                .withComposedPrefix(src.composedPrefix());
     }
 
     /** A navigate-slot hop's NESTED target (flattenNavSlot's inner
