@@ -11,7 +11,8 @@ booked cashflows are dunstanm's, from #108.
 | pricing::values | function | `(valuations, trades, model)`: what each trade is worth at each valuation under a curve model, by payout and by payment of its own: VALUATION_ID, MODEL_ID, TRADE_ID, PART (PAYOUT, PAYMENT), PART_ID, CCY, VALUE. A trade it cannot value stops the query, by name |
 | pricing::deltas | function | the same three: what each trade gains as the zero rate at one point of one curve rises by a basis point: VALUATION_ID, MODEL_ID, TRADE_ID, CURVE_ID, PILLAR, CCY, DELTA |
 | pricing::results | function | the same three: values and deltas from one run, told apart by MEASURE (VALUE, DELTA). A delta's PART is its curve, and its PART_ID the pillar |
-| pricing::refusals | function | the same three: the trades they would refuse, each with a REASON from a fixed list and its DETAIL |
+| pricing::scenarioValues | function | `(valuations, trades, sets, model)`: what each book is worth at each valuation under each scenario of the sets asked, by currency, beside what it is worth under the set's base scenario, and the gain from the one to the other: VALUATION_ID, MODEL_ID, SCENARIO_SET_ID, SCENARIO_ID, BOOK_ID, CCY, VALUE, BASE_VALUE, PNL |
+| pricing::refusals | function | `(valuations, trades, model)`: the trades they would refuse, each with a REASON from a fixed list and its DETAIL |
 | pricing::calendarDays | function | `(first, last)`: the rows of PR_CALENDAR_DAY for every calendar and joint calendar |
 | pricing::PrTerms | class | one version of an instrument's terms, with Legend's business and processing dates, how many rows state it, and whether it has a term the tables do not hold; `instrument`, `payouts`, `cashflows` |
 | pricing::PrPayout | class | one payment obligation of an instrument: its kind and its direction (+1 received, -1 paid); `ratePayout`, `amountPayout` |
@@ -68,6 +69,24 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
 - **Ask `results` where you want both.** Values and deltas share all but the last step: on 10,000 swaps in a DuckDB file
   (4 cores), values took 0.6 s, and values with 96,000 deltas 0.9 s.
 
+### What a bad day would cost
+
+```
+|pricing::scenarioValues(#>{risk_core::Store.RSK_VALUATION}#->filter(v|$v.VALUATION_ID == 'CLOSE'), #>{trade_capture::Store.TC_TRADE}#,
+                         #>{risk_core::Store.RSK_SCENARIO_SET}#->filter(s|$s.SCENARIO_SET_ID == 'PAST DAYS'), 'MAIN')
+```
+
+- **A scenario is risk-core's:** shocks, each to a rates factor at one point of its curve (its `PILLAR`), or at `ALL` of
+  them. The zero rate there rises by a number of basis points (`ABSOLUTE`, `BP`), or by a part of itself (`RELATIVE`,
+  `PCT`). What no shock names stays. A past day's moves are a scenario, and so is every rate up 1%.
+- **Every trade is repriced,** and none estimated from its deltas: a book is worth what its trades come to, each priced on
+  the moved curves, to rounding. On 10,000 swaps in a DuckDB file (4 cores), 60 scenarios took 0.8 s and 520 took 1.3 s.
+- **PNL is the value less the base scenario's.** A set names its base, which is valued whether or not it is a member too.
+  One with no shocks is the market as it is.
+- **What it cannot apply stops the query, by name:** a shock (`INVALID_SHOCK`), a scenario that is not on file
+  (`MISSING_SCENARIO`), or a trade that `values` would refuse.
+- **Which points cost it** is for the deltas to say: each point's, times its move. What they leave over is curvature.
+
 ### On a DuckDB file
 
 The file holds `pricing::Store`'s tables, with their keys. A book of swaps fills these:
@@ -81,6 +100,7 @@ The file holds `pricing::Store`'s tables, with their keys. A book of swaps fills
 | MD_MARKET, MD_CURVE, MD_CURVE_KNOT, MD_DISCOUNT_BINDING, MD_INDEX_BINDING | each market's day, its curves, and which of them discounts a currency or gives an index |
 | CC_CALENDAR, CC_HOLIDAY, PR_JOINT_CALENDAR | weekends, holidays, and calendars joined |
 | RSK_VALUATION | what to value at: a market, and a time |
+| RSK_RISK_FACTOR, RSK_STRESS_SCENARIO, RSK_SCENARIO_SET, RSK_SCENARIO_SET_MEMBER, RSK_SCENARIO_SHOCK | for scenarios: each curve's factor, what moves it, and the scenarios valued together |
 
 From Python, in this repository's folder, with lite's package (`python/README.md`) and DuckDB's:
 
