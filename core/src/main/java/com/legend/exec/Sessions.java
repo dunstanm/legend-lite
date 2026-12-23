@@ -794,7 +794,7 @@ public final class Sessions {
         if (connector.keepsFiles()) {
             Session session = ConnectionPool.inUse().<DatabaseConnector.OpenFile, Session, RuntimeException>join(
                     KEPT_FILES, new ConnectionPool.Key(java.util.List.of(url.url())),
-                    () -> connector.keepFile(url.url(), writes), DatabaseConnector.OpenFile::connect,
+                    () -> connector.keepFile(url.url(), writes), file -> file.connect(writes),
                     com.legend.base.RunScope.waitControl());
             session.state().settingsHeld(settings);
             return session;

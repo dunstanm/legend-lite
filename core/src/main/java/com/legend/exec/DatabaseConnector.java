@@ -161,8 +161,9 @@ public interface DatabaseConnector {
 
     /** A database file open in this process. */
     interface OpenFile {
-        /** A session of its own on the file, which stays open for it even once this is closed. */
-        Sessions.Session connect();
+        /** A session of its own on the file, which stays open for it even once this is closed: one that reads,
+         *  whose database refuses it a change, or one that {@code writes}. */
+        Sessions.Session connect(boolean writes);
 
         /** The file let go, once no session is on it. */
         void close();

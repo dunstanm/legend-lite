@@ -141,8 +141,10 @@ class FixtureWriteCensusTest {
      *  beside the query that reads them. 954 -> 972 (2026-12-22, requests sharing a DuckDB file, proposed on PR #412):
      *  one file read and written by many requests at once, and two of their writes meeting on one row, its tables made
      *  and its rows written through the very sessions the tests are about, which no model's data can say
-     *  (SharedDuckDbFilesTest, 10; DuckDbClashedWritesTest, 8). */
-    private static final int CEILING = 972;
+     *  (SharedDuckDbFilesTest, 10; DuckDbClashedWritesTest, 8). 972 -> 973 (2026-12-23, the same proposal's read-only
+     *  transactions): a request that reads shown refused a change to its file and still making a temporary table of its
+     *  own, which no model's data can say (KeptDuckDbFilesTest, 1). */
+    private static final int CEILING = 973;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -181,8 +183,8 @@ class FixtureWriteCensusTest {
             Map.entry("core/src/test/java/com/legend/planner/DuckDbOutputPlanTest.java", 4),
             // 2026-12-13, the serving path's D27 (ruled that day, PR #276): a kept database file shown needs a file of
             // its own with a table in it (one CREATE) and a write through a session that writes (one INSERT), which no
-            // model's data can say
-            Map.entry("core/src/test/java/com/legend/exec/KeptDuckDbFilesTest.java", 2),
+            // model's data can say; 2 -> 3 (2026-12-23): a temporary table a request that reads makes (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/KeptDuckDbFilesTest.java", 3),
             // 2026-12-22, requests sharing a DuckDB file (proposed on PR #412; the ceiling's note)
             Map.entry("core/src/test/java/com/legend/exec/SharedDuckDbFilesTest.java", 10),
             Map.entry("core/src/test/java/com/legend/exec/DuckDbClashedWritesTest.java", 8),

@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -64,6 +65,11 @@ class KeptDuckDbFilesTest {
         return open(f, java.util.List.of());
     }
 
+    /** The session of a request that writes the file {@code f}. */
+    private static Sessions.Session write(Path f) {
+        return Sessions.open(url(f), DuckDbConnector.INSTANCE, null, true, List.of());
+    }
+
     /** A request's session on the file {@code f}, its target's session statements {@code session}. */
     private static Sessions.Session open(Path f, List<String> session) {
         return Sessions.open(url(f), DuckDbConnector.INSTANCE, null, false,
@@ -106,13 +112,34 @@ class KeptDuckDbFilesTest {
     @Test
     void aSecondRequestOnAFileDoesNotWaitForTheFirst_andSeesItsWrite() {
         Path f = file("written.duckdb");
-        try (Sessions.Session first = open(f); Sessions.Session second = open(f)) {
+        try (Sessions.Session first = write(f); Sessions.Session second = open(f)) {
             on(first).execute("INSERT INTO T VALUES (1000)");
             assertEquals(1001, count(second), "the first's row in it");
         }
         Sessions.releaseKeptFiles();
         try (Sessions.Session s = open(f)) {
             assertEquals(1001, count(s), "written to the file: there when it is opened again");
+        }
+    }
+
+    /** A session that reads is refused a change to the file, though the file is open to write; what else a read may send
+     *  is its own: a setting, a temporary table, a pivot's keys, a function DuckDB loads as it is first used. */
+    @Test
+    void aSessionThatReadsCannotChangeTheFile() {
+        Path f = file("locked.duckdb");
+        try (Sessions.Session s = open(f)) {
+            for (String change : List.of("DELETE FROM T", "DROP TABLE T", "CREATE VIEW V AS FROM T")) {
+                com.legend.error.DataError refused = assertThrows(com.legend.error.DataError.class,
+                        () -> on(s).execute(change));
+                assertTrue(refused.getMessage().contains("read-only mode"), refused.getMessage());
+            }
+            on(s).execute("SET TimeZone = 'America/New_York'");
+            on(s).execute("CREATE TEMP TABLE MINE AS SELECT N, N % 2 AS ODD FROM T");
+            assertEquals("500", on(s).texts("SELECT count(*) FROM MINE WHERE ODD = 1").get(0).get(0));
+            assertDoesNotThrow(() -> DuckDbTestSessions.connectionOf(s).run("PIVOT MINE ON ODD USING count(*)"));
+            assertEquals("[[8, 2]]", on(s).texts("SELECT hour(TIMESTAMPTZ '2026-01-01 13:00:00+00'),"
+                    + " json_extract('{\"a\": 2}', '$.a')").toString());
+            assertEquals(1000, count(s));
         }
     }
 

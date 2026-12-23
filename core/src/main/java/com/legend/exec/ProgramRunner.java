@@ -545,13 +545,13 @@ public final class ProgramRunner {
     }
 
     /** {@code work} run in its bracket ({@link #bracketed(Shape, Statements, Statements.Work)}), and again from its
-     *  start, everything {@code fresh}, at most {@code reruns} times, where its database refused it only because
-     *  another transaction changed the same thing first ({@link Statements#clashed}): it was rolled back whole, and
-     *  its answer, held until its commit, was told to nobody. A transaction the caller holds is the caller's to run
-     *  again. */
+     *  start, everything {@code fresh}, at most {@code reruns} times, where it changes its database, which refused it
+     *  only because another transaction changed the same thing first ({@link Statements#clashed}): it was rolled back
+     *  whole, and its answer, held until its commit, was told to nobody. A transaction the caller holds is the caller's
+     *  to run again. */
     private static void bracketed(Shape shape, Statements st, int reruns, Runnable fresh, Statements.Work work)
             throws IOException {
-        int left = st.ownsTransaction() ? reruns : 0;
+        int left = shape.changes() && st.ownsTransaction() ? reruns : 0;
         for (long wait = 5; ; wait *= 2, left--) {
             try {
                 bracketed(shape, st, work);

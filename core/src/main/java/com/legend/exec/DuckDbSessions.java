@@ -49,9 +49,9 @@ public final class DuckDbSessions {
     /** A DuckDB file open in this process: opening it is what costs, a connection to it almost nothing. */
     record OpenFile(com.legend.duckdb.DuckDatabase database) implements DatabaseConnector.OpenFile {
         @Override
-        public Sessions.Session connect() {
+        public Sessions.Session connect(boolean writes) {
             try {
-                return owned(database.connect());
+                return owned(database.connect(!writes));
             } catch (DuckException e) {
                 throw connectionError(e);
             }
