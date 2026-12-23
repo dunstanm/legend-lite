@@ -56,8 +56,8 @@ class SilentNetworkPostgresTest {
             carried.server().start();
             String name = one(database, "SELECT current_database()");
             assertEquals(name, one(locks, "SELECT current_database()"));
-            HttpRequest lost = ask(carried, name, network.port());
-            assertAnswered(client.send(lost, HttpResponse.BodyHandlers.ofString()));
+            warmUp(client, name, network.port());
+            HttpRequest lost = ask(carried, name, network.port(), ENDED);
 
             locks.execute("BEGIN");
             locks.execute("LOCK TABLE " + TABLE + " IN ACCESS EXCLUSIVE MODE");
@@ -86,12 +86,26 @@ class SilentNetworkPostgresTest {
                 Thread.onSpinWait();
             }
             assertEquals(0, carried.transport().runsInside(), "no run is left inside");
-            assertAnswered(client.send(ask(carried, name, EmbeddedPostgres.shared().port()),
+            assertAnswered(client.send(ask(carried, name, EmbeddedPostgres.shared().port(), ENDED),
                     HttpResponse.BodyHandlers.ofString()));
             network.restore();
             assertAnswered(client.send(lost, HttpResponse.BodyHandlers.ofString()));
         } finally {
             carried.server().stop();
+        }
+    }
+
+    /** The request answered once by a server of its own: a process's first run loads what every later one finds loaded,
+     *  which on a busy machine takes longer than {@link #DEADLINE}. */
+    private static void warmUp(HttpClient client, String database, int port) throws Exception {
+        Duration ample = Duration.ofMinutes(2);
+        Served.Carried first = Served.on(LegendHttpServer.LITE, Transport.Listen.DEFAULT_STALL,
+                new Transport.Limits(PLACES, 4, 64L << 20, Duration.ofSeconds(1), ample));
+        try {
+            first.server().start();
+            assertAnswered(client.send(ask(first, database, port, ample), HttpResponse.BodyHandlers.ofString()));
+        } finally {
+            first.server().stop();
         }
     }
 
@@ -104,7 +118,7 @@ class SilentNetworkPostgresTest {
     }
 
     /** {@code query/run}'s request for the table's rows, {@code database} reached at {@code port}. */
-    private static HttpRequest ask(Served.Carried carried, String database, int port) {
+    private static HttpRequest ask(Served.Carried carried, String database, int port, Duration within) {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("model", """
                 ###Relational
@@ -121,7 +135,7 @@ class SilentNetworkPostgresTest {
         request.put("format", "json");
         return HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + carried.transport().port() + LiteV1Planning.API + "query/run"))
-                .timeout(ENDED)
+                .timeout(within)
                 .POST(HttpRequest.BodyPublishers.ofString(Json.toCompact(request))).build();
     }
 }
