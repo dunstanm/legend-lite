@@ -54,6 +54,14 @@ class DeclaredChainRuntimeTest {
                 ^meta::core::runtime::Runtime(connectionStores =
                     ^meta::core::runtime::ConnectionStore(element = 'ModelStore', connection = $connection));
             }
+            function rt::kept(f: meta::pure::metamodel::function::FunctionDefinition<Any>[1]): meta::pure::metamodel::function::FunctionDefinition<Any>[1]
+            {
+                $f;
+            }
+            function rt::prepare(f: meta::pure::metamodel::function::FunctionDefinition<Any>[1], runtime: meta::core::runtime::Runtime[1]): meta::pure::metamodel::function::FunctionDefinition<Any>[1]
+            {
+                rt::kept($f);
+            }
             function json::fixed(): meta::core::runtime::Runtime[1]
             {
                 let people = '[{"first":"Jay","last":"Son","age":7}]';
@@ -516,6 +524,18 @@ class DeclaredChainRuntimeTest {
                 }
             }
         }
+    }
+
+    /** A function a runtime holds is code: what it calls is no connection of the runtime, and hides none it has. */
+    @Test
+    void aFunctionARuntimeHoldsIsNotReadForThem() {
+        String prepared = "^meta::core::runtime::EngineRuntime(preprocessFunction = rt::prepare_FunctionDefinition_1__Runtime_1"
+                + "__FunctionDefinition_1_, connectionStores = ^meta::core::runtime::ConnectionStore(element = 'ModelStore',"
+                + " connection = ";
+        assertEquals(BY_CHAIN, answer(NAMES + "->from(model::BesideOther, " + prepared + CHAIN + ")))",
+                "model::InOneRT"));
+        assertEquals("[[Jay Son]]", answer(NAMES + "->from(model::BesideOther, " + prepared + json("raw::Person", JAY)
+                + ")))", "model::InOneRT"));
     }
 
     /** A function that takes the runtime, or the connection, reads what each call gives it. */

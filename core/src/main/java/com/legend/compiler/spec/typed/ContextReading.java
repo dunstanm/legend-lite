@@ -544,8 +544,7 @@ final class ContextReading {
                     chain(chain, out);
             case TypedNewInstance json when PlatformTypes.JSON_MODEL_CONNECTION.equals(json.classFqn()) ->
                     json(json, out);
-            case TypedNewInstance other ->
-                    other.properties().values().stream().allMatch(p -> modelConnections(p, out));
+            case TypedNewInstance other -> held(other).allMatch(p -> modelConnections(p, out));
             case TypedSpec open when !FreeVars.of(open).isEmpty() -> false;
             case TypedUserCall call -> throw new NotImplementedException("the model connections of '"
                     + call.callee().qualifiedName() + "', a function that cannot be inlined, are not supported yet");
@@ -616,7 +615,13 @@ final class ContextReading {
                 || n instanceof TypedNewInstance ni && PlatformTypes.isModelConnection(ni.classFqn())
                 || n instanceof TypedPackageableRef ref && namesARuntime(ref)
                         && declaresModelConnection.test(ref.fullPath())
-                || n.children().stream().anyMatch(this::mayHold);
+                || (n instanceof TypedNewInstance ni ? held(ni) : n.children().stream()).anyMatch(this::mayHold);
+    }
+
+    /** What {@code instance} holds that is a value: a property that is a function is code, whatever it calls. */
+    private static java.util.stream.Stream<TypedSpec> held(TypedNewInstance instance) {
+        return instance.properties().values().stream()
+                .filter(p -> PlatformTypes.functionTypeOf(p.info().type()) == null);
     }
 
     // ---- setup SQL / CSV -------------------------------------------
