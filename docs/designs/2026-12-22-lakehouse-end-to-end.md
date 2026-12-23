@@ -136,20 +136,20 @@ Batch 2 is a corrected Tuesday, in a snapshot partitioned by day:
 
 The browser tab's live target gets partitions too, keeping only the current rows.
 
-**A batch lands whole or not at all.** In one transaction it loads the files into temporary tables, each value converted to
-its column's type; checks that every key is there once; makes the tables that are missing; takes the ingest's lock,
-which gives its number; closes and adds; and records itself. Any failure undoes everything and names the cause.
-(Amended 2026-12-23: the lock came first. This order is one that every database can follow.)
+**A batch lands whole or not at all.** In one transaction it loads the files into temporary tables, each value
+converted to its column's type; checks that every key is there once; makes the tables that are missing; takes the
+ingest's lock, which gives its number; closes and adds; and records itself. Any failure undoes everything and names the
+cause. (Amended 2026-12-23: the lock came first. This order is one that every database can follow.)
 
 **Two loads never mix.** On Postgres the second waits for the first. DuckDB lets one program at a time write a file, so
 there the second is refused at once, and so is a load into a file that a running lite server has open: the server lets
 go ten minutes after its last query.
 
-**Lite's own two tables** sit beside the data, in the schema its ingest's tables are in: `batch_metadata`, with the nine
-columns `#I{…|metadata}#` returns, a row for each dataset in each batch; and `batch_lock`, a row for each ingest, with its
-last batch number. (Amended 2026-12-23: they were in the database's own schema, whatever the ingest's.) The lock is a table
-of its own, as it is in legend-engine's loader: it has to be there before a batch begins, and `batch_metadata` lists the
-batches that landed.
+**Lite's own two tables** sit beside the data, in the schema its ingest's tables are in: `batch_metadata`, with the
+nine columns `#I{…|metadata}#` returns, a row for each dataset in each batch; and `batch_lock`, a row for each ingest,
+with its last batch number. (Amended 2026-12-23: they were in the database's own schema, whatever the ingest's.) The
+lock is a table of its own, as it is in legend-engine's loader: it has to be there before a batch begins, and
+`batch_metadata` lists the batches that landed.
 
 **The same load twice lands once.** A load has a request id: the caller's (`eod-2026-12-22`), or else the SHA-256 of its
 files. An id that has landed does nothing and says which batch it was; the same id with other files is refused. Two
@@ -201,8 +201,11 @@ and data only; exec opens the session and runs it.
 - *The files* are sent by that driver to a temporary place of the load's own, and Snowflake's reader reads them there.
 - *The transaction* begins at the lock, since a statement that makes a table ends the one it is in. A first batch refused
   that late, an empty snapshot say, leaves its tables behind, with no rows.
-- *Loads into one schema take turns,* whatever their ingests: an update there locks its whole table.
-- *Time:* @TIME@
+- *Loads into one schema take turns* once their files are read, whatever their ingests: an update there locks its whole
+  table. A load whose program dies in its turn holds up the next one for about five minutes, until Snowflake undoes what
+  the dead one had changed.
+- *Time:* a load is some 36 statements of a few tenths of a second each, so one of two rows took 18 to 21 seconds. A
+  million rows took 29 appended, 36 as a first snapshot, and 37 as a second with one row in a hundred changed.
 
 **Upstream's cleaning settings** (`preprocessors`: drop exact duplicates, the highest version wins, trim spaces, keep
 the times beside the batch numbers) come last in the step. Until then they are refused by name, as today.
@@ -214,10 +217,11 @@ the times beside the batch numbers) come last in the step. Until then they are r
 - **Step 4:** the loader's stage is tested (`docs/records/deephaven-matview-spike-2026-12-20.md`). On a history target a
   view's rows land as a batch: a snapshot of its function, or only what `|incoming` holds (whose `LAKE_BATCH_ID` and
   `LAKE_APPEND_TIME` are a row's `LAKE_IN_ID` and that batch's time).
-- **The loads on BigQuery and Databricks:** one small partitioned load was tried on each cloud database on 2026-12-22, and
-  a batch that broke halfway left nothing behind on any of them (`docs/records/lakehouse-cloud-trial-2026-12-22.md`).
-  Snowflake and BigQuery do it in one transaction. Databricks' ordinary tables cannot join one, so there a batch is one
-  `MERGE` a table, and its record is a second statement: a re-run must notice a batch that landed unrecorded.
+- **The loads on BigQuery and Databricks:** one small partitioned load was tried on each cloud database on 2026-12-22,
+  and a batch that broke halfway left nothing behind on any of them
+  (`docs/records/lakehouse-cloud-trial-2026-12-22.md`). Snowflake and BigQuery do it in one transaction. Databricks'
+  ordinary tables cannot join one, so there a batch is one `MERGE` a table, and its record is a second statement: a
+  re-run must notice a batch that landed unrecorded.
 - **Step 6:** only the shape of a barrier and of an availability is public, not how they run. Watermarks, which
   `asReproducible` and `forWatermarkId` name, belong here.
 - **Step 7:** upstream has three kinds of rule: on classes, on relations, and a comparison of two relations.
@@ -288,5 +292,6 @@ This page lands on the user's word. Its pull requests are tier 2, in order:
   then all of these on Snowflake, on BigQuery and on Databricks, one each; (e) reading the past and `|metadata`; (f)
   Parquet and JSON files, and the cleaning settings.
 
-The three for the cloud databases need `run-cloud`; the others do not. New register rows: `#I{}`, `latest()`, the history target and the empty snapshot. Amended:
-`data-product-shape`, `batch-milestoned-digest`, `ingest-read-modes`, `lakehouse-ingest-grammar`, `deployment-element`.
+The three for the cloud databases need `run-cloud`; the others do not. New register rows: `#I{}`, `latest()`, the
+history target and the empty snapshot. Amended: `data-product-shape`, `batch-milestoned-digest`, `ingest-read-modes`,
+`lakehouse-ingest-grammar`, `deployment-element`.
