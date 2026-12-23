@@ -35,6 +35,10 @@ scenario not on file is refused (`MISSING_SCENARIO`), and SQLite is not asked fo
 the bad-day view they feed, 2026-12-23: "Yes bad day and dv01 by tenor? [...] Then harder products", to "Shall I finish
 swaps with a bad-day view first, or go straight to the harder products?"
 
+**Amended 2026-12-23** with what building FRAs showed: under a scenario, an FRA still to fix is the one row that is not that
+form ("Scenario sets"). On the user's go-ahead for the harder products, 2026-12-23: "Then harder products", to the same
+question.
+
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
 page. The work starts with the architecture page's spikes. dunstanm's review continues alongside them, and can still
@@ -229,10 +233,14 @@ factors at the row's dates. Sum the coefficients by date tuple first (the primit
 - The prototype's 6.5 million cashflows of 100,000 swaps became 10,500 tuples.
 - 61 revaluations then took 168 ms on DuckDB 2.0.1 instead of 4.4 s, and 192 ms instead of 5.5 s on 1.5.5.
 
-One form serves every kind. A row is a sum of parts, each a number times P(paid) × P(from) / P(to): a known amount's three
-days are the one it is paid on, and an overnight coupon that starts or ends on a day its index does not fix is up to four
-parts. So a tuple is three days, each on its curve. Built, 10,000 swaps whose days are spread over 30 years are 44,000
-tuples, and 60 scenarios take 0.8 s on DuckDB with 4 cores, where valuing the book once takes 0.5 s.
+One form serves every kind but one. A row is a sum of parts, each a number times P(paid) × P(from) / P(to): a known amount's
+three days are the one it is paid on, and an overnight coupon that starts or ends on a day its index does not fix is up to
+four parts. So a tuple is three days, each on its curve. An FRA still to fix is worth N·P(paid)·(1 - (1 + τ·K)/(1 + τ·F)):
+one part of that form, and one that moves as P(paid)/(1 + τ·F), where F comes from the tuple's other two days. Its tuple
+holds τ too, as a share of its index's own period.
+
+Built, 10,000 swaps whose days are spread over 30 years are 44,000 tuples, and 60 scenarios take 0.8 s on DuckDB with 4
+cores, where valuing the book once takes 0.5 s.
 
 The tuples depend on the book and the valuation date alone, and the weights on the market's knot dates, so every
 scenario of a set shares both. A scenario's P&L is its value less its set's base scenario's.
