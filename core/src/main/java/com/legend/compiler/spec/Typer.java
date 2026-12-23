@@ -1486,20 +1486,6 @@ final class Typer {
      *  another form's signature: {@code tableToTDS} inside the table-reference check): the resolver's answer for
      *  the form's parse name ({@code NameResolver.builtCallNames}), each name looked up as a declaration. Since L7
      *  "resolve once" (2026-10-10) no bare name is looked up as a declaration. */
-    /** The registered signature every table reference is checked against: the form's at arity 3, over a database
-     *  and two strings. One question whatever the table, so it is asked once. */
-    InferenceKernel.Resolution tableReferenceSignature() {
-        if (tableReferenceSignature == null) {
-            tableReferenceSignature = kernel.resolveOverload(
-                    formCandidates(com.legend.platform.CoreFn.TABLE_REFERENCE, 3),
-                    List.of(ExprType.one(new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.DATABASE)),
-                            ExprType.one(Type.Primitive.STRING), ExprType.one(Type.Primitive.STRING)));
-        }
-        return tableReferenceSignature;
-    }
-
-    private InferenceKernel.@com.legend.base.Nullable Resolution tableReferenceSignature;
-
     List<TypedFunction> formCandidates(com.legend.platform.CoreFn form, int arity) {
         com.legend.compiler.NameResolver.CallNames named =
                 com.legend.compiler.NameResolver.builtCallNames(form.parseName(), arity);

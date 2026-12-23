@@ -5,7 +5,6 @@ package com.legend.compiler;
 
 import com.legend.protocol.spec.AppliedFunction;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -25,37 +24,36 @@ public final class ResolvedNames {
     }
 
     public static List<String> referents(AppliedFunction af) {
-        return af.function().contains("::") ? List.of(af.function()) : af.referents();
+        return full(af) ? List.of(af.function()) : af.referents();
     }
 
-    /** The catalog natives among the call's referents — empty when the call
-     *  names no declared native (a form with no signature, a user function, a
-     *  property probe). */
-    public static List<com.legend.model.NativeFunctionDefinition> declaredNatives(AppliedFunction af) {
-        List<com.legend.model.NativeFunctionDefinition> out = new ArrayList<>();
-        for (String fqn : referents(af)) {
-            out.addAll(com.legend.builtin.Pure.nativeFunctionsAt(fqn));
-        }
-        return out;
+    /** Whether the call is written with a full name, which is its own one referent: what a read asked of every
+     *  call the typer types tests, so that it reads the name in place and makes no list of it. */
+    public static boolean full(AppliedFunction af) {
+        return af.function().contains("::");
     }
 
-    /** Whether the call names a declared native: {@link #declaredNatives} has one. */
+    /** Whether the call names a declared native among its referents — not a form with no signature, a user
+     *  function or a property probe. */
     public static boolean namesADeclaredNative(AppliedFunction af) {
-        if (af.function().contains("::")) {
-            return !com.legend.builtin.Pure.nativeFunctionsAt(af.function()).isEmpty();
+        if (full(af)) {
+            return declaredNative(af.function());
         }
         for (String fqn : af.referents()) {
-            if (!com.legend.builtin.Pure.nativeFunctionsAt(fqn).isEmpty()) {
+            if (declaredNative(fqn)) {
                 return true;
             }
         }
         return false;
     }
 
+    private static boolean declaredNative(String fqn) {
+        return !com.legend.builtin.Pure.nativeFunctionsAt(fqn).isEmpty();
+    }
+
     /** Whether the call names {@code fqn} (exactly, or among its referents). */
     public static boolean names(AppliedFunction af, String fqn) {
-        // (a full name is its own referent: read in place, where referents(af) makes a list of it for every call)
-        return af.function().contains("::") ? af.function().equals(fqn) : af.referents().contains(fqn);
+        return referents(af).contains(fqn);
     }
 
     /** The language form a call IS (build rebuild Phase 3): the form owning a full name the call resolves to (its
@@ -64,19 +62,24 @@ public final class ResolvedNames {
      *  name with no referent at all, by its spelling — the form's own syntax; a bare name whose referents no form owns
      *  is no form, whatever its spelling. */
     public static java.util.Optional<com.legend.platform.CoreFn> form(AppliedFunction af) {
-        if (af.function().contains("::")) {
+        if (full(af)) {
             // a full name is its own one referent
             java.util.Optional<com.legend.platform.CoreFn> owner = com.legend.platform.CoreFn.owning(af.function());
-            return owner.isPresent() ? owner : com.legend.platform.CoreFn.of(af.function());
-        }
-        List<String> refs = af.referents();
-        for (String fqn : refs) {
-            java.util.Optional<com.legend.platform.CoreFn> owner = com.legend.platform.CoreFn.owning(fqn);
             if (owner.isPresent()) {
                 return owner;
             }
+        } else {
+            List<String> refs = af.referents();
+            for (String fqn : refs) {
+                java.util.Optional<com.legend.platform.CoreFn> owner = com.legend.platform.CoreFn.owning(fqn);
+                if (owner.isPresent()) {
+                    return owner;
+                }
+            }
+            if (!refs.isEmpty() && !refs.contains(af.function())) {
+                return java.util.Optional.empty();
+            }
         }
-        return refs.isEmpty() || refs.contains(af.function())
-                ? com.legend.platform.CoreFn.of(af.function()) : java.util.Optional.empty();
+        return com.legend.platform.CoreFn.of(af.function());
     }
 }

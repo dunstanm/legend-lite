@@ -1515,7 +1515,7 @@ final class Overloads {
         // the names the resolver or the builder recorded; a bare call with no record is one nothing declares, and
         // the caller reports it so. No lookup from the spelling.
         // one name's candidates are the model's own list: nothing to join, and every call asks
-        if (af.function().contains("::")) {
+        if (com.legend.compiler.ResolvedNames.full(af)) {
             return functionCandidates(af.function());
         }
         List<String> referents = af.referents();

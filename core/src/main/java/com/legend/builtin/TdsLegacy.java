@@ -66,14 +66,14 @@ public enum TdsLegacy {
     private static final java.util.Set<String> BARES;
 
     static {
-        java.util.Set<String> fqns = new java.util.HashSet<>();
-        java.util.Set<String> bares = new java.util.HashSet<>();
+        java.util.Set<String> fqns = new java.util.LinkedHashSet<>();
+        java.util.Set<String> bares = new java.util.LinkedHashSet<>();
         for (TdsLegacy each : values()) {
             fqns.add(each.fqn);
             bares.add(each.bare);
         }
-        FQNS = java.util.Set.copyOf(fqns);
-        BARES = java.util.Set.copyOf(bares);
+        FQNS = java.util.Collections.unmodifiableSet(fqns);
+        BARES = java.util.Collections.unmodifiableSet(bares);
     }
 
     /** Whether a call names any of these functions: what {@link #matches} asks of one, asked of them all at once,
