@@ -42,7 +42,7 @@ final class ForeignKeyIdentity {
                 continue;
             }
             List<String> tgtKeys = List.of();
-            for (var tcb : mapping.classBindingsWithIncludes(tg.classFqn(), ctx::findMapping)) {
+            for (var tcb : com.legend.compiler.element.MappingIncludes.ofClass(ctx, mapping, tg.classFqn())) {
                 tgtKeys = tcb.primaryKeyColumns();
                 break;
             }
