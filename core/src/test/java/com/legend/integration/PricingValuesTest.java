@@ -396,12 +396,18 @@ class PricingValuesTest extends AbstractDatabaseTest {
             assertWorth(quantLib(l -> l.startsWith("NOON|MAIN|At its par rate|") || l.startsWith("NOON|MAIN|Small EURIBOR swap|")),
                     book.values(AT_NOON, TRADES + "->filter(t|$t.TRADE_ID->in(['At its par rate', 'Small EURIBOR swap']))", "MAIN"));
 
-            // asked for its value or its deltas, a refused trade stops the query, with the same words
-            for (String function : List.of("pricing::values", "pricing::deltas", "pricing::results")) {
-                Exception e = assertThrows(Exception.class, () -> book.numbers(function, AT_NOON,
-                        TRADES + "->filter(t|$t.TRADE_ID->in(['A fixing missing', 'At its par rate']))", "MAIN"), function);
-                assertTrue(e.getMessage().contains("MISSING_FIXING: EUR-EURIBOR-3M on 2026-10-06 (trade A fixing missing, FLOATING, at NOON)"),
-                        e.getMessage());
+            // asked for its value or its deltas, a refused trade stops the query, with the same words: whether it is its leg that is
+            // wrong, a payment, or the trade itself
+            for (Map.Entry<String, String> refused : Map.of(
+                    "A fixing missing", "MISSING_FIXING: EUR-EURIBOR-3M on 2026-10-06 (trade A fixing missing, FLOATING, at NOON)",
+                    "A payment with no curve", "MISSING_DISCOUNT_BINDING: the model has no curve for CHF under EUR_ESTR (trade A payment with no curve, FEE, at NOON)",
+                    "A side not known", "INVALID_TRADE: its side is not one trade-capture knows (trade A side not known, at NOON)",
+                    "A status not known", "INVALID_TRADE: its status is not one trade-capture knows (trade A status not known, at NOON)").entrySet()) {
+                for (String function : List.of("pricing::values", "pricing::deltas", "pricing::results")) {
+                    Exception e = assertThrows(Exception.class, () -> book.numbers(function, AT_NOON,
+                            TRADES + "->filter(t|$t.TRADE_ID->in(['" + refused.getKey() + "', 'At its par rate']))", "MAIN"), function);
+                    assertTrue(e.getMessage().contains(refused.getValue()), function + ": " + e.getMessage());
+                }
             }
         }
     }

@@ -980,7 +980,8 @@ function pricing::valued(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID
     ->project(~[POINT: k|($k.CURVE * 100000) + pricing::days::number($k.KNOT_DATE), CURVE_ID: k|$k.CURVE_ID, PILLAR: k|$k.PILLAR]);
 
   if($withDeltas,
-      |$signed->extend(~OF: v|if($v.KNOT == 0, |$v.PART, |''))->groupBy(~[RUN, TRADE_ID, OF, PART_ID, KNOT, CCY], ~[SUM: v|$v.VALUE : y|$y->sum(), WHY: v|$v.WHY : y|$y->max()])->join($points, JoinKind.LEFT, {v, k|$v.KNOT == $k.POINT})
+      // why a trade is refused is said once, on what it is worth
+      |$signed->filter(v|($v.KNOT == 0) || $v.WHY->isEmpty())->extend(~OF: v|if($v.KNOT == 0, |$v.PART, |''))->groupBy(~[RUN, TRADE_ID, OF, PART_ID, KNOT, CCY], ~[SUM: v|$v.VALUE : y|$y->sum(), WHY: v|$v.WHY : y|$y->max()])->join($points, JoinKind.LEFT, {v, k|$v.KNOT == $k.POINT})
         ->project(~[RUN: v|$v.RUN, TRADE_ID: v|$v.TRADE_ID, MEASURE: v|if($v.KNOT == 0, |'VALUE', |'DELTA'), PART: v|if($v.KNOT == 0, |$v.OF, |$v.CURVE_ID->toOne()), PART_ID: v|if($v.KNOT == 0, |$v.PART_ID, |$v.PILLAR->toOne()), CCY: v|$v.CCY, VALUE: v|$v.SUM->toOne() * if($v.KNOT == 0, |1.0, |0.0001), WHY: v|$v.WHY]),
       |$signed->project(~[RUN: v|$v.RUN, TRADE_ID: v|$v.TRADE_ID, MEASURE: v|'VALUE', PART: v|$v.PART, PART_ID: v|$v.PART_ID, CCY: v|$v.CCY, VALUE: v|$v.VALUE, WHY: v|$v.WHY]))
     ->concatenate($every->filter(r|$r.WHY->isNotEmpty())->join($asked, JoinKind.INNER, {r, t|true})->project(~[RUN: r|$r.RUN, TRADE_ID: r|$r.TRADE_ID, MEASURE: r|'VALUE', PART: r|'TRADE', PART_ID: r|$r.TRADE_ID, CCY: r|'', VALUE: r|0.0, WHY: r|$r.WHY]))
