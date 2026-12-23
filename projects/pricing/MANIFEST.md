@@ -50,6 +50,61 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
   lookback, a shift, a lock-out and booked cashflows are refused (`UNPRICED_TERMS`) until version 1's second part.
 - **The reasons a trade is refused for** are listed in the version 1 design, under Refusals.
 
+### On a DuckDB file
+
+The file holds `pricing::Store`'s tables, with their keys. A book of swaps fills these:
+
+| tables | what they say |
+| --- | --- |
+| TC_TRADE, TC_TRADE_VERSION, TC_TRADE_PAYMENT | the trades, what each was from which day, and its own payments |
+| CB_BOOK, TC_COUNTERPARTY, TC_ENTITY_CSA | who faces whom, and under which collateral terms |
+| PR_TERMS, PR_PAYOUT, PR_RATE_PAYOUT | each swap's terms, and its two legs |
+| MD_RATE_INDEX, MD_FIXING | each index's conventions, and its fixings so far |
+| MD_MARKET, MD_CURVE, MD_CURVE_KNOT, MD_DISCOUNT_BINDING, MD_INDEX_BINDING | each market's day, its curves, and which of them discounts a currency or gives an index |
+| CC_CALENDAR, CC_HOLIDAY, PR_JOINT_CALENDAR | weekends, holidays, and calendars joined |
+| RSK_VALUATION | what to value at: a market, and a time |
+
+From Python, in this repository's folder, with lite's package (`python/README.md`) and DuckDB's:
+
+```python
+import pathlib
+import duckdb
+import legend_lite as ll
+
+DESK = """
+###Connection
+RelationalDatabaseConnection desk::File
+{
+   store: pricing::Store;
+   type: DuckDB;
+   specification: DuckDB { path: 'swaps.duckdb'; };
+   auth: Test;
+}
+###Runtime
+Runtime desk::Runtime
+{
+   mappings: [ pricing::Mapping ];
+   connections: [ pricing::Store: [ environment: desk::File ] ];
+}
+"""
+PROJECTS = ["core-book", "core-calendar", "core-instrument", "core-party", "core-price", "market-data", "risk-core", "trade-capture", "pricing"]
+model = ll.HeldModel("\n".join(f.read_text() for p in PROJECTS for f in sorted(pathlib.Path("projects", p).glob("*.pure"))) + DESK)
+db = duckdb.connect("swaps.duckdb")
+for setting in ll.session_setup("DuckDB"):
+    db.execute(setting)
+
+def sql(query):
+    return model.plan(ll.parse(query), "desk::Runtime").sql
+
+# once: the days that dates roll on
+db.execute("INSERT INTO PR_CALENDAR_DAY BY NAME " + sql("|pricing::calendarDays(%2020-01-01, %2075-12-31)"))
+
+values = db.execute(sql("""|pricing::values(#>{risk_core::Store.RSK_VALUATION}#->filter(v|$v.VALUATION_ID == 'CLOSE'),
+                                            #>{trade_capture::Store.TC_TRADE}#, 'MAIN')""")).df()
+```
+
+Lite's server answers the same queries over the same model text, and runs the write above as it stands (`README.md`, Run the Server).
+
 ## How a product is booked
 
 | Product | Payouts |
