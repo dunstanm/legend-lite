@@ -4,6 +4,7 @@
 package com.legend.lowering;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -375,5 +376,18 @@ class OncePerRowTest {
         Supplier<String> alias = () -> "t9";
         assertSame(recursion, OncePerRow.of(recursion, alias));
         assertNotSame(step, OncePerRow.of(step, alias), "the same select outside a recursion");
+    }
+
+    /** What {@link ErfFormula} reads from a row of its own: a query's value, never a row's or a group's beside it. */
+    @Test
+    void aQuerysValueIsOfNoRowAndAGroupsCountIsNot() {
+        OutputCol x = new OutputCol("x", SqlType.Scalar.DOUBLE, true);
+        SqlExpr query = new SqlExpr.ScalarSubquery(new SqlSelect(
+                List.of(new SqlSelect.Projection(new SqlExpr.FloatLit(0.5), "x", x)), false, new SqlSource.Dual(), null,
+                List.of(), null, null, List.of(), null, null, List.of()));
+        SqlExpr count = new com.legend.sql.SqlAgg.Reducer(com.legend.sql.SqlAgg.Fn.COUNT, List.of(), false, List.of());
+        assertTrue(ExprPool.ofNoRow(SqlExpr.Call.of(SqlFn.TIMES, query, new SqlExpr.FloatLit(2.0))));
+        assertFalse(ExprPool.ofNoRow(SqlExpr.Call.of(SqlFn.TIMES, query, count)));
+        assertFalse(ExprPool.ofNoRow(SqlExpr.Call.of(SqlFn.TIMES, query, SqlExpr.Column.of("t", x))));
     }
 }

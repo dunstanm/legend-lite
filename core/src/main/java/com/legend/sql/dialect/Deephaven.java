@@ -132,6 +132,13 @@ public final class Deephaven extends AnsiSqlRenderer {
         return List.of(new CarrierStrategies(CAPS));
     }
 
+    /** Its {@code ERF} is {@link #call}'s to refuse by name: neither a function of the server's nor the lowering's formula
+     *  is measured on one (register: erf). */
+    @Override
+    public boolean hasErf() {
+        return true;
+    }
+
     // ==================================================================
     // Formulas: an expression's value
     // ==================================================================
@@ -951,7 +958,8 @@ public final class Deephaven extends AnsiSqlRenderer {
                  // main's merge (2026-12-10): main's new functions, none shaped for Deephaven yet
                  CAST_INT, CAST_FLOAT, CONCAT_WS, SUBSTRING_AS_GIVEN,
                  SAME_IN_ORDER, SAME_IN_ANY_ORDER, ROUND_RAW, DECIMAL_RAW, FLOAT_FULL_TEXT,
-                 JSON_TYPE, JSON_ARRAY_LENGTH, JSON_PRETTY, LIST_AT ->
+                 JSON_TYPE, JSON_ARRAY_LENGTH, JSON_PRETTY, LIST_AT,
+                 ERF ->
                     throw new DialectCapability("function " + c.fn() + " reached Deephaven: no shape yet");
             // the base renderer's first passes expand these before any dialect reads them
             case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT -> throw expandedFirst(c);

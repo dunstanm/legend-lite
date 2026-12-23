@@ -3113,6 +3113,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         return com.legend.sql.SqlExpr.FloatLit.Kind.DOUBLE;
     }
 
+    /** Most databases have none. */
+    @Override
+    public boolean hasErf() {
+        return false;
+    }
+
     /** A Float literal of the DECIMAL kind: its plain digits, a DECIMAL of them, or an extreme magnitude in exponent
      *  form, a DOUBLE ({@link #plainFloat}, the numeric charter's Rule 1: the text every Float literal had before S20).
      *  The edge writes legend-engine's literal so; legend-engine writes an extreme one positionally too, which DuckDB

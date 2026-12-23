@@ -141,6 +141,11 @@ public class ClickHouse extends AnsiSqlRenderer {
         super(LEXICON);
     }
 
+    @Override
+    public boolean hasErf() {
+        return true;
+    }
+
     // ==================================================================
     // Session and structure
     // ==================================================================
@@ -1973,6 +1978,7 @@ public class ClickHouse extends AnsiSqlRenderer {
             // a Float's full-precision text: ClickHouse's own toString (its shortest digits; a NULL stays NULL, where
             // CAST to a non-Nullable String refuses one), never re-spelled
             case FLOAT_FULL_TEXT -> writer.append("toString(").expr(c.args().get(0), 0).append(")");
+            case ERF -> writer.append("erf(toFloat64(").expr(a.get(0), 0).append("))");
             case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)

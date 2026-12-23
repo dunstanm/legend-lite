@@ -165,7 +165,8 @@ often: one program of 225 did, with the budget cut to a fifth. Its fix is for a 
 Tier 2 (`core/`). Three PRs, in order, each with its review (the merge flow, amended 2026-12-21):
 
 1. this page and step 1;
-2. step 2, whose `erf` part follows #107;
+2. step 2. Its `erf` part is done with no count of copies (2026-12-22, `2026-12-21-erf.md`): the lowering writes the
+   formula, so step 1's rule sees what it reads. The count is for ClickHouse's date steps and SQLite's functions;
 3. step 3.
 
 Any answer that moves goes to the user before its PR lands.
