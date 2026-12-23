@@ -56,6 +56,27 @@ class ReleasedVersionsTest {
     }
 
     @Test
+    void aVersionWhoseFilesAreNotToldIsKnownByName_andSaidOnceSomethingReadsIt() {
+        ReleasedVersions r = new ReleasedVersions(new CoreGrammar());
+        r.expect("demo", "desk", "1.0.0");
+        assertEquals(List.of("1.0.0"), r.versions("demo", "desk"));
+        assertTrue(r.holds("demo:desk:1.0.0"));
+        assertNull(r.release("demo", "desk", "2.0.0"));
+        assertNull(r.unread(), "its name alone reads no file");
+        for (org.junit.jupiter.api.function.Executable reads : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> r.release("demo", "desk", "1.0.0"), () -> r.hash("demo", "desk", "1.0.0"),
+                () -> r.elements("demo", "desk", "1.0.0"))) {
+            assertThrows(IllegalStateException.class, reads);
+            assertEquals("demo:desk:1.0.0", r.unread());
+            assertNull(r.unread(), "said once");
+        }
+        r.add("demo", "desk", "1.0.0", List.of(new ReleasedVersions.File("desk/model.pure", MODEL)));
+        r.expect("demo", "desk", "1.0.0");
+        assertEquals(released().hash("demo", "desk", "1.0.0"), r.hash("demo", "desk", "1.0.0"));
+        assertNull(r.unread());
+    }
+
+    @Test
     void aVersionsHashIsItsFiles() {
         ReleasedVersions r = released();
         String before = r.hash("demo", "desk", "1.0.0");

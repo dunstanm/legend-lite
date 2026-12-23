@@ -587,7 +587,7 @@ own_corpus.matched:src/test/java/com/legend/server/EngineAnswerRefusedBeforeTheR
 
 own_corpus.matched:src/test/java/com/legend/server/LegendHttpServerIntegrationTest.java	11
 
-own_corpus.matched:src/test/java/com/legend/server/LiteV1PlanningTest.java	11
+own_corpus.matched:src/test/java/com/legend/server/LiteV1PlanningTest.java	13
 
 own_corpus.matched:src/test/java/com/legend/server/ModelChangesRequestsAreClosedTest.java	3
 

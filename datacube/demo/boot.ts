@@ -222,8 +222,9 @@ export interface Engine {
     use(model: string, runtime: string, how?: ModelOptions): void;
     /** ANOTHER source on the page: a planner over its model, on the same worker or server. */
     another(model: string, runtime: string, how?: ModelOptions): Planner;
-    /** A model's elements as the compiler reads them: a saved query's project (data spaces, enumerations). */
-    elements(text: string): Promise<unknown[]>;
+    /** A model's elements as the compiler reads them, of `kinds` alone where given: a saved query's project (data spaces,
+     *  enumerations). */
+    elements(text: string, kinds?: readonly string[]): Promise<unknown[]>;
   };
   /**
    * What the status line should say about this planner.

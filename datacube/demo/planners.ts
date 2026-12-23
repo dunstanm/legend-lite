@@ -36,7 +36,7 @@ interface EnginePlane {
   legendEnginePlanner(baseUrl: string, model: string, runtime: string): Planner & {
     useModel(model: string, runtime: string, how?: ModelOptions): void;
     withModel(model: string, runtime: string, how?: ModelOptions): Planner;
-    modelElements(text: string): Promise<unknown[]>;
+    modelElements(text: string, kinds?: readonly string[]): Promise<unknown[]>;
   };
 }
 
@@ -71,7 +71,7 @@ async function inTab(model: string): Promise<Engine> {
     models: {
       use: (next, runtime, how) => planner.useModel(next, runtime, how),
       another: (next, runtime, how) => planner.withModel(next, runtime, how),
-      elements: (text) => planner.modelElements(text),
+      elements: (text, kinds) => planner.modelElements(text, kinds),
     },
   };
 }
@@ -106,7 +106,7 @@ async function onServer(model: string, which: 'remote' | 'engine'): Promise<Engi
     models: {
       use: (next, runtime, how) => planner.useModel(next, runtime, how),
       another: (next, runtime, how) => planner.withModel(next, runtime, how),
-      elements: (text) => planner.modelElements(text),
+      elements: (text, kinds) => planner.modelElements(text, kinds),
     },
   };
 }
