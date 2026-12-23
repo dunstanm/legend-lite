@@ -398,8 +398,8 @@ test_suite(
 test_suite(
     name = "stress",
     tests = [
-        "//compatibility/test-runner:stress_suites",
         "//compatibility/test-runner:stress_suites_h2",
+        "//scripts/corpus:parity_test",
     ],
 )
 

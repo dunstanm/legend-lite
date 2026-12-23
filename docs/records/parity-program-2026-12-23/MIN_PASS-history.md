@@ -1,27 +1,12 @@
-package com.legend.integration;
+# The DuckDB stress gate's floor, as it stood when the rows replaced it (2026-12-23)
 
-import com.legend.testbackend.TestBackend;
-import com.legend.testbackend.TestBackends;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
+Until the parity program's step 1, gate 10 on DuckDB was `StressServiceSuitesTest`: one run of the stress corpus's
+service suites, held to a floor on the number of passing tests, `MIN_PASS`. The rows
+(`scripts/corpus/parity/stress-rows.tsv`, `docs/designs/2026-12-23-parity-program.md`) hold every test by name
+instead, and the class is deleted. Its dated notes are records, so they are kept here as they stood. The H2 gate
+(`StressServiceSuitesH2Test`) keeps its own floor.
 
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-/**
- * GATE 10 on DuckDB (//compatibility/test-runner:stress_suites): the stress corpus's service suites ({@link StressSuites}) on one seeded
- * session per distinct provisioning, shared across the tests that declare it (isolation by write detection: a session
- * that executed a statement with an effect is re-seeded before the next test). The count judged EQUAL to the referee may
- * only grow: raise {@link #MIN_PASS} with every leg that burns a bucket; never lower it. The measuring knobs (data
- * overrides, row dumps, one service, a session policy) are {@code bazel run //compatibility/test-runner:stress_tool}'s (Bazel workplan
- * P3-12).
- */
-@org.junit.jupiter.api.Tag("stress")   // GATE 10: its own gate, excluded from the core suite by tag
-@DisplayName("Stress corpus: service test suites through legend-lite (DuckDB)")
-class StressServiceSuitesTest {
-
+```java
     /** Tests judged equal to the referee (first full run 2026-09-16: 2,702 of 4,736). Shrink-proof. */
     static final int MIN_PASS = 5614;
     // MIN_PASS's steps, newest first:
@@ -132,18 +117,4 @@ class StressServiceSuitesTest {
     //     double division; pins; association anchors; F-M; F-O; orElse → coalesce; OR/range navigation aggregates;
     //     timestamp JSON spelling; isAlphaNumeric + firstHourOfDay on DuckDB + splitPart index base; view column kinds
     //     + grouped-predicate scoping + routed sub-join key demand)
-
-
-    @Test
-    void suites() throws Exception {
-        assertAtLeast(TestBackends.platform(), MIN_PASS);
-    }
-
-    /** One full run on {@code backend}, its pass count at or above {@code floor}. */
-    static void assertAtLeast(TestBackend backend, int floor) throws Exception {
-        StressSuites.Result r = StressSuites.run(new StressSuites.Config(backend, null, "", List.of(), null, com.legend.testing.TestOutputs.dir()));
-        assertFalse(r.pass().isEmpty(), "nothing passed — the harness itself is broken");
-        assertTrue(r.pass().size() >= floor, r.pass().size() + " tests passed, below the ratchet " + floor
-                + " — see stress-suites-fail*.txt in the test's outputs");
-    }
-}
+```

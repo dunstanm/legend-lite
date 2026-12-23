@@ -15,7 +15,7 @@ execute the corpus again. Its verdict is the one the corpus's quarantine list re
 
 | Measure | Legend-engine | Lite on DuckDB | Lite on H2 |
 |---|---|---|---|
-| The corpus's tests answered right, of 6,286 | 6,055 of its 6,172 testables | 5,813 | 5,725 |
+| The corpus's tests answered right, of 6,283 | 6,055 of its 6,172 testables | 5,813 | 5,725 |
 | The corpus's features a passing test reaches, of 138 | 138 | 102 | 94 |
 | Feature pairs a passing test reaches, of 820 | 381 | 349 | 348 |
 | Feature triples, of 10,660 | 1,571 | 1,485 | 1,488 |
@@ -28,7 +28,9 @@ features have no passing test, and they fall into seven causes (section 3).
 
 ## 2. Lite's stress verdicts as rows (a)
 
-The corpus holds 6,286 tests: 6,222 service tests, 60 mapping-suite tests and 4 function tests.
+The corpus holds 6,283 tests: 6,219 service tests, 60 mapping-suite tests and 4 function tests. (Corrected by step 1,
+whose run lists them by name: this page first said 6,286, counting 20 tests in the files lite leaves out where there
+are 17.)
 
 | Verdict | DuckDB | H2 |
 |---|---|---|
@@ -37,7 +39,7 @@ The corpus holds 6,286 tests: 6,222 service tests, 60 mapping-suite tests and 4 
 | wrong (other rows, or the database raises) | 65 | 66 |
 | not judged (an assertion kind the runner lacks) | 36 | 36 |
 | skipped (test data or a service form the runner lacks) | 12 | 12 |
-| never run: in a file lite leaves out | 20 | 20 |
+| never run: in a file lite leaves out | 17 | 17 |
 | never run: a mapping-suite or function test, no runner | 64 | 64 |
 
 Every row that is not right is in `step0/stress-not-right-duckdb.tsv` and `step0/stress-not-right-h2.tsv`, with its
@@ -52,7 +54,7 @@ verdict, its cause and lite's own message.
 | 64 | never run | mapping-suite and function tests: no runner |
 | 54 | refused | several mappings of the runtime bind the class (the model-to-model services) |
 | 36 | not judged | an `EqualTo` assertion |
-| 20 | never run | services in the eight files lite leaves out (model-to-model gaps, the Money measure) |
+| 17 | never run | services in two of the eight files lite leaves out (model-to-model gaps, the Money measure) |
 | 15 | refused | test data with a quoted CSV cell (the semi-structured documents) |
 | 12 | skipped | test data for several stores (10), a multi-execution service (2) |
 | 10 | refused | a graph fetch leaf that is a derived property over another class (the checked fetches) |

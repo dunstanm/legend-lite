@@ -62,7 +62,6 @@ COMPAT_TEST_SRCS = [
     # suites whose judge it uses
     "src/test/java/com/legend/integration/StressOnDeephaven.java",
     "src/test/java/com/legend/integration/StressServiceSuitesH2Test.java",
-    "src/test/java/com/legend/integration/StressServiceSuitesTest.java",
     "src/test/java/com/legend/integration/StressSuites.java",
     "src/test/java/com/legend/integration/StressTool.java",
     "src/test/java/com/legend/lowering/ToOneLaneEdgeTest.java",

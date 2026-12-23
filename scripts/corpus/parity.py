@@ -1,0 +1,289 @@
+"""
+The parity rows: the stress corpus on legend-lite, a row a test, and the features counted on those rows
+(docs/designs/2026-12-23-parity-program.md).
+
+  bazel run //scripts/corpus:parity                       the scoreboard and the work list, from the committed files
+  bazel run //scripts/corpus:parity -- --cause <words>    the rows of one cause
+  bazel run //scripts/corpus:parity -- --feature <id>     the rows that reach one feature
+  bazel run //scripts/corpus:update_parity                run the corpus and write the files again
+
+parity/stress-rows.tsv holds one line a test: what legend-engine does with it (quarantine.py), what lite does with it
+on DuckDB and why, and the pair matrix's constructs it reaches (stacking.py). parity/features.tsv holds one line a
+feature of executed.py and stacking.py: whether a test that passes on legend-engine reaches it, and whether one that
+lite also gets right does. Both are written by a run of the corpus (//compatibility/test-runner:stress_verdicts) and
+pinned: a pull request that moves a row shows the row in its diff.
+
+No count is committed. Every number this prints is counted from the rows.
+
+A ROW MAY LEAVE `same` ONLY ON THE USER'S WORD (AGENTS.md, "Bring to the user": a test whose answer moves). A row that
+becomes `same` is the work: update the files with it.
+
+The verdicts:
+  same      lite's answer is the calculator's
+  wrong     lite answers other rows, or the database raises where there is an answer
+  refused   lite says it cannot: the product, the test runner, or a test no runner here starts
+The cause is read from lite's own message by CAUSES below, until a refusal carries its feature's id.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from collections import Counter, defaultdict
+from itertools import combinations
+from pathlib import Path
+
+PINNED = Path(__file__).resolve().parent / "parity"
+ROWS_HEADER = ["test", "engine", "duckdb", "cause", "features"]
+FEATURES_HEADER = ["id", "family", "scope", "name", "engine", "duckdb", "blocked by"]
+
+# lite's message -> (verdict, cause), first match. A message none matches is refused under its own first words, so a
+# new refusal shows as a new cause and never joins an old one.
+CAUSES: list[tuple[str, str, str]] = [
+    (r"^matchesOracle: \$\S* expected \d+ elements, got \d+", "wrong", "a different number of rows"),
+    (r"^matchesOracle", "wrong", "a value differs"),
+    (r"Out of Range Error", "wrong", "the database raises"),
+    (r"^refused by name: assertion .* is not judged by this runner", "refused",
+     "the test runner: an assertion kind it does not judge"),
+    (r"^provisioning spans several stores", "refused", "the test runner: test data for several stores"),
+    (r"^multi-execution service", "refused", "the test runner: a multi-execution service"),
+    (r"^a mapping's (legacy )?test$", "refused", "the test runner: a mapping's tests"),
+    (r"^a function's test$", "refused", "the test runner: a function's tests"),
+    (r", a file lite leaves out$", "refused", "a file lite leaves out"),
+    (r"^harness: ", "refused", "the test runner: its own refusal"),
+    (r"no class admits the body", "refused", "a service whose query takes a parameter"),
+    (r"class-query dispatch needs exactly one", "refused", "several mappings of the runtime bind the class"),
+    (r"closing quote and the next comma", "refused", "test data: a quoted CSV cell"),
+    (r"^execute: derived graph leaf", "refused", "a graph fetch leaf that is a derived property over another class"),
+    (r"is mapped through multiple set IDs", "refused", "all() over a class mapped by several sets"),
+    (r"^execute: property '[^']*' of class '[^']*' is not mapped in mapping", "refused",
+     "a property the mapping maps another way"),
+    (r"expected StrictTime, got String", "refused", "a StrictTime literal"),
+    (r"does not bind to a connection", "refused", "a query over two stores"),
+    (r"an instance literal has no row scope", "refused", "an instance literal in a query"),
+    (r"unknown function", "refused", "a function lite does not have"),
+    (r"Collection element must have a multiplicity", "refused", "a collection of optional values"),
+]
+_CAUSES = [(re.compile(rx), v, c) for rx, v, c in CAUSES]
+
+
+def classify(kind: str, reason: str) -> tuple[str, str]:
+    if kind == "pass":
+        return "same", ""
+    for rx, verdict, cause in _CAUSES:
+        if rx.search(reason):
+            return verdict, cause
+    words = re.sub(r"\d+", "N", re.sub(r"'[^']*'", "'…'", reason))
+    return "refused", "unnamed: " + words[:80].strip()
+
+
+def read_ledgers(directory: Path) -> list[tuple[str, str, str]]:
+    """(test, kind, reason) for every line of the run's four ledgers."""
+    out = []
+    for kind in ("pass", "fail", "skipped", "notrun"):
+        path = directory / f"stress-suites-{kind}.txt"
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            test, _, reason = line.partition(" :: ")
+            out.append((test.strip(), kind, reason.strip()))
+    return out
+
+
+def testable(test: str) -> str:
+    return test.split(" / ")[0]
+
+
+def slug(name: str) -> str:
+    """A feature's id from its name in executed.py or stacking.py: `A2  join chain` -> `a2-join-chain`."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def family(name: str) -> str:
+    code = name.split()[0]
+    words = name[len(code):].strip()
+    if code == "--":
+        return "milestoning" if words == "milestoning" else "store"
+    if code == "Q1":
+        return "parameters" if words.startswith("parameter") else "query"
+    table = {"A": "mapping", "B": "mapping", "C2": "mapping", "C5": "mapping", "D": "store", "E2": "model-to-model",
+             "E3": "cross-store", "E4": "mapping", "E5": "relation mapping", "E6": "mapping", "U": "mapping",
+             "O9": "store", "S9": "semi-structured", "Q": "query", "Q4": "query", "M3": "milestoning",
+             "M5": "model-to-model", "R6": "relation mapping", "C8": "constraints", "T8": "tests"}
+    for key in (code, code[0]):
+        if key in table:
+            return table[key]
+    raise SystemExit(f"parity.py: no family for the feature '{name}': add its code to family()")
+
+
+def engine_verdict(name: str, quarantine) -> str:
+    if name in quarantine.ENGINE_QUARANTINE:
+        return quarantine.ENGINE_QUARANTINE[name][0]
+    if name in quarantine.HANGS:
+        return "hangs"
+    if name in quarantine.LITE_ONLY:
+        return "not run"
+    return "same"
+
+
+def write(directory: Path, rows_out: Path, features_out: Path) -> None:
+    import executed
+    import model
+    import quarantine
+    import stacking
+
+    c = model.load()
+    specs = executed.all_specs(c)
+    engine_bad = set(quarantine.ENGINE_QUARANTINE) | set(quarantine.HANGS)
+    constructs = stacking.profile(c, specs, set())
+
+    rows = []
+    seen = set()
+    for test, kind, reason in sorted(read_ledgers(directory)):
+        if test in seen:
+            raise SystemExit(f"parity.py: the run names {test} twice")
+        seen.add(test)
+        verdict, cause = classify(kind, reason)
+        name = testable(test)
+        feats = " ".join(sorted(slug(f) for f in constructs.get(name, ())))
+        rows.append((test, engine_verdict(name, quarantine), verdict, cause, feats))
+    _write_tsv(rows_out, "the stress corpus on legend-lite, a row a test", ROWS_HEADER, rows)
+
+    # a testable counts for lite when every one of its tests is the same
+    worst: dict[str, str] = {}
+    causes: dict[str, set[str]] = defaultdict(set)
+    for test, _engine, verdict, cause, _f in rows:
+        name = testable(test)
+        if verdict != "same":
+            worst[name] = "wrong" if "wrong" in (verdict, worst.get(name)) else "refused"
+            causes[name].add(cause)
+    ran = {testable(r[0]) for r in rows}
+    never = {s.name for s in specs} - ran
+    if never:
+        raise SystemExit(f"parity.py: the run has no row for {len(never)} services the generators emit: "
+                         f"{sorted(never)[:5]}")
+
+    def reached(bad: set[str]) -> set[str]:
+        """The features a testable outside `bad` reaches: executed.py's, and stacking.py's constructs."""
+        out = {n for n, ok, _w in executed.report(c, specs, bad) if ok}
+        return out | {f for feats in stacking.profile(c, specs, bad).values() for f in feats}
+
+    untestable = {n for n, ok, _w in executed.report(c, specs, engine_bad) if ok is None}
+    names = sorted({n for n, _ok, _w in executed.report(c, specs, engine_bad)}
+                   | {f for feats in constructs.values() for f in feats})
+    ids = Counter(slug(n) for n in names)
+    twice = [i for i, n in ids.items() if n > 1]
+    if twice:
+        raise SystemExit(f"parity.py: two features share an id: {twice}")
+
+    on_engine = reached(engine_bad)
+    right = reached(engine_bad | set(worst))
+    answered = reached(engine_bad | {n for n, v in worst.items() if v == "refused"})
+    # what blocks a feature lite does not get right: the causes whose testables, counted as the same, give it back
+    blockers: dict[str, list[str]] = defaultdict(list)
+    for cause in sorted({x for cs in causes.values() for x in cs}):
+        freed = {n for n, cs in causes.items() if cs == {cause}}
+        for f in reached(engine_bad | (set(worst) - freed)) - right:
+            blockers[f].append(cause)
+
+    features = []
+    for name in names:
+        if name in untestable:
+            engine, duckdb = "cannot be tested", "-"
+        elif name not in on_engine:
+            engine, duckdb = "no test", "no test"
+        else:
+            engine = "tested"
+            duckdb = "right" if name in right else "wrong" if name in answered else "refused"
+        why = "" if duckdb in ("right", "-", "no test") else "; ".join(blockers.get(name, ["several causes"]))
+        features.append((slug(name), family(name), "in", name, engine, duckdb, why))
+    features.sort()
+    _write_tsv(features_out, "the stress corpus's features, a row a feature", FEATURES_HEADER, features)
+
+
+def _write_tsv(path: Path, what: str, header: list[str], rows) -> None:
+    lines = [f"# {what} (scripts/corpus/parity.py; bazel run //scripts/corpus:update_parity)", "\t".join(header)]
+    for row in rows:
+        if any("\t" in cell or "\n" in cell for cell in row):
+            raise SystemExit(f"parity.py: a cell holds a tab or a line break: {row}")
+        lines.append("\t".join(row))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+
+
+def read_tsv(path: Path, header: list[str]) -> list[dict[str, str]]:
+    out = []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if lines[1].split("\t") != header:
+        raise SystemExit(f"parity.py: {path.name}'s columns are not {header}")
+    for line in lines[2:]:
+        cells = line.split("\t")
+        out.append(dict(zip(header, cells + [""] * (len(header) - len(cells)))))
+    return out
+
+
+def scoreboard(rows: list[dict[str, str]], features: list[dict[str, str]]) -> list[str]:
+    out = []
+    scoped = [f for f in features if f["scope"] == "in" and f["duckdb"] != "-"]
+    by = Counter(f["duckdb"] for f in scoped)
+    # a pair counts when one testable reaches both: on legend-engine when it is not quarantined, in lite when
+    # besides every one of its tests is the same
+    per: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for r in rows:
+        per[testable(r["test"])].append(r)
+    engine_pairs, lite_pairs = set(), set()
+    for name, rs in per.items():
+        feats = sorted(set(rs[0]["features"].split()))
+        if not feats or rs[0]["engine"] != "same":
+            continue
+        pairs = set(combinations(feats, 2))
+        engine_pairs |= pairs
+        if all(r["duckdb"] == "same" for r in rs):
+            lite_pairs |= pairs
+    out.append(f"features in scope {len(scoped)}: right in lite {by['right']}, refused {by['refused']}, "
+               f"wrong {by['wrong']}, no test {by['no test']}; pairs right in lite {len(lite_pairs)} of "
+               f"{len(engine_pairs)}; the floor: not measured yet")
+    verdicts = Counter(r["duckdb"] for r in rows)
+    out.append(f"tests {len(rows)}: same {verdicts['same']}, refused {verdicts['refused']}, wrong {verdicts['wrong']}")
+    out.append("")
+    out.append("THE WORK LIST: the tests lite does not answer the same, by cause")
+    causes = Counter((r["duckdb"], r["cause"]) for r in rows if r["duckdb"] != "same")
+    also = Counter((r["duckdb"], r["cause"]) for r in rows if r["duckdb"] != "same" and r["engine"] != "same")
+    blocked = Counter(c for f in scoped for c in f["blocked by"].split("; ") if c)
+    for (verdict, cause), n in sorted(causes.items(), key=lambda kv: (-kv[1], kv[0])):
+        notes = []
+        if blocked[cause]:
+            notes.append(f"blocks {blocked[cause]} features")
+        if also[(verdict, cause)]:
+            notes.append(f"{also[(verdict, cause)]} where legend-engine differs from the calculator too")
+        out.append(f"  {n:5d}  {verdict:8s} {cause}" + (f"   ({'; '.join(notes)})" if notes else ""))
+    out.append("")
+    out.append("THE FEATURES lite does not get right")
+    for f in scoped:
+        if f["duckdb"] not in ("right",):
+            out.append(f"  {f['duckdb']:8s} {f['family']:16s} {f['name']:44s} {f['blocked by']}")
+    return out
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    if args and args[0] == "--write":
+        # the two files to write, then the run's ledgers (one directory holds them)
+        rows_out, features_out = Path(args[1]), Path(args[2])
+        directories = {Path(a).parent for a in args[3:]}
+        if len(directories) != 1:
+            raise SystemExit(f"parity.py: the run's ledgers are in one directory, not {sorted(map(str, directories))}")
+        write(directories.pop(), rows_out, features_out)
+        return
+    rows = read_tsv(PINNED / "stress-rows.tsv", ROWS_HEADER)
+    features = read_tsv(PINNED / "features.tsv", FEATURES_HEADER)
+    if args and args[0] in ("--cause", "--feature"):
+        want = " ".join(args[1:])
+        hits = [r for r in rows if (want in r["cause"] if args[0] == "--cause" else want in r["features"].split())]
+        for r in hits:
+            print("\t".join(r[k] for k in ROWS_HEADER[:4]))
+        print(f"\n{len(hits)} rows", file=sys.stderr)
+        return
+    print("\n".join(scoreboard(rows, features)))
+
+
+if __name__ == "__main__":
+    main()

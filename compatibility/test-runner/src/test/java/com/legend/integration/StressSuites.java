@@ -16,9 +16,10 @@ import java.util.TreeMap;
  * THE STRESS CORPUS, EXECUTED, once: every {@code stress::} service's test suites run through
  * {@link ServiceTestRunner} — seed data provisioned from the corpus's own {@code ###Data} element, the query executed
  * through the platform, the answer judged against the referee's {@code EqualToJson} expectation. The gates
- * ({@link StressServiceSuitesTest} on DuckDB, {@link StressServiceSuitesH2Test} on H2) and the measuring tool
- * ({@code bazel run //compatibility/test-runner:stress_tool}, {@link StressTool}) each run it with their own {@link Config} (Bazel workplan
- * P3-12: the knobs left the test).
+ * ({@code //compatibility/test-runner:stress_verdicts} on DuckDB, whose ledgers become the pinned rows;
+ * {@link StressServiceSuitesH2Test} on H2) and the measuring tool
+ * ({@code bazel run //compatibility/test-runner:stress_tool}, {@link StressTool}) each run it with their own
+ * {@link Config}.
  */
 final class StressSuites {
 
@@ -38,8 +39,9 @@ final class StressSuites {
     record Config(TestBackend backend, ServiceTestRunner.Sessions sessions, String only, List<Path> overrides,
             Path rowsDir, Path outDir) {}
 
-    /** The verdicts, one line per test ({@code service / suite / test :: reason}). */
-    record Result(List<String> pass, List<String> fail, List<String> skipped) {}
+    /** The verdicts, one line per test ({@code service / suite / test :: reason}); {@code notRun} holds the tests of
+     *  the corpus no runner here takes: a mapping's and a function's, and those of the files lite leaves out. */
+    record Result(List<String> pass, List<String> fail, List<String> skipped, List<String> notRun) {}
 
     static Result run(Config c) throws Exception {
         long t0 = System.nanoTime();
@@ -146,6 +148,9 @@ final class StressSuites {
         Files.write(c.outDir().resolve("stress-suites-pass" + suffix + ".txt"), pass);
         Files.write(c.outDir().resolve("stress-suites-fail" + suffix + ".txt"), fail);
         Files.write(c.outDir().resolve("stress-suites-skipped" + suffix + ".txt"), skipped);
+        List<String> notRun = notRun(module.model(), only);
+        Files.write(c.outDir().resolve("stress-suites-notrun" + suffix + ".txt"), notRun);
+        System.out.printf("[suites] not run: %d tests no runner here takes%n", notRun.size());
         System.out.printf("[suites] pass=%d fail=%d skipped=%d of %d tests in %d ms (execution)"
                 + " — %d ms wall%n", pass.size(), fail.size(), skipped.size(),
                 pass.size() + fail.size() + skipped.size(), execNs / 1_000_000,
@@ -161,7 +166,56 @@ final class StressSuites {
                 .collect(java.util.stream.Collectors.groupingBy(s -> s, TreeMap::new,
                         java.util.stream.Collectors.counting()))
                 .forEach((k, v) -> System.out.printf("[suites] SKIP %5d  %s%n", v, k));
-        return new Result(pass, fail, skipped);
+        return new Result(pass, fail, skipped, notRun);
+    }
+
+    /** The corpus's tests this run never starts, one line each as a verdict's: the {@code stress::} mappings' and
+     *  functions' own tests in the model, and every test of the files left out, each parsed alone. */
+    private static List<String> notRun(com.legend.model.ParsedModel model, String only) throws Exception {
+        List<String> out = new ArrayList<>();
+        tests(model.elements(), true, "", out);
+        for (StressCorpus.File f : StressCorpus.excludedFiles()) {
+            var parsed = com.legend.Compiler.parseSources(
+                    List.of(new com.legend.Compiler.ModelSource(f.name(), f.text())));
+            tests(parsed.model().elements(), false, " in " + f.name() + ", a file lite leaves out", out);
+        }
+        out.removeIf(line -> !only.isEmpty() && !line.substring(0, line.indexOf(" / ")).contains(only));
+        out.sort(Comparator.naturalOrder());
+        return out;
+    }
+
+    private static void tests(List<? extends com.legend.model.PackageableElement> elements, boolean servicesRan,
+            String where, List<String> out) {
+        for (var el : elements) {
+            if (!el.qualifiedName().startsWith("stress::")) {
+                continue;
+            }
+            if (el instanceof com.legend.model.ServiceDefinition svc && svc.testSuites() != null && !servicesRan) {
+                for (var suite : svc.testSuites()) {
+                    for (var test : suite.tests()) {
+                        out.add(svc.qualifiedName() + " / " + suite.id() + " / " + test.id()
+                                + " :: a service's test" + where);
+                    }
+                }
+            } else if (el instanceof com.legend.model.LegacyMappingDefinition m) {
+                for (var suite : m.tests().suites()) {
+                    for (var test : suite.tests()) {
+                        out.add(m.qualifiedName() + " / " + suite.id() + " / " + test.id()
+                                + " :: a mapping's test" + where);
+                    }
+                }
+                for (var test : m.tests().legacy()) {
+                    out.add(m.qualifiedName() + " / legacy / " + test.name() + " :: a mapping's legacy test" + where);
+                }
+            } else if (el instanceof com.legend.model.FunctionDefinition f) {
+                for (var suite : f.testSuites()) {
+                    for (var test : suite.tests()) {
+                        out.add(f.qualifiedName() + " / " + (suite.id() == null ? "default" : suite.id()) + " / "
+                                + test.id() + " :: a function's test" + where);
+                    }
+                }
+            }
+        }
     }
 
     /** A failure reason with its specifics elided, so alike failures count together. */

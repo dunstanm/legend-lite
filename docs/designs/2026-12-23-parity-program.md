@@ -1,6 +1,8 @@
 # The parity program: the stress corpus is the measure, and the differences decide the work (2026-12-23)
 
-**Signed off:** Not yet signed off.
+**Signed off:** the user, 2026-12-23: "Yes signed off, focus on duckdb only, h2 can come later if we want". So the
+rows, the gates and the work list are DuckDB's; H2 keeps its own floor (`StressServiceSuitesH2Test.MIN_PASS`) until
+its column is wanted.
 
 **In one line:** the stress corpus is the measure of parity: every feature legend-engine can express, stacked in
 combinations, its answers from its own calculator. Make it complete, give every test a row (the features it reaches,
@@ -103,7 +105,7 @@ Step 0 measured before anything was built (2026-12-23, no product code;
 `docs/records/parity-program-2026-12-23/STEP-0.md`). The design's test was that the failing tests become a list a lane
 can take from, and that the features and pairs lite gets wrong or never meets are named. Both held:
 
-- **Tests:** of the corpus's 6,286, lite is right on 5,813 on DuckDB and 5,725 on H2. The rest fall into 12 causes.
+- **Tests:** of the corpus's 6,283, lite is right on 5,813 on DuckDB and 5,725 on H2. The rest fall into 12 causes.
   One is 171 tests: a service whose query takes a parameter, every such service in the corpus but one.
 - **Features, counted on lite's verdicts for the first time:** 102 of 138 on DuckDB, 94 on H2, against legend-engine's
   138. Pairs: 349 of legend-engine's 381. The 36 lost features have seven causes.
