@@ -625,9 +625,52 @@ class CommonsConnectionPoolTest {
         assertEquals(2, pool.open(DATABASES, "a") + pool.open(DATABASES, "c"));
     }
 
-    /** Many requests opening more databases than the most, at once: one thread closes at a time and the others go on,
-     *  and once every one is given back, the next open closes down to the most (the one closing reads the count again
-     *  when it is done, so no open that came meanwhile is left over it). */
+    /** While many requests open new databases at once, no more than the most are kept beside those being opened and
+     *  closed, though a close takes longer than an open. */
+    @Test
+    void whileManyOpenAtOnce_noMoreThanTheMostAreKept() throws Exception {
+        int threads = 8;
+        int most = 32;
+        repooled(settings(8, Duration.ofHours(1), most));
+        AtomicInteger live = new AtomicInteger();
+        AtomicInteger worst = new AtomicInteger();
+        ConnectionPool.Kind<Object> slow = new ConnectionPool.Kind<>("slow database", ConnectionPool.Shape.DATABASE,
+                held -> true, held -> {
+                    Thread.sleep(4);
+                    live.decrementAndGet();
+                });
+        java.util.concurrent.ExecutorService many = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        try {
+            List<java.util.concurrent.Future<?>> done = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                String thread = "slow " + t + " ";
+                done.add(many.submit(() -> {
+                    for (int i = 0; i < 100; i++) {
+                        pool.borrow(slow, ConnectionPool.Key.of(thread + i, List.of()), () -> {
+                            Thread.sleep(1);
+                            worst.accumulateAndGet(live.incrementAndGet(), Math::max);
+                            return new Object();
+                        }, null).giveBack(true);
+                    }
+                    return null;
+                }));
+            }
+            for (java.util.concurrent.Future<?> f : done) {
+                f.get(60, TimeUnit.SECONDS);
+            }
+        } finally {
+            many.shutdownNow();
+        }
+        // each request opens one at a time, and closes as many as were over when it looked: those of the others that
+        // had opened and not looked yet, and its own
+        int mostAtOnce = most + threads + threads * (threads + 1) / 2;
+        assertTrue(worst.get() <= mostAtOnce, worst.get() + " open at once of 800, the most kept " + most);
+        pool.closeIdle(slow);
+        assertEquals(0, live.get(), "each one kept is known to be idle, and closed");
+    }
+
+    /** Many requests opening more databases than the most, at once: once every one is given back, the next open closes
+     *  down to the most. */
     @Test
     void manyRequestsPastTheMostAtOnce_theCountComesBackToTheMost() throws Exception {
         repooled(settings(8, Duration.ofHours(1), 8));

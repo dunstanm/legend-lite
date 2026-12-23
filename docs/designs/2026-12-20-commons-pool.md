@@ -44,7 +44,8 @@ that the contributor should decide the two "with our facts - and our suggestion 
   8 connections with a server setting to raise them. Chosen, 2026-12-23: 30 seconds and 100 connections, the reasons
   under each.
 
-Changed by the contributor since, awaiting the owner's ruling: how a clash is told from another failure (departure (l)).
+Changed by the contributor since, awaiting the owner's ruling: how a clash is told from another failure (departure (l)),
+and how the closing past the most kept is shared (departure (f)).
 
 The list of what exec may do beyond sending a plan's statements names the rerun as its fourth case, (d), on the owner's
 word of the same day: `docs/TENET_CHARTER.md` (A3), `AGENTS.md` (invariant 3) and its ruling
@@ -235,25 +236,39 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     when a borrower opens one more past it, the idle one unused longest is closed (borrowed at once, emptied, its slot
     given back empty, never dropped), and one lent meanwhile is passed over. Where every one is lent, more stay kept
     until one is not: no request is refused for the count. Connections are outside it, as on the keeper.
-  - One borrower closes at a time, and no more than the count was over when it looked; one that finds another
-    closing goes on, and what its open put over the most is closed by the next borrower that opens one (where none
-    does, the count stays over by as many until then). Each idle one is claimed before it is closed, so no two
-    closers race for it. Measured 2026-12-21, 1,000 databases in use on 64 threads, the most 64, against the same run
-    with the most never reached (the machine loaded, so only the same run's numbers compare):
+  - Each borrower that opens one takes on, in one step, what the count is over by, and closes as many before it goes on,
+    so closing keeps pace with opening; what it could not close, every other one lent, is counted again for the next
+    that opens one. Changed by the contributor on 2026-12-23, awaiting the owner's ruling: until then one borrower
+    closed at a time and the others went on, and the independent review of that day measured the count growing for as
+    long as the requests came. In-memory DuckDB databases, each request on a new key, the most 64, 16 cores, the count
+    read each second for six seconds:
+
+    | requests at once | one borrower closes at a time | each closes what it is over by (taken) | the keeper, on `main` |
+    |---|---|---|---|
+    | 16 | 211 rising to 547, still rising | 64 to 73 | 54 to 61 |
+    | 8 | 140 to 217 | 64 to 67 | |
+    | 4 | 64 to 68 | 64 to 65 | |
+
+    In those six seconds 16 requests at once opened 658 databases, 5,375 and 4,849. The price is where a database costs
+    nothing to open or close, measured 2026-12-21, 1,000 databases in use on 64 threads, the most 64, against the same
+    run with the most never reached (the machine loaded, so only the same run's numbers compare; the last row
+    2026-12-23, when the row above it gave 31,797 and 32,629):
 
     | how the closing is shared | requests a second (uncapped) | median borrow | worst borrow |
     |---|---|---|---|
     | every borrower closes at each open (the keeper's shape) | 2,519 (54,307) | 23 ms | 170 ms |
     | one borrower closes until under the most | 35,885 to 47,935 (55,085 to 69,862) | 1.2 to 1.4 µs | 1.3 s |
     | each borrower closes its share, each one claimed | 19,224 to 23,452 (58,156 to 69,881) | 1.3 to 1.5 ms | 7 ms |
-    | one borrower closes at a time, no more than the count was over (taken) | 39,134 to 43,173 (47,623 to 53,593) | 1.3 to 1.4 µs | 160 to 200 ms |
+    | one borrower closes at a time, no more than the count was over (taken until 2026-12-23) | 39,134 to 43,173 (47,623 to 53,593) | 1.3 to 1.4 µs | 160 to 200 ms |
+    | each borrower closes what the count is over by, taken on in one step (taken) | 14,368 to 17,554 (48,874 to 51,198) | 1.6 to 2.0 ms | 7 to 54 ms |
 
-    Rerun on a quiet machine (2026-12-22, load 4 to 10), the taken row: 27,062 to 43,158 requests a second against
-    52,881 to 66,608 uncapped (46 to 65%), the borrow 1.3 to 1.4 µs at the median and 14 to 21 µs at the 99th
-    percentile, but 15 to 39 ms at the 99.9th and 165 to 218 ms at worst, where uncapped it was 2 to 11 ms. So the cap
-    still adds a tail where more databases are in use than the most. Thirty-two keys on the same 64 threads, never
-    over the most but two threads to a key, reach 45 ms at the 99.9th percentile and 140 to 158 ms at worst: the tail
-    is likely threads parking and waking while they wait, which the cap's closing adds, but this is not shown.
+    Rerun on a quiet machine (2026-12-22, load 4 to 10), the row taken until 2026-12-23: 27,062 to 43,158 requests a
+    second against 52,881 to 66,608 uncapped (46 to 65%), the borrow 1.3 to 1.4 µs at the median and 14 to 21 µs at
+    the 99th percentile, but 15 to 39 ms at the 99.9th and 165 to 218 ms at worst, where uncapped it was 2 to 11 ms.
+    So the cap still adds a tail where more databases are in use than the most. Thirty-two keys on the same 64
+    threads, never over the most but two threads to a key, reach 45 ms at the 99.9th percentile and 140 to 158 ms at
+    worst: the tail is likely threads parking and waking while they wait, which the cap's closing adds, but this is
+    not shown.
   - Not the library's `maxTotal`, which stays -1: with a bound, its `create()` runs `clearOldest()`, which closes
     15% + 1 of all idle things, even for a borrower waiting on a busy key; with every thing lent, it refuses the
     borrower as busy, where the keeper never refused for the count.
@@ -449,7 +464,8 @@ database, connections), never by who is asking, so it is no flag by the ruling's
   demand and a lent one is not. From the Fable review, 2026-12-21: a failed open's and a spoiled thing's place back
   among the key's idle places, empty (item 3; against the old give-back it finds none); two failed opens on a key
   nobody held, 2,000 times, each answered its own failure and never busy (20,000 timed out at the small test's minute
-  on CI's runner); many requests past the most at once, the count back to the most at the next open (departure (f));
+  on CI's runner); many requests past the most at once, the count back to the most at the next open (departure (f)),
+  and since 2026-12-23 bounded while they run, with a close that takes longer than an open;
   a thread asking again for a database it holds refused at once, and lent it again once it is given back on another
   thread (departure (h)).
 - **`CommonsConnectionPoolTest`'s busy and stop cases** (`aWaitForADatabaseEndsBusyOrStopped`,
