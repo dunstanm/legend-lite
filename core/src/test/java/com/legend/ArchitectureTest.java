@@ -1589,6 +1589,21 @@ final class ArchitectureTest {
             .check(CORE_AND_EDGE_CLASSES);
     }
 
+    /** The pooling library is one class's detail: another class that named it would be a second pool, or would tie its
+     *  callers to the library. The users are listed, so a rule that saw none of them fails too. */
+    @Test
+    void theConnectionPoolAloneReachesItsLibrary() {
+        java.util.Set<String> users = new java.util.TreeSet<>();
+        for (com.tngtech.archunit.core.domain.JavaClass c : CORE_AND_EDGE_CLASSES) {
+            if (c.getDirectDependenciesFromSelf().stream()
+                    .anyMatch(d -> d.getTargetClass().getPackageName().startsWith("org.apache.commons.pool2"))) {
+                users.add(c.getName().replaceFirst("\\$.*", ""));
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Set.of("com.legend.exec.ConnectionPool"), users,
+                "the classes that depend on Apache Commons Pool");
+    }
+
     /** The classes of a legacy mapping's expansion (the normalizer on demand, 2026-12-16; the census's list,
      *  docs/records/normalizer-on-demand-2026-12-16/ERRORS.md): MappingNormalizer's synthesis and what it calls. A
      *  nested class is its outer class's. */
