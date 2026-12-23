@@ -1,8 +1,9 @@
 # What exec keeps open, kept by Commons Pool in exec (2026-12-20)
 
-**Status:** proposed by the contributor, awaiting the owner's ruling. Not signed off. A spike on the scratch branch
-`claude/commons-pool-spike` implements it, and its tests pass (below). Nothing here lands without the owner's word. It
-proposes to reverse these of the owner's rulings, each named where it is departed from:
+**Status:** proposed by the contributor, awaiting the owner's ruling, but for departures (g) and (l), ruled 2026-12-23
+(below this list). Not signed off. A spike on the scratch branch `claude/commons-pool-spike` implements it, and its
+tests pass (below). Nothing here lands without the owner's word. It proposes to reverse these of the owner's rulings,
+each named where it is departed from:
 - **D35** (ruled 2026-12-13, "3 - okay": one keeper in exec for files and in-memory databases, no library) and the
   serving path's step 6, which put the server database's pool in that keeper: `exec.Keeper` is deleted, and everything
   it kept is kept in one Apache Commons Pool in exec (departure (b)).
@@ -22,6 +23,18 @@ proposes to reverse these of the owner's rulings, each named where it is departe
   most 8 connections a pool): 100, legend-engine's default (departure (k), 2026-12-22).
 - **The core reaches no jar** (`tools/deps/CoreClosureTest`, "a design change: it is the user's word"): exec reaches
   `commons-pool2` (departure (a)).
+
+**Ruled 2026-12-23: departures (g) and (l), and nothing else on this page.** The owner was asked to approve three things
+and answered "Yes":
+1. DuckDB files are opened to write, even when lite only reads them (departure (g)). They had asked for its read-only
+   transactions themselves: "we want to lock down read with begin tran read only".
+2. A write is run again when two clash (departure (l)).
+3. The tests change to match: `KeptDuckDbFilesTest`, and the deleted case of `RunStopTest` ("Tests moved, changed or
+   deleted", below).
+
+Still to do before this lands: the list of what exec may do beyond sending a plan's statements names three cases, not
+yet this one, in `docs/TENET_CHARTER.md` (A3), `AGENTS.md` (invariant 3) and `docs/TOTAL_WALL_START_HERE_2026_11_11.md`
+(§5.5).
 
 Draft PR #410 patches the keeper's sweep (below). If this lands, the keeper and #410's patches go with it; #410 is left
 as it is.
@@ -231,8 +244,8 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     15% + 1 of all idle things, even for a borrower waiting on a busy key; with every thing lent, it refuses the
     borrower as busy, where the keeper never refused for the count.
 - **(g) A kept file is opened once, read-write, and each request joins it with a connection of its own (D27).** Changed
-  2026-12-23: proposed on the pull request from the owner's side, awaiting the owner's ruling. Until then this page lent
-  one read-write session a file to one request at a time.
+  2026-12-23: proposed on the pull request from the owner's side, and ruled the same day (above). Until then this page
+  lent one read-write session a file to one request at a time.
   - As on the keeper: the file stays open between requests (not opened once a request: the case that HOMEWORK 15 (c)
     found refusing "Unique file handle conflict", and against which `knee/runs.txt`, run 5, measured 13 to 36% more
     queries a second with it kept) and is closed when idle; requests on it run at once, each on a connection of its own,
@@ -322,7 +335,7 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     (Evidence, "At 100 connections a key").
 
 - **(l) A write that clashed with another on a DuckDB file is run again, six times at most (D27's "never a retry";
-  charter A3).** Proposed 2026-12-23 with (g), awaiting the owner's ruling.
+  charter A3).** Proposed 2026-12-23 with (g), and ruled with it the same day (above).
   - DuckDB makes no write wait for another: where two transactions change one row, it refuses the second ("Conflict on
     update!"), as its statement runs or at its commit. On `main` the client gets that refusal. DuckDB's documentation
     says what to do with it: "A common workaround when a transaction conflict is encountered is to rerun the transaction"
