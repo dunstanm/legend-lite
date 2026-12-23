@@ -205,6 +205,10 @@ class PricingValuesTest extends AbstractDatabaseTest {
     void theBookIsWorthWhatQuantLibSays() throws Exception {
         try (Book book = new Book(resource("book.csv")).withDays("%2025-06-01", "%2037-06-30")) {
             Map<String, Double> found = book.values(VALUATIONS, TRADES, "MAIN");
+            // struck at its curves' own rate, a trade is worth nothing
+            for (String par : List.of("At its par rate", "FRA at its forward", "Deposit at the curves rate")) {
+                assertEquals(0, found.keySet().stream().filter(k -> k.startsWith("NOON|MAIN|" + par + "|")).mapToDouble(found::get).sum(), TOLERANCE, par);
+            }
             // the other model has curves for one market, which two of the valuations read
             found.putAll(book.values(VALUATIONS + "->filter(v|$v.MARKET_ID == 'NOON')", TRADES, "OTHER"));
             assertWorth(quantLib(l -> true), found);
@@ -285,7 +289,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A status not known|A status not known|INVALID_TRADE|its status is not one trade-capture knows
             A term the tables do not hold|A term the tables do not hold|UNPRICED_TERMS|A term the tables do not hold has a term the tables do not hold
             A timing not known|FIXED|INVALID_PAYOUT|its timing is not on the list: PERIOD_MIDDLE
-            An FRA|FLOATING|UNPRICED_TERMS|it is paid at PERIOD_START_DISCOUNTED
+            An Australian FRA|FLOATING|UNPRICED_TERMS|it is paid at PERIOD_START_DISCOUNTED_AFMA
+            An FRA not fixed|FLOATING|MISSING_FIXING|EUR-EURIBOR-3M on 2026-12-18
             An averaged rate|FLOATING|UNPRICED_TERMS|its overnight rate is AVERAGED
             An index with a convention not known|FLOATING|MISSING_RATE_INDEX|EUR-ODD leaves out a convention, or names one that is not on the list
             An index with no conventions|FLOATING|MISSING_RATE_INDEX|EUR-NONE has no conventions
@@ -344,6 +349,10 @@ class PricingValuesTest extends AbstractDatabaseTest {
             Wrong in many ways|FIRST AFTER LAST|INVALID_PAYOUT|its dates make no schedule
             Wrong in many ways|FIRST OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
             Wrong in many ways|FIXED WITH A SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
+            Wrong in many ways|FRA AND A SPREAD|INVALID_PAYOUT|paid at its start, it is an FRA, which has an index and a fixed rate and no spread
+            Wrong in many ways|FRA AND NO FIXED RATE|INVALID_PAYOUT|paid at its start, it is an FRA, which has an index and a fixed rate and no spread
+            Wrong in many ways|FRA AND NO INDEX|INVALID_PAYOUT|paid at its start, it is an FRA, which has an index and a fixed rate and no spread
+            Wrong in many ways|FRA ON AN OVERNIGHT RATE|UNPRICED_TERMS|it is paid at its start, on an overnight rate
             Wrong in many ways|FREQUENCY|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|INDEX AND NO SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
             Wrong in many ways|LAG|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
@@ -393,6 +402,9 @@ class PricingValuesTest extends AbstractDatabaseTest {
                     + "->filter(t|$t.TRADE_ID->in(['EURIBOR 1W leg', 'EURIBOR leg fixed today', 'Fixes 5 days before', 'ESTR swap 5y',"
                     + " 'SOFR leg under way', 'Term SOFR swap 5y', 'The same swap with the fund', 'SONIA swap 5y',"
                     + " 'Read from broken curves'])), 'BROKEN')" + shown)));
+            // curves that cannot be read stop only the trades that read them
+            Map<String, Double> beside = book.values(AT_NOON, TRADES + "->filter(t|$t.TRADE_ID == 'Deposit at the curves rate')", "BROKEN");
+            assertEquals(-1e7 * Math.exp(-0.02 * 2 / 365), beside.get("NOON|BROKEN|Deposit at the curves rate|PAYOUT|AMOUNT|EUR"), TOLERANCE);
             String good = TRADES + "->filter(t|$t.TRADE_ID == 'At its par rate')";
             assertEquals("""
                     At its par rate|At its par rate|DUPLICATE_KEY|MONDAY, or its market MONDAY, is on file twice
