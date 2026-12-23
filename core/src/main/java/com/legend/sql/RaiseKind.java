@@ -83,7 +83,8 @@ public enum RaiseKind {
     FILE_KEY_TWICE,
     /** A time zone an ingest names that the database has not. Operand: the zone. */
     TIME_ZONE_NOT_KNOWN,
-    /** A table a load lands in that holds another ingest's rows. Operand: the table. */
+    /** A table a load lands in that holds another ingest's rows, or rows of no batch it knows of. Operands: the table, and
+     *  for the second where its batches are recorded. */
     TABLE_OF_ANOTHER_INGEST,
     /** A load whose request has landed with other files. Operand: the request's id. */
     REQUEST_LANDED_OTHERWISE,

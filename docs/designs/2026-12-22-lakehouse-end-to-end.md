@@ -149,7 +149,8 @@ go ten minutes after its last query.
 nine columns `#I{…|metadata}#` returns, a row for each dataset in each batch; and `batch_lock`, a row for each ingest,
 with its last batch number. (Amended 2026-12-23: they were in the database's own schema, whatever the ingest's.) The
 lock is a table of its own, as it is in legend-engine's loader: it has to be there before a batch begins, and
-`batch_metadata` lists the batches that landed.
+`batch_metadata` lists the batches that landed. A dataset's table that holds rows, and of which that `batch_metadata`
+has no batch, is refused: numbered from 1, the next batches would be mixed with the ones that brought those rows.
 
 **The same load twice lands once.** A load has a request id: the caller's (`eod-2026-12-22`), or else the SHA-256 of its
 files. An id that has landed does nothing and says which batch it was; the same id with other files is refused. Two

@@ -145,9 +145,10 @@ public enum ErrorKind implements ErrorCode {
     FILE_KEY_TWICE(Form.of(1, "two of its rows have the same %1$s")),
     /** [the zone]: lite's own. */
     TIME_ZONE_NOT_KNOWN(Form.of(1, "the database has no time zone named %1$s")),
-    /** [the table]: lite's own. */
+    /** [the table], or [the table, where its batches would be recorded]: lite's own. */
     TABLE_OF_ANOTHER_INGEST(Form.of(1, "the table %1$s holds another ingest's rows: give this one a dataset group of its"
-            + " own (datasetGroup=...)")),
+            + " own (datasetGroup=...)"),
+            Form.of(2, "the table %1$s holds rows that no batch in %2$s brought")),
     /** [the request's id]: lite's own. */
     REQUEST_LANDED_OTHERWISE(Form.of(1, "the request %1$s has landed with other files: another delivery needs an id of"
             + " its own")),

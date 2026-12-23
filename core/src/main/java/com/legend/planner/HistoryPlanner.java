@@ -378,7 +378,7 @@ public final class HistoryPlanner {
         private void takeNumber() {
             write(new SqlDml.Update(lock.schema(), LOCK, lock.quoting(), "l", Map.of(), List.of(new SqlDml.Update.Assignment(
                     "batch_id", false, column("l", "batch_id"))), ofIngest()));
-            refuse(Stream.concat(landings.stream().map(this::ofAnotherIngest), Stream.of(landedOtherwise())).toList());
+            refuse(Stream.concat(landings.stream().flatMap(this::notItsOwn), Stream.of(landedOtherwise())).toList());
             SqlSource last = new SqlSource.Subselect(select(read(lock, "l"), ofIngest(), List.of(value("batch_id",
                     SqlType.Scalar.BIGINT, new SqlAgg.Reducer(SqlAgg.Fn.MAX, List.of(column("l", "batch_id")), false,
                             List.of())))), "n", null);
@@ -396,13 +396,19 @@ public final class HistoryPlanner {
                     SqlType.Scalar.VARCHAR, new SqlExpr.Case(why, null, SqlExpr.Reason.RAISE)))), dialect, target)));
         }
 
-        /** {@link #METADATA} says that {@code l}'s table holds another ingest's rows, or does not say whose. */
-        private SqlExpr.Case.When ofAnotherIngest(Landing l) {
+        /** {@link #METADATA} says that {@code l}'s table holds another ingest's rows, or does not say whose; or the table
+         *  holds rows of which it says nothing: numbered from the first, this ingest's batches would be taken for theirs. */
+        private Stream<SqlExpr.Case.When> notItsOwn(Landing l) {
             SqlExpr whose = SqlExpr.Call.of(SqlFn.COALESCE, member("additional_metadata", INGEST), text(""));
             SqlExpr anothers = new SqlExpr.Exists(select(read(metadata, "m"), and(is("table_name", l.name()),
                     not(EqSame.ofThePlansOwn(whose, text(ingest)))), List.of(one())));
-            return new SqlExpr.Case.When(anothers, SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
-                    RaiseKind.TABLE_OF_ANOTHER_INGEST, List.of(text(l.name())))));
+            SqlExpr nobodys = and(new SqlExpr.Exists(select(read(kept(l), "t"), null, List.of(one()))), not(
+                    new SqlExpr.Exists(select(read(metadata, "m"), is("table_name", l.name()), List.of(one())))));
+            String recorded = metadata.schema() == null ? METADATA : metadata.schema() + "." + METADATA;
+            return Stream.of(new SqlExpr.Case.When(anothers, SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(
+                    RaiseKind.TABLE_OF_ANOTHER_INGEST, List.of(text(l.name()))))), new SqlExpr.Case.When(nobodys,
+                            SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.TABLE_OF_ANOTHER_INGEST, List.of(
+                                    text(l.name()), text(recorded))))));
         }
 
         /** This request has landed, and not with these files: one of another dataset, or another file of one of these. */

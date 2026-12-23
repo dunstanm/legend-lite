@@ -484,6 +484,14 @@ abstract class HistoryLoads {
         first.change("UPDATE batch_metadata SET additional_metadata = NULL");
         assertTrue(refused("nobody's", () -> first.load(null, "Trades", "ID\n9\n")).contains(
                 "the table trades holds another ingest's rows"));
+        // rows no batch says anything of: numbered from 1 again, a delivery that landed would land twice
+        first.change("DELETE FROM batch_metadata");
+        before = first.rows("SELECT * FROM Trades ORDER BY 1");
+        for (String file : List.of("ID\n1\n", "ID\n9\n")) {
+            assertTrue(refused("unrecorded", () -> first.load(null, "Trades", file)).contains(
+                    "the table trades holds rows that no batch in batch_metadata brought"));
+            assertEquals(before, first.rows("SELECT * FROM Trades ORDER BY 1"));
+        }
     }
 
     /** Where its ingest says nothing of it, a date or a time is written as ISO 8601 has it: every other way is refused,
