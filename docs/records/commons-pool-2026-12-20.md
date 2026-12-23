@@ -430,6 +430,9 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     that a cancel of this run's reaches. The third cancel also comes 150 ms after a stop, on a healthy network too.
   - Why ten seconds: the PostgreSQL driver's own cancel waits as long for a network that does not answer, and a shorter
     time would cut a run that is undoing its work.
+  - The close goes by the clock, not by finding the network silent: on a healthy network too, a stopped run still
+    committing or undoing after ten seconds has its connection closed: undone work stays undone, and a commit
+    on its way may or may not have landed, as on any connection lost then.
   - What it does not cover: a thread stuck writing over TLS (a file's bytes on their way as the network goes silent),
     which Java's TLS socket waits for before it closes, so that load ends only when the operating system gives the
     connection up (tried on PostgreSQL 17: a read over TLS ends at once, a write not within 15 seconds); MongoDB's
@@ -444,8 +447,8 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     - H2's and SQLite's: nothing.
   - `SilentNetworkPostgresTest`: two requests that hold every place, the network silent under them, each answered 504, the
     next request on another road answered while it is still silent. `ServerPoolPostgresTest` and
-    `HistoryLoadsPostgresTest`: a read, a transaction's end, a setup and a file's bytes each end once cut, the connection
-    not kept, and one given back not cut.
+    `HistoryLoadsPostgresTest`: a read, a transaction's end, a setup and a file's bytes (pooled, and signed in on a
+    connection of its own) each end once cut, the connection not kept, and one given back not cut.
 
 ## The one-seam goal
 

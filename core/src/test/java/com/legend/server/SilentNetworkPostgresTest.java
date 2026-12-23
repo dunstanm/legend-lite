@@ -80,6 +80,11 @@ class SilentNetworkPostgresTest {
                 assertEquals(504, stopped.statusCode(), stopped.body());
                 assertEquals("deadline", ((Json.Obj) Json.parse(stopped.body())).getString("kind"), stopped.body());
             }
+            // a run is out once its answer is written, a moment after its client has read it
+            long end = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+            while (carried.transport().runsInside() > 0 && System.nanoTime() - end < 0) {
+                Thread.onSpinWait();
+            }
             assertEquals(0, carried.transport().runsInside(), "no run is left inside");
             assertAnswered(client.send(ask(carried, name, EmbeddedPostgres.shared().port()),
                     HttpResponse.BodyHandlers.ofString()));
