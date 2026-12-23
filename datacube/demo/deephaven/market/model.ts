@@ -9,8 +9,7 @@
 //      server, each an execution context of the data space `market::TradingDesk`.
 // A page plans the corpus's classes (marketdata::MarketTrade, products::Instrument, ...) through the desk's data space:
 // its contexts read the desk's data product, whose mapping includes each area's data space (market.pure). The desk's
-// saved queries name the screens' functions (screens.ts) and the data space; the page names the context it runs on
-// (Open With ▸).
+// saved queries name the screens' functions and the data space; the page names the context it runs on (Open With ▸).
 
 /** The desk's model: its three files' text, joined as a project's files are (the corpus, the desk's own, the
  *  environments). */
@@ -21,8 +20,8 @@ export const DESK_MODEL = (corpus: string, desk: string, environments: string): 
 export const DESK_SPACE = 'market::TradingDesk';
 
 /** The project the desk's three files are, a version the site releases (demo/releases/index.json, its trading model the
- *  markets project's copy): every screen's saved query belongs to it (screens.ts `marketSource`), and the desk reads its
- *  model from the model home by it (desk.ts). */
+ *  markets project's copy): every screen's saved query belongs to it, and the desk reads its model from the model
+ *  home by it (desk.ts). */
 export const MARKET_PROJECT = { groupId: 'org.finos.legend.lite.demo', artifactId: 'trader-screens', versionId: 'local' } as const;
 
 /** The desk among Open…'s Examples (`#example=trading-desk`). */
