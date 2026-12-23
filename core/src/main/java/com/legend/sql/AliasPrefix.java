@@ -3,6 +3,8 @@
 
 package com.legend.sql;
 
+import java.util.function.UnaryOperator;
+
 /**
  * Every source alias of a query, and every reference to one, under a
  * PREFIX — the statement-wide alias uniqueness the renderers rely on
@@ -18,18 +20,23 @@ package com.legend.sql;
  */
 public final class AliasPrefix extends SqlRewriter {
 
-    private final String prefix;
+    private final UnaryOperator<String> name;
 
-    private AliasPrefix(String prefix) {
-        this.prefix = prefix;
+    private AliasPrefix(UnaryOperator<String> name) {
+        this.name = name;
     }
 
     public static SqlQuery apply(String prefix, SqlQuery q) {
-        return new AliasPrefix(prefix).rewriteRoot(q);
+        return renamed(q, alias -> prefix + alias);
+    }
+
+    /** {@code q}, each alias in it the one {@code name} gives. */
+    public static SqlQuery renamed(SqlQuery q, UnaryOperator<String> name) {
+        return new AliasPrefix(name).rewriteRoot(q);
     }
 
     private String p(String alias) {
-        return prefix + alias;
+        return name.apply(alias);
     }
 
     @Override
@@ -64,6 +71,7 @@ public final class AliasPrefix extends SqlRewriter {
             case SqlExpr.Column c when c.table() != null ->
                     new SqlExpr.Column(p(c.table()), c.name(), c.type(), c.origin());
             case SqlExpr.Star st when st.table() != null -> new SqlExpr.Star(p(st.table()));
+            case SqlExpr.StarExcept st when st.table() != null -> new SqlExpr.StarExcept(p(st.table()), st.except());
             case SqlExpr.RowOrder ro when ro.table() != null -> new SqlExpr.RowOrder(p(ro.table()));
             default -> e;
         };

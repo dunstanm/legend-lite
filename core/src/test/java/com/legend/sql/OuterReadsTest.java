@@ -8,7 +8,9 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,6 +53,18 @@ class OuterReadsTest {
         assertTrue(OuterReads.in(new SqlUnion(List.of(select(T, col("t")), select(T, col("o"))), true, List.of())));
         assertTrue(OuterReads.in(select(T, new SqlExpr.WindowCall(new SqlAgg.ValueFn(SqlAgg.Fn.LAG, List.of(col("o"))),
                 List.of(), List.of(), null))));
+    }
+
+    @Test
+    void whatItReadsAroundItIsNamed() {
+        assertEquals(Set.of(), OuterReads.of(select(T, col("t"))));
+        assertEquals(Set.of("o", "p"), OuterReads.of(select(T, times(col("o"), new SqlExpr.ScalarSubquery(
+                select(level(select(T, col("p")), "u"), times(col("u"), col("t"))))))));
+        // a lambda's parameter is around what the lambda does not hold
+        SqlExpr parameter = SqlExpr.Column.derived(null, "x");
+        assertEquals(Set.of(OuterReads.UNNAMED), OuterReads.of(select(T, times(col("t"), parameter))));
+        assertEquals(Set.of(), OuterReads.of(select(T, new SqlExpr.Lambda(List.of("x"), parameter))));
+        assertFalse(OuterReads.in(select(T, parameter)));
     }
 
     /** A derived table named as a source around the query reads that source, not itself. */

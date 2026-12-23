@@ -2,8 +2,8 @@
 
 The user, 2026-12-21: "We should definitely fix all of these bugs … Let's write down list of bugs so we don't lose
 them". Each is to be fixed in lite as a product change, with its own tests; the spike's workaround is named only to say
-how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 6, 10, 12, 16, 17, 25, 32
-and 33, but for what each says is left.
+how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 6, 10, 12, 16, 17, 25, 32,
+33 and 35, but for what each says is left.
 
 ## Wrong answers
 
@@ -21,6 +21,37 @@ and 33, but for what each says is left.
    - *Fix:* finish S20 on those lanes, writing a Float literal as a DOUBLE. It may change some tests' printed
      answers, which go to the user first.
    - *Spike's workaround:* the seeds compute their Floats from a column (`$x.g - $x.g`).
+37. **In a graph fetch a computed property takes a missing value for one.** `worth() { $this.amt *
+    $this.rates->filter(r | ..)->toOne().rate }` answers 300.0 for an amount of 300 with no rate, with no error. In a
+    `project` the same property is empty.
+    - *Measured:* DuckDB and Snowflake.
+    - *Why:* in a graph fetch lite writes the two as a list and takes its product, which passes over an empty element.
+    - *Fix:* the plain `*` that `project` writes, since each side is one value. Databricks refuses the list (35).
+38. **`distinct()->toOne()` of looked-up values answers the whole list, with no error.** In a column,
+    `filter(r | ..)->map(r | $r.name)->distinct()->toOne()` answers `[A]` for the text `A`, a `length()` after it is 3,
+    and three different names come back as `[A, B, C]`.
+    - *Measured:* DuckDB. Snowflake refuses the query.
+    - *Why:* `distinct` makes the rows a list, and the `toOne` after it still takes them for rows, which the database
+      would count.
+    - *Fix:* the list's one element, and an error for more, as lite does for any other list.
+39. **On Snowflake a list inside an object is `null` where it has no rows.** `graphFetch(#{Trade{id, rates{rate}}}#)`
+    answers `"rates":null` for a trade with no rates; DuckDB answers `"rates":[]`.
+    - *Why:* the list is a subquery that reads the row around it, and Snowflake gives such a subquery no value at all
+      where no row matches, not the empty list its `ARRAY_AGG` gives elsewhere.
+    - *Fix:* an empty list in its place, as DuckDB's SQL has.
+41. **A sum that reads the row around it can read its own row instead, with no error.** `trades->extend(~v: t |
+    book->filter(q | $q.k == $t.k)->aggregate(~y: q | $q.x * $t.x : y | $y->sum())->map(q | $q.y)->toOne())` multiplies
+    the book's `x` by itself where both tables have an `x`: 20 where 600 is right. With another name for the trade's column
+    it is refused ("aggregate reference 'n' cannot be resolved even after isolation"). Written `map(q | $q.x *
+    $t.x)->sum()` it is right.
+    - *Measured:* DuckDB; lite's SQL reads the wrong table, so on every database.
+    - *Why:* a group's keys, sums and orders, and a window's columns, look a column up by its name alone, whoever's it is.
+    - *So too* a lookup inside a lookup, inside a group's sum: it took the trade's `x` for the inner table's total (1000
+      where 60 is right). In a filter after a group, `map(q | $g.n)` in a lookup counts the lookup's rows for the group's,
+      and on H2 a sum does so too. A column after a group whose lookup multiplies by the group's sum is not planned
+      ("reference names unresolvable even after isolation"), and a window's column compared in there is refused.
+    - *Fix:* a row's column is looked for in that row alone, and a group or a window that is read from inside becomes a
+      level of its own. Found by the random programs of 35.
 
 ## Correct programs refused
 
@@ -104,6 +135,18 @@ and 33, but for what each says is left.
 
 27. **On Snowflake a query that answers a list of decimals is refused.** `range(1, 5)->map(x | $x * 1.50D)` stops with
     "an UNNEST Snowflake cannot place reached the writer"; DuckDB and BigQuery answer it.
+
+40. **On Databricks a sum of values looked up by the row's own key is refused.** `filter(p | $p.k == $r.k)->map(p |
+    $p.x)->sum()` in a column stops with "Correlated scalar subqueries can only be used in filters, aggregations,
+    projections". `max`, `size` and `first` there run.
+    - *Why:* lite gathers the values into a list and sums its elements as rows (`explode`), and Databricks takes no
+      subquery that reads the row around it there.
+    - *Fix:* sum the rows themselves, as `max` does.
+42. **On Databricks a table sorted and then made distinct is refused.** `->sort(~x->ascending())->distinct()` stops with
+    "[UNRESOLVED_COLUMN.WITH_SUGGESTION] A column .. with name `_tds0`.`x` cannot be resolved". Snowflake and DuckDB
+    answer it.
+    - *Why:* lite writes both in one select, and Databricks sorts what the DISTINCT leaves, whose `x` is no longer the
+      table's.
 
 ## Slow
 
@@ -215,18 +258,40 @@ and 33, but for what each says is left.
       longer now. An option price over three such values takes 0.4 s to compile worked out in steps, before and after.
       Written as one formula, which reads them 634 times, it took 4.3 to 4.5 s and now takes 6.3 to 7.3 s. A `WITH` for
       each does not help (6.5 s): Snowflake writes it back into every read.
-    - *Left:* 34 and 35.
+    - *Left:* 34.
 34. **On Snowflake a list's Float beside rows keeps sixteen digits, and some need seventeen.** `first`, `at`, `average`,
     `sum`, `percentile` and every fold read a list, and Snowflake writes the list into the statement as text too (33).
     - *Measured:* a filter that compares a column with its own value taken from such a list found no row for
       1918.6466666666665 (the SQL by hand, on a sample table). Some three doubles in ten need the seventeenth digit.
     - *Fix:* carry the list's Floats as 33 carries one. It lengthens every such list, so its cost comes first.
-35. **On Snowflake a value looked up by the row's own key is refused on a table.** A column that reads
-    `filter(p | $p.k == $r.k)->map(p | $p.x)->toOne()` stops with "Unsupported subquery type cannot be evaluated". Over
-    rows written in the query it runs, so no test sees it.
-    - *Measured:* the SQL by hand, in the shape lite writes.
-    - *Fix:* an aggregate and a count of its rows, which raises on a second one. Snowflake takes that, and it kept every
-      digit (measured).
+35. **On Snowflake and Databricks a value looked up by the row's own key was refused.** *Fixed for a key; a lookup by day
+    comes next.* A column that reads `filter(p | $p.k == $r.k)->map(p | $p.x)->toOne()` stopped with "Unsupported
+    subquery type cannot be evaluated" on the one and "Correlated scalar subqueries must be aggregated to return at most
+    one row" on the other. So did such a value in a filter, a formula or a group's sum, and in a graph fetch an object
+    inside an object and a computed property that reads one. BigQuery always answered them.
+    - *Why:* both answer a subquery that reads the row around it only where an aggregate makes it one row.
+    - *Fix:* the rows are joined, grouped by the key with a count of them, once for all the values read there
+      (`LookupsAsJoins`; `docs/designs/2026-12-23-lookups-as-joins.md`). A second row for a key is an error for the row
+      that asks, and only for that one.
+    - *Measured:* 66 queries on both accounts, against DuckDB. Every lookup by key answers as DuckDB does or is refused
+      for its two rows, those over 15 million orders with 500,000 doubled keys no order has too, in each of eight places a
+      value can be read.
+    - *And random programs,* against a plain evaluation of the same program in Java: lookups in lookups, before and after
+      a group, in tables filtered, joined, unioned, grouped, ranked or made distinct first. 1,200 on the accounts and 7,600
+      on DuckDB with the final code: one wrong, which is 41's, and the few refused are 41's and 42's.
+    - *Cost:* none for what ran before: it changes only what the two refused, and the 230 statements of 33 hold no such
+      join. What it takes, 15 million rows on Snowflake and 7.5 million on Databricks, lite's SQL beside a join by hand:
+
+      | | by hand, nothing checked | lite |
+      |---|---|---|
+      | Snowflake, one value, 25 keys | 0.23 s | 0.26 s |
+      | Snowflake, ten values, 1.5 million keys | 0.55 s | 0.79 s |
+      | Databricks, one value, 25 keys | 0.60 s | 0.70 s |
+      | Databricks, ten values, 750,000 keys | 0.78 s | 1.10 s |
+
+    - *Left, refused as before:* on both, a lookup by more than equal keys (a day between two dates), one whose two keys
+      are of two types, and one that reads two of the rows around it; on Snowflake, one with `limit(1)` before `toOne()`
+      (`first()` in place of both runs); on Databricks a sum of many looked-up values (40).
 36. **On SQLite a value looked up that matches two rows is the first of them.** SQLite answers a subquery of many rows
     with its first. DuckDB, H2, Snowflake, Databricks and BigQuery refuse it (`LookedUpValuesTest.twoRowsAreRefused`).
 
@@ -260,6 +325,11 @@ and 33, but for what each says is left.
 
 ## Database limits, not lite bugs
 
+- DuckDB refuses some lookups for a doubled key that no row asks for ("More than one row returned by a subquery"): it works
+  one inside another lookup out for every row of the outer's table, and one in a branch of an `if` for the rows that take
+  the other (4 in 100 of 35's random programs). BigQuery refuses a doubled key that is itself looked up where there is no
+  row to compare it with ("Scalar subquery produced more than one element"). The joins of 35 do neither, one more reason
+  to write them there too.
 - Databricks does not finish `erf(erf(erf(0.5)))`, three deep on a number written in the query (cancelled after ten
   minutes, 2026-12-23). Lite's SQL is 5,755 characters. Most likely its optimizer writes a constant's formula into every
   place that reads it, and each `erf` reads the one below it 44 times. Two deep takes 0.3 s, and three deep on a column
