@@ -476,10 +476,11 @@ function pricing::trades::payments(runs: Relation<(RUN:Integer[1], DAY:StrictDat
 }
 
 // What each trade asked was at each valuation: its row in force for the market's day, as on record at the valuation's time, and
-// the collateral terms it is under; or WHY it is refused.  A trade not yet done by then has no row.
+// the collateral terms it is under; or WHY it is refused.  IS_LIVE is whether one row is in force.  A trade not yet done by then has no
+// row.
 function pricing::trades::held(runs: Relation<(RUN:Integer[1], DAY:StrictDate[1], TS:DateTime[1])>[1], trades: Relation<(TRADE_ID:String[1], TRADE_DATE:StrictDate[1], CAPTURE_TIME:DateTime[1])>[1],
     payments: Relation<(PR:Integer[1], PT:String[1], PAYMENT_ID:String[1], CCY:String[1], AMOUNT:Float[1], PAY_DATE:StrictDate[1])>[1]):
-  Relation<(RUN:Integer[1], DAY:StrictDate[1], TS:DateTime[1], TRADE_ID:String[1], CONTRACT:String[1], QUANTITY:Float[1], CSA:String[1], WHY:String[0..1])>[1]
+  Relation<(RUN:Integer[1], DAY:StrictDate[1], TS:DateTime[1], TRADE_ID:String[1], IS_LIVE:Boolean[1], CONTRACT:String[1], QUANTITY:Float[1], CSA:String[1], WHY:String[0..1])>[1]
 {
   // how many rows each trade has of each kind, and what the one in force says
   let rows = #>{trade_capture::Store.TC_TRADE_VERSION}#->rename(~TRADE_ID, ~VT)
@@ -491,7 +492,7 @@ function pricing::trades::held(runs: Relation<(RUN:Integer[1], DAY:StrictDate[1]
         HELD: v|if($v.IS_HELD, |1, |0) : y|$y->sum(), LIVE: v|if($v.IS_LIVE, |1, |0) : y|$y->sum(), SINCE: v|if($v.OUT_Z == %9999-12-31T00:00:00, |$v.FROM_Z, |[]) : y|$y->min(),
         INSTRUMENT_ID: v|if($v.IS_LIVE, |$v.INSTRUMENT_ID, |[]) : y|$y->max(), VERSION_QUANTITY: v|if($v.IS_LIVE, |$v.VERSION_QUANTITY, |[]) : y|$y->max(), VERSION_PRICE: v|if($v.IS_LIVE, |$v.VERSION_PRICE, |[]) : y|$y->max(), PAYMENT_COUNT: v|if($v.IS_LIVE, |$v.PAYMENT_COUNT, |[]) : y|$y->max(),
         BOOK_ID: v|if($v.IS_LIVE, |$v.BOOK_ID, |[]) : y|$y->max(), COUNTERPARTY_ID: v|if($v.IS_LIVE, |$v.COUNTERPARTY_ID, |[]) : y|$y->max(), SIDE_LETTER_CSA: v|if($v.IS_LIVE, |$v.SIDE_LETTER_CSA, |[]) : y|$y->max()])->rename(~RUN, ~CR)->rename(~VT, ~CT);
-  let paid = $payments->groupBy(~[PR, PT], ~PAID: p|$p.PAYMENT_ID : y|$y->count());
+  let paid = $payments->groupBy(~[PR, PT], ~[PAID: p|$p.PAYMENT_ID : y|$y->count(), KINDS: p|$p.PAYMENT_ID : y|$y->distinct()->count()]);
   let pairs = #>{trade_capture::Store.TC_ENTITY_CSA}#->join($runs, JoinKind.INNER, {c, r|($c.FROM_Z <= $r.DAY) && ($c.THRU_Z > $r.DAY) && ($c.IN_Z <= $r.TS) && ($c.OUT_Z > $r.TS)})
     ->groupBy(~[RUN, BOOKING_ENTITY_ID, COUNTERPARTY_ENTITY_ID], ~[PAIR_CSA: c|$c.CSA : y|$y->max(), PAIRS: c|$c.CSA : y|$y->count()])->rename(~RUN, ~ER);
   $trades->join($runs, JoinKind.INNER, {t, r|true})->join($rows, JoinKind.LEFT, {t, v|($t.RUN == $v.CR) && ($t.TRADE_ID == $v.CT)})
@@ -499,18 +500,19 @@ function pricing::trades::held(runs: Relation<(RUN:Integer[1], DAY:StrictDate[1]
     ->join(#>{trade_capture::Store.TC_COUNTERPARTY}#->groupBy(~[COUNTERPARTY_ID], ~[FACED: c|$c.ENTITY_ID : y|$y->max(), FACES: c|$c.COUNTERPARTY_ID : y|$y->count()])->rename(~COUNTERPARTY_ID, ~C), JoinKind.LEFT, {t, c|$t.COUNTERPARTY_ID->toOne() == $c.C})
     ->join($paid, JoinKind.LEFT, {t, p|($t.RUN == $p.PR) && ($t.TRADE_ID == $p.PT)})
     ->join($pairs, JoinKind.LEFT, {t, c|($t.RUN == $c.ER) && ($t.ENTITY->toOne() == $c.BOOKING_ENTITY_ID) && ($t.FACED->toOne() == $c.COUNTERPARTY_ENTITY_ID)})
-    ->project(~[RUN: t|$t.RUN, DAY: t|$t.DAY, TS: t|$t.TS, TRADE_ID: t|$t.TRADE_ID, CONTRACT: t|$t.INSTRUMENT_ID->coalesce(''), QUANTITY: t|$t.VERSION_QUANTITY->coalesce(0.0), CSA: t|$t.SIDE_LETTER_CSA->coalesce($t.PAIR_CSA)->coalesce(''),
+    ->project(~[RUN: t|$t.RUN, DAY: t|$t.DAY, TS: t|$t.TS, TRADE_ID: t|$t.TRADE_ID, IS_LIVE: t|$t.LIVE == 1, CONTRACT: t|$t.INSTRUMENT_ID->coalesce(''), QUANTITY: t|$t.VERSION_QUANTITY->coalesce(0.0), CSA: t|$t.SIDE_LETTER_CSA->coalesce($t.PAIR_CSA)->coalesce(''),
         // a trade is in force once, or is not there yet: anything else is a row that was lost
         WHY: t|if($t.LIVE == 1,
           |if($t.VERSION_QUANTITY < 0.0, |'INVALID_TRADE: its quantity is below 0',
             |if($t.B->isEmpty(), |'INVALID_TRADE: its book, ' + $t.BOOK_ID->toOne() + ', is not on file',
             |if($t.C->isEmpty(), |'INVALID_TRADE: its counterparty, ' + $t.COUNTERPARTY_ID->toOne() + ', is not on file',
             |if(($t.BOOKS > 1) || ($t.FACES > 1), |'DUPLICATE_KEY: its ' + if($t.BOOKS > 1, |'book, ' + $t.BOOK_ID->toOne(), |'counterparty, ' + $t.COUNTERPARTY_ID->toOne()) + ', is on file twice',
+            |if($t.PAID != $t.KINDS, |'DUPLICATE_KEY: it has a payment twice',
             |if($t.PAID->coalesce(0) != $t.PAYMENT_COUNT, |'MISSING_PAYMENT: it counts ' + $t.PAYMENT_COUNT->toOne()->toString() + ' payments and has ' + $t.PAID->coalesce(0)->toString(),
             |if(($t.VERSION_PRICE != 0.0) && ($t.PAYMENT_COUNT == 0), |'MISSING_PAYMENT: it has a price and no payment',
             |if($t.SIDE_LETTER_CSA->isNotEmpty(), |[],
             |if($t.PAIRS->isEmpty(), |'MISSING_CSA: neither it nor its two entities have one',
-            |if($t.PAIRS > 1, |'DUPLICATE_KEY: its two entities have ' + $t.PAIRS->toOne()->toString() + ' CSAs in force at once', |[]))))))))),
+            |if($t.PAIRS > 1, |'DUPLICATE_KEY: its two entities have ' + $t.PAIRS->toOne()->toString() + ' CSAs in force at once', |[])))))))))),
           |if($t.LIVE > 1, |'DUPLICATE_KEY: it has ' + $t.LIVE->toOne()->toString() + ' rows in force at once',
           |if(($t.KNOWN > 0) && ($t.KEPT == 0), |'MISSING_VERSION: every row on record by then was closed',
           |if($t.HELD > 0, |'MISSING_VERSION: its rows leave the day out',
@@ -800,9 +802,12 @@ function pricing::legs::worth(legs: Relation<(RUN:Integer[1], CONTRACT:String[1]
     ->groupBy(~[RUN, CONTRACT, CSA, PAYOUT_ID, CCY, SIGNED, RATE, INDEX_NO, RATE_INDEX, STEP, TO_COME, WHY], ~[FIXED: c|$c.ANNUITY : y|$y->sum(), FLOATING: c|$c.ANNUITY->toOne() * $c.INDEX_RATE->toOne() : y|$y->sum(), FOUND: c|if($c.ANNUITY->isEmpty() || $c.INDEX_RATE->isEmpty(), |[], |$c.I) : y|$y->count(), MISSED: c|if($c.ANNUITY != 0.0, |$c.MISSES, |[]) : y|$y->max()])
     ->extend(~MISSED_KEY: c|pricing::rates::knownKey($c.RUN, $c.INDEX_NO, $c.MISSED->toOne()))
     ->join($known->filter(k|$k.KNOWN->isEmpty())->select(~[KNOWN_KEY]), JoinKind.LEFT, {c, k|$c.MISSED_KEY == $k.KNOWN_KEY})
+    // a leg that is there twice hides one that was lost from the count of its contract's rows
+    ->join($legs->groupBy(~[RUN, CONTRACT, CSA, PAYOUT_ID], ~TIMES: l|$l.PAYOUT_ID : y|$y->count())->filter(l|$l.TIMES > 1)->project(~[XR: l|$l.RUN, XC: l|$l.CONTRACT, XS: l|$l.CSA, XP: l|$l.PAYOUT_ID]),
+        JoinKind.LEFT, {c, x|($c.RUN == $x.XR) && ($c.CONTRACT == $x.XC) && ($c.CSA == $x.XS) && ($c.PAYOUT_ID == $x.XP)})
     ->project(~[QR: c|$c.RUN, QC: c|$c.CONTRACT, QS: c|$c.CSA, PART_ID: c|$c.PAYOUT_ID, CCY: c|$c.CCY, VALUE: c|$c.SIGNED * (($c.RATE * $c.FIXED->coalesce(0.0)) + $c.FLOATING->coalesce(0.0)),
-        PWHY: c|if($c.WHY->isNotEmpty(), |$c.WHY, |if(($c.FOUND->toOne() * $c.STEP) != $c.TO_COME, |'MISSING_CALENDAR_DAY: a calendar does not reach a day it needs',
-          |if($c.MISSED->isNotEmpty(), |if($c.KNOWN_KEY->isEmpty(), |'MISSING_FIXING: ' + $c.RATE_INDEX, |'DUPLICATE_KEY: ' + $c.RATE_INDEX + ' has two fixings') + ' on ' + $c.MISSED->toOne()->toString(), |[])))])
+        PWHY: c|if($c.WHY->isNotEmpty(), |$c.WHY, |if($c.XP->isNotEmpty(), |'DUPLICATE_KEY: it is there twice, or its terms are', |if(($c.FOUND->toOne() * $c.STEP) != $c.TO_COME, |'MISSING_CALENDAR_DAY: a calendar does not reach a day it needs',
+          |if($c.MISSED->isNotEmpty(), |if($c.KNOWN_KEY->isEmpty(), |'MISSING_FIXING: ' + $c.RATE_INDEX, |'DUPLICATE_KEY: ' + $c.RATE_INDEX + ' has two fixings') + ' on ' + $c.MISSED->toOne()->toString(), |[]))))])
 }
 
 // Each trade asked at each valuation: what each of its payouts and payments is worth, or WHY it is refused.
@@ -857,11 +862,11 @@ function pricing::valued(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID
 
   // a contract's payouts are as its buyer sees them, for a quantity of 1; a trade's payments are as we do
   $held->join(pricing::legs::worth($legs, $rules->without(~[FROM, MORE]), $periods, $known), JoinKind.LEFT, {h, p|$h.WHY->isEmpty() && ($h.QUANTITY != 0.0) && ($h.RUN == $p.QR) && ($h.CONTRACT == $p.QC) && ($h.CSA == $p.QS)})
-    ->project(~[RUN: h|$h.RUN, TRADE_ID: h|$h.TRADE_ID, IS_HELD: h|$h.WHY->isEmpty(), PART: h|if($h.PART_ID->coalesce('') == '', |'TRADE', |'PAYOUT'), PART_ID: h|if($h.PART_ID->coalesce('') == '', |$h.TRADE_ID, |$h.PART_ID->toOne()), CCY: h|$h.CCY->coalesce(''), VALUE: h|$h.QUANTITY * $h.VALUE->coalesce(0.0), WHY: h|$h.WHY->coalesce($h.PWHY)])
+    ->project(~[RUN: h|$h.RUN, TRADE_ID: h|$h.TRADE_ID, IS_LIVE: h|$h.IS_LIVE, IS_HELD: h|$h.WHY->isEmpty(), PART: h|if($h.PART_ID->coalesce('') == '', |'TRADE', |'PAYOUT'), PART_ID: h|if($h.PART_ID->coalesce('') == '', |$h.TRADE_ID, |$h.PART_ID->toOne()), CCY: h|$h.CCY->coalesce(''), VALUE: h|$h.QUANTITY * $h.VALUE->coalesce(0.0), WHY: h|$h.WHY->coalesce($h.PWHY)])
     ->concatenate($owed->extend(~DK: p|($p.DISCOUNT * 100000) + $p.PAID)->join($factors->select(~[KEY, DF]), JoinKind.LEFT, {p, f|($p.DK == $f.KEY) && ($p.PAID <= pricing::days::latest())})
-      ->project(~[RUN: p|$p.OR, TRADE_ID: p|$p.OT, IS_HELD: p|true, PART: p|'PAYMENT', PART_ID: p|$p.PAYMENT_ID, CCY: p|$p.CCY, VALUE: p|$p.AMOUNT * $p.DF->coalesce(0.0),
+      ->project(~[RUN: p|$p.OR, TRADE_ID: p|$p.OT, IS_LIVE: p|true, IS_HELD: p|true, PART: p|'PAYMENT', PART_ID: p|$p.PAYMENT_ID, CCY: p|$p.CCY, VALUE: p|$p.AMOUNT * $p.DF->coalesce(0.0),
         WHY: p|if($p.WHY->isEmpty() && $p.DF->isEmpty(), |'INVALID_TRADE: it is due after 2173, which no curve reaches', |$p.WHY)]))
-    ->join(pricing::trades::sides($runs->select(~[RUN, DAY, TS])), JoinKind.LEFT, {v, s|$v.IS_HELD && ($v.RUN == $s.SR) && ($v.TRADE_ID == $s.ST)})
+    ->join(pricing::trades::sides($runs->select(~[RUN, DAY, TS])), JoinKind.LEFT, {v, s|$v.IS_LIVE && ($v.RUN == $s.SR) && ($v.TRADE_ID == $s.ST)})
     ->filter(v|$v.IS_CANCELLED != true)
     ->extend(~IS_KNOWN: v|!$v.IS_HELD || ($v.IS_CANCELLED->isNotEmpty() && $v.IS_BOUGHT->isNotEmpty()))
     ->project(~[RUN: v|$v.RUN, TRADE_ID: v|$v.TRADE_ID, PART: v|if($v.IS_KNOWN, |$v.PART, |'TRADE'), PART_ID: v|if($v.IS_KNOWN, |$v.PART_ID, |$v.TRADE_ID), CCY: v|$v.CCY, VALUE: v|if(($v.PART == 'PAYOUT') && ($v.IS_BOUGHT == false), |0.0 - $v.VALUE, |$v.VALUE),

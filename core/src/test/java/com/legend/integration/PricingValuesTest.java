@@ -212,12 +212,17 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A currency with two curves|FIXED|DUPLICATE_KEY|the model has two curves for SEK under EUR_ESTR
             A day count not known|FIXED|INVALID_PAYOUT|its day count, ACT_364, is not on the list
             A direction not known|FIXED|INVALID_PAYOUT|its direction is neither 1 nor -1, or its amount is below 0
+            A fee lost and one corrected but not closed|A fee lost and one corrected but not closed|DUPLICATE_KEY|it has a payment twice
+            A fee lost and one twice|A fee lost and one twice|DUPLICATE_KEY|it has a payment twice
             A fee lost|A fee lost|MISSING_PAYMENT|it counts 1 payments and has 0
             A fee not counted|A fee not counted|MISSING_PAYMENT|it counts 0 payments and has 1
             A fixing missing|FLOATING|MISSING_FIXING|EUR-EURIBOR-3M on 2026-10-06
             A fixing there twice today|FLOATING|DUPLICATE_KEY|EUR-SPLIT has two fixings on 2026-12-21
             A fixing there twice|FLOATING|DUPLICATE_KEY|EUR-SPLIT has two fixings on 2026-10-06
             A kind not known|FIXED|INVALID_PAYOUT|its kind, OPTION, is not on the list
+            A leg lost and a paid one twice|AMOUNT|DUPLICATE_KEY|it is there twice, or its terms are
+            A leg lost and one twice|FIXED|DUPLICATE_KEY|it is there twice, or its terms are
+            A leg lost and terms twice|FIXED|DUPLICATE_KEY|it is there twice, or its terms are
             A leg lost|A leg lost|MISSING_TERMS|A leg lost counts 2 rows and has 1
             A leg twice|A leg twice|MISSING_TERMS|A leg twice counts 1 rows and has 2
             A lookback|FLOATING|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out

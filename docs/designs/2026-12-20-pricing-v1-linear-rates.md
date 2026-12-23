@@ -271,8 +271,8 @@ Six are added, and each names the row that asked:
   on a pillar already moved.
 
 `DUPLICATE_KEY` was #108's for a market, a curve or a binding that is there twice, as a database that declares keys and
-enforces none can hold it. It covers an index, a fixing, a calendar's day, a book and a counterparty too, and two rows
-of a trade or a contract in force at once. The data-model page adds five:
+enforces none can hold it. It covers an index, a fixing, a calendar's day, a book, a counterparty, a payment and a payout
+too, and two rows of a trade or a contract in force at once. The data-model page adds five:
 - **`MISSING_VERSION`:** a trade in `TC_TRADE` with no version in force that should have one. Its rows on record by then
   were all closed, or leave the day out. Or it was done by the market's day and captured by the valuation's time, and it
   has no row on record, or its first days are missing.
