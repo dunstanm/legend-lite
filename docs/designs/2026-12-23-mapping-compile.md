@@ -5,6 +5,9 @@
 Steps 1 and 2 below are signed off. Step 3 is not: it is measured again on both models once 1 and 2 have landed (the
 user, 2026-12-23: "It might change calculus on 3 too since copying bigger models takes more time").
 
+Step 1's second half is built inside step 2, and step 2 starts with a set's rows (the user, 2026-12-23: "please go
+ahead with anything else you want to do", in answer to both recommendations, with "Don't push anything to main").
+
 ## The problem
 
 The Studio's check of a model types every mapping (lite's edition: every check lite has, every body typed in full;
@@ -59,8 +62,8 @@ Three steps, each landing alone, each proven by the typed trees being today's.
    nothing catches an error to try again. No new mechanism in the type-checker: one class finds the parts
    (`compiler.spec.ExtendedSet`), by the shape of the two functions as written, never by a function's name.
 
-   The second half: nothing copied or written for the child. The pre-pass keeps the parent by reference, and the
-   normalizer writes only the child's filter and its own lines.
+   The second half, nothing copied or written for the child, is built in step 2: the emitter that would stop writing
+   the child's inherited lines is the one that writes Pure, which step 2 deletes.
 2. **The normalizer builds typed nodes, not Pure.** The type-checker's operations (a table reference, a column, a
    construction, a filter, a map, a navigate and its routes, a call) take typed operands; the syntax walker is one
    caller and the normalizer's emitter the other. No Pure is written, no names are resolved in it, and no overload is
@@ -91,6 +94,35 @@ What is left of the trading model's check after it, by a sampling profile on the
 checks 11%, writing each mapping out as Pure 21% (5.6% of it resolving names in what was written), typing the set
 functions 27%, parsing 13%.
 
+## What the spike of step 2 measured
+
+Scratch code, not committed: typed nodes built directly, compared with the type-checker's trees of the same sets.
+JVM, typing only, best pass.
+
+| Built directly | Trading | Projects | Trees the same but for identities |
+|---|---|---|---|
+| The plainest sets, whole | 17.8 to 4.4 ms, 341 sets | 13.1 to 3.4 ms, 362 sets | 340 of 341; 362 of 362 |
+| Every relational set, in part | 132 to 98 ms | 90 to 75 ms | 2,494 of 2,516; 988 of 988 |
+
+The plainest sets are a table mapped by plain columns. "In part" is a set's map, lambda, construction and plain
+columns built, its rows and its expressions still typed from the written code.
+
+The sets not the same were not built by the spike (model-to-model sets, and values the type-checker refuses). What it
+says for the order of step 2:
+
+- Building directly gives the same trees, at about a quarter of the cost where it applies. The plainest sets hold
+  about a tenth of the typing time.
+- **The time is in a set's rows.** After the second cut the rows typed from code are 62 of the 98 ms on the trading
+  model and 50 of the 75 ms on the projects model. On the projects model 123 sets with four or more join hops take 41
+  in 100 of the typing of class sets (200 to 1,200 microseconds each, against 30 for a plain table); on the trading
+  model 1,227 sets that are a filter over one join hop take 54 in 100.
+- Class sets are 82 in 100 of the typing of every generated function on the trading model and 73 in 100 on the
+  projects model; derived properties and constraints, which a user wrote, are 7 and 15.
+- Inside a join hop: typing its lambda through the search for an overload 46 in 100, typing its target table's
+  reference again 24, the join's own check 20. Two of these are work done twice, whatever step 2 does, and are fixed
+  in the type-checker on their own: a table's row type is rebuilt at every reference to it, and a relation type
+  checks its column names for a repeat each time one is made.
+
 ## What it will not do
 
 - Change an answer: an error, a plan, the SQL.
@@ -109,10 +141,7 @@ functions 27%, parsing 13%.
 
 ## Tier and landing
 
-Tier 2 (`core/`). Step 1's first PR: the child's typing, with the guard. Step 2 by family of construct (plain sets,
-navigates and routes, unions, associations), each deleting the Pure it wrote; a spike of the simplest family comes
-before the first. Both models are benchmarked after 1 and 2, and step 3 is decided on that. No step is done until its
-old mechanism is gone.
-
-Open, for the user: where step 1's second half is built. The emitter that would stop writing the child's inherited
-lines is the Pure-writing emitter step 2 replaces, so building it there first is work step 2 throws away.
+Tier 2 (`core/`). Step 1's first PR: the child's typing, with the guard. Step 2 by family of construct, where the
+time is first: a set's rows (join hops and filters), then its construction and plain columns, expressions, unions,
+associations; each PR deletes the Pure it wrote, and the children's copies go with the rows. Both models are
+benchmarked after 1 and 2, and step 3 is decided on that. No step is done until its old mechanism is gone.
