@@ -30,6 +30,11 @@ its trades' summed, QuantLib's own bumps are the check, and SQLite is not asked 
 2026-12-23: "Yes accept", to "Do you accept these four changes to the pricing page, so I can record your yes there and
 merge risk on swaps (PR #460) into main?"
 
+**Amended 2026-12-23** with what building the scenario sets showed: one form serves every kind of row ("Scenario sets"), a
+scenario not on file is refused (`MISSING_SCENARIO`), and SQLite is not asked for scenarios. On the user's go-ahead for
+the bad-day view they feed, 2026-12-23: "Yes bad day and dv01 by tenor? [...] Then harder products", to "Shall I finish
+swaps with a bad-day view first, or go straight to the harder products?"
+
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
 page. The work starts with the architecture page's spikes. dunstanm's review continues alongside them, and can still
@@ -224,6 +229,11 @@ factors at the row's dates. Sum the coefficients by date tuple first (the primit
 - The prototype's 6.5 million cashflows of 100,000 swaps became 10,500 tuples.
 - 61 revaluations then took 168 ms on DuckDB 2.0.1 instead of 4.4 s, and 192 ms instead of 5.5 s on 1.5.5.
 
+One form serves every kind. A row is a sum of parts, each a number times P(paid) × P(from) / P(to): a known amount's three
+days are the one it is paid on, and an overnight coupon that starts or ends on a day its index does not fix is up to four
+parts. So a tuple is three days, each on its curve. Built, 10,000 swaps whose days are spread over 30 years are 44,000
+tuples, and 60 scenarios take 0.8 s on DuckDB with 4 cores, where valuing the book once takes 0.5 s.
+
 The tuples depend on the book and the valuation date alone, and the weights on the market's knot dates, so every
 scenario of a set shares both. A scenario's P&L is its value less its set's base scenario's.
 
@@ -275,7 +285,7 @@ Nothing is stored. No existing table can hold a trade's value by model and scena
 `MISSING_INDEX_BINDING`, `MISSING_FIXING`, `INVALID_CASHFLOW` and `DUPLICATE_KEY`. Its `MISSING_SCENARIO` is
 `MISSING_MARKET`, a valuation whose market is not on file, since a valuation is no longer a scenario.
 
-Six are added, and each names the row that asked:
+Seven are added, and each names the row that asked:
 - **`INVALID_PAYOUT`:** a payout whose terms are missing or held twice; that leaves out a convention or names one not on
   its list; or whose dates make no schedule.
 - **`MISSING_CSA`:** a trade with no CSA of its own, whose two entities have none either.
@@ -284,10 +294,11 @@ Six are added, and each names the row that asked:
 - **`MISSING_CALENDAR_DAY`:** a date outside the calendar's table.
 - **`INVALID_SHOCK`:** a shock version 1 cannot apply, one that names a pillar the market's curve lacks, or a second one
   on a pillar already moved.
+- **`MISSING_SCENARIO`:** a scenario that a set names and that is not on file, which would otherwise show no loss.
 
 `DUPLICATE_KEY` was #108's for a market, a curve or a binding that is there twice, as a database that declares keys and
-enforces none can hold it. It covers an index, a fixing, a calendar's day, a book, a counterparty, a payment and a payout
-too, and two rows of a trade or a contract in force at once. The data-model page adds five:
+enforces none can hold it. It covers an index, a fixing, a calendar's day, a book, a counterparty, a payment, a payout and
+a scenario set too, and two rows of a trade or a contract in force at once. The data-model page adds five:
 - **`MISSING_VERSION`:** a trade in `TC_TRADE` with no version in force that should have one. Its rows on record by then
   were all closed, or leave the day out. Or it was done by the market's day and captured by the valuation's time, and it
   has no row on record, or its first days are missing.
@@ -345,7 +356,7 @@ too, and two rows of a trade or a contract in force at once. The data-model page
 - **Where it runs:**
   - on every PR: the whole book on DuckDB, and on Postgres in its own lane; and the values of two small swaps on SQLite,
     which copies a shared step into each of its readers. One small swap's deltas took SQLite over two minutes and 4 GB to
-    prepare, so they are not asked for there;
+    prepare, so neither they nor scenarios are asked for there;
   - not on H2. A schedule is a range flattened for each leg, which H2 cannot do. Nor can it keep a shared step's rows: with
     a join in the range's place, one small swap took half a minute and 470 MB there. The trades' history runs on it;
   - Snowflake, once by `run-cloud` before the last PR lands.
