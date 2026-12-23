@@ -58,7 +58,7 @@ corpus, its five lanes stay.
    triple); the pair matrix widened from 41 constructs to every feature; mapping and function suites; more
    model-to-model. The parked page recorded legend-engine's answer for each grid model. This page does not: where
    features meet, legend-engine's answer is the least tested thing there is, and recording it would copy its blind spot
-   into our expectations.
+   into our expectations (the user, 2026-12-23: "Yes to calculator").
 5. **The floor.** What upstream passes, lite passes:
 
    | Floor | Size | Today | What it needs |
