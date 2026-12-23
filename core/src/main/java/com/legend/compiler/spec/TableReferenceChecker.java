@@ -51,7 +51,9 @@ final class TableReferenceChecker {
         // The names as the MODEL keeps them: bare, the quotes a spelling. The #>{db."my s"."my t"}#
         // desugar carries its parts as written (upstream keeps them quoted and compares the text);
         // they are read here as relational identifiers, as the Database declared them.
+        // (a name with no quote in it is its own parts, each bare as written)
         String tableBare = n == 3 ? com.legend.model.RelationalIdentifier.bare(tableName.value())
+                : tableName.value().indexOf('"') < 0 ? tableName.value()
                 : String.join(".", com.legend.model.RelationalIdentifier.parts(tableName.value()).stream()
                         .map(com.legend.model.RelationalIdentifier::bare).toList());
         String name = tableBare;
@@ -77,13 +79,7 @@ final class TableReferenceChecker {
         // is the 'default' schema spelled once
         // the island form carries two arguments and the native three (the default schema spelled once below),
         // so the signature is the FORM's at arity 3, not the call's own record
-        InferenceKernel.Resolution sig = t.kernel().resolveOverload(
-                t.formCandidates(CoreFn.TABLE_REFERENCE, 3),
-                java.util.List.of(
-                        ExprType.one(new Type.ClassType(
-                                com.legend.compiler.element.type.PlatformTypes.DATABASE)),
-                        ExprType.one(Type.Primitive.STRING),
-                        ExprType.one(Type.Primitive.STRING)));
+        InferenceKernel.Resolution sig = t.tableReferenceSignature();
 
         final String resolvedName = name;
         java.util.Optional<com.legend.compiler.element.TypedTable> table =

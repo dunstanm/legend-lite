@@ -39,6 +39,16 @@ public final class ResolvedNames {
         return out;
     }
 
+    /** Whether the call names a declared native: {@link #declaredNatives} has one. */
+    public static boolean namesADeclaredNative(AppliedFunction af) {
+        for (String fqn : referents(af)) {
+            if (!com.legend.builtin.Pure.nativeFunctionsAt(fqn).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Whether the call names {@code fqn} (exactly, or among its referents). */
     public static boolean names(AppliedFunction af, String fqn) {
         return referents(af).contains(fqn);

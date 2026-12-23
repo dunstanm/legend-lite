@@ -1502,9 +1502,14 @@ final class Overloads {
         // THE RECORD IS THE ONLY SOURCE (L7 "resolve once"): a full name is its own referent, a bare call carries
         // the names the resolver or the builder recorded; a bare call with no record is one nothing declares, and
         // the caller reports it so. No lookup from the spelling.
+        List<String> referents = com.legend.compiler.ResolvedNames.referents(af);
+        if (referents.size() == 1) {
+            // one name's candidates are the model's own list: nothing to join, and every call asks
+            return functionCandidates(referents.get(0));
+        }
         List<TypedFunction> union = new ArrayList<>();
         RuntimeException firstBroken = null;
-        for (String fqn : com.legend.compiler.ResolvedNames.referents(af)) {
+        for (String fqn : referents) {
             try {
                 union.addAll(functionCandidates(fqn));
             } catch (RuntimeException e) {

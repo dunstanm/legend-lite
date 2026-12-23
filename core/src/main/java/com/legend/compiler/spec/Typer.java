@@ -1057,8 +1057,7 @@ final class Typer {
         // route taken (applyGeneric), as the generic path's own auto-map probe
         // types a dot call's receiver before its arguments: a time cost, recorded as
         // PARKED_WORK_LEDGER PARK-6 (type each receiver once; Phase 3 audit S5, 2026-10-07).
-        if (!af.parameters().isEmpty() && (af.propertyCall() || functionCandidates(af).stream()
-                .noneMatch(f -> f.parameters().size() == af.parameters().size()))) {
+        if (!af.parameters().isEmpty() && (af.propertyCall() || !hasCandidateOfItsArity(af))) {
             TypedSpec recv = synth(af.parameters().get(0), env);
             String classFqn = recv.info().type() instanceof Type.ClassType ct ? ct.fqn()
                     : recv.info().type() instanceof Type.GenericType g ? g.rawFqn() : null;
@@ -1164,6 +1163,17 @@ final class Typer {
             }
         }
         return applyGeneric(af, env);
+    }
+
+    /** Whether a function {@code af} names takes as many arguments as it passes. */
+    private boolean hasCandidateOfItsArity(AppliedFunction af) {
+        int arity = af.parameters().size();
+        for (TypedFunction f : functionCandidates(af)) {
+            if (f.parameters().size() == arity) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** {@code restrict(['c1', 'c2'])} and {@code restrictDistinct}: the legacy TDS column-subset select, typed as the
@@ -1475,6 +1485,20 @@ final class Typer {
      *  another form's signature: {@code tableToTDS} inside the table-reference check): the resolver's answer for
      *  the form's parse name ({@code NameResolver.builtCallNames}), each name looked up as a declaration. Since L7
      *  "resolve once" (2026-10-10) no bare name is looked up as a declaration. */
+    /** The registered signature every table reference is checked against: the form's at arity 3, over a database
+     *  and two strings. One question whatever the table, so it is asked once. */
+    InferenceKernel.Resolution tableReferenceSignature() {
+        if (tableReferenceSignature == null) {
+            tableReferenceSignature = kernel.resolveOverload(
+                    formCandidates(com.legend.platform.CoreFn.TABLE_REFERENCE, 3),
+                    List.of(ExprType.one(new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.DATABASE)),
+                            ExprType.one(Type.Primitive.STRING), ExprType.one(Type.Primitive.STRING)));
+        }
+        return tableReferenceSignature;
+    }
+
+    private InferenceKernel.@com.legend.base.Nullable Resolution tableReferenceSignature;
+
     List<TypedFunction> formCandidates(com.legend.platform.CoreFn form, int arity) {
         com.legend.compiler.NameResolver.CallNames named =
                 com.legend.compiler.NameResolver.builtCallNames(form.parseName(), arity);
