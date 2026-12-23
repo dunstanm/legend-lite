@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,11 +51,11 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     }
 
     @Override
-    Db database() throws IOException {
+    Db database() {
         String own = OWN + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
         made.add(own);
         account().execute("CREATE SCHEMA " + own);
-        Properties p = properties();
+        Properties p = TestBackends.cloudAccounts();
         // the account's name, its region and its cloud
         Matcher address = Pattern.compile("//([^.]+)\\.([^.]+)\\.([^.]+)\\.snowflakecomputing\\.com/.*[?&]role=([^&]+)").matcher(
                 p.getProperty("snowflake.url"));
@@ -71,17 +70,9 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
 
     @Override
     Map<String, String> environment() throws IOException {
-        Properties p = properties();
+        Properties p = TestBackends.cloudAccounts();
         return Map.of("KEY", Files.readString(Path.of(p.getProperty("snowflake.property.private_key_file"))), "PHRASE",
                 p.getProperty("snowflake.property.private_key_file_pwd"));
-    }
-
-    private static Properties properties() throws IOException {
-        Properties p = new Properties();
-        try (InputStream in = Files.newInputStream(Path.of(System.getenv("LEGENDLITE_PCT_CLOUD_PROPERTIES")))) {
-            p.load(in);
-        }
-        return p;
     }
 
     /** The suite's session. Its rows come as JSON, which the driver reads in any Java, and a time to the microsecond. */

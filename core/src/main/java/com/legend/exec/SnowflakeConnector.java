@@ -75,11 +75,13 @@ final class SnowflakeConnector implements DatabaseConnector {
     }
 
     /** {@inheritDoc} Its rows sent as JSON: the driver reads the format it sends them in otherwise only in a Java started with
-     *  an option for it. */
+     *  an option for it. The driver does not look for the cloud it runs in, which it does at each cloud's own address and
+     *  logs as failures wherever that is not. */
     @Override
     public Properties serverAccess() {
         Properties access = new Properties();
         access.setProperty("JDBC_QUERY_RESULT_FORMAT", "JSON");
+        access.setProperty("disablePlatformDetection", "true");
         return access;
     }
 
