@@ -18,7 +18,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -136,7 +135,7 @@ class KeptDuckDbFilesTest {
             on(s).execute("SET TimeZone = 'America/New_York'");
             on(s).execute("CREATE TEMP TABLE MINE AS SELECT N, N % 2 AS ODD FROM T");
             assertEquals("500", on(s).texts("SELECT count(*) FROM MINE WHERE ODD = 1").get(0).get(0));
-            assertDoesNotThrow(() -> DuckDbTestSessions.connectionOf(s).run("PIVOT MINE ON ODD USING count(*)"));
+            on(s).execute("PIVOT MINE ON ODD USING count(*)");
             assertEquals("[[8, 2]]", on(s).texts("SELECT hour(TIMESTAMPTZ '2026-01-01 13:00:00+00'),"
                     + " json_extract('{\"a\": 2}', '$.a')").toString());
             assertEquals(1000, count(s));
