@@ -39,7 +39,7 @@ abstract class HistoryIncrementals {
         return project(on.database(), deletes, datasets);
     }
 
-    private HistoryLoads.Project project(String database, String deletes, String datasets) {
+    private HistoryLoads.Project project(HistoryLoads.Db database, String deletes, String datasets) {
         return on.new Project(database, "t::Delta", "Delta<CSV>" + deletes + " writeMode=BatchMilestoned", datasets, "");
     }
 
@@ -67,11 +67,12 @@ abstract class HistoryIncrementals {
      *  that is as it was keeps its version; at the end each batch still reads back as it was. */
     @Test
     void eachBatchReadsBackAsItWas() throws Exception {
-        HistoryLoads.Project p = project(DELETES, "[ DECLARED" + MARKED + "; PARTS" + MARKED + PARTITIONED + "; UNDECLARED"
-                + COLUMNS + "; ]");
+        HistoryLoads.Db database = on.database();
+        String all = "[ DECLARED" + MARKED + "; PARTS" + MARKED + PARTITIONED + "; UNDECLARED" + COLUMNS + "; ]";
+        HistoryLoads.Project p = project(database, DELETES, all);
         List<String> datasets = List.of("DECLARED", "PARTS", "UNDECLARED");
-        HistorySnapshots.Tab tab = new HistorySnapshots.Tab(p, "t::Delta", datasets.subList(0, 2), on.dir.resolve("tab.csv"),
-                ", 'GONE': 'VARCHAR'");
+        HistorySnapshots.Tab tab = new HistorySnapshots.Tab(project(database.alone(), DELETES, all), "t::Delta",
+                datasets.subList(0, 2), on.dir.resolve("tab.csv"), ", 'GONE': 'VARCHAR'");
         Random random = new Random(20261223);
         Map<String, Map<String, String>> open = new TreeMap<>();
         Map<String, Integer> versions = new TreeMap<>();
@@ -79,7 +80,7 @@ abstract class HistoryIncrementals {
         List<Map<String, List<String>>> was = new ArrayList<>();
         int delivered = 0;
         int ended = 0;
-        for (int batch = 1; batch <= 12; batch++) {
+        for (int batch = 1; batch <= on.sent(12); batch++) {
             Map<String, String> delta = delta(random);
             delivered += delta.size();
             String file = HistorySnapshots.csv(",GONE", delta);
@@ -171,7 +172,7 @@ abstract class HistoryIncrementals {
      *  the first that does brings it again, once. */
     @Test
     void anIngestMayGoFromSnapshotsToDeltasAndBack() throws Exception {
-        String database = on.database();
+        HistoryLoads.Db database = on.database();
         String t = "[ T( ID: BigInt[1], NAME: Varchar(9) ) pk=[ ID ]%s; ]";
         String snapshots = "Snapshot<CSV> writeMode=BatchMilestoned";
         HistoryLoads.Project deltas = project(database, DELETES, t.formatted(""));
@@ -189,26 +190,36 @@ abstract class HistoryIncrementals {
 
     /** A mark is one of the delete values, each read as one of its field's type; a field with no value marks nothing. */
     @Test
-    void aMarkIsReadAsItsFieldsType() throws Exception {
-        Map<String, List<String>> cases = Map.of("Boolean", List.of("'Y', 'true'", "true,1,t", "false,0,"),
-                "BigInt", List.of("'1', '-01'", "1,-1", "0,11,"),
-                "Varchar(3)", List.of("'Y', 'yes'", "Y,yes", "y,N,"));
-        for (var of : cases.entrySet()) {
-            HistoryLoads.Project p = project(" deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=["
-                    + of.getValue().get(0) + "])", "[ T( ID: BigInt[1], GONE: " + of.getKey() + " ) pk=[ ID ]; ]");
-            for (int marked = 1; marked <= 2; marked++) {
-                String[] marks = of.getValue().get(marked).split(",", -1);
-                String keys = "";
-                String marking = "";
-                for (int i = 0; i < marks.length; i++) {
-                    keys += i + ",\n";
-                    marking += i + "," + marks[i] + "\n";
-                }
-                p.load("every " + marked, "T", "ID,GONE\n" + keys);
-                p.load("mark " + marked, "T", "ID,GONE\n" + marking);
-                assertEquals(List.of(String.valueOf(marked == 1 ? 0 : marks.length)), p.rows("SELECT count(*) FROM t WHERE "
-                        + OPEN), of.getKey() + " " + List.of(marks));
+    void aMarkIsReadAsTrueOrFalse() throws Exception {
+        marksAreReadAs("Boolean", "'Y', 'true'", "true,1,t", "false,0,");
+    }
+
+    @Test
+    void aMarkIsReadAsAWholeNumber() throws Exception {
+        marksAreReadAs("BigInt", "'1', '-01'", "1,-1", "0,11,");
+    }
+
+    @Test
+    void aMarkIsReadAsAText() throws Exception {
+        marksAreReadAs("Varchar(3)", "'Y', 'yes'", "Y,yes", "y,N,");
+    }
+
+    /** Of {@code type}, each of {@code marks} is one of {@code values} and none of {@code others} is. */
+    private void marksAreReadAs(String type, String values, String marks, String others) throws Exception {
+        HistoryLoads.Project p = project(" deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=[" + values + "])",
+                "[ T( ID: BigInt[1], GONE: " + type + " ) pk=[ ID ]; ]");
+        for (String marking : List.of(marks, others)) {
+            String[] each = marking.split(",", -1);
+            String keys = "";
+            String marked = "";
+            for (int i = 0; i < each.length; i++) {
+                keys += i + ",\n";
+                marked += i + "," + each[i] + "\n";
             }
+            p.load("every key, before " + marking, "T", "ID,GONE\n" + keys);
+            p.load(marking, "T", "ID,GONE\n" + marked);
+            assertEquals(List.of(String.valueOf(marking.equals(marks) ? 0 : each.length)), p.rows("SELECT count(*) FROM t WHERE "
+                    + OPEN), marking);
         }
     }
 
@@ -236,8 +247,8 @@ abstract class HistoryIncrementals {
         p.load(null, "T", "ID,N,GONE\n1,1,\n2,1,N\n");
         assertEquals(List.of("T,2,false,2,0,0,1"), p.load(null, "T", "ID,N,GONE\n1,1,anything\n2,1,Y\n"));
         for (String header : List.of("ID,N", "GONE,ID,N", "ID,N,gone")) {
-            assertTrue(HistoryLoads.refused(header, () -> p.load(null, "T", header + "\n7,7" + (header.length() > 4 ? ",7" : "")
-                    + "\n")).contains("the file 'T-"), header);
+            assertTrue(HistoryLoads.names(HistoryLoads.refused(header, () -> p.load(null, "T", header + "\n7,7"
+                    + (header.length() > 4 ? ",7" : "") + "\n")), "T"), header);
         }
         assertEquals(List.of("1,1,1,999999999", "2,1,1,1"), p.rows("SELECT id, n, lake_in_id, lake_out_id FROM t ORDER BY id"));
         // its own two columns and its history's three
@@ -276,33 +287,55 @@ abstract class HistoryIncrementals {
         assertEquals(List.of("T,4,false,2,0,2,0"), p.load("Monday's again", "T", monday));
         assertEquals(List.of("T,1,true,2,2,0,0"), p.load(null, "T", monday));
         refusesTheOld("T", p, "T", tuesday);
-
-        String deleted = "ID,N,GONE\n3,,Y\n";
-        assertEquals(List.of("T,5,false,1,0,0,1"), p.load(null, "T", deleted));
-        assertEquals(List.of("T,5,true,1,0,0,1"), p.load(null, "T", deleted));
-        p.load(null, "T", "ID,N,GONE\n3,10,\n");
-        refusesTheOld("T", p, "T", deleted);
         assertEquals(List.of("1,10", "2,10", "3,10"), p.rows("SELECT id, n FROM t WHERE " + OPEN + " ORDER BY id"));
+    }
+
+    @Test
+    void anOldDeleteNeedsAnIdOnceItsKeyIsBack() throws Exception {
+        HistoryLoads.Project p = project(DELETES, "[ T( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]");
+        p.load(null, "T", "ID,N,GONE\n1,10,\n2,10,\n");
+        String deleted = "ID,N,GONE\n2,,Y\n";
+        assertEquals(List.of("T,2,false,1,0,0,1"), p.load(null, "T", deleted));
+        assertEquals(List.of("T,2,true,1,0,0,1"), p.load(null, "T", deleted));
+        p.load(null, "T", "ID,N,GONE\n2,10,\n");
+        refusesTheOld("T", p, "T", deleted);
+        assertEquals(List.of("1,10", "2,10"), p.rows("SELECT id, n FROM t WHERE " + OPEN + " ORDER BY id"));
     }
 
     /** A file with no id that landed before lands nothing, so it is refused where the model read it otherwise then: what marks
      *  a row deleted, how its times are written or what it is the whole of put right, only an id puts its rows right. */
     @Test
+    void aFileWhoseDeletesTheModelReadsOtherwiseSinceNeedsAnId() throws Exception {
+        eachReadingSinceNeedsAnId(List.of("Delta<CSV>" + MARK.formatted("Y"), "2,0,0", "1,9", "2,null", "3,null"),
+                List.of("Delta<CSV>" + MARK.formatted("D"), "0,0,1", "2,null", "3,null"),
+                List.of("Delta<CSV>", "1,0,0", "1,9", "2,null", "3,null"));
+    }
+
+    @Test
     void aFileTheModelReadsOtherwiseSinceNeedsAnId() throws Exception {
-        String database = on.database();
+        eachReadingSinceNeedsAnId(List.of("Delta<CSV>", "2,0,0", "1,9", "2,null", "3,null"),
+                List.of("Delta<CSV(timeZone='America/New_York')>", "0,1,0", "1,14", "2,null", "3,null"),
+                // the first again: the last to land read the file otherwise
+                List.of("Delta<CSV>", "0,1,0", "1,9", "2,null", "3,null"));
+    }
+
+    /** All there is, no longer some keys' rows: that alone is another reading. */
+    @Test
+    void aFileThatIsAllThereIsSinceNeedsAnId() throws Exception {
+        eachReadingSinceNeedsAnId(List.of("Delta<CSV>", "2,0,0", "1,9", "2,null", "3,null"),
+                List.of("Snapshot<CSV>", "0,0,1", "1,9", "2,null"));
+    }
+
+    private static final String MARK = " deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['%s'])";
+
+    /** {@code readings}: how the model reads one file, the counts it then lands with, and the rows it leaves. */
+    @SafeVarargs
+    private void eachReadingSinceNeedsAnId(List<String>... readings) throws Exception {
+        HistoryLoads.Db database = on.database();
         String t = "[ T( ID: BigInt[1], SEEN: Timestamp, GONE: Varchar(1) ) pk=[ ID ]; ]";
         String file = "ID,SEEN,GONE\n1,2026-12-23 09:00:00,D\n2,,\n";
-        String mark = " deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['%s'])";
-        List<List<String>> readings = List.of(List.of("Delta<CSV>" + mark.formatted("Y"), "2,0,0", "1,9", "2,null", "3,null"),
-                List.of("Delta<CSV>" + mark.formatted("D"), "0,0,1", "2,null", "3,null"),
-                List.of("Delta<CSV>", "1,0,0", "1,9", "2,null", "3,null"),
-                List.of("Delta<CSV(timeZone='America/New_York')>", "0,1,0", "1,14", "2,null", "3,null"),
-                // all there is, no longer some keys' rows: that alone is another reading
-                List.of("Snapshot<CSV(timeZone='America/New_York')>", "0,0,1", "1,14", "2,null"),
-                // the first again: the last to land read the file otherwise
-                List.of("Delta<CSV>" + mark.formatted("Y"), "0,1,0", "1,9", "2,null"));
-        for (int batch = 1; batch <= readings.size(); batch++) {
-            List<String> reading = readings.get(batch - 1);
+        for (int batch = 1; batch <= readings.length; batch++) {
+            List<String> reading = readings[batch - 1];
             HistoryLoads.Project p = on.new Project(database, "t::Delta", reading.get(0) + " writeMode=BatchMilestoned", t, "");
             if (batch == 1) {
                 p.load("another file", "T", "ID,SEEN,GONE\n3,,\n");
@@ -321,7 +354,7 @@ abstract class HistoryIncrementals {
      *  new for another dataset's file: that one lands, and puts the rows right. */
     @Test
     void aFileThatWouldLandAsItIsReadNeedsNone() throws Exception {
-        String database = on.database();
+        HistoryLoads.Db database = on.database();
         String two = "[ A( ID: BigInt[1], GONE: Varchar(1) ) pk=[ ID ]%1$s; B( ID: BigInt[1], GONE: Varchar(1) ) pk=[ ID ]%1$s; ]";
         String file = "ID,GONE\n1,D\n2,\n";
         String mark = "Delta<CSV> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['%s'])"
@@ -331,7 +364,7 @@ abstract class HistoryIncrementals {
         assertEquals(List.of("A,2,false,2,0,0,1", "B,2,false,0,0,0,0"), corrected.load(null, "A", file, "B", "ID,GONE\n"));
 
         String snapshots = "Snapshot<CSV> writeMode=BatchMilestoned";
-        String again = on.database();
+        HistoryLoads.Db again = on.database();
         on.new Project(again, "t::Two", snapshots, two.formatted(""), "").load(null, "A", file, "B", file);
         assertEquals(List.of("A,1,true,2,2,0,0", "B,1,true,2,2,0,0"), on.new Project(again, "t::Two", snapshots, two.formatted(
                 " preprocessors=[ OverwriteOnSnapshot ]"), "").load(null, "A", file, "B", file));
@@ -345,7 +378,7 @@ abstract class HistoryIncrementals {
         List<Map<String, String>> sent = new ArrayList<>();
         Map<String, String> open = new TreeMap<>();
         Map<String, Integer> answers = new TreeMap<>();
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < on.sent(60); i++) {
             Map<String, String> file = i % 3 == 0 ? delta(random) : sent.get(random.nextInt(sent.size()));
             file.keySet().removeIf(k -> file.size() > 3);
             sent.add(file);
@@ -366,18 +399,28 @@ abstract class HistoryIncrementals {
     /** A batch that breaks once another dataset's rows are closed and added leaves every row as it was. */
     @Test
     void aDeltaThatBreaksLeavesNothing() throws Exception {
+        whatBreaksLeavesNothing("ID,N,GONE\na,1,\na,2,Y\n", "ID,N,GONE\n,1,\n", "ID,N,GONE\na,x,\n", "ID,N\na,1\n", "");
+    }
+
+    /** One whose file is a good one, and whose rows no longer are once they meet the table's. */
+    @Test
+    void aDeltaThatBreaksAsItsRowsChangeLeavesNothing() throws Exception {
+        whatBreaksLeavesNothing("ID,N,GONE\na,3,\nc,,\n", "ID,N,GONE\na,1,\nb,1,\n");
+    }
+
+    private void whatBreaksLeavesNothing(String... broken) throws Exception {
         String columns = "( ID: Varchar(8)[1], N: BigInt[1] ) pk=[ ID ]; ";
         HistoryLoads.Project p = project(DELETES, "[ FIRST" + columns + "SECOND" + columns + "]");
         String first = "ID,N,GONE\na,1,\nb,1,\n";
         p.load(null, "FIRST", first, "SECOND", first);
         p.load(null, "FIRST", first, "SECOND", "ID,N,GONE\na,2,\n");
         List<String> landed = p.everything();
-        for (String second : List.of("ID,N,GONE\na,1,\na,2,Y\n", "ID,N,GONE\n,1,\n", "ID,N,GONE\na,x,\n", "ID,N\na,1\n", "",
-                "ID,N,GONE\na,3,\nc,,\n", first)) {
-            HistoryLoads.refused(second, () -> p.load(null, "FIRST", "ID,N,GONE\na,2,\nb,,Y\nc,1,\n", "SECOND", second));
+        String changes = "ID,N,GONE\na,2,\nb,,Y\nc,1,\n";
+        for (String second : broken) {
+            HistoryLoads.refused(second, () -> p.load(null, "FIRST", changes, "SECOND", second));
             assertEquals(landed, p.everything(), second);
         }
-        assertEquals(List.of("FIRST,3,false,3,1,1,1", "SECOND,3,false,2,0,1,0"), p.load(null, "FIRST",
-                "ID,N,GONE\na,2,\nb,,Y\nc,1,\n", "SECOND", "ID,N,GONE\na,1,\nb,1,\n".replace("a,1", "a,3")));
+        assertEquals(List.of("FIRST,3,false,3,1,1,1", "SECOND,3,false,2,0,1,0"), p.load(null, "FIRST", changes, "SECOND",
+                "ID,N,GONE\na,3,\nb,1,\n"));
     }
 }

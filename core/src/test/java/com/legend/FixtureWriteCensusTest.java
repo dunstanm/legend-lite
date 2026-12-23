@@ -138,8 +138,12 @@ class FixtureWriteCensusTest {
      *  signed by the user 2026-12-18, docs/designs/2026-12-11-ema.md): EmaTest's four, two DuckDB sessions' own tables
      *  of prints the EMA's window folds (each a CREATE and an INSERT): the second's 3,000 rows generated in DuckDB from
      *  range(), a NaN, an infinity and 1e30 among them, which no model's data can say; the first's six rows written
-     *  beside the query that reads them. */
-    private static final int CEILING = 954;
+     *  beside the query that reads them. 954 -> 957 (2026-12-23, history loads on Snowflake): each test's own schema on
+     *  the account, made and dropped, and how the suite's session is sent its rows (an ALTER SESSION), none of them a
+     *  row (HistoryLoadsSnowflakeTest, 3). 957 -> 958 (2026-12-23, those loads rebuilt with a lock for each ingest): the
+     *  test that a load waits for its own ingest's alone holds that ingest's lock in a session of its own, by an UPDATE
+     *  that changes nothing and is rolled back. */
+    private static final int CEILING = 958;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -170,6 +174,10 @@ class FixtureWriteCensusTest {
             // memory shown spilling to its folder needs some 400 MB generated in the engine itself (one CREATE ... AS
             // SELECT from range), which no model's data says
             Map.entry("core/src/test/java/com/legend/exec/DuckDbEngineBudgetTest.java", 1),
+            // 2026-12-23, history loads on Snowflake: each test's own schema there, made and dropped, and its session's
+            // formats (the ceiling's note)
+            // 3 -> 4 (2026-12-23): an ingest's lock held by another session (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsSnowflakeTest.java", 4),
             // 2026-11-12, the C checkpoint's MUST-FIX 1: the savepoint's three stand-in texts, typed by Unplanned.sql
             Map.entry("core/src/test/java/com/legend/exec/ProgramRunnerTest.java", 3),
             Map.entry("core/src/test/java/com/legend/exec/ExecutorTest.java", 4),

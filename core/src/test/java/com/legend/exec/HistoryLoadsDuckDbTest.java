@@ -22,9 +22,9 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
     }
 
     @Override
-    String database() {
-        return "type: DuckDB; specification: DuckDB { path: '" + dir.resolve("history-" + ++databases + ".duckdb")
-                .toString().replace('\\', '/') + "'; }; auth: Test;";
+    Db database() {
+        return new Db("type: DuckDB; specification: DuckDB { path: '" + dir.resolve("history-" + ++databases + ".duckdb")
+                .toString().replace('\\', '/') + "'; }; auth: Test;", null);
     }
 
     @Override

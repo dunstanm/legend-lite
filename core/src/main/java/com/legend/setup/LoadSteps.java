@@ -66,14 +66,20 @@ public record LoadSteps(List<ExecutionPlan.LoadStep> steps, Map<String, String> 
 
     /** {@code file} read into the table {@code staging} makes for it: by its database's own reader from a copy the
      *  runner keeps, or from the session its bytes are sent to; with no platform limit on its size. */
-    public static LoadSteps delivered(DataRef file, com.legend.sql.dialect.BatchLanding.Staging staging) {
+    public static LoadSteps delivered(DataRef file, com.legend.sql.dialect.LandingInSteps.Staging staging) {
         Builder steps = new Builder();
         staging.make().forEach(steps::statement);
         return steps.add(of(List.of(new ExecutionPlan.LoadStep.File(file, switch (staging.reading()) {
-            case com.legend.sql.dialect.BatchLanding.Reading.AtItsPath p -> reads(p.load());
-            case com.legend.sql.dialect.BatchLanding.Reading.FromTheSession s ->
+            case com.legend.sql.dialect.LandingInSteps.Reading.AtItsPath p -> reads(p.load());
+            case com.legend.sql.dialect.LandingInSteps.Reading.FromTheSession s ->
                     new ExecutionPlan.LoadStep.Delivery.Copies(s.statement(), s.then(), sites(s.sites()));
         }, Integer.MAX_VALUE)))).build();
+    }
+
+    /** {@code file}'s bytes sent as they are to {@code place}, where a later statement reads them. */
+    public static LoadSteps sent(DataRef file, String place) {
+        return of(List.of(new ExecutionPlan.LoadStep.File(file, new ExecutionPlan.LoadStep.Delivery.Copies(place, List.of(),
+                List.of()), Integer.MAX_VALUE)));
     }
 
     /**
