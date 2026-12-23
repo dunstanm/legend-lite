@@ -21,15 +21,7 @@ import org.junit.jupiter.api.Test;
 @org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
 class ServiceTestParametersTest {
 
-    private static final String OPTIONAL = "{p: String[0..1]|local::P.all()"
-            + "->filter(x|$p->isEmpty() || $x.name->in($p))->project(~[name: x | $x.name])}";
-    private static final String MANY = "{ns: Integer[*]|local::P.all()"
-            + "->filter(x|$ns->isEmpty() || $x.id->in($ns))->project(~[name: x | $x.name])}";
-    private static final String REQUIRED = "{n: Integer[1]|local::P.all()"
-            + "->filter(x|$x.id >= $n)->project(~[name: x | $x.name])}";
-
-    private static String model(String query, String parameters, String expected) {
-        return """
+    private static final String MODEL = """
                 ###Pure
                 Class local::P { id: Integer[1]; name: String[1]; }
                 ###Relational
@@ -44,13 +36,13 @@ class ServiceTestParametersTest {
                 Runtime local::RT
                 { mappings: [ local::M ]; connections: [ local::DB: [ c1: local::Conn ] ]; }
                 ###Service
-                Service local::S
+                Service local::Required
                 {
-                  pattern: '/s';
+                  pattern: '/required';
                   documentation: '';
                   execution: Single
                   {
-                    query: %s;
+                    query: {n: Integer[1]|local::P.all()->filter(x|$x.id >= $n)->project(~[name: x | $x.name])};
                     mapping: local::M;
                     runtime: local::RT;
                   }
@@ -72,9 +64,9 @@ class ServiceTestParametersTest {
                       ]
                       tests:
                       [
-                        reads:
+                        given:
                         {
-                          %s
+                          parameters: [ n = 2 ]
                           serializationFormat: PURE_TDSOBJECT;
                           asserts:
                           [
@@ -85,7 +77,25 @@ class ServiceTestParametersTest {
                                   ExternalFormat
                                   #{
                                     contentType: 'application/json';
-                                    data: '%s';
+                                    data: '[{"name":"b"}]';
+                                  }#;
+                              }#
+                          ]
+                        },
+                        alsoGivenAValueForNoParameter:
+                        {
+                          parameters: [ n = 2, other = 'unread' ]
+                          serializationFormat: PURE_TDSOBJECT;
+                          asserts:
+                          [
+                            rows:
+                              EqualToJson
+                              #{
+                                expected:
+                                  ExternalFormat
+                                  #{
+                                    contentType: 'application/json';
+                                    data: '[{"name":"b"}]';
                                   }#;
                               }#
                           ]
@@ -94,63 +104,243 @@ class ServiceTestParametersTest {
                     }
                   ]
                 }
-                """.formatted(query, parameters, expected);
-    }
+                Service local::Optional
+                {
+                  pattern: '/optional';
+                  documentation: '';
+                  execution: Single
+                  {
+                    query: {p: String[0..1]|local::P.all()->filter(x|$p->isEmpty() || $x.name->in($p))->project(~[name: x | $x.name])};
+                    mapping: local::M;
+                    runtime: local::RT;
+                  }
+                  testSuites:
+                  [
+                    suite:
+                    {
+                      data:
+                      [
+                        connections:
+                        [
+                          c1:
+                            Relational
+                            #{
+                              default.T:
+                                'ID,NAME\\n1,a\\n2,b\\n';
+                            }#
+                        ]
+                      ]
+                      tests:
+                      [
+                        given:
+                        {
+                          parameters: [ p = 'a' ]
+                          serializationFormat: PURE_TDSOBJECT;
+                          asserts:
+                          [
+                            rows:
+                              EqualToJson
+                              #{
+                                expected:
+                                  ExternalFormat
+                                  #{
+                                    contentType: 'application/json';
+                                    data: '[{"name":"a"}]';
+                                  }#;
+                              }#
+                          ]
+                        },
+                        givenNoValue:
+                        {
+                          serializationFormat: PURE_TDSOBJECT;
+                          asserts:
+                          [
+                            rows:
+                              EqualToJson
+                              #{
+                                expected:
+                                  ExternalFormat
+                                  #{
+                                    contentType: 'application/json';
+                                    data: '[{"name":"a"},{"name":"b"}]';
+                                  }#;
+                              }#
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+                Service local::Many
+                {
+                  pattern: '/many';
+                  documentation: '';
+                  execution: Single
+                  {
+                    query: {ns: Integer[*]|local::P.all()->filter(x|$ns->isEmpty() || $x.id->in($ns))->project(~[name: x | $x.name])};
+                    mapping: local::M;
+                    runtime: local::RT;
+                  }
+                  testSuites:
+                  [
+                    suite:
+                    {
+                      data:
+                      [
+                        connections:
+                        [
+                          c1:
+                            Relational
+                            #{
+                              default.T:
+                                'ID,NAME\\n1,a\\n2,b\\n';
+                            }#
+                        ]
+                      ]
+                      tests:
+                      [
+                        given:
+                        {
+                          parameters: [ ns = [2, 3] ]
+                          serializationFormat: PURE_TDSOBJECT;
+                          asserts:
+                          [
+                            rows:
+                              EqualToJson
+                              #{
+                                expected:
+                                  ExternalFormat
+                                  #{
+                                    contentType: 'application/json';
+                                    data: '[{"name":"b"}]';
+                                  }#;
+                              }#
+                          ]
+                        },
+                        givenNoValue:
+                        {
+                          serializationFormat: PURE_TDSOBJECT;
+                          asserts:
+                          [
+                            rows:
+                              EqualToJson
+                              #{
+                                expected:
+                                  ExternalFormat
+                                  #{
+                                    contentType: 'application/json';
+                                    data: '[{"name":"a"},{"name":"b"}]';
+                                  }#;
+                              }#
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """;
 
-    private static ServiceTestRunner.Result run(String query, String parameters, String expected) {
-        String model = model(query, parameters, expected);
-        var ctx = Compiler.compileModel(model);
-        ServiceDefinition svc = Own.model(model).elements().stream()
-                .filter(e -> e instanceof ServiceDefinition)
+    private static final String A_REQUIRED_PARAMETER_LEFT_OUT = """
+                ###Pure
+                Class local::P { id: Integer[1]; name: String[1]; }
+                ###Relational
+                Database local::DB ( Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) )
+                ###Mapping
+                Mapping local::M ( *local::P: Relational { ~mainTable [local::DB] T
+                    id: [local::DB] T.ID, name: [local::DB] T.NAME } )
+                ###Connection
+                RelationalDatabaseConnection local::Conn
+                { type: DuckDB; specification: DuckDB { }; auth: Test; }
+                ###Runtime
+                Runtime local::RT
+                { mappings: [ local::M ]; connections: [ local::DB: [ c1: local::Conn ] ]; }
+                ###Service
+                Service local::LeftOut
+                {
+                  pattern: '/leftout';
+                  documentation: '';
+                  execution: Single
+                  {
+                    query: {n: Integer[1]|local::P.all()->filter(x|$x.id >= $n)->project(~[name: x | $x.name])};
+                    mapping: local::M;
+                    runtime: local::RT;
+                  }
+                  testSuites:
+                  [
+                    suite:
+                    {
+                      data:
+                      [
+                        connections:
+                        [
+                          c1:
+                            Relational
+                            #{
+                              default.T:
+                                'ID,NAME\\n1,a\\n2,b\\n';
+                            }#
+                        ]
+                      ]
+                      tests:
+                      [
+                        givenNoValue:
+                        {
+                          serializationFormat: PURE_TDSOBJECT;
+                          asserts:
+                          [
+                            rows:
+                              EqualToJson
+                              #{
+                                expected:
+                                  ExternalFormat
+                                  #{
+                                    contentType: 'application/json';
+                                    data: '[]';
+                                  }#;
+                              }#
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """;
+
+    /** Both tests of the service {@code name}, each passing. */
+    private static void bothPass(String name) {
+        var ctx = Compiler.compileModel(MODEL);
+        ServiceDefinition svc = Own.model(MODEL).elements().stream()
+                .filter(e -> e instanceof ServiceDefinition s && s.qualifiedName().equals(name))
                 .map(e -> (ServiceDefinition) e).findFirst().orElseThrow();
         try (ServiceTestRunner runner = new ServiceTestRunner(ctx, () -> ServiceSessions.of(LaneFloor.backend()),
                 ServiceTestRunner.Sessions.FRESH_PER_TEST, LaneFloor.backend().type())) {
             List<ServiceTestRunner.Result> results = runner.run(svc);
-            assertEquals(1, results.size(), results.toString());
-            return results.get(0);
+            assertEquals(2, results.size(), results.toString());
+            for (ServiceTestRunner.Result r : results) {
+                assertEquals(ServiceTestRunner.Status.PASS, r.status(), r.testId() + ": " + r.reason());
+            }
         }
     }
 
     @Test
-    void aValueGivenIsBound() {
-        ServiceTestRunner.Result r = run(REQUIRED, "parameters: [ n = 2 ]", "[{\"name\":\"b\"}]");
-        assertEquals(ServiceTestRunner.Status.PASS, r.status(), r.reason());
+    void aValueGivenIsBound_andOneForNoParameterIsNotRead() {
+        bothPass("local::Required");
     }
 
     @Test
-    void anOptionalParameterGivenAValueFilters() {
-        ServiceTestRunner.Result r = run(OPTIONAL, "parameters: [ p = 'a' ]", "[{\"name\":\"a\"}]");
-        assertEquals(ServiceTestRunner.Status.PASS, r.status(), r.reason());
+    void anOptionalParameterTakesItsValue_andGivenNoneIsEmpty() {
+        bothPass("local::Optional");
     }
 
     @Test
-    void anOptionalParameterGivenNoValueIsEmpty() {
-        ServiceTestRunner.Result r = run(OPTIONAL, "", "[{\"name\":\"a\"},{\"name\":\"b\"}]");
-        assertEquals(ServiceTestRunner.Status.PASS, r.status(), r.reason());
-    }
-
-    @Test
-    void aListParameterGivenValuesFilters() {
-        ServiceTestRunner.Result r = run(MANY, "parameters: [ ns = [2, 3] ]", "[{\"name\":\"b\"}]");
-        assertEquals(ServiceTestRunner.Status.PASS, r.status(), r.reason());
-    }
-
-    @Test
-    void aListParameterGivenNoValueIsEmpty() {
-        ServiceTestRunner.Result r = run(MANY, "", "[{\"name\":\"a\"},{\"name\":\"b\"}]");
-        assertEquals(ServiceTestRunner.Status.PASS, r.status(), r.reason());
+    void aListParameterTakesItsValues_andGivenNoneIsEmpty() {
+        bothPass("local::Many");
     }
 
     @Test
     void aRequiredParameterGivenNoValueIsTheModelsCompileError() {
         com.legend.error.ModelException e = assertThrows(com.legend.error.ModelException.class,
-                () -> run(REQUIRED, "", "[]"));
+                () -> Compiler.compileModel(A_REQUIRED_PARAMETER_LEFT_OUT));
         assertTrue(e.getMessage().contains("Parameter value required for parameter: 'n'"), e.getMessage());
-    }
-
-    @Test
-    void aValueForNoParameterOfTheQueryIsNotRead() {
-        ServiceTestRunner.Result r = run(REQUIRED, "parameters: [ n = 2, other = 'unread' ]", "[{\"name\":\"b\"}]");
-        assertEquals(ServiceTestRunner.Status.PASS, r.status(), r.reason());
     }
 }
