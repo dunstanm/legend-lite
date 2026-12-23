@@ -80,10 +80,10 @@ final class SnowflakeBatchLanding extends BatchLanding {
     /** {@inheritDoc} It has no list to ask: a conversion by a zone it has not is refused. */
     @Override
     public RenderedStatement known(List<String> zones) {
-        return dialect.collectingRaises(() -> new RenderedStatement("EXECUTE IMMEDIATE $$ BEGIN " + zones.stream().map(z ->
-                "BEGIN SELECT " + inUtc("TIMESTAMP '2000-01-01 00:00:00'", literal(z)) + "; EXCEPTION WHEN OTHER THEN SELECT "
-                        + raise(RaiseKind.TIME_ZONE_NOT_KNOWN, z) + "; END; ").collect(Collectors.joining())
-                + "RETURN NULL; END $$", List.of()));
+        return dialect.collectingRaises(() -> new RenderedStatement("EXECUTE IMMEDIATE " + literal("BEGIN " + zones.stream()
+                .map(z -> "BEGIN SELECT " + inUtc("TIMESTAMP '2000-01-01 00:00:00'", literal(z)) + "; EXCEPTION WHEN OTHER"
+                        + " THEN SELECT " + raise(RaiseKind.TIME_ZONE_NOT_KNOWN, z) + "; END; ").collect(Collectors.joining())
+                + "RETURN NULL; END"), List.of()));
     }
 
     /** {@inheritDoc} The header is asked of the file's first line, and its rows are copied as texts: a copy that converts them
