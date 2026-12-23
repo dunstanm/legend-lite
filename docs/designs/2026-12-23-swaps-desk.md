@@ -10,6 +10,10 @@ point higher goes. Signed off by the user, 2026-12-23: "Yes risk on swaps next, 
 move on to harder products", to "Shall I build risk on swaps next, before the other products?", asked with what it would
 show and that the desk would show it straight away.
 
+**Amended 2026-12-23** after two expert reviews of its screens, and with a tab on why the desk made what it made ("What it
+is"). Signed off by the user, 2026-12-23: "Yes please", to "Shall I merge these fixes (PR #464) into main once the checks and
+the review pass, and then add the view of why the desk made money today?"
+
 ## The problem
 
 The pricing library prices swaps through lite, but nobody can see it do so without a checkout, a database file and a
@@ -41,17 +45,37 @@ what each leg is worth, and what each swap gains if the rate at one point of one
 Two data products, a deployment to the tab and a data space publish them, as the trading desk's do.
 
 **The page** is a saved page, one file exported by DataCube's own menu (File ▸ Export Page File…); no code writes it. The
-user, 2026-12-23: "I hope no bespoke code? Just a saved datacube page?" It has six tabs (the book, its risk, its swaps, the
-rates of new swaps, its clients, the curves' past), and every grid and chart reads one of four functions of the model.
+user, 2026-12-23: "I hope no bespoke code? Just a saved datacube page?" It has seven tabs (the book, its day's P&L, its
+risk, its swaps, the rates of new swaps, its clients, the curves' past), and every grid and chart reads one of five functions
+of the model.
 
 **A swap's DV01,** what it gains if a rate rises by a basis point, is the pricing library's exact derivative at each point of
-each curve, never a second pricing. The Risk tab adds it up by tenor and currency, and by book, curve and tenor down to
-each swap, now and at the open. The Book tab's is a swap's added over every tenor.
+each curve, never a second pricing. The Risk tab adds it up by tenor and curve, and by currency, book, curve and tenor down
+to each swap, now and at last close. The Book tab's is a swap's added over every tenor.
+
+**Why the desk made what it made today** has a tab: each curve point's DV01 at last close times how far its rate has moved
+since; what the day's new trades are worth; and what neither explains. The three add up to the day's P&L. That comes from
+pricing the book twice, and the DV01s from their own formula, so the last of the three checks one against the other as the
+market moves. It is the curvature a DV01 leaves out: $52 of $366,900, on the book of 1,000.
+- Each DV01 a pricing run publishes comes with the rate it was worked out at (`SWAP_RESULT.RATE`). The market's rates land
+  most of a second before the values priced from them, and a view that read both would call the gap between them P&L.
+- Not in it: a day's interest, since last close's curves are read as of today; and what the exchange rate did to the value
+  the book had. The day's P&L leaves out both.
 
 **Columns and headings carry the names swaps traders use:** NPV, day P&L, par rate, DV01, tenor (the user, 2026-12-23:
 "Should we use column names that traders recognize? Is this dv01/Delta?"). Some quote DV01 for a rate that falls, with the
-opposite sign, so the Book and Risk tabs say, where they first show it, that the rate rises. A tenor is written `00Y 6M`,
-`01Y`, `10Y` so that it sorts: a chart orders an axis by its own text or by its value, and by no other column.
+opposite sign, so its headings say +1bp. A tenor is written `00Y 6M`, `01Y`, `10Y` so that it sorts: a chart orders an axis
+by its own text or by its value, and by no other column.
+
+**What the screens keep to,** from two expert reviews of them, a swaps market maker's and a risk controller's, both an AI's
+(the user, 2026-12-23: "Is it worth running all of our pricing and risk screens through an expert trader audit?"):
+- Risk stands at the curve points that drive it, never at a swap's final maturity, in groups around 2Y, 5Y, 10Y and 30Y.
+- The Risk tab shows each curve on its own: three euro curves added up hide what stands between them. Each index is named.
+- Every grid that groups has its total row. Money is in thousands.
+- A swap's size is in its own currency, and its direction is the desk's: we pay, we receive.
+- The rate that would make a running swap worth nothing is its break-even rate, not its par rate: it counts the coupon under
+  way whole.
+- The day's P&L is since last close. The rates on History are zero rates, and those on Rates par rates; both say so.
 
 **The one part that is code** is the simulated bank: it deals the swaps, moves the curves and publishes both as a bank's
 systems would.
@@ -72,8 +96,9 @@ landing plans of all its tables are asked for in one question, which the trading
 ## The proof
 
 - `//datacube:swaps_desk_test`: the desk run whole on DuckDB in Node, every swap and quote priced, each swap's risk by
-  point, a market move, a new deal, its tables apart from the tab's own.
-- `//datacube:verify_swaps_desk_test`: the published site in a browser, its six tabs filled and moving, and the trading
+  point, its day's P&L explained by its DV01s to within their curvature, a market move, a new deal, its tables apart from
+  the tab's own.
+- `//datacube:verify_swaps_desk_test`: the published site in a browser, its seven tabs filled and moving, and the trading
   desk opened in the same tab.
 - By hand, once: every value of the 1,000-swap book against QuantLib's from the same tables, as the day opened and now; and
   4,224 deltas, those of 309 of its swaps, the worst 5e-8 of a dollar out.

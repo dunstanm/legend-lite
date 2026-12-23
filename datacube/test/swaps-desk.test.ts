@@ -34,9 +34,9 @@ const START = Date.parse(`${TODAY}T14:00:00Z`);
 
 type Row = Readonly<Record<string, unknown>>;
 
-/** The desk's page, the saved file as it is, and the four queries its grids read. */
+/** The desk's page, the saved file as it is, and the five queries its grids read. */
 const file = readFileSync(runfileFromEnv('SWAPS_PAGE'), 'utf8');
-const [BOOK, RISK, QUOTES, HISTORY] = ['book', 'risk', 'quotes', 'history'].map((name) => readsOf(file).find((q) => q === `swaps::screens::${name}()`)!) as [string, string, string, string];
+const [BOOK, RISK, LADDER, QUOTES, HISTORY] = ['book', 'risk', 'ladder', 'quotes', 'history'].map((name) => readsOf(file).find((q) => q === `swaps::screens::${name}()`)!) as [string, string, string, string, string];
 
 let db: NodeDuckDb;
 let desk: LiveSwaps;
@@ -61,6 +61,39 @@ const number = (row: Row | undefined, column: string): number => {
 };
 const near = (a: number, b: number, within: number, what: string): void => assert.ok(Math.abs(a - b) <= within, `${what}: ${a} against ${b}`);
 
+/** Every swap's day P&L, the book priced twice, against its DV01s times how far each rate moved; and the ladder's sums. */
+async function explained(): Promise<void> {
+  const made = new Map<string, number[]>();
+  const along = new Map<string, { made: number; moved: number | null }>();
+  let furthest = 0;
+  for (const r of await rows(RISK)) {
+    const [at, point] = [String(r['trade']), `${String(r['curve'])} ${String(r['tenor'])}`];
+    const moved = r['rateMove'] === null ? null : number(r, 'rateMove');
+    furthest = Math.max(furthest, Math.abs(moved ?? 0) / 10_000);
+    near(number(r, 'pnlRates'), number(r, 'dv01AtClose') * (moved ?? 0), 0.01, `${at} ${point}`);
+    made.set(at, [...made.get(at) ?? [], number(r, 'pnlRates')]);
+    const so = along.get(point) ?? { made: 0, moved: null };
+    along.set(point, { made: so.made + number(r, 'pnlRates'), moved: moved ?? so.moved });
+  }
+  assert.ok(furthest > 0.00001 && furthest < 0.001, `the rates moved, by a day's worth: ${furthest * 10_000}bp`);
+  for (const s of await rows(BOOK)) {
+    const [at, points] = [String(s['trade']), made.get(String(s['trade']))!];
+    near(points.reduce((a, b) => a + b, 0), number(s, 'pnlRates'), 0.01, at);
+    near(number(s, 'pnlRates') + number(s, 'pnlNewTrades') + number(s, 'pnlUnexplained'), number(s, 'dayPnl'), 0.01, at);
+    if (s['today'] === true) assert.deepEqual([s['pnlRates'], s['pnlNewTrades']], [0, s['dayPnl']], at);
+    // the two pricings and the DV01s are worked out apart; what they leave is of the second order: a rate's own move
+    // again, over the thirty years a swap lasts at most
+    else near(number(s, 'dayPnl'), number(s, 'pnlRates'), 1 + 30 * furthest * points.reduce((a, b) => a + Math.abs(b), 0), at);
+  }
+  const ladder = await rows(LADDER);
+  assert.equal(ladder.length, along.size, 'the ladder has each point the risk has, once');
+  for (const l of ladder) {
+    const point = `${String(l['curve'])} ${String(l['tenor'])}`;
+    near(number(l, 'pnlRates'), along.get(point)!.made, 0.01, point);
+    assert.equal(l['rateMove'], along.get(point)!.moved, point);
+  }
+}
+
 describe('the swaps desk in the tab', () => {
   before(async () => {
     db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), planner);
@@ -82,18 +115,24 @@ describe('the swaps desk in the tab', () => {
     for (const s of book) {
       const at = String(s['trade']);
       for (const name of ['book', 'trader', 'client', 'index', 'maturityBucket']) assert.ok(s[name], `${at} has no ${name}`);
+      // its size is in its own currency, as it was dealt, and in dollars beside it
+      assert.equal(number(s, 'notional') % 1_000_000, 0, at);
+      if (s['currency'] === 'USD') assert.equal(s['notionalUsd'], s['notional'], at);
       // paying the fixed rate is worth something where a new swap's is higher, and gains when rates rise
-      const pays = s['direction'] === 'Pays fixed' ? 1 : -1;
-      assert.equal(Math.sign(number(s, 'npv')), pays * Math.sign(number(s, 'parRate') - number(s, 'fixedRate')), at);
+      const pays = s['direction'] === 'We pay fixed' ? 1 : -1;
+      assert.equal(Math.sign(number(s, 'npv')), pays * Math.sign(number(s, 'breakEvenRate') - number(s, 'fixedRate')), at);
       if (number(s, 'yearsToMaturity') > 2) assert.equal(Math.sign(number(s, 'dv01')), pays, at);
     }
-    // a swap dealt today opened at nothing: all it is worth, it made today
+    // a swap dealt today, a few days longer than its tenor, stands in its tenor's group; it opened at nothing: all it is
+    // worth, it made today
+    const GROUP: Record<string, string> = { '01Y': '00-01Y', '02Y': '01-03Y', '03Y': '01-03Y', '05Y': '03-07Y', '07Y': '03-07Y', '10Y': '07-12Y', '15Y': '12-30Y', '20Y': '12-30Y', '30Y': '12-30Y' };
     const today = book.filter((s) => s['today'] === true);
     assert.equal(today.length, MORNING);
     for (const s of today) {
+      assert.equal(s['maturityBucket'], GROUP[String(s['tenor'])], String(s['trade']));
       assert.equal(s['dayPnl'], s['npv'], String(s['trade']));
       // and is worth a basis point for each its rate is away from a new swap's
-      const away = (number(s, 'parRate') - number(s, 'fixedRate')) * 10_000;
+      const away = (number(s, 'breakEvenRate') - number(s, 'fixedRate')) * 10_000;
       near(number(s, 'npv') / number(s, 'dv01'), away, 0.06 * Math.abs(away), String(s['trade']));
     }
   });
@@ -112,16 +151,21 @@ describe('the swaps desk in the tab', () => {
       const most = all.reduce((a, b) => of(b) > of(a) ? b : a);
       if (number(s, 'yearsToMaturity') > 2) near(number(most, 'tenorYears'), number(s, 'yearsToMaturity'), 5, at);
       for (const r of all) {
-        const opened = s['today'] === true ? 0 : number(r, 'dv01AtOpen');
-        assert.deepEqual([r['dv01AtOpen'], r['book'], r['currency']], [opened, s['book'], s['currency']], at);
+        const opened = s['today'] === true ? 0 : number(r, 'dv01AtClose');
+        assert.deepEqual([r['dv01AtClose'], r['book'], r['currency']], [opened, s['book'], s['currency']], at);
         near(number(r, 'dv01Change'), number(r, 'dv01') - opened, 0.01, at);
       }
     }
+    // each point stands in the group of its tenor
+    const groups = new Map([...points.values()].flat().map((r) => [r['tenor'], r['tenorBucket']]));
+    assert.deepEqual(['00Y 9M', '01Y 6M', '07Y', '08Y', '15Y'].map((t) => groups.get(t)), ['00-01Y', '01-03Y', '03-07Y', '07-12Y', '12-30Y']);
     // each point is named so that they sort along the curve
     const along = [...new Map([...points.values()].flat().map((r) => [String(r['tenor']), number(r, 'tenorYears')]))].sort(([a], [b]) => a < b ? -1 : 1);
     assert.deepEqual(along.map(([, years]) => years), along.map(([, years]) => years).sort((a, b) => a - b));
     assert.ok(along.length > 15 && along.some(([name]) => name === '00Y 6M') && along.some(([name]) => name === '10Y'), along.map(([name]) => name).join(', '));
   });
+
+  it('says why it made what it made: what the rates did to the DV01s it had, and its new trades', explained);
 
   it('quotes a new swap at the rate that makes it worth nothing', async () => {
     const quotes = await rows(QUOTES);
@@ -130,7 +174,7 @@ describe('the swaps desk in the tab', () => {
     // library's rate, from its every date, is within a basis point of it
     const struck = new Map((await rows("swaps::Swap.all()->filter(s|$s.book.bookType == 'QUOTES')->project(~[index: s|$s.floatingIndex, years: s|dateDiff($s.startDate, $s.maturityDate, DurationUnit.YEARS), rate: s|$s.fixedRate])"))
       .map((s) => [`${s['index']} ${s['years']}`, number(s, 'rate') * 100]));
-    for (const q of quotes) near(number(q, 'parRateAtOpen'), struck.get(`${q['index']} ${q['years']}`)!, 0.01, `${q['index']} ${q['tenor']}`);
+    for (const q of quotes) near(number(q, 'parRateAtClose'), struck.get(`${q['index']} ${q['years']}`)!, 0.01, `${q['index']} ${q['tenor']}`);
   });
 
   it('moves with the market, a client dealing every few moves', async () => {
@@ -144,11 +188,20 @@ describe('the swaps desk in the tab', () => {
     assert.equal(book.length, SWAPS + 1, 'the new swap is in the book');
     assert.deepEqual([book[0]!['today'], book[0]!['dayPnl']], [true, book[0]!['npv']], 'and is the last dealt, priced');
     const after = await rows(QUOTES);
-    assert.ok(after.every((q, i) => q['parRate'] !== before[i]!['parRate'] && q['parRateAtOpen'] === before[i]!['parRateAtOpen']), 'every rate moved, and none the day opened with');
+    assert.ok(after.every((q, i) => q['parRate'] !== before[i]!['parRate'] && q['parRateAtClose'] === before[i]!['parRateAtClose']), 'every rate moved, and none the day opened with');
     // the last day of each curve's past is today's, as it stands
     const days = await rows(`${HISTORY}->filter(h|$h.tenor == '10Y')->sort(~date->descending())->limit(8)`);
     assert.deepEqual(days.slice(0, 4).map((d) => String(d['date']).slice(0, 10)), [TODAY, TODAY, TODAY, TODAY]);
     assert.ok(days.slice(4).every((d) => String(d['date']) < TODAY), 'and one day of each');
+  });
+
+  it('says why at every moment of a move: the rates landed, the values not yet priced from them', async () => {
+    await explained();
+    const conn = db.connect() as { query(sql: string): { toArray(): Record<string, unknown>[] } };
+    const [own] = conn.query("SELECT table_catalog || '.' || table_schema AS place FROM information_schema.tables WHERE table_name = 'MD_CURVE_KNOT'").toArray();
+    const landed = conn.query(`UPDATE ${String(own!['place'])}.MD_CURVE_KNOT SET KNOT_VALUE = KNOT_VALUE + 0.001 WHERE MARKET_ID = 'NOW' RETURNING PILLAR`).toArray();
+    assert.ok(landed.length > 50, `${landed.length} rates moved, by ten basis points`);
+    await explained();
   });
 
   it('answers its tables on its deployment, as its data product publishes them', async () => {
@@ -173,7 +226,7 @@ describe('the swaps desk in the tab', () => {
   });
 
   it('has a page saved as any is: its queries the model\'s own functions, over its data space, of the columns the compiler gives', async () => {
-    assert.deepEqual(readPage(file).sheets.map((s) => s.name), ['Book', 'Risk', 'Swaps', 'Rates', 'Clients', 'History']);
+    assert.deepEqual(readPage(file).sheets.map((s) => s.name), ['Book', 'P&L', 'Risk', 'Swaps', 'Rates', 'Clients', 'History']);
     await checkDeskFile(file, planner, { of: /^swaps::screens::\w+\(\)$/, project: SWAPS_PROJECT, space: SWAPS_SPACE, context: SWAPS_IN_TAB.name });
   });
 
