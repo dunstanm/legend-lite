@@ -42,6 +42,8 @@ that the contributor should decide the two "with our facts - and our suggestion 
   choice and its reason here. The measurements are on the pull request (#412). The owner's suggestion is 5 seconds, and
   8 connections with a server setting to raise them.
 
+Changed by the contributor since, awaiting the owner's ruling: how a clash is told from another failure (departure (l)).
+
 The list of what exec may do beyond sending a plan's statements names the rerun as its fourth case, (d), on the owner's
 word of the same day: `docs/TENET_CHARTER.md` (A3), `AGENTS.md` (invariant 3) and its ruling
 (`docs/decisions/the-invariants.md`), and `docs/TOTAL_WALL_START_HERE_2026_11_11.md` (§5.5).
@@ -295,10 +297,11 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     again, as a server database's pooled connection is (the Fable review of 2026-12-21, should-fix 5). For a file that is
     every request's connection; for a kept in-memory database (`Sessions.Lent`), the next request makes the database
     again, its loads run again, where the keeper lent it on.
-- **(h) A run that borrows one in-memory database or file twice, on one thread, is refused at once.** The keeper's
-  turn on an in-memory database is reentrant for a thread, and on `main` a run could hold two sessions on one file at
-  once; the library's slot is neither, and the second borrow would wait on itself, with no bound where the door names
-  no busy wait (the Fable review of 2026-12-21, should-fix 6). The pool records which thread each `DATABASE` key is
+- **(h) A run that borrows one in-memory database twice, on one thread, is refused at once.** (It said "or file" until
+  2026-12-23: with (g) a request holds a file only while it connects to it, so a run may hold two sessions on one file,
+  as on `main`.) The keeper's turn on an in-memory database is reentrant for a thread; the library's slot is not, and
+  the second borrow would wait on itself, with no bound where the door names no busy wait (the Fable review of
+  2026-12-21, should-fix 6). The pool records which thread each `DATABASE` key is
   lent to, cleared at its give-back on whatever thread gives it back, and refuses that thread's second borrow at once,
   a defect (`IllegalStateException`), naming the kind and the key. A probe on 2026-12-20, before files and named databases moved to the pool, planted a throw
   where a run would re-take its own turn through `Sessions#lent`, and ran `//core:core_tests_exec`,
@@ -350,9 +353,23 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     update!"), as its statement runs or at its commit. On `main` the client gets that refusal. DuckDB's documentation
     says what to do with it: "A common workaround when a transaction conflict is encountered is to rerun the transaction"
     (https://duckdb.org/docs/2.0/connect/concurrency).
-  - What is run again: a plan that changes its database, from its start, when DuckDB refused it for a clash, told by
-    DuckDB's own kind for the error, never by its text (`Statements.clashed`). Nothing else is: not a read, not another
-    failure, not a transaction its caller holds (the test runner's).
+  - What is run again: a plan that changes its database, from its start, when DuckDB refused it for a clash
+    (`Statements.clashed`). Nothing else is: not a read, not another failure, not a transaction its caller holds (the
+    test runner's).
+  - How a clash is told: by DuckDB's kind for the error and the words it opens with (`DuckException.clash`). Changed by
+    the contributor on 2026-12-23, awaiting the owner's ruling: as ruled, it was "told by DuckDB's own kind for the
+    error, never by its text".
+    - The kind alone takes other failures for a clash. DuckDB 2.0.1 gives every failed COMMIT the one kind
+      (`TransactionContext Error: Failed to commit: ...`), whatever failed it, and names the cause only in its words
+      (each tried): a write-ahead log it may not open, or one past a file size limit. Such a write was run seven times
+      before the same error.
+    - So the words are matched against a closed list, by how they begin: `Conflict on`, `Transaction conflict:`,
+      `Catalog write-write conflict`, `Attempting to modify table` (another transaction altered or dropped it) and
+      `PRIMARY KEY or UNIQUE constraint violation:` (another transaction took the key). Anything else is no clash and
+      fails at once, as on `main`. Two connections were set against each other in 23 pairs of changes, each in both
+      orders: the list holds every refusal of that kind they met, but for an index made beside an open update.
+    - If a later DuckDB words one differently, a clash it no longer knows is refused, never a failure run again, and
+      `DuckDbClashedWritesTest` fails.
   - Why nothing is applied twice, or told twice: the plan is one transaction and was rolled back whole, its answer is held
     until its commit, and a product plan carries no SQL of the program's own (`executeInDb` is refused by name).
   - The bound: a pause before each, doubling: 5 to 20 ms before the first, 160 to 640 ms before the sixth, 0.3 to 1.3 s

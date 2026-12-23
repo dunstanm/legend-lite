@@ -251,12 +251,12 @@ final class DuckDbStatements implements Statements {
     }
 
     /** {@inheritDoc} DuckDB has no write wait for another: the later of two on one row fails, as it runs or as it
-     *  commits, with its transaction's own kind of error. */
+     *  commits ({@link DuckException#clash}). */
     @Override
     public boolean clashed(com.legend.error.DataError failure) {
         for (Throwable t = failure; t != null; t = t.getCause()) {
             if (t instanceof DuckException e) {
-                return e.kind() == Duck.ERROR_TRANSACTION;
+                return e.clash();
             }
         }
         return false;

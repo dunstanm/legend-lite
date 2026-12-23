@@ -290,8 +290,9 @@ wins.
       start, in a new transaction, after a short pause: six times at most, 0.3 to 1.3 s of pauses in all. A write still
       clashing then is refused in DuckDB's words.
     - Only this: a plan that changes its database, in a transaction exec opened, refused by DuckDB for a clash, told by
-      DuckDB's own kind for the error and never by its text. Not a read, not another failure, not a transaction its
-      caller holds.
+      DuckDB's own kind for the error and, since a COMMIT that failed for any reason carries that kind, by the words it
+      opens with, from a closed list (`DuckException.clash`; proposed by the contributor, awaiting the owner's ruling).
+      Not a read, not another failure, not a transaction its caller holds.
     - Nothing is applied twice or told twice: the refused transaction left nothing behind, and an answer is held until
       its commit. Exec writes no text for it: what is sent again is the plan's.
     - Why: the alternatives are worse. Refusing at once fails a request for another's timing, and lending the file to one

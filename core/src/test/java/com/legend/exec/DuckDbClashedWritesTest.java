@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.StringWriter;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -175,6 +176,21 @@ class DuckDbClashedWritesTest {
         assertEquals(1, sent.size());
     }
 
+    /** A COMMIT that fails for the disk carries the kind a clash does: DuckDB cannot open its write-ahead log, a folder
+     *  being in its place. */
+    @Test
+    void aCommitThatFailsForAnotherReasonIsNotRunAgain() throws Exception {
+        other.close();
+        Sessions.releaseKeptFiles();
+        other = open();
+        Path log = Files.createDirectory(dir.resolve("clash.duckdb.wal"));
+        DataError failed = assertThrows(DataError.class, () -> run(ADD_ONE, tried -> { }));
+        assertTrue(failed.getMessage().contains("Failed to commit"), failed.getMessage());
+        assertEquals(1, sent.size());
+        Files.delete(log);
+        assertEquals("[[1, 0], [2, 0]]", table("T"));
+    }
+
     /** Exec cannot run again what the caller did before it in the same transaction. */
     @Test
     void aWriteInTheCallersTransactionIsNotRunAgain() {
@@ -210,6 +226,9 @@ class DuckDbClashedWritesTest {
                 new Meeting("DELETE FROM T WHERE ID = 1", "DELETE FROM T WHERE ID = 1", true),
                 new Meeting("INSERT INTO T VALUES (9, 1)", "INSERT INTO T VALUES (9, 2)", true),
                 new Meeting("INSERT INTO S VALUES (9, 1)", "ALTER TABLE S ADD COLUMN C INTEGER", true),
+                new Meeting("DELETE FROM S WHERE ID = 5", "ALTER TABLE S ADD COLUMN D INTEGER", true),
+                new Meeting("UPDATE S SET N = 1 WHERE ID = 5", "DROP TABLE S", true),
+                new Meeting("CREATE TABLE X (ID INTEGER)", "CREATE TABLE X (N INTEGER)", true),
                 new Meeting("INSERT INTO T VALUES (2, 1)", "INSERT INTO LOG VALUES (1, 1)", false),
                 new Meeting("INSERT INTO T VALUES (9, NULL)", "INSERT INTO LOG VALUES (1, 1)", false),
                 new Meeting("SELECT nosuch FROM T", "INSERT INTO LOG VALUES (1, 1)", false))) {
