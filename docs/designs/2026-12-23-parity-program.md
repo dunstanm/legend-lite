@@ -77,13 +77,19 @@ corpus, its five lanes stay.
    and one session. Every report leads with: features in scope N: right in lite S, refused R, wrong W, no test T; pairs
    right in lite P of Q; the floor F of G.
 
-**Scope, ruled by the user once per family** (recommended):
+**Scope, ruled by the user, 2026-12-23** ("Looks mostly correct", with two changes: "I actually do want java pojo
+generation as an \"in\"", "GraphQL can also be a later, not never"; "Everything else looks good"):
 
 | Scope | Families |
 |---|---|
-| in | the model and its grammar; relational mappings and stores, semi-structured included; relation-function mappings; model-to-model; milestoning; TDS, relation and graph-fetch queries; platform functions; services with parameters; a project's own tests; legend-engine's compile checks; cross-store associations |
-| later | JSON binding (model-to-model tests feed on it), then flat data and XML; the service store; lineage; data quality |
-| never | legend-engine's SQL text and plan text (lite's are its own); other databases' text tests (lite's PCT lanes cover each database); the router's internals; Java and other code generation; change tokens; GraphQL; persistence; function activators |
+| in | the model and its grammar; relational mappings and stores, semi-structured included; relation-function mappings; model-to-model; milestoning; TDS, relation and graph-fetch queries; platform functions; services with parameters; a project's own tests; legend-engine's compile checks; cross-store associations; Java classes generated from a class model, for a person's own Java project |
+| later | JSON binding (model-to-model tests feed on it), then flat data and XML; the service store; lineage; data quality; GraphQL; the legacy test forms |
+| never | legend-engine's SQL text and plan text (lite's are its own); other databases' text tests (lite's PCT lanes cover each database); the router's internals; the platform's own Java (the plan's platform binding, the protocol's classes) and other code generators; change tokens; persistence; function activators |
+
+Java classes from a class model is upstream's `meta::external::language::java::generation::featureBased` (fields,
+accessors, constructors, `equals` and `hashCode`, `toString`), not the Java the platform writes for itself. Lite has no
+such generator, so it is a feature to build, with its own design. Its floor is upstream's 8 tests and their expected
+sources; its measure is the corpus's 2,330 classes, each generated class compiled and its shape checked.
 
 ## What it will not do
 

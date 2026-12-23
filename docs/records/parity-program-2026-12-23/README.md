@@ -53,7 +53,8 @@ function, MFT for a mapping feature against a store, EMIT for a model.
 | change tokens | 192 | no | a code generator |
 | GraphQL | 91 | no | GraphQL to Pure |
 | data quality | 93 | no | data-quality validations |
-| Java generation, Java platform binding | about 140 | no | legend-engine's Java code generation |
+| `meta::external::language::java::generation::featureBased` | 8, two of them to fix | no; lite has no such generator | Java classes from a class model (1,040 lines of Pure, 1,307 lines of expected Java) |
+| the Java metamodel, the Java platform binding | about 130 | no | the Java legend-engine writes for itself |
 | lineage and analytics | about 150 | one file loaded, skipped by name | lineage |
 | persistence | 29 | no | persistence |
 
