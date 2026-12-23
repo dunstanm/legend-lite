@@ -375,6 +375,9 @@ export class DuckDbEngine implements QueryEngine {
   readonly #conn: ArrowishConnection;
   /** Tail of the queue of queries on this connection. See #serialised. */
   #chain: Promise<void> = Promise.resolve();
+  /** The queue's last turn (`close`), once asked for, and whether it has come. */
+  #closing: Promise<void> | undefined;
+  #closed = false;
   /** Remote files a mounted source reads over HTTP (`readsRemote`), for the receipt. */
   readonly #reads: string[] = [];
 
@@ -607,6 +610,7 @@ export class DuckDbEngine implements QueryEngine {
     // Never inherit a failure from the query ahead of us in the queue.
     await previous.catch(() => {});
     try {
+      if (this.#closed) throw new Error("this connection to the tab's database is closed");
       return await run();
     } finally {
       release();
@@ -712,7 +716,13 @@ export class DuckDbEngine implements QueryEngine {
     if (signal?.aborted) throw signal.reason ?? new Error('aborted');
   }
 
-  async close(): Promise<void> {
-    await this.#conn.close?.();
+  /** Closed once what was asked before has answered, what is asked after refused: DuckDB in a browser sent a statement on a
+   *  connection it has let go reads freed memory, and traps ("table index is out of bounds") or takes the page with it. */
+  close(): Promise<void> {
+    this.#closing ??= this.#serialised(async () => {
+      this.#closed = true;
+      await this.#conn.close?.();
+    });
+    return this.#closing;
   }
 }
