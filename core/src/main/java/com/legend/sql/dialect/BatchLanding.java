@@ -16,14 +16,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * WHAT ONLY ITS DATABASE CAN SAY OF A BATCH that lands in tables keeping their history
- * (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): how two loads are kept apart, what its catalog holds of a
- * table, and how it reads a delivered file. Every other statement of a batch is a typed tree
- * ({@code planner.HistoryPlanner}). One for each use, as its dialect is.
+ * (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): how it reads a delivered file's values, what its catalog holds
+ * of a table, and how the batch is sent to it, a statement at a time ({@link LandingInSteps}) or as one text
+ * ({@link LandingInOneText}). Every other statement of a batch is a typed tree ({@code planner.HistoryPlanner}). One for
+ * each use, as its dialect is.
  */
-public abstract class BatchLanding {
+public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneText {
 
     final AnsiSqlRenderer dialect;
 
@@ -31,16 +33,9 @@ public abstract class BatchLanding {
         this.dialect = dialect;
     }
 
-    /** The statements a batch sends first: a second load of {@code ingest} waits there for the first to end, and two
-     *  loads that each find one of {@code tables} missing make it one after the other. None where the database itself
-     *  refuses the second load. */
-    public abstract List<String> locks(String ingest, List<SqlDdl.CreateTable> tables);
-
-    /** The statements that make {@code table} where it is missing, and {@code made}, an empty one of the session's own
-     *  with its columns, for {@link #asDeclared}. {@code open}: how a table that keeps a key's every version tells the
-     *  current ones, or null. */
-    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
-        return List.of(dialect.render(table), dialect.render(made));
+    /** A delivered CSV file: its name, how it is written, and how it writes each date and time column, by the column's
+     *  name. */
+    public record Delivered(String name, char delimiter, char quote, Map<String, Written> dates) {
     }
 
     /** The current rows among the versions a table keeps: one for each {@code key}, whose {@code closedBy} is
@@ -50,13 +45,6 @@ public abstract class BatchLanding {
             key = List.copyOf(key);
         }
     }
-
-    /** How {@code staged}, a table of the session's own, is made and filled from a CSV file: a header of its columns'
-     *  names in their order, each value converted to its column's type, an empty cell NULL. {@code dates}: how the file
-     *  writes each date and time column, by its name; one written otherwise is refused, and so is a text longer than its
-     *  column. {@code digest}: one more column, after the file's, or null. */
-    public abstract Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, char delimiter, char quote,
-            Map<String, Written> dates);
 
     /** {@code column}, which holds the {@link #md5} of each row's columns {@code of}. */
     public record Digest(SqlDdl.Column column, List<SqlDdl.Column> of) {
@@ -75,32 +63,24 @@ public abstract class BatchLanding {
      *  the database writes it, and its {@code place} from 1. */
     abstract String columnsOf(SqlDdl.CreateTable table);
 
-    /** The statement that raises where {@code table}'s columns are not {@code made}'s, in name or in type:
-     *  {@code made} is a temporary table of the model's own columns, so the database compares two tables of its own,
-     *  and no type's spelling is read back. */
+    /** The statement that raises where {@code table}'s columns are not {@code made}'s, in name or in type: {@code made} is a
+     *  temporary table of the model's own columns. */
     public final RenderedStatement asDeclared(SqlDdl.CreateTable table, SqlDdl.CreateTable made) {
         String name = table.schema() == null ? table.table() : table.schema() + "." + table.table();
         return dialect.collectingRaises(() -> {
-            StringBuilder sql = new StringBuilder("SELECT CASE");
-            for (int i = 0; i < made.columns().size(); i++) {
-                SqlDdl.Column c = made.columns().get(i);
-                sql.append(" WHEN bool_or(m.place = ").append(i + 1).append(" AND t.name IS NULL) THEN ")
-                        .append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name, c.name(), dialect.ddlType(c.type())));
+            int past = made.columns().size() + 1;
+            StringBuilder sql = new StringBuilder("SELECT CASE min(CASE WHEN t.name IS NULL THEN m.place WHEN m.name IS NULL"
+                    + " THEN ").append(past).append(" END)");
+            for (int i = 1; i < past; i++) {
+                SqlDdl.Column c = made.columns().get(i - 1);
+                sql.append(" WHEN ").append(i).append(" THEN ").append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name, c.name(),
+                        dialect.ddlType(c.type())));
             }
-            return new RenderedStatement(sql.append(" WHEN bool_or(m.name IS NULL) THEN ")
+            return new RenderedStatement(sql.append(" WHEN ").append(past).append(" THEN ")
                     .append(raise(RaiseKind.TABLE_NOT_AS_DECLARED, name)).append(" ELSE NULL END FROM (")
                     .append(columnsOf(made)).append(") m FULL JOIN (").append(columnsOf(table))
                     .append(") t ON m.name = t.name AND m.type = t.type").toString(), List.of());
         });
-    }
-
-    /** The statement that raises where the database's own list has no time zone by a name in {@code zones}. A conversion
-     *  does not ask it: Postgres makes a zone of its own of any letters with a number after them. */
-    public final RenderedStatement known(List<String> zones) {
-        return dialect.collectingRaises(() -> new RenderedStatement("SELECT CASE" + zones.stream().map(z ->
-                " WHEN count(*) FILTER (WHERE name = " + literal(z) + ") = 0 THEN "
-                        + raise(RaiseKind.TIME_ZONE_NOT_KNOWN, z)).collect(Collectors.joining())
-                + " ELSE NULL END FROM pg_timezone_names()", List.of()));
     }
 
     /** A raise of {@code kind}, its {@code facts} the model's own words. */
@@ -139,17 +119,16 @@ public abstract class BatchLanding {
     private static final String ISO_TIME = "[ T]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9]([.][0-9]{1,6}0*)?)?";
     private static final String ISO_OFFSET = "(Z|[+-](0[0-9]|1[0-4])(:?[0-5][0-9])?)?";
 
-    /** {@code c}'s value from its text in a file, where the database's own reader would take a text the file should not
-     *  hold: a date, a time, and a text longer than its column, which one keeps whole and another cuts. Null for any other
-     *  column: its reader converts it, or refuses it. */
-    final @Nullable String fromText(SqlDdl.Column c, Map<String, Written> dates) {
+    /** {@code c}'s value from its {@code text} in {@code file}, where the database's own reader would take a text the file
+     *  should not hold: a date, a time, and a text longer than its column, which one keeps whole and another cuts. Null for
+     *  any other column: its reader converts it, or refuses it. */
+    final @Nullable String fromText(SqlDdl.Column c, String text, Delivered file) {
         return switch (c.type()) {
-            case SqlDdl.ColumnType.Sized s -> either(name(c) + " IS NULL OR length(" + name(c) + ") <= " + s.size(), name(c),
-                    c, RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
+            case SqlDdl.ColumnType.Sized s -> either(text + " IS NULL OR length(" + text + ") <= " + s.size(), text, c, file,
+                    RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
             case SqlDdl.ColumnType.Scaled s -> null;
             case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
-                case DATE -> dated(c, true, Objects.requireNonNull(dates.get(c.name())));
-                case TIMESTAMP -> dated(c, false, Objects.requireNonNull(dates.get(c.name())));
+                case DATE, TIMESTAMP -> dated(c, text, file);
                 case BIGINT, INTEGER, SMALLINT, TINYINT, FLOAT, DOUBLE, REAL, BIT, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST,
                         JSON, VARCHAR, OTHER, DISTINCT, ARRAY, OBJECT -> null;
             };
@@ -159,36 +138,37 @@ public abstract class BatchLanding {
     /** A date's or a time's value where its text is exactly as the file writes one. A database's own conversion takes many
      *  more, and each its own way, so the text is asked first: against ISO's pattern, or, where the file has a format of
      *  its own, against the value written back by it. */
-    private String dated(SqlDdl.Column c, boolean day, Written written) {
-        String text = name(c);
+    final String dated(SqlDdl.Column c, String text, Delivered file) {
+        boolean day = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.DATE;
+        Written written = Objects.requireNonNull(file.dates().get(c.name()));
         String zone = written.zone();
         String asWritten;
         String value;
         if (written.format() == null) {
             asWritten = matches(text, "^" + ISO_DAY + (day ? "" : "(" + ISO_TIME + (zone == null ? ISO_OFFSET : "") + ")?")
                     + "$");
-            value = "CAST(" + text + (day ? " AS DATE)" : zone == null ? " AS TIMESTAMPTZ) AT TIME ZONE 'UTC'"
-                    : " AS TIMESTAMP)");
+            value = iso(text, day, zone == null);
         } else {
-            String format = literal(written.format().stream().map(f -> {
-                String word = dialect.formatText(new SqlExpr.FormatLit(List.of(f.part())));
-                return f.bare() ? bare(word) : word;
-            }).collect(Collectors.joining()));
-            String read = read(text, format);
-            String back = write(read, format);
+            String read = read(text, written.format());
+            String back = write(read, written.format());
             // a month's name, or the half of the day, in capitals or not
             boolean named = written.format().stream().anyMatch(f -> f.part() == DateFmt.Part.MONTH_ABBREV
                     || f.part() == DateFmt.Part.MONTH_NAME || f.part() == DateFmt.Part.AMPM);
-            asWritten = named ? "lower(" + back + ") = lower(" + text + ")" : back + " = " + text;
+            asWritten = named ? inAnyCase(text, back) : back + " = " + text;
             value = day ? "CAST(" + read + " AS DATE)" : read;
         }
         if (zone != null) {
-            value += " AT TIME ZONE " + literal(zone) + " AT TIME ZONE 'UTC'";
+            value = inUtc(value, literal(zone));
         }
         String within = value + (day ? " BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'"
                 : " BETWEEN TIMESTAMP '0001-01-01 00:00:00' AND TIMESTAMP '9999-12-31 23:59:59.999999'");
         return either("CASE WHEN " + text + " IS NULL THEN true WHEN " + asWritten + " THEN " + within + " ELSE false END",
-                value, c, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, written.words());
+                value, c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, written.words());
+    }
+
+    /** {@code a} and {@code b} are the same but for capitals. */
+    String inAnyCase(String a, String b) {
+        return "lower(" + a + ") = lower(" + b + ")";
     }
 
     /** The MD5 of a row's {@code columns}, the same on every database and in whatever order the model has them: of one
@@ -208,7 +188,9 @@ public abstract class BatchLanding {
         }).toList()) + ")";
     }
 
-    private String asText(SqlDdl.Column c) {
+    /** {@code c}'s value, which is no text and no double, as {@link #md5} writes it: a time with no zero at its end past
+     *  the seconds. */
+    String asText(SqlDdl.Column c) {
         return "CAST(" + name(c) + " AS VARCHAR)";
     }
 
@@ -220,52 +202,50 @@ public abstract class BatchLanding {
      *  {@code ||} is slow for a wide row and deeper than a database reads for a wider one. */
     abstract String line(List<String> texts);
 
-    /** The double {@code x} in seventeen digits, {@code 1.5000000000000000e+00}: zero without its sign, and
-     *  {@code nan}, {@code inf} and {@code -inf}. */
+    /** The double {@code x} as a text no other has, zero without its sign: in seventeen digits,
+     *  {@code 1.5000000000000000e+00}, and {@code nan}, {@code inf} and {@code -inf}, where the database can write them. */
     abstract String digits(String x);
 
-    /** {@code value} where {@code holds}, else {@code c}'s refusal by {@code kind}. */
-    final String either(String holds, String value, SqlDdl.Column c, RaiseKind kind, String... facts) {
-        String[] all = new String[facts.length + 1];
-        all[0] = c.name();
-        System.arraycopy(facts, 0, all, 1, facts.length);
-        return "CASE WHEN " + holds + " THEN " + value + " ELSE CAST(" + raise(kind, all) + " AS "
-                + dialect.ddlType(c.type()) + ") END";
+    /** {@code value} where {@code holds}, else the refusal by {@code kind} of what {@code file} holds in {@code c}. */
+    final String either(String holds, String value, SqlDdl.Column c, Delivered file, RaiseKind kind, String... facts) {
+        return either(holds, value, c, raise(kind, Stream.concat(Stream.of(file.name(), c.name()), Arrays.stream(facts))
+                .toArray(String[]::new)));
+    }
+
+    /** {@code value} where {@code holds}, else {@code raise}, typed as {@code c} is. */
+    final String either(String holds, String value, SqlDdl.Column c, String raise) {
+        return "CASE WHEN " + holds + " THEN " + value + " ELSE CAST(" + raise + " AS " + dialect.ddlType(c.type()) + ") END";
     }
 
     /** Whether {@code text} matches {@code pattern}, one every database here reads alike. */
     abstract String matches(String text, String pattern);
 
-    /** {@code text} read by the database's own {@code format}, a time of no zone: NULL or an error where it cannot be. */
-    abstract String read(String text, String format);
+    /** {@code text}, a date or a time in ISO 8601's form, as one of its column's type; where it {@code tells} an offset, or
+     *  may, in UTC. */
+    String iso(String text, boolean day, boolean tells) {
+        return "CAST(" + text + (day ? " AS DATE)" : tells ? " AS TIMESTAMPTZ) AT TIME ZONE 'UTC'" : " AS TIMESTAMP)");
+    }
 
-    /** {@code value} written by the database's own {@code format}. */
-    abstract String write(String value, String format);
+    /** The time {@code value} by the clock of {@code zone}, a literal, in UTC: of an hour that clock shows twice, the
+     *  second. */
+    String inUtc(String value, String zone) {
+        return value + " AT TIME ZONE " + zone + " AT TIME ZONE 'UTC'";
+    }
+
+    /** {@code text} read by a file's own {@code format}, a time of no zone: NULL or an error where it cannot be. */
+    abstract String read(String text, List<Field> format);
+
+    /** {@code value} written by a file's own {@code format}. */
+    abstract String write(String value, List<Field> format);
+
+    /** {@code format} in the database's own words, as a literal. */
+    final String words(List<Field> format) {
+        return literal(format.stream().map(f -> {
+            String word = dialect.formatText(new SqlExpr.FormatLit(List.of(f.part())));
+            return f.bare() ? bare(word) : word;
+        }).collect(Collectors.joining()));
+    }
 
     /** The database's {@code word} for a number, with no leading zero. */
     abstract String bare(String word);
-
-    /** A staged table's making and its filling. */
-    public record Staging(List<String> make, Reading reading) {
-        public Staging {
-            make = List.copyOf(make);
-        }
-    }
-
-    /** How the database reads the file. */
-    public sealed interface Reading {
-
-        /** By its own reader: each statement's one {@code ?} the path of a copy the runner keeps. */
-        record AtItsPath(SqlDialect.CsvLoad load) implements Reading {
-        }
-
-        /** From its session: {@code statement}, then the file's bytes, then what makes of them what the table keeps, its
-         *  raises {@code sites}. */
-        record FromTheSession(String statement, List<String> then, List<RaiseSite> sites) implements Reading {
-            public FromTheSession {
-                then = List.copyOf(then);
-                sites = List.copyOf(sites);
-            }
-        }
-    }
 }

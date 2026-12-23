@@ -293,7 +293,7 @@
   },
   {
    "key": "shard-11",
-   "title": "shard-11: core 6, servers 4, pct_more 2, pct_channel_b 1, stress 1",
+   "title": "shard-11: core 6, servers 4, pct_more 2, pct_channel_b 1, stress 2",
    "stage": "early",
    "noc": true,
    "est_s": 234,
@@ -303,10 +303,9 @@
     "servers": 4,
     "pct_more": 2,
     "pct_channel_b": 1,
-    "stress": 1
+    "stress": 2
    },
    "targets": [
-    "//compatibility/test-runner:stress_suites",
     "//core:iq_parity_test",
     "//core:lite_api_conformance_test",
     "//core:postgres_arm_test",
@@ -320,6 +319,8 @@
     "//pct:pct_mariadb_relation",
     "//pct:pct_mysql_essential",
     "//pct:pct_sqlite_relation",
+    "//scripts/corpus:update_parity_0_test",
+    "//scripts/corpus:update_parity_1_test",
     "//third_party/teavm_classlib:tests"
    ]
   },
@@ -2302,8 +2303,9 @@
    "//pct:pct_trino_unclassified"
   ],
   "stress": [
-   "//compatibility/test-runner:stress_suites",
-   "//compatibility/test-runner:stress_suites_h2"
+   "//compatibility/test-runner:stress_suites_h2",
+   "//scripts/corpus:update_parity_0_test",
+   "//scripts/corpus:update_parity_1_test"
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",

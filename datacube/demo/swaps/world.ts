@@ -8,7 +8,7 @@
 // past swap's rate is read off the curve of its day.
 
 import { clients } from '../market-sim/bank.ts';
-import { dayAt, dayOf, padded } from '../market-sim/format.ts';
+import { dayAt, dayOf, isoDay, padded } from '../market-sim/format.ts';
 import { JavaRandom } from '../market-sim/random.ts';
 import type { Row } from '../market-sim/tables.ts';
 import { CALENDARS, holidaysOf, isOpen, monthsAfter, openAfter, openFrom, type CalendarId } from './calendars.ts';
@@ -22,10 +22,9 @@ const HOUR = 3_600_000;
 const ALWAYS = { THRU_Z: dayAt(9999, 12, 31), OUT_Z: dayAt(9999, 12, 31) * DAY } as const;
 const BASIS_POINT = 0.0001;
 
-/** The markets the desk is valued in: as the day opened, now, and now with every curve a basis point higher. */
+/** The markets the desk is valued in: as the day opened, and now. */
 export const OPEN = 'OPEN';
 export const NOW = 'NOW';
-export const UP = 'UP';
 /** The one curve model, and the legal person every book is of. */
 export const MODEL = 'MAIN';
 const BANK = 'LE-US';
@@ -117,6 +116,18 @@ const QUOTED_ON = ['USD-SOFR', 'EUR-EURIBOR-6M', 'GBP-SONIA'];
 /** The days of curves kept, and of fixings: a swap paid yearly reads back over the year it is in. */
 const PAST = 520;
 const FIXED = 285;
+
+/** What the risk team asks beside the past: how many basis points each moves a rate, by the years it is for. */
+const WHAT_IFS: readonly { readonly id: string; readonly name: string; readonly moves: number | ((years: number) => number) }[] = [
+  { id: 'UP-100', name: 'All rates +100bp', moves: 100 },
+  { id: 'DOWN-100', name: 'All rates -100bp', moves: -100 },
+  { id: 'STEEPER', name: 'Steeper: 2Y -25bp, 10Y +25bp', moves: (years) => tilted(years) },
+  { id: 'FLATTER', name: 'Flatter: 2Y +25bp, 10Y -25bp', moves: (years) => -tilted(years) },
+];
+/** Down a quarter point up to two years, up one from ten, and a straight line between. */
+const tilted = (years: number): number => Math.min(Math.max((years - 2) / 8, 0), 1) * 50 - 25;
+/** The scenario the others are measured from: nothing moves. */
+const AS_IT_IS = 'AS-IT-IS';
 
 /** A currency's zero rate `t` years out. */
 function zero(c: Curve, bend: number, t: number): number {
@@ -238,7 +249,7 @@ export class RatesWorld {
     const late = day * DAY;
     const out: Record<string, Row[]> = {
       ...this.#standing(),
-      MD_MARKET: [OPEN, NOW, UP].map((MARKET_ID) => ({ MARKET_ID, MARKET_DATE: day })),
+      MD_MARKET: [OPEN, NOW].map((MARKET_ID) => ({ MARKET_ID, MARKET_DATE: day })),
       MD_CURVE_KNOT: this.#knots(OPEN, (m) => this.#opened(m)),
       MD_FIXING: this.#fixings(),
       RATE_CURVE_POINT: KEPT.flatMap((id) => this.#past.get(CURVES[id]!.money)!.flatMap((p) => this.#points(id, p.day, p.curve))),
@@ -264,6 +275,50 @@ export class RatesWorld {
     return out;
   }
 
+  /** The risk team's scenarios: every past day's moves again, each curve's since its own open day before; and the what-ifs. */
+  scenarios(): Published {
+    const RSK_STRESS_SCENARIO: Row[] = [];
+    const RSK_SCENARIO_SHOCK: Row[] = [];
+    const made = (SCENARIO_ID: string, SCENARIO_NAME: string, more: Row): void => {
+      RSK_STRESS_SCENARIO.push({ SCENARIO_ID, SCENARIO_NAME, SCENARIO_TYPE: 'HYPOTHETICAL', IS_REGULATORY: false, OWNER_TEAM: 'Rates risk', ...more });
+    };
+    const moved = (SCENARIO_ID: string, FACTOR_ID: string, PILLAR: string, SHOCK_VALUE: number): void => {
+      RSK_SCENARIO_SHOCK.push({ SCENARIO_ID, FACTOR_ID, PILLAR, SHOCK_TYPE: 'ABSOLUTE', SHOCK_VALUE, SHOCK_UNIT: 'BP' });
+    };
+    // it takes no days: nothing happens in it
+    made(AS_IT_IS, 'Rates as they are', {});
+    for (const { id, name, moves } of WHAT_IFS) {
+      made(id, name, { HORIZON_DAYS: 1 });
+      for (const curve of Object.keys(CURVES)) {
+        if (typeof moves === 'number') moved(id, curve, 'ALL', moves);
+        else for (const [pillar, months] of Object.entries(PILLARS)) moved(id, curve, pillar, moves(months / 12));
+      }
+    }
+    const days = new Set<number>();
+    for (const [curve, { money }] of Object.entries(CURVES)) {
+      const past = this.#past.get(money)!;
+      for (const [i, { day, curve: then }] of past.slice(0, -1).entries()) {
+        days.add(day);
+        for (const [pillar, months] of Object.entries(PILLARS)) {
+          moved(isoDay(day), curve, pillar, (zeroOn(curve, then, months / 12) - zeroOn(curve, past[i + 1]!.curve, months / 12)) / BASIS_POINT);
+        }
+      }
+    }
+    for (const day of days) {
+      made(isoDay(day), new Date(day * DAY).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+        { SCENARIO_TYPE: 'HISTORICAL', REFERENCE_PERIOD: isoDay(day), HORIZON_DAYS: 1 });
+    }
+    return {
+      RSK_RISK_FACTOR: Object.entries(CURVES).map(([id, c]) => ({
+        FACTOR_ID: id, FACTOR_TYPE: 'RATES', FACTOR_NAME: c.name, CURRENCY: c.money.currency, CURVE_NAME: id, QUOTATION_UNIT: 'BP', SHOCK_UNIT: 'BP', DECIMALS: 2, IS_ACTIVE: true,
+        START_DATE: dayAt(2020, 1, 2),
+      })),
+      RSK_STRESS_SCENARIO, RSK_SCENARIO_SHOCK,
+      RSK_SCENARIO_SET: [{ SCENARIO_SET_ID: 'DESK', SET_NAME: 'Past days and what-ifs', BASE_SCENARIO_ID: AS_IT_IS }],
+      RSK_SCENARIO_SET_MEMBER: RSK_STRESS_SCENARIO.map((s) => ({ SCENARIO_SET_ID: 'DESK', SCENARIO_ID: s.SCENARIO_ID! })),
+    };
+  }
+
   /** `seconds` of the day gone by: the market as it now is. */
   tick(now: number, seconds: number): Published {
     // a dealing day is about nine hours
@@ -280,7 +335,7 @@ export class RatesWorld {
   /** What moves: each curve's points now, today's among its days, what a currency is worth, and when the desk is valued. */
   #market(now: number): Published {
     return {
-      MD_CURVE_KNOT: [...this.#knots(NOW, (m) => this.#now.get(m)!), ...this.#knots(UP, (m) => this.#now.get(m)!, BASIS_POINT)],
+      MD_CURVE_KNOT: this.#knots(NOW, (m) => this.#now.get(m)!),
       RATE_CURVE_POINT: KEPT.flatMap((id) => this.#points(id, this.day, this.#now.get(CURVES[id]!.money)!)),
       FX_RATE: MONIES.filter((m) => m !== USD).map((m) => {
         const mid = rounded(this.#dollars.get(m)!, 0.00001);
@@ -289,16 +344,16 @@ export class RatesWorld {
           RATE_DATE: now, SOURCE: 'SIMULATED', MID_RATE: mid, IS_OFFICIAL: false, BASE_CURRENCY_CODE: m.currency,
         };
       }),
-      RSK_VALUATION: [NOW, UP].map((id) => ({ VALUATION_ID: id, MARKET_ID: id, VALUATION_TS: Math.max(now, this.day * DAY + 9 * HOUR) })),
+      RSK_VALUATION: [{ VALUATION_ID: NOW, MARKET_ID: NOW, VALUATION_TS: Math.max(now, this.day * DAY + 9 * HOUR) }],
     };
   }
 
-  #knots(market: string, curve: (m: Money) => Curve, up = 0): Row[] {
+  #knots(market: string, curve: (m: Money) => Curve): Row[] {
     return Object.keys(CURVES).flatMap((id) => Object.entries(PILLARS).map(([PILLAR, months]) => {
       const at = monthsAfter(this.day, months);
       return {
         MODEL_ID: MODEL, MARKET_ID: market, CURVE_ID: id, LAYER_ID: 'BASE', PILLAR, KNOT_DATE: at,
-        KNOT_VALUE: zeroOn(id, curve(CURVES[id]!.money), (at - this.day) / 365) + up,
+        KNOT_VALUE: zeroOn(id, curve(CURVES[id]!.money), (at - this.day) / 365),
       };
     }));
   }

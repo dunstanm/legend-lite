@@ -144,22 +144,29 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
     { arity: 3, emptySlot: -1, template: 'the table %1$s has no column %2$s of type %3$s, which the model declares', slots: [], shape: 'TEMPLATE' },
   ],
   FILE_HEADER_DIFFERS: [
-    { arity: 1, emptySlot: -1, template: 'its header is not the columns the model declares, in order: %1$s', slots: [], shape: 'TEMPLATE' },
+    { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': its header is not the columns the model declares, in order: %2$s', slots: [], shape: 'TEMPLATE' },
+  ],
+  FILE_ROW_WIDTH_DIFFERS: [
+    { arity: 1, emptySlot: -1, template: 'the file \'%1$s\': one of its rows has more values than its header, or fewer', slots: [], shape: 'TEMPLATE' },
   ],
   FILE_NUMBER_NOT_WHOLE: [
-    { arity: 1, emptySlot: -1, template: 'a number in its column %1$s is not a whole one', slots: [], shape: 'TEMPLATE' },
+    { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': a value in its column %2$s is not a whole number the column holds', slots: [], shape: 'TEMPLATE' },
   ],
   FILE_DATE_WRITTEN_OTHERWISE: [
-    { arity: 2, emptySlot: -1, template: 'a value in its column %1$s is not written as %2$s', slots: [], shape: 'TEMPLATE' },
+    { arity: 3, emptySlot: -1, template: 'the file \'%1$s\': a value in its column %2$s is not written as %3$s', slots: [], shape: 'TEMPLATE' },
   ],
   FILE_TEXT_TOO_LONG: [
-    { arity: 2, emptySlot: -1, template: 'a text in its column %1$s has more than %2$s characters', slots: [], shape: 'TEMPLATE' },
+    { arity: 3, emptySlot: -1, template: 'the file \'%1$s\': a text in its column %2$s has more than %3$s characters', slots: [], shape: 'TEMPLATE' },
+  ],
+  FILE_KEY_TWICE: [
+    { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': two of its rows have the same %2$s', slots: [], shape: 'TEMPLATE' },
   ],
   TIME_ZONE_NOT_KNOWN: [
     { arity: 1, emptySlot: -1, template: 'the database has no time zone named %1$s', slots: [], shape: 'TEMPLATE' },
   ],
   TABLE_OF_ANOTHER_INGEST: [
     { arity: 1, emptySlot: -1, template: 'the table %1$s holds another ingest\'s rows: give this one a dataset group of its own (datasetGroup=...)', slots: [], shape: 'TEMPLATE' },
+    { arity: 2, emptySlot: -1, template: 'the table %1$s holds rows that no batch in %2$s brought', slots: [], shape: 'TEMPLATE' },
   ],
   REQUEST_LANDED_OTHERWISE: [
     { arity: 1, emptySlot: -1, template: 'the request %1$s has landed with other files: another delivery needs an id of its own', slots: [], shape: 'TEMPLATE' },

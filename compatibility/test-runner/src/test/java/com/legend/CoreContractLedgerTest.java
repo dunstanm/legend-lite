@@ -212,7 +212,12 @@ class CoreContractLedgerTest {
     // 1,397 -> 1,395 (2026-12-06, the PlanStyle build's audit fixes, 4b; a shrink): HarnessDoor's and the tests'
     // overlays gone with the overlay at the door's admit (TypedQuery#withConnectionData and Target#objectReferenceName
     // no longer called from outside the core)
-    static final int CONTRACT_MEMBERS = 1395;
+    // 1,395 -> 1,396 (2026-12-23, the parity program's first climb, docs/records/parity-program-2026-12-23/CLIMB.md,
+    // entry 1; a rise of one): edge.ExecuteInputs#boundParameters in -- the service test runner binds a test's
+    // parameter values by the edge's one binding, as an execute request's are bound, where it ran the parameterised
+    // lambda as a value (171 stress tests refused). A binding of the runner's own reached five members instead (a
+    // parameter's type and multiplicity, the empty collection, its cast), and was a second rule beside the edge's
+    static final int CONTRACT_MEMBERS = 1396;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and

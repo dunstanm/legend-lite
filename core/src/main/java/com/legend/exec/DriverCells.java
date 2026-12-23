@@ -37,7 +37,7 @@ public interface DriverCells {
         void send(PlannedSql statement, DataRef file, InputStream bytes) throws SQLException, IOException;
 
         /** The driver signalled to stop, from another thread. */
-        void cancel() throws SQLException;
+        void cancel() throws SQLException, IOException;
     }
 
     /** {@code c}'s own driver's {@link #copying}; refused by name where no joined driver has one for it. */

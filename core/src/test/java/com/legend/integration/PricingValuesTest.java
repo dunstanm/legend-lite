@@ -16,31 +16,42 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The pricing library over the trades of {@code pricing/book.csv}: each is worth what QuantLib says, whose answers a
- *  the QuantLib oracle froze beside them ({@code tools/quantlib-oracle/books.py}, book {@code pricing_v1}); and a trade
- *  that cannot be valued ({@code pricing/refused.csv}) is refused, its reason named. */
+/** The pricing library over the trades of {@code pricing/book.csv}: each is worth what QuantLib says, and gains what QuantLib
+ *  says for a basis point on each point of each curve; the QuantLib oracle froze its answers beside them
+ *  ({@code tools/quantlib-oracle/books.py}, book {@code pricing_v1}).  A trade that cannot be valued
+ *  ({@code pricing/refused.csv}) is refused, its reason named. Under a scenario a book is worth what its trades are, each
+ *  priced on the curves the scenario moves. */
 class PricingValuesTest extends AbstractDatabaseTest {
 
     /** A value may be out by 1e-10 of its notional, and the notionals are 10 million. */
     private static final double TOLERANCE = 1e-3;
+    /** The largest delta is about 10,000, and what QuantLib's are out by is less than 1e-7. */
+    private static final double DELTA_TOLERANCE = 1e-6;
+    /** Rounding, over a book of a thousand million. */
+    private static final double SCENARIO_TOLERANCE = 1e-5;
 
     private static final String VALUATIONS = "#>{risk_core::Store.RSK_VALUATION}#";
     private static final String TRADES = "#>{trade_capture::Store.TC_TRADE}#";
     private static final String AT_NOON = VALUATIONS + "->filter(v|$v.VALUATION_ID == 'NOON')";
+    private static final String SETS = "#>{risk_core::Store.RSK_SCENARIO_SET}#";
 
     private static final Lean.Held MODELS = new Lean.Held();
 
@@ -77,11 +88,27 @@ class PricingValuesTest extends AbstractDatabaseTest {
 
         /** What each payout and payment is worth, by its valuation, model, trade and name. */
         Map<String, Double> values(String valuations, String trades, String curves) {
+            return numbers("pricing::values", valuations, trades, curves);
+        }
+
+        /** The answer's rows, each number by the rest of its row. */
+        Map<String, Double> numbers(String function, String valuations, String trades, String curves) {
             Map<String, Double> out = new TreeMap<>();
-            for (String r : rows("|pricing::values(" + valuations + ", " + trades + ", '" + curves + "')")) {
+            for (String r : rows("|" + function + "(" + valuations + ", " + trades + ", '" + curves + "')")) {
                 int value = r.lastIndexOf('|');
                 assertNull(out.put(r.substring(0, value), Double.valueOf(r.substring(value + 1))), r + " is there twice");
             }
+            return out;
+        }
+
+        /** What {@code pricing::results} says of one measure, its rows as that measure's own function has them. */
+        Map<String, Double> measured(String measure, String valuations, String trades, String curves) {
+            Map<String, Double> out = new TreeMap<>();
+            numbers("pricing::results", valuations, trades, curves).forEach((row, value) -> {
+                if (row.contains("|" + measure + "|")) {
+                    out.put(row.replace("|" + measure + "|", "|"), value);
+                }
+            });
             return out;
         }
 
@@ -150,8 +177,12 @@ class PricingValuesTest extends AbstractDatabaseTest {
     }
 
     private static Map<String, Double> quantLib(Predicate<String> asked) throws IOException {
+        return quantLib("quantlib.csv", asked);
+    }
+
+    private static Map<String, Double> quantLib(String file, Predicate<String> asked) throws IOException {
         Map<String, Double> out = new TreeMap<>();
-        resource("quantlib.csv").lines().skip(1).map(l -> l.replace(',', '|')).filter(asked).forEach(l -> {
+        resource(file).lines().skip(1).map(l -> l.replace(',', '|')).filter(asked).forEach(l -> {
             int value = l.lastIndexOf('|');
             out.put(l.substring(0, value), Double.valueOf(l.substring(value + 1)));
         });
@@ -164,13 +195,37 @@ class PricingValuesTest extends AbstractDatabaseTest {
                 .map(e -> e.getKey() + ": QuantLib " + e.getValue() + ", lite " + found.get(e.getKey())).collect(Collectors.joining("\n")));
     }
 
+    /** A point that a trade does not move with has no row, or rounding's. */
+    private static void assertGains(Map<String, Double> expected, Map<String, Double> found) {
+        assertEquals("", Stream.concat(expected.keySet().stream(), found.keySet().stream()).distinct().sorted()
+                .filter(k -> !(Math.abs(expected.getOrDefault(k, 0.0) - found.getOrDefault(k, 0.0)) <= DELTA_TOLERANCE))
+                .map(k -> k + ": QuantLib " + expected.get(k) + ", lite " + found.get(k)).collect(Collectors.joining("\n")));
+    }
+
     @Test
     void theBookIsWorthWhatQuantLibSays() throws Exception {
         try (Book book = new Book(resource("book.csv")).withDays("%2025-06-01", "%2037-06-30")) {
             Map<String, Double> found = book.values(VALUATIONS, TRADES, "MAIN");
+            // struck at its curves' own rate, a trade is worth nothing
+            for (String par : List.of("At its par rate", "FRA at its forward", "Deposit at the curves rate")) {
+                assertEquals(0, found.keySet().stream().filter(k -> k.startsWith("NOON|MAIN|" + par + "|")).mapToDouble(found::get).sum(), TOLERANCE, par);
+            }
             // the other model has curves for one market, which two of the valuations read
             found.putAll(book.values(VALUATIONS + "->filter(v|$v.MARKET_ID == 'NOON')", TRADES, "OTHER"));
             assertWorth(quantLib(l -> true), found);
+        }
+    }
+
+    @Test
+    void theBookGainsWhatQuantLibSaysForABasisPointOnEachPoint() throws Exception {
+        String other = VALUATIONS + "->filter(v|$v.MARKET_ID == 'NOON')";
+        try (Book book = new Book(resource("book.csv")).withDays("%2025-06-01", "%2037-06-30")) {
+            Map<String, Double> found = book.numbers("pricing::deltas", VALUATIONS, TRADES, "MAIN");
+            found.putAll(book.numbers("pricing::deltas", other, TRADES, "OTHER"));
+            assertGains(quantLib("quantlib-deltas.csv", l -> true), found);
+            // one run gives both, and the same
+            assertGains(book.numbers("pricing::deltas", other, TRADES, "OTHER"), book.measured("DELTA", other, TRADES, "OTHER"));
+            assertWorth(quantLib(l -> l.contains("|OTHER|")), book.measured("VALUE", other, TRADES, "OTHER"));
         }
     }
 
@@ -235,7 +290,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A status not known|A status not known|INVALID_TRADE|its status is not one trade-capture knows
             A term the tables do not hold|A term the tables do not hold|UNPRICED_TERMS|A term the tables do not hold has a term the tables do not hold
             A timing not known|FIXED|INVALID_PAYOUT|its timing is not on the list: PERIOD_MIDDLE
-            An FRA|FLOATING|UNPRICED_TERMS|it is paid at PERIOD_START_DISCOUNTED
+            An Australian FRA|FLOATING|UNPRICED_TERMS|it is paid at PERIOD_START_DISCOUNTED_AFMA
+            An FRA not fixed|FLOATING|MISSING_FIXING|EUR-EURIBOR-3M on 2026-12-18
             An averaged rate|FLOATING|UNPRICED_TERMS|its overnight rate is AVERAGED
             An index with a convention not known|FLOATING|MISSING_RATE_INDEX|EUR-ODD leaves out a convention, or names one that is not on the list
             An index with no conventions|FLOATING|MISSING_RATE_INDEX|EUR-NONE has no conventions
@@ -294,6 +350,10 @@ class PricingValuesTest extends AbstractDatabaseTest {
             Wrong in many ways|FIRST AFTER LAST|INVALID_PAYOUT|its dates make no schedule
             Wrong in many ways|FIRST OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
             Wrong in many ways|FIXED WITH A SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
+            Wrong in many ways|FRA AND A SPREAD|INVALID_PAYOUT|paid at its start, it is an FRA, which has an index and a fixed rate and no spread
+            Wrong in many ways|FRA AND NO FIXED RATE|INVALID_PAYOUT|paid at its start, it is an FRA, which has an index and a fixed rate and no spread
+            Wrong in many ways|FRA AND NO INDEX|INVALID_PAYOUT|paid at its start, it is an FRA, which has an index and a fixed rate and no spread
+            Wrong in many ways|FRA ON AN OVERNIGHT RATE|UNPRICED_TERMS|it is paid at its start, on an overnight rate
             Wrong in many ways|FREQUENCY|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|INDEX AND NO SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
             Wrong in many ways|LAG|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
@@ -343,6 +403,9 @@ class PricingValuesTest extends AbstractDatabaseTest {
                     + "->filter(t|$t.TRADE_ID->in(['EURIBOR 1W leg', 'EURIBOR leg fixed today', 'Fixes 5 days before', 'ESTR swap 5y',"
                     + " 'SOFR leg under way', 'Term SOFR swap 5y', 'The same swap with the fund', 'SONIA swap 5y',"
                     + " 'Read from broken curves'])), 'BROKEN')" + shown)));
+            // curves that cannot be read stop only the trades that read them
+            Map<String, Double> beside = book.values(AT_NOON, TRADES + "->filter(t|$t.TRADE_ID == 'Deposit at the curves rate')", "BROKEN");
+            assertEquals(-1e7 * Math.exp(-0.02 * 2 / 365), beside.get("NOON|BROKEN|Deposit at the curves rate|PAYOUT|AMOUNT|EUR"), TOLERANCE);
             String good = TRADES + "->filter(t|$t.TRADE_ID == 'At its par rate')";
             assertEquals("""
                     At its par rate|At its par rate|DUPLICATE_KEY|MONDAY, or its market MONDAY, is on file twice
@@ -353,12 +416,205 @@ class PricingValuesTest extends AbstractDatabaseTest {
             assertWorth(quantLib(l -> l.startsWith("NOON|MAIN|At its par rate|") || l.startsWith("NOON|MAIN|Small EURIBOR swap|")),
                     book.values(AT_NOON, TRADES + "->filter(t|$t.TRADE_ID->in(['At its par rate', 'Small EURIBOR swap']))", "MAIN"));
 
-            // asked for its value, a refused trade stops the query, with the same words
-            Exception e = assertThrows(Exception.class, () -> book.values(AT_NOON,
-                    TRADES + "->filter(t|$t.TRADE_ID->in(['A fixing missing', 'At its par rate']))", "MAIN"));
-            assertTrue(e.getMessage().contains("MISSING_FIXING: EUR-EURIBOR-3M on 2026-10-06 (trade A fixing missing, FLOATING, at NOON)"),
-                    e.getMessage());
+            // asked for its value or its deltas, a refused trade stops the query, with the same words: whether it is its leg that is
+            // wrong, a payment, or the trade itself
+            for (Map.Entry<String, String> refused : Map.of(
+                    "A fixing missing", "MISSING_FIXING: EUR-EURIBOR-3M on 2026-10-06 (trade A fixing missing, FLOATING, at NOON)",
+                    "A payment with no curve", "MISSING_DISCOUNT_BINDING: the model has no curve for CHF under EUR_ESTR (trade A payment with no curve, FEE, at NOON)",
+                    "A side not known", "INVALID_TRADE: its side is not one trade-capture knows (trade A side not known, at NOON)",
+                    "A status not known", "INVALID_TRADE: its status is not one trade-capture knows (trade A status not known, at NOON)").entrySet()) {
+                for (String function : List.of("pricing::values", "pricing::deltas", "pricing::results")) {
+                    Exception e = assertThrows(Exception.class, () -> book.numbers(function, AT_NOON,
+                            TRADES + "->filter(t|$t.TRADE_ID->in(['" + refused.getKey() + "', 'At its par rate']))", "MAIN"), function);
+                    assertTrue(e.getMessage().contains(refused.getValue()), function + ": " + e.getMessage());
+                }
+            }
         }
+    }
+
+    /** What a scenario does to one curve: at one of its points, or at ALL of them. */
+    private record Shock(String scenario, String curve, String pillar, String type, double size, String unit) {
+
+        /** What it makes of a knot, a zero rate or a discount factor so many years out: its zero rate moves. */
+        double moved(double knot, boolean isZero, double years) {
+            double zero = isZero ? knot : years == 0 ? 0 : -Math.log(knot) / years;
+            double moved = type.equals("ABSOLUTE") ? zero + size / 10_000 : zero * (1 + size / 100);
+            return isZero ? moved : Math.exp(-moved * years);
+        }
+    }
+
+    /** A table's rows, each its cells. */
+    private static List<String[]> cells(Map<String, List<String>> tables, String name) {
+        List<String> rows = tables.get(name);
+        return rows.subList(3, rows.size()).stream().map(r -> r.split(",", -1)).toList();
+    }
+
+    /** One of a seed's tables: its name, its columns, its rows. */
+    private static String table(String name, String columns, Stream<String> rows) {
+        return Stream.concat(Stream.of("default", name, columns), rows).collect(Collectors.joining("\n")) + "\n-\n";
+    }
+
+    @Test
+    void aBookUnderAScenarioIsWorthWhatItsTradesAreOnTheCurvesItMoves() throws Exception {
+        Map<String, List<String>> tables = tables(resource("book.csv"));
+        tables.get("CB_BOOK").add("DOLLARS,D,Dollars,USD,BANK,1,2020-01-01");
+        tables.get("TC_TRADE_VERSION").replaceAll(r -> r.contains("SOFR") ? r.replace(",RATES,", ",DOLLARS,") : r);
+        Map<String, String> books = cells(tables, "TC_TRADE_VERSION").stream().collect(Collectors.toMap(t -> t[0], t -> t[12], (a, b) -> b));
+        List<String> curves = cells(tables, "MD_CURVE").stream().map(c -> c[1]).distinct().toList();
+
+        // each model's curves have points of their own
+        List<Shock> shocks = new ArrayList<>(List.of(
+                new Shock("TWIST", "EUR_OIS", "1M", "ABSOLUTE", -60, "BP"), new Shock("TWIST", "EUR_OIS", "10Y", "ABSOLUTE", 80, "BP"),
+                new Shock("TWIST", "EUR_6M", "5Y", "RELATIVE", 25, "PCT"), new Shock("TWIST", "USD_SOFR", "2Y", "ABSOLUTE", 45, "BP"),
+                new Shock("BEND", "EUR_OIS", "3M", "ABSOLUTE", -60, "BP"), new Shock("BEND", "EUR_6M", "7Y", "ABSOLUTE", 80, "BP"),
+                new Shock("BEND", "USD_3M", "3Y", "RELATIVE", 25, "PCT"), new Shock("BEND", "USD_SOFR", "1Y", "ABSOLUTE", 45, "BP")));
+        curves.forEach(c -> shocks.add(new Shock("UP", c, "ALL", "ABSOLUTE", 100, "BP")));
+        curves.forEach(c -> shocks.add(new Shock("LESS", c, "ALL", "RELATIVE", -40, "PCT")));
+        Map<String, List<String>> sets = Map.of("MAIN", List.of("TWIST", "UP", "LESS"), "OTHER", List.of("BEND", "UP", "LESS"));
+        String scenarios = table("RSK_RISK_FACTOR", "FACTOR_ID,FACTOR_TYPE,FACTOR_NAME,CURVE_NAME", curves.stream().map(c -> "IR " + c + ",RATES," + c + "," + c))
+                + table("RSK_STRESS_SCENARIO", "SCENARIO_ID,SCENARIO_NAME", Stream.of("NOTHING", "TWIST", "BEND", "UP", "LESS").map(n -> n + "," + n))
+                // a base need not be a member, and may itself move a curve
+                + table("RSK_SCENARIO_SET", "SCENARIO_SET_ID,SET_NAME,BASE_SCENARIO_ID", Stream.of("MAIN,Main,NOTHING", "OTHER,Other,UP"))
+                + table("RSK_SCENARIO_SET_MEMBER", "SCENARIO_SET_ID,SCENARIO_ID", sets.entrySet().stream().flatMap(s -> s.getValue().stream().map(m -> s.getKey() + "," + m)))
+                + table("RSK_SCENARIO_SHOCK", "SCENARIO_ID,FACTOR_ID,PILLAR,SHOCK_TYPE,SHOCK_VALUE,SHOCK_UNIT",
+                        shocks.stream().map(k -> String.join(",", k.scenario, "IR " + k.curve, k.pillar, k.type, String.valueOf(k.size), k.unit)));
+
+        // each market again for each scenario, its knots moved here, and valued as any market is
+        Map<String, LocalDate> days = cells(tables, "MD_MARKET").stream().collect(Collectors.toMap(m -> m[0], m -> LocalDate.parse(m[1])));
+        Map<String, Boolean> zero = cells(tables, "MD_CURVE").stream().collect(Collectors.toMap(c -> c[0] + "/" + c[1], c -> c[3].equals("ZERO_RATE")));
+        for (String scenario : List.of("TWIST", "BEND", "UP", "LESS")) {
+            for (String[] v : cells(tables, "RSK_VALUATION")) {
+                if (!v[1].contains("/")) {
+                    tables.get("RSK_VALUATION").add(v[0] + "/" + scenario + "," + v[1] + "/" + scenario + "," + v[2]);
+                }
+            }
+            days.forEach((market, day) -> tables.get("MD_MARKET").add(market + "/" + scenario + "," + day));
+            for (String[] k : cells(tables, "MD_CURVE_KNOT")) {
+                if (!k[1].contains("/")) {
+                    double years = ChronoUnit.DAYS.between(days.get(k[1]), LocalDate.parse(k[5])) / 365.0;
+                    double knot = Double.parseDouble(k[6]);
+                    for (Shock s : shocks) {
+                        if (s.scenario.equals(scenario) && s.curve.equals(k[2]) && (s.pillar.equals("ALL") || s.pillar.equals(k[4]))) {
+                            knot = s.moved(knot, zero.get(k[0] + "/" + k[2]), years);
+                        }
+                    }
+                    tables.get("MD_CURVE_KNOT").add(String.join(",", k[0], k[1] + "/" + scenario, k[2], k[3], k[4], k[5], String.valueOf(knot)));
+                }
+            }
+        }
+
+        try (Book book = new Book(with(seed(tables), scenarios)).withDays("%2025-06-01", "%2037-06-30")) {
+            assertRepriced(book, books, List.of("EVENING", "SEPTEMBER"), "MAIN", "NOTHING", List.of("NOTHING", "TWIST", "UP", "LESS"));
+            assertRepriced(book, books, List.of("NOON"), "OTHER", "UP", List.of("BEND", "UP", "LESS"));
+        }
+    }
+
+    /** The books under the scenarios of a model's set, against the trades' values at each valuation's moved markets, added up. */
+    private static void assertRepriced(Book book, Map<String, String> books, List<String> valuations, String model, String base, List<String> scenarios) {
+        Map<String, Double> expected = new TreeMap<>();
+        for (String scenario : scenarios) {
+            String moved = scenario.equals("NOTHING") ? "" : "/" + scenario;
+            book.values(in(VALUATIONS, "VALUATION_ID", valuations.stream().map(v -> v + moved).toList()), TRADES, model).forEach((row, value) -> {
+                String[] of = row.split("\\|");
+                expected.merge(String.join("|", of[0].split("/")[0], scenario, books.get(of[2]), of[5]), value, Double::sum);
+            });
+        }
+        assertEquals(Set.copyOf(books.values()), expected.keySet().stream().map(k -> k.split("\\|")[2]).collect(Collectors.toSet()), "the books");
+
+        Map<String, Double> found = new TreeMap<>();
+        List<String> wrong = new ArrayList<>();
+        for (String row : book.rows("|pricing::scenarioValues(" + in(VALUATIONS, "VALUATION_ID", valuations) + ", " + TRADES + ", " + in(SETS, "SCENARIO_SET_ID", List.of(model)) + ", '" + model + "')")) {
+            String[] of = row.split("\\|");
+            assertEquals(model + "|" + model, of[1] + "|" + of[2], row);
+            double value = Double.parseDouble(of[6]);
+            assertNull(found.put(String.join("|", of[0], of[3], of[4], of[5]), value), row + " is there twice");
+            double priced = expected.getOrDefault(String.join("|", of[0], of[3], of[4], of[5]), Double.NaN);
+            double from = expected.getOrDefault(String.join("|", of[0], base, of[4], of[5]), Double.NaN);
+            if (!(Math.abs(value - priced) <= SCENARIO_TOLERANCE && Math.abs(Double.parseDouble(of[7]) - from) <= SCENARIO_TOLERANCE
+                    && Math.abs(Double.parseDouble(of[8]) - (priced - from)) <= SCENARIO_TOLERANCE)) {
+                wrong.add(row + ", priced one by one " + priced + ", from " + from);
+            }
+        }
+        assertEquals(String.join("\n", expected.keySet()), String.join("\n", found.keySet()), "the books valued");
+        assertEquals(List.of(), wrong, "out by more than rounding");
+    }
+
+    /** Each paid on day 9 and reading days 5 and 7, or 6 and 8 where those are closed: a part for each pair of days it has a share of, and one for what is known. */
+    @Test
+    void aPeriodHasAPartForEachPairOfDaysItReads() throws Exception {
+        String periods = """
+                #TDS
+                PR,SLOPE,FROM_SHARE,TO_SHARE,SETTLES
+                1,0.0,0.0,0.0,0.0
+                2,2.0,0.0,0.0,0.0
+                3,1.0,0.0,0.0,1.0
+                4,2.0,0.25,0.5,0.0
+                5,2.0,0.0,1.0,0.0
+                #->project(~[PR: p|$p.PR->toOne(), I: p|0, ANNUITY: p|0.25, INDEX_RATE: p|1.0, PAID_AT: p|9, SLOPE: p|$p.SLOPE->toOne(), FROM_AT: p|5, TO_AT: p|7, FROM_NEXT: p|6, FROM_SHARE: p|$p.FROM_SHARE->toOne(),
+                    TO_NEXT: p|8, TO_SHARE: p|$p.TO_SHARE->toOne(), SETTLES: p|$p.SETTLES->toOne()])""";
+        try (Book book = new Book(TWO_CALENDARS)) {
+            // a known rate; a term rate; an FRA still to fix; an overnight rate from a closed day to another; one within a night
+            assertEquals("""
+                    1|0|9|9|9|0.0|0.25|0.25
+                    2|0|9|5|7|0.0|0.0|0.5
+                    2|0|9|9|9|0.0|0.25|-0.25
+                    3|0|9|5|7|1.0|0.25|-0.25
+                    3|0|9|9|9|0.0|0.0|0.5
+                    4|0|9|5|7|0.0|0.0|0.1875
+                    4|0|9|5|8|0.0|0.0|0.1875
+                    4|0|9|6|7|0.0|0.0|0.0625
+                    4|0|9|6|8|0.0|0.0|0.0625
+                    4|0|9|9|9|0.0|0.25|-0.25
+                    5|0|9|5|8|0.0|0.0|0.5
+                    5|0|9|9|9|0.0|0.25|-0.25
+                    """, lines(book.rows("|pricing::periods::parts(" + periods + ")")));
+        }
+    }
+
+    /** The rows of a table that a column names. */
+    private static String in(String table, String column, List<String> names) {
+        return table + "->filter(r|$r." + column + "->in([" + names.stream().map(n -> "'" + n + "'").collect(Collectors.joining(", ")) + "]))";
+    }
+
+    /** Scenarios of one shock or two, each a factor, a point, a type, a size and a unit; and what is wrong with it. */
+    private static final Map<String, String> REFUSED_SHOCKS = Map.of(
+            "LIRA,ALL,ABSOLUTE,1,BP", "INVALID_SHOCK: LIRA is not on file",
+            "STERLING,ALL,RELATIVE,1,PCT", "INVALID_SHOCK: STERLING is not a rates factor",
+            "EURO,ALL,ABSOLUTE,1,PCT", "INVALID_SHOCK: EURO moves by neither an ABSOLUTE number of BP nor a RELATIVE PCT, or too far",
+            "EURO,ALL,RELATIVE,1,BP", "INVALID_SHOCK: EURO moves by neither an ABSOLUTE number of BP nor a RELATIVE PCT, or too far",
+            "EURO,ALL,ABSOLUTE,1000000,BP", "INVALID_SHOCK: EURO moves by neither an ABSOLUTE number of BP nor a RELATIVE PCT, or too far",
+            "EURO,3Y,ABSOLUTE,1,BP", "INVALID_SHOCK: EURO has no point 3Y in market NOON",
+            "NOWHERE,ALL,ABSOLUTE,1,BP", "INVALID_SHOCK: NOWHERE has no point ALL in market NOON",
+            "EURO,ALL,ABSOLUTE,1,BP;EURO,5Y,ABSOLUTE,1,BP", "INVALID_SHOCK: EUR_OIS is moved twice at 5Y",
+            "EURO,5Y,ABSOLUTE,1,BP;THE SAME CURVE,5Y,RELATIVE,1,PCT", "INVALID_SHOCK: EUR_OIS is moved twice at 5Y");
+
+    @Test
+    void aScenarioThatCannotBeAppliedIsRefusedByName() throws Exception {
+        Map<String, String> named = new LinkedHashMap<>();
+        REFUSED_SHOCKS.keySet().forEach(k -> named.put("S" + named.size(), k));
+        String scenarios = table("RSK_RISK_FACTOR", "FACTOR_ID,FACTOR_TYPE,FACTOR_NAME,CURVE_NAME",
+                        Stream.of("EURO,RATES,Euro,EUR_OIS", "THE SAME CURVE,RATES,Euro again,EUR_OIS", "NOWHERE,RATES,Nowhere,", "STERLING,FX,Sterling,"))
+                + table("RSK_STRESS_SCENARIO", "SCENARIO_ID,SCENARIO_NAME", Stream.concat(Stream.of("NOTHING", "GOOD"), named.keySet().stream()).map(n -> n + "," + n))
+                + table("RSK_SCENARIO_SET", "SCENARIO_SET_ID,SET_NAME,BASE_SCENARIO_ID",
+                        Stream.concat(Stream.of("GOOD,Good,NOTHING", "TWICE,Twice,NOTHING", "TWICE,Twice,GOOD", "LOST,Lost,NOTHING"), named.keySet().stream().map(n -> n + "," + n + ",NOTHING")))
+                + table("RSK_SCENARIO_SET_MEMBER", "SCENARIO_SET_ID,SCENARIO_ID", Stream.concat(Stream.of("GOOD,GOOD", "LOST,NEVER MADE"), named.keySet().stream().map(n -> n + "," + n)))
+                + table("RSK_SCENARIO_SHOCK", "SCENARIO_ID,FACTOR_ID,PILLAR,SHOCK_TYPE,SHOCK_VALUE,SHOCK_UNIT",
+                        Stream.concat(Stream.of("GOOD,EURO,ALL,ABSOLUTE,1,BP"), named.entrySet().stream().flatMap(n -> Stream.of(n.getValue().split(";")).map(k -> n.getKey() + "," + k))));
+        try (Book book = new Book(with(with(resource("book.csv"), resource("refused.csv")), scenarios), false).withDays("%2025-06-01", "%2037-06-30")) {
+            named.forEach((scenario, shock) -> assertRefused(book, "Small EURIBOR swap", scenario, REFUSED_SHOCKS.get(shock) + " (scenario " + scenario + ", at NOON)"));
+            assertRefused(book, "Small EURIBOR swap", "LOST", "MISSING_SCENARIO: NEVER MADE is not on file (scenario NEVER MADE, at NOON)");
+            assertRefused(book, "Small EURIBOR swap", "TWICE", "DUPLICATE_KEY: the set TWICE is on file twice (scenario ");
+            // a trade that cannot be valued stops the query here too
+            assertRefused(book, "A fixing missing", "GOOD", "MISSING_FIXING: EUR-EURIBOR-3M on 2026-10-06 (trade A fixing missing, FLOATING, at NOON)");
+            assertRefused(book, "A payment with no curve", "GOOD", "MISSING_DISCOUNT_BINDING: the model has no curve for CHF under EUR_ESTR (trade A payment with no curve, FEE, at NOON)");
+            assertRefused(book, "A side not known", "GOOD", "INVALID_TRADE: its side is not one trade-capture knows (trade A side not known, at NOON)");
+        }
+    }
+
+    private static void assertRefused(Book book, String trade, String set, String why) {
+        Exception e = assertThrows(Exception.class, () -> book.rows("|pricing::scenarioValues(" + AT_NOON + ", " + in(TRADES, "TRADE_ID", List.of(trade, "At its par rate")) + ", "
+                + in(SETS, "SCENARIO_SET_ID", List.of(set)) + ", 'MAIN')"), why);
+        assertTrue(e.getMessage().contains(why), why + ": " + e.getMessage());
     }
 
     private static final String TWO_CALENDARS = """
@@ -428,21 +684,27 @@ class PricingValuesTest extends AbstractDatabaseTest {
         String wide = made.replaceAll("(?m)^( +Table \\w+\\s*\\(\\s*(?:milestoning\\s*\\((?:[^()]++|\\((?:[^()]++|\\([^()]*+\\))*+\\))*+\\))?)",
                 "$1 LAKE_IN_ID INTEGER,");
         assertTrue(wide.split("LAKE_IN_ID", -1).length > 100, "every table is wider");
-        for (String query : List.of("|pricing::values(" + VALUATIONS + ", " + TRADES + ", 'MAIN')", "|pricing::calendarDays(%2026-01-01, %2026-12-31)")) {
+        for (String query : List.of("|pricing::values(" + VALUATIONS + ", " + TRADES + ", 'MAIN')", "|pricing::scenarioValues(" + VALUATIONS + ", " + TRADES + ", " + SETS + ", 'MAIN')",
+                "|pricing::calendarDays(%2026-01-01, %2026-12-31)")) {
             assertTrue(Compiler.query(Compiler.compileModel(wide), query).executionPlan("pricing::KeptRuntime").answerSql().statement().length() > 0);
         }
     }
 
-    /** {@code pricing/sizes.tsv} pins the characters of the query on each database, and they only go down. */
+    /** {@code pricing/sizes.tsv} pins the characters of each query on each database, and they only go down. */
     @Test
     void itsSqlOnlyGetsShorter() throws Exception {
         TestBackend backend = LaneFloor.backend();
-        String sql = Compiler.query(Compiler.compileModel(model(backend, "")), "|pricing::values(" + VALUATIONS + ", " + TRADES + ", 'MAIN')")
-                .executionPlan("pricing::KeptRuntime").answerSql().statement();
-        int pin = resource("sizes.tsv").lines().map(l -> l.split("\t")).filter(l -> l[0].equals(backend.name()))
-                .mapToInt(l -> Integer.parseInt(l[1])).findFirst().orElseThrow();
-        assertTrue(sql.length() <= pin && sql.length() >= .98 * pin, backend.name() + ": " + sql.length() + " characters, pinned at " + pin
-                + ": the pin only goes down, and one much too high is lowered");
+        List<String> wrong = new ArrayList<>();
+        for (Map.Entry<String, String> query : Map.of("values", "", "results", "", "scenarioValues", ", " + SETS).entrySet()) {
+            int size = Compiler.query(Compiler.compileModel(model(backend, "")), "|pricing::" + query.getKey() + "(" + VALUATIONS + ", " + TRADES + query.getValue() + ", 'MAIN')")
+                    .executionPlan("pricing::KeptRuntime").answerSql().statement().length();
+            int pin = resource("sizes.tsv").lines().map(l -> l.split("\t")).filter(l -> l[0].equals(backend.name()) && l[1].equals(query.getKey()))
+                    .mapToInt(l -> Integer.parseInt(l[2])).findFirst().orElse(0);
+            if (size > pin || size < .98 * pin) {
+                wrong.add(backend.name() + ", " + query.getKey() + ": " + size + " characters, pinned at " + pin);
+            }
+        }
+        assertEquals(List.of(), wrong, "a pin only goes down, and one much too high is lowered");
     }
 
     private static String lines(List<String> rows) {

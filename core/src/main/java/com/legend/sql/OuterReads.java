@@ -3,92 +3,162 @@
 
 package com.legend.sql;
 
+import com.legend.base.Nullable;
+
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
- * WHETHER A QUERY READS A ROW AROUND IT: a column of a source it does not hold itself. An alias is in reach where SQL
- * has it: in the select that names it and in what that select's expressions read, never in a derived table beside it,
- * unless a lateral join puts it there.
+ * WHICH ROWS AROUND IT A QUERY READS: columns of sources it does not hold itself. An alias is in reach where SQL has it:
+ * in the select that names it and in what that select's expressions read, never in a derived table beside it, unless a
+ * lateral join puts it there.
  */
 public final class OuterReads {
+
+    /** What stands for a column that names no source, as a lambda's parameter does not. */
+    public static final String UNNAMED = "";
 
     private OuterReads() {
     }
 
     public static boolean in(SqlQuery q) {
-        return query(q, Set.of());
+        return of(q).stream().anyMatch(alias -> !alias.equals(UNNAMED));
     }
 
-    /** {@code own}: the query's own sources in reach of {@code q}. */
-    private static boolean query(SqlQuery q, Set<String> own) {
-        return switch (q) {
-            case SqlUnion u -> u.branches().stream().anyMatch(b -> query(b, own));
-            case SqlWith w -> w.ctes().stream().anyMatch(c -> query(c.query(), own)) || query(w.body(), own);
+    /** The sources around {@code q} that it reads, by alias. */
+    public static Set<String> of(SqlQuery q) {
+        Set<String> read = new LinkedHashSet<>();
+        query(q, Set.of(), read);
+        return read;
+    }
+
+    /** The sources {@code s}, a select's FROM, reads around it. */
+    public static Set<String> of(SqlSource s) {
+        Set<String> read = new LinkedHashSet<>();
+        source(s, Set.of(), read);
+        return read;
+    }
+
+    /** The sources {@code e} reads: those of the select it is a term of, and those around it. */
+    public static Set<String> of(SqlExpr e) {
+        Set<String> read = new LinkedHashSet<>();
+        expr(e, Set.of(), read);
+        return read;
+    }
+
+    /** {@code own}: the sources and the lambdas' parameters in reach of {@code q} that are not around it. */
+    private static void query(SqlQuery q, Set<String> own, Set<String> read) {
+        switch (q) {
+            case SqlUnion u -> u.branches().forEach(b -> query(b, own, read));
+            case SqlWith w -> {
+                w.ctes().forEach(c -> query(c.query(), own, read));
+                query(w.body(), own, read);
+            }
             case SqlSelect s -> {
                 Set<String> here = with(own, aliases(s.from()));
-                yield source(s.from(), own)
-                        || s.projections().stream().anyMatch(p -> expr(p.expr(), here))
-                        || s.where() != null && expr(s.where(), here)
-                        || any(s.groupBy(), here)
-                        || s.having() != null && expr(s.having(), here)
-                        || s.qualify() != null && expr(s.qualify(), here)
-                        || s.orderBy().stream().anyMatch(k -> expr(k.expr(), here));
+                source(s.from(), own, read);
+                s.projections().forEach(p -> expr(p.expr(), here, read));
+                if (s.where() != null) {
+                    expr(s.where(), here, read);
+                }
+                all(s.groupBy(), here, read);
+                if (s.having() != null) {
+                    expr(s.having(), here, read);
+                }
+                if (s.qualify() != null) {
+                    expr(s.qualify(), here, read);
+                }
+                s.orderBy().forEach(k -> expr(k.expr(), here, read));
             }
-        };
+        }
     }
 
-    private static boolean source(SqlSource s, Set<String> own) {
-        return switch (s) {
-            case SqlSource.Dual d -> false;
-            case SqlSource.Table t -> false;
-            case SqlSource.Cte c -> false;
-            case SqlSource.Held h -> false;
-            case SqlSource.SourceUrl u -> false;
-            case SqlSource.RawSql r -> false;
-            case SqlSource.Catalog c -> false;
-            case SqlSource.Subselect sub -> query(sub.inner(), own);
-            case SqlSource.Unpivot u -> query(u.rows(), own);
-            case SqlSource.GridReport g -> query(g.grid(), own);
-            case SqlSource.ListElements l -> expr(l.list(), own);
-            case SqlSource.Values v -> v.rows().stream().anyMatch(row -> any(row, own));
+    private static void source(SqlSource s, Set<String> own, Set<String> read) {
+        switch (s) {
+            case SqlSource.Dual d -> {
+            }
+            case SqlSource.Table t -> {
+            }
+            case SqlSource.Cte c -> {
+            }
+            case SqlSource.Held h -> {
+            }
+            case SqlSource.SourceUrl u -> {
+            }
+            case SqlSource.RawSql r -> {
+            }
+            case SqlSource.Catalog c -> {
+            }
+            case SqlSource.Subselect sub -> query(sub.inner(), own, read);
+            case SqlSource.Unpivot u -> query(u.rows(), own, read);
+            case SqlSource.GridReport g -> query(g.grid(), own, read);
+            case SqlSource.ListElements l -> expr(l.list(), own, read);
+            case SqlSource.Values v -> v.rows().forEach(row -> all(row, own, read));
             case SqlSource.Pivot p -> {
-                Set<String> here = with(own, aliases(p.source()));
-                yield source(p.source(), own) || any(p.on(), here) || any(p.in(), here) || any(p.named(), here)
-                        || p.usings().stream().anyMatch(u -> expr(u.agg(), here));
+                // a pivot's terms name its source's columns alone
+                Set<String> here = with(with(own, aliases(p.source())),
+                        p.source().outputs().stream().map(OutputCol::name).toList());
+                source(p.source(), own, read);
+                all(p.on(), here, read);
+                all(p.in(), here, read);
+                all(p.named(), here, read);
+                p.usings().forEach(u -> expr(u.agg(), here, read));
             }
             case SqlSource.Join j -> {
                 boolean lateral = j.kind() == SqlSource.Join.Kind.CROSS_LATERAL
                         || j.kind() == SqlSource.Join.Kind.LEFT_LATERAL;
-                yield source(j.left(), own)
-                        || source(j.right(), lateral ? with(own, aliases(j.left())) : own)
-                        || j.on() != null && expr(j.on(), with(own, aliases(j)));
+                source(j.left(), own, read);
+                source(j.right(), lateral ? with(own, aliases(j.left())) : own, read);
+                if (j.on() != null) {
+                    expr(j.on(), with(own, aliases(j)), read);
+                }
             }
-        };
+        }
     }
 
-    private static boolean expr(SqlExpr e, Set<String> own) {
-        return switch (e) {
-            case SqlExpr.Column c -> c.table() != null && !own.contains(c.table());
-            case SqlExpr.Star s -> s.table() != null && !own.contains(s.table());
-            case SqlExpr.StarExcept s -> s.table() != null && !own.contains(s.table());
-            case SqlExpr.Lambda l -> expr(l.body(), with(own, l.params()));
-            case SqlExpr.ScalarSubquery q -> query(q.subquery(), own);
-            case SqlExpr.Exists q -> query(q.subquery(), own);
-            case SqlExpr.InSubquery q -> expr(q.value(), own) || query(q.subquery(), own);
-            case SqlExpr.Quantified q -> expr(q.value(), own) || query(q.subquery(), own);
-            case SqlExpr.WindowCall w -> any(w.fn().args(), own) || any(w.children(), own);
-            default -> any(e.children(), own);
-        };
+    private static void expr(SqlExpr e, Set<String> own, Set<String> read) {
+        switch (e) {
+            case SqlExpr.Column c -> {
+                if (!own.contains(c.table() == null ? c.name() : c.table())) {
+                    read.add(c.table() == null ? UNNAMED : c.table());
+                }
+            }
+            case SqlExpr.Star s -> star(s.table(), own, read);
+            case SqlExpr.StarExcept s -> star(s.table(), own, read);
+            case SqlExpr.Lambda l -> expr(l.body(), with(own, l.params()), read);
+            case SqlExpr.ScalarSubquery q -> query(q.subquery(), own, read);
+            case SqlExpr.Exists q -> query(q.subquery(), own, read);
+            case SqlExpr.InSubquery q -> {
+                expr(q.value(), own, read);
+                query(q.subquery(), own, read);
+            }
+            case SqlExpr.Quantified q -> {
+                expr(q.value(), own, read);
+                query(q.subquery(), own, read);
+            }
+            case SqlExpr.WindowCall w -> {
+                all(w.fn().args(), own, read);
+                all(w.children(), own, read);
+            }
+            default -> all(e.children(), own, read);
+        }
     }
 
-    private static boolean any(List<SqlExpr> es, Set<String> own) {
-        return es.stream().anyMatch(e -> expr(e, own));
+    private static void star(@Nullable String table, Set<String> own, Set<String> read) {
+        if (table != null && !own.contains(table)) {
+            read.add(table);
+        }
     }
 
-    private static Set<String> aliases(SqlSource s) {
+    private static void all(List<SqlExpr> es, Set<String> own, Set<String> read) {
+        es.forEach(e -> expr(e, own, read));
+    }
+
+    /** The aliases a select over {@code s} reads it by. */
+    public static Set<String> aliases(SqlSource s) {
         return switch (s) {
             case SqlSource.Dual d -> Set.of();
             case SqlSource.Join j -> with(aliases(j.left()), aliases(j.right()));

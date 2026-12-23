@@ -99,7 +99,6 @@ public sealed interface AuthenticationSpec
             String userNameVaultReference, String passwordVaultReference)
             implements AuthenticationSpec {}
 
-    /** Engine's Snowflake public-key auth; carried for parse coverage. */
     record SnowflakePublic(String publicUserName,
             String privateKeyVaultReference, String passPhraseVaultReference)
             implements AuthenticationSpec {}

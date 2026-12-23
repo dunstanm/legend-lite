@@ -54,6 +54,20 @@ final class PostgresConnector implements DatabaseConnector {
         return access;
     }
 
+    /** {@inheritDoc} With a user and a password. */
+    @Override
+    public java.util.@com.legend.base.Nullable Properties signsIn(com.legend.executionplan.AuthenticationSpec auth,
+            java.util.function.UnaryOperator<String> secret) {
+        if (!(auth instanceof com.legend.executionplan.AuthenticationSpec.VaultUserNamePassword names)) {
+            return null;
+        }
+        String base = names.baseVaultReference() == null ? "" : names.baseVaultReference();
+        java.util.Properties signed = new java.util.Properties();
+        signed.setProperty("user", secret.apply(base + names.userNameVaultReference()));
+        signed.setProperty("password", secret.apply(base + names.passwordVaultReference()));
+        return signed;
+    }
+
     /** {@inheritDoc} Yes: PostgreSQL's dialect leaves nothing on a session but what its transaction holds (a staged
      *  table is dropped within it), and its session statement (the time zone) holds once run as the connection opens
      *  ({@code ServerPoolPostgresTest} proves both). */

@@ -120,8 +120,7 @@ public sealed interface ConnectionSpecification
             @com.legend.base.Nullable String schema, @com.legend.base.Nullable String clientTags, boolean ssl)
             implements ConnectionSpecification {}
 
-    /** Engine's Snowflake datasource; carried for parse coverage — dialect
-     *  selection refuses Snowflake execution loudly. */
+    /** Engine's Snowflake datasource. */
     record Snowflake(String databaseName, String accountName, String warehouseName,
             String region, @com.legend.base.Nullable String accountType,
             @com.legend.base.Nullable String cloudType,

@@ -7,7 +7,11 @@ import com.legend.json.Json;
 import com.legend.protocol.Multiplicity;
 import com.legend.protocol.ProtocolReader;
 import com.legend.protocol.TypeExpression;
+import com.legend.protocol.spec.AppliedFunction;
+import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
+import com.legend.protocol.spec.PureCollection;
+import com.legend.protocol.spec.TypeAnnotation;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 
@@ -34,9 +38,10 @@ public final class ExecuteInputs {
      * bound to the lambda's parameters: each becomes {@code let name = value;} ahead of the
      * body, in the lambda's declared order, and the lambda takes no parameters. The database
      * still computes every value; this only rearranges the query's shape. As legend-engine
-     * 4.145.0 answers (measured 2026-09-30): a parameter with no value is refused, named with
-     * its type and multiplicity; a value for no parameter of the lambda is ignored, and never
-     * read. {@code values}: each name's let ({@link #parameterValues}, or a request's read in
+     * 4.145.0 answers (measured 2026-09-30): a parameter that must have a value and has none is
+     * refused, named with its type and multiplicity; a value for no parameter of the lambda is
+     * ignored, and never read. A parameter that may be empty and has no value is empty, of its
+     * declared type: legend-engine's plan refuses only a lower bound above zero. {@code values}: each name's let ({@link #parameterValues}, or a request's read in
      * one pass, {@code EngineRequest.getParameterValues}), read when a parameter takes it. (Until
      * 2026-12-16 this wrote the lets into the lambda's JSON, which was read then: the request's
      * lambda went through a tree; now it is read from its place in the request's text, and bound
@@ -51,10 +56,13 @@ public final class ExecuteInputs {
         List<Supplier<ValueSpecification>> lets = new ArrayList<>();
         for (Variable p : function.parameters()) {
             Supplier<ValueSpecification> let = values.get(p.name());
-            if (let == null) {
-                missing.add(p.name() + ":" + signature(p));
-            } else {
+            TypeExpression type = p.type();
+            if (let != null) {
                 lets.add(let);
+            } else if (type != null && p.multiplicity() instanceof Multiplicity.Concrete m && m.lowerBound() == 0) {
+                lets.add(() -> empty(p.name(), type));
+            } else {
+                missing.add(p.name() + ":" + signature(p));
             }
         }
         if (!missing.isEmpty()) {
@@ -66,6 +74,13 @@ public final class ExecuteInputs {
         }
         body.addAll(function.body());
         return new LambdaFunction(List.of(), body, function.pos());
+    }
+
+    /** {@code let name = []->cast(@Type);}: the empty value keeps the parameter's declared type. */
+    private static ValueSpecification empty(String name, TypeExpression type) {
+        return new AppliedFunction("letFunction", List.of(new CString(name),
+                new AppliedFunction("cast", List.of(new PureCollection(List.of(), null),
+                        new TypeAnnotation.Named(type)))));
     }
 
     /** A request's {@code parameterValues} held as a tree ({@code [{name, value}]}; absent or null, none): each name's

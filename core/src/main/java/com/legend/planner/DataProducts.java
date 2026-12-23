@@ -93,7 +93,7 @@ public final class DataProducts {
             return List.of();
         }
         List<LegacyMappingDefinition.TableReference> tables = new ArrayList<>();
-        for (com.legend.model.MappingDefinition.ClassBinding b : m.get().classBindingsWithIncludes(ctx::findMapping)) {
+        for (com.legend.model.MappingDefinition.ClassBinding b : com.legend.compiler.element.MappingIncludes.bindings(ctx, m.get())) {
             if (b instanceof com.legend.model.MappingDefinition.ClassBinding.Relational r
                     && r.source() instanceof com.legend.model.MappingDefinition.RelationalSource.Table t) {
                 LegacyMappingDefinition.TableReference ref = new LegacyMappingDefinition.TableReference(t.database(),

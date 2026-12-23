@@ -570,6 +570,10 @@ class JavaEvalLedgerTest {
                     // final audit: until A3 the bytes were split into text cells here and streamed; since then nothing
                     // here reads a cell); no value is computed or compared, and no session is touched (PlanRunner sends)
                     "DataLoads.java",
+                    // 2026-12-23, history loads on Snowflake (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): where
+                    // a file's bytes are cut between two rows, for a database that reads many files at once -- line ends
+                    // counted outside quotes; no value is read
+                    "CsvParts.java",
                     // a live source's admission (L6a, 2026-11-10, the user's ruling: a file: source is a pointer):
                     // the run's configured directories, a location's real path compared with them and its path
                     // handed to the binding, or the source refused by name; no value is computed and no session

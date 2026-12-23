@@ -9,16 +9,20 @@ import type { LitePlanner } from '../../src/lite-planner.ts';
 import { isoDay } from '../market-sim/format.ts';
 import { TableRows, type ColumnKind, type MarketTable } from '../market-sim/tables.ts';
 import { PRICING_RUNTIME, SWAPS_DEPLOYMENT } from './model.ts';
-import { NOW, OPEN, RatesWorld, UP, type Published } from './world.ts';
+import { NOW, OPEN, RatesWorld, type Published } from './world.ts';
 
 /** The live engine, as its door hands it. */
 type LiveDuckDb = Awaited<ReturnType<typeof openLiveDuckDb>>['live'];
+
+/** What a stress run publishes in. */
+const STRESS = 'SWAP_STRESS';
 
 /** What the desk's deployment lands, by the store that includes its ingest: the desk's lake, and the trading model's. */
 const LANDED: Readonly<Record<string, readonly string[]>> = {
   'swaps::Lake': ['TC_TRADE', 'TC_TRADE_VERSION', 'TC_TRADE_PAYMENT', 'TC_COUNTERPARTY', 'TC_ENTITY_CSA', 'CB_BOOK', 'PR_TERMS', 'PR_PAYOUT',
     'PR_RATE_PAYOUT', 'PR_AMOUNT_PAYOUT', 'PR_CASHFLOW', 'MD_MARKET', 'MD_CURVE_KNOT', 'MD_FIXING', 'RATE_CURVE_POINT', 'MD_CURVE', 'MD_RATE_INDEX',
-    'MD_DISCOUNT_BINDING', 'MD_INDEX_BINDING', 'CC_CALENDAR', 'CC_HOLIDAY', 'PR_JOINT_CALENDAR', 'PR_CALENDAR_DAY', 'RSK_VALUATION', 'SWAP_VALUE'],
+    'MD_DISCOUNT_BINDING', 'MD_INDEX_BINDING', 'CC_CALENDAR', 'CC_HOLIDAY', 'PR_JOINT_CALENDAR', 'PR_CALENDAR_DAY', 'RSK_VALUATION', 'SWAP_RESULT',
+    'RSK_RISK_FACTOR', 'RSK_STRESS_SCENARIO', 'RSK_SCENARIO_SET', 'RSK_SCENARIO_SET_MEMBER', 'RSK_SCENARIO_SHOCK', STRESS],
   'store::DB': ['BUSINESS_UNIT', 'DESK', 'TRADER', 'BOOK', 'COUNTERPARTY', 'FX_RATE'],
 };
 
@@ -43,6 +47,8 @@ export interface LiveSwapsOptions {
   /** How often the market moves, and how often a client deals: a new swap every so many moves. */
   readonly everyMs?: number;
   readonly deals?: number;
+  /** How many moves a stress run stands for, while a screen shows it. */
+  readonly stressed?: number;
   /** Whether the page is being looked at (absent: it is). */
   readonly watched?: () => boolean;
   /** The time now (Date.now): a test's own; and false for no timer, the caller moving the market (`move`). */
@@ -57,6 +63,9 @@ export interface SwapsCounts {
   /** The last move, ms: the pricing run, then every screen's queries. */
   pricedMs: number;
   shownMs: number;
+  /** The stress runs, and what the last took, ms. */
+  stresses: number;
+  stressedMs: number;
   lastFailure: string | null;
 }
 
@@ -68,6 +77,8 @@ export interface LiveSwaps {
   readonly started: Readonly<Record<'asked' | 'made' | 'landed' | 'priced', number>>;
   /** The market moved once, the desk priced at it, and every screen told. */
   move(): Promise<void>;
+  /** The desk priced under every scenario, and every screen told. */
+  stress(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -107,49 +118,71 @@ export async function openLiveSwaps(o: LiveSwapsOptions): Promise<LiveSwaps> {
     return at - was;
   };
   const world = new RatesWorld({ now: clock(), ...(o.swaps === undefined ? {} : { swaps: o.swaps }) });
-  // the pricing runs planned while the tables land: every valuation in one, then all but the open each time the market moves
+  // the pricing runs planned while the tables land: both valuations in one, then now's alone each time the market moves
   const days = planned(`pricing::calendarDays(%${isoDay(world.from)}, %${isoDay(world.to)})`);
-  const every = planned(`swaps::priced(['${OPEN}', '${NOW}', '${UP}'])`);
-  const valued = planned(`swaps::priced(['${NOW}', '${UP}'])`);
+  const every = planned(`swaps::priced(['${OPEN}', '${NOW}'])`);
+  const valued = planned(`swaps::priced(['${NOW}'])`);
   valued.catch(() => { /* said when the market first moves */ });
   await land(world.first());
   await live.fill('PR_CALENDAR_DAY', await days);
   const landed = since();
-  await live.fill('SWAP_VALUE', await every);
-  const counts: SwapsCounts = { moves: 0, deals: 0, pricedMs: 0, shownMs: 0, lastFailure: null };
+  await live.fill('SWAP_RESULT', await every);
+  const counts: SwapsCounts = { moves: 0, deals: 0, pricedMs: 0, shownMs: 0, stresses: 0, stressedMs: 0, lastFailure: null };
   const started = { asked: askedMs, made: madeMs, landed, priced: since() };
 
+  let stressed: ReturnType<typeof planned> | undefined;
+  const stressing = () => stressed ??= planned('swaps::stressed()');
+  let stressedAt = -Infinity;
+  const stress = async (): Promise<void> => {
+    stressedAt = counts.moves;
+    since();
+    if (counts.stresses === 0) await land(world.scenarios());
+    await live.fill(STRESS, await stressing());
+    counts.stresses++;
+    counts.stressedMs = since();
+    await live.emit();
+  };
   let moved = clock();
   const move = async (): Promise<void> => {
     const now = clock();
-    await land(world.tick(now, Math.max(1, (now - moved) / 1000)));
+    const seconds = Math.max(1, (now - moved) / 1000);
+    // before anything lands, so that a move that fails is tried again no sooner than the next is due
     moved = now;
+    await land(world.tick(now, seconds));
     counts.moves++;
     if (counts.moves % (o.deals ?? 5) === 0) {
       await land(world.deal(now));
       counts.deals++;
     }
     since();
-    await live.fill('SWAP_VALUE', await valued);
+    await live.fill('SWAP_RESULT', await valued);
     counts.pricedMs = since();
     // told once its values have landed, so no screen shows a market its swaps are not yet priced at
     await live.emit();
     counts.shownMs = since();
+    // planned now, ready for the screen that asks for it: the planner takes a second to write it, which the desk's own first
+    // screens would have waited for
+    stressing().catch(() => { /* said when it is run */ });
   };
-  let moving = false;
+  let busy = false;
   const timer = o.timer === false ? undefined : setInterval(() => {
     // a market no one is looking at waits: pricing it takes the tab's one database half a second each time
-    if (moving || !live.followed || o.watched?.() === false) return;
-    moving = true;
-    move().then(() => { counts.lastFailure = null; }, (e: unknown) => {
+    if (busy || !live.followed || o.watched?.() === false) return;
+    // every past day's moves on the whole book take it a few seconds more: only for a screen that shows them, at once the
+    // first time, and then not at every move
+    const due = live.follows(STRESS) && counts.moves >= stressedAt + (o.stressed ?? 10) ? stress
+      : clock() - moved >= (o.everyMs ?? 3000) ? move : undefined;
+    if (due === undefined) return;
+    busy = true;
+    due().then(() => { counts.lastFailure = null; }, (e: unknown) => {
       // the screens keep the values of the last run that ended, so one that did not is said
       counts.lastFailure = e instanceof Error ? e.message : String(e);
       console.error(`the swaps desk was not priced: ${counts.lastFailure}`);
     })
-      .finally(() => { moving = false; });
-  }, o.everyMs ?? 3000);
+      .finally(() => { busy = false; });
+  }, 200);
   return {
-    live, world, counts, started, move,
+    live, world, counts, started, move, stress,
     close: async () => {
       if (timer !== undefined) clearInterval(timer);
       await live.close();

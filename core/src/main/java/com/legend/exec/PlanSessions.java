@@ -122,9 +122,9 @@ public final class PlanSessions {
         }
     }
 
-    /** A session of the plan's own for each target, never shared: where a connection's model names its user and its
-     *  password by reference ({@code auth: UserNamePassword}), signed in with the values {@code environment} holds under
-     *  those names, as legend-engine's environment vault reads them. */
+    /** A session of the plan's own for each target, never shared: where a connection's model names its secrets by
+     *  reference and its database is signed in to so ({@link DatabaseConnector#signsIn}), signed in with the values
+     *  {@code environment} holds under those names, as legend-engine's environment vault reads them. */
     public static Source signedIn(java.util.Map<String, String> environment) {
         return new SignedIn(environment);
     }
@@ -137,19 +137,16 @@ public final class PlanSessions {
 
         @Override
         public Sessions.Session openToChange(ExecutionPlan.Target target) {
-            if (!(target.database() instanceof ExecutionPlan.Database.Declared d) || !(d.connection().authentication()
-                    instanceof com.legend.executionplan.AuthenticationSpec.VaultUserNamePassword names)) {
+            if (!(target.database() instanceof ExecutionPlan.Database.Declared d)) {
                 return openOwn(target);
             }
             DatabaseConnector connector = Connectors.of(d.connection().databaseType());
-            if (connector.keepsFiles() || !(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
-                throw new IllegalArgumentException("connection '" + d.connection().qualifiedName() + "' names a user and a"
-                        + " password, and its database is on no server to sign in to");
+            java.util.Properties credentials = connector.signsIn(d.connection().authentication(), name -> value(d, name));
+            if (credentials == null || !(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
+                return openOwn(target);
             }
             refuseLoads(target, d, "a database reached by a URL");
-            String base = names.baseVaultReference() == null ? "" : names.baseVaultReference();
-            return Sessions.signedIn(server, connector, value(d, base + names.userNameVaultReference()),
-                    value(d, base + names.passwordVaultReference()), target.settings());
+            return Sessions.signedIn(server, connector, credentials, target.settings());
         }
 
         private String value(ExecutionPlan.Database.Declared d, String variable) {
