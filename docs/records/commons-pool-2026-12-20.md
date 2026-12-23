@@ -443,7 +443,8 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     Over TLS it is waited twice: Java's TLS socket, as the driver closes it, reads once more for as long
     (`SSLSocketImpl.bruteForceCloseInput`), and PostgreSQL's driver uses TLS wherever the server offers it. At the default
     deadline of 10 minutes, a request whose network is lost at its start is answered after about 10 minutes, or 20 over
-    TLS. The transport's close, which it replaced, took 10 in both.
+    TLS; one lost just before its deadline, after about 20, or 30. The transport's close, which it replaced, took 10 in
+    each.
   - What it does not cover: a request whose client left or whose server is stopping ends no sooner than that; a wait to
     write; the load command, which has no deadline; MongoDB's sessions, which hold no JDBC connection.
   - Tried on PostgreSQL 17 with a bound of 3 seconds: a read on a silent network ended at 3.0 seconds, and over TLS at
@@ -451,6 +452,8 @@ Fixing these one at a time means owning a pool implementation. The contributor p
     3.0, which is why the bound follows the deadline; a file's bytes being written did not end within 12.
   - Every driver as its connector configures it, on a server that accepts and never answers (`DriverTimeoutsTest`):
     - PostgreSQL's login ends at 10 seconds, as before. MariaDB's and MySQL's now does too; it was the driver's 30.
+    - MongoDB's first command ends at 30 seconds, its connector's bound on finding a server. A read of its own lost after
+      that is not bounded.
     - Trino opens without asking its server; its first query ends at 30 seconds, since its driver reads the bound between
       attempts of that length.
     - H2 over TCP waits: its driver ignores `setNetworkTimeout`, and its own `NETWORK_TIMEOUT` is for a connection's whole

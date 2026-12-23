@@ -751,6 +751,8 @@ legend_java_library(
             "src/test/java/com/legend/server/SilentNetworkPostgresTest.java",
             # exec's pool, Commons Pool's, on its own target
             "src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
+            # every driver on a server that never answers: :driver_timeouts_test's alone, the drivers its own
+            "src/test/java/com/legend/exec/DriverTimeoutsTest.java",
             # the legend-engine door's test-data route on Postgres is :pure_meaning_postgres_test's alone (A3, 2026-11-20)
             "src/test/java/com/legend/edge/PureMeaningPostgresTest.java",
             "src/test/java/com/legend/integration/SqlParityTest.java",
@@ -1758,6 +1760,33 @@ junit_test(
 # A server database's pool on Postgres (the serving path's step 6, pooling; PR #276): a connection set up once as it
 # opens, lite's own query leaving nothing on it, one a program's own SQL ran on closed, a killed one not lent, a full
 # pool's busy answer, the lifetime and the idle close
+# No driver waits forever: each database reached over a network, on a server that accepts and never answers. Its time is
+# mostly spent waiting, on threads of its own.
+junit_test(
+    name = "driver_timeouts_test",
+    memory_mb = 512,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/exec/ConnectorsTest.java",
+        "src/test/java/com/legend/exec/DriverTimeoutsTest.java",
+        "src/test/java/com/legend/exec/JdbcDecodeCases.java",
+    ],
+    select = ["--select-class=com.legend.exec.DriverTimeoutsTest"],
+    runtime_deps = [
+        ":drivers",
+        "@mariadb_jdbc//jar",
+        "@snowflake_jdbc//jar",
+        "@trino_jdbc//jar",
+    ],
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
 # EXEC'S POOL (docs/designs/2026-12-20-commons-pool.md): Commons Pool's keyed pool, on the in-process database and on
 # stand-ins of no JDBC
 junit_test(

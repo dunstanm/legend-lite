@@ -65,6 +65,8 @@ test_suite(
         "//core:cypher_parity_test",
         # a CSV file's load on the embedded Postgres 16, its own reader or a refusal by name (A3, 2026-11-10)
         "//core:data_loads_postgres_test",
+        # no driver waits forever on a server that never answers (docs/designs/2026-12-20-commons-pool.md, 2026-12-23)
+        "//core:driver_timeouts_test",
         # the edge's tests that run a test body, and compatibility/test-runner's (step 9's audit, finding 2, 2026-11-30:
         # out of //core:core_tests, so that suite is the product's alone)
         "//core:edge_tests",

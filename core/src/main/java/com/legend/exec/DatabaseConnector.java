@@ -176,9 +176,13 @@ public interface DatabaseConnector {
         throw new IllegalStateException(type() + " keeps no database file open across sessions (keepsFiles)");
     }
 
+    /** How long a server may take to answer a connection's open before it fails, by {@link #serverAccess}. */
+    static final java.time.Duration OPENS_WITHIN = java.time.Duration.ofSeconds(10);
+
     /** The driver's properties a connection to a SERVER database this connector's opening names ({@link
      *  Sessions.Opening.Url}) is opened with, pooled or not (the serving path's step 6, pooling): the bounds of its
-     *  open. None, by default: the driver's own. */
+     *  open, which many drivers leave unbounded ({@code DriverTimeoutsTest} opens each on a server that never
+     *  answers). None, by default: the driver's own. */
     default java.util.Properties serverAccess() {
         return new java.util.Properties();
     }

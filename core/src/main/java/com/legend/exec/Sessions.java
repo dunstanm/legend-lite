@@ -197,8 +197,7 @@ public final class Sessions {
         com.legend.base.RunControl control = com.legend.base.RunScope.waitControl();
         java.time.Duration left = control == null ? null : control.untilCancelled();
         if (left != null) {
-            // an int of milliseconds is 24 days, and no run's deadline is longer than one
-            int within = (int) left.plus(AFTER_CANCEL).toMillis();
+            int within = Math.toIntExact(left.plus(AFTER_CANCEL).toMillis());
             if (own == 0 || within < own) {
                 c.setNetworkTimeout(Runnable::run, within);
             }
