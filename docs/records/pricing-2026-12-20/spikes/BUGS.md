@@ -2,8 +2,8 @@
 
 The user, 2026-12-21: "We should definitely fix all of these bugs … Let's write down list of bugs so we don't lose
 them". Each is to be fixed in lite as a product change, with its own tests; the spike's workaround is named only to say
-how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 6, 10, 12, 16, 17, 25 and
-32, but for what each says is left.
+how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 6, 10, 12, 16, 17, 25, 32
+and 33, but for what each says is left.
 
 ## Wrong answers
 
@@ -197,7 +197,38 @@ how the spike got past it. Evidence is in this folder's README and scripts. Fixe
       first. On SQLite so does a union's branch that draws; MySQL computes a union first by itself.
     - *Measured:* DuckDB, H2, Postgres, MariaDB, Trino, ClickHouse and MongoDB drew once without it. MariaDB must not
       have it: `SELECT DISTINCT RAND() .. LIMIT n` answers one row there, not one a draw.
-    - *Not checked:* Snowflake, Databricks and BigQuery.
+    - *Checked by hand on 2026-12-23:* Snowflake, Databricks and BigQuery draw once without it.
+33. **On Snowflake a Float looked up for a whole statement was rounded to ten digits, with no error.** *Fixed.* It is
+    how lite reads one value beside rows: `filter(p | $p.k == 2)->map(p | $p.x)->toOne()`, a column's `max()`, `erf` of
+    a query's value, each alone or in a `let`.
+    - *What happened:* on a table of Snowflake's own samples, 1918.6466666666665 looked up came back as 1918.646666667,
+      so a filter that compares the column with it found no row.
+    - *Why:* Snowflake runs a subquery that reads no row around it first, and writes its value into the statement as
+      text: ten digits of a FLOAT. A decimal, a date-time and a text keep every digit, and so does a joined value.
+    - *Fix:* there the subquery answers the Float's full text, read back as a Float (`SubqueryFloatsAsText`). 1,119
+      doubles of every size come back exactly, the largest and the smallest too. `LookedUpValuesTest` holds every
+      database to it, the warehouses in the nightly and by `run-cloud`.
+    - *Cost:* the 230 statements tuned for Snowflake (these spikes', the pricing library's, the time series gallery's)
+      hold no such value, and their SQL is unchanged. Over 15 million rows, one such value took at most 11 ms more to
+      compile and ten took 17 ms, less than the runs vary by, and neither took longer to run.
+    - *Where it costs:* lite writes a looked-up value's query again at each read (12), and each copy is 317 characters
+      longer now. An option price over three such values takes 0.4 s to compile worked out in steps, before and after.
+      Written as one formula, which reads them 634 times, it took 4.3 to 4.5 s and now takes 6.3 to 7.3 s. A `WITH` for
+      each does not help (6.5 s): Snowflake writes it back into every read.
+    - *Left:* 34 and 35.
+34. **On Snowflake a list's Float beside rows keeps sixteen digits, and some need seventeen.** `first`, `at`, `average`,
+    `sum`, `percentile` and every fold read a list, and Snowflake writes the list into the statement as text too (33).
+    - *Measured:* a filter that compares a column with its own value taken from such a list found no row for
+      1918.6466666666665 (the SQL by hand, on a sample table). Some three doubles in ten need the seventeenth digit.
+    - *Fix:* carry the list's Floats as 33 carries one. It lengthens every such list, so its cost comes first.
+35. **On Snowflake a value looked up by the row's own key is refused on a table.** A column that reads
+    `filter(p | $p.k == $r.k)->map(p | $p.x)->toOne()` stops with "Unsupported subquery type cannot be evaluated". Over
+    rows written in the query it runs, so no test sees it.
+    - *Measured:* the SQL by hand, in the shape lite writes.
+    - *Fix:* an aggregate and a count of its rows, which raises on a second one. Snowflake takes that, and it kept every
+      digit (measured).
+36. **On SQLite a value looked up that matches two rows is the first of them.** SQLite answers a subquery of many rows
+    with its first. DuckDB, H2, Snowflake, Databricks and BigQuery refuse it (`LookedUpValuesTest.twoRowsAreRefused`).
 
 ## To check
 
@@ -229,6 +260,10 @@ how the spike got past it. Evidence is in this folder's README and scripts. Fixe
 
 ## Database limits, not lite bugs
 
+- Databricks does not finish `erf(erf(erf(0.5)))`, three deep on a number written in the query (cancelled after ten
+  minutes, 2026-12-23). Lite's SQL is 5,755 characters. Most likely its optimizer writes a constant's formula into every
+  place that reads it, and each `erf` reads the one below it 44 times. Two deep takes 0.3 s, and three deep on a column
+  0.4 s.
 - SQLite allows no subquery over the recursion's rows in a recursive step. Lite writes a filter on a window that way
   on SQLite (it has no QUALIFY), so SQLite refused the corrected tree ("circular reference"). It ran a window in a
   recursive step when nothing filtered on it (the tree's first form).

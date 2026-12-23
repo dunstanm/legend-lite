@@ -876,6 +876,10 @@ test_suite(
         # #TS at scale (docs/TS_DECISIONS_2026_11_07.md item 7, 2026-11-07): manual, its numbers printed
         "//core:ts_scale_measure",
         "//core:ts_scale_measure_postgres",
+        # looked-up values and erf on the warehouses (2026-12-23): an account's credentials and its cost, seconds each
+        "//core:values_bigquery_test",
+        "//core:values_databricks_test",
+        "//core:values_snowflake_test",
         # the first-rows, network and session benchmarks and the hand tools (the walk-through, the recording) on the
         # market world (2026-12-19, phase 5's third unit of docs/designs/2026-12-18-deephaven-landing-phase-5.md), and
         # the flat grid's tick budget judged (the lane's deephaven_flat_test says the time, a shared CI runner's frame
@@ -1021,11 +1025,12 @@ test_suite(
 # A NEW CLOUD TEST GOES INTO ONE OF THESE JOB SUITES: one listed only in a database's group passes the guards and runs
 # in no job.
 
-# Databricks's Essential, channels A and B
+# Databricks's Essential, channels A and B, and its looked-up values and erf
 test_suite(
     name = "cloud_databricks_essential",
     tags = ["manual"],
     tests = [
+        "//core:values_databricks_test",
         "//pct:pct_channel_b_databricks_essential",
         "//pct:pct_databricks_essential",
     ],
@@ -1075,11 +1080,12 @@ test_suite(
     ],
 )
 
-# BigQuery's Essential, channels A and B
+# BigQuery's Essential, channels A and B, and its looked-up values and erf
 test_suite(
     name = "cloud_bigquery_essential",
     tags = ["manual"],
     tests = [
+        "//core:values_bigquery_test",
         "//pct:pct_bigquery_essential",
         "//pct:pct_channel_b_bigquery_essential",
     ],
@@ -1129,11 +1135,12 @@ test_suite(
     ],
 )
 
-# Snowflake's Essential, channels A and B
+# Snowflake's Essential, channels A and B, and its looked-up values and erf
 test_suite(
     name = "cloud_snowflake_essential",
     tags = ["manual"],
     tests = [
+        "//core:values_snowflake_test",
         "//pct:pct_channel_b_snowflake_essential",
         "//pct:pct_snowflake_essential",
     ],

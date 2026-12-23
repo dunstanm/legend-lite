@@ -25,7 +25,6 @@ class ErfIntegrationTest extends AbstractDatabaseTest {
     @BeforeEach
     void setUp() throws SQLException {
         connection = backend().openSession();
-        setupDatabase();
     }
 
     @AfterEach
@@ -110,6 +109,7 @@ class ErfIntegrationTest extends AbstractDatabaseTest {
 
     @Test
     void itTakesWhatOtherStepsAndFunctionsCompute() {
+        setupDatabase();
         List<Double> ages = executeRelation("|#>{store::PersonDatabase.T_PERSON}#->select(~[ID, AGE_VAL])->sort(ascending(~ID))")
                 .rows().stream().map(r -> ((Number) r.get(1)).doubleValue()).toList();
         String people = "|#>{store::PersonDatabase.T_PERSON}#->rename(~ID, ~id)";
