@@ -152,6 +152,24 @@ class PureModelContextTest {
         assertInstanceOf(Type.ClassType.class, home.type());
     }
 
+    @Test
+    @DisplayName("a property is found on the class, then up its supertypes, the nearer first")
+    void findPropertyReadsTheClassThenItsSupertypes() {
+        var ctx = com.legend.Compiler.compileModel("""
+                Class model::Named { name: String[1]; code: String[1]; }
+                Class model::Aged { age: Integer[1]; }
+                Class model::Person extends model::Named, model::Aged { nick: String[0..1]; }
+                """);
+        assertEquals("nick", ctx.findProperty("model::Person", "nick").orElseThrow().name());
+        assertSame(ctx.findProperty("model::Named", "code").orElseThrow(),
+                ctx.findProperty("model::Person", "code").orElseThrow());
+        assertSame(ctx.findProperty("model::Aged", "age").orElseThrow(),
+                ctx.findProperty("model::Person", "age").orElseThrow());
+        assertTrue(ctx.findProperty("model::Person", "missing").isEmpty());
+        assertTrue(ctx.findProperty("model::Aged", "name").isEmpty());
+        assertTrue(ctx.findProperty("model::Missing", "name").isEmpty());
+    }
+
     // ====================================================================
     // Subtyping via the bootstrap native lattice
     // ====================================================================

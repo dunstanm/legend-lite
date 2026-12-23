@@ -1706,4 +1706,20 @@ class NativeFunctionTest {
         return key.toString();
     }
 
+    @Test
+    void aMemberIsNamedByItsFullNameItsBareNameOrAnyPathEndingInIt() {
+        NativeFn.Member union = NativeFn.TyperForm.UNION;
+        assertTrue(union.matches("meta::pure::functions::collection::union"));
+        assertTrue(union.matches("union"));
+        assertTrue(union.matches("other::union"));
+        assertTrue(union.matches("::union"));
+        // the bare name must be a whole segment of the path
+        assertFalse(union.matches("reunion"));
+        assertFalse(union.matches("other::reunion"));
+        assertFalse(union.matches("other:union"));
+        assertFalse(union.matches(":union"));
+        assertFalse(union.matches("union::other"));
+        assertFalse(union.matches("unio"));
+        assertFalse(union.matches(""));
+    }
 }

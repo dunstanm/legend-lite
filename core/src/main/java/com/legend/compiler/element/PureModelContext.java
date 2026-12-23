@@ -55,6 +55,8 @@ public final class PureModelContext implements ModelContext {
 
     // Demand-driven materialization caches (Work; memoized).
     private final Map<String, TypedClass> classCache;
+    /** A typed class's own properties by name, made at the first read of one: a construction reads one a key. */
+    private final Map<String, Map<String, Property>> ownProperties;
     private final Map<String, TypedEnum> enumCache;
     private final Map<String, List<TypedFunction>> functionCache;
     /** By the definition itself: a table is reached by several spellings and through includes. */
@@ -94,6 +96,7 @@ public final class PureModelContext implements ModelContext {
         this.functions = new FunctionCompiler(model, classifier);
         this.classes = new ClassCompiler(classifier, functions);
         this.classCache = new HashMap<>();
+        this.ownProperties = new HashMap<>();
         this.enumCache = new HashMap<>();
         this.functionCache = new HashMap<>();
         this.tableCache = new java.util.IdentityHashMap<>();
@@ -455,10 +458,18 @@ public final class PureModelContext implements ModelContext {
         if (tc.isEmpty()) {
             return Optional.empty();
         }
-        for (Property p : tc.get().properties()) {
-            if (p.name().equals(name)) {
-                return Optional.of(p);
+        Map<String, Property> own = ownProperties.get(classFqn);
+        if (own == null) {
+            own = new HashMap<>();
+            for (Property p : tc.get().properties()) {
+                // the first of a name, as the class declares them
+                own.putIfAbsent(p.name(), p);
             }
+            ownProperties.put(classFqn, own);
+        }
+        Property declared = own.get(name);
+        if (declared != null) {
+            return Optional.of(declared);
         }
         for (String superFqn : tc.get().superClassFqns()) {
             Optional<Property> inherited = findProperty(superFqn, name);
@@ -647,6 +658,7 @@ public final class PureModelContext implements ModelContext {
         this.functions = base.functions;
         this.classes = base.classes;
         this.classCache = base.classCache;
+        this.ownProperties = base.ownProperties;
         this.enumCache = base.enumCache;
         this.functionCache = base.functionCache;
         this.tableCache = base.tableCache;
