@@ -421,6 +421,18 @@ class PricingValuesTest extends AbstractDatabaseTest {
         }
     }
 
+    /** Every table with a column more than the model's own, of one name on all of them, as an ingest lands its datasets. */
+    @Test
+    void aTableMayHoldMoreThanTheLibraryReads() throws Exception {
+        String made = model(LaneFloor.backend(), "");
+        String wide = made.replaceAll("(?m)^( +Table \\w+\\s*\\(\\s*(?:milestoning\\s*\\((?:[^()]++|\\((?:[^()]++|\\([^()]*+\\))*+\\))*+\\))?)",
+                "$1 LAKE_IN_ID INTEGER,");
+        assertTrue(wide.split("LAKE_IN_ID", -1).length > 100, "every table is wider");
+        for (String query : List.of("|pricing::values(" + VALUATIONS + ", " + TRADES + ", 'MAIN')", "|pricing::calendarDays(%2026-01-01, %2026-12-31)")) {
+            assertTrue(Compiler.query(Compiler.compileModel(wide), query).executionPlan("pricing::KeptRuntime").answerSql().statement().length() > 0);
+        }
+    }
+
     /** {@code pricing/sizes.tsv} pins the characters of the query on each database, and they only go down. */
     @Test
     void itsSqlOnlyGetsShorter() throws Exception {
