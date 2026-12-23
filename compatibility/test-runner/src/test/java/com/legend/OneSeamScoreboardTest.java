@@ -1656,9 +1656,11 @@ class OneSeamScoreboardTest {
             // changes on main in docs/records/build-guard-pin-2026-12-06/BUILD.md
             // CrossTypeRule 43 -> 42 and EditionRows 147 -> 146 (2026-12-22, PR #445, planning visits each part of a
             // program once; a shrink): UserCallInliner's two calls of OutsideAStoreQuery.node are one
+            // EditionRows 146 -> 145 (2026-12-23, PR #469, a runtime value's JSON connection is read however it is
+            // written; a shrink): FromChecker and Overloads typed a let's value each its own way, and LetChecker does
             Map.entry("com.legend.compiler.spec.CrossTypeRule", c(42, 39, 39, 0, 42, 0, 0)),
             Map.entry("com.legend.compiler.spec.OrderedAsserts$AtAssert", c(4, 4, 4, 0, 4, 0, 0)),
-            Map.entry("com.legend.compiler.spec.edition.EditionRows", c(146, 146, 0, 0, 146, 0, 0)),
+            Map.entry("com.legend.compiler.spec.edition.EditionRows", c(145, 145, 0, 0, 145, 0, 0)),
             Map.entry("com.legend.compiler.spec.typed.TypedJudgedAtEdge$Judgment", c(0, 0, 0, 0, 0, 0, 0)),
             Map.entry("com.legend.compiler.spec.typed.TypedPrinted$Print", c(0, 0, 0, 0, 0, 0, 0)),
             Map.entry("com.legend.error.ErrorRecord$Words", c(15, 15, 15, 0, 15, 0, 0)),
@@ -1703,11 +1705,13 @@ class OneSeamScoreboardTest {
     // with the reader a row at a time (the plan's 5.4)
     // 2026-12-22, PR #445, planning visits each part of a program once (a shrink): ruled 160 -> 159, raw 314 -> 312,
     // method level 311 -> 309, layer 251 -> 249 -- UserCallInliner's two calls of OutsideAStoreQuery.node, now one
+    // 2026-12-23, PR #469, a runtime value's JSON connection is read however it is written (a shrink): raw 312 -> 311,
+    // method level 309 -> 308, layer 249 -> 248 -- FromChecker's and Overloads' two typings of a let's value, now one
     static final int RULED_TOTAL = 159;
-    static final int RAW_TOTAL = 312;
-    static final int METHOD_TOTAL = 309;
+    static final int RAW_TOTAL = 311;
+    static final int METHOD_TOTAL = 308;
     static final int COUNTED_TOTAL = 23;
-    static final int LAYER_TOTAL = 249;
+    static final int LAYER_TOTAL = 248;
 
     /** M2's chain ends: every method where a wrapper's chain ends (the raw view), a label in effect. */
     static final Set<String> CHAIN_ENDS = Set.of(

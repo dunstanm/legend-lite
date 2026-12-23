@@ -73,17 +73,13 @@ final class FromChecker {
                     && (ct.fqn().equals(PlatformTypes.RUNTIME)
                             || t.model().isSubtype(ct.fqn(), PlatformTypes.RUNTIME))) {
                 // a LET-BOUND runtime ($runtime = getModelChainRuntime($m) /
-                // ^EngineRuntime(...)): the let's rhs TYPES here through
-                // the alias channel and IS the value read
-                TypedSpec value = a.args().get(i);
-                if (value instanceof com.legend.compiler.spec.typed.TypedVariable
-                        && env.resolveAlias(af.parameters().get(i))
-                                instanceof com.legend.protocol.spec.ValueSpecification raw
-                        && !(raw instanceof com.legend.protocol.spec.Variable)) {
-                    value = t.synth(raw, env);
-                }
+                // ^EngineRuntime(...)), or a let inside one: the let's value,
+                // typed, IS the value read
+                java.util.function.UnaryOperator<TypedSpec> lets = LetChecker.values(t, env);
+                TypedSpec value = lets.apply(a.args().get(i));
                 bound = ExecutionContext.reader()
                         .overloads(t.model()::findFunction)
+                        .bind(lets)
                         .canon(t::classFqnOf)
                         .dbOfCopy(cp -> {
                             var store = connectionStoreOf(t, env, cp.source());

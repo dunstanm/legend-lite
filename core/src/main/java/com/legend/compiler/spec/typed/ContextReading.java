@@ -42,8 +42,8 @@ final class ContextReading {
         this.dbOfCopy = dbOfCopy;
     }
 
-    /** A helper's raw body by name: the first overload with one (the chain's, the JSON sources' and the setups'
-     *  rule; the database type reads every overload of the call's arity, {@link #rawDatabaseType}). */
+    /** A helper's raw body by name: the first overload with one (the setups' rule; the model connections and the
+     *  database type read every overload of the call's arity). */
     private Optional<List<ValueSpecification>> fnBody(String fqn) {
         return overloads.apply(fqn).stream().map(com.legend.compiler.element.TypedFunction::body)
                 .filter(Optional::isPresent).map(Optional::get).findFirst();
@@ -59,15 +59,13 @@ final class ContextReading {
         }
         scope(runtimeArg, java.util.Set.of());
         scoped.add(runtimeArg);
-        List<String> chain = new ArrayList<>();
-        collectChain(runtimeArg, chain);
-        Map<String, String> json = new LinkedHashMap<>();
-        collectJson(runtimeArg, json);
+        ModelConnections model = new ModelConnections();
+        modelConnections(runtimeArg, model);
         List<String> sql = new ArrayList<>();
         List<ExecutionContext.CsvSetup> csv = new ArrayList<>();
         collectSetups(runtimeArg, sql, csv, null);
         TypedNewInstance conn = connectionInstance(runtimeArg);
-        return new ExecutionContext(mapping, Optional.empty(), chain, json, sql, csv,
+        return new ExecutionContext(mapping, Optional.empty(), model.chain(), model.json(), sql, csv,
                 timeZone(runtimeArg),
                 conn != null ? typeOf(conn) : helperDatabaseType(runtimeArg),
                 false, List.of(), postProcessors(runtimeArg),
@@ -501,161 +499,207 @@ final class ContextReading {
         return b == null ? v : b;
     }
 
-    // ---- chain mappings -------------------------------------------
+    // ---- model connections ----------------------------------------
 
-    private void collectChain(TypedSpec n, List<String> out) {
-        if (n instanceof TypedVariable) {
-            TypedSpec b = chase(n);
-            if (b != n) {
-                collectChain(b, out);
-            }
-            return;
-        }
-        if (n instanceof TypedUserCall uc && uc.callee().body().isPresent()) {
-            // a helper-built runtime: its ModelChainConnection lives in
-            // the callee's raw body (nested helpers through fnBody)
-            for (ValueSpecification b : uc.callee().body().get()) {
-                collectChainRaw(b, out, 0);
-            }
-            return;
-        }
-        if (n instanceof TypedNewInstance ni
-                && PlatformTypes.MODEL_CHAIN_CONNECTION.equals(ni.classFqn())) {
-            TypedSpec ms = ni.properties().get("mappings");
-            List<TypedSpec> els = switch (ms) {
-                case TypedCollection tc -> tc.elements();
-                case null -> List.of();
-                default -> List.of(ms);
-            };
-            for (TypedSpec e : els) {
-                if (e instanceof TypedPackageableRef pr && !out.contains(pr.fullPath())) {
-                    out.add(pr.fullPath());
-                }
-            }
-            return;
-        }
-        for (TypedSpec c : n.children()) {
-            collectChain(c, out);
+    /** What a runtime value's model connections say: the mappings of its chain, in order, and the url each class's
+     *  JSON is at. */
+    private record ModelConnections(List<String> chain, Map<String, String> json) {
+
+        ModelConnections() {
+            this(new ArrayList<>(), new LinkedHashMap<>());
         }
     }
 
-    private void collectChainRaw(ValueSpecification v, List<String> out, int depth) {
-        switch (v) {
-            case com.legend.protocol.spec.NewInstance ni -> {
-                if (PlatformTypes.isModelChainConnection(ni.className())) {
-                    var ms = ni.first("mappings");
-                    List<ValueSpecification> els = ms == null ? List.of()
-                            : ms.value() instanceof com.legend.protocol.spec.PureCollection pc
-                                    ? pc.values() : List.of(ms.value());
-                    for (ValueSpecification e : els) {
-                        if (e instanceof com.legend.protocol.spec.PackageableElementPtr pr
-                                && !out.contains(canon.apply(pr.fullPath()))) {
-                            out.add(canon.apply(pr.fullPath()));
-                        }
-                    }
-                    return;
-                }
-                for (var ke : ni.properties().stream()
-                        .map(com.legend.protocol.spec.NewInstance.KeyBinding::expression)
-                        .toList()) {
-                    collectChainRaw(ke.value(), out, depth);
+    private void modelConnections(TypedSpec n, ModelConnections out) {
+        switch (n) {
+            case TypedVariable v -> {
+                TypedSpec b = chase(v);
+                if (b != v) {
+                    modelConnections(b, out);
                 }
             }
-            case com.legend.protocol.spec.AppliedFunction af -> {
-                for (var p : af.parameters()) {
-                    collectChainRaw(p, out, depth);
-                }
-                if (depth < 3 && !com.legend.compiler.ResolvedNames.names(af,
-                        com.legend.builtin.Pure.LET_FUNCTION__STRING_1__T_m.qualifiedName())) {
-                    var body = fnBody(af.function());
-                    if (body.isPresent()) {
-                        for (var b : body.get()) {
-                            collectChainRaw(b, out, depth + 1);
-                        }
+            case TypedUserCall uc when uc.callee().body().isPresent() -> {
+                if (writesModelConnection(uc.callee().qualifiedName(), new java.util.HashSet<>())) {
+                    Map<String, Known> scope = new java.util.HashMap<>();
+                    for (int i = 0; i < uc.args().size(); i++) {
+                        scope.put(uc.callee().parameters().get(i).name(), known(uc.args().get(i)));
+                    }
+                    for (ValueSpecification b : uc.callee().body().get()) {
+                        modelConnections(b, scope, java.util.Set.of(uc.callee().qualifiedName()), out);
                     }
                 }
             }
-            case com.legend.protocol.spec.LambdaFunction lf -> {
-                for (var b : lf.body()) {
-                    collectChainRaw(b, out, depth);
+            case TypedNewInstance ni when PlatformTypes.MODEL_CHAIN_CONNECTION.equals(ni.classFqn()) ->
+                    chain(ni.properties().containsKey("mappings") ? known(ni.properties().get("mappings"))
+                            : Known.EMPTY, out);
+            case TypedNewInstance ni when PlatformTypes.JSON_MODEL_CONNECTION.equals(ni.classFqn()) ->
+                    json(known(ni.properties().get("class")), known(ni.properties().get("url")), out);
+            default -> {
+                for (TypedSpec c : n.children()) {
+                    modelConnections(c, out);
                 }
             }
-            case com.legend.protocol.spec.PureCollection pc -> {
-                for (var e : pc.values()) {
-                    collectChainRaw(e, out, depth);
-                }
-            }
-            default -> { }
         }
     }
 
-    // ---- JSON sources ---------------------------------------------
-
-    private void collectJson(TypedSpec n, Map<String, String> out) {
-        if (n instanceof TypedVariable) {
-            TypedSpec b = chase(n);
-            if (b != n) {
-                collectJson(b, out);
-            }
+    /** The same in a helper's body as it is written: {@code scope} is what its parameters and lets stand for,
+     *  {@code within} the helpers being read. */
+    private void modelConnections(ValueSpecification v, Map<String, Known> scope, java.util.Set<String> within,
+            ModelConnections out) {
+        if (v instanceof com.legend.protocol.spec.NewInstance ni
+                && PlatformTypes.isModelChainConnection(ni.className())) {
+            var mappings = ni.first("mappings");
+            chain(mappings == null ? Known.EMPTY : known(mappings.value(), scope), out);
             return;
         }
-        if (n instanceof TypedUserCall uc && uc.callee().body().isPresent()) {
-            for (ValueSpecification b : uc.callee().body().get()) {
-                collectJsonRaw(b, out);
-            }
+        if (v instanceof com.legend.protocol.spec.NewInstance ni
+                && PlatformTypes.isJsonModelConnection(ni.className())) {
+            var cls = ni.first("class");
+            var url = ni.first("url");
+            json(cls == null ? Known.NOTHING : known(cls.value(), scope),
+                    url == null ? Known.NOTHING : known(url.value(), scope), out);
             return;
         }
-        if (n instanceof TypedNewInstance ni
-                && PlatformTypes.JSON_MODEL_CONNECTION.equals(ni.classFqn())) {
-            TypedSpec cls = ni.properties().get("class");
-            String url = foldLiteral(ni.properties().get("url"));
-            if (cls instanceof TypedPackageableRef pr && url != null) {
-                out.put(pr.fullPath(), url);
+        Map<String, Known> inside = scope;
+        if (v instanceof com.legend.protocol.spec.LambdaFunction lambda) {
+            inside = new java.util.HashMap<>(scope);
+            for (var p : lambda.parameters()) {
+                inside.remove(p.name());
             }
+        }
+        for (ValueSpecification c : v.children()) {
+            modelConnections(c, inside, within, out);
+        }
+        if (!(v instanceof com.legend.protocol.spec.AppliedFunction call)) {
             return;
         }
-        for (TypedSpec c : n.children()) {
-            collectJson(c, out);
+        if (com.legend.compiler.ResolvedNames.names(call,
+                com.legend.builtin.Pure.LET_FUNCTION__STRING_1__T_m.qualifiedName())) {
+            if (call.parameters().get(0) instanceof com.legend.protocol.spec.CString name) {
+                scope.put(name.value(), known(call.parameters().get(1), scope));
+            }
+        } else if (writesModelConnection(call.function(), new java.util.HashSet<>())) {
+            ofHelper(call, scope, within, out);
         }
     }
 
-    private void collectJsonRaw(ValueSpecification v, Map<String, String> out) {
-        switch (v) {
-            case com.legend.protocol.spec.NewInstance ni -> {
-                if (PlatformTypes.isJsonModelConnection(ni.className())) {
-                    var cls = ni.first("class");
-                    var url = ni.first("url");
-                    if (cls != null && cls.value()
-                            instanceof com.legend.protocol.spec.PackageableElementPtr pr
-                            && url != null && url.value()
-                                    instanceof com.legend.protocol.spec.CString us) {
-                        out.put(canon.apply(pr.fullPath()), us.value());
-                    }
-                    return;
-                }
-                for (var ke : ni.properties().stream()
-                        .map(com.legend.protocol.spec.NewInstance.KeyBinding::expression)
-                        .toList()) {
-                    collectJsonRaw(ke.value(), out);
-                }
-            }
-            case com.legend.protocol.spec.AppliedFunction af -> {
-                for (var p2 : af.parameters()) {
-                    collectJsonRaw(p2, out);
-                }
-            }
-            case com.legend.protocol.spec.LambdaFunction lf -> {
-                for (var b2 : lf.body()) {
-                    collectJsonRaw(b2, out);
-                }
-            }
-            case com.legend.protocol.spec.PureCollection pc -> {
-                for (var e2 : pc.values()) {
-                    collectJsonRaw(e2, out);
-                }
-            }
-            default -> { }
+    /** Those the helper {@code call} calls gives. Which of its overloads that is, the text does not say: they must
+     *  agree. */
+    private void ofHelper(com.legend.protocol.spec.AppliedFunction call, Map<String, Known> scope,
+            java.util.Set<String> within, ModelConnections out) {
+        if (within.contains(call.function())) {
+            throw new NotImplementedException("the model connections of '" + call.function()
+                    + "', a function that calls itself, are not supported yet");
         }
+        java.util.Set<String> inner = new java.util.HashSet<>(within);
+        inner.add(call.function());
+        ModelConnections agreed = null;
+        for (com.legend.compiler.element.TypedFunction f : overloads.apply(call.function())) {
+            if (f.body().isEmpty() || f.parameters().size() != call.parameters().size()) {
+                continue;
+            }
+            Map<String, Known> args = new java.util.HashMap<>();
+            for (int i = 0; i < f.parameters().size(); i++) {
+                args.put(f.parameters().get(i).name(), known(call.parameters().get(i), scope));
+            }
+            ModelConnections read = new ModelConnections();
+            for (ValueSpecification b : f.body().get()) {
+                modelConnections(b, args, inner, read);
+            }
+            if (agreed != null && !agreed.equals(read)) {
+                throw new NotImplementedException("the functions named '" + call.function() + "' give different model"
+                        + " connections, and a helper's call of one of them is not supported yet");
+            }
+            agreed = read;
+        }
+        if (agreed != null) {
+            agreed.chain().forEach(m -> chained(m, out));
+            out.json().putAll(agreed.json());
+        }
+    }
+
+    /** Whether a function of this name writes a model connection, or calls one that does ({@code met}: those looked
+     *  at). */
+    private boolean writesModelConnection(String function, java.util.Set<String> met) {
+        return met.add(function) && overloads.apply(function).stream()
+                .anyMatch(f -> f.body().orElse(List.of()).stream().anyMatch(b -> writesModelConnection(b, met)));
+    }
+
+    private boolean writesModelConnection(ValueSpecification v, java.util.Set<String> met) {
+        return v instanceof com.legend.protocol.spec.NewInstance ni
+                        && (PlatformTypes.isModelChainConnection(ni.className())
+                                || PlatformTypes.isJsonModelConnection(ni.className()))
+                || v instanceof com.legend.protocol.spec.AppliedFunction call
+                        && writesModelConnection(call.function(), met)
+                || v.children().stream().anyMatch(c -> writesModelConnection(c, met));
+    }
+
+    /** What an expression is, as far as the text says: the elements it names, or its text; null for each it is not. */
+    private record Known(@com.legend.base.Nullable List<String> elements, @com.legend.base.Nullable String text) {
+
+        static final Known NOTHING = new Known(null, null);
+        static final Known EMPTY = new Known(List.of(), null);
+
+        /** A collection's: its elements' elements, where each is known. */
+        static Known all(List<Known> of, @com.legend.base.Nullable String text) {
+            List<String> elements = new ArrayList<>();
+            for (Known k : of) {
+                if (k.elements() == null) {
+                    return new Known(null, text);
+                }
+                elements.addAll(k.elements());
+            }
+            return new Known(elements, text);
+        }
+    }
+
+    private Known known(@com.legend.base.Nullable TypedSpec n) {
+        TypedSpec v = n == null ? null : chase(n);
+        return switch (v) {
+            case TypedPackageableRef ref -> new Known(List.of(ref.fullPath()), null);
+            case TypedCollection c -> Known.all(c.elements().stream().map(this::known).toList(), foldLiteral(c));
+            case null, default -> new Known(null, foldLiteral(v));
+        };
+    }
+
+    private static Known known(ValueSpecification v, Map<String, Known> scope) {
+        String text = foldRawLiteral(v, name -> scope.getOrDefault(name, Known.NOTHING).text());
+        return switch (v) {
+            case com.legend.protocol.spec.PackageableElementPtr ptr -> new Known(List.of(ptr.fullPath()), null);
+            case com.legend.protocol.spec.Variable var -> scope.getOrDefault(var.name(), Known.NOTHING);
+            case com.legend.protocol.spec.PureCollection c ->
+                    Known.all(c.values().stream().map(e -> known(e, scope)).toList(), text);
+            default -> new Known(null, text);
+        };
+    }
+
+    /** A chain's mappings into {@code out}. A connection not known here is refused, as a JSON one is: without it, a
+     *  set's source would be read elsewhere. */
+    private void chain(Known mappings, ModelConnections out) {
+        if (mappings.elements() == null) {
+            throw new NotImplementedException("a ModelChainConnection whose mappings are not known when the query is"
+                    + " planned is not supported yet");
+        }
+        mappings.elements().forEach(m -> chained(canon.apply(m), out));
+    }
+
+    private static void chained(String mapping, ModelConnections out) {
+        if (!out.chain().contains(mapping)) {
+            out.chain().add(mapping);
+        }
+    }
+
+    private void json(Known cls, Known url, ModelConnections out) {
+        if (cls.elements() == null || cls.elements().size() != 1) {
+            throw new NotImplementedException("a JsonModelConnection whose class is not known when the query is"
+                    + " planned is not supported yet");
+        }
+        String of = canon.apply(cls.elements().get(0));
+        if (url.text() == null) {
+            throw new NotImplementedException("the JsonModelConnection of '" + of + "' has a url that is not"
+                    + " known when the query is planned, which is not supported yet");
+        }
+        out.json().put(of, url.text());
     }
 
     // ---- setup SQL / CSV -------------------------------------------
@@ -739,13 +783,13 @@ final class ContextReading {
                         ? ptr.fullPath() : dbRef;
                 if (com.legend.model.ConnectionSpecification.isTestDataSpecificationClass(ni.className())) {
                     var ke = ni.first("testDataSetupSqls");
-                    String s = ke == null ? null : foldRawLiteral(ke.value(), lets);
+                    String s = ke == null ? null : foldRawLiteral(ke.value(), texts(lets));
                     if (s != null) {
                         out.add(s);
                     }
                 }
                 var kc = ni.first("testDataSetupCsv");
-                String c = kc == null ? null : foldRawLiteral(kc.value(), lets);
+                String c = kc == null ? null : foldRawLiteral(kc.value(), texts(lets));
                 if (c != null) {
                     csv.add(new ExecutionContext.CsvSetup(c, db));
                 }
@@ -982,47 +1026,53 @@ final class ContextReading {
 
     // ---- literal folding -------------------------------------------
 
-    /** A '+'-folded string literal, null when any part is non-literal. */
-    private static @com.legend.base.Nullable String foldLiteral(@com.legend.base.Nullable TypedSpec n) {
+    /** A '+'-folded string literal, a let-bound part read as its value; null when any part is non-literal. */
+    private @com.legend.base.Nullable String foldLiteral(@com.legend.base.Nullable TypedSpec value) {
+        TypedSpec n = value;
+        while (n instanceof TypedVariable) {
+            TypedSpec b = chase(n);
+            if (b == n) {
+                return null;
+            }
+            n = b;
+        }
         if (n instanceof TypedCString cs) {
             return cs.value();
         }
-        if (n instanceof TypedNativeCall c
-                && PlatformTypes.isPlus(c.callee().qualifiedName())) {
-            StringBuilder sb = new StringBuilder();
-            for (TypedSpec a : c.args()) {
-                String part = foldLiteral(a);
-                if (part == null) {
-                    return null;
-                }
-                sb.append(part);
-            }
-            return sb.toString();
+        List<TypedSpec> parts;
+        if (n instanceof TypedNativeCall c && PlatformTypes.isPlus(c.callee().qualifiedName())) {
+            parts = c.args();
+        } else if (n instanceof TypedCollection tc) {
+            parts = tc.elements();
+        } else {
+            return null;
         }
-        if (n instanceof TypedCollection tc) {
-            StringBuilder sb = new StringBuilder();
-            for (TypedSpec a : tc.elements()) {
-                String part = foldLiteral(a);
-                if (part == null) {
-                    return null;
-                }
-                sb.append(part);
+        StringBuilder sb = new StringBuilder();
+        for (TypedSpec p : parts) {
+            String part = foldLiteral(p);
+            if (part == null) {
+                return null;
             }
-            return sb.toString();
+            sb.append(part);
         }
-        return null;
+        return sb.toString();
+    }
+
+    /** The text each let of {@code lets} binds its name to; null where it is no literal. */
+    private static Function<String, @com.legend.base.Nullable String> texts(Map<String, ValueSpecification> lets) {
+        return name -> {
+            ValueSpecification bound = lets.get(name);
+            return bound == null ? null : foldRawLiteral(bound, texts(lets));
+        };
     }
 
     /** A raw-spec string literal folded through '+' chains, collections
-     * and let-bound variables; null when any part is non-literal. */
+     * and variables ({@code texts}); null when any part is non-literal. */
     private static @com.legend.base.Nullable String foldRawLiteral(ValueSpecification v,
-            Map<String, ValueSpecification> lets) {
+            Function<String, @com.legend.base.Nullable String> texts) {
         return switch (v) {
             case com.legend.protocol.spec.CString cs -> cs.value();
-            case com.legend.protocol.spec.Variable vr -> {
-                var bound = lets.get(vr.name());
-                yield bound == null ? null : foldRawLiteral(bound, lets);
-            }
+            case com.legend.protocol.spec.Variable vr -> texts.apply(vr.name());
             case com.legend.protocol.spec.AppliedFunction af
                     when PlatformTypes.isPlus(af.function()) -> {
                 // the parser's n-ary carrier plus([a, b, …]) (upstream's
@@ -1032,7 +1082,7 @@ final class ContextReading {
                         ? pc.values() : af.parameters();
                 StringBuilder sb = new StringBuilder();
                 for (var p : run) {
-                    String part = foldRawLiteral(p, lets);
+                    String part = foldRawLiteral(p, texts);
                     if (part == null) {
                         yield null;
                     }
@@ -1043,7 +1093,7 @@ final class ContextReading {
             case com.legend.protocol.spec.PureCollection pc -> {
                 StringBuilder sb = new StringBuilder();
                 for (var e : pc.values()) {
-                    String part = foldRawLiteral(e, lets);
+                    String part = foldRawLiteral(e, texts);
                     if (part == null) {
                         yield null;
                     }
