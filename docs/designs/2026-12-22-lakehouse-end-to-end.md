@@ -51,9 +51,9 @@ support". What `main` does today (read at `f1aae6aab1`; the partition row was al
 4. **Materialized views.**
 5. **Snowflake, BigQuery and Databricks:** steps 3 and 4 there. It needs lite's server to sign in to a database first:
    the design named above, which nobody has started and which can be built beside steps 2 to 4. Step 2's loads need no
-   server, so they do not wait for it: one database a pull request. (Amended 2026-12-23; this had step 2 wait with the others. The
-   user: "We need to also run these on the cloud databases", "Append and snapshot too, everything we built needs to run on
-   those".)
+   server, so they do not wait for it: one database a pull request. (Amended 2026-12-23; this had step 2 wait with the
+   others. The user: "We need to also run these on the cloud databases", "Append and snapshot too, everything we built
+   needs to run on those".)
 6. **Barriers, availability and schedules.**
 7. **Data quality rules,** run as ordinary queries.
 
