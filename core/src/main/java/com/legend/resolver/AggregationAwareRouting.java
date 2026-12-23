@@ -174,7 +174,7 @@ public final class AggregationAwareRouting {
         if (md == null) {
             return null;
         }
-        for (var cb : md.classBindingsWithIncludes(classFqn, ctx::findMapping)) {
+        for (var cb : com.legend.compiler.element.MappingIncludes.ofClass(ctx, md, classFqn)) {
             if (cb instanceof MappingDefinition.ClassBinding.Relational rb
                     && rb.source() instanceof MappingDefinition.RelationalSource.Table t
                     && t.aggregationAwareMain()) {
@@ -192,7 +192,7 @@ public final class AggregationAwareRouting {
         if (md == null) {
             return List.of();
         }
-        for (var cb : md.classBindingsWithIncludes(classFqn, ctx::findMapping)) {
+        for (var cb : com.legend.compiler.element.MappingIncludes.ofClass(ctx, md, classFqn)) {
             if (cb instanceof MappingDefinition.ClassBinding.Relational rb
                     && !rb.aggregateViews().isEmpty()) {
                 return rb.aggregateViews();

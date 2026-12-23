@@ -712,8 +712,8 @@ final class AssociationJoins {
         if (declared != null) {
             members.addAll(declared);
         }
-        for (var cb : md.classBindingsWithIncludes(
-                ctx.subtree(unionTarget.classFqn()), ctx::findMapping)) {
+        for (var cb : com.legend.compiler.element.MappingIncludes.ofClasses(ctx, md,
+                ctx.subtree(unionTarget.classFqn()))) {
             members.add(cb.classFqn());
         }
         for (String m : members) {

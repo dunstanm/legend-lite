@@ -67,7 +67,7 @@ final class CastReRoot {
         List<String> pk = List.of();
         var md = ctx.findMapping(src.mappingFqn()).orElse(null);
         if (md != null) {
-            for (var cb : md.classBindingsWithIncludes(subFqn, ctx::findMapping)) {
+            for (var cb : com.legend.compiler.element.MappingIncludes.ofClass(ctx, md, subFqn)) {
                 pk = cb.primaryKeyColumns();
                 break;
             }

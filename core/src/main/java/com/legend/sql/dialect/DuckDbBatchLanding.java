@@ -9,12 +9,11 @@ import com.legend.sql.SqlDdl;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /** DuckDB's {@link BatchLanding}: it reads the file itself. */
-final class DuckDbBatchLanding extends BatchLanding {
+final class DuckDbBatchLanding extends LandingInSteps {
 
     DuckDbBatchLanding(DuckDb dialect) {
         super(dialect);
@@ -50,30 +49,29 @@ final class DuckDbBatchLanding extends BatchLanding {
      *  row first; and it rounds a number read into a column of whole ones, so such a number is read with its fraction and
      *  refused for it. */
     @Override
-    public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, char delimiter, char quote,
-            Map<String, Written> dates) {
+    public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered file) {
         List<SqlDdl.Column> columns = staged.columns();
-        String options = ", delim = " + literal(String.valueOf(delimiter)) + ", quote = "
-                + literal(String.valueOf(quote)) + ", escape = " + literal(String.valueOf(quote))
+        String options = ", delim = " + literal(String.valueOf(file.delimiter())) + ", quote = "
+                + literal(String.valueOf(file.quote())) + ", escape = " + literal(String.valueOf(file.quote()))
                 + ", auto_detect = false, strict_mode = true, nullstr = '', columns = {";
         SqlDialect.CsvLoad load = dialect.collectingSites(() -> {
             String header = "SELECT CASE WHEN bool_and(" + IntStream.range(0, columns.size())
                     .mapToObj(i -> "c" + i + " IS NOT DISTINCT FROM " + literal(columns.get(i).name()))
                     .collect(Collectors.joining(" AND ")) + ") THEN NULL ELSE "
-                    + raise(RaiseKind.FILE_HEADER_DIFFERS, columns.stream().map(SqlDdl.Column::name)
+                    + raise(RaiseKind.FILE_HEADER_DIFFERS, file.name(), columns.stream().map(SqlDdl.Column::name)
                             .collect(Collectors.joining(", ")))
                     + " END FROM (SELECT * FROM read_csv(?, header = false" + options + IntStream.range(0, columns.size())
                             .mapToObj(i -> "'c" + i + "': 'VARCHAR'").collect(Collectors.joining(", ")) + "}) LIMIT 1)";
             List<String> values = new ArrayList<>();
             List<String> types = new ArrayList<>();
             for (SqlDdl.Column c : columns) {
-                String value = fromText(c, dates);
+                String value = fromText(c, name(c), file);
                 String type = "VARCHAR";
                 if (value == null && wholeNumber(c)) {
                     // nineteen digits before the point hold every 64-bit number
                     type = "DECIMAL(38,19)";
                     value = either(name(c) + " IS NULL OR " + name(c) + " = trunc(" + name(c) + ")", "CAST(" + name(c)
-                            + " AS " + dialect.ddlType(c.type()) + ")", c, RaiseKind.FILE_NUMBER_NOT_WHOLE);
+                            + " AS " + dialect.ddlType(c.type()) + ")", c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
                 } else if (value == null) {
                     type = dialect.ddlType(c.type());
                     value = name(c);
@@ -115,13 +113,13 @@ final class DuckDbBatchLanding extends BatchLanding {
     }
 
     @Override
-    String read(String text, String format) {
-        return "try_strptime(" + text + ", " + format + ")";
+    String read(String text, List<Field> format) {
+        return "try_strptime(" + text + ", " + words(format) + ")";
     }
 
     @Override
-    String write(String value, String format) {
-        return "strftime(" + value + ", " + format + ")";
+    String write(String value, List<Field> format) {
+        return "strftime(" + value + ", " + words(format) + ")";
     }
 
     @Override

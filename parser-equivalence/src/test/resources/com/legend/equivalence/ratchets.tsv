@@ -127,6 +127,8 @@ own_corpus.matched:src/test/java/com/legend/compiler/element/EngineMilestoningRu
 
 own_corpus.matched:src/test/java/com/legend/compiler/element/GraphEdgesTest.java	34
 
+own_corpus.matched:src/test/java/com/legend/compiler/element/MappingIncludesTest.java	8
+
 own_corpus.matched:src/test/java/com/legend/compiler/element/PureModelContextTest.java	15
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/AmbiguousOverloadMessageTest.java	3
@@ -483,7 +485,7 @@ own_corpus.matched:src/test/java/com/legend/planner/DuckDbSynthesizeTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/planner/GraphAnswerTypeTest.java	7
 
-own_corpus.matched:src/test/java/com/legend/planner/HistoryPlannerTest.java	7
+own_corpus.matched:src/test/java/com/legend/planner/HistoryPlannerTest.java	8
 
 own_corpus.matched:src/test/java/com/legend/planner/MappedPropertiesTest.java	10
 

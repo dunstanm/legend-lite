@@ -39,7 +39,7 @@ public final class RelationalRootForm {
                 // walked the queried mapping's own bindings only — the
                 // fourth "find the binding" rule of audit 2026-09-15 P2-3
                 for (MappingDefinition.ClassBinding cb
-                        : mapping.classBindingsWithIncludes(classFqn, ctx::findMapping)) {
+                        : com.legend.compiler.element.MappingIncludes.ofClass(ctx, mapping, classFqn)) {
                     if (!cb.primaryKeyColumns().isEmpty()) {
                         return dedup(cb.primaryKeyColumns());
                     }
