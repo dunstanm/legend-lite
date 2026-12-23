@@ -13,7 +13,8 @@ import { runfileFromEnv } from '../../tools/js/runfiles.mts';
 import { DESK_IN_TAB, DESK_MODEL, DESK_ON_DEEPHAVEN, DESK_SPACE, IN_TAB, MARKET_PROJECT, ON_DEEPHAVEN } from '../demo/deephaven/market/model.ts';
 import { MARKET_TABLES } from '../demo/market-sim/tables.ts';
 import { modelShelf } from '../src/project-sources.ts';
-import { engineOf, runtimeConnections } from '../src/runtime-connections.ts';
+import { engineOf, runtimeConnections, runtimesOf } from '../src/runtime-connections.ts';
+import { OPENED_BY } from '../src/saved-queries.ts';
 import { plannerFor } from './catalog-builder.ts';
 import { checkDeskFile, readsOf } from './desk-file.ts';
 import { statementRequest, type StatementRequest } from '../../engine-client/src/deephaven-requests.ts';
@@ -58,12 +59,14 @@ async function deephaven(op: string, args: Readonly<Record<string, unknown>>): P
 
 describe('the trading desk\'s model', () => {
   it('its contexts run on the tab and on the Deephaven server its environments name, read from its elements', async () => {
-    // the model's elements as DataCube reads them (lite's own grammarToJson: its Deephaven connection lite's own JSON)
-    const elements = await planner.modelElements(model);
+    // the model's elements as DataCube reads them to open a query (lite's own JSON: its Deephaven connection's)
+    const elements = await planner.modelElements(model, OPENED_BY);
     assert.deepEqual(engineOf(IN_TAB.runtime, runtimeConnections(elements, IN_TAB.runtime)), { kind: 'tab' });
     assert.deepEqual(engineOf(ON_DEEPHAVEN.runtime, runtimeConnections(elements, ON_DEEPHAVEN.runtime)), {
       kind: 'deephaven', server: { host: 'localhost', port: 10000, useTls: true, keyVaultReference: 'deephaven.psk' },
     });
+    // every runtime and deployment of the model runs on what the whole list says it does
+    assert.deepEqual(runtimesOf(elements), runtimesOf(await planner.modelElements(model)));
   });
 
   it('its server lands by its deployment: a plan for lite\'s loader, each table from its topic or its delivered file', async () => {

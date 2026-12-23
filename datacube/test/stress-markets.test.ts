@@ -293,7 +293,7 @@ describe('the example page over the classes, opened the page\'s way', () => {
   before(async () => {
     page = plannerFor('', 'local::RT');
     planners.push(page);
-    const reading = { parse: (text: string) => page.parse(text), elements: (text: string) => page.modelElements(text) };
+    const reading = { parse: (text: string) => page.parse(text), elements: (text: string, kinds?: readonly string[]) => page.modelElements(text, kinds) };
     for (const g of SAVED_GRIDS) {
       const t0 = performance.now();
       const q = savedQuerySource(g).query;

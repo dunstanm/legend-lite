@@ -1185,9 +1185,9 @@ export function pageSources(d: SourcesOf): PageSources {
       .modelText((await modelHome.connect()).depot, q.groupId, q.artifactId, q.versionId));
   }
 
-  /** A project's elements, read once for every query of it. */
-  const elementsOf = (q: ProjectAt, model: string): Promise<readonly unknown[]> =>
-    once(projectElements, `${q.groupId}:${q.artifactId}:${q.versionId}`, () => services.engine.reading.elements(model));
+  /** A project's elements of `kinds` (absent: all it has), read once for every query of it. */
+  const elementsOf = (q: ProjectAt, model: string, kinds?: readonly string[]): Promise<readonly unknown[]> =>
+    once(projectElements, `${q.groupId}:${q.artifactId}:${q.versionId}:${kinds?.join() ?? ''}`, () => services.engine.reading.elements(model, kinds));
 
   /** The deployment a query over a table runs on: the one its cube keeps, else the one that loads the table, chosen by
    *  the person where several do. Undefined on a host that reads none, which refuses such a query. */
@@ -1210,8 +1210,7 @@ export function pageSources(d: SourcesOf): PageSources {
     // over its grid plans on the one hold, its 4 MB model compiled once; its elements read from the model alone
     const library = await loadLibrary();
     const planned = withLibrary(model, library);
-    const elements = elementsOf(q, model);
-    const read = { parse: (text: string) => reading.parse(text), elements: (text: string) => (text === model ? elements : reading.elements(text)) };
+    const read = { parse: (text: string) => reading.parse(text), elements: (_text: string, kinds?: readonly string[]) => elementsOf(q, model, kinds) };
     const { runtime, how, source, dataSpace, deployment } = await savedQueryOpened(asOpened(q), model, read, (at, options) => {
       rows = services.engine.rows(planned, at, { ...options, overLibrary: { model, library } });
       return typer(rows);

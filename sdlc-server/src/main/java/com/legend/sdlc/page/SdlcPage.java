@@ -44,6 +44,13 @@ public final class SdlcPage {
         depot = depotOver(sdlc);
     }
 
+    /** A version the page's site releases, by its coordinates: its files are told ({@link #release}) once a request reads
+     *  them, which is answered {@code "0\n<group:artifact:version>"} until then and asked again after. */
+    @org.teavm.jso.JSExport
+    public static void expect(String groupId, String artifactId, String versionId) {
+        RELEASED.expect(groupId, artifactId, versionId);
+    }
+
     /**
      * A version the page's site releases, its files {@code [{"path","pureCode"}]}: held in memory, never persisted
      * (D5). Answers {@code ""}, or why it is refused (a file the grammar cannot read, an element no SDLC stores).
@@ -67,7 +74,12 @@ public final class SdlcPage {
     @org.teavm.jso.JSExport
     public static String handleDepot(String method, String target, String body) {
         Depot.Response r = depot.handle(method, target, body.isEmpty() ? null : body);
-        return r.status() + "\n" + (r.body() == null ? "" : r.body());
+        return answer(r.status(), r.body() == null ? "" : r.body());
+    }
+
+    private static String answer(int status, String body) {
+        String unread = RELEASED.unread();
+        return unread != null ? "0\n" + unread : status + "\n" + body;
     }
 
     /** Restores one persisted record. */
@@ -91,7 +103,7 @@ public final class SdlcPage {
     @org.teavm.jso.JSExport
     public static String handle(String method, String target, String body) {
         Sdlc.Response r = sdlc.handle(method, target, body.isEmpty() ? null : body);
-        return r.status() + "\n" + (r.body() == null ? "" : r.body());
+        return answer(r.status(), r.body() == null ? "" : r.body());
     }
 
     /** What changed since the last call, to persist: {@code [[key, value-or-null], ...]}. */

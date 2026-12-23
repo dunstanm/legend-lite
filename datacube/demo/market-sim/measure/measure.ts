@@ -23,7 +23,7 @@ import { openCube, type CubeDocument } from '../../../src/cube-document.ts';
 import { LitePlanner } from '../../../src/lite-planner.ts';
 import { layoutTiles, readPage, type ChartView, type GridView, type PageDocument, type PageView } from '../../../src/page-document.ts';
 import { levelWithValues } from '../../../src/plan.ts';
-import { savedQueryOpened } from '../../../src/saved-queries.ts';
+import { OPENED_BY, savedQueryOpened } from '../../../src/saved-queries.ts';
 import { DESK_MODEL, IN_TAB } from '../../deephaven/market/model.ts';
 import { openLiveMarket, type LiveMarket } from '../live-market.ts';
 
@@ -116,9 +116,9 @@ async function main(): Promise<void> {
   // EACH TILE'S QUERY: its cube opened by the app's rule, its first view's query by the app's builders, planned
   say('each tile planned');
   const tPlan = performance.now();
-  // the model's elements read once, as the page's services read them (src/services/browser.ts `tabEngines`)
-  const elements = planner.modelElements(model);
-  const reading = { elements: async (t: string) => (t === model ? elements : planner.modelElements(t)), parse: (t: string) => planner.parse(t) };
+  // the elements a query is opened by read once, as the page's services read them (src/services/browser.ts `tabEngines`)
+  const elements = planner.modelElements(model, OPENED_BY);
+  const reading = { elements: () => elements, parse: (t: string) => planner.parse(t) };
   const cubes = new Map<string, { doc: CubeDocument; planner: LitePlanner; snapshot: ReturnType<typeof openCube>['snapshot'] }>();
   const refused: { tile: string; why: string }[] = [];
   for (const { id, cube } of page.cubes) {
