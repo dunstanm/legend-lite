@@ -5,6 +5,11 @@
 That answered "Should I build it as its own page on the shared trading model?", asked with the sources below, the ingests,
 the data product and the data space, and that it opens from the web beside the trading desk.
 
+**Amended 2026-12-23:** the desk shows its risk, by curve and tenor, from the run that prices it, and the market a basis
+point higher goes. Signed off by the user, 2026-12-23: "Yes risk on swaps next, let's get swaps working end to end then we
+move on to harder products", to "Shall I build risk on swaps next, before the other products?", asked with what it would
+show and that the desk would show it straight away.
+
 ## The problem
 
 The pricing library prices swaps through lite, but nobody can see it do so without a checkout, a database file and a
@@ -31,12 +36,22 @@ with desk and time series models".
 | A curve's days, in the class the time-series examples read | Live curves, fixings, payment calendars |
 
 Six ingests land each project's own table under its own name, so the library, written over the projects' stores, reads the
-landed tables by a runtime that binds them. A pricing run's answer lands beside them as one more dataset, `SWAP_VALUE`.
+landed tables by a runtime that binds them. A pricing run's answer lands beside them as one more dataset, `SWAP_RESULT`:
+what each leg is worth, and what each swap gains if the rate at one point of one curve rises by a basis point.
 Two data products, a deployment to the tab and a data space publish them, as the trading desk's do.
 
 **The page** is a saved page, one file exported by DataCube's own menu (File ▸ Export Page File…); no code writes it. The
-user, 2026-12-23: "I hope no bespoke code? Just a saved datacube page?" It has five tabs (the book, its swaps, the rates of
-new swaps, its clients, the curves' past), and every grid and chart reads one of three functions of the model.
+user, 2026-12-23: "I hope no bespoke code? Just a saved datacube page?" It has six tabs (the book, its risk, its swaps, the
+rates of new swaps, its clients, the curves' past), and every grid and chart reads one of four functions of the model.
+
+**A swap's DV01,** what it gains if a rate rises by a basis point, is the pricing library's exact derivative at each point of
+each curve, never a second pricing. The Risk tab adds it up by tenor and currency, and by book, curve and tenor down to
+each swap, now and at the open. The Book tab's is a swap's added over every tenor.
+
+**Columns and headings carry the names swaps traders use:** NPV, day P&L, par rate, DV01, tenor (the user, 2026-12-23:
+"Should we use column names that traders recognize? Is this dv01/Delta?"). Some quote DV01 for a rate that falls, with the
+opposite sign, so the Book and Risk tabs say, where they first show it, that the rate rises. A tenor is written `00Y 6M`,
+`01Y`, `10Y` so that it sorts: a chart orders an axis by its own text or by its value, and by no other column.
 
 **The one part that is code** is the simulated bank: it deals the swaps, moves the curves and publishes both as a bank's
 systems would.
@@ -49,19 +64,19 @@ landing plans of all its tables are asked for in one question, which the trading
 ## What it will not do
 
 - No desk on a server (Deephaven or a warehouse): pricing runs on DuckDB first.
-- No curves built from quotes, no options, no risk by maturity bucket: later phases of the pricing plan. What a basis point
-  is worth is one more market, every curve a basis point higher, priced with the rest.
+- No curves built from quotes, and no options: later phases of the pricing plan. A point's rate is the curve's own zero
+  rate there, not the quote of a swap that long.
 - The pricing run is started by the page. Lite does not run a product's stored view yet
-  (`docs/designs/2026-12-22-lakehouse-end-to-end.md`, step 4); when it does, `SWAP_VALUE` becomes one.
+  (`docs/designs/2026-12-22-lakehouse-end-to-end.md`, step 4); when it does, `SWAP_RESULT` becomes one.
 
 ## The proof
 
-- `//datacube:swaps_desk_test`: the desk run whole on DuckDB in Node, every swap and quote priced, a market move, a new
-  deal, its tables apart from the tab's own.
-- `//datacube:verify_swaps_desk_test`: the published site in a browser, its five tabs filled and moving, and the trading
+- `//datacube:swaps_desk_test`: the desk run whole on DuckDB in Node, every swap and quote priced, each swap's risk by
+  point, a market move, a new deal, its tables apart from the tab's own.
+- `//datacube:verify_swaps_desk_test`: the published site in a browser, its six tabs filled and moving, and the trading
   desk opened in the same tab.
-- By hand, once: every value of the 1,000-swap book, in its three markets (as the day opened, now, and a basis point up),
-  against QuantLib's from the same tables.
+- By hand, once: every value of the 1,000-swap book against QuantLib's from the same tables, as the day opened and now; and
+  4,224 deltas, those of 309 of its swaps, the worst 5e-8 of a dollar out.
 - `//datacube:verify_live_desk_test` and `desk_model_test`: the trading desk as before.
 
 ## Tier and landing

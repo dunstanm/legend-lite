@@ -1,3 +1,6 @@
-duckdb	82359
-postgres	106921
-sqlite	199288
+duckdb	values	82188
+duckdb	results	104561
+postgres	values	106763
+postgres	results	137893
+sqlite	values	199166
+sqlite	results	231174

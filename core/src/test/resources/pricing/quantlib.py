@@ -1,7 +1,7 @@
 # Copyright 2026 Legend Contributors
 # SPDX-License-Identifier: Apache-2.0
-"""What QuantLib says the trades in book.csv are worth, payout by payout: quantlib.csv, which PricingValuesTest holds
-pricing::values to.
+"""What QuantLib says of the trades in book.csv, which PricingValuesTest holds the library to: what each is worth, payout by
+payout (quantlib.csv), and what each gains for a basis point on each point of each curve (quantlib-deltas.csv).
 
 It reads the rows pricing::values reads, and nothing else.  Which rows are in force, the days a leg turns on, and the
 one curve QuantLib lacks (linear in its discount factors) are worked out here.  Moving a day, the day counts, the other
@@ -13,6 +13,7 @@ usage: quantlib.py --write | --check        (needs QuantLib 1.44.1, and nothing 
 """
 import csv
 import math
+import multiprocessing
 import pathlib
 import sys
 from functools import lru_cache
@@ -76,16 +77,25 @@ def calendar(name):
     return c
 
 
-@lru_cache(None)
+# the curve and the point whose zero rate is moved, and by how much
+MOVED = (None, None, 0.0)
+
+
 def curve(model, market, name):
+    return built(model, market, name, *(MOVED[1:] if MOVED[0] == name else (None, 0.0)))
+
+
+@lru_cache(None)
+def built(model, market, name, pillar, move):
     kind = one("MD_CURVE", MODEL_ID=model, CURVE_ID=name)
     today, act = day(one("MD_MARKET", MARKET_ID=market)["MARKET_DATE"]), ql.Actual365Fixed()
-    knots = sorted((day(k["KNOT_DATE"]), float(k["KNOT_VALUE"])) for k in rows("MD_CURVE_KNOT", MODEL_ID=model, MARKET_ID=market, CURVE_ID=name))
+    knots = sorted((day(k["KNOT_DATE"]), float(k["KNOT_VALUE"]), move if k["PILLAR"] == pillar else 0.0)
+                   for k in rows("MD_CURVE_KNOT", MODEL_ID=model, MARKET_ID=market, CURVE_ID=name))
     t = lambda d: (d - today) / 365
     # on the market's own day a factor is 1, which says nothing of its zero rate
     if (kind["KNOT_VALUE_KIND"], kind["INTERP_METHOD"]) == ("DISCOUNT_FACTOR", "LINEAR_ZERO"):
-        knots = [(d, v) for d, v in knots if d > today]
-    zero = [(d, v if kind["KNOT_VALUE_KIND"] == "ZERO_RATE" else -math.log(v) / t(d) if d > today else 0.0) for d, v in knots]
+        knots = [k for k in knots if k[0] > today]
+    zero = [(d, m + (v if kind["KNOT_VALUE_KIND"] == "ZERO_RATE" else -math.log(v) / t(d) if d > today else 0.0)) for d, v, m in knots]
     far = today + 40 * 365
     # before the first knot the zero rate is flat; after the last QuantLib carries the forward rate on, or a last knot far out
     # with the same zero rate keeps that flat
@@ -210,22 +220,47 @@ def values(valuation, model):
                     yield valuation, model, t["TRADE_ID"], "PAYMENT", p["PAYMENT_ID"], p["CCY"], float(p["AMOUNT"]) * discount(p["CCY"])(day(p["PAY_DATE"]))
 
 
+def deltas(valuation, model):
+    """What each trade gains as the zero rate at one point of one curve rises by a basis point, the others staying.  Its value is taken with
+    the point 1 and 2 basis points higher and lower, and the two slopes put together (Richardson) so that only rounding is left."""
+    global MOVED
+    found = {}
+    for k in rows("MD_CURVE_KNOT", MODEL_ID=model, MARKET_ID=one("RSK_VALUATION", VALUATION_ID=valuation)["MARKET_ID"]):
+        for move, times in ((1e-4, 4 / 6), (-1e-4, -4 / 6), (2e-4, -1 / 12), (-2e-4, 1 / 12)):
+            MOVED = (k["CURVE_ID"], k["PILLAR"], move)
+            for _, _, trade, _, _, ccy, value in values(valuation, model):
+                key = valuation, model, trade, k["CURVE_ID"], k["PILLAR"], ccy
+                found[key] = found.get(key, 0.0) + times * value
+    MOVED = (None, None, 0.0)
+    return [(*k, round(v, 8)) for k, v in sorted(found.items()) if abs(v) > 1e-7]
+
+
+def kept(name, columns, found, write):
+    """The file's answers written, or how many of them have changed."""
+    path = HERE / name
+    if write:
+        path.write_text(columns + "\n" + "".join(",".join(map(str, r[:-1])) + ",%r\n" % r[-1] for r in found))
+        print(len(found), "written to", name)
+        return 0
+    before = {tuple(r.values())[:-1]: float(list(r.values())[-1]) for r in csv.DictReader(path.read_text().splitlines())}
+    now = {r[:-1]: r[-1] for r in found}
+    off = [k for k in sorted(set(before) | set(now)) if k not in before or k not in now or abs(before[k] - now[k]) > 1e-6]
+    for k in off:
+        print(*k, "kept", before.get(k), "now", now.get(k))
+    print(len(off), "of", len(now), "in", name, "differ")
+    return len(off)
+
+
 def main():
     if len(sys.argv) < 2 or sys.argv[1] not in ("--write", "--check") or ql.__version__ != "1.44.1":
         sys.exit(__doc__ + "\nthis is QuantLib " + ql.__version__)
-    found = [r for v in rows("RSK_VALUATION") for m in ("MAIN", "OTHER") if rows("MD_CURVE_KNOT", MODEL_ID=m, MARKET_ID=v["MARKET_ID"])
-             for r in values(v["VALUATION_ID"], m)]
-    path = HERE / "quantlib.csv"
-    if sys.argv[1] == "--write":
-        path.write_text("VALUATION_ID,MODEL_ID,TRADE_ID,PART,PART_ID,CCY,VALUE\n" + "".join(",".join(map(str, r[:-1])) + ",%r\n" % r[-1] for r in found))
-        print(len(found), "values written")
-        return
-    kept = {tuple(r.values())[:-1]: float(r["VALUE"]) for r in csv.DictReader(path.read_text().splitlines())}
-    now = {r[:-1]: r[-1] for r in found}
-    off = [k for k in sorted(set(kept) | set(now)) if k not in kept or k not in now or abs(kept[k] - now[k]) > 1e-6]
-    for k in off:
-        print(*k, "kept", kept.get(k), "now", now.get(k))
-    sys.exit("%d of %d values differ" % (len(off), len(now)) if off else 0)
+    write = sys.argv[1] == "--write"
+    runs = [(v["VALUATION_ID"], m) for v in rows("RSK_VALUATION") for m in ("MAIN", "OTHER") if rows("MD_CURVE_KNOT", MODEL_ID=m, MARKET_ID=v["MARKET_ID"])]
+    off = kept("quantlib.csv", "VALUATION_ID,MODEL_ID,TRADE_ID,PART,PART_ID,CCY,VALUE", [r for run in runs for r in values(*run)], write)
+    with multiprocessing.Pool() as pool:
+        found = [r for part in pool.starmap(deltas, runs) for r in part]
+    off += kept("quantlib-deltas.csv", "VALUATION_ID,MODEL_ID,TRADE_ID,CURVE_ID,PILLAR,CCY,DELTA", found, write)
+    sys.exit(1 if off else 0)
 
 
 if __name__ == "__main__":
