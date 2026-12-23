@@ -201,7 +201,7 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         String number = converted(c, text);
         String empty = text + " IS NULL OR ";
         // one inside the other: in one condition they end a COPY into a table with a cluster key in the server's internal error
-        return either(empty + matches(text, "^[+-]?[0-9]+$"), either(empty + number + " BETWEEN " + least + " AND " + most,
+        return either(empty + matches(text, "^ *[+-]?[0-9]+ *$"), either(empty + number + " BETWEEN " + least + " AND " + most,
                 number, c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE), c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
     }
 

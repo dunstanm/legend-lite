@@ -220,6 +220,10 @@ class WriterCarriageGuardTest {
                     // DateTime with its precision, a class's path) and a decimal's own digits' sign
                     Map.entry("startsWith(\"\")", 3),
                     Map.entry("contains(\"\")", 1))),
+            // 2026-12-23 (docs/designs/2026-12-22-lakehouse-end-to-end.md, "On Snowflake"): a delivered file cut between its
+            // rows -- the header's length as the size of a read (Math.toIntExact, an overflow refused) and how many of a
+            // part's bytes are left (min, max): places in the file, never a value in it
+            Map.entry("CsvParts.java", Map.of("Math.", 3)),
             Map.entry("Batch.java", Map.ofEntries(
                     // the batch's columns in Arrow's layout (2026-12-15, the serving path's phase 5): the read of a
                     // cell as its carrier from the column's buffer -- a decimal from its unscaled value at the
