@@ -31,6 +31,7 @@
 
 import { ChartPanel } from '../ui/chart-panel.ts';
 import type { TsShown } from '../cube.ts';
+import type { Alone } from '../format.ts';
 import type { RunOutcome } from '../runner.ts';
 import { MenuView } from '../ui/menu-view.ts';
 import { createItems, type MenuItem } from '../ui/menu.ts';
@@ -111,8 +112,8 @@ export interface ChartSource {
   print(query: Lambda): Promise<string>;
   /** A #TS query over grids as one statement (Show #TS, D12), or why it has none. */
   tsStatement?(query: Lambda): Promise<TsShown>;
-  /** A value as the grid writes it; `headline`: scaled, a KPI's number (format.ts `headlineFormat`). */
-  format(value: Scalar, column: string, type: string | undefined, headline?: boolean): string;
+  /** A value as the grid writes it; `alone`: as a KPI's number, a headline or in full (format.ts `Alone`). */
+  format(value: Scalar, column: string, type: string | undefined, alone?: Alone): string;
   /** A column's unit as the grid formats it (`currency|USD|`), or undefined: two units, two value axes. */
   unit?(column: string): string | undefined;
   /** A column as the grid names it. */
@@ -881,7 +882,7 @@ export class CubePage {
         const panel = new ChartPanel(host, {
           snapshot: () => source().snapshot,
           run: async (query, snapshot, signal) => (await source().run(query, snapshot, signal)).rows,
-          label: (value, column, type, headline) => source().format(value, column, type, headline),
+          label: (value, column, type, alone) => source().format(value, column, type, alone),
           unit: (column) => source().unit?.(column),
           shown: () => source().shown(),
           onPick: () => undefined,
@@ -2544,7 +2545,7 @@ export class CubePage {
       ...(restore ? { initial: restore.spec } : {}),
       snapshot: () => source().snapshot,
       run: async (query, snapshot, signal) => (await source().run(query, snapshot, signal)).rows,
-      label: (value, column, type, headline) => source().format(value, column, type, headline),
+      label: (value, column, type, alone) => source().format(value, column, type, alone),
       unit: (column) => source().unit?.(column),
       // the page's charts with the same column across share a crosshair
       crosshair: this.#crosshair,
@@ -2975,7 +2976,7 @@ export class CubePage {
       run: (query, s, signal) => runs.run(query, s, signal),
       print: (query) => runs.print(query),
       ...(runs.tsStatement ? { tsStatement: (query: Lambda) => runs.tsStatement!(query) } : {}),
-      format: (value, column, type, headline) => runs.format(value, column, type, headline),
+      format: (value, column, type, alone) => runs.format(value, column, type, alone),
       unit: (column) => runs.unit?.(column),
       label: (column) => runs.label(column),
       // detached, a treemap keeps the rows it last drew

@@ -885,13 +885,10 @@ final class AssociationJoins {
                     + end.multiplicity() + " is not supported");
         }
         String targetClass = end.targetClassFqn();
-        // predicate material FIRST (route A, XSTORE_LEG brief §3): a
-        // property-space emission pins the target SET — its id must reach
-        // this get call, which historically never passed one
+        // predicate material FIRST (route A, XSTORE_LEG brief §3): it names
+        // the target SET
         PredMaterial pm = predicateMaterial(cs, assoc, real, targetClass);
-        ClassSource target = pm.targetSetId() != null
-                ? sources.get(cs.mappingFqn(), targetClass, pm.targetSetId(), null, "", cs.scope())
-                : sources.get(cs.mappingFqn(), targetClass, cs.scope());
+        ClassSource target = sources.get(cs.mappingFqn(), targetClass, pm.targetSetId(), null, "", cs.scope());
         // The TARGET's own join slots materialize on demand too: a demanded
         // leaf whose binding reads a slot ($p.firm.country where country is
         // @FirmCountry-mapped) pulls that slot's LEFT join into the target
@@ -1159,8 +1156,8 @@ final class AssociationJoins {
     /** The compiled association predicate's material: the raw condition,
      * the orientation ({@code reverse} = the parent rides the cond's
      * SECOND param), whether the emission is the PROPERTY-SPACE route-A
-     * form (String set-id args, class-typed cond params), and — for that
-     * form — the pinned TARGET set id. */
+     * form (String set-id args, class-typed cond params), and the id of
+     * the TARGET set; null for the target class's root. */
     record PredMaterial(TypedLambda cond, boolean reverse,
             boolean propertySpace, @com.legend.base.Nullable String targetSetId) {}
 
@@ -1209,10 +1206,9 @@ final class AssociationJoins {
                         + cs.mappingFqn() + "'"
                         // a dropped/poisoned property route often lands here
                         // (the assoc fallback) — surface the recorded reason
-                        // (class-keyed, or the per-ASSOCIATION poison)
-                        + ctx.mappingPoison(cs.mappingFqn(), cs.classFqn())
-                                .or(() -> ctx.mappingAssociationPoison(cs.mappingFqn(),
-                                        assoc.qualifiedName()))
+                        // (the per-ASSOCIATION poison, or the class-keyed)
+                        + ctx.mappingAssociationPoison(cs.mappingFqn(), assoc.qualifiedName())
+                                .or(() -> ctx.mappingPoison(cs.mappingFqn(), cs.classFqn()))
                                 .map(r -> " (" + r + ")").orElse(""),
                         assoc.qualifiedName()));
         var fns = ctx.findFunction(binding.predicateFunctionFqn());
@@ -1271,6 +1267,10 @@ final class AssociationJoins {
             String setB = ((com.legend.compiler.spec.typed.TypedCString)
                     call.args().get(3)).value();
             targetSetId = reverse ? setA : setB;
+        } else if (binding.ends() != null) {
+            boolean toFirst = assoc.property1().propertyName().equals(real);
+            sources.requireLinesOf(cs, toFirst ? binding.ends().second() : binding.ends().first(), real);
+            targetSetId = toFirst ? binding.ends().first() : binding.ends().second();
         }
         return new PredMaterial(cond, reverse, propSpace, targetSetId);
     }

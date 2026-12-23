@@ -665,18 +665,21 @@ public final class DeploymentPlanner {
                 problems.add(of + ": " + e.getMessage());
                 return;
             }
-            for (Protocol.PIngestDataset dataset : ingest.ingest().datasets()) {
-                String unlanded = IngestPlanner.unlanded(dataset);
-                if (unlanded != null && deployed.datasetNames().contains(dataset.name())) {
-                    problems.add(of + "'s dataset " + dataset.name() + " " + unlanded);
-                }
-            }
             if (target != Target.TAB && WrittenTimes.said(ingest)) {
                 problems.add(of + " says how its files write their dates and times (dateFormat, timestampFormat,"
                         + " timeZone, columnOverrides), which a Deephaven server's loader does not follow yet");
             }
             Map<String, Protocol.PKeepRule> keep = keepByScope(live);
             for (Landing t : landings) {
+                Protocol.PIngestDataset landed = ingest.ingest().datasets().stream().filter(x -> x.name().equals(
+                        t.table())).findFirst().orElseThrow();
+                String unlanded = target == Target.TAB ? IngestPlanner.unlanded(ingest, landed, t.key())
+                        : landed.ingestPartitionColumns().isEmpty() ? null : "is partitioned by "
+                                + landed.ingestPartitionColumns() + " (ingestPartitionColumns), and a Deephaven server's"
+                                + " loader lands no dataset by partition";
+                if (unlanded != null) {
+                    problems.add(of + "'s dataset " + t.table() + " " + unlanded);
+                }
                 if (target == Target.TAB) {
                     // a tab's world publishes its topics and drops its files in the tab (a browser opens no Kafka
                     // connection): every source a Simulated one

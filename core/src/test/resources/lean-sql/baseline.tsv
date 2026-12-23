@@ -2961,12 +2961,12 @@ channel_a	Snowflake	meta::pure::functions::math::bitShiftRight_Integer_1__Intege
 channel_a	Snowflake	meta::pure::functions::math::bitXor_Integer_1__Integer_1__Integer_1_	16	1009	26888	0	0	0
 channel_a	Snowflake	meta::pure::functions::math::cbrt_Number_1__Float_1_	3	80	4466	0	0	0
 channel_a	Snowflake	meta::pure::functions::math::ceiling_Number_1__Integer_1_	12	574	18280	0	0	0
-channel_a	Snowflake	meta::pure::functions::math::corr_Number_MANY__Number_MANY__Number_$0_1$_	4	1666	18352	3	198	0
+channel_a	Snowflake	meta::pure::functions::math::corr_Number_MANY__Number_MANY__Number_$0_1$_	4	2617	19369	6	378	0
 channel_a	Snowflake	meta::pure::functions::math::cos_Number_1__Float_1_	3	76	4458	0	0	0
 channel_a	Snowflake	meta::pure::functions::math::cosh_Number_1__Float_1_	21	636	31487	0	0	0
 channel_a	Snowflake	meta::pure::functions::math::cot_Number_1__Float_1_	2	50	2975	0	0	0
-channel_a	Snowflake	meta::pure::functions::math::covarPopulation_Number_MANY__Number_MANY__Number_$0_1$_	4	1681	18448	3	198	0
-channel_a	Snowflake	meta::pure::functions::math::covarSample_Number_MANY__Number_MANY__Number_$0_1$_	5	2155	23411	4	239	0
+channel_a	Snowflake	meta::pure::functions::math::covarPopulation_Number_MANY__Number_MANY__Number_$0_1$_	4	2632	19465	6	378	0
+channel_a	Snowflake	meta::pure::functions::math::covarSample_Number_MANY__Number_MANY__Number_$0_1$_	5	3423	24767	8	479	0
 channel_a	Snowflake	meta::pure::functions::math::divide_Number_1__Number_1__Float_1_	19	1894	41851	0	0	0
 channel_a	Snowflake	meta::pure::functions::math::exp_Number_1__Float_1_	2	71	2996	0	0	0
 channel_a	Snowflake	meta::pure::functions::math::floor_Number_1__Integer_1_	12	586	18268	0	0	0

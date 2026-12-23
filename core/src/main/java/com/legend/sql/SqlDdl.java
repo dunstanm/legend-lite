@@ -68,6 +68,13 @@ public sealed interface SqlDdl
                 List<Column> columns) {
             this(schema, table, quoting, columns, false);
         }
+
+        /** This table with one more column, after its own. */
+        public CreateTable with(Column last) {
+            List<Column> all = new java.util.ArrayList<>(columns);
+            all.add(last);
+            return new CreateTable(schema, table, quoting, all, temporary, ifNotExists);
+        }
     }
 
     /** {@code DROP TABLE IF EXISTS [schema.]table}, its names as {@link CreateTable}'s; {@code temporary}: the table is

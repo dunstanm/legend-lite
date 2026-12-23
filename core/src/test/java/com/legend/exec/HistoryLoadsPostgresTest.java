@@ -78,6 +78,22 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         assertEquals(List.of(), p.everything());
     }
 
+    /** A table that keeps every version has an index of its current rows alone, made with it and once; an appended one's
+     *  rows are all current, and it has none. */
+    @Test
+    void currentRowsHaveAnIndexOfTheirOwn() throws Exception {
+        String database = database();
+        Project p = new Project(database, "t::Snap", "Snapshot<CSV> writeMode=BatchMilestoned",
+                "[ T( ID: BigInt[1], 'Free Text': Varchar(9)[1] ) pk=[ ID, 'Free Text' ]; ]", "");
+        p.load(null, "T", "ID,Free Text\n1,a\n");
+        p.load(null, "T", "ID,Free Text\n2,a\n");
+        new Project(database, "t::One", "[ APPENDED( ID: BigInt ); ]").load(null, "APPENDED", "ID\n1\n");
+        assertEquals(List.of("CREATE INDEX \"t_id_free text_idx\" ON public.t USING btree (id, \"free text\") WHERE"
+                + " (lake_out_id = 999999999)", "CREATE UNIQUE INDEX t_pkey ON public.t USING btree (id, \"free text\","
+                + " lake_in_id)"), p.rows("SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename IN"
+                        + " ('t', 'appended') ORDER BY 1"));
+    }
+
     /** The load signs in as the user, and with the password, its environment holds by the names the connection gives them:
      *  a server that asks for a password refuses another one, and what lands is that user's. */
     @Test

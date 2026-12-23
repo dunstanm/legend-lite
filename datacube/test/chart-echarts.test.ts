@@ -608,11 +608,11 @@ describe('a KPI (docs/DATACUBE_CHARTS_DESIGN_2026_10_09.md, batch 1)', () => {
 
   // the user, 2026-10-23: KPIs "nicer, more sleek" -- a stat tile's headline, scaled; in full on a hover
   it('its number and its target as headlines (the grid\'s format, asked for one); the number in full beside it', () => {
-    const asked: [unknown, boolean | undefined][] = [];
+    const asked: [unknown, string | undefined][] = [];
     // as the grid's format writes a headline: scaled from 100,000 (format.ts headlineFormat), in full below it
-    const write: LabelOf = (v, _c, _t, headline) => {
-      asked.push([v, headline]);
-      return headline && Number(v) >= 100_000 ? `$${(Number(v) / 1e6).toFixed(1)}m` : `$${Number(v).toLocaleString('en-US')}`;
+    const write: LabelOf = (v, _c, _t, alone) => {
+      asked.push([v, alone]);
+      return alone === 'headline' && Number(v) >= 100_000 ? `$${(Number(v) / 1e6).toFixed(1)}m` : `$${Number(v).toLocaleString('en-US')}`;
     };
     const big = kpiDrawing({ ...kpi, options: { ...kpi.options, target: 40_000_000 } },
       table([{ name: 'sum_notional', type: 'Float', values: [35_732_015] }]), null, undefined, write);
@@ -621,7 +621,7 @@ describe('a KPI (docs/DATACUBE_CHARTS_DESIGN_2026_10_09.md, batch 1)', () => {
     assert.ok(Math.abs(big.target!.reached - 35_732_015 / 40_000_000) < 1e-9, 'the meter: the share of the target reached');
     const small = kpiDrawing(kpi, table([{ name: 'sum_notional', type: 'Float', values: [5955] }]), null, undefined, write);
     assert.deepEqual([small.value, small.exact], ['$5,955', '$5,955'], 'below 100,000 the format writes it in full');
-    assert.deepEqual(asked.filter(([v]) => v === 5955), [[5955, true], [5955, false]], 'a headline and the number in full, each asked');
+    assert.deepEqual(asked.filter(([v]) => v === 5955), [[5955, 'headline'], [5955, 'full']], 'a headline and the number in full, each asked');
     // a count is a count, never its column's format (an id's)
     const counted = kpiDrawing({ ...kpi, y: [{ column: 'id', fn: 'count' }] },
       table([{ name: 'count', type: 'Integer', values: [6000] }]), null, undefined, () => 'an id');

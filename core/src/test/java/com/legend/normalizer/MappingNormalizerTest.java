@@ -4255,10 +4255,10 @@ class MappingNormalizerTest {
         AppliedFunction mapCall = (AppliedFunction) sole(firm.body());
         AppliedFunction nav = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(com.legend.builtin.Pure.Lite.LEGACY_NAVIGATE, nav.function());
-        assertEquals(4, nav.parameters().size(),
-                "c1 is model::C's SOLE set in the mapping that DEFINES it, so the route is"
-                        + " the class's root: the plain (source, slot, rows, cond) navigate,"
+        assertEquals(5, nav.parameters().size(),
+                "a line that names one set is the plain (source, slot, rows, cond, set) navigate,"
                         + " never a route list");
+        assertEquals("c1", ((com.legend.protocol.spec.CString) nav.parameters().get(4)).value());
     }
 
     @Test
@@ -5446,25 +5446,23 @@ class MappingNormalizerTest {
     }
 
     @Test
-    @DisplayName("m2mSetRoute_nonRootSet_poisons (audit-11 shape, Pure side)")
-    void m2mSetRoute_nonRootSet_poisons() {
-        // 'u[u2]' routes the class-typed property to a NON-root set of U.
-        // Emitting an unrouted NewInstanceCast would root-route it — wrong
-        // rows with zero signal (the audit-11 shape). Designed poison.
-        ParsedModel parsed = com.legend.testing.Own.model(
-                "Class model::T { u: model::U[1]; } "
-                        + "Class model::U { c: String[1]; } "
-                        + "Class model::S { x: String[1]; } "
-                        + "\n###Mapping\nMapping my::M ( "
-                        + "  *model::T: Pure { ~src model::S "
-                        + "    u[u2]: $src.x "
-                        + "  } "
-                        + "  *model::U[u1]: Pure { ~src model::S c: $src.x } "
-                        + "   model::U[u2]: Pure { ~src model::S c: $src.x } "
-                        + ")");
-        String reason = poisonReasons(parsed);
-        assertTrue(reason.contains("set-routed") && reason.contains("u2"),
-                () -> "Expected the designed non-root-route wall; got: " + reason);
+    @DisplayName("m2mSetRoute_nonRootSet_ridesTheCast: the set a line names goes with its value, starred or not")
+    void m2mSetRoute_nonRootSet_ridesTheCast() {
+        String model = "Class model::T { u: model::U[1]; } "
+                + "Class model::U { c: String[1]; } "
+                + "Class model::S { x: String[1]; s: model::S[1]; } "
+                + "\n###Mapping\nMapping my::M ( "
+                + "  *model::T: Pure { ~src model::S "
+                + "    u[u2]: $src.s "
+                + "  } "
+                + "  *model::U[u1]: Pure { ~src model::S c: $src.x } "
+                + "   model::U[u2]: Pure { ~src model::S c: $src.x } "
+                + ")";
+        assertEquals(java.util.List.of(), com.legend.Compiler.compileErrors(model));
+        // a set the mapping does not write is refused, in legend-engine's words
+        java.util.List<String> missing = com.legend.Compiler.compileErrors(model.replace("u[u2]", "u[nope]"));
+        assertEquals(1, missing.size(), missing.toString());
+        assertTrue(missing.get(0).contains("Can't find class mapping 'nope' in mapping 'my::M'"), missing.toString());
     }
 
     @Test

@@ -1,12 +1,12 @@
-// THE TRADING DESK'S TABS, CHECKED -- for the desk live in the tab (verify-live-desk.mjs) and on a Deephaven server
-// (test/deephaven/desk.mjs), a module of its own for every host of the desk's: the desk opened, its ten tabs named in
-// order; then each tab shown as a person shows it -- every grid's rows and every chart drawn -- and ticking: what it
-// shows changes as the market does, nothing touched, each tick's time on screen after its rows measured (the hosts'
-// dh:tick). A screenshot of each tab is the test's output.
+// A DESK'S TABS, CHECKED -- for the trading desk live in the tab (verify-live-desk.mjs) and on a Deephaven server
+// (test/deephaven/desk.mjs), and for the swaps desk (verify-swaps-desk.mjs), a module of its own for every desk and host:
+// the desk opened, its tabs named in order; then each tab shown as a person shows it -- every grid's rows and every chart
+// drawn -- and ticking: what it shows changes as the market does, nothing touched, each tick's time on screen after its
+// rows measured (the hosts' dh:tick). A screenshot of each tab is the test's output.
 
 import { join } from 'node:path';
 
-/** The desk's tabs, in order (deephaven/market/screens.ts deskPage). */
+/** The trading desk's tabs, in order (deephaven/market/trading-desk.page.json). */
 export const TABS = ['Markets', 'Stock', 'News', 'Order flow', 'Crypto', 'Blotter', 'TCA', 'P&L and risk', 'Options', 'FX'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,12 +22,24 @@ export const shownTiles = (page) => page.evaluate(() => [...document.querySelect
       id: t.getAttribute('data-tile'),
       kind: grid ? 'grid' : 'chart',
       rows: t.querySelectorAll('.dc-row:not(.dc-total)').length,
-      drawn: Boolean(t.querySelector('.dc-chartpanel-chart canvas, .dc-kpi-value, .dc-feed-card')),
-      errors: text('.dc-error, [role="alert"], .dc-chartpanel-error'),
+      drawn: Boolean(t.querySelector('.dc-chartpanel-chart canvas, .dc-ts-chart canvas, .dc-kpi-value, .dc-feed-card')),
+      errors: text('.dc-error, [role="alert"], .dc-chartpanel-error, .dc-ts-banner.dc-ts-bad'),
       // what it shows, for a tick: its first cells, its KPI's figure, its feed's first cards
       shows: [...t.querySelectorAll('.dc-cell, .dc-kpi-value, .dc-feed-card')].slice(0, 80).map((e) => e.textContent).join('|'),
     };
   }));
+
+/** The tiles of the tab shown, once every grid has rows and every chart is drawn: or as they are when one says what went
+ *  wrong, or after `readyMs`. */
+export async function drawnTiles(page, readyMs) {
+  const end = Date.now() + readyMs;
+  for (;;) {
+    const tiles = await shownTiles(page);
+    const ready = tiles.length > 0 && tiles.every((t) => (t.kind === 'grid' ? t.rows > 0 : t.drawn));
+    if (ready || tiles.some((t) => t.errors.length > 0) || Date.now() > end) return tiles;
+    await sleep(250);
+  }
+}
 
 /** The page's status line: what it says, and whether it says something went wrong. */
 export const appStatus = (page) => page.evaluate(() => {
@@ -36,16 +48,16 @@ export const appStatus = (page) => page.evaluate(() => {
 });
 
 /**
- * The desk, opened on `page` since `started`: its tabs (within `openMs`), then each tab shown, its tiles read (within
- * `readyMs`) and ticking (within `tickMs`). Says each finding by `ok` and `fail`; screenshots into `outputs`.
+ * A desk, opened on `page` since `started`: its tabs (`names`, within `openMs`), then each tab shown, its tiles read
+ * (within `readyMs`) and ticking (within `tickMs`). Says each finding by `ok` and `fail`; screenshots into `outputs`.
  */
-export async function checkDeskTabs(page, { ok, fail, outputs, started, openMs = 300_000, readyMs = 120_000, tickMs = 30_000 }) {
-  // THE DESK OPENED: its ten tabs, named, in order
+export async function checkDeskTabs(page, { ok, fail, outputs, started, names: wanted = TABS, openMs = 300_000, readyMs = 120_000, tickMs = 30_000 }) {
+  // THE DESK OPENED: its tabs, named, in order
   const tabs = await (async () => {
     const end = Date.now() + openMs;
     for (;;) {
       const names = await page.evaluate(() => [...document.querySelectorAll('.dc-sheet-tab .dc-sheet-label')].map((e) => e.textContent?.trim()));
-      if (names.length >= TABS.length) return names;
+      if (names.length >= wanted.length) return names;
       const s = await appStatus(page);
       if (s.bad) throw new Error(`the page says: ${s.text}`);
       if (Date.now() > end) {
@@ -56,20 +68,14 @@ export async function checkDeskTabs(page, { ok, fail, outputs, started, openMs =
     }
   })();
   const opened = Date.now() - started;
-  if (JSON.stringify(tabs) === JSON.stringify(TABS)) ok(`the desk opened in DataCube in ${(opened / 1000).toFixed(1)} s: ${tabs.length} tabs, ${tabs.join(', ')}`);
-  else fail(`the desk's tabs are ${JSON.stringify(tabs)}, not ${JSON.stringify(TABS)}`);
+  if (JSON.stringify(tabs) === JSON.stringify(wanted)) ok(`the desk opened in DataCube in ${(opened / 1000).toFixed(1)} s: ${tabs.length} tabs, ${tabs.join(', ')}`);
+  else fail(`the desk's tabs are ${JSON.stringify(tabs)}, not ${JSON.stringify(wanted)}`);
 
   // EACH TAB: shown as a person shows it, its grids' rows and its charts drawn, then ticking
-  for (const [i, name] of TABS.entries()) {
+  for (const [i, name] of wanted.entries()) {
     await page.locator(`.dc-sheet-tab:has(.dc-sheet-label:text-is("${name}"))`).first().click();
     const shownAt = Date.now();
-    let tiles = [];
-    for (;;) {
-      tiles = await shownTiles(page);
-      const ready = tiles.length > 0 && tiles.every((t) => (t.kind === 'grid' ? t.rows > 0 : t.drawn));
-      if (ready || tiles.some((t) => t.errors.length > 0) || Date.now() - shownAt > readyMs) break;
-      await sleep(250);
-    }
+    const tiles = await drawnTiles(page, readyMs);
     const errored = tiles.filter((t) => t.errors.length > 0);
     const empty = tiles.filter((t) => (t.kind === 'grid' ? t.rows === 0 : !t.drawn));
     await page.screenshot({ path: join(outputs, `desk-${String(i + 1).padStart(2, '0')}-${name.replace(/[^A-Za-z]+/g, '-')}.png`) });

@@ -127,6 +127,7 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/edge/PlanEnvelopeOrderH2Test.java",
     # a dynamic pivot's text refused where the edge would compose it (J40, 2026-11-18)
     "src/test/java/com/legend/edge/DynamicPivotTextRefusalTest.java",
+    "src/test/java/com/legend/edge/ExecuteInputsTest.java",
     "src/test/java/com/legend/edge/PresenterTest.java",
     "src/test/java/com/legend/edge/PureComparisonsTest.java",
     "src/test/java/com/legend/edge/EngineTablePlacementTest.java",

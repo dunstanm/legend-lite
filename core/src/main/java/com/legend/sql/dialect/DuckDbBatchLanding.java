@@ -3,6 +3,7 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.base.Nullable;
 import com.legend.sql.RaiseKind;
 import com.legend.sql.SqlDdl;
 
@@ -49,7 +50,8 @@ final class DuckDbBatchLanding extends BatchLanding {
      *  row first; and it rounds a number read into a column of whole ones, so such a number is read with its fraction and
      *  refused for it. */
     @Override
-    public Staging staging(SqlDdl.CreateTable staged, char delimiter, char quote, Map<String, Written> dates) {
+    public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, char delimiter, char quote,
+            Map<String, Written> dates) {
         List<SqlDdl.Column> columns = staged.columns();
         String options = ", delim = " + literal(String.valueOf(delimiter)) + ", quote = "
                 + literal(String.valueOf(quote)) + ", escape = " + literal(String.valueOf(quote))
@@ -70,20 +72,22 @@ final class DuckDbBatchLanding extends BatchLanding {
                 if (value == null && wholeNumber(c)) {
                     // nineteen digits before the point hold every 64-bit number
                     type = "DECIMAL(38,19)";
-                    value = either(name(c) + " IS NULL OR " + name(c) + " = trunc(" + name(c) + ")", name(c), c,
-                            RaiseKind.FILE_NUMBER_NOT_WHOLE);
+                    value = either(name(c) + " IS NULL OR " + name(c) + " = trunc(" + name(c) + ")", "CAST(" + name(c)
+                            + " AS " + dialect.ddlType(c.type()) + ")", c, RaiseKind.FILE_NUMBER_NOT_WHOLE);
                 } else if (value == null) {
                     type = dialect.ddlType(c.type());
                     value = name(c);
                 }
-                values.add(value);
+                values.add(value + " AS " + name(c));
                 types.add(literal(c.name()) + ": " + literal(type));
             }
-            return new SqlDialect.CsvLoad(List.of(header, "INSERT INTO " + named(staged) + " SELECT "
-                    + String.join(", ", values) + " FROM read_csv(?, header = true" + options + String.join(", ", types)
-                    + "})"), List.of());
+            String rows = "SELECT " + String.join(", ", values) + " FROM read_csv(?, header = true" + options
+                    + String.join(", ", types) + "})";
+            return new SqlDialect.CsvLoad(List.of(header, "INSERT INTO " + named(staged) + " " + (digest == null ? rows
+                    : "SELECT *, " + md5(digest.of()) + " FROM (" + rows + ")")), List.of());
         }, SqlDialect.CsvLoad::withSites);
-        return new Staging(List.of(dialect.render(staged)), new Reading.AtItsPath(load));
+        return new Staging(List.of(dialect.render(digest == null ? staged : staged.with(digest.column()))),
+                new Reading.AtItsPath(load));
     }
 
     private static boolean wholeNumber(SqlDdl.Column c) {
@@ -92,6 +96,17 @@ final class DuckDbBatchLanding extends BatchLanding {
             case FLOAT, DOUBLE, REAL, BIT, DATE, TIMESTAMP, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, VARCHAR, OTHER,
                     DISTINCT, ARRAY, OBJECT -> false;
         };
+    }
+
+    /** {@inheritDoc} Its {@code concat_ws} leaves a null out with its comma. */
+    @Override
+    String line(List<String> texts) {
+        return "concat_ws(','" + texts.stream().map(t -> ", coalesce(" + t + ", '')").collect(Collectors.joining()) + ")";
+    }
+
+    @Override
+    String digits(String x) {
+        return "printf('%.16e', " + x + " + 0)";
     }
 
     @Override

@@ -23,13 +23,14 @@ import java.util.Optional;
  * columns, so nothing is written twice. Every other function makes a materialized view, whose columns need its body
  * typed: refused by name until that lands (docs/DESK_DATA_ROADMAP_2026_10_29.md stage F).
  *
- * <p>The checks the design's §7 asks of an ingest run here, where its tables are made: a dataset's key is among its
- * columns, a batch milestoned dataset has a key, a {@code retention} is only on appended data, a pulled dataset is a
- * query of another store, a delete indicator's field is each of the ingest's datasets' and none is appended. A batch
- * milestoned dataset lands with upstream's three columns after its own -- {@code LAKE_DIGEST} VARCHAR(64), {@code
- * LAKE_IN_ID} and {@code LAKE_OUT_ID} BIGINT, none null (legend-studio's lakehouse Cube round trip) -- its latest rows
- * {@code LAKE_OUT_ID = 999999999} (docs/DEPLOYMENT_DESIGN_2026_11_14.md §5). Business temporal milestoning adds two more
- * lite does not make yet: refused by name.
+ * <p>The checks the design's §7 asks of an ingest run here, where its tables are made: a dataset's key and its
+ * partitions are among its columns, a batch milestoned dataset has a key, a {@code retention} is only on appended data,
+ * a pulled dataset is a query of another store, a delete indicator's field is each of the ingest's datasets' and none is
+ * appended. A batch milestoned dataset lands with upstream's three columns after its own -- {@code LAKE_DIGEST}
+ * VARCHAR(64), {@code LAKE_IN_ID} and {@code LAKE_OUT_ID} BIGINT, none null (legend-studio's lakehouse Cube round trip)
+ * -- its latest rows {@code LAKE_OUT_ID = 999999999} (docs/DEPLOYMENT_DESIGN_2026_11_14.md §5). Its table may hold a
+ * key's every version, so the table's key is the dataset's with {@code LAKE_IN_ID}, as legend-engine's own tests declare
+ * theirs. Business temporal milestoning adds two more columns lite does not make yet: refused by name.
  */
 public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) implements PackageableElement {
 
@@ -136,11 +137,18 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                     throw new IllegalArgumentException(where + "'s key '" + k + "' is not one of its columns");
                 }
             }
+            for (String p : d.ingestPartitionColumns()) {
+                if (read.stream().noneMatch(c -> c.name().equals(p))) {
+                    throw new IllegalArgumentException(where + "'s partition '" + p + "' is not one of its columns");
+                }
+            }
             if (milestoned && keyOf.isEmpty()) {
                 throw new IllegalArgumentException(where + " is batch milestoned and names no key (pk=[ ... ], or the"
                         + " read table's primary key): its versions are each key's");
             }
-            if (delete != null && read.stream().noneMatch(c -> c.name().equals(delete.deleteField()))) {
+            // a delivery may mark its deletes in a field beside the columns written out; a table read has no other
+            if (delete != null && d.source() instanceof Protocol.PIngestFunction
+                    && read.stream().noneMatch(c -> c.name().equals(delete.deleteField()))) {
                 throw new IllegalArgumentException(where + " has no column '" + delete.deleteField() + "', the field"
                         + " its ingest's delete indicator reads");
             }
@@ -150,8 +158,7 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                         c.notNull(), c.quoted()));
             }
             if (milestoned) {
-                for (String lake : List.of(com.legend.protocol.IngestWords.LAKE_DIGEST,
-                        com.legend.protocol.IngestWords.LAKE_IN_ID, com.legend.protocol.IngestWords.LAKE_OUT_ID)) {
+                for (String lake : com.legend.protocol.IngestWords.MILESTONES) {
                     if (columns.stream().anyMatch(c -> c.name().equals(lake))) {
                         throw new IllegalArgumentException(where + " declares the column '" + lake + "', which its"
                                 + " batch milestoning adds");
@@ -160,7 +167,7 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_DIGEST,
                         new RelationalDataType.Varchar(64), false, true));
                 columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_IN_ID,
-                        new RelationalDataType.BigInt(), false, true));
+                        new RelationalDataType.BigInt(), true, true));
                 columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_OUT_ID,
                         new RelationalDataType.BigInt(), false, true));
             }

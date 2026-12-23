@@ -18,10 +18,13 @@ final class StoreEscapees {
     }
 
     static void check(TypedSpec n) {
-        check(n, "root");
+        check(n, "root", TypedSpec.nodeSet());
     }
 
-    private static void check(TypedSpec n, String path) {
+    private static void check(TypedSpec n, String path, java.util.Set<TypedSpec> seen) {
+        if (!seen.add(n)) {
+            return;
+        }
         if (n instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
             // a relational set's property the typer refused, which this query reads: its refusal, at use (the
             // normalizer on demand; a query that does not read it answers)
@@ -88,7 +91,7 @@ final class StoreEscapees {
         }
         String next = path + " > " + n.getClass().getSimpleName();
         for (TypedSpec c : n.children()) {
-            check(c, next);
+            check(c, next, seen);
         }
     }
 }

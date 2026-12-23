@@ -198,7 +198,10 @@ result	arrow_ipc base error execution_plan json values
 # docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §4 there, the user's ruling "Agree with decision 2"): `planner` reaches
 # `deephaven_wire` -- a Deephaven query's statement written as the request the server reads (DeephavenRequests: its
 # batch's bytes and their places, copied into the plan's records by planner.BinaryRequests), so no runtime encodes one
-planner	base builtin cache compiler compiler_element_type database deephaven_wire door error execution_plan lineage lowering model normalizer parser plan platform protocol resolver setup sql sql_dialect validation values
+# 2026-12-23 (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2: a file sent again after the model reads it another
+# way): `planner` reaches `json` -- a history load records how the model had its file read as one JSON text
+# (HistoryPlanner), json being of the target map's base stage (EXECUTION_PLAN_2026_09_26.md §1b)
+planner	base builtin cache compiler compiler_element_type database deephaven_wire door error execution_plan json lineage lowering model normalizer parser plan platform protocol resolver setup sql sql_dialect validation values
 # 2026-11-12 (the total wall's B2d.3e, the generator's product doors; docs/data-delivery-homework/
 # TEST_DATA_GENERATOR_B2D3_DESIGN_2026_11_11.md §3.3): `pure_v1` reaches `testdatagen` -- the server's test-data routes
 # (TestDataRoutes) plan the generator's statement and the census, as legend-engine's TestDataGenerationAPI does; the run

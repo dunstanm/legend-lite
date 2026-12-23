@@ -57,13 +57,13 @@
   },
   {
    "key": "shard-04",
-   "title": "shard-04: core 20, sdlc 4, pct_channel_b 3, edge_net 2, pct_duckdb 2",
+   "title": "shard-04: core 21, sdlc 4, pct_channel_b 3, edge_net 2, pct_duckdb 2",
    "stage": "early",
    "noc": true,
    "est_s": 234,
    "waits_for": [],
    "lanes": {
-    "core": 20,
+    "core": 21,
     "sdlc": 4,
     "pct_channel_b": 3,
     "edge_net": 2,
@@ -82,6 +82,7 @@
     "//core:instance_extreme_postgres_test",
     "//core:iq_syntax_cases_test",
     "//core:keyed_expansion_conformance_test",
+    "//core:pricing_postgres_test",
     "//core:raise_envelope_conformance_test",
     "//core:section_grammar_registry_test",
     "//depot-client:server_test",
@@ -292,7 +293,7 @@
   },
   {
    "key": "shard-11",
-   "title": "shard-11: core 8, servers 4, pct_more 2, pct_channel_b 1, stress 1",
+   "title": "shard-11: core 8, servers 4, pct_more 2, pct_channel_b 1, stress 2",
    "stage": "early",
    "noc": true,
    "est_s": 294,
@@ -302,10 +303,9 @@
     "servers": 4,
     "pct_more": 2,
     "pct_channel_b": 1,
-    "stress": 1
+    "stress": 2
    },
    "targets": [
-    "//compatibility/test-runner:stress_suites",
     "//core:commons_connection_pool_test",
     "//core:iq_parity_test",
     "//core:lite_api_conformance_test",
@@ -320,6 +320,8 @@
     "//pct:pct_mariadb_relation",
     "//pct:pct_mysql_essential",
     "//pct:pct_sqlite_relation",
+    "//scripts/corpus:update_parity_0_test",
+    "//scripts/corpus:update_parity_1_test",
     "//third_party/teavm_classlib:tests"
    ]
   },
@@ -1163,7 +1165,7 @@
   },
   {
    "key": "shard-28",
-   "title": "shard-28: browser 1",
+   "title": "shard-28: browser 2, datacube 1",
    "stage": "late",
    "noc": false,
    "est_s": 436,
@@ -1171,10 +1173,13 @@
     "product"
    ],
    "lanes": {
-    "browser": 1
+    "browser": 2,
+    "datacube": 1
    },
    "targets": [
-    "//datacube:verify_flow_test"
+    "//datacube:swaps_desk_test",
+    "//datacube:verify_flow_test",
+    "//datacube:verify_swaps_desk_test"
    ]
   },
   {
@@ -1493,6 +1498,7 @@
    "//datacube:verify_live_desk_test",
    "//datacube:verify_page_test",
    "//datacube:verify_remote_test",
+   "//datacube:verify_swaps_desk_test",
    "//datacube:verify_upload_test",
    "//datacube:verify_wasm_browser_test",
    "//query:tools_build_test",
@@ -1774,6 +1780,7 @@
    "//core:lite_api_conformance_test",
    "//core:planner_on_java_base_test",
    "//core:postgres_arm_test",
+   "//core:pricing_postgres_test",
    "//core:pure_meaning_postgres_test",
    "//core:raise_envelope_conformance_test",
    "//core:relation_to_one_postgres_test",
@@ -2038,6 +2045,7 @@
    "//datacube:state_guardrail_test",
    "//datacube:stress_markets_test",
    "//datacube:style_test",
+   "//datacube:swaps_desk_test",
    "//datacube:table_output_test",
    "//datacube:text_files_test",
    "//datacube:tile_icons_test",
@@ -2295,8 +2303,9 @@
    "//pct:pct_trino_unclassified"
   ],
   "stress": [
-   "//compatibility/test-runner:stress_suites",
-   "//compatibility/test-runner:stress_suites_h2"
+   "//compatibility/test-runner:stress_suites_h2",
+   "//scripts/corpus:update_parity_0_test",
+   "//scripts/corpus:update_parity_1_test"
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
@@ -2373,6 +2382,7 @@
   "//core:deephaven_messages_test",
   "//core:history_loads_postgres_test",
   "//core:history_loads_test",
+  "//core:pricing_postgres_test",
   "//core:ts_ewma_forms_clickhouse_test",
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
@@ -2384,7 +2394,9 @@
   "//datacube:project_sources_test",
   "//datacube:run_on_test",
   "//datacube:runtime_connections_test",
+  "//datacube:swaps_desk_test",
   "//datacube:verify_live_desk_test",
+  "//datacube:verify_swaps_desk_test",
   "//engine-client:deephaven_engine_test",
   "//engine-client:deephaven_held_test",
   "//engine-client:deephaven_ipc_test",

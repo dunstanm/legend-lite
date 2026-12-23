@@ -476,6 +476,7 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
         List<String> ingestPartitions = List.of();
         List<String> storagePartitions = List.of();
         List<String> storageClusters = List.of();
+        List<Protocol.PIngestPreprocessor> preprocessors = List.of();
         Set<String> seen = new HashSet<>();
         while (c.peek() != TokenType.SEMI_COLON) {
             String key = c.parseIdentifier();
@@ -489,14 +490,28 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
                 case "ingestPartitionColumns" -> ingestPartitions = columnList(c);
                 case "storageLayoutPartitionColumns" -> storagePartitions = columnList(c);
                 case "storageLayoutClusterColumns" -> storageClusters = columnList(c);
+                case "preprocessors" -> preprocessors = parsePreprocessors(c);
                 default -> throw c.error("unknown dataset field '" + key + "' (pk, writeMode, retention,"
                         + " privacyClassification, ingestPartitionColumns, storageLayoutPartitionColumns,"
-                        + " storageLayoutClusterColumns)");
+                        + " storageLayoutClusterColumns, preprocessors)");
             }
         }
         c.expect(TokenType.SEMI_COLON);
         return new Protocol.PIngestDataset(name, pk, source, writeMode, retention, privacy, ingestPartitions,
-                storagePartitions, storageClusters, c.spanOf(start, c.pos() - 1));
+                storagePartitions, storageClusters, preprocessors, c.spanOf(start, c.pos() - 1));
+    }
+
+    /** {@code [ OverwriteOnSnapshot ]}. */
+    private static List<Protocol.PIngestPreprocessor> parsePreprocessors(TokenStreamCursor c) {
+        List<Protocol.PIngestPreprocessor> out = new ArrayList<>();
+        for (String word : columnList(c)) {
+            if (!word.equals(com.legend.protocol.IngestWords.OVERWRITE_ON_SNAPSHOT)) {
+                throw c.error("the preprocessor " + word + ": lite reads "
+                        + com.legend.protocol.IngestWords.OVERWRITE_ON_SNAPSHOT + " alone");
+            }
+            out.add(new Protocol.PIngestOverwriteOnSnapshot());
+        }
+        return List.copyOf(out);
     }
 
     /** {@code [ a, b ]}. */

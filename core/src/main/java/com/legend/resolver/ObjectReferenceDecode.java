@@ -43,13 +43,17 @@ final class ObjectReferenceDecode {
     }
 
     static TypedSpec rewrite(TypedSpec stmt, ModelContext ctx, ClassSources sources) {
-        return walk(stmt, null, ctx, sources);
+        return stmt.anyNode(ObjectReferenceDecode::decodes) ? walk(stmt, null, ctx, sources) : stmt;
+    }
+
+    private static boolean decodes(TypedSpec n) {
+        return n instanceof TypedNativeCall c && com.legend.builtin.NativeFn.ObjectReference.of(c.callee().id())
+                .orElse(null) == com.legend.builtin.NativeFn.ObjectReference.DECODE && c.args().size() == 3;
     }
 
     private static TypedSpec walk(TypedSpec n, @com.legend.base.Nullable TypedSerializeGraph graph,
             ModelContext ctx, ClassSources sources) {
-        if (n instanceof TypedNativeCall c && com.legend.builtin.NativeFn.ObjectReference.of(c.callee().id()).orElse(null) == com.legend.builtin.NativeFn.ObjectReference.DECODE
-                && c.args().size() == 3) {
+        if (decodes(n) && n instanceof TypedNativeCall c) {
             if (graph == null || graph.objectRefPrefix() == null) {
                 throw new NotImplementedException("decodeObjectReferencesAndGetPkMap"
                         + " needs a serialized frame with an objectReference channel"

@@ -239,8 +239,8 @@ public final class LiteV1Api {
                 yield LiteV1Planning.modelCheck(text(in, "model"));
             }
             case "/api/lite/v1/model/elements" -> {
-                Request in = read(body, "a model/elements request", java.util.Set.of(), "model");
-                yield LiteV1Planning.modelElements(text(in, "model"));
+                Request in = read(body, "a model/elements request", java.util.Set.of("kinds"), "model");
+                yield LiteV1Planning.modelElements(text(in, "model"), in.has("kinds") ? texts(in, "kinds") : null);
             }
             case "/api/lite/v1/query/parse" -> {
                 Request in = read(body, "a query/parse request", java.util.Set.of(), "text");
@@ -659,6 +659,16 @@ public final class LiteV1Api {
             return c.string();
         }
         throw new MalformedRequest("the request's " + key + " is not a string");
+    }
+
+    /** {@code request}'s {@code key}, an array of strings, else refused by name. */
+    public static java.util.Set<String> texts(Request request, String key) {
+        JsonCursor c = request.at(key);
+        if (c != null && c.kind() == JsonCursor.ARRAY && c.tree() instanceof Json.Arr a
+                && a.items().stream().allMatch(Json.Str.class::isInstance)) {
+            return a.items().stream().map(s -> ((Json.Str) s).value()).collect(java.util.stream.Collectors.toSet());
+        }
+        throw new MalformedRequest("the request's " + key + " is not a list of strings");
     }
 
     /** {@code request}'s {@code key}, a JSON object, made a tree of that field alone; else refused by name. */

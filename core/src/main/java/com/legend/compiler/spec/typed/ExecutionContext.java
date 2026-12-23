@@ -205,9 +205,13 @@ public record ExecutionContext(Optional<TypedPackageableRef> mapping,
     public static List<TypedFrom> froms(TypedSpec statement) {
         List<TypedFrom> out = new ArrayList<>();
         ArrayDeque<TypedSpec> work = new ArrayDeque<>();
+        java.util.Set<TypedSpec> seen = TypedSpec.nodeSet();
         work.add(statement);
         while (!work.isEmpty()) {
             TypedSpec t = work.poll();
+            if (!seen.add(t)) {
+                continue;
+            }
             if (t instanceof TypedFrom fr) {
                 out.add(fr);
             }

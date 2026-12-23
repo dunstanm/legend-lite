@@ -112,6 +112,44 @@ class DataSourceServersTest {
         }
     }
 
+    /** erf on each server, by its own function (Trino, ClickHouse) or the lowering's formula (MariaDB, MySQL, MongoDB): a
+     *  value in each of the formula's pieces and one past them, each argument computed. */
+    @Test
+    void erfHasItsValuesOnEachServer() throws Exception {
+        double[] expected = {0.27632639016823696, -0.623240882188418, 0.9985372834133188, -0.9999999999984626, 1.0};
+        for (DatabaseType type : java.util.List.of(DatabaseType.MariaDB, DatabaseType.MySQL, DatabaseType.Trino,
+                DatabaseType.ClickHouse, DatabaseType.MongoDB)) {
+            String rows = rows(type, "|#TDS{id, x\n1, 0.5\n2, -1.25\n3, 4.5\n4, -10.0\n5, 1.0e200}#"
+                    + "->extend(~e: r|erf($r.x * 0.5))->select(~[id, e])->sort(~id->ascending())");
+            List<Double> values = java.util.regex.Pattern.compile("\"e\":([^,}]+)").matcher(rows).results()
+                    .map(m -> Double.valueOf(m.group(1))).toList();
+            assertEquals(expected.length, values.size(), type + ": " + rows);
+            for (int i = 0; i < expected.length; i++) {
+                assertEquals(expected[i], values.get(i), 1e-15, type + ": " + rows);
+            }
+            // of a value that reads a query: erf(0.6)
+            String one = rows(type, "|erf(#TDS{k\n1\n2\n3}#->map(q|$q.k * 0.1)->sum())");
+            assertEquals(0.6038560908479259, Double.parseDouble(one.replaceAll("[^0-9.eE-]", "").replaceAll("^e+", "")), 1e-15,
+                    type + ": " + one);
+        }
+    }
+
+    /** A column drawn at random holds one value for a row, however often it is read, and each row draws its own. */
+    @Test
+    void aDrawnColumnIsDrawnOnceOnEachServer() throws Exception {
+        for (DatabaseType type : java.util.List.of(DatabaseType.MariaDB, DatabaseType.MySQL, DatabaseType.Trino,
+                DatabaseType.ClickHouse, DatabaseType.MongoDB)) {
+            String drawn = "#TDS{id\n1\n2\n3}#->extend(~u: r|random())";
+            for (String step : List.of(drawn, drawn + "->concatenate(#TDS{id, u\n4, 0.5}#)->filter(r|$r.id < 4)",
+                    "#TDS{id\n1\n2\n3}#->extend(~u: r|" + drawn + "->map(q|$q.u)->max()->toOne())")) {
+                assertEquals("[{\"id\":1,\"d\":0.0},{\"id\":2,\"d\":0.0},{\"id\":3,\"d\":0.0}]", rows(type, "|" + step
+                        + "->extend(~d: r|$r.u - $r.u)->select(~[id, d])->sort(~id->ascending())"), type + ": " + step);
+            }
+            assertEquals("[{\"value\":3}]", rows(type, "|#TDS{id\n1\n2\n3}#->extend(~u: r|random())->select(~u)->distinct()"
+                    + "->size()"), type.toString());
+        }
+    }
+
     /** A payload past Trino's statement limit ({@code query.max-length}, the server's setting, 1,000,000 characters
      *  by default; the B checkpoint's correctness audit, C5, 2026-11-11: no longer refused at planning) is refused by
      *  Trino itself, told under the payload's planned label (LOW 4): its digest's head and its size. */

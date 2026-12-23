@@ -434,7 +434,9 @@ final class JoinChainEmission {
                                     Objects.requireNonNull(owner)))));
                 } else {
                     p.expr = Calls.exact(Pure.Lite.LEGACY_NAVIGATE,
-                            List.of(p.expr, slot, targetRows, navCond));
+                            routedSetId == null || com.legend.model.SetId.isDefault(routedSetId, targetClassFqn)
+                                    ? List.of(p.expr, slot, targetRows, navCond)
+                                    : List.of(p.expr, slot, targetRows, navCond, new CString(routedSetId)));
                 }
                 p.classSlots.add(slotAlias);
             } else {

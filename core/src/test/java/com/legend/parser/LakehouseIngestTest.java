@@ -179,7 +179,7 @@ class LakehouseIngestTest {
      *  records: the same records, spans aside (compared as their JSON without spans, which the emitter writes whole). */
     @Test
     void theRecordsGoToJsonAndTextAndBack() {
-        for (String text : List.of(LEGENDS, DESK, WRITTEN)) {
+        for (String text : List.of(LEGENDS, DESK, WRITTEN, OVERWRITTEN)) {
             for (Protocol.Element e : parse(text)) {
                 String json = ProtocolEmitter.emitElement(e);
                 Protocol.Element read = ModelReader.readElement(json);
@@ -241,6 +241,54 @@ class LakehouseIngestTest {
             String message = String.valueOf(assertThrows(ParseException.class, () -> parse(text), text).getMessage());
             assertTrue(message.contains(wrong[1]), wrong[1] + " in: " + message);
         }
+    }
+
+    private static final String OVERWRITTEN = """
+            ###Lakehouse
+            Ingest test::Overwritten Snapshot<CSV> writeMode=BatchMilestoned
+            [
+              HELD( ID: Varchar(8)[1], DAY: StrictDate[1] ) pk=[ ID, DAY ] preprocessors=[ OverwriteOnSnapshot ] ingestPartitionColumns=[ DAY ];
+              COMPARED( ID: Varchar(8)[1] ) pk=[ ID ];
+            ]
+            """;
+
+    /** Whether a snapshot overwrites is its dataset's own setting, among those upstream calls preprocessors: read from its
+     *  text and from Legend's JSON; every other is refused by its name until lite follows it. */
+    @Test
+    void aDatasetSaysThatItsSnapshotOverwrites() {
+        Protocol.PIngest written = ingest(OVERWRITTEN, "test::Overwritten");
+        assertEquals(List.of(new Protocol.PIngestOverwriteOnSnapshot()), written.datasets().get(0).preprocessors());
+        assertEquals(List.of(), written.datasets().get(1).preprocessors());
+        String json = SourceInformation.stripAll(ProtocolEmitter.emitElement(written));
+        String said = "\"preprocessors\":[{\"_type\":\"OverwriteOnSnapshot\"}]";
+        assertTrue(json.contains(said) && json.contains("\"preprocessors\":[]"), json);
+        assertEquals(List.of(), ((Protocol.PIngest) ModelReader.readElement(json.replace(said, "\"preprocessors\":[]")))
+                .datasets().get(0).preprocessors());
+        for (String other : List.of("TrimLeadingWhitespace", "FilterOutExactDuplicateRecords")) {
+            String unread = String.valueOf(assertThrows(IllegalArgumentException.class, () -> ModelReader.readElement(
+                    json.replace("OverwriteOnSnapshot", other))).getMessage());
+            assertTrue(unread.contains(other), unread);
+            refused(OVERWRITTEN.replace("###Lakehouse\n", "").replace("OverwriteOnSnapshot", other), other);
+        }
+    }
+
+    /** Legend writes a dataset's partition as the function that reads it, and first wrote its name alone: either is read,
+     *  and the function written. */
+    @Test
+    void aPartitionIsReadByItsFunctionOrByItsName() {
+        String json = SourceInformation.stripAll(ProtocolEmitter.emitElement(ingest(OVERWRITTEN, "test::Overwritten")));
+        String read = "{\"_type\":\"property\",\"parameters\":[{\"_type\":\"var\",\"name\":\"x\"}],\"property\":\"DAY\"}";
+        String partitions = "\"ingestPartitionColumns\":[{\"_type\":\"lambda\",\"body\":[" + read + "],\"parameters\":[{\"_type\":"
+                + "\"var\",\"name\":\"x\"}]}]";
+        assertTrue(json.contains(partitions), json);
+        for (String either : List.of(json, json.replace(partitions, "\"ingestPartitionColumns\":[\"DAY\"]"))) {
+            assertEquals(List.of("DAY"), ((Protocol.PIngest) ModelReader.readElement(either)).datasets().get(0)
+                    .ingestPartitionColumns());
+        }
+        String more = "{\"_type\":\"func\",\"function\":\"year\",\"parameters\":[" + read + "]}";
+        String unread = String.valueOf(assertThrows(IllegalArgumentException.class, () -> ModelReader.readElement(
+                json.replace("[" + read + "]", "[" + more + "]"))).getMessage());
+        assertTrue(unread.contains("does more than read a column"), unread);
     }
 
     private static String resource(String name) throws IOException {
@@ -361,14 +409,15 @@ class LakehouseIngestTest {
         assertTrue(trade.columns().get(0).primaryKey());
         assertTrue(trade.columns().get(1).notNull(), "the read table's NOT NULL kept");
         assertEquals(new RelationalDataType.Varchar(16), trade.columns().get(1).dataType());
-        // a batch milestoned dataset: upstream's three columns after its own, its key the read table's
+        // a batch milestoned dataset: upstream's three columns after its own
         DatabaseDefinition.TableDefinition quote = ctx.findTableDefinition("desk::DB", "MARKET_QUOTE").orElseThrow();
         assertEquals(List.of("QUOTE_ID", "SYMBOL", "BID", "ASK", "LAKE_DIGEST", "LAKE_IN_ID", "LAKE_OUT_ID"),
                 quote.columns().stream().map(c -> c.name()).toList());
         assertEquals(List.of(new RelationalDataType.Varchar(64), new RelationalDataType.BigInt(),
                 new RelationalDataType.BigInt()), quote.columns().subList(4, 7).stream().map(c -> c.dataType()).toList());
-        assertTrue(quote.columns().subList(4, 7).stream().allMatch(c -> c.notNull() && !c.primaryKey()));
-        assertTrue(quote.columns().get(0).primaryKey(), "the read table's key");
+        assertTrue(quote.columns().subList(4, 7).stream().allMatch(c -> c.notNull()));
+        assertEquals(List.of("QUOTE_ID", "LAKE_IN_ID"), quote.columns().stream().filter(c -> c.primaryKey()).map(c ->
+                c.name()).toList(), "the read table's key, with the batch each version of it came in");
         DatabaseDefinition.TableDefinition world = ctx.findTableDefinition("desk::DB", "WORLD").orElseThrow();
         assertTrue(world.columns().get(0).notNull(), "[1] is NOT NULL");
         assertTrue(!world.columns().get(1).notNull(), "[0..1] is nullable");

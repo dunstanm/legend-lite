@@ -363,8 +363,8 @@ public final class EqSame {
                 && !(decimal instanceof com.legend.compiler.spec.typed.TypedCDecimal);
     }
 
-    /** {@code a = b} of the plan's own bookkeeping, never of a program's values: a name or a number lite wrote, beside
-     *  the column it keeps it in, the two of one type. */
+    /** {@code a = b} of the plan's own bookkeeping, never of a program's values: a name or a number lite wrote, or a
+     *  delivered row's key or digest, beside the column that keeps it, the two of one type. */
     public static SqlExpr ofThePlansOwn(SqlExpr a, SqlExpr b) {
         return SqlExpr.Call.of(SqlFn.EQUAL, a, b);
     }

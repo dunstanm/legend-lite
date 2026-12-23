@@ -261,7 +261,7 @@ export function curveOption(ts: TimeseriesSpec, t: ResultTable, dates: readonly 
   return {
     backgroundColor: 'transparent', animation: false, textStyle: { fontFamily: theme.font },
     ...(head.title !== undefined ? { title: head.title } : {}),
-    grid: { left: 12, right: 24, top: head.top + 34, bottom: 28, containLabel: true },
+    grid: { left: 12, right: 24, top: head.top + 52, bottom: 28, containLabel: true },
     legend: { top: head.top + 4, left: 12, textStyle: { color: theme.ink } },
     tooltip: { trigger: 'axis', formatter: (items: unknown) => {
       const list = items as readonly { seriesName?: string; axisValue?: string; data?: { value: number | null; day: string | null } }[];

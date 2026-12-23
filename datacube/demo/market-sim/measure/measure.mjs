@@ -88,7 +88,7 @@ process.exit(failed ? 1 : 0);
 function report(r) {
   const s = r.startup;
   console.log(`  startup ${s.totalMs} ms (planner ${s.plannerMs}, DuckDB ${s.duckdbMs}, tables' DDL written ${s.ddlMs} and run ${s.tablesMs}, `
-    + `world ${s.worldMs} of which the morning ${s.morningMs} for ${s.morningPrints} prints, desk ${s.deskBuildMs}, plans ${s.planMs})`
+    + `world ${s.worldMs} of which the morning ${s.morningMs} for ${s.morningPrints} prints, the desk read ${s.deskReadMs}, plans ${s.planMs})`
     + ` -- the market's own start (tables and world) ${verdict(s.ddlMs + s.tablesMs + s.worldMs, STARTUP_BUDGET_MS)}`);
   if (r.refused.length > 0) {
     console.log(`  ${r.refused.length} tiles not planned:`);

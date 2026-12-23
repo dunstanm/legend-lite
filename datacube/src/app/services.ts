@@ -150,7 +150,8 @@ export interface ModelWriting {
  */
 export interface QueryReading {
   parse(text: string): Promise<Lambda>;
-  elements(text: string): Promise<unknown[]>;
+  /** The model's elements, of `kinds` alone where given (each a protocol `_type`). */
+  elements(text: string, kinds?: readonly string[]): Promise<unknown[]>;
   /** What a project's model offers a grid; absent on a host that reads no deployment. */
   readonly project?: ProjectReading;
   /** A timeseries series' #TS text, read by core (A3 step 3: the one reader): its canonical text and tree, or why not. */
@@ -192,8 +193,9 @@ export interface LocalEngine {
   readonly planner: Planner;
   /** A planner over another source's model (a page's grids share no model), on the same worker or server. */
   another(model: string, runtime: string, how?: ModelOptions): Planner;
-  /** A model's elements as the compiler reads them: a saved query's project (data spaces, enumerations). */
-  elements(text: string): Promise<unknown[]>;
+  /** A model's elements as the compiler reads them, of `kinds` alone where given: a saved query's project (data spaces,
+   *  enumerations). */
+  elements(text: string, kinds?: readonly string[]): Promise<unknown[]>;
   /** legend-lite's model writer for a table of the host's database, whichever planner plans it (infer.ts). */
   readonly tables: TableModels;
   /** A project's own databases in the host's (C5, engine-client's project-data.ts): a saved query's rows by name. */

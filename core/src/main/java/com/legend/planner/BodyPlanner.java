@@ -104,12 +104,11 @@ public final class BodyPlanner {
     }
 
     public static void collectStores(TypedSpec n, Set<String> out) {
-        if (n instanceof TypedTableReference tr) {
-            out.add(tr.store());
-        }
-        for (TypedSpec c : n.children()) {
-            collectStores(c, out);
-        }
+        n.eachNode(t -> {
+            if (t instanceof TypedTableReference tr) {
+                out.add(tr.store());
+            }
+        });
     }
 
     /** ONE VALUE expression through the ordinary back half (G½ inline →
@@ -162,7 +161,7 @@ public final class BodyPlanner {
                         : ClassLayouts.objectLayoutOf(ctx, t),
                 f -> ctx.findClass(f).isPresent(), ctx.implementations())
                 .sharingRelations(!env.postProcessors().extractCtes()))
-                .withFloatLiteralKind(env::floatLiteralKind);
+                .withTarget(env::targetFacts);
         // D91: the <<equality.Key>> resolver rides EVERY lane — equal()
         // over keyed instances is the key relation on the execute path
         // too (the structural fallback erased class identity and read

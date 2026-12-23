@@ -278,20 +278,26 @@ class DeploymentPlannerTest {
         assertTrue(e.getMessage().contains(message), e.getMessage());
     }
 
-    /** A partitioned dataset compiles, and a deployment that would land it is refused by name, on a tab and on a server;
-     *  one that does not land it is not. */
+    /** A partitioned dataset lands in a tab, where a milestoned one's partitions are part of its key, and on no Deephaven
+     *  server; a deployment that lands none of what it cannot is not refused. */
     @Test
-    void aPartitionedDatasetIsRefusedWhereItWouldLand() {
-        String stores = STORES.replace("pk=[ ID ] writeMode=AppendOnly;",
+    void aPartitionedDatasetIsRefusedWhereItCannotLand() {
+        String partitions = "'s ingest t::Feed's dataset %s is partitioned by [%s] (ingestPartitionColumns), ";
+        String trades = STORES.replace("pk=[ ID ] writeMode=AppendOnly;",
                 "pk=[ ID ] writeMode=AppendOnly ingestPartitionColumns=[ DAY ];");
-        String refusal = "'s ingest t::Feed's dataset TRADES is partitioned by [DAY] (ingestPartitionColumns), and lite"
-                + " lands no dataset by partition yet";
-        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(stores + DEPLOYMENT + ON_DEEPHAVEN);
-        for (String deployment : List.of("t::InTabDeployment", "t::OnDeephaven")) {
-            assertEquals(List.of("the deployment " + deployment + refusal), DeploymentPlanner.validate(ctx, deployment));
-        }
-        assertEquals(List.of(), DeploymentPlanner.validate(Compiler.compileModel(stores + PRODUCT.replace(
-                "t::DB.TRADES", "t::DB.NEWS") + deploysTheProduct()), "t::InTabDeployment"));
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(trades + DEPLOYMENT + ON_DEEPHAVEN);
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::InTabDeployment"));
+        assertEquals(List.of("the deployment t::OnDeephaven" + partitions.formatted("TRADES", "DAY")
+                + "and a Deephaven server's loader lands no dataset by partition"), DeploymentPlanner.validate(ctx,
+                        "t::OnDeephaven"));
+        String quotes = STORES.replace("pk=[ SYM ] writeMode=BatchMilestoned;",
+                "pk=[ SYM ] writeMode=BatchMilestoned ingestPartitionColumns=[ BID ];");
+        assertEquals(List.of("the deployment t::InTabDeployment" + partitions.formatted("QUOTES", "BID") + "which its key"
+                + " [SYM] does not hold: a key could be current in two partitions at once (add it to pk)"),
+                DeploymentPlanner.validate(Compiler.compileModel(quotes + DEPLOYMENT), "t::InTabDeployment"));
+        assertEquals(List.of(), DeploymentPlanner.validate(Compiler.compileModel(quotes + PRODUCT.replace(
+                "  t::Quote: Relational { ~mainTable [t::DB] QUOTES sym: [t::DB] QUOTES.SYM }\n", "")
+                + deploysTheProduct()), "t::InTabDeployment"));
     }
 
     /** A source is read by its specification and a target by its type: a connection written with one kind's type and
@@ -488,6 +494,26 @@ class DeploymentPlannerTest {
                 written.toString());
     }
 
+    /** A field that marks a row deleted and is no column of its dataset: a live target reads the columns alone. */
+    @Test
+    void aFieldThatIsNoColumnMarksNoRowOnALiveTarget() {
+        for (String live : List.of("t::InTab", "t::Server")) {
+            List<String> found = DeploymentPlanner.validate(Compiler.compileModel(STORES + """
+                    ###Lakehouse
+                    Ingest t::Marked Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='OP', deleteValues=['D'])
+                      writeMode=BatchMilestoned [ M( ID: Varchar(8)[1] ) pk=[ ID ]; ]
+                    Deployment t::Live
+                    {
+                      deploys: [ t::Marked ];
+                      sources: [ t::World: [ t::Topics ] ];
+                      live: %s keep [ milestoned: current ];
+                    }
+                    """.formatted(live)), "t::Live");
+            assertTrue(found.stream().anyMatch(p -> p.contains("ingest t::Marked: the ingest t::Marked's dataset M has no"
+                    + " column 'OP', the field its ingest's delete indicator reads")), found.toString());
+        }
+    }
+
     /** A server's own checks (its sources a topic's brokers or a drop location, never the world in a tab), each
      *  refused by name by its validation and by its plan; the checks every live target shares are the tab's, above. */
     private static void refusedOnTheServer(String body, String message) {
@@ -623,8 +649,8 @@ class DeploymentPlannerTest {
                 + " deployment 't::InTabDeployment' runs on DuckDB");
         refusedOn(ctx, "t::InTabDeployment", "|t::Quote.all()->project(~[sym: q|$q.sym])", "the class 't::Quote' is read"
                 + " through a mapping, and the query names none: the deployment 't::InTabDeployment' holds tables");
-        refusedOn(ctx, "t::Archive", "|#I{t::Feed.TRADES}#", "the deployment t::Archive's dataset t::Feed.TRADES is no"
-                + " appended delta of CSV files");
+        refusedOn(ctx, "t::Archive", "|#I{t::Feed.TRADES}#", "the deployment t::Archive's dataset t::Feed.TRADES is not"
+                + " one a history target lands so far");
         refusedOn(ctx, "t::Nowhere", "|#I{t::Feed.TRADES}#", "runtime 't::Nowhere' is not defined");
         refusedOn(Compiler.compileModel(STORES + DEPLOYMENT.replace("appended: LastRows(500), ", "") + QUERIED),
                 "t::InTabDeployment", "|#I{t::Feed.QUOTES}#", "the query runs on the deployment t::InTabDeployment, which"
@@ -664,7 +690,7 @@ class DeploymentPlannerTest {
                 "deploys: [ t::Feed ]; sources", "deploys: [ t::News ]; sources"));
         String why = String.valueOf(DeploymentPlanner.tables(archived).get(3).why());
         assertTrue(why.startsWith("the deployment t::Archive cannot be landed: the deployment t::Archive's dataset"
-                + " t::News.NEWS is no appended delta of CSV files"), why);
+                + " t::News.NEWS is not one a history target lands so far"), why);
         // nor does one whose live connection maps its tables, where no query runs: the others' tables are listed still
         List<DeploymentPlanner.Table> beside = DeploymentPlanner.tables(Compiler.compileModel(STORES + DEPLOYMENT
                 + QUERIED + """

@@ -196,12 +196,7 @@ public final class ProductStatements {
 
     /** Whether any node of {@code body} is one {@code what} names. */
     private static boolean reads(List<TypedSpec> body, java.util.function.Predicate<TypedSpec> what) {
-        for (TypedSpec s : body) {
-            if (what.test(s) || reads(s.children(), what)) {
-                return true;
-            }
-        }
-        return false;
+        return body.stream().anyMatch(s -> s.anyNode(what));
     }
 
     /** The planning environment of a statement on this road over {@code planRows}: the model, the runtime, the
@@ -422,7 +417,7 @@ public final class ProductStatements {
             ObjectSites sites) {
         // the environment's time zone and relation-text facet (PlanEnv.configure, B17 2026-11-17)
         Lowerer made = env.configure(configured(query, streaming, slots, sites)).withOptions(env.options())
-                .withFloatLiteralKind(env::floatLiteralKind);
+                .withTarget(env::targetFacts);
         // a comparison of two whole sides is answered by the planner's statement for it, wherever it stands
         // (RootComparison.over): each side lowered as the statement it is, by a lowerer made as this one. Handed
         // with no condition: the lowering asks for it where the product's own rule lowers the comparison

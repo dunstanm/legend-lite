@@ -284,18 +284,17 @@ export class WasmGrammar {
   }
 
   /**
-   * How a dataset's rows land, as plans (Boundary.ingestPlans: an ingest's make, land and keep, the desk roadmap's C0):
-   * each PlanJson's text the hosts' runner runs (runLoad), and the rows that arrive between two keeps -- never a row.
+   * How datasets' rows land, as plans (Boundary.ingestPlans: an ingest's make, land and keep, the desk roadmap's C0), each
+   * table's in the request's order: PlanJson's text the hosts' runner runs (runLoad) -- never a row.
    */
-  async ingestPlans(request: IngestPlansRequest): Promise<IngestPlans> {
-    const answer = JSON.parse(unfold(await this.#port.ask({ kind: 'ingestPlans', request: JSON.stringify(request) }))) as {
-      readonly make: string; readonly land: string; readonly keep: string | null; readonly keepEvery: number | null;
-    };
-    return {
-      make: planFromAnswer(answer.make),
-      land: planFromAnswer(answer.land),
-      keep: answer.keep === null || answer.keepEvery === null ? null : { plan: planFromAnswer(answer.keep), every: answer.keepEvery },
-    };
+  async ingestPlans(request: IngestPlansRequest): Promise<IngestPlans[]> {
+    const answer = JSON.parse(unfold(await this.#port.ask({ kind: 'ingestPlans', request: JSON.stringify(request) }))) as
+      { readonly make: string; readonly land: string; readonly keep: string | null; readonly keepEvery: number | null }[];
+    return answer.map((a) => ({
+      make: planFromAnswer(a.make),
+      land: planFromAnswer(a.land),
+      keep: a.keep === null || a.keepEvery === null ? null : { plan: planFromAnswer(a.keep), every: a.keepEvery },
+    }));
   }
 
   /**

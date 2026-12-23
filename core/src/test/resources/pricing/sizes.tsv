@@ -1,0 +1,9 @@
+duckdb	values	81587
+duckdb	results	103041
+duckdb	scenarioValues	116970
+postgres	values	105833
+postgres	results	135953
+postgres	scenarioValues	153214
+sqlite	values	198057
+sqlite	results	229175
+sqlite	scenarioValues	244266
