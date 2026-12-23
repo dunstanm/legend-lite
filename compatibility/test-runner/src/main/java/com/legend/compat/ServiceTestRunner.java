@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * THE SERVICE TEST-SUITE RUNNER — runs a {@code Service}'s {@code testSuites}
@@ -306,37 +307,20 @@ public final class ServiceTestRunner implements AutoCloseable {
         return new Program(rt, bound(svc.functionBody(), test));
     }
 
-    /** The service's body with the test's values bound: each parameter the query declares a let of its value, in
-     *  the declared order, ahead of the body's statements. A value the query declares no parameter for is not read.
-     *  A parameter that may be empty and that the test gives no value is empty, of its declared type; the model's
-     *  compile refuses a test that leaves out any other. */
+    /** The service's body with the test's values bound, as the edge binds an execute's: each parameter the query
+     *  declares a let of its value, ahead of the body's statements. */
     public static List<ValueSpecification> bound(ValueSpecification query,
             Protocol.PServiceTestSuite.PSuiteTest test) {
         if (!(query instanceof LambdaFunction lambda)) {
             return List.of(query);
         }
-        Map<String, ValueSpecification> given = new LinkedHashMap<>();
+        Map<String, Supplier<ValueSpecification>> lets = new LinkedHashMap<>();
         if (test.parameters() != null) {
             for (Protocol.PServiceTestSuite.PSuiteParam p : test.parameters()) {
-                given.put(p.name(), p.value());
+                lets.put(p.name(), () -> new AppliedFunction("letFunction", List.of(new CString(p.name()), p.value())));
             }
         }
-        List<ValueSpecification> statements = new ArrayList<>();
-        for (com.legend.protocol.spec.Variable p : lambda.parameters()) {
-            ValueSpecification value = given.get(p.name());
-            if (value == null) {
-                if (p.type() == null || !(p.multiplicity() instanceof com.legend.protocol.Multiplicity.Concrete m
-                        && m.lowerBound() == 0)) {
-                    throw new com.legend.error.NotImplementedException("the test gives the query's parameter '"
-                            + p.name() + "' no value, and it is not one that may be empty");
-                }
-                value = new AppliedFunction("cast", List.of(new com.legend.protocol.spec.PureCollection(List.of(), null),
-                        new com.legend.protocol.spec.TypeAnnotation.Named(p.type())));
-            }
-            statements.add(new AppliedFunction("letFunction", List.of(new CString(p.name()), value)));
-        }
-        statements.addAll(lambda.body());
-        return statements;
+        return com.legend.edge.ExecuteInputs.boundParameters(lambda, lets).body();
     }
 
     /** The TEST PLAN {@code svc}'s test {@code testId} of suite {@code suiteId} runs, as JSON, planned and never run

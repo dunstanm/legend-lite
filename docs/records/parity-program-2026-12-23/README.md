@@ -114,3 +114,4 @@ test-coverage module, whose `testFeatureMatrix.pure` is upstream's own feature m
 
 What the design's first step measured, 2026-12-23: `STEP-0.md`, its tables in `step0/`, its scripts in `scripts/`.
 What step 1 built on it: `STEP-1.md`. The DuckDB floor's dated notes, kept when the rows replaced it: `MIN_PASS-history.md`.
+The causes fixed since, one entry each: `CLIMB.md`.
