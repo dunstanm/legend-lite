@@ -723,13 +723,15 @@ abstract class HistoryLoads {
         left.load(null, "LEFT_OUT", "NAME,ID,and whatever else\n2,b\n");
         assertEquals(List.of("1,a", "1,a"), left.rows("SELECT id, name FROM seen"));
         assertEquals(List.of("2,b"), left.rows("SELECT id, name FROM left_out"));
-        // a line left out still ends where every database ends it: with a quote left open in it, or one that neither
-        // opens nor closes a value, one database would take the rows after it for the line's own text
+        // a line left out ends where every database ends it: one with a line's end inside quotes, or a quote that neither
+        // opens nor closes a value, ends at another byte to each, which would take the rows after it for its own text
         Project titled = new Project(database, "t::Titled", "CSV(quoteCharacter='\"', escapeCharacter='\\\\',"
                 + " headerRowsToSkipCount=1)", "[ TITLED( ID: BigInt, NAME: String ); ]");
-        Map<String, String> open = Map.of("\"Report\n", "line 1 is no row of the file, and ends inside quotes",
-                "Rep\"ort\n", "line 1 has a quote inside a value that is not in quotes",
-                "\"a\"b\"c\"\n", "line 1 has text after a value's closing quote");
+        Map<String, String> open = Map.of("\"Report\n", "line 1 is left out, and has a line's end inside quotes",
+                "\"Rep\rort\",z\n", "line 1 is left out, and has a line's end inside quotes",
+                "Rep\rort\n", "line 1 is left out, and has a carriage return that no line feed follows",
+                "Rep\"ort\n", "line 1 is left out, and has a quote that does not open a value",
+                "\"a\"b\"c\"\n", "line 1 is left out, and has a quote that does not open a value");
         for (Map.Entry<String, String> top : open.entrySet()) {
             String said = refused(top.getKey(), () -> titled.load(null, "TITLED", top.getKey() + "1,a\n2,b\n"));
             assertTrue(said.contains("the file 'TITLED-") && said.contains(top.getValue()), said);
@@ -737,6 +739,11 @@ abstract class HistoryLoads {
         // what else the line holds is its own: it is not read
         titled.load(null, "TITLED", "\"C:\\temp\",\"made \\\"by\\\"\",and whatever else\n1,a\n2,b\n");
         assertEquals(List.of("1,a", "2,b"), titled.rows("SELECT id, name FROM titled ORDER BY id"));
+        // a header that is read is its database's to read, in quotes or not
+        Project quoted = new Project(database, "t::Quoted", "CSV(quoteCharacter='\"', parseHeader=true)",
+                "[ QUOTED( ID: BigInt, NAME: String ); ]");
+        quoted.load(null, "QUOTED", "\"ID\",NAME\n1,a\n");
+        assertEquals(List.of("1,a"), quoted.rows("SELECT id, name FROM quoted"));
         if (mostHeaderLines() < 2) {
             Project more = new Project(database, "t::More", "CSV(headerRowsToSkipCount=2)", "[ MORE( ID: BigInt ); ]");
             String said = refused("two lines", () -> more.load(null, "MORE", "a\nb\n1\n"));

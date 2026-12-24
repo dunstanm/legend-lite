@@ -275,14 +275,14 @@ class HistoryPlannerTest {
             }
             String bars = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(fieldDelimiter='|')"),
                     "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null));
-            assertTrue(bars.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\"|\",\"header\":0}"), bars);
+            assertTrue(bars.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\"|\",\"header\":false}"), bars);
             assertEquals(bars, PlanJson.write(PlanJson.read(bars)));
             String escaped = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(quoteCharacter='\\'',"
                     + " escapeCharacter='\\\\', headerRowsToSkipCount=1)"), "t::Trades", on), "t::D", "t::Trades", files, Set.of(),
                     null));
-            assertTrue(escaped.contains("\"delimiter\":\",\",\"quote\":\"'\",\"escape\":\"\\\\\",\"header\":1}"), escaped);
+            assertTrue(escaped.contains("\"delimiter\":\",\",\"quote\":\"'\",\"escape\":\"\\\\\",\"header\":false,\"skipped\":1}"), escaped);
             assertEquals(escaped, PlanJson.write(PlanJson.read(escaped)));
-            assertTrue(plain.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\",\",\"quote\":\"\\\"\",\"header\":1}"),
+            assertTrue(plain.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\",\",\"quote\":\"\\\"\",\"header\":true}"),
                     plain);
         }
     }

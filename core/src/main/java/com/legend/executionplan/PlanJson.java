@@ -198,8 +198,9 @@ public final class PlanJson {
      *  file's delivery may be {@code copies}, its bytes sent after a statement to a database on another machine, which a
      *  v64 reader does not know.
      *  66 since 2026-12-24 (the same page's step 2(f), a file read as its ingest's format says): a {@code csv} format
-     *  carries its {@code header}, the lines at the file's top that are no rows, may carry its {@code escape}, and may
-     *  have no {@code quote}; a v65 reader would take every such file for one with one header line and a double quote. */
+     *  says whether it has a {@code header}, may carry the lines at its top that it leaves out ({@code skipped}) and its
+     *  {@code escape}, and may have no {@code quote}; a v65 reader would take every such file for one with a header and
+     *  a double quote. */
     public static final int VERSION = 66;
 
     private PlanJson() {
@@ -1048,6 +1049,9 @@ public final class PlanJson {
                     format.put("escape", String.valueOf(csv.escape()));
                 }
                 format.put("header", csv.header());
+                if (csv.skipped() > 0) {
+                    format.put("skipped", csv.skipped());
+                }
             }
             case DataRef.Statements statements -> format.put("_type", "statements");
             case DataRef.DetectedCsv detected -> format.put("_type", "detectedCsv");
@@ -1285,7 +1289,7 @@ public final class PlanJson {
         return switch (o.getString("_type")) {
             case "csv" -> new DataRef.Csv(oneChar(o.getString("delimiter")), o.has("quote") ? (Character) oneChar(
                     o.getString("quote")) : null, o.has("escape") ? (Character) oneChar(o.getString("escape")) : null,
-                    o.getInt("header"));
+                    o.getBool("header"), o.has("skipped") ? o.getInt("skipped") : 0);
             case "statements" -> DataRef.Statements.JSON;
             case "detectedCsv" -> DataRef.DetectedCsv.DETECTED;
             case "parquet" -> DataRef.Parquet.PARQUET;

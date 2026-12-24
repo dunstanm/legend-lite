@@ -131,17 +131,18 @@ public record DataRef(Namespace namespace, String name, String digest, long size
      * @param quote     the character that opens and closes a quoted cell, or null where no cell is quoted
      * @param escape    the character a quoted cell writes before a quote, and before itself; null where it writes the
      *                  quote twice
-     * @param header    how many lines at the file's top are no rows
+     * @param header    whether the file's first record is a header, which the database's own reader reads: it is no row
+     * @param skipped   how many lines at the file's top are left out before anything is read; none where it has a header
      */
     public record Csv(char delimiter, @com.legend.base.Nullable Character quote,
-                      @com.legend.base.Nullable Character escape, int header) implements Format {
+                      @com.legend.base.Nullable Character escape, boolean header, int skipped) implements Format {
 
-        /** The default, upstream's: a comma, a double quote written twice inside a cell, one header line. */
+        /** The default, upstream's: a comma, a double quote written twice inside a cell, a header. */
         public static final Csv DEFAULT = new Csv(',', '"');
 
-        /** One header line, and a quote written twice inside a cell. */
+        /** A header, and a quote written twice inside a cell. */
         public Csv(char delimiter, char quote) {
-            this(delimiter, quote, null, 1);
+            this(delimiter, quote, null, true, 0);
         }
 
         public Csv {
@@ -154,8 +155,9 @@ public record DataRef(Namespace namespace, String name, String digest, long size
                 throw new IllegalArgumentException("a CSV format's delimiter is neither its quote nor its escape, and one"
                         + " with an escape has a quote: '" + delimiter + "', " + quote + ", " + escape);
             }
-            if (header < 0) {
-                throw new IllegalArgumentException("a CSV format has no fewer than 0 header lines: " + header);
+            if (skipped < 0 || header && skipped > 0) {
+                throw new IllegalArgumentException("a CSV format leaves out no fewer than 0 lines, and none where it has"
+                        + " a header: " + skipped);
             }
             if (escape != null && escape.equals(quote)) {
                 escape = null;

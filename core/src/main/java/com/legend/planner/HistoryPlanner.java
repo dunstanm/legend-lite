@@ -145,7 +145,7 @@ public final class HistoryPlanner {
                     + ": a history target lands CSV files");
         }
         return new DataRef(file.namespace(), file.name(), file.digest(), file.size(), new DataRef.Csv(layout.delimiter(),
-                layout.quote(), layout.escape(), layout.header()));
+                layout.quote(), layout.escape(), layout.named(), layout.named() ? 0 : layout.header()));
     }
 
     /** A dataset's table as the model declares it, the name {@link #METADATA} records it by ({@link #tableOf}), the name of

@@ -77,7 +77,7 @@ final class DataLoads {
     /** The bytes {@code file} loads, within its size limit: the model's own text from its load's bundle
      *  ({@code content}), any other file's through {@code stores}, refused once the last of them has been read unless
      *  their size and SHA-256 are the reference's (the design's P6: the plan loads what it was planned against, on
-     *  every machine), and where a line at a CSV file's top that is no row, or its escape character, would be read by one
+     *  every machine), and where a line a CSV file leaves out at its top, or its escape character, would be read by one
      *  database otherwise than by another. */
     static InputStream bytes(com.legend.executionplan.ExecutionPlan.LoadStep.File file,
             java.util.Map<String, String> content, DataStores stores) {

@@ -576,7 +576,7 @@ class JavaEvalLedgerTest {
                     "CsvParts.java",
                     // 2026-12-24, the same page's step 2(f) (a file read as its ingest's format says): a CSV file's bytes
                     // as they pass, unchanged, refused where one database's reader would take them for other rows than
-                    // another's -- a line at the top that is no row and does not end where every reader ends it, an
+                    // another's -- a line left out at the top that does not end where every reader ends it, an
                     // escape character before any character but the quote or itself, a quote written twice beside one,
                     // and what Postgres alone drops, which its driver's class checked until now; no value is read,
                     // converted or compared
