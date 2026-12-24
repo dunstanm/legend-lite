@@ -654,6 +654,7 @@
     "//scripts/corpus:update_parity_0_test",
     "//scripts/corpus:update_parity_1_test",
     "//scripts/corpus:update_parity_2_test",
+    "//scripts/corpus:update_pure_tests_test",
     "//test-runner:runner_tests_integration",
     "//test-runner:runner_tests_testplan"
    ]
@@ -1883,7 +1884,8 @@
    "//compatibility/test-runner:stress_suites_h2",
    "//scripts/corpus:update_parity_0_test",
    "//scripts/corpus:update_parity_1_test",
-   "//scripts/corpus:update_parity_2_test"
+   "//scripts/corpus:update_parity_2_test",
+   "//scripts/corpus:update_pure_tests_test"
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
