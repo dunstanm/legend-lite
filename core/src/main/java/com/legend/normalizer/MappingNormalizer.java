@@ -146,18 +146,17 @@ public final class MappingNormalizer {
     public static NormalizedModel normalize(ParsedModel parsed, ModelBuilder model,
             java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
         com.legend.base.RunScope.planning("normalize a model's mappings (phase E)");
-        LiftedViews views = new LiftedViews(parsed, model);
+        SynthesizedNames names = new SynthesizedNames(parsed);
+        LiftedViews views = new LiftedViews(parsed, model, names);
         views.liftAll(wallSink);
-        // E.1 alone, as a test reads it: every mapping expanded now, its functions as written (E.6, resolving their
-        // names, is ModelNormalizer's)
-        return normalize(parsed, model, wallSink, views, null).expanded();
+        // E.1 alone, as a test reads it: every mapping expanded now
+        return normalize(parsed, model, wallSink, views, names).expanded();
     }
 
     /** {@code views}: the lifted view bodies (E.5), built by the caller BEFORE
      *  this phase and read by every view-expansion site through the mapping
-     *  handle — never computed here twice. {@code names}: E.6, which a mapping
-     *  expanded on demand runs on what it writes (null: the functions stay as
-     *  written).
+     *  handle — never computed here twice. {@code names}: the names a mapping's
+     *  own text is written in, which each mapping's record carries its section of.
      *
      *  <p>THE NORMALIZER ON DEMAND (docs/designs/2026-12-16-normalizer-on-demand.md): every legacy mapping's
      *  record is checked here (the pre-pass, on every route); a STRICT build leaves each one's expansion -- its
@@ -166,7 +165,7 @@ public final class MappingNormalizer {
      *  diagnoses the whole module at once, so it expands each mapping here, walling a failure, as before. */
     static NormalizedModel normalize(ParsedModel parsed, ModelBuilder model,
             java.util.@com.legend.base.Nullable Map<String, String> wallSink, LiftedViews views,
-            @com.legend.base.Nullable SynthesizedNames names) {
+            SynthesizedNames names) {
         Objects.requireNonNull(parsed, "parsed");
         Objects.requireNonNull(model, "model");
         List<com.legend.model.MappingExpansion> expansions = new ArrayList<>();
@@ -187,7 +186,7 @@ public final class MappingNormalizer {
         // fixed — a mapping's synthesis never depends on which mappings
         // normalized before it (T4.1 step 2, verified item 1).
         java.util.Map<String, ResolvedMapping> resolved =
-                MappingPrePass.run(parsed, model, wallSink, views);
+                MappingPrePass.run(parsed, model, wallSink, views, names);
         for (PackageableElement el : parsed.elements()) {
             if (el instanceof LegacyMappingDefinition md) {
                 ResolvedMapping pp = resolved.get(md.qualifiedName());
@@ -201,7 +200,7 @@ public final class MappingNormalizer {
                 // stamped on the compiled mapping — never the shared index.
                 LegacyExpansion expansion = new LegacyExpansion(pp, model,
                         resolvedStores.getOrDefault(md.qualifiedName(), java.util.Map.of()),
-                        resolved, wallSink == null, names);
+                        resolved, wallSink == null);
                 records.add(expansion);
                 if (wallSink == null) {
                     // expanded when first needed (the index runs it at most once)
@@ -242,13 +241,13 @@ public final class MappingNormalizer {
         // Lifted realizing functions are ordinary top-level elements
         // (docs/CLEAN_SHEET_INVERSION.md §1) — appended after the
         // structural elements, never stored on the mapping record.
-        out.addAll(names == null ? lifted : names.resolve(lifted));
+        out.addAll(lifted);
         return new NormalizedModel(out, parsed.imports(), legacySurfaces, expansions, records);
     }
 
     /**
      * ONE legacy mapping's expansion: its synthesis ({@link #normalizeMapping}, unchanged) over the record its
-     * pre-pass resolved, then E.6 over what it wrote. Run once: by the index at the first lookup that needs the
+     * pre-pass resolved. Run once: by the index at the first lookup that needs the
      * mapping (a strict build), or here at once (a tolerant build). Its ledger is its own, made when it runs, so a
      * mapping's expansion never depends on when it runs (the record's spike 2: every mapping of the benchmark and
      * stress models expanded after the model was built is the one phase E expanded).
@@ -259,19 +258,16 @@ public final class MappingNormalizer {
         private final java.util.Map<String, String> stores;
         private final java.util.Map<String, ResolvedMapping> resolved;
         private final boolean strict;
-        private final @com.legend.base.Nullable SynthesizedNames names;
         private final List<String> mappedClasses;
         private final List<String> substitutedStores;
 
         LegacyExpansion(ResolvedMapping pp, ModelBuilder model, java.util.Map<String, String> stores,
-                java.util.Map<String, ResolvedMapping> resolved, boolean strict,
-                @com.legend.base.Nullable SynthesizedNames names) {
+                java.util.Map<String, ResolvedMapping> resolved, boolean strict) {
             this.pp = pp;
             this.model = model;
             this.stores = stores;
             this.resolved = resolved;
             this.strict = strict;
-            this.names = names;
             List<String> classes = new ArrayList<>();
             for (ClassMapping cm : pp.surface().classMappings()) {
                 classes.add(cm.className());
@@ -319,7 +315,7 @@ public final class MappingNormalizer {
                 }
                 throw ModelException.attributed(e, pp.qualifiedName());
             }
-            return new Expanded(x.mapping(), names == null ? x.functions() : names.resolve(x.functions()));
+            return new Expanded(x.mapping(), x.functions());
         }
 
         @Override
@@ -361,7 +357,7 @@ public final class MappingNormalizer {
             if (failure instanceof ModelException e && e.element() == null) {
                 failure = ModelException.attributed(e, pp.qualifiedName());
             }
-            return new Checked(names == null ? functions : names.resolve(functions), failure);
+            return new Checked(functions, failure);
         }
 
         Written write() {
@@ -483,12 +479,13 @@ public final class MappingNormalizer {
                                         declaredPrimaryKeyColumns(cm),
                                         cm instanceof ClassMapping.Inheritance,
                                         ledger.operationMembers.getOrDefault(
-                                                ResolvedMapping.idOf(cm), List.of()))
+                                                ResolvedMapping.idOf(cm), List.of()),
+                            cm instanceof ClassMapping.Union merged && merged.merge())
                                 : new MappingDefinition.ClassBinding.Pure(
                                         cm.className(), cm.setId(),
                                         cm.extendsSetId(), /*root*/ false,
                                         setFn.qualifiedName(),
-                                        declaredPrimaryKeyColumns(cm)));
+                                        declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model)));
                     } catch (NotImplementedException | ModelException e) {
                         // per-SET fault isolation, same line as per-class
                         if (e instanceof ModelException && !com.legend.error.CompileKind.raisedAtRun(e)) {
@@ -551,11 +548,12 @@ public final class MappingNormalizer {
                             declaredPrimaryKeyColumns(cm),
                             cm instanceof ClassMapping.Inheritance,
                             ledger.operationMembers.getOrDefault(
-                                    ResolvedMapping.idOf(cm), List.of()))
+                                    ResolvedMapping.idOf(cm), List.of()),
+                            cm instanceof ClassMapping.Union merged && merged.merge())
                     : new MappingDefinition.ClassBinding.Pure(
                             cm.className(), cm.setId(), cm.extendsSetId(),
                             cm.root(), fn.qualifiedName(),
-                            declaredPrimaryKeyColumns(cm)));
+                            declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model)));
         }
         // a set the mapping writes and the model does not keep (a merge Operation): a line that goes to it is refused
         // with this reason, never read from another set of its class
@@ -747,7 +745,7 @@ public final class MappingNormalizer {
             } else {
                 classBindings.add(new MappingDefinition.ClassBinding.Pure(
                         cb.classFqn(), cb.setId(), cb.extendsSetId(),
-                        cb.root(), fnFqn, cb.primaryKeyColumns()));
+                        cb.root(), fnFqn, cb.primaryKeyColumns(), List.of()));
             }
         }
         List<MappingDefinition.AssociationBinding> assocBindings =
@@ -1142,10 +1140,9 @@ public final class MappingNormalizer {
                         false, false));
                 continue;
             }
-            if (c.binding() != null) {
-                // read through an external format's Binding (legend-engine's transformer): lite reads through none
-                // yet, so the property is left out of the instance and a query that reads it is refused; the
-                // binding's rule is the record's (MappingReferences.relationColumns)
+            String bound = BoundDocument.readClass(ownerClassFqn, c.property(), c.binding(), model);
+            if (c.binding() != null && bound == null) {
+                // not read yet: left out of the instance, so a query that reads it is refused
                 continue;
             }
             // a ROW-EXPRESSION binding (explicit-src form) rebinds $src to THIS row
@@ -1159,7 +1156,8 @@ public final class MappingNormalizer {
                 read = translateEnumeratedSource(c.property(), c.enumMappingId(),
                         read, md, ownerClassFqn, model);
             }
-            fields.put(c.property(), new KeyExpression(read, false, false));
+            fields.put(c.property(), new KeyExpression(
+                    bound == null ? read : BoundDocument.instance(bound, read, model), false, false));
         }
     }
 
@@ -1964,7 +1962,7 @@ public final class MappingNormalizer {
             // string quotes before casting to the declared property type.
             ValueSpecification value = (prop.type() instanceof TypeExpression.NameRef nr)
                     ? Calls.platform("to", List.of(get,
-                            new TypeAnnotation.Named(new TypeExpression.NameRef(nr.name()))))
+                            Calls.type(nr.name())))
                     : get;
             fields.put(prop.name(), new KeyExpression(value, false, false));
         }
@@ -2054,9 +2052,10 @@ public final class MappingNormalizer {
      * conditions resolve against.
      */
     static RelationalParts synthTableBackedParts(ResolvedMapping md,
-                                                             ClassMapping.Relational rcm,
+                                                             ClassMapping.Relational written,
                                                              ModelBuilder model, MappingLedger ledger,
                                                               @com.legend.base.Nullable ValueSpecification sourceOverride) {
+        ClassMapping.Relational rcm = UnionSynthesis.readLines(md, written, model);
         // A mapping ~filter whose first join is (INNER) row-explodes:
         // the engine swaps the main table for a subselect that joins the
         // filter chain, applies the condition, and projects every base
@@ -2089,7 +2088,7 @@ public final class MappingNormalizer {
         // TableReferenceChecker serves both surfaces.
         Pipeline p = new Pipeline(sourceOverride != null ? sourceOverride
                 : Calls.tableRead(mainDb, mainTable),
-                ledger, md.views());
+                ledger, md.views(), md.names());
         UnionSynthesis.classifyUnionRoutes(md, rcm, model, p);
 
         // Pass 1: structural chain emission (Join, JoinTerminalColumn,
@@ -2236,15 +2235,11 @@ public final class MappingNormalizer {
             if (p.droppedRoutedProps.contains(pm.propertyName())) {
                 continue;   // dropped route: no binding (loud at demand)
             }
-            if (pm.binding() != null) {
-                // read through a Binding: the column holds the class's text, which lite decodes through none yet
-                // (register S1), so the set leaves the property out, as a relation function's set does, and a query
-                // that reads it is refused (PR #407's second audit, S-b: the column was read into the class's
-                // property, which lite's edition refused at compile, a gap of lite's failing a compile)
-                continue;
+            if (notReadThroughItsBinding(pm, rcm.className(), !rcm.groupBy().isEmpty(), model)) {
+                continue;   // left out of the instance, so a query that reads it is refused
             }
             CtorField cf = translatePmToField(pm, rowBind, tableScope, mainTable, p,
-                    rcm.className(), md, model, !rcm.groupBy().isEmpty());
+                    rcm.className(), md, model, grouped);
             again = putField(fields, again, rcm.propertyMappings(), pm, cf, rcm.className(), model);
         }
         return new RelationalParts(p.expr, rowBind, fields, again);
@@ -2418,23 +2413,54 @@ public final class MappingNormalizer {
 
     private record CtorField(String name, ValueSpecification value, boolean isLocal) {}
 
+    /** Whether {@code pm} has a Binding lite does not read its property through ({@link BoundDocument}). */
+    private static boolean notReadThroughItsBinding(PropertyMapping pm, String owner, boolean grouped,
+            ModelBuilder model) {
+        return pm.binding() != null
+                && (grouped || BoundDocument.readClass(owner, pm.propertyName(), pm.binding(), model) == null);
+    }
+
     private static CtorField translatePmToField(PropertyMapping pm, Variable rowBind,
                                                Map<String, ValueSpecification> tableScope,
                                                String defaultTable, Pipeline pipeline,
                                                String ownerClassFqn, ResolvedMapping md,
                                                ModelBuilder model,
                                                boolean underGroupBy) {
+        CtorField read = readField(pm, rowBind, tableScope, defaultTable, pipeline, ownerClassFqn, md, model,
+                underGroupBy);
+        String bound = BoundDocument.readClass(ownerClassFqn, pm.propertyName(), pm.binding(), model);
+        return bound == null ? read
+                : new CtorField(read.name(), BoundDocument.instance(bound, read.value(), model), read.isLocal());
+    }
+
+    private static CtorField readField(PropertyMapping pm, Variable rowBind,
+                                               Map<String, ValueSpecification> tableScope,
+                                               String defaultTable, Pipeline pipeline,
+                                               String ownerClassFqn, ResolvedMapping md,
+                                               ModelBuilder model,
+                                               boolean underGroupBy) {
         // Under ~groupBy, every PM (key-matching or aggregate) reads
-        // from the post-groupBy row by its own property name (the
-        // groupBy/agg ColSpec was named after the PM).
+        // from the post-groupBy row by its grouped column (a navigation
+        // by its slot); an enumeration's holds its code, decoded here. A
+        // line that is neither a key nor an aggregate has no column: it
+        // reads one of its own name, which the typer refuses on it.
         if (underGroupBy) {
-            return new CtorField(pm.propertyName(),
-                    new AppliedProperty(rowBind, pm.propertyName()), false);
+            ValueSpecification read = new AppliedProperty(rowBind,
+                    pipeline.groupedColumns.getOrDefault(pm.propertyName(), pm.propertyName()));
+            return new CtorField(pm.propertyName(), switch (pm) {
+                case PropertyMapping.EnumeratedColumn ec -> translateEnumeratedSource(
+                        ec.propertyName(), ec.enumMappingId(), read, md, ownerClassFqn, model);
+                case PropertyMapping.EnumeratedExpression ee -> translateEnumeratedSource(
+                        ee.propertyName(), ee.enumMappingId(), read, md, ownerClassFqn, model);
+                case PropertyMapping.JoinTerminalColumn jtc when jtc.enumMapped() -> translateEnumeratedSource(
+                        jtc.propertyName(), jtc.enumMappingId(), read, md, ownerClassFqn, model);
+                default -> read;
+            }, false);
         }
         return switch (pm) {
             case PropertyMapping.EnumeratedExpression ee -> new CtorField(ee.propertyName(),
                     translateEnumeratedSource(ee.propertyName(), ee.enumMappingId(),
-                            RelOpTranslator.translate(ee.expression(), tableScope, null,
+                            RelOpTranslator.value(ee.expression(), tableScope, null,
                                     rowBind, pipeline.view()),
                             md, ownerClassFqn, model),
                     false);
@@ -2449,7 +2475,7 @@ public final class MappingNormalizer {
                     false);
             case PropertyMapping.Expression expr -> new CtorField(expr.propertyName(),
                     DeclaredCoercions.coerceToDeclaredNumeric(
-                            RelOpTranslator.translate(expr.expression(), tableScope, null,
+                            RelOpTranslator.value(expr.expression(), tableScope, null,
                                     rowBind, pipeline.view()),
                             expr.propertyName(), ownerClassFqn, model),
                     false);
@@ -2468,7 +2494,7 @@ public final class MappingNormalizer {
                 Map<String, ValueSpecification> scope = new LinkedHashMap<>(tableScope);
                 String terminalTable = pipeline.aliasToTargetTable.get(alias);
                 if (terminalTable != null) scope.put(terminalTable, subRow);
-                ValueSpecification read = RelOpTranslator.translate(
+                ValueSpecification read = RelOpTranslator.value(
                         jtc.terminalColumn(), scope, null, rowBind, pipeline.view());
                 yield new CtorField(jtc.propertyName(),
                         jtc.enumMapped()
@@ -2538,6 +2564,9 @@ public final class MappingNormalizer {
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
         Map<String, KeyExpression> again = Map.of();
         for (PropertyMapping sub : subPms) {
+            if (notReadThroughItsBinding(sub, innerFqn, false, model)) {
+                continue;
+            }
             // Join sub-PMs read the slot Pass 1 hoisted into the TOP
             // pipeline (the embedded instance shares the owner's row) —
             // translatePmToField's Join arm resolves it via innerFqn.
@@ -2796,7 +2825,8 @@ public final class MappingNormalizer {
             String defaultTable, ResolvedMapping md, Pipeline p,
             String ownerClassFqn, ModelBuilder model) {
         ValueSpecification colRead = RelOpTranslator.columnRead(ec.table(), ec.column(),
-                tableScope, defaultTable, p == null ? RelOpTranslator.PipelineView.NONE : p.view());
+                tableScope, defaultTable,
+                p == null ? RelOpTranslator.PipelineView.outside(true, md.names()) : p.view());
         return translateEnumeratedSource(ec.propertyName(), ec.enumMappingId(),
                 colRead, md, ownerClassFqn, model);
     }
@@ -3271,8 +3301,7 @@ public final class MappingNormalizer {
             if (v instanceof AppliedFunction gf && com.legend.builtin.NativeFn.RowGetter.GET.property().equals(gf.function())
                     && primitiveName != null) {
                 v = Calls.platform("to", List.of(v,
-                        new TypeAnnotation.Named(
-                                new TypeExpression.NameRef(primitiveName))));
+                        Calls.type(primitiveName)));
             }
             if ("Boolean".equals(primitiveName)) {
                 v = booleanizeCaseLiterals(v);

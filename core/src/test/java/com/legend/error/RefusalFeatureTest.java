@@ -18,16 +18,17 @@ class RefusalFeatureTest {
 
     private static final String MODEL = """
             ###Pure
-            Class f::Src { id: Integer[1]; name: String[0..1]; names: String[*]; }
+            Class f::Src { id: Integer[1]; name: String[0..1]; names: String[*]; all() { $this.names->joinStrings(',') }: String[1]; first() { $this.id + 1 }: Integer[1]; }
             Class f::Part { name: String[1]; }
             Association f::Parts { whole: f::Src[0..1]; parts: f::Part[*]; }
             Association f::Main { of: f::Src[0..1]; main: f::Part[0..1]; }
             Class f::View
             {
-              id: Integer[1]; any: Boolean[1]; alone: Boolean[1];
+              id: Integer[1]; loud: String[*]; each: String[*]; any: Boolean[1]; alone: Boolean[1];
               routed: f::Named[0..1]; passed: f::Part[0..1];
             }
-            Class f::Calls { kept: String[1]; made: f::Part[1]; }
+            Class f::Calls { kept: String[1]; loud: String[*]; all: String[1]; made: f::Part[1]; derived: Integer[1]; called: Integer[1]; }
+            function f::twice(s: f::Src[1]): Integer[1] { $s.id * 2 }
             Class f::Named { name: String[1]; }
             Class f::Row { id: Integer[1]; best: Integer[0..1]; }
             ###Relational
@@ -44,6 +45,8 @@ class RefusalFeatureTest {
               {
                 ~src f::Src
                 id: $src.id,
+                loud: $src.names->map(n|$n->toUpper()),
+                each: $src.name->map(n|$src.names),
                 any: $src.parts->isNotEmpty(),
                 alone: $src.main->isNotEmpty(),
                 routed[named]: $src.main,
@@ -51,7 +54,7 @@ class RefusalFeatureTest {
               }
               *f::Row: Relational { ~mainTable [f::DB] T id: [f::DB] T.ID, best: array_max([f::DB] T.NAME) }
             )
-            Mapping f::Chained ( *f::Calls: Pure { ~src f::Src kept: $src.names->filter(n|$n != 'x')->joinStrings(','), made: ^f::Part(name = $src.id->toString()) } )
+            Mapping f::Chained ( *f::Calls: Pure { ~src f::Src kept: $src.names->filter(n|$n != 'x')->joinStrings(','), loud: $src.names->map(n|$n->toUpper()), all: $src.all(), made: ^f::Part(name = $src.id->toString()), derived: $src.first, called: f::twice($src) } )
             ###Connection
             ModelChainConnection f::Chain { mappings: [ f::M ]; }
             RelationalDatabaseConnection f::C { store: f::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
@@ -73,14 +76,15 @@ class RefusalFeatureTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"any, M2M_TRANSFORM_OVER_TO_MANY", "alone, M2M_TRANSFORM", "routed.name, M2M_NESTED_SET",
-            "passed.name, M2M_COMPLEX_PROPERTY"})
+    @CsvSource({"loud, M2M_TRANSFORM_OVER_TO_MANY", "each, M2M_TRANSFORM_OVER_TO_MANY", "any, M2M_TRANSFORM_OVER_TO_MANY",
+            "alone, M2M_TRANSFORM", "routed.name, M2M_NESTED_SET", "passed.name, M2M_COMPLEX_PROPERTY"})
     void aPropertyRefusedAtUseNamesIt(String read, CatalogFeature feature) {
         assertEquals(feature, of("|f::View.all()->project(~[v: x|$x." + read + "])", "f::R"));
     }
 
     @ParameterizedTest
-    @CsvSource({"kept, M2M_TRANSFORM", "made.name, M2M_TARGET_INSTANTIATION"})
+    @CsvSource({"kept, M2M_TRANSFORM", "loud, M2M_TRANSFORM_OVER_TO_MANY", "all, M2M_DERIVED_SOURCE_PROPERTY",
+            "derived, M2M_DERIVED_SOURCE_PROPERTY", "called, M2M_TRANSFORM", "made.name, M2M_TARGET_INSTANTIATION"})
     void aTransformOverAChainedSourceNamesIt(String read, CatalogFeature feature) {
         assertEquals(feature, of("|f::Calls.all()->project(~[v: x|$x." + read + "])", "f::Over"));
     }

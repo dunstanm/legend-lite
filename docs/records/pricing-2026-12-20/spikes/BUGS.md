@@ -2,8 +2,8 @@
 
 The user, 2026-12-21: "We should definitely fix all of these bugs … Let's write down list of bugs so we don't lose
 them". Each is to be fixed in lite as a product change, with its own tests; the spike's workaround is named only to say
-how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 6, 10, 12, 16, 17, 25, 32,
-33 and 35, but for what each says is left.
+how the spike got past it. Evidence is in this folder's README and scripts. Fixed so far: 6, 10, 12, 16, 17, 25, 28,
+32, 33 and 35, but for what each says is left.
 
 ## Wrong answers
 
@@ -52,6 +52,16 @@ how the spike got past it. Evidence is in this folder's README and scripts. Fixe
       ("reference names unresolvable even after isolation"), and a window's column compared in there is refused.
     - *Fix:* a row's column is looked for in that row alone, and a group or a window that is read from inside becomes a
       level of its own. Found by the random programs of 35.
+42. **A comparison with a column that a left join left empty is empty, not false.** `l->join(r, JoinKind.LEFT,
+    ..)->extend(~x: t | $t.F == false)` answers nothing for a row of `l` that found no row of `r`, where Pure answers
+    false. So `if(($t.F == false) == false, |1, |0)` answers 0 there, where 1 is right. A filter on `$t.F == false` is
+    right, and so is `$t.F != false`.
+    - *Measured:* DuckDB; lite's SQL lacks the guard, so on every database.
+    - *When:* `F` is never empty in its own table. Where it can be, lite guards the comparison (`COALESCE(.., FALSE)`).
+    - *Why:* lite asks whether a side may be empty of its declaration (`Equalities.mayHoldNoValue`), and in Pure a left join
+      leaves its columns declared as they were.
+    - *Fix:* ask the join too: its SQL tree already knows which side it can leave empty (`SqlSource.Join.Kind.padsRight`).
+      Found while pricing a leg that has no index.
 
 ## Correct programs refused
 
@@ -214,14 +224,17 @@ how the spike got past it. Evidence is in this folder's README and scripts. Fixe
     - *Fix:* each of those walks visits a node once (`docs/designs/2026-12-22-planning-visits-once.md`). The two
       programs plan in 0.18 and 0.38 s, and lite writes the same SQL byte for byte. Forty lets in any of those places,
       each reading the one before it twice, plan in under 0.1 s.
-28. **A let over a class query, or one read inside a filter, is written out again at every read.** A let over a table
-    or a list is not: it is one common table expression, however often it is read.
+28. **A let over a class query, or one read inside a filter, is written out again at every read.** *The first half is
+    fixed.* A let over a table or a list is not: it is one common table expression, however often it is read.
     - *Measured (2026-12-22):* twelve lets over `Person.all()`, each joining the one before it to itself, came to
       1,139,867 characters and read the table 4,096 times. Twelve over a table, each filtering the one before it by a
       count of its own rows (`$a->filter(r | $a->filter(q | $q.id == $r.id)->size() > 0)`), came to 384,754.
-    - *Why:* the class query is turned into a query of its table at each read, so each read is a different object, and
+    - *Why:* the class query was turned into a query of its table at each read, so each read was a different object, and
       only one object read twice is shared. What a filter reads is written inside that filter.
-    - *Fix:* a design of its own, since it changes the SQL.
+    - *Fixed (2026-12-23):* a class query is turned into a query of its table once under each mapping
+      (`docs/designs/2026-12-23-a-class-step-is-written-once.md`). The first twelve come to 1,246 characters and read the
+      table once.
+    - *Left:* what a filter reads.
 29. **A formula's lets are lowered again at each read.** The SQL is short, since what repeats is computed once in it,
     but lite works through the formula's every path to write it.
     - *Measured (2026-12-22):* sixteen lets of a number, each reading the one before it twice (`$x * 0.5 + $x * 0.25`),

@@ -16,7 +16,7 @@ corpus	DuckDB	meta::pure::graphFetch::tests::m2m2r::milestoning::nonMilestonedSo
 corpus	DuckDB	meta::pure::lineage::scanColumns::test	0	0	0	0	0	1
 corpus	DuckDB	meta::pure::lineage::scanRelations::test	0	0	0	0	0	0
 corpus	DuckDB	meta::pure::router::preeval::tests	0	0	0	0	0	1
-corpus	DuckDB	meta::pure::tds::tests::extensions	11	15760	299384	39	1225	0
+corpus	DuckDB	meta::pure::tds::tests::extensions	11	13616	228264	27	805	0
 corpus	DuckDB	meta::pure::tds::toRelation	0	0	0	0	0	2
 corpus	DuckDB	meta::relational::functions::sqlQueryToString::debugPrint	0	0	0	0	0	0
 corpus	DuckDB	meta::relational::functions::sqlQueryToString::default	0	0	0	0	0	1
@@ -40,7 +40,7 @@ corpus	DuckDB	meta::relational::graphFetch::tests::union::relationalGraphFetchUn
 corpus	DuckDB	meta::relational::graphFetch::tests::union::rootLevel	2	1053	18178	4	0	0
 corpus	DuckDB	meta::relational::metamodel::execute::tests	0	0	268	0	0	5
 corpus	DuckDB	meta::relational::tds::schema::tests	0	0	0	0	0	1
-corpus	DuckDB	meta::relational::testDataGeneration::tests	184	885109	4368632	1342	195432	2
+corpus	DuckDB	meta::relational::testDataGeneration::tests	184	875733	4329512	1278	192566	2
 corpus	DuckDB	meta::relational::testDataGeneration::tests::alloy	72	241788	784284	0	51907	13
 corpus	DuckDB	meta::relational::tests::advanced::contractmoneyscenario	2	690	19178	2	0	0
 corpus	DuckDB	meta::relational::tests::advanced::failures	0	0	536	0	0	0
@@ -66,7 +66,7 @@ corpus	DuckDB	meta::relational::tests::functions::pureToSqlQuery::calendarAggreg
 corpus	DuckDB	meta::relational::tests::functions::sqlstring	0	0	0	0	0	14
 corpus	DuckDB	meta::relational::tests::getter	2	380	6688	0	0	0
 corpus	DuckDB	meta::relational::tests::groupBy	46	14023	326307	15	445	0
-corpus	DuckDB	meta::relational::tests::groupBy::datePeriods	2	1477	92344	4	165	0
+corpus	DuckDB	meta::relational::tests::groupBy::datePeriods	2	1382	90860	4	107	0
 corpus	DuckDB	meta::relational::tests::injection	0	0	0	0	0	0
 corpus	DuckDB	meta::relational::tests::json	0	0	0	0	0	1
 corpus	DuckDB	meta::relational::tests::loadCsv	2	372	4211	0	0	0
@@ -87,7 +87,7 @@ corpus	DuckDB	meta::relational::tests::mapping::embedded::advanced	28	5195	20553
 corpus	DuckDB	meta::relational::tests::mapping::embedded::advanced::inline::nested	13	3232	76806	5	30	0
 corpus	DuckDB	meta::relational::tests::mapping::embedded::advanced::inline::targetid	8	1479	47008	0	172	0
 corpus	DuckDB	meta::relational::tests::mapping::embedded::optionalNumeric	3	509	9062	0	0	0
-corpus	DuckDB	meta::relational::tests::mapping::enumeration	5	3570	64595	0	32	0
+corpus	DuckDB	meta::relational::tests::mapping::enumeration	5	3468	62981	0	0	0
 corpus	DuckDB	meta::relational::tests::mapping::extend::all	2	655	14234	2	0	0
 corpus	DuckDB	meta::relational::tests::mapping::extend::distinct	2	495	12160	2	0	0
 corpus	DuckDB	meta::relational::tests::mapping::extend::embeddedPropertyMapping	2	432	11930	0	0	0
@@ -129,7 +129,7 @@ corpus	DuckDB	meta::relational::tests::mapping::sqlFunction::acos	2	746	9362	0	3
 corpus	DuckDB	meta::relational::tests::mapping::sqlFunction::asin	2	746	9364	0	315	0
 corpus	DuckDB	meta::relational::tests::mapping::sqlFunction::atan	2	128	8014	0	0	0
 corpus	DuckDB	meta::relational::tests::mapping::sqlFunction::atan2	2	164	8524	0	20	0
-corpus	DuckDB	meta::relational::tests::mapping::sqlFunction::base64	1	297	6189	0	74	0
+corpus	DuckDB	meta::relational::tests::mapping::sqlFunction::base64	1	291	6183	0	74	0
 corpus	DuckDB	meta::relational::tests::mapping::sqlFunction::castInteger	2	176	8121	0	22	0
 corpus	DuckDB	meta::relational::tests::mapping::sqlFunction::ceiling	2	182	8093	0	27	0
 corpus	DuckDB	meta::relational::tests::mapping::sqlFunction::cos	2	123	7997	0	0	0
@@ -210,7 +210,7 @@ corpus	DuckDB	meta::relational::tests::projection::filter::dates	1	160	3162	0	0	
 corpus	DuckDB	meta::relational::tests::projection::filter::dates::adjust	2	441	7662	0	0	0
 corpus	DuckDB	meta::relational::tests::projection::filter::dates::firstDay	7	847	19047	0	0	0
 corpus	DuckDB	meta::relational::tests::projection::filter::dates::now	0	0	0	0	0	0
-corpus	DuckDB	meta::relational::tests::projection::filter::dates::recent	3	768	15730	0	164	0
+corpus	DuckDB	meta::relational::tests::projection::filter::dates::recent	3	493	11759	0	0	0
 corpus	DuckDB	meta::relational::tests::projection::filter::dates::today	0	0	0	0	0	0
 corpus	DuckDB	meta::relational::tests::projection::filter::greaterThan	2	188	6054	0	0	0
 corpus	DuckDB	meta::relational::tests::projection::filter::greaterThanEqual	1	76	2500	0	0	0
@@ -329,7 +329,7 @@ corpus	H2	meta::pure::graphFetch::tests::m2m2r::milestoning::nonMilestonedSource
 corpus	H2	meta::pure::lineage::scanColumns::test	0	0	0	0	0	1
 corpus	H2	meta::pure::lineage::scanRelations::test	0	0	0	0	0	0
 corpus	H2	meta::pure::router::preeval::tests	0	0	0	0	0	1
-corpus	H2	meta::pure::tds::tests::extensions	11	21298	312859	39	1722	3
+corpus	H2	meta::pure::tds::tests::extensions	11	18306	240699	27	1230	3
 corpus	H2	meta::pure::tds::toRelation	0	0	0	0	0	2
 corpus	H2	meta::relational::functions::sqlQueryToString::debugPrint	0	0	0	0	0	9
 corpus	H2	meta::relational::functions::sqlQueryToString::default	0	0	0	0	0	1
@@ -343,17 +343,17 @@ corpus	H2	meta::relational::graphFetch::tests::embedded	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::embedded::inline	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::embedded::otherwise	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::isolation	1	1010	4153	0	116	0
-corpus	H2	meta::relational::graphFetch::tests::milestoning	0	0	0	0	0	1
+corpus	H2	meta::relational::graphFetch::tests::milestoning	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::qualifier	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::resultSourcing	16	25533	111061	4	8874	0
-corpus	H2	meta::relational::graphFetch::tests::simple	2	1172	9811	1	114	6
-corpus	H2	meta::relational::graphFetch::tests::subType	0	0	0	0	0	3
+corpus	H2	meta::relational::graphFetch::tests::simple	2	1172	9811	1	114	5
+corpus	H2	meta::relational::graphFetch::tests::subType	0	0	0	0	0	2
 corpus	H2	meta::relational::graphFetch::tests::union::propertyLevel	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::union::relationalGraphFetchUnionWithMilestoning	0	0	0	0	0	0
 corpus	H2	meta::relational::graphFetch::tests::union::rootLevel	2	1139	19362	4	0	0
 corpus	H2	meta::relational::metamodel::execute::tests	0	0	268	0	0	5
 corpus	H2	meta::relational::tds::schema::tests	0	0	0	0	0	1
-corpus	H2	meta::relational::testDataGeneration::tests	184	880980	4412231	1342	198377	4
+corpus	H2	meta::relational::testDataGeneration::tests	184	870596	4371207	1278	195251	4
 corpus	H2	meta::relational::testDataGeneration::tests::alloy	72	227773	773723	0	50619	13
 corpus	H2	meta::relational::tests::advanced::contractmoneyscenario	2	778	20376	2	0	0
 corpus	H2	meta::relational::tests::advanced::failures	0	0	536	0	0	0
@@ -379,7 +379,7 @@ corpus	H2	meta::relational::tests::functions::pureToSqlQuery::calendarAggregatio
 corpus	H2	meta::relational::tests::functions::sqlstring	0	0	0	0	0	14
 corpus	H2	meta::relational::tests::getter	2	412	7764	0	0	0
 corpus	H2	meta::relational::tests::groupBy	46	14989	351995	15	292	0
-corpus	H2	meta::relational::tests::groupBy::datePeriods	2	1629	93618	4	202	0
+corpus	H2	meta::relational::tests::groupBy::datePeriods	2	1534	92134	4	140	0
 corpus	H2	meta::relational::tests::injection	0	0	0	0	0	0
 corpus	H2	meta::relational::tests::json	0	0	0	0	0	1
 corpus	H2	meta::relational::tests::loadCsv	2	389	5227	0	0	0
@@ -400,7 +400,7 @@ corpus	H2	meta::relational::tests::mapping::embedded::advanced	28	6117	221217	4	
 corpus	H2	meta::relational::tests::mapping::embedded::advanced::inline::nested	13	3618	84019	5	32	0
 corpus	H2	meta::relational::tests::mapping::embedded::advanced::inline::targetid	8	1781	51526	0	180	0
 corpus	H2	meta::relational::tests::mapping::embedded::optionalNumeric	3	543	10663	0	0	0
-corpus	H2	meta::relational::tests::mapping::enumeration	5	4039	67793	0	38	0
+corpus	H2	meta::relational::tests::mapping::enumeration	5	3934	66176	0	0	0
 corpus	H2	meta::relational::tests::mapping::extend::all	2	767	15452	2	0	0
 corpus	H2	meta::relational::tests::mapping::extend::distinct	2	638	13401	2	0	0
 corpus	H2	meta::relational::tests::mapping::extend::embeddedPropertyMapping	2	478	13034	0	0	0
@@ -523,7 +523,7 @@ corpus	H2	meta::relational::tests::projection::filter::dates	0	0	0	0	0	1
 corpus	H2	meta::relational::tests::projection::filter::dates::adjust	2	471	8736	0	0	0
 corpus	H2	meta::relational::tests::projection::filter::dates::firstDay	7	907	22740	0	0	0
 corpus	H2	meta::relational::tests::projection::filter::dates::now	0	0	0	0	0	0
-corpus	H2	meta::relational::tests::projection::filter::dates::recent	3	798	17317	0	176	0
+corpus	H2	meta::relational::tests::projection::filter::dates::recent	3	529	13352	0	0	0
 corpus	H2	meta::relational::tests::projection::filter::dates::today	0	0	0	0	0	0
 corpus	H2	meta::relational::tests::projection::filter::greaterThan	2	210	7120	0	0	0
 corpus	H2	meta::relational::tests::projection::filter::greaterThanEqual	1	84	3027	0	0	0

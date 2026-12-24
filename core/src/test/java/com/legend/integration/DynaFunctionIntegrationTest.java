@@ -617,6 +617,34 @@ class DynaFunctionIntegrationTest extends AbstractDatabaseTest {
         }
 
         @Test
+        @DisplayName("coalesce() of one literal list is coalesce() of its elements, and a list may hold columns")
+        void testCoalesceOfAList() {
+            sql("CREATE TABLE TCL (ID INT, A VARCHAR(10), B VARCHAR(10))",
+                "INSERT INTO TCL VALUES (1, 'a', 'b'), (2, NULL, 'b'), (3, NULL, NULL)");
+            String model = withRuntime("""
+                    ###Pure
+                    Class model::R { id: Integer[1]; first: String[0..1]; orNone: String[0..1]; has: String[0..1]; }
+                    ###Relational
+                    Database store::DB ( Table TCL ( ID INTEGER PRIMARY KEY, A VARCHAR(10), B VARCHAR(10) ) )
+                    ###Mapping
+                    Mapping model::M
+                    (
+                        *model::R: Relational
+                        {
+                            id: [store::DB]TCL.ID,
+                            first: coalesce([[store::DB]TCL.A, [store::DB]TCL.B]),
+                            orNone: coalesce([[store::DB]TCL.A, [store::DB]TCL.B, 'none']),
+                            has: case(in('b', [[store::DB]TCL.A, [store::DB]TCL.B]), 'y', 'n')
+                        }
+                    )
+                    """, "store::DB", "model::M");
+            assertEquals("[[1, a, a], [2, b, b], [3, null, none]]", rows(model,
+                    "model::R.all()->project(~[id: x|$x.id, first: x|$x.first, orNone: x|$x.orNone])"));
+            // and so does a list that another function tests
+            assertEquals("[[1, y], [2, y], [3, n]]", rows(model, "model::R.all()->project(~[id: x|$x.id, has: x|$x.has])"));
+        }
+
+        @Test
         @DisplayName("isDistinct() uses IS DISTINCT FROM")
         void testIsDistinct() {
             sql("CREATE TABLE TC2 (ID INT, A VARCHAR(10), B VARCHAR(10))",

@@ -243,8 +243,12 @@ public record TypedSerializeGraph(TypedSpec source, String rowVar,
         this(source, rowVar, leaves, nested, arrayWrap, false, null, info);
     }
 
-    /** One nested hop: the property name and the child's own envelope. */
-    public record Child(String property, TypedSerializeGraph node) {
+    /** One nested hop: the property name and the child's own envelope. {@code defectsOnly}: a checked fetch reached it
+     *  for a constraint and the query did not ask for it, so its defects are answered and its value is not. */
+    public record Child(String property, TypedSerializeGraph node, boolean defectsOnly) {
+        public Child(String property, TypedSerializeGraph node) {
+            this(property, node, false);
+        }
     }
 
     @Override
@@ -280,7 +284,7 @@ public record TypedSerializeGraph(TypedSpec source, String rowVar,
         }
         java.util.List<Child> ns = new java.util.ArrayList<>(nested.size());
         for (Child c : nested) {
-            ns.add(new Child(c.property(), (TypedSerializeGraph) kids.get(i++)));
+            ns.add(new Child(c.property(), (TypedSerializeGraph) kids.get(i++), c.defectsOnly()));
         }
         java.util.List<SubTypePatch> sps = new java.util.ArrayList<>(subTypePatches.size());
         for (SubTypePatch p : subTypePatches) {

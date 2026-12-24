@@ -392,7 +392,7 @@ final class JoinChainEmission {
             Variable s = new Variable("s");
             Variable t = new Variable("t");
             Joined joined = new Joined(hop.joinName(), joinCond, prevTable, prevAlias, targetTable,
-                    md == null ? RelOpTranslator.PipelineView.LIFT : RelOpTranslator.PipelineView.NONE);
+                    RelOpTranslator.PipelineView.outside(md != null, p.names));
             LambdaFunction condLambda = new LambdaFunction(List.of(s, t), List.of(joined.on(s, t)));
 
             if (emitNavigate) {
@@ -447,8 +447,9 @@ final class JoinChainEmission {
                         List.of(p.expr, slot, condLambda));
             }
             p.aliasToTargetTable.put(slotAlias, targetTable);
-            p.aliasToTargetColumns.put(slotAlias,
-                    targetColumnNames(hopDb, targetTable, viewTarget, model));
+            String columnsOfView = viewTarget;
+            p.aliasToTargetHasColumn.put(slotAlias,
+                    column -> targetHasColumn(hopDb, targetTable, columnsOfView, column, model));
             if (!emitNavigate) {
                 p.pathToSlot.put(pathKey, slotAlias);
                 p.joined.put(slotAlias, joined);
@@ -682,7 +683,7 @@ final class JoinChainEmission {
                 scope.put(landing.table(), new AppliedProperty(t, landing.alias()));
                 cond = RelOpTranslator.translate(
                         ViewRelation.declaredSpelling(jd.operation(), db, model),
-                        scope, t, null, RelOpTranslator.PipelineView.NONE);
+                        scope, t, null, RelOpTranslator.PipelineView.outside(true, p.names));
             } else {
                 String rPrev = java.util.Objects.requireNonNull(prevTable);
                 Set<String> tables = new LinkedHashSet<>();
@@ -704,7 +705,7 @@ final class JoinChainEmission {
                 }
                 cond = RelOpTranslator.translate(
                         ViewRelation.declaredSpelling(jd.operation(), db, model),
-                        scope, t, null, RelOpTranslator.PipelineView.NONE);
+                        scope, t, null, RelOpTranslator.PipelineView.outside(true, p.names));
             }
             // a ROOT route beside others names the root set's own function
             // (its class-level function); the queried mapping resolves it
@@ -1066,7 +1067,7 @@ final class JoinChainEmission {
         // must gate that threading by the failing assemblies' shapes.
         // the main relation: a table, or a VIEW's frame (the engine's
         // ViewSelectSQLQuery — the filter chain departs from the view's row)
-        Pipeline p = new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views());
+        Pipeline p = new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names());
         JoinChainEmission.emitJoinChain(p, jm.joins(), jm.sourceDb(),
                 /* propName */ null, rcm.className(), mainDb, mainTable,
                 r, model, md, /* classTypedTerminus */ false);
@@ -1126,23 +1127,18 @@ final class JoinChainEmission {
                 new ColSpecArray(baseCols)));
     }
 
-    /** The declared column names of a hop's target relation — a view's
-     * column mappings, else the physical table's columns; empty when
-     * unknown (the terminal rebase then leaves the column where spelled). */
-    private static Set<String> targetColumnNames(String dbFqn, String targetTable,
-            @com.legend.base.Nullable String viewTarget, ModelBuilder model) {
-        Set<String> out = new java.util.LinkedHashSet<>();
+    /** Whether a hop's target relation declares {@code column} — among a view's column mappings, else the
+     * physical table's columns; false when the relation is unknown (the terminal rebase then leaves the column
+     * where spelled). */
+    private static boolean targetHasColumn(String dbFqn, String targetTable,
+            @com.legend.base.Nullable String viewTarget, String column, ModelBuilder model) {
         if (viewTarget != null) {
-            model.findView(dbFqn, viewTarget).ifPresent(v ->
-                    v.columnMappings().forEach(c -> out.add(c.name())));
-            return out;
+            return model.findView(dbFqn, viewTarget).stream().anyMatch(v ->
+                    v.columnMappings().stream().anyMatch(c -> c.name().equalsIgnoreCase(column)));
         }
         DatabaseDefinition.TableDefinition t =
                 model.knowledge().table(dbFqn, targetTable).orElseThrow(() -> MissProbe.neverFired("JoinChainEmission#3"));
-        if (t != null) {
-            t.columns().forEach(c -> out.add(c.name()));
-        }
-        return out;
+        return t != null && t.columns().stream().anyMatch(c -> c.name().equalsIgnoreCase(column));
     }
 
 
