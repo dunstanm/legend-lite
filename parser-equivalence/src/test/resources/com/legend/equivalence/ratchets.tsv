@@ -486,7 +486,7 @@ own_corpus.matched:src/test/java/com/legend/parser/CleanSheetProtocolShapeTest.j
 
 own_corpus.matched:src/test/java/com/legend/parser/DocumentationTest.java	16
 
-own_corpus.matched:src/test/java/com/legend/parser/ElementParserTest.java	143
+own_corpus.matched:src/test/java/com/legend/parser/ElementParserTest.java	149
 
 own_corpus.matched:src/test/java/com/legend/parser/SectionGrammarRegistryTest.java	1
 
