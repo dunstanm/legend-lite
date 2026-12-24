@@ -99,10 +99,10 @@ class GraphFetchOrderTest {
               *t::Company: Pure { ~src t::Firm title: $src.name, staff: $src.people }
             )
             ###Connection
-            RelationalDatabaseConnection t::C { store: t::DB; CONNECTION }
+            RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime t::RT { mappings: [ t::Companies ]; connections: [ t::DB: [ c: t::C ] ]; }
-            """.replace("CONNECTION", LaneFloor.backend().connectionBody());
+            """.replace("type: DuckDB; specification: DuckDB { }; auth: Test;", LaneFloor.backend().connectionBody());
 
     private Sessions.Session connection;
 

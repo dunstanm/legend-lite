@@ -103,7 +103,7 @@ class FetchedArraysInAnyOrderTest {
               *t::ReadFirm: Pure { ~src t::RawFirm name: $src.name, names: $src.names }
             )
             ###Connection
-            RelationalDatabaseConnection t::C { store: t::DB; CONNECTION }
+            RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime t::RT { mappings: [ t::M, t::Companies ]; connections: [ t::DB: [ c: t::C ] ]; }
             Runtime t::DocumentRT
@@ -112,7 +112,7 @@ class FetchedArraysInAnyOrderTest {
               connections: [ t::DB: [ c: t::C ], ModelStore: [ j: #{ JsonModelConnection { class: t::RawFirm;
                 url: 'data:application/json,[{"name":"Beta","names":["Mia"]},{"name":"Acme","names":["Zoe","Adam","Kim"]}]'; } }# ] ];
             }
-            """.replace("CONNECTION", LaneFloor.backend().connectionBody());
+            """.replace("type: DuckDB; specification: DuckDB { }; auth: Test;", LaneFloor.backend().connectionBody());
 
     private Sessions.Session connection;
 
