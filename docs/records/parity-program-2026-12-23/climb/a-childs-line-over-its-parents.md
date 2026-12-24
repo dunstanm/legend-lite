@@ -12,6 +12,13 @@ and for a child's line to another set than the parent's (both were then read).
 inherits only the lines of a property the child has none of (`allPropertyMappings`). The parent's own lines of a
 property the child does not map each stay, as before.
 
+**Where legend-engine differs.** In a union that holds the child beside a set with the parent's line, legend-engine reads
+the parent's line for the child too (F142). Lite's child keeps its own line alone (register: childs-line-in-a-union).
+
+**Left, wrong on `main` as before.** Lines written in an association's mapping are added after the merge: a child's own
+does not replace its parent's, and a child that inherits two routes keeps one (`AssociationSynthesis.withInjectedPMs`).
+
 **Tests.** `ExtendedSetOverridesTest`, ten answers of legend-engine 4.145.0: an `Otherwise` over a join (projected,
 filtered, fetched), a join over an `Otherwise`, two levels, both an `Otherwise`, a line to another set, one line for the
-parent's two, and the parent's two where the child has none.
+parent's two, and the parent's two where the child has none. And three unions: beside the parent, beside a set
+that inherits its line, and beside an unrelated one.

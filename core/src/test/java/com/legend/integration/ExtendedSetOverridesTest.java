@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 
 /** A set that extends another and maps a property its parent maps: the child's lines stand for the property alone,
  *  whatever each is (a join, an embedded object with an Otherwise) and whatever set the parent's went to. The answers
- *  are legend-engine 4.145.0's. */
+ *  are legend-engine 4.145.0's, but of a union that holds the child beside a set with the parent's line (register
+ *  childs-line-in-a-union). */
 class ExtendedSetOverridesTest extends AbstractDatabaseTest {
 
     private static final String MODEL = """
@@ -25,6 +26,10 @@ class ExtendedSetOverridesTest extends AbstractDatabaseTest {
             Class t::TwoLevels { id: Integer[1]; firm: t::Firm[0..1]; }
             Class t::OtherSet { id: Integer[1]; firm: t::Firm[0..1]; }
             Class t::OneOfTwo { id: Integer[1]; firm: t::Firm[*]; }
+            Class t::Site { label: String[0..1]; }
+            Class t::BesideItsParent { id: Integer[1]; site: t::Site[*]; }
+            Class t::BesideAnHeir { id: Integer[1]; site: t::Site[*]; }
+            Class t::BesideAnother { id: Integer[1]; site: t::Site[*]; }
             Class t::NoneOfItsOwn { id: Integer[1]; firm: t::Firm[*]; }
             Class t::BothOtherwise { id: Integer[1]; firm: t::Firm[0..1]; }
             ###Relational
@@ -55,6 +60,20 @@ class ExtendedSetOverridesTest extends AbstractDatabaseTest {
               *t::OneOfTwo[u] extends [uBase]: Relational { firm[f]: [t::DB]@Person_Firm }
               t::NoneOfItsOwn[vBase]: Relational { ~mainTable [t::DB]PERSON id: [t::DB]PERSON.ID, firm[f]: [t::DB]@Person_Firm2, firm[f2]: [t::DB]@Person_Firm2 }
               *t::NoneOfItsOwn[v] extends [vBase]: Relational { }
+              *t::Site[site]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(site1, site2) }
+              t::Site[site1]: Relational { ~mainTable [t::DB]FIRM label: [t::DB]FIRM.NAME }
+              t::Site[site2]: Relational { ~mainTable [t::DB]FIRM label: [t::DB]FIRM.CITY }
+              t::BesideItsParent[xBase]: Relational { ~mainTable [t::DB]PERSON id: [t::DB]PERSON.ID, site[site1]: [t::DB]@Person_Firm2 }
+              t::BesideItsParent[x1] extends [xBase]: Relational { site[site2]: [t::DB]@Person_Firm }
+              *t::BesideItsParent[x]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(x1, xBase) }
+              t::BesideAnHeir[yBase]: Relational { ~mainTable [t::DB]PERSON id: [t::DB]PERSON.ID, site[site1]: [t::DB]@Person_Firm2 }
+              t::BesideAnHeir[y1] extends [yBase]: Relational { site[site2]: [t::DB]@Person_Firm }
+              t::BesideAnHeir[y2] extends [yBase]: Relational { }
+              *t::BesideAnHeir[y]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(y1, y2) }
+              t::BesideAnother[zBase]: Relational { ~mainTable [t::DB]PERSON id: [t::DB]PERSON.ID, site[site1]: [t::DB]@Person_Firm2 }
+              t::BesideAnother[z1] extends [zBase]: Relational { site[site2]: [t::DB]@Person_Firm }
+              t::BesideAnother[z2]: Relational { ~mainTable [t::DB]PERSON id: [t::DB]PERSON.ID, site[site1]: [t::DB]@Person_Firm }
+              *t::BesideAnother[z]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(z1, z2) }
             )
             ###Connection
             RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
@@ -139,5 +158,20 @@ class ExtendedSetOverridesTest extends AbstractDatabaseTest {
     void theParentsLinesWhereTheChildHasNone() {
         assertEquals("[[1, Paris], [2, London], [3, Paris], [4, null]]",
                 rows("t::NoneOfItsOwn.all()->project(~[id: x|$x.id, city: x|$x.firm.city])"));
+    }
+
+    /** Legend-engine reads the parent's line for the child too here (1 Bond, 2 Acme and 3 Bond twice, no 3 null). */
+    @Test
+    void inAUnionBesideASetWithTheParentsLine() {
+        for (String union : List.of("BesideItsParent", "BesideAnHeir")) {
+            assertEquals("[[1, Bond], [1, London], [2, Acme], [2, Paris], [3, Bond], [3, null], [4, London], [4, null]]",
+                    rows("t::" + union + ".all()->project(~[id: x|$x.id, site: x|$x.site.label])"), union);
+        }
+    }
+
+    @Test
+    void inAUnionBesideAnUnrelatedSet() {
+        assertEquals("[[1, Acme], [1, London], [2, Bond], [2, Paris], [3, null], [3, null], [4, Acme], [4, London]]",
+                rows("t::BesideAnother.all()->project(~[id: x|$x.id, site: x|$x.site.label])"));
     }
 }
