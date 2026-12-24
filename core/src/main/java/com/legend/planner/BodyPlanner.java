@@ -219,19 +219,19 @@ public final class BodyPlanner {
     public static List<TypedSpec> stagedSide(List<TypedSpec> body,
             SpecCompiler specs, PlanEnv env) {
         StepAfterInlining.checked(body);
-        return resolvedToExecute(resolver(specs, env, ProductStatements.sideStamp(body, env.ctx(), env.runtimeFqn())), body, env);
+        return resolvedToExecute(resolver(specs, env, ProductStatements.sideStamp(body, env.ctx(), env.runtimeFqn())), body, env,
+                null);
     }
 
     /** Phase H for a body that EXECUTES on the env's session: resolved, then every store it touches checked
      *  against the runtime's connections (CrossStoreGuard — one session per query; a store the runtime does
      *  not bind refused). Every execution path resolves through here (C3b: four of the five ran unchecked). */
     public static List<TypedSpec> resolvedToExecute(StoreResolver resolver,
-            List<TypedSpec> body, PlanEnv env) {
-        List<TypedSpec> resolved = resolver.resolve(body, env.runtimeFqn());
+            List<TypedSpec> body, PlanEnv env, @com.legend.base.Nullable String mappingFqn) {
+        List<TypedSpec> resolved = resolver.resolve(body, env.runtimeFqn(), mappingFqn);
         // C2.2: stores bound to DIFFERENT connections cannot share
         // the one session connection — wall, never wrong-database rows
-        CrossStoreGuard.check(resolved, env.ctx(), env.runtimeFqn());
-        return resolved;
+        return CrossStoreGuard.check(resolved, env.ctx(), env.runtimeFqn());
     }
 
     /** A statement's body PREPARED over {@code env} (already routed: {@link SystemRoutes}): framed by the execute call

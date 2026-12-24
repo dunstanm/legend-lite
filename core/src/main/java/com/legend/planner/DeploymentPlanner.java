@@ -417,6 +417,37 @@ public final class DeploymentPlanner {
         return platform ? Target.TAB : null;
     }
 
+    /** Whether the table lite makes of an appended dataset on {@code connection}'s database keeps the dataset's key: a
+     *  database lite runs a host's loads on makes it with that key, so a key that comes again is refused there. A
+     *  server whose tables its loader makes appends each row as it comes, and a history target keeps the table with no
+     *  key, since a later batch may bring one again: so does any connection to a history target's database, whoever
+     *  reads it. A connection the model does not declare keeps none. */
+    static boolean keepsAnAppendedKey(ModelContext ctx, String connection) {
+        return ctx.findConnection(connection).map(c -> targetOf(c) == Target.TAB).orElse(false)
+                && !historyTarget(ctx, connection);
+    }
+
+    /** Whether {@code connection} is on a history target, which keeps every row a batch brings: the connection a
+     *  deployment names as its own, or another to the same database. */
+    static boolean historyTarget(ModelContext ctx, String connection) {
+        return ctx.deployments().anyMatch(d -> d.deployment().history() != null
+                && sameDatabase(ctx, connection, d.deployment().history().connection()));
+    }
+
+    /** Whether two connections name one database: one connection, or two of one type whose specifications name the same
+     *  one ({@code ConnectionSpecification.databaseIdentity}), a database that outlasts the program that opens it (two
+     *  in a program's memory are two databases). */
+    private static boolean sameDatabase(ModelContext ctx, String one, String other) {
+        if (one.equals(other)) {
+            return true;
+        }
+        ConnectionDefinition a = ctx.findConnection(one).orElse(null);
+        ConnectionDefinition b = ctx.findConnection(other).orElse(null);
+        return a != null && b != null && a.databaseType() == b.databaseType()
+                && a.specification().databaseIdentity().equals(b.specification().databaseIdentity())
+                && !Check.inMemory(ConnectionPlans.of(a).specification(), a.databaseType());
+    }
+
     /** The one Kafka connection {@code d}'s sources bind {@code store} to, if there is exactly one. */
     private static Optional<ConnectionSpecification.Kafka> kafka(ModelContext ctx, Protocol.PDeployment d, String store) {
         List<ConnectionSpecification.Kafka> found = kafkas(ctx, d, store);

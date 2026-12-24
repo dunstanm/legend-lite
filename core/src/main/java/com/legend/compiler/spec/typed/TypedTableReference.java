@@ -103,6 +103,12 @@ public record TypedTableReference(String store, String table, ExprType info,
                 quotedTable, quotedSchema, key, other, historyOf);
     }
 
+    /** The same read of a table kept with no key: no two of its rows are known to differ by one. */
+    public TypedTableReference withoutKey() {
+        return key.isEmpty() ? this : new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call,
+                storedTypes, quotedTable, quotedSchema, List.of(), connectedStore, historyOf);
+    }
+
     /** This read as one of the history of {@code dataset}'s table ({@link #historyOf}). */
     public TypedTableReference readingHistoryOf(String dataset) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,

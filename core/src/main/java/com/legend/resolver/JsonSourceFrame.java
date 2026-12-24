@@ -4,6 +4,7 @@
 package com.legend.resolver;
 
 import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.element.Property;
 import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
@@ -85,9 +86,10 @@ final class JsonSourceFrame {
                     + classFqn + "' is not a data:application/json literal or a file —"
                     + " remote/parameterized sources are not supported yet");
         }
-        var cls = ctx.findClass(classFqn).orElseThrow(() ->
-                new IllegalStateException("resolver bug: JSON-sourced class '"
-                        + classFqn + "' unknown to the model"));
+        if (ctx.findClass(classFqn).isEmpty()) {
+            throw new IllegalStateException("resolver bug: JSON-sourced class '"
+                    + classFqn + "' unknown to the model");
+        }
         Type variant = new Type.ClassType(
                 com.legend.compiler.element.type.PlatformTypes.VARIANT);
         var one = Multiplicity.Bounded.ONE;
@@ -123,7 +125,7 @@ final class JsonSourceFrame {
         TypedFunction toOneFn = fn(ctx,
                 com.legend.builtin.Pure.Lite.TRUST_ONE, 1);
         Map<String, TypedSpec> bindings = new LinkedHashMap<>();
-        for (var p : cls.properties()) {
+        for (Property.Stored p : ctx.storedProperties(classFqn)) {
             // a list of objects has no reader yet: with no binding, a read through it is refused by name
             if (p.multiplicity().isMany() && Type.asClassType(p.type()) instanceof Type.ClassType ct
                     && !PlatformTypes.isVariant(ct)) {
