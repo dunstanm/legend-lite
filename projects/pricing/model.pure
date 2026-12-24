@@ -730,15 +730,14 @@ function pricing::flows::booked(contracts: Relation<(RUN:Integer[1], DAY:StrictD
     ->project(~[RUN: c|$c.RUN, DAY: c|$c.DAY, OWNER: c|$c.CONTRACT, IS_OWN: c|false, CSA: c|$c.CSA, PART_ID: c|$c.LEG_ID, NUMBER: c|$c.CF_IDX, CCY: c|$c.CCY, SIGNED: c|$c.NOTIONAL * $c.PAY_RECEIVE, RATE: c|$c.FIXED_RATE + $c.SPREAD, YEARS: c|$c.DCF, PAID: c|pricing::days::number($c.PAY_DATE),
         // a rate with no fixing day of its own is fixed on the first day it is for
         READS: c|if($c.FLOATS && ($c.PAY_DATE > $c.DAY), |$c.RATE_INDEX->coalesce(''), |[]), FIXES: c|$c.FIXING_DATE->coalesce($c.OBS_START_DATE), FROM: c|$c.OBS_START_DATE, UNTIL: c|$c.OBS_END_DATE, OVER: c|$c.OBS_DCF,
-        FAULT: c|if($c.PAY_DATE <= $c.DAY, |[],
-          |if(!$c.COUPON_TYPE->in(['FIXED', 'TERM_INDEX']), |' is of a kind that is not on the list, ' + $c.COUPON_TYPE,
+        FAULT: c|if(!$c.COUPON_TYPE->in(['FIXED', 'TERM_INDEX']), |' is of a kind that is not on the list, ' + $c.COUPON_TYPE,
           |if((($c.PAY_RECEIVE != 1.0) && ($c.PAY_RECEIVE != -1.0)) || !(($c.DCF > 0.0) && ($c.DCF < 1000.0)) || !(($c.NOTIONAL > -1.0e18) && ($c.NOTIONAL < 1.0e18)) || !(($c.FIXED_RATE > -1000.0) && ($c.FIXED_RATE < 1000.0)) || !(($c.SPREAD > -1000.0) && ($c.SPREAD < 1000.0)),
             |' has a sign, a part of a year, an amount or a rate it cannot have',
           |if(($c.ACCRUAL_START_DATE >= $c.ACCRUAL_END_DATE) || ($c.PAY_DATE < $c.ACCRUAL_START_DATE), |' has dates out of order',
           |if(if($c.FLOATS, |$c.FIXED_RATE, |$c.SPREAD) != 0.0, |' has both a fixed rate and a spread',
           |if($c.FLOATS && ($c.RATE_INDEX->isEmpty() || $c.OBS_START_DATE->isEmpty() || $c.OBS_END_DATE->isEmpty() || !(($c.OBS_DCF->coalesce(0.0) > 0.0) && ($c.OBS_DCF->coalesce(0.0) < 1000.0)) || ($c.OBS_START_DATE->toOne() >= $c.OBS_END_DATE->toOne())), |' does not say what its rate is read over',
           // a rate still to fix is read from the curve, which starts on the market's day
-          |if($c.FLOATS && ((($c.OBS_START_DATE->toOne() < $c.DAY) && ($c.FIXING_DATE->coalesce($c.OBS_START_DATE)->toOne() >= $c.DAY)) || (pricing::days::number($c.OBS_END_DATE->toOne()) > pricing::days::latest())), |' reads its index over days that no curve reaches', |[])))))))])
+          |if($c.FLOATS && ((($c.OBS_START_DATE->toOne() < $c.DAY) && ($c.FIXING_DATE->coalesce($c.OBS_START_DATE)->toOne() >= $c.DAY)) || (pricing::days::number($c.OBS_END_DATE->toOne()) > pricing::days::latest())), |' reads its index over days that no curve reaches', |[]))))))])
 }
 
 // Each flow, numbered, with the curves it reads; or WHY it is refused.
@@ -755,13 +754,14 @@ function pricing::flows::bound(flows: Relation<(RUN:Integer[1], DAY:StrictDate[1
     ->extend(over([~RUN->ascending(), ~OWNER->ascending(), ~IS_OWN->ascending(), ~CSA->ascending(), ~PART_ID->ascending(), ~NUMBER->ascending()]), ~FLOW: {p,w,r|$p->rowNumber($r)})
     ->project(~[FLOW: f|$f.FLOW, RUN: f|$f.RUN, DAY: f|$f.DAY, OWNER: f|$f.OWNER, IS_OWN: f|$f.IS_OWN, CSA: f|$f.CSA, PART_ID: f|$f.PART_ID, CCY: f|$f.CCY, SIGNED: f|$f.SIGNED, RATE: f|$f.RATE, YEARS: f|$f.YEARS, PAID: f|$f.PAID, DISCOUNT: f|$f.DISCOUNT->coalesce(0), PROJECTION: f|$f.PROJECTION->coalesce(0), INDEX_NO: f|$f.INDEX_NO->coalesce(0), RATE_INDEX: f|$f.READS->coalesce(''),
         FIXES: f|$f.FIXES, FROM: f|$f.FROM, UNTIL: f|$f.UNTIL, OVER: f|$f.OVER,
-        WHY: f|if($f.FAULT->isNotEmpty() || ($f.PAID > pricing::days::latest()), |if($f.IS_OWN, |'INVALID_TRADE: it', |'INVALID_CASHFLOW: number ' + $f.NUMBER->toString()) + $f.FAULT->coalesce(' is due after 2173, which no curve reaches'),
+        // one already paid is not checked
+        WHY: f|if($f.PAID <= pricing::days::number($f.DAY), |[], |if($f.FAULT->isNotEmpty() || ($f.PAID > pricing::days::latest()), |if($f.IS_OWN, |'INVALID_TRADE: it', |'INVALID_CASHFLOW: number ' + $f.NUMBER->toString()) + $f.FAULT->coalesce(' is due after 2173, which no curve reaches'),
           |if($f.READS->isNotEmpty() && $f.INDEX_NO->isEmpty(), |'MISSING_RATE_INDEX: ' + $f.READS->toOne() + ' has no conventions',
           |if($f.IWHY->isNotEmpty(), |$f.IWHY,
           |if($f.IS_TERM == false, |'INVALID_CASHFLOW: number ' + $f.NUMBER->toString() + ' reads a term rate from ' + $f.READS->toOne() + ', an overnight one',
           |if($f.DR->isEmpty(), |'MISSING_DISCOUNT_BINDING: the model has no curve for ' + $f.CCY + ' under ' + $f.CSA,
           |if($f.DWHY->isNotEmpty(), |$f.DWHY,
-          |if($f.READS->isNotEmpty() && $f.QR->isEmpty(), |'MISSING_INDEX_BINDING: the model has no curve for ' + $f.READS->toOne() + ' under ' + $f.CSA, |$f.QWHY)))))))])
+          |if($f.READS->isNotEmpty() && $f.QR->isEmpty(), |'MISSING_INDEX_BINDING: the model has no curve for ' + $f.READS->toOne() + ' under ' + $f.CSA, |$f.QWHY))))))))])
 }
 
 // ---- periods -----------------------------------------------------------------------------------------------------------

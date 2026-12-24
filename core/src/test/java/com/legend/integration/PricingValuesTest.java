@@ -46,6 +46,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
     private static final double DELTA_TOLERANCE = 1e-6;
     /** Rounding, over a book of a thousand million. */
     private static final double SCENARIO_TOLERANCE = 1e-5;
+    /** The book and the currency whose one cashflow was paid before every market's day. */
+    private static final String ALL_PAID = "RATES|CHF";
 
     private static final String VALUATIONS = "#>{risk_core::Store.RSK_VALUATION}#";
     private static final String TRADES = "#>{trade_capture::Store.TC_TRADE}#";
@@ -554,6 +556,14 @@ class PricingValuesTest extends AbstractDatabaseTest {
             });
         }
         assertEquals(Set.copyOf(books.values()), expected.keySet().stream().map(k -> k.split("\\|")[2]).collect(Collectors.toSet()), "the books");
+        // what was paid is worth nothing to values, and a book has no row in a currency it has nothing still to be paid in
+        for (String valuation : valuations) {
+            for (String scenario : scenarios) {
+                String key = valuation + "|" + scenario + "|" + ALL_PAID;
+                assertEquals(0.0, Math.abs(expected.getOrDefault(key, Double.NaN)), key);
+                expected.remove(key);
+            }
+        }
 
         Map<String, Double> found = new TreeMap<>();
         List<String> wrong = new ArrayList<>();
