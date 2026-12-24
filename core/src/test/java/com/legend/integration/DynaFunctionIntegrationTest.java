@@ -603,7 +603,7 @@ class DynaFunctionIntegrationTest extends AbstractDatabaseTest {
                     Database store::DB
                     (
                         Table TEQ ( ID INTEGER PRIMARY KEY, A VARCHAR(10), B VARCHAR(10), C VARCHAR(10) NOT NULL )
-                        Filter Same(%s)
+                        Filter Same(TEQ.A = TEQ.B)
                         View V ( ~filter Same ID: TEQ.ID PRIMARY KEY )
                         View All ( ID: TEQ.ID PRIMARY KEY, A: TEQ.A, B: TEQ.B, LOWER: toLower(TEQ.A) )
                         Filter SameInView(All.A = All.B)
@@ -639,12 +639,13 @@ class DynaFunctionIntegrationTest extends AbstractDatabaseTest {
                     Map.entry("not(TEQ.A != TEQ.B or TEQ.ID = 9)", "[[1]]"),
                     Map.entry("not(TEQ.A < 'y')", "[]"),
                     Map.entry("not(in(TEQ.A, 'x'))", "[[4], [5]]")).entrySet()) {
-                String filtered = withRuntime(model.formatted(filter.getKey()), "store::DB", "model::M");
+                String filtered = withRuntime(model.replace("Same(TEQ.A = TEQ.B)", "Same(" + filter.getKey() + ")"),
+                        "store::DB", "model::M");
                 for (String mapping : List.of("model::M", "model::OfView")) {
                     assertEquals(filter.getValue(), ids(filtered, mapping), filter.getKey() + " " + mapping);
                 }
             }
-            String overView = withRuntime(model.formatted("TEQ.A = TEQ.B"), "store::DB", "model::M");
+            String overView = withRuntime(model, "store::DB", "model::M");
             for (String mapping : List.of("model::OverView", "model::OverLower")) {
                 assertEquals("[[1], [4]]", ids(overView, mapping), mapping);
             }
