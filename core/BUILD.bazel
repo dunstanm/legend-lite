@@ -818,6 +818,9 @@ legend_java_library(
             # a guarded raise in a lambda on ClickHouse is :clickhouse_lambda_raise_test's (2026-11-20): it needs the
             # embedded ClickHouse in its runfiles
             "src/test/java/com/legend/integration/ClickHouseLambdaRaiseServerTest.java",
+            # an absent argument on Postgres runs in :window_read_through_a_list_postgres_test, which holds the
+            # embedded Postgres already
+            "src/test/java/com/legend/integration/AbsentArgumentPostgresTest.java",
             # a window's column read through a list operation on Postgres is :window_read_through_a_list_postgres_test's
             # (the H11 record's P1, 2026-11-19)
             "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
@@ -3209,6 +3212,7 @@ junit_test(
     memory_mb = 768,
     size = "medium",
     srcs = [
+        "src/test/java/com/legend/integration/AbsentArgumentPostgresTest.java",
         "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
     ],
     data = [
@@ -3216,7 +3220,10 @@ junit_test(
         "@embedded_postgres//:postgres",
     ],
     jvm_flags = ["-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)"],
-    select = ["--select-class=com.legend.integration.WindowReadThroughAListPostgresTest"],
+    select = [
+        "--select-class=com.legend.integration.AbsentArgumentPostgresTest",
+        "--select-class=com.legend.integration.WindowReadThroughAListPostgresTest",
+    ],
     runtime_deps = [":drivers"],
     target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
     deps = [

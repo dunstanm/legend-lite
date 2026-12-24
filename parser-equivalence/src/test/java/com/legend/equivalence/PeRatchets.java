@@ -234,6 +234,10 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/parser/PureMappingEndTest.java 0 -> 1, a new test file"
                     + " (2026-12-24, the parity program's Pure tests): its one model, whose class mapping's lines are a %s"
                     + " the test fills, with the spellings legend-engine's grammar refuses among them",
+            "own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java 28 -> 24 (2026-12-24, the"
+                    + " parity program's climb): the test of one gap is deleted with the gap, a model-to-model"
+                    + " property through an enumeration mapping (its one enumeration, two classes and mapping);"
+                    + " ModelToModelEnumerationTest, a new file, holds its answers",
             "own_corpus.rejected:src/test/java/com/legend/javaclasses/GeneratedClassesRunTest.java 0 -> 1 (2026-12-24,"
                     + " PR #482, the Java class generator): its model of what the generator refuses holds a class with a"
                     + " property typed Relation<(x:Integer)>, which the reference parser refuses and lite reads; the"

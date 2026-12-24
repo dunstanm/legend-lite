@@ -9,18 +9,22 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -68,18 +72,14 @@ final class EndOfAnswerTest {
                 Transport.Limits.named(null, null, null, null, null));
         carried.server().start();
         try (HttpClient client = HttpClient.newHttpClient()) {
-            HttpResponse<InputStream> late = client.send(post(carried, LATE, "late1"),
-                    HttpResponse.BodyHandlers.ofInputStream());
-            assertEquals(200, late.statusCode());
-            ByteArrayOutputStream read = new ByteArrayOutputStream();
-            IOException cut = null;
-            try (InputStream in = late.body()) {
-                in.transferTo(read);
-            } catch (IOException e) {
-                cut = e;
-            }
-            assertNotNull(cut, "the failed answer's body ended as a whole one does: it was not cut");
-            byte[] body = read.toByteArray();
+            Arrived arrived = new Arrived();
+            int[] answered = new int[1];
+            assertThrows(IOException.class, () -> client.send(post(carried, LATE, "late1"), response -> {
+                answered[0] = response.statusCode();
+                return arrived;
+            }), "the failed answer's body ended as a whole one does: it was not cut");
+            assertEquals(200, answered[0]);
+            byte[] body = arrived.bytes.toByteArray();
             assertTrue(body.length > 64 * 1024, "the failure came before the answer's first bytes went: "
                     + body.length);
             Json.Obj status = Json.parseObject(afterTheEnd(body));
@@ -96,6 +96,41 @@ final class EndOfAnswerTest {
             assertEquals("{\"end\":\"whole\",\"rows\":200000}", afterTheEnd(whole.body()));
         } finally {
             carried.server().stop();
+        }
+    }
+
+    /** Every byte that arrived before the cut. The client's own stream drops what it holds unread when the body fails. */
+    private static final class Arrived implements HttpResponse.BodySubscriber<Void> {
+        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        private final CompletableFuture<Void> whole = new CompletableFuture<>();
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            subscription.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> parts) {
+            for (ByteBuffer part : parts) {
+                byte[] read = new byte[part.remaining()];
+                part.get(read);
+                bytes.writeBytes(read);
+            }
+        }
+
+        @Override
+        public void onError(Throwable cut) {
+            whole.completeExceptionally(cut);
+        }
+
+        @Override
+        public void onComplete() {
+            whole.complete(null);
+        }
+
+        @Override
+        public CompletionStage<Void> getBody() {
+            return whole;
         }
     }
 

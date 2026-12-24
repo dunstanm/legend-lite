@@ -16,7 +16,7 @@ all). Nine of `parity.py`'s message patterns went with them, and no row's verdic
 
 **Found on the way.** A model-to-model transform that calls a function, a derived property of the source or a plain one,
 plans when both classes are mapped in one mapping, and is refused when the source is reached through a
-`ModelChainConnection` (`RefusalFeatureTest.aCallOverAChainedSourceNamesIt`; the four `MX_TradeRef` rows).
+`ModelChainConnection` (`RefusalFeatureTest.aTransformOverAChainedSourceNamesIt`; the four `MX_TradeRef` rows).
 
 **What is left.**
 
