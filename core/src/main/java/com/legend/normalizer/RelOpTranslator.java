@@ -5,7 +5,6 @@ import com.legend.builtin.DynaFn;
 import com.legend.builtin.Pure;
 import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
-import com.legend.protocol.TypeExpression;
 import com.legend.model.ComparisonOp;
 import com.legend.model.JoinChainElement;
 import com.legend.model.LogicalOp;
@@ -19,7 +18,6 @@ import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.EnumValue;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.PureCollection;
-import com.legend.protocol.spec.TypeAnnotation;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 import java.util.LinkedHashMap;
@@ -74,13 +72,12 @@ final class RelOpTranslator {
          *  compile, so it is a gap. */
         boolean expandsMapping();
 
-        /** Outside any pipeline, in a mapping's expansion: nothing is ambiguous, no slots exist. */
-        PipelineView NONE = none(true);
+        /** The section the translated text is written in: the mapping's, or in the view lift the view's database's. */
+        SynthesizedNames.Section names();
 
-        /** Outside any pipeline, in the view lift (a view's join conditions). */
-        PipelineView LIFT = none(false);
-
-        private static PipelineView none(boolean mapping) {
+        /** Outside any pipeline, in a mapping's expansion ({@code mapping}) or in the view lift (a view's join
+         *  conditions): nothing is ambiguous, no slots exist. */
+        static PipelineView outside(boolean mapping, SynthesizedNames.Section names) {
             return new PipelineView() {
                 @Override public boolean targetHasColumn(
                         @com.legend.base.Nullable String alias, String column) {
@@ -101,6 +98,9 @@ final class RelOpTranslator {
                 }
                 @Override public boolean expandsMapping() {
                     return mapping;
+                }
+                @Override public SynthesizedNames.Section names() {
+                    return names;
                 }
             };
         }
@@ -137,6 +137,21 @@ final class RelOpTranslator {
             throw gap(reason);
         }
         return new AppliedProperty(base, column);
+    }
+
+    /** A value a property or a view's column maps to, or one a {@code case} or an {@code if} chooses. The store's {@code sqlNull()} is no
+     *  value there, Pure's {@code []}: read as the instance of a class it is declared to answer, it gives the choice no
+     *  type but {@code Any}, whose value is a document and whose null is one too. */
+    static ValueSpecification value(RelationalOperation op, Map<String, ValueSpecification> tableScope,
+            @com.legend.base.Nullable ValueSpecification targetVarOrNull,
+            @com.legend.base.Nullable Variable rowBindOrNull, PipelineView pipeline) {
+        RelationalOperation inner = op;
+        while (inner instanceof RelationalOperation.Group g) {
+            inner = g.inner();
+        }
+        return inner instanceof RelationalOperation.FunctionCall call && dyna(call) == DynaFn.SQL_NULL
+                ? new PureCollection(List.of())
+                : translate(op, tableScope, targetVarOrNull, rowBindOrNull, pipeline);
     }
 
     /**
@@ -185,11 +200,25 @@ final class RelOpTranslator {
                 .toList();
     }
 
+    /** A Boolean a mapping's {@code and}, {@code or}, {@code case} or {@code if} asks: one that may be NULL stands there
+     *  as it is, as SQL reads it. */
+    private static ValueSpecification condition(RelationalOperation operand, Map<String, ValueSpecification> tableScope,
+            @com.legend.base.Nullable ValueSpecification targetVarOrNull,
+            @com.legend.base.Nullable Variable rowBindOrNull, PipelineView pipeline) {
+        if (operand instanceof RelationalOperation.Group g) {
+            return condition(g.inner(), tableScope, targetVarOrNull, rowBindOrNull, pipeline);
+        }
+        ValueSpecification read = translate(operand, tableScope, targetVarOrNull, rowBindOrNull, pipeline);
+        // (a comparison is a Boolean already, and a join's readers split its condition by them)
+        return operand instanceof RelationalOperation.Comparison || operand instanceof RelationalOperation.BooleanOp
+                || operand instanceof RelationalOperation.IsNull || operand instanceof RelationalOperation.IsNotNull
+                ? read : toOne(read);
+    }
+
     /** {@code cast(v, @String)} — the SQL VARCHAR coercion emission. */
     private static ValueSpecification strCast(ValueSpecification v) {
         return Calls.platform("cast", List.of(v,
-                new TypeAnnotation.Named(
-                        new TypeExpression.NameRef("String"))));
+                Calls.type("String")));
     }
 
     /** The SQL type name in {@code extractFromSemiStructured}'s third
@@ -397,8 +426,7 @@ final class RelOpTranslator {
                             toOne(a1),
                             Calls.infixRun("minus", List.of(
                                     Calls.platform("cast", List.of(toOne(a2),
-                                            new TypeAnnotation.Named(
-                                                    new TypeExpression.NameRef("Integer")))),
+                                            Calls.type("Integer"))),
                                     new CInteger(1L)))));
             }
             case RelationalOperation.FunctionCall call
@@ -407,13 +435,13 @@ final class RelOpTranslator {
                     // the relational 'case' dynafunction:
                     // case(c1, v1 [, c2, v2 ...], default) — pure spells it
                     // as nested if(cond, {|then}, {|else})
-                    ValueSpecification tail = translate(
+                    ValueSpecification tail = value(
                             call.args().get(call.args().size() - 1),
                             tableScope, targetVarOrNull, rowBindOrNull, pipeline);
                     for (int i = call.args().size() - 3; i >= 0; i -= 2) {
-                        ValueSpecification cond = translate(call.args().get(i),
+                        ValueSpecification cond = condition(call.args().get(i),
                                 tableScope, targetVarOrNull, rowBindOrNull, pipeline);
-                        ValueSpecification then = translate(call.args().get(i + 1),
+                        ValueSpecification then = value(call.args().get(i + 1),
                                 tableScope, targetVarOrNull, rowBindOrNull, pipeline);
                         tail = Calls.platform("if", List.of(cond,
                                 new LambdaFunction(List.of(), List.of(then)),
@@ -437,6 +465,12 @@ final class RelOpTranslator {
             @com.legend.base.Nullable Variable rowBindOrNull,
             PipelineView pipeline) {
         return switch (op) {
+            // coalesce([a, b]) is coalesce(a, b): a list holds no absent value, so it cannot be written as one
+            case RelationalOperation.FunctionCall call
+                    when dyna(call) == DynaFn.COALESCE && call.args().size() == 1
+                    && call.args().get(0) instanceof RelationalOperation.ArrayLiteral list ->
+                    translate(new RelationalOperation.FunctionCall(call.name(), list.elements()), tableScope,
+                            targetVarOrNull, rowBindOrNull, pipeline);
             case RelationalOperation.FunctionCall call
                     when dyna(call) == DynaFn.CONCAT && call.args().size() >= 2 -> {
                     // The variadic 'concat' dynafunction has NO pure-function
@@ -470,8 +504,7 @@ final class RelOpTranslator {
                 for (ValueSpecification step : SemiStructuredPath.steps(path)) {
                     value = Calls.platform("get", List.of(value, step));
                 }
-                yield Calls.platform("to", List.of(value, new TypeAnnotation.Named(
-                        new TypeExpression.NameRef(pureTypeFor(sqlType, pipeline)))));
+                yield Calls.platform("to", List.of(value, Calls.type(pureTypeFor(sqlType, pipeline))));
             }
             // written any other way (two arguments, a path or a type that is no string): legend-engine compiles it, and
             // lite writes no Pure for it yet
@@ -492,11 +525,8 @@ final class RelOpTranslator {
             // database's STRPOS verbatim), so Pure's indexOf can take Pure's 0-based meaning
             case RelationalOperation.FunctionCall call
                     when dyna(call) == DynaFn.INDEX_OF && call.args().size() == 2 ->
-                    Calls.exact(com.legend.builtin.Pure.Lite.SQL_POSITION, List.of(
-                            translate(call.args().get(0), tableScope,
-                                    targetVarOrNull, rowBindOrNull, pipeline),
-                            translate(call.args().get(1), tableScope,
-                                    targetVarOrNull, rowBindOrNull, pipeline)));
+                    Calls.exact(com.legend.builtin.Pure.Lite.SQL_POSITION, toOneAll(
+                            translateArgs(call, tableScope, targetVarOrNull, rowBindOrNull, pipeline)));
             // dyna 'substring' is SQL SUBSTRING (1-based start, LENGTH
             // third arg) and the RELATIONAL substring rule is now a
             // VERBATIM passthrough with the H2 sub-1-start clamp — args
@@ -563,13 +593,13 @@ final class RelOpTranslator {
             case RelationalOperation.FunctionCall call
                     when dyna(call) == DynaFn.IF && call.args().size() == 3 ->
                     Calls.platform("if", List.of(
-                            translate(call.args().get(0), tableScope, targetVarOrNull,
+                            condition(call.args().get(0), tableScope, targetVarOrNull,
                                     rowBindOrNull, pipeline),
                             new LambdaFunction(List.of(), List.of(
-                                    translate(call.args().get(1), tableScope, targetVarOrNull,
+                                    value(call.args().get(1), tableScope, targetVarOrNull,
                                             rowBindOrNull, pipeline))),
                             new LambdaFunction(List.of(), List.of(
-                                    translate(call.args().get(2), tableScope, targetVarOrNull,
+                                    value(call.args().get(2), tableScope, targetVarOrNull,
                                             rowBindOrNull, pipeline)))));
             case RelationalOperation.FunctionCall call
                     when (dyna(call) == DynaFn.OR || dyna(call) == DynaFn.AND)
@@ -577,11 +607,11 @@ final class RelOpTranslator {
                 // The or/and DYNAs are VARIADIC (corpus testMerge.pure:121
                 // or(4 disjuncts)); real pure boolean::or/and are binary —
                 // conform by emission: fold left into nested binary calls.
-                ValueSpecification acc = translate(call.args().get(0),
+                ValueSpecification acc = condition(call.args().get(0),
                         tableScope, targetVarOrNull, rowBindOrNull, pipeline);
                 for (int i = 1; i < call.args().size(); i++) {
                     acc = Calls.platform(call.name(), List.of(acc,
-                            translate(call.args().get(i), tableScope,
+                            condition(call.args().get(i), tableScope,
                                     targetVarOrNull, rowBindOrNull, pipeline)));
                 }
                 yield acc;
@@ -597,10 +627,13 @@ final class RelOpTranslator {
             // in the 'position' toOne idiom (typing-level trust; the
             // lowering's erasure keeps SQL identical, and [1] args are
             // unaffected).
-            case RelationalOperation.FunctionCall call -> operatorCall(
-                    dynaFnName(call), dynaFnCandidates(call),
-                    toOneAll(translateArgs(call, tableScope, targetVarOrNull,
-                            rowBindOrNull, pipeline)));
+            case RelationalOperation.FunctionCall call -> {
+                // named before its arguments are read: an unsupported dynafunction is refused first
+                String name = dynaFnName(call);
+                yield functionCall(call, name,
+                        toOneAll(translateArgs(call, tableScope, targetVarOrNull,
+                                rowBindOrNull, pipeline)), pipeline);
+            }
             case RelationalOperation.Comparison cmp -> {
                 // a RELATIONAL comparison over a column has SQL null
                 // semantics BY DEFINITION — conform by EMISSION (toOne;
@@ -621,10 +654,8 @@ final class RelOpTranslator {
             }
             case RelationalOperation.BooleanOp bo -> Calls.platform(
                     bo.op() == LogicalOp.AND ? "and" : "or",
-                    List.of(translate(bo.left(),  tableScope, targetVarOrNull,
-                                    rowBindOrNull, pipeline),
-                            translate(bo.right(), tableScope, targetVarOrNull,
-                                    rowBindOrNull, pipeline)));
+                    List.of(condition(bo.left(), tableScope, targetVarOrNull, rowBindOrNull, pipeline),
+                            condition(bo.right(), tableScope, targetVarOrNull, rowBindOrNull, pipeline)));
             // Relational 'is (not) null' translates to REAL pure's
             // isEmpty/isNotEmpty — identical semantics on [0..1] values
             // (the lite isNull/isNotNull natives are gone).
@@ -637,10 +668,14 @@ final class RelOpTranslator {
             case RelationalOperation.Group g ->
                     translate(g.inner(), tableScope, targetVarOrNull,
                             rowBindOrNull, pipeline);
+            // each element a store's value, so one value, as every other operand of a store's function is
             case RelationalOperation.ArrayLiteral arr -> new PureCollection(
                     arr.elements().stream()
-                            .map(e -> translate(e, tableScope, targetVarOrNull,
-                                    rowBindOrNull, pipeline))
+                            .map(e -> {
+                                ValueSpecification value = translate(e, tableScope, targetVarOrNull,
+                                        rowBindOrNull, pipeline);
+                                return e instanceof RelationalOperation.Literal ? value : toOne(value);
+                            })
                             .toList());
             case RelationalOperation.JoinNavigation jn -> joinNavigation(jn,
                     tableScope, targetVarOrNull, rowBindOrNull, pipeline);
@@ -805,6 +840,19 @@ final class RelOpTranslator {
     static List<String> dynaFnCandidates(RelationalOperation.FunctionCall call) {
         DynaFn d = dyna(call);
         return d != null && d.resolution() == DynaFn.Resolution.PURE ? d.fqns() : List.of();
+    }
+
+    /** A database function's call. One the registry gives no declarations (no dynafunction of the engine's, or one
+     *  that passes through bare) is a Pure function the text names: its section's names decide it. */
+    private static AppliedFunction functionCall(RelationalOperation.FunctionCall call, String name,
+            List<ValueSpecification> args, PipelineView pipeline) {
+        DynaFn d = dyna(call);
+        List<String> candidates = dynaFnCandidates(call);
+        if (candidates.isEmpty() && (d == null || d.resolution() == DynaFn.Resolution.PURE)) {
+            com.legend.compiler.NameResolver.CallNames named = pipeline.names().call(name, args.size());
+            return Calls.among(named.function(), named.referents(), args);
+        }
+        return operatorCall(name, candidates, args);
     }
 
     /** The engine's arithmetic dynaFn IS the infix operator: its call is
