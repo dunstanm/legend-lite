@@ -209,11 +209,13 @@ public final class SpecCompiler {
         if (parent == null || raised.contains(parent)) {
             return check(fn, refused);
         }
-        CompiledFunction typedParent;
+        CompiledFunction typedParent = null;
         try {
             typedParent = compile(parent);
         } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
             raised.add(parent);
+        }
+        if (typedParent == null) {
             return check(fn, refused);
         }
         Map<ValueSpecification, TypedSpec> shared = ExtendedSet.shared(fn, parent, typedParent);
