@@ -243,7 +243,7 @@ class GeneratedTestDataProgramTest {
     void theWordNullIsComparedAsUpstreamWritesIt(TestBackend backend, PlanningOptions.JudgeMode judge)
             throws Exception {
         ModelContext ctx = Compiler.compileModel(model(backend)
-                .replace("Class t::Person { ", "Class t::Person { managerId: Integer[0..1]; ")
+                .replace("bicycles: t::Bicycle[*];", "bicycles: t::Bicycle[*]; managerId: Integer[0..1];")
                 .replace("name: [t::DB]PERSON.NAME,", "name: [t::DB]PERSON.NAME, managerId: [t::DB]PERSON.MANAGERID,"));
         String lets = LETS_45.replace("p|$p.bicycles.id", "p|$p.managerId").replace("[4]", "[1]");
         List<String> wrong = new ArrayList<>();
