@@ -48,7 +48,7 @@ public final class EngineHandlers {
     private static final List<String> UNDECLARED_BY_EXTENSIONS;
     /** The platform's surface function ids no declaration carries (EngineHandlersTest holds this empty). */
     private static final List<String> UNMATCHED_SURFACE;
-    /** The packages the registry's functions are declared in ({@link #holdsAPackage}). */
+    /** The packages the registry's functions are declared in ({@link #byItsLastName}). */
     private static final java.util.Set<String> PACKAGES;
     /** The overloads the platform declares nowhere (both censuses), each with its qualified name and parameters read
      *  off its id, under each way a call may write its function: the registry's bare name, and the qualified name
@@ -134,10 +134,12 @@ public final class EngineHandlers {
         return name < 0 ? "" : path.substring(0, name);
     }
 
-    /** Whether {@code path}'s package is one that legend-engine registers a platform function in, whatever the
-     *  function {@code path} names. */
-    public static boolean holdsAPackage(String path) {
-        return PACKAGES.contains(packageOf(path));
+    /** Whether legend-engine reads {@code path}, which the platform declares nothing at, as the function of its last
+     *  name: its package is one a platform function is registered in, whatever the function. Not where legend-engine
+     *  registers a function at {@code path} itself, which lite does not carry: that is lite's gap, never another
+     *  function of the same name. */
+    public static boolean byItsLastName(String path) {
+        return PACKAGES.contains(packageOf(path)) && !UNDECLARED_BY_WRITTEN.containsKey(path);
     }
 
     /** The overload {@code id} the registry holds under {@code name}, which the platform declares nowhere: its

@@ -50,6 +50,17 @@ class PlatformPathEditionTest {
     }
 
     @Test
+    @DisplayName("a function legend-engine has at the path and lite does not carry is refused, never another of its name")
+    void aFunctionLiteLacks() {
+        // the JSON format's fromJson; lite carries the Variant's, meta::pure::functions::variant::convert::fromJson
+        String path = "meta::external::format::json::functions::fromJson";
+        for (Lean.Door door : List.of(Lean.Door.LITE, EdgeDoors.PURE, EdgeDoors.ENGINE)) {
+            RuntimeException refusal = assertThrows(RuntimeException.class, () -> answer(door, "|" + path + "('1')"));
+            assertTrue(refusal.getMessage().contains(path), refusal.getMessage());
+        }
+    }
+
+    @Test
     @DisplayName("a package that holds no platform function, or a name none has, is refused in every edition")
     void refusedEverywhere() {
         for (String path : List.of("my::pkg::abs", "meta::pure::functions::nowhere::abs",

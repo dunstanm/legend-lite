@@ -101,9 +101,6 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 | `x / 0` (DuckDB, through the legend-engine server) | `null` | Pure's error | `if($d == 0, \|[], \|$x / $d)` |
 | `acos(2.0)`, `asin(2.0)` (any value outside -1 to 1; H2) | `null` (the database's NaN) | Pure's error, `Unable to compute acos of 2.0` | `if(abs($x) > 1, \|[], \|acos($x))` |
 
-- **The other way round:** `-1->bitShiftLeft(1)` on DuckDB answers Pure's `-2`, where legend-engine's SQL raises
-  ("Cannot left-shift negative number -1") as soon as one row holds a negative number. Register
-  `shift-left-of-a-negative`.
 - **The rewrites are per database.** On H2, `x / 0` already raises under legend-engine, so the guard would be wrong
   there. On DuckDB, `sqrt(-2.0)` already raises, likewise.
 - **Why:** Pure defines these operations to raise. PCT, legend-pure's own suite, expects the error for the first five

@@ -325,6 +325,10 @@ class EditionReadsLedgerTest {
             Map.entry("compiler.spec.Typer -> compiler.spec.CrossTypeRule.readsBodies", 2),
             Map.entry("compiler.spec.Typer -> compiler.spec.LiteCrossTypeRule.INSTANCE", 3),
             Map.entry("compiler.spec.Typer -> compiler.spec.edition.Edition.LITE", 2),
+            // 2026-12-24, the parity program's time-and-functions lane (register function-package-not-its-own): the
+            // type-checker asks whether a call's path under a platform package that is not the function's own names it by
+            // its last name, legend-engine's rule alone. UP, 0 -> 1: the owner's word goes here
+            Map.entry("compiler.spec.Typer -> compiler.spec.edition.EditionRules.aPlatformPathIsItsLastName", 1),
             Map.entry("compiler.spec.Typer -> compiler.spec.edition.EditionRules.calledFunction", 1),
             Map.entry("compiler.spec.Typer -> compiler.spec.edition.EditionRules.comparisonFunction", 1),
             Map.entry("compiler.spec.Typer -> compiler.spec.edition.EditionRules.crossTypes", 2),

@@ -934,7 +934,7 @@ final class Typer {
     private AppliedFunction byItsLastName(AppliedFunction af) {
         if (!com.legend.compiler.ResolvedNames.full(af)
                 || !com.legend.compiler.spec.edition.EditionRules.aPlatformPathIsItsLastName(edition)
-                || !com.legend.builtin.EngineHandlers.holdsAPackage(af.function())
+                || !com.legend.builtin.EngineHandlers.byItsLastName(af.function())
                 || !functionCandidates(af.function()).isEmpty()) {
             return af;
         }
