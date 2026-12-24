@@ -439,6 +439,13 @@ class AssertVerdictSpliceTest {
             assertThrows(com.legend.error.AssertFailed.class, () -> run(sorted + swapped + read));
             assertThrows(com.legend.error.AssertFailed.class, () -> runProduct(sorted + swapped + read));
         }
+        // unsorted under an if, or through the pretty print: still in no order
+        String chosen = "{|let result = execute(|if(e::Person.all()->size() > 1, |e::Person.all()"
+                + "->graphFetch(#{e::Person{name}}#)->serialize(#{e::Person{name}}#), |'[]'), e::M, e::RT.runtimeValue, []);"
+                + " assertJsonStringsEqual(";
+        assertEquals(Boolean.TRUE, run(chosen + swapped + "$result.values->toOne());}").one());
+        assertEquals(Boolean.TRUE, run(unsorted + swapped
+                + "$result.values->toOne()->meta::json::parseJSON()->meta::json::toPrettyJSONString());}").one());
     }
 
     @Test
