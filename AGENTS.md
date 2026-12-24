@@ -54,7 +54,9 @@ pinned sources, never loaded from them.
 
 **The upstream-fidelity tenet: lite follows Pure** ([ruling](docs/decisions/upstream-fidelity-tenet.md)). A program
 means what legend-pure says; upstream's formats are matched at the edge. Where legend-engine departs from Pure, lite
-answers Pure's way, posted to the user case by case before it lands and recorded as a register row; upstream's answers
+answers Pure's way, posted to the user case by case before it lands and recorded as a register row; where the
+departure is no bug of legend-engine's, code of the `engine` edition keeps legend-engine's answer, held in the edition
+(amended 2026-12-24); upstream's answers
 are read from the pinned sources or the engine runner, never recalled or guessed. **A divergence that is not a row is a
 defect; a row the user did not rule is a defect too.** Where matching Pure needs disproportionate SQL (a CASE tree
 per dialect, a subquery per value, a table function; a cast or one native function per value is proportionate) for a

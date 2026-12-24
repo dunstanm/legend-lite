@@ -472,6 +472,9 @@ class RefusalInvariantTest {
                 + " firms' id where staff of that name exist; firms' staff's ages; firms' staff's names");
         // a ~distinct set lists its columns before its lines: a column of another table is refused there
         louder.put("distinct / name: a column of another table", EVERY_OTHER);
+        // and is distinct by the values its lines compute, so a value that cannot be computed is every query's
+        // (2026-12-24, the user's ruling on #517, "Yes, both": the design's amendment of that day)
+        louder.put("distinct / name: an unknown function", EVERY_OTHER);
         return louder;
     }
 

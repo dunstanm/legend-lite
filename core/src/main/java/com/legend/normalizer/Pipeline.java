@@ -3,12 +3,14 @@
 package com.legend.normalizer;
 
 import com.legend.model.JoinChainElement;
+import com.legend.model.PropertyMapping;
 import com.legend.protocol.spec.ValueSpecification;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 /**
  * Pipeline state: accumulated AST plus aliases for hops that have
  * been emitted. Each alias corresponds to a sub-row (clean
@@ -25,10 +27,17 @@ final class Pipeline {
     // "A__B") AND the lookup readers use to recover the slot name,
     // rather than re-flattening the hop list (which is lossy).
     final Map<List<String>, String> pathToSlot = new LinkedHashMap<>();
+    /** The join of each physical sub-row slot. */
+    final Map<String, JoinChainEmission.Joined> joined = new LinkedHashMap<>();
     /** Class-typed navigate slots: property name -> MINTED alias (differs
      * when the property name collides with a physical main-table column
      * — the milestoningmap 'exchange' case). */
     final Map<String, String> navSlotByProp = new LinkedHashMap<>();
+    /** The main table's columns the properties' joins start from: a {@code ~distinct} set is distinct by them too. */
+    final Set<String> joinKeys = new java.util.LinkedHashSet<>();
+    /** The values a {@code ~distinct} set's rows are distinct by: a line's computed value, by the line, in the column
+     *  it is computed into beneath the distinct. */
+    final Map<PropertyMapping, String> distinctValues = new java.util.IdentityHashMap<>();
     /** The Inline embedded set ids being spliced right now, outermost first
      * — the one cycle an embedded materialization can have (set a splices
      * set b splices set a); a set already on the stack is loud
@@ -60,6 +69,9 @@ final class Pipeline {
      * unsupported route shape — reason on the poison ledger). Their PMs
      * emit nothing and bind no field; demand fails loudly. */
     final Set<String> droppedRoutedProps = new HashSet<>();
+    /** Of a {@code ~groupBy} set, the grouped row's column each property reads
+     * ({@link GroupBySynthesis#columnsOf}). */
+    final Map<String, String> groupedColumns = new LinkedHashMap<>();
     /** The per-MAPPING ledger this synthesis records into (poisons,
      * mixed unions, key threads, the nullable census) and the graph-wide
      * mapped-class fact it reads — Phase E's own state, stamped on the
@@ -116,12 +128,8 @@ final class Pipeline {
             }
             @Override public boolean targetHasColumn(
                     @com.legend.base.Nullable String alias, String column) {
-                for (String c : aliasToTargetColumns.getOrDefault(alias, Set.of())) {
-                    if (c.equalsIgnoreCase(column)) {
-                        return true;
-                    }
-                }
-                return false;
+                Predicate<String> has = aliasToTargetHasColumn.get(alias);
+                return has != null && has.test(column);
             }
             @Override public boolean expandsMapping() {
                 // a mapping's pipeline carries its ledger; a view's (the lift, E.5) none
@@ -133,8 +141,7 @@ final class Pipeline {
         };
     }
 
-    /** Column names of each hoisted chain slot's TARGET relation (table
-     * or view), recorded beside {@link #aliasToTargetTable} — the
-     * terminal-column rebase reads them. */
-    final Map<String, Set<String>> aliasToTargetColumns = new LinkedHashMap<>();
+    /** Whether each hoisted chain slot's TARGET relation (table or view) declares a column of a name, recorded
+     * beside {@link #aliasToTargetTable} — the terminal-column rebase asks it. */
+    final Map<String, Predicate<String>> aliasToTargetHasColumn = new LinkedHashMap<>();
 }
