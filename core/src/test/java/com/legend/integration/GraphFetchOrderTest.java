@@ -10,6 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.legend.Compiler;
 import com.legend.exec.Sessions;
 import com.legend.planner.Lowered;
+import com.legend.sql.SqlQuery;
+import com.legend.sql.SqlSelect;
+import com.legend.sql.SqlWith;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
@@ -41,10 +44,15 @@ class GraphFetchOrderTest {
             Class t::Toy { kind: String[1]; }
             Class t::Company { title: String[1]; staff: t::Person[*]; }
             Class t::Ranked { name: String[1]; }
+            Class t::Animal { name: String[1]; }
             Association t::Ranking { of: t::Firm[0..1]; ranked: t::Ranked[*]; }
             function t::byNameDown(): meta::pure::metamodel::relation::Relation<Any>[1]
             {
               #>{t::DB.PERSON}#->sort(~NAME->descending())
+            }
+            function t::dogsAndCats(): meta::pure::metamodel::relation::Relation<Any>[1]
+            {
+              #>{t::DB.DOG}#->select(~[ID, NAME])->concatenate(#>{t::DB.CAT}#->select(~[ID, NAME]))
             }
             ###Relational
             Database t::DB
@@ -91,6 +99,7 @@ class GraphFetchOrderTest {
                 name: NAME,
                 +firmId: Integer[1]: FIRM
               }
+              *t::Animal[n]: Relation { ~func t::dogsAndCats():Relation<Any>[1] name: NAME }
               t::Ranking: ModelJoin { {of: t::Firm[1], ranked: t::Ranked[1] | $of.id == $ranked.firmId} }
             )
             Mapping t::Companies
@@ -118,6 +127,8 @@ class GraphFetchOrderTest {
                     "DOG", List.of(List.of("1", "Rex")),
                     "CAT", List.of(List.of("1", "Tom", "9")),
                     "TOY", List.of(List.of("1", "1", "rope"))));
+            // a column the store does not declare, as a stored table may have
+            tables.execute("ALTER TABLE PERSON ADD COLUMN SPARE INTEGER");
         }
     }
 
@@ -138,6 +149,16 @@ class GraphFetchOrderTest {
                 .contains("SortKey[");
     }
 
+    /** The objects of {@code query} as it answers them, from a statement that says their order itself: one a select
+     *  inside it says, a database need not keep. */
+    private String ordered(String query) {
+        SqlQuery statement = Lowered.lower(Compiler.query(Compiler.compileModel(MODEL), query), "t::RT", true).plan();
+        SqlQuery rows = statement instanceof SqlWith w ? w.body() : statement;
+        assertTrue(rows instanceof SqlSelect s && !s.orderBy().isEmpty(), query);
+        assertTrue(sorts(query, false), query);
+        return answer(query);
+    }
+
     /** The objects of {@code query}, as it answers them. */
     private String answer(String query) {
         return Lean.run(MODEL, query, "t::RT", connection).text().replace("\"", "");
@@ -156,6 +177,7 @@ class GraphFetchOrderTest {
                 fetch("t::Firm.all()", "t::Firm{offices{place,visitors{name}}}"),
                 fetch("t::Pet.all()", "t::Pet{ID,name,->subType(@t::Dog){toys{kind}},->subType(@t::Cat){lives}}"),
                 fetch("t::Company.all()", "t::Company{title,staff{name,addresses{street}}}"),
+                fetch("t::Animal.all()", "t::Animal{name}"),
                 "|t::Person.all()->graphFetchChecked(" + checked + ")->serialize(" + checked + ")",
                 "|t::Person.all()->graphFetch(#{t::Person{name}}#)->serialize(#{t::Person{name}}#,"
                         + " meta::pure::graphFetch::execution::alloyConfig(false, false, false, false, true))")) {
@@ -205,6 +227,51 @@ class GraphFetchOrderTest {
         assertEquals("[{name:Tom}]", answer(fetch("t::Pet.all()->sortBy(p|$p.name)->drop(1)", "t::Pet{name}")));
         assertEquals("[{name:Rex,toys:[{kind:rope}]}]", answer(
                 fetch("t::Pet.all()->sortBy(p|$p.name)->slice(0,1)", "t::Pet{name,->subType(@t::Dog){toys{kind}}}")));
+    }
+
+    @Test
+    @DisplayName("collections put together are the first's objects, then the next one's, each in the order asked of it")
+    void collectionsPutTogetherComeInTurn() {
+        String adam = "{name:Adam,age:50}";
+        String kim = "{name:Kim,age:40}";
+        String mia = "{name:Mia,age:null}";
+        String zoe = "{name:Zoe,age:30}";
+        String zoeThenAdam = "|t::Person.all()->filter(p|$p.name == 'Zoe')"
+                + "->concatenate(t::Person.all()->filter(p|$p.name == 'Adam'))";
+        assertEquals("[" + zoe + "," + adam + "]", ordered(zoeThenAdam));
+        assertEquals("[" + String.join(",", zoe, adam, kim) + "]",
+                ordered(zoeThenAdam + "->concatenate(t::Person.all()->filter(p|$p.name == 'Kim'))"));
+        assertEquals("[" + String.join(",", adam, kim, mia, zoe, zoe, mia, kim, adam) + "]", ordered(
+                "|t::Person.all()->sortBy(p|$p.name)->concatenate(t::Person.all()->sortByReversed(p|$p.name))"));
+        assertEquals("[" + String.join(",", zoe, mia, adam) + "]", ordered("|t::Person.all()"
+                + "->sortByReversed(p|$p.name->toLower())->take(2)"
+                + "->concatenate(t::Person.all()->filter(p|$p.name == 'Adam'))"));
+        assertEquals("[{ID:1,name:Tom},{ID:1,name:Rex},{ID:1,name:Rex}]", ordered(
+                "|t::Pet.all()->sortByReversed(p|$p.name)->concatenate(t::Pet.all()->filter(p|$p.name == 'Rex'))"));
+        // one side reads a linked object, the other none
+        assertEquals("[" + String.join(",", mia, adam, kim, zoe, kim) + "]", ordered("|t::Person.all()"
+                + "->sortBy(p|$p.name)->sortBy(p|$p.firm.name->toOne())->distinct()"
+                + "->concatenate(t::Person.all()->filter(p|$p.name == 'Kim'))"));
+    }
+
+    @Test
+    @DisplayName("distinct objects are in the order asked for, before them or after, each once")
+    void distinctObjectsAreInTheOrderAskedFor() {
+        assertEquals("[{name:Adam},{name:Kim},{name:Mia},{name:Zoe}]",
+                ordered(fetch("t::Person.all()->distinct()->sortBy(p|$p.name->toLower())", NAME)));
+        assertEquals("[{name:Zoe},{name:Mia}]",
+                ordered(fetch("t::Person.all()->distinct()->sortByReversed(p|$p.name->toLower())->take(2)", NAME)));
+        assertEquals("[{name:Adam},{name:Kim},{name:Mia},{name:Zoe}]",
+                ordered(fetch("t::Person.all()->sortBy(p|$p.name->toLower())->distinct()", NAME)));
+        String byFirm = "t::Person.all()->sortBy(p|$p.name)->sortBy(p|$p.firm.name->toOne())";
+        assertEquals("[{name:Mia},{name:Adam},{name:Kim},{name:Zoe}]",
+                ordered(fetch(byFirm + "->distinct()", NAME)));
+        assertEquals("[{name:Mia},{name:Adam},{name:Zoe}]",
+                ordered(fetch(byFirm + "->filter(p|$p.name != 'Kim')->distinct()", NAME)));
+        assertEquals("[{name:Acme},{name:Beta}]",
+                ordered(fetch("t::Firm.all()->sortBy(f|$f.people->size())->distinct()", "t::Firm{name}")));
+        String byAnyone = answer(fetch("t::Firm.all()->sortBy(f|$f.people.name->toOne())->distinct()", "t::Firm{name}"));
+        assertTrue(List.of("[{name:Acme},{name:Beta}]", "[{name:Beta},{name:Acme}]").contains(byAnyone), byAnyone);
     }
 
     @Test

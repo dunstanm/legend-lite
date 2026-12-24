@@ -1703,16 +1703,38 @@ public final class Lowerer {
     }
 
     /** The aliases of the unions made of a mapping's sets, whose rows are in no order ({@link
-     *  TypedConcatenate#ofSets}). */
+     *  TypedConcatenate.Of#SETS}). */
     private final java.util.Set<String> setUnions = new java.util.HashSet<>();
 
     private SqlSelect concatenate(TypedConcatenate c) {
         SqlUnion rows = union(c);
         String alias = nextAlias();
-        if (c.ofSets()) {
+        if (c.of() == TypedConcatenate.Of.SETS) {
             setUnions.add(alias);
         }
         return SqlSelect.starOf(new SqlSource.Subselect(rows, alias, null));
+    }
+
+    /** The rows a graph's envelope is built over, the order asked of them apart. */
+    private Sorts.Apart graphRows(TypedSpec source) {
+        if (!inTurn(source)) {
+            return Sorts.apart(this, relation(source));
+        }
+        List<SqlSelect> members = new ArrayList<>();
+        collectMembers(source, members);
+        return Sorts.inTurn(this, members, outputsOf(source.info()));
+    }
+
+    private static boolean inTurn(TypedSpec spec) {
+        return spec instanceof TypedConcatenate c && c.of() == TypedConcatenate.Of.COLLECTIONS;
+    }
+
+    private void collectMembers(TypedSpec spec, List<SqlSelect> out) {
+        if (inTurn(spec)) {
+            spec.children().forEach(side -> collectMembers(side, out));
+        } else {
+            out.add(relation(spec));
+        }
     }
 
     /** Nested concatenates flatten into ONE multi-branch union. */
@@ -1837,7 +1859,7 @@ public final class Lowerer {
 
     private SqlSelect serializeGraph(TypedSerializeGraph g,
             boolean streamRoot) {
-        Sorts.Apart asked = Sorts.apart(this, relation(g.source()));
+        Sorts.Apart asked = graphRows(g.source());
         SqlSelect base0 = asked.rows();
         SqlSelect[] fr = {base0};
         // no fold pass's resolver (its reads have no isolate-and-retry behind them): the budget refuses nothing

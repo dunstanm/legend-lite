@@ -245,7 +245,8 @@ final class SyntheticHeads {
         TypedSpec out = b0 == null ? pipe : filter.apply(pipe, b0);
         for (TypedLambda b : branches.subList(1, branches.size())) {
             TypedSpec member = b == null ? pipe : filter.apply(pipe, b);
-            out = new com.legend.compiler.spec.typed.TypedConcatenate(out, member, false,
+            out = new com.legend.compiler.spec.typed.TypedConcatenate(out, member,
+                    com.legend.compiler.spec.typed.TypedConcatenate.Of.COLLECTIONS,
                     com.legend.compiler.spec.typed.TypedConcatenate.unionInfo(out, member,
                             member.info().multiplicity()));
         }

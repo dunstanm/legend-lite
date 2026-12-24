@@ -9,8 +9,13 @@ import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedSort;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.lowering.Resolvers.Resolution;
+import com.legend.sql.OutputCol;
+import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
+import com.legend.sql.SqlQuery;
 import com.legend.sql.SqlSelect;
+import com.legend.sql.SqlSource;
+import com.legend.sql.SqlUnion;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -109,7 +114,7 @@ final class Sorts {
         List<String> names = new ArrayList<>(src.orderBy().size());
         List<SqlSelect.Projection> beside = new ArrayList<>();
         for (SqlSelect.SortKey k : src.orderBy()) {
-            String shown = carriedName(src, k);
+            String shown = shownName(src, k);
             if (shown == null) {
                 shown = "_ord" + beside.size();
                 beside.add(hiddenKey(src, k, shown));
@@ -118,7 +123,7 @@ final class Sorts {
         }
         // the rows a limit keeps are its order's first: there the order stays inside too
         SqlSelect inside = src.limit() == null && src.offset() == null ? unordered : src;
-        SqlSelect rows = lw.isolate(beside.isEmpty() ? inside : showing(inside, beside));
+        SqlSelect rows = lw.isolate(beside.isEmpty() ? inside : Fold.showing(inside, beside));
         for (int i = 0; i < names.size(); i++) {
             SqlSelect.SortKey k = src.orderBy().get(i);
             SqlExpr.Column c = Fold.sourceColumn(rows.from(), names.get(i));
@@ -130,26 +135,44 @@ final class Sorts {
         return new Apart(rows, order);
     }
 
+    /**
+     * {@code members}, the collections a query puts together, as the rows a graph's envelope is built over ({@link
+     * #apart}): the first's, then the next one's, each in the order asked of it. SQL's union leaves no order, so each
+     * row shows, beside the columns {@code shown}, its member's number and, where a member is sorted, its own there.
+     */
+    static Apart inTurn(Lowerer lw, List<SqlSelect> members, List<OutputCol> shown) {
+        List<Apart> each = members.stream().map(m -> apart(lw, m)).toList();
+        boolean sorted = each.stream().anyMatch(a -> !a.order().isEmpty());
+        List<String> names = shown.stream().map(OutputCol::name).toList();
+        List<String> numbers = sorted ? List.of(Fold.BRANCH, "u_row") : List.of(Fold.BRANCH);
+        List<SqlQuery> branches = new ArrayList<>();
+        for (Apart a : each) {
+            List<SqlSelect.Projection> shows = new ArrayList<>(java.util.Objects.requireNonNull(
+                    Fold.tryProjectAll(a.rows(), names, shown, null), "a collection's rows lack one of " + names));
+            shows.add(Fold.number(Fold.BRANCH, new SqlExpr.IntLit(branches.size())));
+            if (sorted) {
+                shows.add(Fold.number("u_row", a.order().isEmpty() ? new SqlExpr.IntLit(0) : new SqlExpr.WindowCall(
+                        new SqlAgg.RankingFn(SqlAgg.Fn.ROW_NUMBER, List.of()), List.of(), placingNulls(a.order()),
+                        null)));
+            }
+            branches.add(a.rows().withProjections(shows));
+        }
+        List<OutputCol> outputs = new ArrayList<>(shown);
+        numbers.forEach(n -> outputs.add(Fold.numbered(n)));
+        SqlSource.Subselect union = new SqlSource.Subselect(new SqlUnion(branches, true, outputs), lw.nextAlias(), null);
+        return new Apart(SqlSelect.starOf(union), numbers.stream().map(n -> SqlSelect.SortKey.asc(
+                SqlExpr.Column.of(union.alias(), outputs, n))).toList());
+    }
+
     private static SqlSelect.Projection hiddenKey(SqlSelect src, SqlSelect.SortKey k, String name) {
         if (src.distinct()) {
-            throw new com.legend.error.NotImplementedException("a graph fetch of distinct rows sorted by a value they do"
-                    + " not hold is not supported yet: beside them, the value would change which rows are distinct");
+            throw new IllegalStateException("distinct rows sorted by a value they do not show: " + k.expr());
         }
         if (!(k.expr().type() instanceof com.legend.sql.TypeFact.Typed typed)) {
             throw new com.legend.error.NotImplementedException("a graph fetch of rows sorted by a key of no known type,"
                     + " which they do not hold, is not supported yet");
         }
         return new SqlSelect.Projection(k.expr(), name, new com.legend.sql.OutputCol(name, typed.type(), true));
-    }
-
-    /** {@code s} showing {@code more} beside what it shows. */
-    private static SqlSelect showing(SqlSelect s, List<SqlSelect.Projection> more) {
-        List<SqlSelect.Projection> all = new ArrayList<>(s.projections());
-        if (all.isEmpty()) {
-            all.add(new SqlSelect.Projection(new SqlExpr.Star(null), null, null));
-        }
-        all.addAll(more);
-        return s.withProjections(all);
     }
 
     /** {@code keys} as an array's own: each places its nulls, which a statement's bare key leaves to the dialect. */
@@ -178,6 +201,20 @@ final class Sorts {
         return Fold.resolveInto(src, col.name()) instanceof SqlExpr.Column shown
                 && java.util.Objects.equals(shown.table(), col.table()) && shown.name().equals(col.name())
                 ? col.name() : null;
+    }
+
+    /** {@link #carriedName}, or the name of the projection that computes the very value {@code k} sorts by. */
+    static @com.legend.base.Nullable String shownName(SqlSelect src, SqlSelect.SortKey k) {
+        String carried = carriedName(src, k);
+        if (carried != null) {
+            return carried;
+        }
+        for (SqlSelect.Projection p : src.projections()) {
+            if (p.outputName() != null && p.expr().equals(k.expr())) {
+                return p.outputName();
+            }
+        }
+        return null;
     }
 
     /** A sort over a SORTED source COMPOSES: the new keys first, the
@@ -236,7 +273,9 @@ final class Sorts {
      * EXPRESSION (TypedSort is column-name-keyed; sortBy's key is a
      * per-row lambda). Over a sorted source it composes as {@link #sort}
      * does, Pure's sort being stable: the source's keys follow as
-     * tie-breakers, in the one select while no row is cut from it.
+     * tie-breakers, in the one select while no row is cut from it. A
+     * DISTINCT is sorted by a value it shows alone (SQL's own rule, which
+     * DuckDB does not hold it to): by another, over its rows isolated.
      */
     static SqlSelect sortBy(Lowerer lw, TypedSortBy sb) {
         SqlSelect src = lw.relation(sb.source());
@@ -245,7 +284,8 @@ final class Sorts {
         // column): behind the subselect it is a plain output column.
         if (Resolution.attempt(() -> lw.scalar(LambdaBinding.last(sb.key()),
                 (v, name) -> lw.resolveOrThrow(base, name)))
-                instanceof Resolution.Resolved r) {
+                instanceof Resolution.Resolved r
+                && (!base.distinct() || shownName(base, new SqlSelect.SortKey(r.expr(), true, null, null)) != null)) {
             return sortedBy(base, r.expr(), sb.ascending());
         }
         SqlSelect iso = isolateOrdered(lw, base);

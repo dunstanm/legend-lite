@@ -1777,7 +1777,7 @@ final class TemporalFrame {
                     new TypedConcatenate(
                             applyJoinTemporalFilters(cc.left(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
                             applyJoinTemporalFilters(cc.right(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
-                            cc.ofSets(), cc.info());
+                            cc.of(), cc.info());
             default -> {
                 // LOUD on unrecognized shapes carrying joins (audit 10): a
                 // silently skipped milestoned join target fans out versions
@@ -1880,7 +1880,7 @@ final class TemporalFrame {
             case TypedConcatenate c ->
                     new TypedConcatenate(
                             replaceScan(c.left(), wrap),
-                            replaceScan(c.right(), wrap), c.ofSets(), c.info());
+                            replaceScan(c.right(), wrap), c.of(), c.info());
             default -> throw new MappingResolutionException(
                     "milestone filter pushdown through "
                             + pipe.getClass().getSimpleName()

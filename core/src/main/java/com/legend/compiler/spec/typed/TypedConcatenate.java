@@ -14,11 +14,20 @@ import java.util.List;
  *
  * @param left  the first relation
  * @param right the second relation
- * @param ofSets whether the rows are those of a mapping's sets put together, which nothing wrote in an order; a
- *               concatenate the program writes has the left's rows before the right's
+ * @param of    what is put together, and so in what order the rows come
  * @param info  the shared schema
  */
-public record TypedConcatenate(TypedSpec left, TypedSpec right, boolean ofSets, ExprType info) implements TypedSpec {
+public record TypedConcatenate(TypedSpec left, TypedSpec right, Of of, ExprType info) implements TypedSpec {
+
+    public enum Of {
+        /** Two collections: the left's, then the right's, each in the order it has. */
+        COLLECTIONS,
+        /** Two relations: SQL's {@code UNION ALL}, in no order; a text joined over them reads the left's first. */
+        RELATIONS,
+        /** A mapping's sets, which nothing wrote in an order. */
+        SETS
+    }
+
     @Override
     public List<TypedSpec> children() {
         return List.of(left, right);
@@ -27,11 +36,11 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, boolean ofSets, 
     @Override
     public TypedSpec withChildren(java.util.List<TypedSpec> kids) {
         TypedSpec.expectChildren(kids, 2, "TypedConcatenate");
-        return new TypedConcatenate(kids.get(0), kids.get(1), ofSets, info);
+        return new TypedConcatenate(kids.get(0), kids.get(1), of, info);
     }
     @Override
     public TypedSpec withInfo(ExprType info) {
-        return new TypedConcatenate(left, right, ofSets, info);
+        return new TypedConcatenate(left, right, of, info);
     }
 
     /**

@@ -82,22 +82,10 @@ final class Fold {
         for (com.legend.sql.SqlQuery b : u.branches()) {
             if (!(b instanceof com.legend.sql.SqlSelect s)
                     || s.projections().stream().anyMatch(p ->
-                            "u_ord".equals(p.outputName()))) {
+                            BRANCH.equals(p.outputName()))) {
                 return null;
             }
-            var ps = new java.util.ArrayList<>(s.projections());
-            if (ps.isEmpty()) {
-                // a star branch keeps its star AND gains the ordinal
-                ps.add(new com.legend.sql.SqlSelect.Projection(
-                        new com.legend.sql.SqlExpr.Star(null), null, null));
-            }
-            // label = wire truth (typed-IR census witness): the ordinal IS
-            // a BIGINT
-            ps.add(new com.legend.sql.SqlSelect.Projection(
-                    new com.legend.sql.SqlExpr.IntLit(i++), "u_ord",
-                    new com.legend.sql.OutputCol("u_ord",
-                            com.legend.sql.SqlType.Scalar.BIGINT, false)));
-            bs.add(s.withProjections(ps));
+            bs.add(showing(s, List.of(number(BRANCH, new SqlExpr.IntLit(i++)))));
         }
         var nu = new com.legend.sql.SqlUnion(bs, true, widen(u.outputs()));
         var repl = new com.legend.sql.SqlSource.Subselect(nu, sub.alias(),
@@ -106,7 +94,7 @@ final class Fold {
                 red.distinct(), java.util.List.of(
                         new com.legend.sql.SqlSelect.SortKey(
                                 com.legend.sql.SqlExpr.Column.derived(
-                                        sub.alias(), "u_ord"), true, null, null)));
+                                        sub.alias(), BRANCH), true, null, null)));
         return new OrderedAgg(
                 base.withFrom(replaceSub(base.from(), sub, repl)), red2);
     }
@@ -147,11 +135,30 @@ final class Fold {
             return outs;
         }
         var w = new java.util.ArrayList<>(outs);
-        // label = wire truth (typed-IR census witness u_ord := IntLit):
-        // the ordinal literal IS a BIGINT
-        w.add(new com.legend.sql.OutputCol("u_ord",
-                com.legend.sql.SqlType.Scalar.BIGINT, false));
+        w.add(numbered(BRANCH));
         return w;
+    }
+
+    /** The column that numbers a union's branches in the order they were written. */
+    static final String BRANCH = "u_ord";
+
+    /** {@code value}, a number, shown as {@code name}. */
+    static SqlSelect.Projection number(String name, SqlExpr value) {
+        return new SqlSelect.Projection(value, name, numbered(name));
+    }
+
+    static OutputCol numbered(String name) {
+        return new OutputCol(name, com.legend.sql.SqlType.Scalar.BIGINT, false);
+    }
+
+    /** {@code s} showing {@code more} beside what it shows. */
+    static SqlSelect showing(SqlSelect s, List<SqlSelect.Projection> more) {
+        List<SqlSelect.Projection> all = new ArrayList<>(s.projections());
+        if (all.isEmpty()) {
+            all.add(new SqlSelect.Projection(new SqlExpr.Star(null), null, null));
+        }
+        all.addAll(more);
+        return s.withProjections(all);
     }
 
     /** The aggregate's VALUE must actually read the union it is ordered
@@ -327,7 +334,9 @@ final class Fold {
      */
     static boolean distinctNarrowFolds(SqlSelect s, List<String> keptColumns) {
         for (SqlSelect.SortKey k : s.orderBy()) {
-            if (k.expr() instanceof SqlExpr.Column c && keptColumns.contains(c.name())) {
+            if (k.expr() instanceof SqlExpr.Column c && keptColumns.contains(c.name())
+                    && resolveInto(s, c.name()) instanceof SqlExpr.Column shown
+                    && java.util.Objects.equals(shown.table(), c.table()) && shown.name().equals(c.name())) {
                 continue;
             }
             // a key the sort resolved to a kept projection's OWN expression
