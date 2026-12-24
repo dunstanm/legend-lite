@@ -23,16 +23,17 @@ at `12cc8b50`) reads one header, `Origin`, knows one user, `anonymous`, and refu
   callbacks?"). So the plug says who to sign in as; it opens nothing.
 - **G4 and G11:** a plan is SQL and data and names no user. **Invariant 4:** a request that cannot run as its caller
   is refused, never run as someone else. **Loading is a command:** "Whoever runs it is the caller."
-- **The one-seam goal.** The plug is one more interface at the door's input, on the user's sentence above. The guard
-  counts a type the edge or a test implements; lite's tests use the shipped one, so no pin moves.
+- **The one-seam goal.** The plug is one more interface at the door's input, on the user's word (asked below). The
+  guard counts a type the edge or a test implements; lite's tests use the shipped one, so no pin moves.
 
 ## The approach
 
-**One plug, at the server's door.** One interface with one question: given a request, who does the database sign in
-as? It answers a user and a secret, or refuses the request, and is asked once, where the server reads the request.
-Exec then signs in with the answer at the one place it opens a server database for a request, runs it and closes the
-session. A real sign-in is another implementation, in its owner's jar, named when the server starts, as `--engine`
-names legend-engine's routes today.
+**One plug, at the server's door.** One interface with one question: for this request and this database, who does
+the database sign in as? It answers a user and a secret, or refuses the request. The door asks it once the request's
+plan names its database and before anything is opened, with the request's headers and the database's kind and address,
+and only for a database the server was started with: a request to DuckDB never reaches it. Exec then signs in with the
+answer at the one place it opens a server database for a request, runs it and closes the session. A real sign-in is
+another implementation, in its owner's jar, named when the server starts, as `--engine` names legend-engine's routes.
 
 **The one implementation lite ships** reads the caller's own database user and password from the request. Alice gets
 the rows the database gives alice; bob, with his own password, the rows it gives bob:
@@ -46,10 +47,11 @@ curl -u alice https://lite.example.com/api/lite/v1/query/run -H "Content-Type: a
    error. The plan of a query is the same bytes for every caller.
 2. **A password goes only to a database named when the server started** (`--as-caller-on`), on the same machine or
    over TLS that checks its certificate: a model travels in the request, names its own host, and could send it anywhere.
-3. **No caller, no run.** A request with no user and password for such a database is answered `401` by name; a
-   password the database refuses, `401` in the database's words. A server started without the plug is as today.
-4. **The server never asks a browser for a password** (it sends no `WWW-Authenticate`), so no browser stores one and
-   sends it by itself; a page's own code sends it. The server stays plain HTTP behind the company's TLS.
+3. **No caller, no run.** A request for such a database that brings no user and password is answered `401` by name;
+   a password the database refuses, `401` in the database's words. A server started without the plug is as today.
+4. **A page's own code sends the password; no browser does by itself.** A server started with the plug lets the pages
+   it already answers send the header. Its `401` leaves out the `WWW-Authenticate` the HTTP standard asks for, on
+   purpose: with it a browser would keep a password and send it itself. The server stays plain HTTP behind TLS.
 5. **The door says who signs in, not the model.** A connection's `auth:` is for its operator's commands. `load`,
    `deploy`, `refresh`, `check` and `publish` are not delegated: an operator runs them as themselves.
 
@@ -67,7 +69,7 @@ user's own goes in its place (its documents). Trying and proving that needs one 
 ## What plugs in later, and is not built
 
 - **Fits the plug as it is:** a sign-on token the database takes as the password (Azure's and Google's managed
-  Postgres); one turned into a database's user and secret by a vault or an exchange, once the plug is told the database.
+  Postgres); one turned into that database's user and secret by a vault or an exchange.
 - **Needs one more kind of answer in the core:** a token the driver takes as a token (Snowflake's OAuth, not tried); a
   delegated Kerberos ticket, legend-engine's own way (tried by hand with the JDK alone: 12 ms on Postgres).
 - **Needs a page of its own:** a shared account that takes the caller's role, on Postgres (0.35 ms). Exec would send a
@@ -90,7 +92,8 @@ With every pull request, on Postgres 16 with two users, each with a password of 
 - one request, sent as alice and as bob: each gets her own rows, through `currentUserId()` in the query, through a row
   policy of the database's own, and through a view that keeps `session_user`'s rows; the two plans are the same bytes;
 - no user and password, a wrong password, a database not listed: each `401` by name, and for the first and the last
-  nothing reached the database;
+  nothing reached the database; a request to DuckDB with no header runs as today;
+- a page the server answers may send the header (the browser's question before the request is answered yes);
 - after each request no session is left in the database; the password is in no plan, log line or error.
 
 ## For the user to say, and what is assumed until they do
@@ -98,8 +101,13 @@ With every pull request, on Postgres 16 with two users, each with a password of 
 1. **The shipped implementation is the caller's own user and password** (assumed). The other simple one, a trusted
    header and a shared account that takes the caller's role, is the bigger build and is in the list above.
 2. **Lite's server sits behind your TLS front** (assumed): the password crosses that hop.
+3. **The plug is a new interface at the server's door** (assumed yes, from your sentence): the one-seam goal's list
+   of them grows only on your word.
+4. **A new difference from legend-engine, with its register row** (assumed yes): its server signs in as the model's
+   `auth:` says, lite's as the caller.
+5. **A deployed view or function refuses `currentUserId()`** until step 3 writes it (#562): not this page's work.
 
 ## Tier and landing
 
-Tier 2 (the server and exec). It lands on the user's word, then one pull request naming it, with a register row (a new
-difference: legend-engine's server signs in as the model's `auth:` says) and the phase's page amended. No plan changes.
+Tier 2 (the server and exec). It lands on the user's word, then one pull request naming it, with the register row and
+the phase's page amended where it says the server refuses. No plan changes.
