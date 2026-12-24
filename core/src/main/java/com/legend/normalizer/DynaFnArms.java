@@ -45,8 +45,8 @@ public final class DynaFnArms {
             DynaFn.DAY_OF_WEEK_NUMBER, DynaFn.EXTRACT_FROM_SEMI_STRUCTURED,
             DynaFn.GROUP, DynaFn.IF, DynaFn.INDEX_OF,
             DynaFn.IS_NOT_NULL, DynaFn.IS_NULL,
-            DynaFn.MD5, DynaFn.OR,
-            DynaFn.PARSE_DATE, DynaFn.POSITION,
+            DynaFn.MD5, DynaFn.MONTH, DynaFn.MONTH_NAME, DynaFn.OR,
+            DynaFn.PARSE_DATE, DynaFn.POSITION, DynaFn.QUARTER,
             DynaFn.SHA1, DynaFn.SHA256, DynaFn.SPLIT_PART, DynaFn.SQL_NULL, DynaFn.SUB,
             DynaFn.SUBSTRING, DynaFn.TO_TIMESTAMP));
 

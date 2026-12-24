@@ -2085,8 +2085,8 @@ public class MariaDb extends AnsiSqlRenderer {
             // TO_BASE64 breaks its lines every 76 characters (measured); FROM_BASE64 wants the padding
             case ENCODE_BASE64 -> writer.append("REPLACE(TO_BASE64(").expr(a.get(0), 0)
                     .append("), CHAR(10 USING utf8mb4), '')");
-            case DECODE_BASE64 -> writer.append("CONVERT(FROM_BASE64(CONCAT(").expr(a.get(0), 0)
-                    .append(", REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(").expr(a.get(0), 0)
+            case DECODE_BASE64 -> writer.append("CONVERT(FROM_BASE64(CONCAT(").expr(unpaddedBase64(a.get(0)), 0)
+                    .append(", REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(").expr(unpaddedBase64(a.get(0)), 0)
                     .append("), 4), 4)))) USING utf8mb4)");
             case MD5 -> writer.append("MD5(").expr(a.get(0), 0).append(")");
             case SHA1 -> writer.append("SHA1(").expr(a.get(0), 0).append(")");

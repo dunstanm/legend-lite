@@ -9,13 +9,13 @@ channel_b.grammar.judge.chars	364979
 channel_b.grammar.judge.plan	7382144
 channel_b.relation.discovered	469
 channel_b.relation.judge.statements	469
-channel_b.relation.judge.chars	1163143
-channel_b.relation.judge.plan	21321012
+channel_b.relation.judge.chars	1163067
+channel_b.relation.judge.plan	21320078
 channel_b.standard.discovered	205
 channel_b.standard.judge.statements	221
 channel_b.standard.judge.chars	729039
 channel_b.standard.judge.plan	12165264
 channel_b.unclassified.discovered	93
 channel_b.unclassified.judge.statements	93
-channel_b.unclassified.judge.chars	75429
-channel_b.unclassified.judge.plan	1502601
+channel_b.unclassified.judge.chars	75423
+channel_b.unclassified.judge.plan	1502595
