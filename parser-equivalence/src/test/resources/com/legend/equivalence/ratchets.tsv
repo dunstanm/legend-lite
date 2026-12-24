@@ -134,6 +134,8 @@ own_corpus.matched:src/test/java/com/legend/compiler/element/PureModelContextTes
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/AmbiguousOverloadMessageTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/compiler/spec/BodyScanTest.java	10
+
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CaptureStressTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.java	45
@@ -284,6 +286,8 @@ own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java
 
 own_corpus.matched:src/test/java/com/legend/integration/FoldCheckerTest.java	1
 
+own_corpus.matched:src/test/java/com/legend/integration/FunctionSuitesTest.java	31
+
 own_corpus.matched:src/test/java/com/legend/integration/GetCheckerTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/GraphFetchCheckedIntegrationTest.java	18
@@ -348,7 +352,9 @@ own_corpus.matched:src/test/java/com/legend/integration/RenderCsvIntegrationTest
 
 own_corpus.matched:src/test/java/com/legend/integration/SQLiteIntegrationTest.java	2
 
-own_corpus.matched:src/test/java/com/legend/integration/ServiceTestParametersTest.java	14
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestExecutionsTest.java	35
+
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestParametersTest.java	17
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java	5
 

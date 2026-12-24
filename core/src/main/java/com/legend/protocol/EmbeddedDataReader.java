@@ -181,7 +181,9 @@ final class EmbeddedDataReader {
         SourceInfo pos = null;
         for (String k; (k = w.next()) != null; ) {
             switch (k) {
-                case "dataElement" -> element = DomainReader.pointer(w.value());
+                // older JSON writes the bare path (PackageableElementPointer's string creator): a DATA pointer, no span
+                case "dataElement" -> element = w.kind() == JsonCursor.STRING
+                        ? new Protocol.PPointer("DATA", w.str(), null) : DomainReader.pointer(w.value());
                 case "sourceInformation" -> pos = w.span();
                 default -> throw w.unknown();
             }
@@ -254,12 +256,39 @@ final class EmbeddedDataReader {
 
     /** The bare columns/paths/rows shape -- every cell a string -- the cursor at it. */
     static Protocol.PRelationElement relationElement(JsonCursor c) {
-        Protocol.PTestPayload.RelationElement r = FunctionTestReader.relationElement(c);
-        return new Protocol.PRelationElement(r.columns(), r.paths(), r.rows(), r.sourceInformation());
+        return Fields.open(c, "relation element").read(r -> {
+            List<List<String>> rows = null;
+            List<String> columns = null;
+            List<String> paths = null;
+            SourceInfo pos = null;
+            for (String k; (k = r.next()) != null; ) {
+                switch (k) {
+                    case "rows" -> rows = r.objects("relation row", EmbeddedDataReader::row);
+                    case "columns" -> columns = r.strings();
+                    case "paths" -> paths = r.strings();
+                    case "sourceInformation" -> pos = r.span();
+                    default -> throw r.unknown();
+                }
+            }
+            return new Protocol.PRelationElement(r.need(columns, "columns"), r.need(paths, "paths"),
+                    r.need(rows, "rows"), pos);
+        });
+    }
+
+    private static List<String> row(Fields rw) {
+        List<String> values = null;
+        for (String k; (k = rw.next()) != null; ) {
+            if (k.equals("values")) {
+                values = rw.strings();
+            } else {
+                throw rw.unknown();
+            }
+        }
+        return rw.need(values, "values");
     }
 
     /**
-     * One named test assertion (mapping, service and data-quality tests alike), the cursor at it: {@code equalToJson}
+     * One named test assertion (mapping, service, function and data-quality tests alike), the cursor at it: {@code equalToJson}
      * over external format, {@code equalToRelation} over a relation element, {@code equalTo} over a value.
      */
     static Protocol.PTestAssertion assertion(JsonCursor c) {
