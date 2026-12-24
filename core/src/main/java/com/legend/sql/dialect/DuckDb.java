@@ -178,9 +178,6 @@ public class DuckDb extends AnsiSqlRenderer {
         return new DuckDbDeployedViews(new DuckDb());
     }
 
-    /** This moment in UTC whatever the session's time zone, which a text any session reads says for itself. */
-    private static final String UTC_NOW = "make_timestamp(epoch_us(now()))";
-
     @Override
     protected String createView(com.legend.sql.SqlDdl.CreateView v) {
         return "CREATE OR REPLACE VIEW " + keptName(v.schema(), v.name()) + " " + keptNames(v.columns()) + " AS "
@@ -590,7 +587,7 @@ public class DuckDb extends AnsiSqlRenderer {
             // plain (session-local naive) TIMESTAMP, and DuckDB 1.5 refuses
             // implicit TIMESTAMP_NS<->TZ comparison — cast to the engine's
             // type (session TZ is pinned UTC).
-            case NOW -> writer.append(keptText() ? UTC_NOW : "CAST(now() AS TIMESTAMP)");
+            case NOW -> writer.append(keptText() ? "make_timestamp(epoch_us(now()))" : "CAST(now() AS TIMESTAMP)");
             // the functions only DuckDB runs (DuckDbSpellings: the engine-H2 text names them too)
             case BIT_NOT -> DuckDbSpellings.bitNot(writer, a);
             case MAP_EMPTY -> DuckDbSpellings.mapEmpty(writer);
@@ -650,7 +647,7 @@ public class DuckDb extends AnsiSqlRenderer {
             case GUID -> writer.append("CAST(uuid() AS VARCHAR)");
             // the database's random float in [0, 1), once per row
             case RANDOM -> writer.append("random()");
-            case TODAY -> writer.append(keptText() ? "CAST(" + UTC_NOW + " AS DATE)" : "current_date");
+            case TODAY -> writer.append(keptText() ? "CAST(make_timestamp(epoch_us(now())) AS DATE)" : "current_date");
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DATE_TRUNC -> dateTruncArm(writer, c);
             case CURRENT_USER_FN -> writer.append("current_user");
