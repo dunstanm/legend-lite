@@ -5,6 +5,7 @@ package com.legend.resolver;
 
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.LakehouseFeature;
 
 /** POST-CONDITION (core/README rule 9): no {@code TypedGetAll} or
  * {@code TypedUserCall} survives store resolution — a RESOLVER-phase
@@ -53,9 +54,10 @@ final class StoreEscapees {
                     + " view body is a resolver gap [at " + path + "]");
         }
         if (n instanceof com.legend.compiler.spec.typed.TypedAccessPointRead read) {
-            throw new com.legend.error.NotImplementedException("store resolution left the read of the access point "
-                    + read.product() + "." + read.accessPoint() + " uninlined — an access point read here, in the"
-                    + " code of a mapping or a class, is not supported by the resolver yet [at " + path + "]");
+            throw new com.legend.error.NotImplementedException(LakehouseFeature.READS,
+                    "store resolution left the read of the access point " + read.product() + "." + read.accessPoint()
+                    + " uninlined — an access point read here, in the code of a mapping or a class, is not supported"
+                    + " by the resolver yet [at " + path + "]");
         }
         if (n instanceof TypedGetAll ga) {
             throw new com.legend.error.NotImplementedException(
