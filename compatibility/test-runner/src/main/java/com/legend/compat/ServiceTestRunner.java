@@ -660,7 +660,9 @@ public final class ServiceTestRunner implements AutoCloseable {
         com.legend.exec.Sessions.Session conn = null;
         try {
             java.io.StringWriter out = new java.io.StringWriter();
-            ServiceAnswer answer = new ServiceAnswer(out, test.format());
+            // legend-engine reads a Relation assertion's answer raw, whatever format the test names
+            boolean raw = test.assertions().stream().allMatch(a -> a.expected() instanceof Protocol.PRelationElement);
+            ServiceAnswer answer = new ServiceAnswer(out, raw ? "RAW" : test.format());
             com.legend.compiler.element.type.ExprType type;
             boolean relation;
             try {
@@ -697,6 +699,10 @@ public final class ServiceTestRunner implements AutoCloseable {
                 rowsSink.accept(new Rows(id.testable(), id.suiteId(), id.testId(), actual));
             }
             for (Protocol.PTestAssertion a : test.assertions()) {
+                if (test.readsStore() && isValue(type.type()) && a.expected() instanceof Protocol.PRelationElement) {
+                    // legend-engine fails one on a graph fetch, its objects the same or not
+                    return id.fail(a.id() + ": the answer is no table");
+                }
                 String diff = !test.readsStore() && isValue(type.type())
                         ? judge(a, text, actual, type.type(), type.multiplicity().isMany())
                         : judge(a, text, actual, null, relation ? answer.types : null);
@@ -1153,17 +1159,7 @@ public final class ServiceTestRunner implements AutoCloseable {
                     throw new Refused("assertion '" + a.id() + "': content type '"
                             + ef.contentType() + "' is not judged by this runner");
                 }
-                String reading = "expected JSON";
-                Object expected;
-                Object found;
-                try {
-                    expected = com.legend.sql.Json.parse(ef.data());
-                    reading = "the function's String, read as JSON,";
-                    found = held == null ? actual : com.legend.sql.Json.parse(held);
-                } catch (RuntimeException e) {
-                    yield reading + " does not parse: " + e.getMessage();
-                }
-                yield EqualToJson.diff(expected, found);
+                yield treesDiffer(() -> com.legend.sql.Json.parse(ef.data()), actual, held);
             }
             // legend-engine compares the text the service writes, or the one value of a query that answers one
             case Protocol.PEqualToValue eq when eq.value() instanceof CString expected -> {
@@ -1173,8 +1169,31 @@ public final class ServiceTestRunner implements AutoCloseable {
             }
             case Protocol.PEqualToValue eq -> throw new Refused("assertion '" + a.id()
                     + "': EqualTo a value that is no text is not judged by this runner");
-            case Protocol.PRelationElement rel -> EqualToJson.diff(ExpectedRelation.rows(rel, types), actual);
+            case Protocol.PRelationElement rel -> {
+                List<Map<String, Object>> rows;
+                try {
+                    rows = ExpectedRelation.rows(rel, types);
+                } catch (IllegalArgumentException e) {
+                    throw new Refused("assertion '" + a.id() + "': " + e.getMessage());
+                }
+                yield treesDiffer(() -> rows, actual, held);
+            }
         };
+    }
+
+    /** What the answer's tree, or the JSON it holds as its text, finds different from the expected one, or null. */
+    private static @com.legend.base.Nullable String treesDiffer(Supplier<@com.legend.base.Nullable Object> expected,
+            @com.legend.base.Nullable Object actual, @com.legend.base.Nullable String held) {
+        String reading = "expected JSON";
+        String different;
+        try {
+            Object due = expected.get();
+            reading = "the function's String, read as JSON,";
+            different = EqualToJson.diff(due, held == null ? actual : com.legend.sql.Json.parse(held));
+        } catch (RuntimeException e) {
+            different = reading + " does not parse: " + e.getMessage();
+        }
+        return different;
     }
 
     /** Whether an answer of {@code type} is a value or values, not objects or rows. */
@@ -1188,7 +1207,7 @@ public final class ServiceTestRunner implements AutoCloseable {
      *  several where {@code many}: a value equals one of its own type alone, and a JSON is what a String holds. */
     private static @com.legend.base.Nullable String judge(Protocol.PTestAssertion a, String text,
             @com.legend.base.Nullable Object actual, com.legend.compiler.element.type.Type type, boolean many) {
-        if (a.expected() instanceof Protocol.PExternalFormatData) {
+        if (a.expected() instanceof Protocol.PExternalFormatData || a.expected() instanceof Protocol.PRelationElement) {
             if (type != com.legend.compiler.element.type.Type.Primitive.STRING || many || actual == null) {
                 return "the function answers no String of JSON, but " + text;
             }

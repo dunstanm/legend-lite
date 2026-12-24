@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -18,9 +19,8 @@ import java.util.regex.Pattern;
  */
 final class ExpectedRelation {
 
-    /** The texts read as numbers; any other stays text where a number is due, and so differs from every number. */
-    private static final Pattern WHOLE = Pattern.compile("[+-]?\\d{1,18}");
-    private static final Pattern NUMBER = Pattern.compile("[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d{1,4})?");
+    /** A cell in quotes as a CSV writes it, a quote inside doubled. */
+    private static final Pattern QUOTED = Pattern.compile("\"([^\"]|\"\")*\"");
 
     private ExpectedRelation() {
     }
@@ -58,30 +58,48 @@ final class ExpectedRelation {
             return guessed(text);
         }
         int digits = type.indexOf('(');
+        // a text its column's type does not read stays text, and so differs from every value of that type
         return switch (digits < 0 ? type : type.substring(0, digits)) {
-            case "Integer" -> WHOLE.matcher(text).matches() ? (Object) Long.valueOf(text) : text;
-            case "Float" -> NUMBER.matcher(text).matches() ? (Object) Double.valueOf(text) : text;
-            case "Decimal" -> NUMBER.matcher(text).matches() ? new BigDecimal(text) : text;
-            case "Number" -> WHOLE.matcher(text).matches() ? (Object) Long.valueOf(text)
-                    : NUMBER.matcher(text).matches() ? new BigDecimal(text) : text;
-            case "Boolean" -> bool(text);
+            case "Integer" -> read(text, text.trim(), Long::valueOf);
+            case "Float" -> read(text, text.trim(), Double::valueOf);
+            case "Decimal" -> read(text, text.trim(), BigDecimal::new);
+            case "Number" -> read(text, text.trim(), Long::valueOf, BigDecimal::new);
+            case "Boolean" -> bool(text, text.trim());
             case "String", "Date", "StrictDate", "DateTime", "LatestDate", "StrictTime", "Byte" -> text;
             default -> guessed(text);
         };
     }
 
     private static Object guessed(String text) {
-        return WHOLE.matcher(text).matches() ? (Object) Long.valueOf(text)
-                : NUMBER.matcher(text).matches() ? (Object) Double.valueOf(text) : bool(text);
+        Object number = read(text, text, Long::valueOf, Double::valueOf);
+        return number instanceof String ? bool(text, text) : number;
     }
 
-    private static Object bool(String text) {
-        return text.equalsIgnoreCase("true") ? Boolean.TRUE : text.equalsIgnoreCase("false") ? Boolean.FALSE : text;
+    /** {@code number} as the first of {@code readers} that takes it reads it, else {@code text}: Java's own number texts,
+     *  as legend-engine reads a cell. */
+    @SafeVarargs
+    private static Object read(String text, String number, Function<String, Object>... readers) {
+        for (Function<String, Object> reader : readers) {
+            try {
+                return reader.apply(number);
+            } catch (NumberFormatException e) {
+                // the next one's, or no number
+            }
+        }
+        return text;
     }
 
-    /** A cell as the CSV reader reads it: one in quotes is what they hold, a doubled quote one. */
+    private static Object bool(String text, String bool) {
+        return bool.equalsIgnoreCase("true") ? Boolean.TRUE : bool.equalsIgnoreCase("false") ? Boolean.FALSE : text;
+    }
+
+    /** A cell as the CSV reader reads it: one in quotes is what they hold, a doubled quote one. Where the reader looks
+     *  past the cell, at a backslash or a quote that does not close with it, the cell is refused by name. */
     private static String unquoted(String cell) {
-        return cell.length() > 1 && cell.startsWith("\"") && cell.endsWith("\"")
-                ? cell.substring(1, cell.length() - 1).replace("\"\"", "\"") : cell;
+        if (cell.indexOf('\\') >= 0 || cell.startsWith("\"") && !QUOTED.matcher(cell).matches()) {
+            throw new IllegalArgumentException("the cell " + cell + ", with a backslash or an open quote, is not judged"
+                    + " by this runner");
+        }
+        return cell.startsWith("\"") ? cell.substring(1, cell.length() - 1).replace("\"\"", "\"") : cell;
     }
 }

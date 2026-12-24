@@ -11,3 +11,8 @@ of a String column is the number 7, which is not equal to it. Legend-engine answ
 **What is left.** The corpus has no Relation assertion, so nothing there holds this but its test.
 
 **Tests.** `RelationAssertionTest`, its verdicts legend-engine's.
+
+**The edges, each as legend-engine 4.145.0 answers it.** A number is any text Java reads as one, a whole number of 19 digits
+too. A `String` a function answers is read as JSON. A test of Relation assertions alone reads its answer raw, whatever format
+it names or none. One on a graph fetch fails. A cell with a backslash, or a quote that does not close with it, is refused by
+name: the CSV reader there looks past the cell.
