@@ -598,8 +598,20 @@ public final class ServiceTestRunner implements AutoCloseable {
         out.add(new Provision(store, csv));
     }
 
-    /** The suite's TEST RUNTIME: the service runtime's mappings, its one
-     *  provisioned store bound to a connection that carries no data (the
+    /** Refuses {@code table}, given data as {@code store}'s, where another of {@code stores} declares it too:
+     *  legend-engine gives each store a database of its own, and here one database holds them all, so a read of the
+     *  other store's table would answer this one's rows. */
+    private static void apart(ModelContext model, List<String> stores, String store, String table) {
+        for (String other : stores) {
+            if (!other.equals(store) && model.findTableDefinition(other, table).isPresent()) {
+                throw new Refused("the test data of " + store + " holds the table " + table + ", which " + other
+                        + " declares too: the test runtime keeps both stores in one database");
+            }
+        }
+    }
+
+    /** The suite's TEST RUNTIME: the service runtime's mappings, its
+     *  provisioned stores bound to one connection that carries no data (the
      *  bodies'), and its seeding twin, bound to one carrying the CSV as
      *  declared test data (the {@code LocalH2 { testDataSetupCSV }} shape;
      *  the fixture's). One per distinct provisioning; overlays are
@@ -616,15 +628,16 @@ public final class ServiceTestRunner implements AutoCloseable {
             runtimes.put(key, plain);
             return plain;
         }
-        String store = provisions.get(0).store();
-        for (Provision p : provisions) {
-            if (!p.store().equals(store)) {
-                throw new Skip("provisioning spans several stores (" + store + ", " + p.store()
-                        + "); the test runtime binds one");
+        List<String> stores = provisions.stream().map(Provision::store).distinct().toList();
+        for (String store : stores) {
+            if (ctx.findDatabase(store).isEmpty()) {
+                throw new Skip("store '" + store + "' is not a database in the model");
             }
         }
-        if (ctx.findDatabase(store).isEmpty()) {
-            throw new Skip("store '" + store + "' is not a database in the model");
+        for (Provision p : provisions) {
+            for (Protocol.PRelationalCsvTable t : p.data().tables()) {
+                apart(ctx, stores, p.store(), t.schema() + "." + t.table());
+            }
         }
         StringBuilder csv = new StringBuilder();
         for (Provision p : provisions) {
@@ -654,17 +667,17 @@ public final class ServiceTestRunner implements AutoCloseable {
             }
         });
         Map<String, List<String>> bodies = new LinkedHashMap<>(kept);
-        bodies.put(store, List.of(connName));
+        stores.forEach(store -> bodies.put(store, List.of(connName)));
         RuntimeDefinition rt = new RuntimeDefinition(rtName, runtime.mappings(), bodies, List.of(), List.of(), ids);
-        // the bodies' runtime: the same store on a connection that carries no data; the fixture's (its seeding
+        // the bodies' runtime: the same stores on a connection that carries no data; the fixture's (its seeding
         // runtime): the data, as the connection's declared test data (the fixture section above)
-        ConnectionDefinition bare = new ConnectionDefinition(connName, store, sessionType,
+        ConnectionDefinition bare = new ConnectionDefinition(connName, stores.get(0), sessionType,
                 ConnectionSpecification.carryingTestData(null), new AuthenticationSpec.TestAuth());
         String seedName = rtName + "$seed";
         Map<String, List<String>> seeds = new LinkedHashMap<>(kept);
-        seeds.put(store, List.of(connName + "$seed"));
+        stores.forEach(store -> seeds.put(store, List.of(connName + "$seed")));
         RuntimeDefinition seedRt = new RuntimeDefinition(seedName, runtime.mappings(), seeds, List.of(), List.of(), ids);
-        ConnectionDefinition seedConn = new ConnectionDefinition(connName + "$seed", store, sessionType,
+        ConnectionDefinition seedConn = new ConnectionDefinition(connName + "$seed", stores.get(0), sessionType,
                 ConnectionSpecification.carryingTestData(csv.toString()), new AuthenticationSpec.TestAuth());
         TestRuntime built = new TestRuntime(ctx.withExecutionOverlay(rt, bare), rtName, key.provisions(),
                 ctx.withExecutionOverlay(seedRt, seedConn), seedName);

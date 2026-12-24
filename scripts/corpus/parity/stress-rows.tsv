@@ -3702,15 +3702,15 @@ stress::HDGX_PortfolioFairValueHedge / HDGX_PortfolioFairValueHedge_suite / expe
 stress::HDGX_ProspectiveEffectivenessTest / HDGX_ProspectiveEffectivenessTest_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::HDGX_RetrospectiveEffectivenessTest / HDGX_RetrospectiveEffectivenessTest_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::HDGX_VoluntaryDiscontinuation / HDGX_VoluntaryDiscontinuation_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
-stress::H_Bond / H_Bond_suite / expected_rows	same	refused	the test runner: test data for several stores	b2-filter q-projection
-stress::H_Instrument / H_Instrument_suite / expected_rows	same	refused	the test runner: test data for several stores	b6-primarykey q-projection
-stress::H_InstrumentReach / H_InstrumentReach_suite / expected_rows	same	refused	the test runner: test data for several stores	a2-join-chain a3-dynafunction a4-dyna-over-join b2-filter b3-filter-via-join q-projection
-stress::H_Issuer / H_Issuer_suite / expected_rows	same	refused	the test runner: test data for several stores	a6-embedded a9-binding-transformer b6-primarykey q-projection
-stress::H_IssuerBinding / H_IssuerBinding_suite / expected_rows	same	refused	the test runner: test data for several stores	a6-embedded a9-binding-transformer b6-primarykey q-projection
-stress::H_IssuerBindingBool / H_IssuerBindingBool_suite / expected_rows	same	refused	the test runner: test data for several stores	a6-embedded a9-binding-transformer b6-primarykey q-projection
-stress::H_IssuerLabel / H_IssuerLabel_suite / expected_rows	same	refused	the test runner: test data for several stores	a3-dynafunction b4-distinct q-projection
+stress::H_Bond / H_Bond_suite / expected_rows	same	same		b2-filter q-projection
+stress::H_Instrument / H_Instrument_suite / expected_rows	same	same		b6-primarykey q-projection
+stress::H_InstrumentReach / H_InstrumentReach_suite / expected_rows	same	same		a2-join-chain a3-dynafunction a4-dyna-over-join b2-filter b3-filter-via-join q-projection
+stress::H_Issuer / H_Issuer_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
+stress::H_IssuerBinding / H_IssuerBinding_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection
+stress::H_IssuerBindingBool / H_IssuerBindingBool_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection
+stress::H_IssuerLabel / H_IssuerLabel_suite / expected_rows	same	same		a3-dynafunction b4-distinct q-projection
 stress::H_IssuerProd / H_IssuerProd_suite / expected_rows	same	refused	the query reads a store the test runtime does not bind	a6-embedded a9-binding-transformer b6-primarykey c2-store-substitution q-projection
-stress::H_Option / H_Option_suite / expected_rows	same	refused	the test runner: test data for several stores	b2-filter q-projection
+stress::H_Option / H_Option_suite / expected_rows	same	same		b2-filter q-projection
 stress::IDNX_All / IDNX_All_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection q-qualified-property
 stress::IDNX_BloombergTicker / IDNX_BloombergTicker_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::IDNX_ClassificationOfFinancialInstruments / IDNX_ClassificationOfFinancialInstruments_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
@@ -6260,8 +6260,8 @@ stress::WLTX_PrivateMarketsFeeder / WLTX_PrivateMarketsFeeder_suite / expected_r
 stress::WLTX_StructuredSolution / WLTX_StructuredSolution_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::WLTX_SuccessionPlanItem / WLTX_SuccessionPlanItem_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::WLTX_TrustStructure / WLTX_TrustStructure_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
-stress::X0_TradeExternalEntity / X0_TradeExternalEntity_suite / expected_rows	same	refused	the test runner: test data for several stores	a5-enum-transformer b6-primarykey c5-local-property e3-xstore q-graph-fetch
-stress::X1_ExternalEntityProjection / X1_ExternalEntityProjection_suite / expected_rows	F15	refused	the test runner: test data for several stores	a5-enum-transformer b6-primarykey c5-local-property e3-xstore q-projection
+stress::X0_TradeExternalEntity / X0_TradeExternalEntity_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey c5-local-property e3-xstore q-graph-fetch
+stress::X1_ExternalEntityProjection / X1_ExternalEntityProjection_suite / expected_rows	F15	same		a5-enum-transformer b6-primarykey c5-local-property e3-xstore q-projection
 stress::XVAX_All / XVAX_All_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection q-qualified-property
 stress::XVAX_BidOfferReserve / XVAX_BidOfferReserve_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::XVAX_CapitalValuationAdjustment / XVAX_CapitalValuationAdjustment_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property

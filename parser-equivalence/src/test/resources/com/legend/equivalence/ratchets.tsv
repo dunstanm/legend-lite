@@ -875,6 +875,8 @@ own_corpus.rejected:src/test/java/com/legend/integration/SQLiteIntegrationTest.j
 
 own_corpus.rejected:src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java	1
 
+own_corpus.rejected:src/test/java/com/legend/integration/ServiceTestStoresTest.java	2
+
 own_corpus.rejected:src/test/java/com/legend/integration/SqlWritesExecutionTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/integration/StagedRowsTest.java	1
