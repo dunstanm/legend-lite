@@ -41,6 +41,12 @@ class HistoryPlannerTest {
               store: t::DB; type: Postgres; specification: Static { name: 'lake'; host: 'lake.test'; port: 5432; };
               auth: Test;
             }
+            RelationalDatabaseConnection t::Cloud
+            {
+              store: t::DB; type: Snowflake;
+              specification: Snowflake { name: 'LAKE'; account: 'a'; warehouse: 'w'; region: 'r'; cloudType: 'aws'; };
+              auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };
+            }
             RelationalDatabaseConnection t::InMemory
             {
               store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test;
@@ -58,6 +64,8 @@ class HistoryPlannerTest {
               store: t::DB; type: H2; specification: LocalH2 { }; auth: DefaultH2;
             }
             """;
+
+    private static final List<String> KEEPING = List.of("t::File", "t::Server", "t::Cloud");
 
     private static final String TRADES = "TRADES( ID: Varchar(20)[1], QTY: BigInt ) pk=[ ID ];";
 
@@ -91,7 +99,7 @@ class HistoryPlannerTest {
     @Test
     void aHistoryTargetKeepsEveryRowOnADatabaseThatOutlastsItsProgram() {
         String trades = appended(TRADES);
-        for (String on : List.of("t::File", "t::Server")) {
+        for (String on : KEEPING) {
             assertEquals(List.of(), problems(trades, on));
             assertEquals(List.of(), problems(trades, on + " keep [ appended: all, milestoned: versions ]"));
         }
@@ -122,11 +130,11 @@ class HistoryPlannerTest {
         for (String ingest : List.of(snapshots(partitioned), deltas(partitioned))) {
             refused(ingest, "t::File", "is partitioned by [QTY] (ingestPartitionColumns), which its key [ID] does not hold: a"
                     + " key could be current in two partitions at once (add it to pk)");
-            for (String on : List.of("t::File", "t::Server")) {
+            for (String on : KEEPING) {
                 assertEquals(List.of(), problems(ingest.replace("[ ID ]", "[ ID, QTY ]"), on));
             }
         }
-        for (String on : List.of("t::File", "t::Server")) {
+        for (String on : KEEPING) {
             // a batch that is appended ends no row, whatever its partitions
             assertEquals(List.of(), problems(appended(partitioned), on));
         }
@@ -136,7 +144,7 @@ class HistoryPlannerTest {
             refused(deltas(TRADES).replace("GONE", added), "t::File",
                     "declares the column " + added + ", which its history adds");
         }
-        for (String on : List.of("t::File", "t::Server")) {
+        for (String on : KEEPING) {
             refused(deltas(TRADES.replace("QTY", "'Gone'")), on, "has no column 'GONE', the field its ingest's delete indicator"
                     + " reads, but Gone, the same name to a database: write the field as the column is");
             assertEquals(List.of(), problems(deltas(TRADES.replace("QTY", "GONE")), on));
@@ -186,7 +194,7 @@ class HistoryPlannerTest {
         refused.put("columnOverrides=[ColumnOverride(column='DAY', timeZone='UTC')]", "it holds no Timestamp");
         refused.put("columnOverrides=[ColumnOverride(column='DAY', dateFormat='yy')]", "its dateFormat 'yy' says 'yy'");
         refused.forEach((said, words) -> {
-            for (String on : List.of("t::File", "t::Server")) {
+            for (String on : KEEPING) {
                 refused(trades.replace("CSV", "CSV(" + said + ")"), on, words);
             }
         });
@@ -239,7 +247,7 @@ class HistoryPlannerTest {
     @Test
     void theSamePlanForTheSameDelivery() {
         String trades = TRADES.replace("QTY: BigInt", "DAY: StrictDate");
-        for (String on : List.of("t::File", "t::Server")) {
+        for (String on : KEEPING) {
             for (String ingest : List.of(appended(trades), deltas(trades), snapshots(trades), snapshots(trades.replace(";",
                     " preprocessors=[ OverwriteOnSnapshot ];")))) {
                 ModelContext ctx = model(ingest, "t::Trades", on);
@@ -251,6 +259,30 @@ class HistoryPlannerTest {
                 // only a snapshot is refused for being empty
                 assertEquals(ingest.contains("Snapshot<"), !plan.equals(load(ctx, "a", Set.of("TRADES"))), ingest);
             }
+        }
+    }
+
+    /** Where every statement costs a trip and holds back other loads, a batch is sent as few: one text that makes its files'
+     *  places, each file, and one text that lands them all or none. A file whose rows are not compared with those kept is
+     *  read straight into its table. */
+    @Test
+    void aBatchIsOneTextAfterItsFilesWhereEachStatementIsATrip() {
+        String two = TRADES + " NOTES( ID: Varchar(20)[1] ) pk=[ ID ];";
+        for (String ingest : List.of(appended(two), snapshots(two.replace(";", " preprocessors=[ OverwriteOnSnapshot ];")),
+                snapshots(two), deltas(two))) {
+            boolean compares = !ingest.contains("AppendOnly") && !ingest.contains("Overwrite");
+            ExecutionPlan plan = HistoryPlanner.load(model(ingest, "t::Trades", "t::Cloud"), "t::D", "t::Trades", Map.of(
+                    "TRADES", file("a.csv", "a"), "NOTES", file("b.csv", "b")), Set.of(), null);
+            List<ExecutionPlan.Node> steps = ((ExecutionPlan.Sequence) plan.root()).steps();
+            assertEquals(2, steps.size());
+            assertEquals(List.of("Statement", "File", "File"), ((ExecutionPlan.Load) steps.get(0)).steps().stream().map(s ->
+                    s.getClass().getSimpleName()).toList());
+            String text = ((ExecutionPlan.TdsResult) steps.get(1)).sql().statement();
+            assertEquals(1, text.split("BEGIN TRANSACTION;", -1).length - 1, ingest);
+            for (String table : List.of("TRADES", "NOTES")) {
+                assertEquals(compares ? 0 : 1, text.split("COPY INTO \"" + table + "\" ", -1).length - 1, ingest);
+            }
+            assertEquals(2, text.split("COPY INTO ", -1).length - 1, "each file is read once: " + ingest);
         }
     }
 

@@ -65,6 +65,7 @@ class LoadCommandTest {
                 [ LONG( ID: BigInt[1] ) pk=[ ID ]; SHORT( ID: BigInt[1] ) pk=[ ID ]; ]
                 Deployment desk::OnFile { deploys: [ desk::Trades, desk::Held ]; history: desk::File; }
                 Deployment desk::OnServer { deploys: [ desk::Trades ]; history: desk::Server; }
+                Deployment desk::OnAccount { deploys: [ desk::Trades ]; history: desk::Account; }
 
                 ###Relational
                 Database desk::DB ( )
@@ -80,6 +81,15 @@ class LoadCommandTest {
                   auth: UserNamePassword
                   {
                     baseVaultReference: 'LAKE_'; userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD';
+                  };
+                }
+                RelationalDatabaseConnection desk::Account
+                {
+                  store: desk::DB; type: Snowflake;
+                  specification: Snowflake { name: 'LAKE'; account: 'acme'; warehouse: 'WH'; region: 'us-east-2'; };
+                  auth: SnowflakePublic
+                  {
+                    publicUserName: 'loader'; privateKeyVaultReference: 'LAKE_KEY'; passPhraseVaultReference: 'LAKE_WORDS';
                   };
                 }
                 """.formatted(dir.resolve("history.duckdb").toString().replace('\\', '/')));
@@ -176,6 +186,16 @@ class LoadCommandTest {
         assertEquals(LoadCommand.REFUSED, nobody.code());
         assertTrue(nobody.err().contains("127.0.0.1:1"), nobody.err());
         assertFalse(nobody.err().contains("its secret"), nobody.err());
+    }
+
+    /** Snowflake's driver is no part of the program, and is asked for by name once the key is there to sign in with. */
+    @Test
+    void aMissingDriverIsAskedForByName() throws Exception {
+        List<String> args = args("desk::OnAccount", "ID,QTY\n", "ID\n");
+        refused(LoadCommand.REFUSED, "connection 'desk::Account' signs in with the environment variable LAKE_KEY, which is not"
+                + " set", Map.of(), args);
+        refused(LoadCommand.REFUSED, "the class path has no JDBC driver for Snowflake: add its jar", Map.of("LAKE_KEY", "k",
+                "LAKE_WORDS", "w"), args);
     }
 
     @Test

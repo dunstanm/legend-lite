@@ -169,18 +169,29 @@ def boundaries(p):
 
 
 def leg(p, over, projects):
-    """A leg's coupons.  30E/360 (ISDA) reads the last day of the contract, `over`."""
+    """When each of a leg's periods is paid, and what.  30E/360 (ISDA) reads the last day of the contract, `over`."""
+    paid = lambda coupons: [(c.date(), c.amount) for c in coupons]
     count = ql.Thirty360(ql.Thirty360.ISDA, over) if p["DAY_COUNT"] == "THIRTY_E_360_ISDA" else COUNT[p["DAY_COUNT"]]
     terms = dict(nominals=[float(p["NOTIONAL"])], schedule=ql.Schedule(boundaries(p)), paymentCalendar=calendar(p["PAYMENT_CALENDAR_ID"]),
                  paymentLag=int(p["PAYMENT_LAG_DAYS"]))
     move = MOVE[p["PAYMENT_CONVENTION"]]
     if p["RATE_INDEX"] is None:
-        return ql.FixedRateLeg(dayCount=count, couponRates=[float(p["FIXED_RATE"])], paymentAdjustment=move, **terms)
-    terms.update(index=index(p["RATE_INDEX"], projects), paymentDayCounter=count, paymentConvention=move, spreads=[float(p["SPREAD"])])
+        return paid(ql.FixedRateLeg(dayCount=count, couponRates=[float(p["FIXED_RATE"])], paymentAdjustment=move, **terms))
+    terms.update(index=index(p["RATE_INDEX"], projects), paymentDayCounter=count, paymentConvention=move, spreads=[float(p["SPREAD"] or 0)])
     if p["FIXING_OFFSET_DAYS"] is None:
-        return ql.OvernightLeg(**terms)
+        return paid(ql.OvernightLeg(**terms))
     # the rate over the index's own period, not over the coupon's
-    return ql.IborLeg(fixingDays=[int(p["FIXING_OFFSET_DAYS"])], withIndexedCoupons=True, **terms)
+    coupons = ql.IborLeg(fixingDays=[int(p["FIXING_OFFSET_DAYS"])], withIndexedCoupons=True, **terms)
+    if p["PAYMENT_TIMING"] == "PERIOD_END":
+        return paid(coupons)
+
+    # an FRA settles at its period's start, discounted over the period at the period's own rate (ql.ForwardRateAgreement's
+    # amount, which it works out for a period that is its index's own alone)
+    def settles(c):
+        years, rate = c.accrualPeriod(), c.indexFixing()
+        return c.nominal() * years * (rate - float(p["FIXED_RATE"])) / (1 + years * rate)
+    return [(terms["paymentCalendar"].advance(c.accrualStartDate(), terms["paymentLag"], ql.Days, move), lambda c=c: settles(c))
+            for c in map(ql.as_floating_rate_coupon, coupons)]
 
 
 def values(valuation, model):
@@ -212,7 +223,7 @@ def values(valuation, model):
                     else:
                         a = one("PR_RATE_PAYOUT", PAYOUT_ID=p["PAYOUT_ID"], **key)
                         bound = a["RATE_INDEX"] and one("MD_INDEX_BINDING", MODEL_ID=model, CSA=csa, RATE_INDEX=a["RATE_INDEX"])["PROJ_CURVE_ID"]
-                        ccy, flows = a["CCY"], [(c.date(), c.amount) for c in leg(a, max(boundaries(x)[-1] for x in legs), bound and curve(model, market, bound))]
+                        ccy, flows = a["CCY"], leg(a, max(boundaries(x)[-1] for x in legs), bound and curve(model, market, bound))
                     worth = sum(amount() * discount(ccy)(d) for d, amount in flows if d > today)
                     yield valuation, model, t["TRADE_ID"], "PAYOUT", p["PAYOUT_ID"], ccy, held * int(p["DIRECTION"]) * worth + 0.0
             for p in in_force("TC_TRADE_PAYMENT", iso, time, TRADE_ID=t["TRADE_ID"]):

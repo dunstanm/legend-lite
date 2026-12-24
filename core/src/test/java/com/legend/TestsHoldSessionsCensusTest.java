@@ -96,7 +96,10 @@ class TestsHoldSessionsCensusTest {
             "core/src/test/java/com/legend/exec/JdbcDecodeDuckDbTest.java",
             "core/src/test/java/com/legend/exec/JdbcDecodeH2Test.java",
             "core/src/test/java/com/legend/exec/JdbcDecodeSqliteTest.java",
-            "core/src/test/java/com/legend/exec/KeeperTest.java",
+            // (KeeperTest.java left 2026-12-20: its pool cases, its only JDBC, moved to CommonsConnectionPoolTest)
+            // 2026-12-20 (docs/designs/2026-12-20-commons-pool.md): KeeperTest's
+            // pool cases, moved with the pool they test to exec's, Commons Pool's
+            "core/src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
             "core/src/test/java/com/legend/exec/PlantedJdbcSend.java",
             "core/src/test/java/com/legend/exec/PlantedMethodReference.java",
             "core/src/test/java/com/legend/exec/RaiseReadBackTest.java",

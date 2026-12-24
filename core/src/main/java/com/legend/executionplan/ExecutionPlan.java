@@ -1496,8 +1496,9 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
             }
 
             /** THE FILE'S BYTES SENT TO THE DATABASE'S OWN READER, which is on another machine and reads no path of the
-             *  runner's (Postgres's {@code COPY ... FROM STDIN}): {@code statement}, the bytes as they are, and
-             *  {@code then}, what the database makes of what it read, whose raises {@code sites} are. */
+             *  runner's: {@code statement}, the one that reads them (Postgres's {@code COPY ... FROM STDIN}) or, where the
+             *  driver sends a file by itself, the place it goes to (Snowflake's stage), the bytes as they are, and
+             *  {@code then}, what the database makes of them, whose raises {@code sites} are. */
             record Copies(String statement, List<String> then, List<Site> sites) implements Delivery {
                 public Copies {
                     Objects.requireNonNull(statement, "statement");

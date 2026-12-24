@@ -6,11 +6,14 @@ import com.legend.platform.CoreFn;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.spec.typed.TypedLet;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.ValueSpecification;
+import com.legend.protocol.spec.Variable;
 
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 /**
  * {@code let name = value} (engine {@code LetChecker}): bind {@code name} to
@@ -40,5 +43,11 @@ final class LetChecker {
         InferenceKernel.Resolution r = t.kernel().resolveOverload(
                 t.functionCandidates(af), List.of(nameInfo, value.info()));
         return new TypedLet(nameLit.value(), value, r.output());
+    }
+
+    /** A variable as the value a let of {@code env} binds it to, typed; itself where none does. */
+    static UnaryOperator<TypedSpec> values(Typer t, Env env) {
+        return v -> v instanceof TypedVariable tv && env.aliasOf(tv.name()) instanceof ValueSpecification raw
+                && !(raw instanceof Variable) ? t.synth(raw, env) : v;
     }
 }

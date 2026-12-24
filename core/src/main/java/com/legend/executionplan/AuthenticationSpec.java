@@ -27,9 +27,8 @@ public sealed interface AuthenticationSpec
                 AuthenticationSpec.PreSharedKey {
 
     /** Whether opening a session with it needs no credential: no authentication, the engine's test default and the
-     *  test harness's. Every other carries one (a password, a token, a key), which no session the platform opens reads
-     *  yet (exec.Sessions refuses it by name). Each flavour answers (the dialect program's Phase 5, 2026-10-16: until
-     *  then exec.Sessions switched on them). */
+     *  test harness's. Every other carries one (a password, a token, a key). Each flavour answers (the dialect program's
+     *  Phase 5, 2026-10-16: until then exec.Sessions switched on them). */
     default boolean credentialFree() {
         return switch (this) {
             case NoAuth a -> true;
@@ -104,7 +103,7 @@ public sealed interface AuthenticationSpec
             String userNameVaultReference, String passwordVaultReference)
             implements AuthenticationSpec {}
 
-    /** Engine's Snowflake public-key auth; carried for parse coverage. */
+    /** Engine's Snowflake public-key auth: the private key and its pass phrase are vault references. */
     record SnowflakePublic(String publicUserName,
             String privateKeyVaultReference, String passPhraseVaultReference)
             implements AuthenticationSpec {}

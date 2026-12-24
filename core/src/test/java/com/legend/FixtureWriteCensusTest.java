@@ -138,8 +138,17 @@ class FixtureWriteCensusTest {
      *  signed by the user 2026-12-18, docs/designs/2026-12-11-ema.md): EmaTest's four, two DuckDB sessions' own tables
      *  of prints the EMA's window folds (each a CREATE and an INSERT): the second's 3,000 rows generated in DuckDB from
      *  range(), a NaN, an infinity and 1e30 among them, which no model's data can say; the first's six rows written
-     *  beside the query that reads them. */
-    private static final int CEILING = 954;
+     *  beside the query that reads them. 954 -> 972 (2026-12-22, requests sharing a DuckDB file, proposed on PR #412):
+     *  one file read and written by many requests at once, and two of their writes meeting on one row, its tables made
+     *  and its rows written through the very sessions the tests are about, which no model's data can say
+     *  (SharedDuckDbFilesTest, 10; DuckDbClashedWritesTest, 8). 972 -> 973 (2026-12-23, the same proposal's read-only
+     *  transactions): a request that reads shown refused a change to its file and still making a temporary table of its
+     *  own, which no model's data can say (KeptDuckDbFilesTest, 1). 973 -> 976 (2026-12-23, history loads on
+     *  Snowflake): each test's own schema on the account, made and dropped, and how the suite's session is sent its
+     *  rows (an ALTER SESSION), none of them a row (HistoryLoadsSnowflakeTest, 3). 976 -> 977 (2026-12-23, those loads
+     *  rebuilt with a lock for each ingest): the test that a load waits for its own ingest's alone holds that ingest's
+     *  lock in a session of its own, by an UPDATE that changes nothing and is rolled back. */
+    private static final int CEILING = 977;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -170,6 +179,10 @@ class FixtureWriteCensusTest {
             // memory shown spilling to its folder needs some 400 MB generated in the engine itself (one CREATE ... AS
             // SELECT from range), which no model's data says
             Map.entry("core/src/test/java/com/legend/exec/DuckDbEngineBudgetTest.java", 1),
+            // 2026-12-23, history loads on Snowflake: each test's own schema there, made and dropped, and its session's
+            // formats (the ceiling's note)
+            // 3 -> 4 (2026-12-23): an ingest's lock held by another session (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsSnowflakeTest.java", 4),
             // 2026-11-12, the C checkpoint's MUST-FIX 1: the savepoint's three stand-in texts, typed by Unplanned.sql
             Map.entry("core/src/test/java/com/legend/exec/ProgramRunnerTest.java", 3),
             Map.entry("core/src/test/java/com/legend/exec/ExecutorTest.java", 4),
@@ -178,8 +191,11 @@ class FixtureWriteCensusTest {
             Map.entry("core/src/test/java/com/legend/planner/DuckDbOutputPlanTest.java", 4),
             // 2026-12-13, the serving path's D27 (ruled that day, PR #276): a kept database file shown needs a file of
             // its own with a table in it (one CREATE) and a write through a session that writes (one INSERT), which no
-            // model's data can say
-            Map.entry("core/src/test/java/com/legend/exec/KeptDuckDbFilesTest.java", 2),
+            // model's data can say; 2 -> 3 (2026-12-23): a temporary table a request that reads makes (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/KeptDuckDbFilesTest.java", 3),
+            // 2026-12-22, requests sharing a DuckDB file (proposed on PR #412; the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/SharedDuckDbFilesTest.java", 10),
+            Map.entry("core/src/test/java/com/legend/exec/DuckDbClashedWritesTest.java", 8),
             // 2026-12-13, the serving path's step 6 (PR #276): a pooled connection shown released after a request left
             // a temporary table with a row, on a database of the test's own (the ceiling's note)
             // 3 -> 4 (2026-12-13, the pool rebuilt: the CEILING's note)

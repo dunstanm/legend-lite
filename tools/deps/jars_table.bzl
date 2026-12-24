@@ -67,9 +67,8 @@ JARS = {
         users = ["core", "testing"],
     ),
     # THE CLOUD PCT LANES' drivers (docs/CLOUD_BACKENDS_PCT_2026_10_11.md): the PCT suites on Databricks, Snowflake
-    # and BigQuery, on real accounts. Test-only until the server opens those databases; each is one self-contained
-    # jar (Snowflake's and Databricks' POMs declare no dependency; BigQuery's is its shaded "all" jar). Apache-2.0,
-    # each checked against Maven Central's sha1 on 2026-10-11.
+    # and BigQuery, on real accounts. Each is one self-contained jar (Snowflake's and Databricks' POMs declare no
+    # dependency; BigQuery's is its shaded "all" jar). Apache-2.0, each checked against Maven Central's sha1 on 2026-10-11.
     # 2026-11-13 (the separation stream's item 4): core too, for one manual probe alone,
     # //core:identifier_escaping_cloud_probe -- the dialects' identifier escaping asked of a live Databricks and
     # Snowflake, its class beside the escaping tests it extends (core's dialect tests); no other core target names them.
@@ -84,7 +83,8 @@ JARS = {
         # core: the manual //core:ts_island_snowflake_test, ts_replay_snowflake_test and ts_documents_snowflake_test,
         # the #TS island, the gallery's replay and the documents' examples on a real account
         # (docs/TS_DECISIONS_2026_11_07.md items 9, 9b and 10, 2026-11-07); and the manual
-        # //core:identifier_escaping_cloud_probe (2026-11-13, the separation stream's item 4: databricks_jdbc's note)
+        # //core:identifier_escaping_cloud_probe (2026-11-13, the separation stream's item 4: databricks_jdbc's note);
+        # and //core:snowflake_cells, compiled against it and carrying none of it (//core:snowflake_driver)
         users = ["core", "pct"],
     ),
     # group:artifact:version:classifier -- the shaded jar; the plain one declares 109 runtime dependencies
@@ -193,6 +193,15 @@ JARS = {
         coordinate = "org.slf4j:slf4j-api:2.0.20",
         sha256 = "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
         users = ["core:jetty_transport"],
+    ),
+    # THE POOL EXEC KEEPS THINGS IN (2026-12-20, docs/designs/2026-12-20-commons-pool.md, departure (a), the
+    # owner's ruling of 2026-12-23): Apache Commons Pool 2.13.1, one jar, no required dependency (its POM's
+    # cglib and asm are optional, for proxies lite does not use). Apache-2.0. Its sha256 computed from the jar whose
+    # sha1 matched Maven Central's published one, 2026-12-20 (Central publishes no sha256 for it).
+    "commons_pool2": struct(
+        coordinate = "org.apache.commons:commons-pool2:2.13.1",
+        sha256 = "f77a5060d6936a9144023584232f9de3f2248f1abfe156e9d31795f18770674f",
+        users = ["core:exec", "core:core_next"],
     ),
 }
 

@@ -49,6 +49,13 @@ public interface Statements {
      *  committed when it returns, rolled back when it throws. */
     <T> T inTransaction(java.util.function.Supplier<T> work);
 
+    /** Whether {@code failure} is the database refusing a transaction only because another changed the same thing
+     *  first: rolled back whole, it may go through when it is run again. No, where the database has a write wait for
+     *  the other instead. */
+    default boolean clashed(com.legend.error.DataError failure) {
+        return false;
+    }
+
     /** Whether the session commits each statement itself, so a transaction is its holder's to open
      *  ({@link Sessions#ownsTransaction}): a caller that turned autocommit off holds it, and an effect script's bracket
      *  must not nest inside (the body driver asks through the seam, B1b, 2026-10-29). */
@@ -196,6 +203,11 @@ public interface Statements {
         @Override
         public <T> T inTransaction(java.util.function.Supplier<T> work) {
             return inner.inTransaction(work);
+        }
+
+        @Override
+        public boolean clashed(com.legend.error.DataError failure) {
+            return inner.clashed(failure);
         }
 
         @Override

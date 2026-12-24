@@ -58,6 +58,13 @@ final class Served {
      *  it closed after {@code keepAlive} ({@code --keep-alive}). */
     static Carried on(LegendHttpServer.Mount mount, String sources, Duration stall, Duration keepAlive,
             Transport.Limits limits) throws IOException {
+        return on(mount, sources, stall, keepAlive, limits, LegendHttpServer.BUSY_WAIT);
+    }
+
+    /** {@link #on(LegendHttpServer.Mount, String, Duration, Duration, Transport.Limits)} with a request of lite's own
+     *  API refused busy after {@code busyWait} ({@code --busy-wait}). */
+    static Carried on(LegendHttpServer.Mount mount, String sources, Duration stall, Duration keepAlive,
+            Transport.Limits limits, Duration busyWait) throws IOException {
         JettyTransport[] made = new JettyTransport[1];
         Transport.Binder binder = JettyTransport.MAKER
                 .at(new Transport.Listen(InetAddress.getLoopbackAddress(), 0, stall, keepAlive, limits));
@@ -65,7 +72,7 @@ final class Served {
                 sources, mount, (routes, runs, always) -> {
                     made[0] = (JettyTransport) binder.bind(routes, runs, always);
                     return made[0];
-                }, LegendHttpServer.BUSY_WAIT);
+                }, busyWait);
         return new Carried(server, made[0]);
     }
 }

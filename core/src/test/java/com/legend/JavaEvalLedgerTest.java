@@ -570,6 +570,10 @@ class JavaEvalLedgerTest {
                     // final audit: until A3 the bytes were split into text cells here and streamed; since then nothing
                     // here reads a cell); no value is computed or compared, and no session is touched (PlanRunner sends)
                     "DataLoads.java",
+                    // 2026-12-23, history loads on Snowflake (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): where
+                    // a file's bytes are cut between two rows, for a database that reads many files at once -- line ends
+                    // counted outside quotes; no value is read
+                    "CsvParts.java",
                     // a live source's admission (L6a, 2026-11-10, the user's ruling: a file: source is a pointer):
                     // the run's configured directories, a location's real path compared with them and its path
                     // handed to the binding, or the source refused by name; no value is computed and no session
@@ -631,17 +635,15 @@ class JavaEvalLedgerTest {
                     // against its run's control and ended got, busy, stopped or with the server's stop. It orders
                     // threads; it sends nothing, and no value is evaluated, produced or compared
                     "Wait.java",
-                    // 2026-12-13, the serving path's D27 (ruled that day: "a file kept open across requests, closed
-                    // when idle, opened read-only where lite only reads"; PR #276): a database file held open by one
-                    // connection across sessions, read-only for reads, read-write for a write, its holder closed when
-                    // idle. It opens and closes connections and counts the sessions on a file; it sends nothing, and
-                    // no value is evaluated, produced or compared. Renamed from KeptFiles.java 2026-12-13 (PR #276,
-                    // step 6, D35 ruled "3 - okay": one keeper for files and in-memory databases): it also keeps the
-                    // in-memory databases, lends them, closes one idle or past the most kept, and counts them; still
-                    // nothing sent, evaluated, produced or compared. Since layer 4 of the serving path (2026-12-15)
-                    // it keeps a server database's pooled connections too (lent in the order asked, closed when
-                    // dead, idle or past their lifetime): no value there either
-                    "Keeper.java",
+                    // (Keeper.java, the one keeper, D27 and D35, PR #276: left 2026-12-20,
+                    // docs/designs/2026-12-20-commons-pool.md; what it kept, the pool
+                    // below keeps)
+                    // 2026-12-20 (docs/designs/2026-12-20-commons-pool.md): what
+                    // exec keeps open across requests, in Commons Pool's keyed pool: a server database's connections,
+                    // the in-memory databases and the database files' holders, each opened by its borrower and closed
+                    // by its kind, given back, found dead, idle or past its lifetime. It counts them; nothing is sent,
+                    // evaluated, produced or compared
+                    "ConnectionPool.java",
                     // the dialect program's Phase 5 (2026-10-16, docs/DIALECT_LEAK_CENSUS_AND_PLAN_2026_10_12.md):
                     // each database's sessions in a connector of its own -- its driver's product name, the URL a
                     // declared connection opens, its private in-memory instance -- and Connectors the one place
@@ -652,6 +654,10 @@ class JavaEvalLedgerTest {
                     "SqliteConnector.java", "PostgresConnector.java", "MariaDbConnector.java",
                     "MySqlConnector.java", "SnowflakeConnector.java", "DatabricksConnector.java",
                     "BigQueryConnector.java", "TrinoConnector.java", "ClickHouseConnector.java",
+                    // 2026-12-23 (docs/records/commons-pool-2026-12-20.md, departure (n)): the sockets PgJDBC connects,
+                    // each with the times of its keepalive, by which a read on a lost network ends. It opens a
+                    // socket and connects none; nothing is evaluated, produced or compared
+                    "KeepAliveSockets.java",
                     // EffectSink.java deleted 2026-11-07 (I2: never constructed once the walk's effect sends went)
                     // lean ladder (2026-09-20): env-switched diagnostics (LEGEND_LITE_PREP_TRACE) writing the
                     // verdict batch's branch sizes; no value a verdict reads is produced (its timed prepare/execute
@@ -1138,9 +1144,6 @@ class JavaEvalLedgerTest {
                             // its substitutes for the door's rewrite went with the rewrite; the test-body door's
                             // order-free assert still builds its call here)
                             // (EngineSubstitutes.java: left for the tests' harness, 2026-11-30, step 9's S3 -- registered there)
-                            // 2026-11-18, J40's only-edge-callers census: the bound context of legend-engine's test natives'
-                            // runtime argument, moved from planner.BodyPlanner; a typed read, nothing evaluated
-                            "RuntimeContexts.java",
                             // 2026-11-18, J40's only-edge-callers census: legend-engine's toSQLString surface's inputs, moved from
                             // planner; a typed read, nothing evaluated
                             "SqlTextInputs.java",

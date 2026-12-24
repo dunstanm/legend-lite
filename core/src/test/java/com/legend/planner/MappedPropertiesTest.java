@@ -23,7 +23,7 @@ class MappedPropertiesTest {
             Class t::Party { name: String[1]; country: String[0..1]; }
             Class t::Desk extends t::Party { head: String[0..1]; floor: Integer[0..1]; site: t::Site[0..1]; }
             Class t::Site { city: String[1]; }
-            Class t::Label { text: String[1]; note: String[0..1]; from: String[0..1]; }
+            Class t::Label { text: String[1]; note: String[0..1]; from: String[0..1]; loud: String[0..1]; }
 
             ###Relational
             Database t::DB
@@ -50,7 +50,13 @@ class MappedPropertiesTest {
             Mapping t::Labels
             (
               include t::Desks
-              *t::Label: Pure { ~src t::Desk text: $src.name, from: $src.country }
+              *t::Label: Pure
+              {
+                ~src t::Desk
+                text: $src.name,
+                from: $src.country,
+                loud: $src.head->map(h | $h->toUpper())
+              }
             )
 
             ###Connection
@@ -96,6 +102,15 @@ class MappedPropertiesTest {
         listed("t::Union", "t::Party", List.of("name"), "name", "country");
         // a class made of another: one of its properties reads one the other leaves unmapped
         listed("t::Labels", "t::Label", List.of("text"), "text", "note", "from");
+    }
+
+    /** {@code loud}'s transform is one lite cannot compose: a query that reads it is refused, so it is not listed. */
+    @Test
+    void aPropertyWhoseReadIsRefusedIsNotListed() {
+        String refusal = read("t::Labels", "t::Label", "loud");
+        assertTrue(refusal.contains("property 'loud' of 't::Label' is not supported"), refusal);
+        assertEquals(List.of("text"),
+                MappedProperties.of(Compiler.query(CTX, "|t::Label.all()"), "t::Labels", "t::RT"));
     }
 
     @Test
