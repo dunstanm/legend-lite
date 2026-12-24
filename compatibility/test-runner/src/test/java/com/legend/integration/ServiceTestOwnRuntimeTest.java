@@ -57,6 +57,10 @@ class ServiceTestOwnRuntimeTest {
                 "parameters: [ env = '" + key + "' ]");
     }
 
+    private static String multi(String query) {
+        return service("Multi", "Multi { query: " + query + "; }", query.contains("env:") ? "parameters: [ env = 'UAT' ]" : "");
+    }
+
     private static List<String> verdicts(String services) {
         String model = MODEL.replace("type: H2;", "type: " + LaneFloor.backend().type() + ";") + services;
         try (ServiceTestRunner runner = new ServiceTestRunner(Compiler.compileModel(model),
@@ -147,8 +151,7 @@ class ServiceTestOwnRuntimeTest {
                 "{env: String[1]|let u = ex::Env->get('UAT'); " + rows + "->from(ex::Env->get($env));}",
                 "env: String[1]|" + rows + "->from(ex::Env->toOne()->get('UAT'))",
                 "env: String[1]|" + rows + "->from([ex::Env]->get('UAT'))")) {
-            String multi = MODEL + "Service ex::Multi { pattern: '/m'; documentation: ''; execution: Multi { query: " + query
-                    + "; } }";
+            String multi = MODEL + multi(query);
             List<RuntimeException> refused = Compiler.compileFailures(multi, Edition.ENGINE);
             assertEquals(1, refused.size(), query + refused);
             assertTrue(refused.get(0).getMessage().contains("the key is not a variable"), refused.get(0).getMessage());
@@ -162,8 +165,7 @@ class ServiceTestOwnRuntimeTest {
                 "{env: String[1]|let e = ex::Env; " + rows + "->from($e->get($env));}",
                 "{env: String[1]|let m = newMap([pair('k', 'QA')]); let k = $m->get('k'); " + rows
                         + "->from(ex::Env->get($env));}")) {
-            assertEquals(List.of(), Compiler.compileFailures(MODEL + "Service ex::Multi { pattern: '/m'; documentation: '';"
-                    + " execution: Multi { query: " + query + "; } }", Edition.ENGINE), query);
+            assertEquals(List.of(), Compiler.compileFailures(MODEL + multi(query), Edition.ENGINE), query);
         }
         // a single execution names its key as it likes
         assertEquals(List.of(), Compiler.compileFailures(MODEL + single("Single", "->from(ex::Env->get('UAT'))"),
