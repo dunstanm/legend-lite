@@ -902,6 +902,11 @@ public final class InferenceKernel {
 
     public Type resolve(Type t, Bindings b) {
         return switch (t) {
+            // Leaves: no variables to substitute. First, as most of what is resolved is a column's type.
+            case Type.Primitive ignored -> t;
+            case Type.ClassType ignored -> t;
+            case Type.PrecisionDecimal ignored -> t;
+            case Type.EnumType ignored -> t;
             // The unknown column type `?` of a colspec VALUE is not a solvable variable —
             // it passes through untouched (⊆/= replace it before it can reach an output schema).
             case Type.TypeVar v when isUnknown(v) -> t;
@@ -963,11 +968,6 @@ public final class InferenceKernel {
                 yield params == f.params() && result == f.result() ? f : new Type.FunctionType(params, result);
             }
 
-            // Leaves: no variables to substitute.
-            case Type.Primitive ignored -> t;
-            case Type.PrecisionDecimal ignored -> t;
-            case Type.ClassType ignored -> t;
-            case Type.EnumType ignored -> t;
         };
     }
 
