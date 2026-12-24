@@ -141,7 +141,7 @@ final class CastReRoot {
                     t.rowVar(), prefix, src.rowVar(), rowInfo));
         }
         return new ClassSource(src.mappingFqn(), subFqn, t.setId(), joined,
-                src.rowVar(), bindings, row, src.context())
+                src.rowVar(), bindings, row, src.merged() || t.merged(), src.context())
                 .withComposedPrefix(prefix);
     }
 }

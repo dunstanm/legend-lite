@@ -25,7 +25,9 @@ public enum CatalogFeature {
     QUERY_GROUP_BY("q-groupby"),
     PROJECTION("q-projection"),
     QUERY_FILTER("q-query-filter"),
-    SEVERAL_SETS("u2-router-union");
+    SEVERAL_SETS("u2-router-union"),
+    MERGE("u4-merge-operation"),
+    POLYMORPHIC_QUERY("u9-polymorphic-query-subtype-over-inheritance");
 
     private final String id;
 

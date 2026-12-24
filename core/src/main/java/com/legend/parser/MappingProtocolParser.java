@@ -2710,17 +2710,11 @@ public final class MappingProtocolParser implements TokenStreamCursor {
                 throw error("Relation assertion must be ONE element");
             }
             match(TokenType.SEMI_COLON);
-            // assertion expected spans run (braceLine, braceCol+2) ..
-            // (semiLine-1, semiCol) — probe relation-rows; DATA elements
-            // keep path..semi
+            // DATA elements keep path..semi; an assertion's expected one takes the engine's reparse span
             Protocol.PRelationElement re = rels.get(0);
-            SourceInfo es = SourceInfo.parsed(re.sourceInformation());
             Protocol.PRelationElement shifted =
                     new Protocol.PRelationElement(re.columns(), re.paths(),
-                            re.rows(), new SourceInfo("",
-                                    tokens.startLine(braceTok),
-                                    tokens.startColumn(braceTok) + 2,
-                                    es.endLine() - 1, es.endColumn()));
+                            re.rows(), assertionSpan(re, braceTok));
             return new Protocol.PTestAssertion(assertId, shifted,
                     new SourceInfo("", tokens.startLine(rTok),
                             tokens.startColumn(rTok), ri.endLine(),
@@ -2843,6 +2837,19 @@ public final class MappingProtocolParser implements TokenStreamCursor {
      *  the closing }#'s, {@code contentStart}/{@code contentEnd} the content's offsets in the document. */
     record IslandBlock(TokenStream tokens, int endLine,
             int endColumn, int contentStart, int contentEnd) { }
+
+    /** The span legend-engine gives the one relation it reads out of an assertion's island: where the island's trimmed
+     *  content, which is the relation from its first character to its {@code ;}, lands when read again from the
+     *  {@code #{}. It starts two columns past the brace; it ends on the brace's line plus the relation's line breaks, at
+     *  the {@code ;} (past the brace's own columns where the relation is one line). */
+    SourceInfo assertionSpan(Protocol.PRelationElement relation, int braceTok) {
+        SourceInfo read = SourceInfo.parsed(relation.sourceInformation());
+        int line = tokens.startLine(braceTok);
+        int column = tokens.startColumn(braceTok);
+        int breaks = read.endLine() - read.startLine();
+        return new SourceInfo("", line, column + 2, line + breaks,
+                breaks == 0 ? read.endColumn() - read.startColumn() + 1 + column + 3 : read.endColumn());
+    }
 
     IslandBlock readIsland() {
         expect(TokenType.ISLAND_OPEN);

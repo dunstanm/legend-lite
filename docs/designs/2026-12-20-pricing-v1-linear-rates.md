@@ -39,6 +39,21 @@ swaps with a bad-day view first, or go straight to the harder products?"
 form ("Scenario sets"). On the user's go-ahead for the harder products, 2026-12-23: "Then harder products", to the same
 question.
 
+**Amended 2026-12-24** by `2026-12-23-a-class-step-is-written-once.md`: a step that reads a mapped class is written once
+too ("The speed rules", 5). Signed off by the user, 2026-12-24, with that page: "Yes do it".
+
+**Amended 2026-12-24**: version 1 prices an overnight rate read early with its observation shift. A lookback with no
+shift and a lock-out wait for floating-rate bonds, the contracts that use them, and are refused by name until then
+("Three steps", "What it will not do", "The proof", "Tier and landing"). Signed off by the user, 2026-12-24: "Yes do
+it", to "Do you approve all four?", of which the second was "Leave two rare overnight variants for later: a lookback
+without the matching day shift, and a lock-out."
+
+**Amended 2026-12-24**: `INVALID_PAYOUT` is also for two things an overnight leg's terms can say ("Refusals"). Signed
+off by the user, 2026-12-24: "Only the sentence", to "Do you approve these three changes to that page: (1) add one
+sentence for two new refusals (a shifted period with no days to read, and overnight terms on a rate that is not
+overnight); (2) leave the one Snowflake run for later; (3) leave the `cashflows` export for later?" The Snowflake run
+and the `cashflows` export stay as this page has them.
+
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
 page. The work starts with the architecture page's spikes. dunstanm's review continues alongside them, and can still
@@ -162,7 +177,7 @@ matched the QuantLib-checked hand-written SQL to rounding. On DuckDB 1.5.6, lite
    - Each period becomes a primitive row: a fixed coupon, a term-rate coupon, an overnight compounded coupon or an
      FRA's settlement. Each amount payout becomes a known amount. Booked cashflows enter here, as primitive rows.
    - An overnight coupon with a lookback and no shift, or with a lockout, or that starts or ends on a day its index does
-     not fix, becomes one row a day, since its compounding no longer telescopes.
+     not fix, becomes one row a day, since its compounding no longer telescopes. Version 1 refuses the first two.
 
    The probe planned the periods, the adjustment and two day counts this way.
 2. **The static half** depends on dates only. It is computed once for each valuation date and market:
@@ -265,8 +280,8 @@ asked.
    - A column's repeated reads are bounded by the fold budget: 100 nodes a pass (`Fold.Budget`).
 5. **Each relation once.** An input read more than once is a relation `let`, which lite writes as one CTE.
    - Inputs are read through their stores' table accessors (`#>{pricing::Store.PR_RATE_PAYOUT}#`).
-   - A mapped class read twice is not shared yet (point 10 of the #108 review). #108's appendix asks for that, and it
-     is a separate item.
+   - A step that reads a mapped class is shared too (`2026-12-23-a-class-step-is-written-once.md`), as #108's appendix
+     asked (point 10 of its review).
 6. **Inputs are checked once, where they are first read.** Each check is a filter that is true or raises the named
    refusal, as #TS's `lines::once` is, and duplicates are counted by key.
    - No computed value carries a check.
@@ -295,7 +310,8 @@ Nothing is stored. No existing table can hold a trade's value by model and scena
 
 Seven are added, and each names the row that asked:
 - **`INVALID_PAYOUT`:** a payout whose terms are missing or held twice; that leaves out a convention or names one not on
-  its list; or whose dates make no schedule.
+  its list; or whose dates make no schedule. Also one that gives overnight terms to a rate that is not overnight, or
+  whose shift leaves a period no days to read its rate over.
 - **`MISSING_CSA`:** a trade with no CSA of its own, whose two entities have none either.
 - **`INVALID_CURVE`:** a curve with no definition, or one that leaves out a value or names one not on its list.
 - **`MISSING_RATE_INDEX`:** a payout or a binding that names an index with no conventions.
@@ -326,6 +342,8 @@ a scenario set too, and two rows of a trade or a contract in force at once. The 
   - simulation (phase 6).
 - **Interpolated stub rates, averaged overnight rates, compounded spreads, Australian FRAs, and curve layers beyond
   `BASE`.** Each is refused by name.
+- **An overnight lookback with no observation shift, and a lock-out.** They come with floating-rate bonds, and are
+  refused by name until then.
 - **Gamma.**
 - **A Python library or a second evaluator.**
 - **A change to the compiler.** Shared row-level lets and the redundant casts are separate items, not prerequisites.
@@ -339,9 +357,8 @@ a scenario set too, and two rows of a trade or a contract in force at once. The 
   - each primitive (known amounts, fixed, term-rate and overnight coupons, FRAs), and deposits;
   - each day count, each business-day convention, each roll, and a joint calendar;
   - stubs: short and long, at the front and at the back;
-  - each overnight variant: a lookback with and without a shift, a lockout, and a payment lag. One shifted coupon's
-    two periods differ in days, one coupon's day count is not its index's, and one starts on a day its index does not
-    fix;
+  - an overnight rate read early with its shift, and a payment lag. One shifted coupon's two periods differ in days,
+    one coupon's day count is not its index's, and one starts on a day its index does not fix;
   - seasoned coupons with fixings, a corrected fixing, and the valuation date's fixing both published and not;
   - each interpolation, both rules after the last knot, and knots holding zero rates and discount factors;
   - two CSAs and two curve models; a trade priced on its own CSA, and one on its entities'.
@@ -382,8 +399,8 @@ the data-model page's). Version 1 then lands in three PRs, each naming this desi
    `docs/records/pricing-2026-12-20/spikes/scripts/duckdb_speed/pure/swaps.pure`.
 2. **Risk on swaps:** each trade's deltas, from the run that values it; then, each in a PR of its own, the Swaps desk
    showing them (`2026-12-23-swaps-desk.md`), and scenario sets: risk-core's shocks, and the book by date tuples.
-3. **The rest of version 1's products and terms,** their deltas with them: the overnight variants (lookback, shift,
-   lockout), FRAs, deposits, and booked cashflows.
+3. **The rest of version 1's products and terms,** their deltas with them: an overnight rate read early with its
+   observation shift, FRAs, deposits, and booked cashflows.
 
 What any of them takes from dunstanm's #108 keeps their authorship.
 

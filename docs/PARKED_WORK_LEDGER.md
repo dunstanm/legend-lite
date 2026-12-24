@@ -893,15 +893,15 @@ qualifiedName)` in `ModelFromProtocol.java`.
 ## PARK-39 — the class mappings lite skips compile as no mapping
 
 **Parked** 2026-10-21 with PARK-38 (the same item). **What happens today:** the door builds no class mapping for a
-merge Operation, an Operation of a function lite does not model, or a ServiceStore's or MongoDB's class mapping
-(`MappingFromProtocol`, "parse-and-skip"): the mapping compiles, and a query of that class fails later saying the class
+merge Operation of sets that are not relational (one of relational sets is kept since 2026-12-24), an Operation of a function lite does not model, or a ServiceStore's or MongoDB's class mapping
+(`MappingFromProtocol`, "not kept"): the mapping compiles, and a query of that class fails later saying the class
 is not mapped -- true, but not why. **What the engine does:** it compiles each (`ClassMappingSecondPassBuilder`, the
 store extensions). **The cost while parked:** a misleading refusal at query time, and a model the engine checks
 whole left unchecked. **Acceptance:** each such class mapping is either carried and compiled (its set ids, its
 store's references) or refused at compile by name ("a merge Operation mapping is not supported"), a test each.
 **Who / When:** with PARK-38.
 
-**Anchor.** The skip: `return null;    // parse-and-skip, as above` in `MappingFromProtocol.java`.
+**Anchor.** The skip: `return null;    // not kept: its set is counted` in `MappingFromProtocol.java`.
 
 
 ## PARK-40 — the WebAssembly modules are patched after TeaVM writes them
