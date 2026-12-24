@@ -89,12 +89,23 @@ public final class ChainNormalizer {
     static TypedSpec withoutToOneMany(TypedSpec query) {
         return query.rewriteNodes(n -> true, n -> n instanceof TypedNativeCall c
                 && Pure.AT_MULTIPLICITY_TO_ONE_MANY.contains(c.callee().id())
-                && readsAnObject(c.args().get(0)) ? c.args().get(0) : n);
+                && fromAnObject(c.args().get(0)) ? c.args().get(0) : n);
     }
 
-    private static boolean readsAnObject(TypedSpec n) {
-        return n.anyNode(k -> k instanceof com.legend.compiler.spec.typed.TypedGetAll
-                || k instanceof TypedPropertyAccess pa && Type.asClassType(pa.source().info().type()) != null);
+    /** Whether the values of {@code n} are stored objects, or are read off one: a list in the query is neither, whatever
+     *  its elements or a condition read. */
+    private static boolean fromAnObject(TypedSpec n) {
+        return switch (n) {
+            case com.legend.compiler.spec.typed.TypedGetAll ignored -> true;
+            case com.legend.compiler.spec.typed.TypedVariable v -> Type.asClassType(v.info().type()) != null;
+            case com.legend.compiler.spec.typed.TypedIf i -> fromAnObject(i.thenBranch())
+                    && i.elseBranch().map(ChainNormalizer::fromAnObject).orElse(true);
+            case com.legend.compiler.spec.typed.TypedCollection ignored -> false;
+            // a function of a list hands its elements on; one of a value computes its own
+            case TypedNativeCall c -> !c.args().isEmpty()
+                    && c.callee().parameters().get(0).multiplicity().isMany() && fromAnObject(c.args().get(0));
+            default -> !n.children().isEmpty() && fromAnObject(n.children().get(0));
+        };
     }
 
     /** {@code n} with its nearest sortBy (through filter / cast) reversed;

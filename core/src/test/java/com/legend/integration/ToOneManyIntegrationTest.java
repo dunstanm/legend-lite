@@ -57,6 +57,7 @@ class ToOneManyIntegrationTest {
             "$x.tasks->map(k~$k.title)->toOneMany()        | [1, a];[1, b];[2, null];[3, c]",
             "$x.titles()                                   | [1, a];[1, b];[2, null];[3, c]",
             "$x.tasks->filter(k~$k.pri > 1).title->toOneMany() | [1, a];[2, null];[3, c]",
+            "if($x.id == 1, ~$x.name, ~$x.name)->toOneMany() | [1, Ann];[2, Bob];[3, null]",
             "$x.name->toOneMany()                          | [1, Ann];[2, Bob];[3, null]",
             "$x.tasks.title->toOneMany()->count()          | [1, 2];[2, 0];[3, 1]",
             "$x.tasks.pri->toOneMany()->sum()              | [1, 4];[2, null];[3, 2]"})
@@ -74,7 +75,15 @@ class ToOneManyIntegrationTest {
 
     @Test
     void valuesTheQueryWroteAreChecked() {
-        assertThrows(DataError.class, () -> rows("|t::Person.all()->project([x|$x.id,"
-                + " x|[]->cast(@String)->toOneMany()], ['id', 'v'])"));
+        assertRaises("[]->cast(@String)->toOneMany()");
+    }
+
+    @Test
+    void writtenValuesChosenByAStoredOneAreChecked() {
+        assertRaises("if($x.id == 1, |['p', 'q'], |[])->toOneMany()");
+    }
+
+    private static void assertRaises(String written) {
+        assertThrows(DataError.class, () -> rows("|t::Person.all()->project([x|$x.id, x|" + written + "], ['id', 'v'])"));
     }
 }

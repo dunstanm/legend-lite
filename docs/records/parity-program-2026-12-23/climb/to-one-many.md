@@ -8,9 +8,13 @@ raw database error.
 Every form answers what the same query without it answers.
 
 **What changed.** The resolver takes the call off stored objects, and off what a query reads from them, before anything else
-reads the query (`ChainNormalizer.withoutToOneMany`). A list the query wrote keeps its check.
+reads the query (`ChainNormalizer.withoutToOneMany`). A list the query wrote keeps its check, whatever a
+condition around it reads.
 
 **Not here.** `exists` and `forAll` over a list of plain values reached through a join are a raw database error without the
 call, and so now with it; that read is being changed on its own.
+
+A model-to-model transform's own `toOneMany()` still answers a list of one: legend-engine runs a transform in memory for a
+graph fetch, where the call does check, so it is a question of its own.
 
 **Tests.** `ToOneManyIntegrationTest`.
