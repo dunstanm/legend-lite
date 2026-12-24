@@ -371,15 +371,18 @@ class ErrorShapeGuardrailTest {
 
     /** The refusals that name no feature of the parity catalog ({@code error.CatalogFeature}), in this guard's sources:
      *  shrink-only (step 3 of docs/designs/2026-12-23-parity-program.md: the refused rows group by the feature a refusal
-     *  names, so a new one names its own). First measured 2026-12-24. */
+     *  names, so a new one names its own). First measured 2026-12-24.
+     *  602 -> 598 (2026-12-24, the Lakehouse's refusals name a part of the Lakehouse, {@code error.LakehouseFeature}:
+     *  that page's amendment of the same day, on the user's word): the four that do, of reads, of reading the past and
+     *  of materialized views, leave the count, which was 599 and is 595. */
     int refusalsWithoutAFeature() {
         return REFUSALS_WITHOUT_A_FEATURE;
     }
 
-    private static final int REFUSALS_WITHOUT_A_FEATURE = 602;
+    private static final int REFUSALS_WITHOUT_A_FEATURE = 598;
 
     private static final Pattern REFUSAL = Pattern.compile("new (?:com\\.legend\\.error\\.)?NotImplementedException\\("
-            + "(?!\\s*(?:CatalogFeature\\.[A-Z0-9_]+|(?:\\w+\\.)?feature(?:\\(\\))?),)");
+            + "(?!\\s*(?:(?:Catalog|Lakehouse)Feature\\.[A-Z0-9_]+|(?:\\w+\\.)?feature(?:\\(\\))?),)");
 
     @Test
     void refusalsWithoutAFeatureOnlyShrink() throws IOException {
@@ -392,7 +395,7 @@ class ErrorShapeGuardrailTest {
         }
         assertTrue(n <= refusalsWithoutAFeature(), "refusals that name no feature grew to " + n + " (pinned at "
                 + refusalsWithoutAFeature() + "): a new one names its own (error.CatalogFeature, an id of"
-                + " scripts/corpus/parity/features.tsv)");
+                + " scripts/corpus/parity/features.tsv; of the Lakehouse, error.LakehouseFeature)");
     }
 
     /** Dispatching on exception MESSAGE TEXT couples control flow to
