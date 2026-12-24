@@ -365,12 +365,8 @@ class JsonM2MIntegrationTest {
     @DisplayName("a set of the source class answers a query of that class; the set that names it as its source reads the"
             + " JSON")
     void aSetOfTheSourceClassIsReadOnlyWhereItIsAskedFor() {
-        for (String mappings : List.of(
-                // the mapping's own, and an included mapping's
-                "Mapping m::Uses (" + SOURCE_SET + PERSON_SET + ")\n",
-                "Mapping m::Source (" + SOURCE_SET + ")\nMapping m::Uses ( include mapping m::Source" + PERSON_SET
-                        + ")\n")) {
-            String model = CLASSES + "###Mapping\n" + mappings + runtime("One", "m::Uses");
+        for (String mappings : List.of(OWN_SET, INCLUDED_SET)) {
+            String model = CLASSES + mappings + runtime("One", "m::Uses");
             assertEquals("[{\"fullName\":\"One X\",\"age\":30}]", people(model, "m::One"), mappings);
             assertEquals(List.of(List.of("mapped One")), firstNames(model, "m::One"), mappings);
         }
@@ -401,17 +397,38 @@ class JsonM2MIntegrationTest {
             Class m::Person { fullName: String[1]; age: Integer[1]; }
             """;
 
-    private static final String SOURCE_SET = """
-             m::RawPerson: Pure { ~src m::RawPerson
-              firstName: 'mapped ' + $src.firstName, lastName: $src.lastName, age: $src.age }
+    private static final String BASE = """
+            ###Mapping
+            Mapping m::Base (
+              m::Person: Pure { ~src m::RawPerson
+                fullName: $src.firstName + ' ' + $src.lastName, age: $src.age }
+            )
             """;
 
-    private static final String PERSON_SET = """
-             m::Person: Pure { ~src m::RawPerson
-              fullName: $src.firstName + ' ' + $src.lastName, age: $src.age }
+    /** The mapping has a set of the source class itself. */
+    private static final String OWN_SET = """
+            ###Mapping
+            Mapping m::Uses (
+              m::RawPerson: Pure { ~src m::RawPerson
+                firstName: 'mapped ' + $src.firstName, lastName: $src.lastName, age: $src.age }
+              m::Person: Pure { ~src m::RawPerson
+                fullName: $src.firstName + ' ' + $src.lastName, age: $src.age }
+            )
             """;
 
-    private static final String BASE = "###Mapping\nMapping m::Base (" + PERSON_SET + ")\n";
+    /** An included mapping has the set of the source class. */
+    private static final String INCLUDED_SET = """
+            ###Mapping
+            Mapping m::Source (
+              m::RawPerson: Pure { ~src m::RawPerson
+                firstName: 'mapped ' + $src.firstName, lastName: $src.lastName, age: $src.age }
+            )
+            Mapping m::Uses (
+              include mapping m::Source
+              m::Person: Pure { ~src m::RawPerson
+                fullName: $src.firstName + ' ' + $src.lastName, age: $src.age }
+            )
+            """;
 
     /** The runtime {@code m::<name>}, which gives one person whose first name is its own name. */
     private static String runtime(String name, String mapping) {
@@ -422,14 +439,15 @@ class JsonM2MIntegrationTest {
     private static String runtime(String name, String mapping, String sourceClass, String json) {
         return """
                 ###Relational
-                Database m::%1$sDb ()
+                Database m::NamedDb ()
                 ###Connection
-                RelationalDatabaseConnection m::%1$sConnection
-                { store: m::%1$sDb; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                RelationalDatabaseConnection m::NamedConnection
+                { store: m::NamedDb; type: DuckDB; specification: DuckDB { }; auth: Test; }
                 ###Runtime
-                Runtime m::%1$s { mappings: [ %2$s ]; connections: [ m::%1$sDb: [ env: m::%1$sConnection ],
-                  ModelStore: [ json: #{ JsonModelConnection { class: %3$s; url: 'data:application/json,%4$s'; } }# ] ]; }
-                """.formatted(name, mapping, sourceClass, json);
+                Runtime m::Named { mappings: [ m::Bound ]; connections: [ m::NamedDb: [ env: m::NamedConnection ],
+                  ModelStore: [ json: #{ JsonModelConnection { class: m::Given; url: 'data:application/json,[]'; } }# ] ]; }
+                """.replace("m::Named", "m::" + name).replace("m::Bound", mapping).replace("m::Given", sourceClass)
+                .replace("json,[]", "json," + json);
     }
 
     private String people(String model, String runtime) {
