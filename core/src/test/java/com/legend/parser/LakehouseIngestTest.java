@@ -523,8 +523,13 @@ class LakehouseIngestTest {
                 + " 'y']) [ D( ID: BigInt[1], GONE: Variant ) pk=[ ID ] writeMode=BatchMilestoned; ]",
                 "'s delete field 'GONE' is a document (Variant), which rows are not told or sorted by");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( |#>{t::Topics.NOPE}# ); ]", "does not declare");
-        modelRefused(topics + "Ingest t::I Delta<JSON> [ D( |#>{t::Topics.T}#->filter(r|$r.V > 0) ); ]",
-                "a materialized view");
+        // any other function makes a materialized view, typed where it is read: the model is built, and a view that
+        // reads a store's table is refused by name where the model is compiled
+        String view = topics + "Ingest t::I Delta<JSON> [ D( |#>{t::Topics.T}#->filter(r|$r.V > 0) ); ]";
+        assertTrue(Compiler.compileModel(view).findIngestView("t::I", "D").isPresent());
+        assertEquals(List.of("the view t::I.D's function reads the table 'T' of t::Topics, which no ingest makes: a view"
+                + " reads datasets, and a dataset read straight from a store's table is a plain read of it,"
+                + " |#>{db.table}#"), Compiler.compileErrors(view));
         modelRefused(topics + "Ingest t::I Delta<Parquet> writeMode=BatchMilestonedBusinessTemporal"
                 + " [ D( ID: Varchar(8) ) pk=[ ID ]; ]", "business temporal");
         modelRefused(topics + "Ingest t::I Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='GONE',"

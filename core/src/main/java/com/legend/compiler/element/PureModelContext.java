@@ -933,34 +933,9 @@ public final class PureModelContext implements ModelContext {
     @Override
     public Optional<com.legend.model.DatabaseDefinition.TableDefinition.Milestoning>
             findTableMilestoning(String dbFqn, String name) {
-        return model.findDatabase(dbFqn)
-                .flatMap(db -> milestoningWithIncludes(db, name, new java.util.HashSet<>()));
-    }
-
-    /** The graph's [1]-over-nullable census: the union of every compiled
-     * mapping's stamped rows, bucket by bucket (memoized: the mappings are
-     * immutable once the gate has passed). */
-
-
-    private Optional<com.legend.model.DatabaseDefinition.TableDefinition.Milestoning>
-            milestoningWithIncludes(com.legend.model.DatabaseDefinition db,
-                    String name, java.util.Set<String> seen) {
-        var own = model.findOwnTableDefinition(db.qualifiedName(), name)
+        // the table the name is, its owner's own: one with no milestoning takes none from a later store's table
+        return model.findTableDefinition(dbFqn, name)
                 .map(com.legend.model.DatabaseDefinition.TableDefinition::milestoning);
-        if (own.isPresent() && own.get() != null) {
-            return Optional.of(own.get());
-        }
-        for (String include : db.includes()) {
-            if (!seen.add(include)) {
-                continue;
-            }
-            var inc = model.findDatabase(include)
-                    .flatMap(d -> milestoningWithIncludes(d, name, seen));
-            if (inc.isPresent()) {
-                return inc;
-            }
-        }
-        return Optional.empty();
     }
 
     /** The classifiers the metamodel store TRACKS (METAMODEL_STORE_HANDOFF.md
