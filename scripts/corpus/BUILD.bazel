@@ -471,6 +471,7 @@ run_binary(
     name = "pure_rows",
     testonly = True,
     srcs = [
+        "//spec:mapping_feature_verdicts",
         "//spec:model_to_model_verdicts",
         "//spec:semi_structured_verdicts",
     ],
@@ -478,6 +479,7 @@ run_binary(
     args = [
         "--write",
         "$(execpath parity_out/pure-rows.tsv)",
+        "$(execpath //spec:mapping_feature_verdicts)",
         "$(execpath //spec:semi_structured_verdicts)",
         "$(execpath //spec:model_to_model_verdicts)",
     ],

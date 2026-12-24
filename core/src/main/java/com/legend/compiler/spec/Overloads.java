@@ -1322,12 +1322,16 @@ final class Overloads {
                     body.info().multiplicity(), body.info().type(), b);
         }
 
-        ExprType info = new ExprType(
-                new Type.FunctionType(scopeParams,
-                        new Type.Param(body.info().type(), body.info().multiplicity())),
-                Multiplicity.Bounded.ONE);
         typedStmts.add(body);
-        return new TypedLambda(names, List.copyOf(typedStmts), info);
+        return lambda(names, scopeParams, typedStmts);
+    }
+
+    /** A lambda of typed statements: a function from its parameters to its last statement's value. */
+    static TypedLambda lambda(List<String> names, List<Type.Param> parameters, List<TypedSpec> statements) {
+        ExprType value = statements.get(statements.size() - 1).info();
+        return new TypedLambda(names, List.copyOf(statements), new ExprType(
+                new Type.FunctionType(parameters, new Type.Param(value.type(), value.multiplicity())),
+                Multiplicity.Bounded.ONE));
     }
 
     /** Unwrap a {@code Function<{…}>} (or a bare {@code FunctionType}) parameter to its function type. */
