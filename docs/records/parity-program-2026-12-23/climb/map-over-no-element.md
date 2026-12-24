@@ -8,9 +8,11 @@ ruling of 2026-11-28, "Yes fix all map family"); a navigation to many was left o
 **What changed.** The same rule holds there: the function's answer stands only where the element is there
 (`Substitution.appliedWhereItHoldsAValue`). No SQL size pin moves.
 
-**What differs from legend-engine.** It answers `a  z`, finding F68.
+**What differs from legend-engine.** It answers `a  z`, finding F68 (register
+`map-over-no-value`).
 
 **What is left.** A map over the objects themselves (`$x.tasks->map(t|'a ' + $t.title->toOne())`, `$x.tasks->map(t|1)`)
-still answers for a person with no tasks, and the second answers one row for two tasks.
+still answers for a person with no tasks, and the second answers one row for two tasks. So does
+a map over `distinct()` of a navigation.
 
 **Test.** `MapOverNoElementIntegrationTest`.
