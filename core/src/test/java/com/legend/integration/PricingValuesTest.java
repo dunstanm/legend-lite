@@ -260,6 +260,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A calendar with a day twice|FIXED|DUPLICATE_KEY|DOUBLED has a day twice, or two open days with one number
             A calendar with no days|FIXED|MISSING_CALENDAR_DAY|TOKYO has no days
             A calendar with one day lost and one twice|FIXED|MISSING_CALENDAR_DAY|MUDDLED leaves out a day
+            A cashflow not counted|A cashflow not counted|MISSING_TERMS|A cashflow not counted counts 1 rows and has 2
+            A cashflow twice|A cashflow twice|DUPLICATE_KEY|A cashflow twice has a cashflow twice
             A contract of no rows|A contract of no rows|MISSING_TERMS|A contract of no rows counts 0 rows and has 0
             A convention not known|FIXED|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
             A currency with no curve|FIXED|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
@@ -276,7 +278,7 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A kind not known|FIXED|INVALID_PAYOUT|its kind, OPTION, is not on the list
             A leg lost and a paid one twice|AMOUNT|DUPLICATE_KEY|it is there twice, or its terms are
             A leg lost and one twice|FIXED|DUPLICATE_KEY|it is there twice, or its terms are
-            A leg lost and terms twice|FIXED|DUPLICATE_KEY|it is there twice, or its terms are
+            A leg lost and terms twice|A leg lost and terms twice|MISSING_TERMS|A leg lost and terms twice counts 2 rows and has 1
             A leg lost|A leg lost|MISSING_TERMS|A leg lost counts 2 rows and has 1
             A leg twice|A leg twice|MISSING_TERMS|A leg twice counts 1 rows and has 2
             A lookback|FLOATING|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
@@ -302,7 +304,40 @@ class PricingValuesTest extends AbstractDatabaseTest {
             An overnight fixing missing|FLOATING|MISSING_FIXING|USD-FED-FUNDS on 2026-11-27
             An overnight fixing there twice today|FLOATING|DUPLICATE_KEY|USD-SPLIT has two fixings on 2026-12-21
             An overnight fixing there twice|FLOATING|DUPLICATE_KEY|USD-FED-FUNDS has two fixings on 2026-10-15
-            Booked cashflows|Booked cashflows|UNPRICED_TERMS|Booked cashflows has booked cashflows
+            Booked in many wrong ways|CURRENCY WITH NO CURVE|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
+            Booked in many wrong ways|CURRENCY WITH TWO|DUPLICATE_KEY|the model has two curves for SEK under EUR_ESTR
+            Booked in many wrong ways|DUE TOO LATE|INVALID_CASHFLOW|number 1 is due after 2173, which no curve reaches
+            Booked in many wrong ways|ENDS AS IT STARTS|INVALID_CASHFLOW|number 1 has dates out of order
+            Booked in many wrong ways|FIXED AND A SPREAD|INVALID_CASHFLOW|number 1 has both a fixed rate and a spread
+            Booked in many wrong ways|FIXED TWICE|DUPLICATE_KEY|EUR-SPLIT has two fixings on 2026-10-06
+            Booked in many wrong ways|FLOATING AND FIXED|INVALID_CASHFLOW|number 1 has both a fixed rate and a spread
+            Booked in many wrong ways|HUGE THE OTHER WAY|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|HUGE|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|INDEX HALF STATED|MISSING_RATE_INDEX|EUR-ODD leaves out a convention, or names one that is not on the list
+            Booked in many wrong ways|INDEX NOT KNOWN|MISSING_RATE_INDEX|EUR-NONE has no conventions
+            Booked in many wrong ways|INDEX WITH NO CURVE|MISSING_INDEX_BINDING|the model has no curve for EUR-UNBOUND under EUR_ESTR
+            Booked in many wrong ways|INDEX WITH TWO|DUPLICATE_KEY|the model has two curves for EUR-FORKED under EUR_ESTR
+            Booked in many wrong ways|ITS SECOND|INVALID_CASHFLOW|number 2 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|KIND|INVALID_CASHFLOW|number 1 is of a kind that is not on the list, OVERNIGHT
+            Booked in many wrong ways|NO FIRST DAY|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|NO INDEX|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|NO LAST DAY|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|NO LENGTH|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|NO PART OF A YEAR|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|NOT FIXED|MISSING_FIXING|EUR-EURIBOR-3M on 2026-10-06
+            Booked in many wrong ways|OVER NO TIME|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|OVER TOO LONG|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|OVERNIGHT INDEX|INVALID_CASHFLOW|number 1 reads a term rate from EUR-ESTR, an overnight one
+            Booked in many wrong ways|PAID BEFORE IT STARTS|INVALID_CASHFLOW|number 1 has dates out of order
+            Booked in many wrong ways|RATE BELOW|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|RATE|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|READ BACKWARDS|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|READ FROM LAST WEEK|INVALID_CASHFLOW|number 1 reads its index over days that no curve reaches
+            Booked in many wrong ways|READ TOO FAR|INVALID_CASHFLOW|number 1 reads its index over days that no curve reaches
+            Booked in many wrong ways|SIGN|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|SPREAD BELOW|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|SPREAD|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|TOO LONG|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
             Compounding not said|FLOATING|INVALID_PAYOUT|it does not say how its overnight rate compounds
             Dates off the roll|FIXED|INVALID_PAYOUT|its dates make no schedule
             Ends past its calendar|FIXED|MISSING_CALENDAR_DAY|TARGET does not reach its end
