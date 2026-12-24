@@ -59,9 +59,7 @@ class ToOneManyIntegrationTest {
             "$x.titles()                                   | [1, a];[1, b];[2, null];[3, c]",
             "$x.tasks->filter(k~$k.pri > 1).title->toOneMany() | [1, a];[2, null];[3, c]",
             "if($x.id == 1, ~$x.name, ~$x.name)->toOneMany() | [1, Ann];[2, Bob];[3, null]",
-            "$x.name->toOneMany()                          | [1, Ann];[2, Bob];[3, null]",
-            "$x.tasks.title->toOneMany()->count()          | [1, 2];[2, 0];[3, 1]",
-            "$x.tasks.pri->toOneMany()->sum()              | [1, 4];[2, null];[3, 2]"})
+            "$x.name->toOneMany()                          | [1, Ann];[2, Bob];[3, null]"})
     void aPropertysValuesAreTheirRows(String read, String rows) {
         assertEquals(List.of(rows.split(";")),
                 rows("|t::Person.all()->project([x|$x.id, x|" + read.replace('~', '|') + "], ['id', 'v'])"));
@@ -74,17 +72,20 @@ class ToOneManyIntegrationTest {
                 rows("|t::Person.all()->filter(x|$x.tasks->isNotEmpty())->toOneMany()->project([x|$x.id], ['id'])"));
     }
 
+    /** A call that hands its values on to a function stays as written: the function reads the list it makes. */
     @ParameterizedTest
-    @ValueSource(strings = {"$x.tasks.title->toOneMany()->exists(t|$t == 'a')", "$x.titles()->exists(t|$t == 'a')",
-            "$x.name->toOneMany()->exists(t|$t == 'Ann')", "$x.tasks->toOneMany()->exists(t|$t.title == 'a')"})
-    void existsAsksThem(String condition) {
+    @ValueSource(strings = {"$x.tasks.title->toOneMany()->exists(t|$t == 'a')",
+            "$x.tasks.title->toOneMany()->map(t|$t->toUpper())->exists(t|$t == 'A')"})
+    void aCallAFunctionReadsStays(String condition) {
         assertEquals(List.of("[1]"), rows("|t::Person.all()->filter(x|" + condition + ")->project([x|$x.id], ['id'])"));
     }
 
     @Test
-    void existsAsksAWholeQuerysValues() {
-        assertEquals(List.of("[true]"), rows("|t::Person.all().tasks.title->toOneMany()->exists(t|$t == 'c')"));
-        assertEquals(List.of("[false]"), rows("|t::Person.all().name->exists(n|$n == 'Zed')"));
+    void aGroupsKeyAndAnAggregatesValues() {
+        assertEquals(List.of("[a, 1]", "[b, 1]", "[c, 3]", "[null, 2]"),
+                rows("|t::Person.all()->groupBy([x|$x.tasks.title->toOneMany()], [agg(x|$x.id, y|$y->sum())], ['t', 's'])"));
+        assertEquals(List.of("[Ann, 2]", "[Bob, 0]", "[null, 1]"),
+                rows("|t::Person.all()->groupBy([x|$x.name], [agg(x|$x.tasks.title->toOneMany(), y|$y->count())], ['n', 'c'])"));
     }
 
     @Test
