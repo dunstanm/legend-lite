@@ -155,7 +155,8 @@ final class TableReferenceChecker {
                 // its declared primary key, in declaration order (KeyedCounts)
                 def.<List<String>>map(d -> d.columns().stream()
                         .filter(com.legend.model.DatabaseDefinition.ColumnDefinition::primaryKey)
-                        .map(com.legend.model.DatabaseDefinition.ColumnDefinition::name).toList()).orElse(List.of()));
+                        .map(com.legend.model.DatabaseDefinition.ColumnDefinition::name).toList()).orElse(List.of()),
+                dbRef.fullPath());
     }
 
     /**

@@ -29,12 +29,16 @@ import java.util.List;
  * @param quotedTable  the table's name was declared QUOTED ({@code Table "Orders"}): the scan carries it as data
  *              ({@code com.legend.sql.NameQuoting}); {@code table} stays bare, the identity every lookup spells
  * @param quotedSchema the same for its schema's name
+ * @param connectedStore the store whose connection the rows are read on: {@code store}, which declares the table, or
+ *              the one the query's mapping substitutes for it ({@code include m[store->connectedStore]}; Pure's
+ *              {@code Mapping.resolveStore}, which legend-engine asks for a query's connection and nothing else)
  */
 public record TypedTableReference(String store, String table, ExprType info,
                                   boolean accessor, @com.legend.base.Nullable String frame,
                                   java.util.Set<String> quotedColumns, boolean call,
                                   java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes,
-                                  boolean quotedTable, boolean quotedSchema, List<String> key)
+                                  boolean quotedTable, boolean quotedSchema, List<String> key,
+                                  String connectedStore)
         implements TypedSpec {
     public TypedTableReference {
         quotedColumns = java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(quotedColumns));
@@ -49,7 +53,7 @@ public record TypedTableReference(String store, String table, ExprType info,
             java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes, boolean quotedTable,
             boolean quotedSchema) {
         this(store, table, info, accessor, frame, quotedColumns, call, storedTypes, quotedTable, quotedSchema,
-                List.of());
+                List.of(), store);
     }
 
     public TypedTableReference(String store, String table, ExprType info, boolean accessor,
@@ -68,7 +72,13 @@ public record TypedTableReference(String store, String table, ExprType info,
 
     public TypedTableReference withFrame(String frame) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key);
+                quotedTable, quotedSchema, key, connectedStore);
+    }
+
+    /** The same table, its rows read on {@code other}'s connection. */
+    public TypedTableReference onConnectionOf(String other) {
+        return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
+                quotedTable, quotedSchema, key, other);
     }
     /** {@code accessor}: the {@code #>{db.TABLE}#} relation-accessor
      * spelling (engine: columns typed as precisePrimitives from the
@@ -91,6 +101,6 @@ public record TypedTableReference(String store, String table, ExprType info,
     @Override
     public TypedSpec withInfo(ExprType info) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key);
+                quotedTable, quotedSchema, key, connectedStore);
     }
 }
