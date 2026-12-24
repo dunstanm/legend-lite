@@ -1609,8 +1609,7 @@ public final class ClassSources {
     /** The feature a class-typed model-to-model property is of: the source's object passed on as it is, or mapped to
      *  another class by that class's set. */
     static CatalogFeature classProperty(@com.legend.base.Nullable TypedNewInstanceCast cast) {
-        return cast == null || Type.asClassType(cast.source().info().type()) instanceof Type.ClassType from
-                && from.fqn().equals(cast.classFqn())
+        return cast == null || cast.source().info().type().equals(cast.info().type())
                 ? CatalogFeature.M2M_COMPLEX_PROPERTY : CatalogFeature.M2M_NESTED_SET;
     }
 
