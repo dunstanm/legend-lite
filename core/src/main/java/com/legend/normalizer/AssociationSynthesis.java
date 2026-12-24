@@ -184,7 +184,7 @@ final class AssociationSynthesis {
     }
 
     /** Whether {@code line} goes between the roots of the association's two classes, as far as the mapping has its
-     *  sets: an id of no set (an embedded one's) is its class's. */
+     *  sets: an id of no set (an embedded one's) is its class's. A subclass's root is not the class's. */
     private static boolean betweenRoots(ResolvedMapping view, AssociationDefinition ad,
             AssociationPropertyMapping line) {
         String owner = associationOwnerClass(ad, line.propertyName());
@@ -193,7 +193,7 @@ final class AssociationSynthesis {
         ClassMapping goal = target == null ? null : view.set(com.legend.model.SetId.of(targetId(line), target));
         ClassMapping root = view.roots().get(owner);
         return (source == null || root != null && ResolvedMapping.idOf(root).equals(ResolvedMapping.idOf(source)))
-                && (goal == null || view.isRootOrSole(goal));
+                && (goal == null || goal.className().equals(target) && view.isRootOrSole(goal));
     }
 
     /** The id of the set {@code line} is written from: the one it names, else its class's of the default id (both
@@ -756,7 +756,8 @@ final class AssociationSynthesis {
             if (!targetTable.equals(sourceTable)) condScope.put(targetTable, targetSide);
             // translate the SAME view-resolved tree the target was picked
             // from — raw refs name pre-resolution tables (T1.10)
-            return RelOpTranslator.translate(cond2, condScope, targetSide, /*rowBind*/ null, RelOpTranslator.PipelineView.NONE);
+            return RelOpTranslator.translate(cond2, condScope, targetSide, /*rowBind*/ null,
+                    RelOpTranslator.PipelineView.outside(true, md.names()));
         }
         // Unreachable: multi-hop associations are intercepted in
         // synthesizeAssociationMapping (returns null) and realized as per-end

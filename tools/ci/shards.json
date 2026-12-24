@@ -324,6 +324,7 @@
     "//scripts/corpus:refusals_test",
     "//scripts/corpus:update_parity_0_test",
     "//scripts/corpus:update_parity_1_test",
+    "//scripts/corpus:update_parity_2_test",
     "//scripts/corpus:update_pure_tests_test",
     "//third_party/teavm_classlib:tests"
    ]
@@ -2311,6 +2312,7 @@
    "//scripts/corpus:refusals_test",
    "//scripts/corpus:update_parity_0_test",
    "//scripts/corpus:update_parity_1_test",
+   "//scripts/corpus:update_parity_2_test",
    "//scripts/corpus:update_pure_tests_test"
   ],
   "ui": [

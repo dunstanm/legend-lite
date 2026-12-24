@@ -226,6 +226,16 @@ class LiteV1PlanningTest {
         refused(Held.route(LiteV1Planning.API + "query/type", body, (q, r, v, o) -> {
             throw new AssertionError();
         }, LiteV1Api.Models.COMPILED), "request", 400, "a query/type request is not a JSON object: " + why);
+        // a key written twice holds its last value: a string then no string is no string, a string then a string the
+        // second
+        refused(Held.route(LiteV1Planning.API + "query/parse", "{\"text\":\"|1\",\"text\":1}", (q, r, v, o) -> {
+            throw new AssertionError();
+        }, LiteV1Api.Models.COMPILED), "request", 400, "the request's text is not a string");
+        assertEquals(call("query/parse", request("text", "|2")).json(),
+                (Held.route(LiteV1Planning.API + "query/parse", "{\"text\":1,\"text\":\"|1\",\"text\":\"|2\"}",
+                        (q, r, v, o) -> {
+                            throw new AssertionError();
+                        }, LiteV1Api.Models.COMPILED)).json());
         // a model action's request lacking a key it needs (until 2026-11-17 the JSON reader's "Missing required field",
         // a defect's 500)
         refused(call("model/createClass", request()), "request", 400, "a createClass request names no project");

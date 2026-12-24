@@ -1640,8 +1640,10 @@ final class Substitution {
                 }
                 // (a Variant-typed property -- a SEMISTRUCTURED column -- is a value the column holds, not
                 // an instance: read whole, as its JSON; the Cypher island's stored lists, 2026-10-16)
+                // (nor is a property mapped to the store's sqlNull(), an empty collection: absent in every row)
                 if (inner instanceof TypedNewInstance
-                        || Type.asClassType(inner.info().type())
+                        || !com.legend.compiler.element.type.PlatformTypes.isNil(inner.info().type())
+                        && Type.asClassType(inner.info().type())
                                 instanceof Type.ClassType ct
                         && !com.legend.compiler.element.type.PlatformTypes.isVariant(ct)) {
                     throw new NotImplementedException("class-typed property '$"
