@@ -485,7 +485,11 @@ def _applied(subject: str, apply) -> str:
     return f"{subject}->map(v|{chain('$v')})" if apply.through_map else chain(subject)
 
 
-_MATH_UTILITY = "meta::pure::functions::math::mathUtility"
+# each pair mapper by its own package: legend-engine reads it by its simple name and takes either, Pure does not
+_PAIR_MAPPERS = {
+    "rowMapper": "meta::pure::functions::math::mathUtility::rowMapper",
+    "wavgRowMapper": "meta::pure::functions::math::wavgUtility::wavgRowMapper",
+}
 
 
 def _agg_column(a) -> str:
@@ -497,9 +501,9 @@ def _agg_column(a) -> str:
     if isinstance(src, tuple):
         # the trader features' pair (features.py): (value, key or weight) through rowMapper, for wavg, corr, covar,
         # maxBy and minBy
-        mapped = f"{_MATH_UTILITY}::rowMapper(${VAR}.{src[0]}, ${VAR}.{src[1]})"
+        mapped = f"{_PAIR_MAPPERS['rowMapper']}(${VAR}.{src[0]}, ${VAR}.{src[1]})"
     if getattr(a, "pair", None) is not None:
-        mapped = f"{_MATH_UTILITY}::{a.mapper}(${VAR}.{src}, ${VAR}.{a.pair})"
+        mapped = f"{_PAIR_MAPPERS[a.mapper]}(${VAR}.{src}, ${VAR}.{a.pair})"
     # a trader feature's reduce written whole, a call with its arguments or a chain (`percentile(0.9)`,
     # `distinct()->count()`)
     reduce = (f"$agg->{fn}" if "(" in fn

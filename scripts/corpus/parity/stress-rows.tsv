@@ -5962,7 +5962,7 @@ stress::VG_VariancePopulationQuantity / VG_VariancePopulationQuantity_suite / ex
 stress::VG_VariancePopulationRate / VG_VariancePopulationRate_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-groupby q-projection
 stress::VG_VarianceSampleQuantity / VG_VarianceSampleQuantity_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-groupby q-projection
 stress::VG_VarianceSampleRate / VG_VarianceSampleRate_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-groupby q-projection
-stress::VG_WavgRate / VG_WavgRate_suite / expected_rows	same	refused	a function lite does not have	a5-enum-transformer b6-primarykey q-groupby q-projection
+stress::VG_WavgRate / VG_WavgRate_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-groupby q-projection
 stress::VN_AbsDecimal / VN_AbsDecimal_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_AbsFloat / VN_AbsFloat_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_AbsInteger / VN_AbsInteger_suite / expected_rows	F71	wrong	the database raises	a5-enum-transformer b6-primarykey q-projection
