@@ -456,7 +456,7 @@ class Compiling(unittest.TestCase):
                 "name": "upload-1.csv",
                 "digest": digest,
                 "size": 12,
-                "format": {"_type": "csv", "delimiter": ",", "quote": '"'},
+                "format": {"_type": "csv", "delimiter": ",", "quote": '"', "header": 1},
             },
         )
         self.assertTrue(all("?" in s and "upload-1" not in s for s in file["delivery"]["statements"]), file)
