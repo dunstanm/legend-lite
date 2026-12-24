@@ -25,14 +25,8 @@ final class SnowflakeBatchLanding extends LandingInOneText {
 
     private static final String DIGITS = "\"lite_digits\"";
 
-    /** JavaScript rounds a tie away from zero, where the other databases round it to the even digit. */
     private static final String MAKE_DIGITS = "CREATE OR REPLACE TEMPORARY FUNCTION " + DIGITS + "(X DOUBLE) RETURNS VARCHAR"
-            + " LANGUAGE JAVASCRIPT STRICT IMMUTABLE AS $$"
-            + " var x = X + 0; if (!isFinite(x)) return isNaN(x) ? 'nan' : x > 0 ? 'inf' : '-inf';"
-            + " var s = x.toExponential(16), n = s.indexOf('e') - 1, e = s.slice(n + 2), t = x.toExponential(17);"
-            + " if (t[n + 1] === '5' && '02468'.includes(t[n])) { var all = x.toExponential(100);"
-            + " if (/^50*e/.test(all.slice(n + 1))) s = all.slice(0, n + 1) + 'e' + e; }"
-            + " return e.length < 3 ? s.slice(0, n + 3) + '0' + e[1] : s; $$; ";
+            + " LANGUAGE JAVASCRIPT STRICT IMMUTABLE AS $$ " + DIGITS_IN_JAVASCRIPT + " $$; ";
 
     SnowflakeBatchLanding() {
         super(new Snowflake() {
@@ -49,6 +43,17 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         return "PUBLIC";
     }
 
+    @Override
+    public boolean readsIntoATable() {
+        return true;
+    }
+
+    /** {@inheritDoc} None: its text names the batch's number as no column can be named. */
+    @Override
+    public boolean namesItsOwn(String column) {
+        return false;
+    }
+
     /** {@inheritDoc} It refuses a name of more characters. */
     @Override
     public int longestName() {
@@ -62,12 +67,12 @@ final class SnowflakeBatchLanding extends LandingInOneText {
 
     /** {@inheritDoc} Making a schema moves the session there; one that is there already does not. */
     @Override
-    public String enters(SqlDdl.@Nullable CreateSchema schema, List<Sent> files) {
+    public List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<Sent> files) {
         String name = schema == null ? dialect.storedName(defaultSchema(), true)
                 : dialect.storedName(schema.schema(), schema.quoted());
-        return "BEGIN " + (schema == null ? "" : "CREATE SCHEMA IF NOT EXISTS " + name + "; ") + "USE SCHEMA " + name + "; "
-                + files.stream().map(f -> "CREATE TEMPORARY STAGE " + stage(f) + " FILE_FORMAT = " + format(f.file(), 0)
-                        + "; ").collect(Collectors.joining()) + "END";
+        return List.of("BEGIN " + (schema == null ? "" : "CREATE SCHEMA IF NOT EXISTS " + name + "; ") + "USE SCHEMA " + name
+                + "; " + files.stream().map(f -> "CREATE TEMPORARY STAGE " + stage(f) + " FILE_FORMAT = " + format(f.file(), 0)
+                        + "; ").collect(Collectors.joining()) + "END");
     }
 
     @Override

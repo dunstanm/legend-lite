@@ -81,6 +81,9 @@ public enum RaiseKind {
     /** A delivered file's text that its column cannot hold. Operands: the file, the column, the most characters it
      *  holds. */
     FILE_TEXT_TOO_LONG,
+    /** A delivered file's value, in a column of documents, that its database keeps no document of: no JSON, or a number
+     *  of more digits than a double keeps. Operands: the file, the column. */
+    FILE_DOCUMENT_NOT_KEPT,
     /** A delivered file with one key in two of its rows. Operands: the file, the key's columns. */
     FILE_KEY_TWICE,
     /** A time zone an ingest names that the database has not. Operand: the zone. */

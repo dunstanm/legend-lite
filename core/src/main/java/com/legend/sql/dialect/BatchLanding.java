@@ -48,6 +48,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** The most lines at a file's top that the database's reader leaves out. */
     public abstract int mostHeaderLines();
 
+    /** Whether the database's reader reads an escape character before a quote inside a value: where not, it reads a
+     *  quote written twice alone, and a format that names an escape character is refused. */
+    public boolean readsAnEscape() {
+        return true;
+    }
+
     /** The current rows among the versions a table keeps: one for each {@code key}, whose {@code closedBy} is
      *  {@code never}. */
     public record OpenRows(List<SqlDdl.Column> key, SqlDdl.Column closedBy, long never) {
@@ -67,8 +73,8 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         }
     }
 
-    /** The schema of a table whose name says none. */
-    public abstract String defaultSchema();
+    /** The schema of a table whose name says none; null where that is its connection's to say. */
+    public abstract @Nullable String defaultSchema();
 
     /** The most bytes of UTF-8 the database keeps of a name: a longer one is cut, so two can become one. */
     public abstract int longestName();
@@ -179,10 +185,15 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
             value = inUtc(value, literal(zone));
         }
         String within = value + (day ? " BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'"
-                : " BETWEEN TIMESTAMP '0001-01-01 00:00:00' AND TIMESTAMP '9999-12-31 23:59:59."
-                        + "9".repeat(dialect.timestampColumnDigits()) + "'");
+                : " BETWEEN " + time("0001-01-01 00:00:00") + " AND " + time("9999-12-31 23:59:59."
+                        + "9".repeat(dialect.timestampColumnDigits())));
         return either("CASE WHEN " + text + " IS NULL THEN true WHEN " + asWritten + " THEN " + within + " ELSE false END",
                 value, c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, written.words());
+    }
+
+    /** The time {@code written}, of no zone, as a column of times holds one. */
+    String time(String written) {
+        return "TIMESTAMP '" + written + "'";
     }
 
     /** {@code a} and {@code b} are the same but for capitals. */
@@ -194,7 +205,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
      *  line of CSV, the columns by name, a null as nothing, each text in quotes, and each number with a fraction in the
      *  seventeen digits that tell it from any other. */
     final String md5(List<SqlDdl.Column> columns) {
-        return "md5(" + line(columns.stream().sorted(Comparator.comparing(SqlDdl.Column::name)).map(c -> switch (c.type()) {
+        return md5(line(columns.stream().sorted(Comparator.comparing(SqlDdl.Column::name)).map(c -> switch (c.type()) {
             case SqlDdl.ColumnType.Sized s -> quoted(c);
             case SqlDdl.ColumnType.Scaled s -> asText(c);
             case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
@@ -204,7 +215,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
                 case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
                         throw new IllegalStateException("no dataset has a column of the type " + p.kind());
             };
-        }).toList()) + ")";
+        }).toList()));
+    }
+
+    /** The MD5 of {@code text}, in lower-case hexadecimal. */
+    String md5(String text) {
+        return "md5(" + text + ")";
     }
 
     /** {@code c}'s value, which is no text and no double, as {@link #md5} writes it: a time with no zero at its end past
@@ -233,7 +249,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
 
     /** {@code value} where {@code holds}, else {@code raise}, typed as {@code c} is. */
     final String either(String holds, String value, SqlDdl.Column c, String raise) {
-        return "CASE WHEN " + holds + " THEN " + value + " ELSE CAST(" + raise + " AS " + dialect.ddlType(c.type()) + ") END";
+        return "CASE WHEN " + holds + " THEN " + value + " ELSE " + typed(raise, c) + " END";
+    }
+
+    /** {@code raise} where a value of {@code c}'s type is wanted. */
+    String typed(String raise, SqlDdl.Column c) {
+        return "CAST(" + raise + " AS " + dialect.ddlType(c.type()) + ")";
     }
 
     /** Whether {@code text} matches {@code pattern}, one every database here reads alike. */
