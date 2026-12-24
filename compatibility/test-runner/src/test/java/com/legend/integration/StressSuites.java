@@ -93,6 +93,8 @@ final class StressSuites {
         String suffix = backend == TestBackends.platform() ? "" : "-" + backend.name();
         System.out.println("[suites] sessions: " + policy + " on " + sessionType);
         List<String> pass = new ArrayList<>(), fail = new ArrayList<>(), skipped = new ArrayList<>();
+        // a failed test the product refused for a feature it names: the test, a tab, the feature's id
+        List<String> refused = new ArrayList<>();
         Map<String, Integer> failBuckets = new TreeMap<>();
         long execNs = 0;
         List<ServiceTestRunner.Result> slow = new ArrayList<>();
@@ -136,6 +138,10 @@ final class StressSuites {
                         case PASS -> pass.add(line);
                         case FAIL -> {
                             fail.add(line);
+                            if (r.feature() != null) {
+                                refused.add(r.testable() + " / " + r.suiteId() + " / " + r.testId() + "\t"
+                                        + r.feature().id());
+                            }
                             failBuckets.merge(bucket(r.reason()), 1, Integer::sum);
                         }
                         case SKIPPED -> skipped.add(line);
@@ -148,6 +154,7 @@ final class StressSuites {
         }
         Files.write(c.outDir().resolve("stress-suites-pass" + suffix + ".txt"), pass);
         Files.write(c.outDir().resolve("stress-suites-fail" + suffix + ".txt"), fail);
+        Files.write(c.outDir().resolve("stress-suites-refused" + suffix + ".txt"), refused);
         Files.write(c.outDir().resolve("stress-suites-skipped" + suffix + ".txt"), skipped);
         List<String> notRun = notRun(module.model(), only);
         Files.write(c.outDir().resolve("stress-suites-notrun" + suffix + ".txt"), notRun);

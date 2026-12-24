@@ -54,7 +54,7 @@ public record TypedRefusal(String property, String owner, RuntimeException error
     public RuntimeException atUse() {
         if (unsupported()) {
             return new com.legend.error.NotImplementedException("property '" + property + "' of '" + owner
-                    + "' is not supported: " + error.getMessage());
+                    + "' is not supported: " + error.getMessage(), error);
         }
         return error;
     }
