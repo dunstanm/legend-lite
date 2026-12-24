@@ -72,7 +72,7 @@ public record LegacyMappingDefinition(
     }
 
     /**
-     * A mapping's tests, which lite runs none of: what the model's checks read of them, legend-engine's rules
+     * A mapping's tests: what the model's checks read of them, legend-engine's rules
      * (MappingCompilerExtension's third pass at the pin: a legacy test's query and object input data, the test
      * suites' ids, tests and assertions, each suite's query), each query's names resolved (phase D).
      */

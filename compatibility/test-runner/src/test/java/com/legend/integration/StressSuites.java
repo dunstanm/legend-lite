@@ -40,7 +40,8 @@ final class StressSuites {
             Path rowsDir, Path outDir) {}
 
     /** The verdicts, one line per test ({@code service / suite / test :: reason}); {@code notRun} holds the tests of
-     *  the corpus no runner here takes: a mapping's and a function's, and those of the files lite leaves out. */
+     *  the corpus no runner here takes: a mapping's legacy ones, a function's, and those of the files lite
+     *  leaves out. */
     record Result(List<String> pass, List<String> fail, List<String> skipped, List<String> notRun) {}
 
     static Result run(Config c) throws Exception {
@@ -60,15 +61,15 @@ final class StressSuites {
         System.out.printf("[suites] model: %d elements, parse+build %d ms%n",
                 module.model().elements().size(), (tModel - t0) / 1_000_000);
 
-        var services = module.model().elements().stream()
-                .filter(el -> el instanceof com.legend.model.ServiceDefinition svc
-                        && svc.qualifiedName().startsWith("stress::")
-                        && svc.testSuites() != null)
-                .map(el -> (com.legend.model.ServiceDefinition) el)
-                .sorted(Comparator.comparing(com.legend.model.ServiceDefinition::qualifiedName))
+        var testables = module.model().elements().stream()
+                .filter(el -> el.qualifiedName().startsWith("stress::")
+                        && (el instanceof com.legend.model.ServiceDefinition svc && svc.testSuites() != null
+                                || el instanceof com.legend.model.LegacyMappingDefinition m
+                                        && !m.tests().suites().isEmpty()))
+                .sorted(Comparator.comparing(com.legend.model.PackageableElement::qualifiedName))
                 .toList();
-        if (services.isEmpty()) {
-            throw new IllegalStateException("no stress:: services with test suites");
+        if (testables.isEmpty()) {
+            throw new IllegalStateException("no stress:: services or mappings with test suites");
         }
 
         String only = c.only();
@@ -112,13 +113,13 @@ final class StressSuites {
         try (var runner = new ServiceTestRunner(ctx,
                 () -> ServiceSessions.of(backend), policy, sessionType, sink);
              var progress = Files.newBufferedWriter(progressPath)) {
-            for (var svc : services) {
-                if (!only.isEmpty() && !svc.qualifiedName().contains(only)) {
+            for (var testable : testables) {
+                if (!only.isEmpty() && !testable.qualifiedName().contains(only)) {
                     continue;
                 }
                 long s0 = System.nanoTime();
-                for (var r : runner.run(svc)) {
-                    progress.write(r.status() + "\t" + r.millis() + "ms\t" + r.serviceFqn()
+                for (var r : runner.run(testable)) {
+                    progress.write(r.status() + "\t" + r.millis() + "ms\t" + r.testable()
                             + "\t" + r.testId() + "\n");
                     progress.flush();
                     done++;
@@ -129,7 +130,7 @@ final class StressSuites {
                                 pass.size(), fail.size(), skipped.size());
                         lastReport = System.nanoTime();
                     }
-                    String line = r.serviceFqn() + " / " + r.suiteId() + " / " + r.testId()
+                    String line = r.testable() + " / " + r.suiteId() + " / " + r.testId()
                             + " :: " + r.reason();
                     switch (r.status()) {
                         case PASS -> pass.add(line);
@@ -161,7 +162,7 @@ final class StressSuites {
                 .forEach(e -> System.out.printf("[suites] FAIL %5d  %s%n", e.getValue(), e.getKey()));
         slow.sort((a, b) -> Long.compare(b.millis(), a.millis()));
         slow.stream().limit(10).forEach(r -> System.out.printf("[suites] slow %d ms %s%n",
-                r.millis(), r.serviceFqn()));
+                r.millis(), r.testable()));
         skipped.stream().map(l -> l.substring(l.indexOf(" :: ") + 4))
                 .collect(java.util.stream.Collectors.groupingBy(s -> s, TreeMap::new,
                         java.util.stream.Collectors.counting()))
@@ -169,8 +170,8 @@ final class StressSuites {
         return new Result(pass, fail, skipped, notRun);
     }
 
-    /** The corpus's tests this run never starts, one line each as a verdict's: the {@code stress::} mappings' and
-     *  functions' own tests in the model, and every test of the files left out, each parsed alone. */
+    /** The corpus's tests this run never starts, one line each as a verdict's: the {@code stress::} mappings' legacy
+     *  ones and the functions' in the model, and every test of the files left out, each parsed alone. */
     private static List<String> notRun(com.legend.model.ParsedModel model, String only) throws Exception {
         List<String> out = new ArrayList<>();
         tests(model.elements(), true, "", out);
@@ -184,13 +185,13 @@ final class StressSuites {
         return out;
     }
 
-    private static void tests(List<? extends com.legend.model.PackageableElement> elements, boolean servicesRan,
+    private static void tests(List<? extends com.legend.model.PackageableElement> elements, boolean suitesRan,
             String where, List<String> out) {
         for (var el : elements) {
             if (!el.qualifiedName().startsWith("stress::")) {
                 continue;
             }
-            if (el instanceof com.legend.model.ServiceDefinition svc && svc.testSuites() != null && !servicesRan) {
+            if (el instanceof com.legend.model.ServiceDefinition svc && svc.testSuites() != null && !suitesRan) {
                 for (var suite : svc.testSuites()) {
                     for (var test : suite.tests()) {
                         out.add(svc.qualifiedName() + " / " + suite.id() + " / " + test.id()
@@ -198,7 +199,8 @@ final class StressSuites {
                     }
                 }
             } else if (el instanceof com.legend.model.LegacyMappingDefinition m) {
-                for (var suite : m.tests().suites()) {
+                for (var suite : suitesRan ? List.<com.legend.protocol.Protocol.PMappingTestSuite>of()
+                        : m.tests().suites()) {
                     for (var test : suite.tests()) {
                         out.add(m.qualifiedName() + " / " + suite.id() + " / " + test.id()
                                 + " :: a mapping's test" + where);

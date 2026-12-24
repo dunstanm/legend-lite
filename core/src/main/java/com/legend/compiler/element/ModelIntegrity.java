@@ -137,7 +137,7 @@ final class ModelIntegrity {
                 () -> checkDatabase(db, model), wallSink));
         model.mappingsSoFar().filter(fresh).forEach(md -> withElement(md.qualifiedName(),
                 () -> checkMapping(md, model, classifier, functions), wallSink));
-        // a mapping's tests, which lite runs none of (legend-engine's rules of them; legend-pure has no mapping test),
+        // a mapping's tests (legend-engine's rules of them; legend-pure has no mapping test),
         // and its relation-function sets' functions
         model.legacyMappings().filter(fresh).forEach(md -> withElement(md.qualifiedName(), () -> {
             checkRelationFunctionSets(md, model);
