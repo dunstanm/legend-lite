@@ -79,13 +79,7 @@ final class TableReferenceChecker {
         // is the 'default' schema spelled once
         // the island form carries two arguments and the native three (the default schema spelled once below),
         // so the signature is the FORM's at arity 3, not the call's own record
-        InferenceKernel.Resolution sig = t.kernel().resolveOverload(
-                t.formCandidates(CoreFn.TABLE_REFERENCE, 3),
-                java.util.List.of(
-                        ExprType.one(new Type.ClassType(
-                                com.legend.compiler.element.type.PlatformTypes.DATABASE)),
-                        ExprType.one(Type.Primitive.STRING),
-                        ExprType.one(Type.Primitive.STRING)));
+        InferenceKernel.Resolution sig = t.tableReferenceSignature();
 
         final String resolvedName = name;
         java.util.Optional<com.legend.compiler.element.TypedTable> table =
