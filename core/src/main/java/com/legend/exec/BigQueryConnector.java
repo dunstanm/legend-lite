@@ -85,11 +85,13 @@ final class BigQueryConnector implements DatabaseConnector {
         return false;
     }
 
-    /** {@inheritDoc} It refuses at once the second of two transactions that change one table, and a change of a table's
-     *  making that is the sixth in ten seconds. */
+    /** {@inheritDoc} It refuses at once the second of two transactions that change one table, a change of a table's
+     *  making that is the sixth in ten seconds, and a statement that is one too many its user sends in a second: that
+     *  one before it has begun, where a request that asks after a statement already begun is not sent again. */
     @Override
     public boolean lostItsTurn(String refusal) {
-        return refusal.contains("due to concurrent update") || refusal.contains("too many table update operations");
+        return refusal.contains("due to concurrent update") || refusal.contains("too many table update operations")
+                || refusal.contains("too many api requests per user per method for this user_method (JobService.query)");
     }
 
     /** {@inheritDoc} Yes: its {@code executeQuery} refuses a text of more than one statement. */

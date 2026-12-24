@@ -298,8 +298,10 @@ the program as shipped.)
   refuses the sixth.
 - *Each ingest has a lock of its own,* as on Snowflake. BigQuery has the second of two loads of one ingest wait for
   nothing: it refuses it at once. Lite sends that load's text again, after one second, then two, up to sixteen, sixty
-  times: a quarter of an hour at the least. Loads of different ingests do not wait for each other: eight, begun at the
-  same moment by one running program, were all in after 17.5 seconds, as long as one alone.
+  times: a quarter of an hour at the least. It sends again, the same way, a statement BigQuery refuses as one too many
+  of its user in a second (it refused one so in CI, where five jobs of tests sign in as one user). Loads of different
+  ingests do not wait for each other: eight, begun at the same moment by one running program, were all in after 17.5
+  seconds, as long as one alone.
 - *A table that keeps a key's versions is clustered* by its partition columns, then `LAKE_OUT_ID`, or as the model says
   (`storageLayoutClusterColumns`: a time by itself, since BigQuery clusters by a column, not by its day). It is not
   partitioned: BigQuery changes at most 4,000 partitions in one job (its documented limit), which a first load of eleven

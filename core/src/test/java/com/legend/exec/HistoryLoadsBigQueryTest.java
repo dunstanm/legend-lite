@@ -28,6 +28,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -59,7 +60,7 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
     Db database() {
         String own = OWN + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
         made.add(own);
-        account().execute("CREATE SCHEMA " + own + " OPTIONS (is_case_insensitive = TRUE)");
+        sentInItsRate(() -> account().execute("CREATE SCHEMA " + own + " OPTIONS (is_case_insensitive = TRUE)"));
         return new Db(connection(own), own);
     }
 
@@ -80,12 +81,43 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
         return Fixture.on(held(), DatabaseType.BigQuery);
     }
 
+    /** {@code asked}'s answer, asked again while BigQuery refuses it as one request too many of its user in a second:
+     *  every BigQuery suite of CI's signs in as the one user, many tests of each at once. */
+    private static <T> T inItsRate(Supplier<T> asked) {
+        for (int left = 30;; left--) {
+            try {
+                return asked.get();
+            } catch (RuntimeException refused) {
+                if (left == 0 || !words(refused).contains("too many api requests")) {
+                    throw refused;
+                }
+            }
+            try {
+                Thread.sleep(1000 + System.nanoTime() % 1000);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(stopped);
+            }
+        }
+    }
+
+    private static void sentInItsRate(Runnable sent) {
+        inItsRate(() -> {
+            sent.run();
+            return true;
+        });
+    }
+
+    private static String words(Throwable refused) {
+        return refused == null ? "" : refused.getMessage() + " " + words(refused.getCause());
+    }
+
     @AfterEach
     void drop() {
         for (String own : made) {
-            for (List<String> dataset : TestSessions.refereeTexts(held(), "SELECT schema_name FROM INFORMATION_SCHEMA.SCHEMATA"
-                    + " WHERE STARTS_WITH(schema_name, '" + own + "')")) {
-                account().execute("DROP SCHEMA " + dataset.getFirst() + " CASCADE");
+            for (List<String> dataset : texts(held(), "SELECT schema_name FROM INFORMATION_SCHEMA.SCHEMATA WHERE"
+                    + " STARTS_WITH(schema_name, '" + own + "')")) {
+                sentInItsRate(() -> account().execute("DROP SCHEMA " + dataset.getFirst() + " CASCADE"));
             }
         }
     }
@@ -94,7 +126,7 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
     Sessions.Session session(Project p, boolean toChange) {
         String own = Objects.requireNonNull(p.database.own());
         if (!in.equals(own)) {
-            account().execute("SET @@dataset_id = '" + own + "'");
+            sentInItsRate(() -> account().execute("SET @@dataset_id = '" + own + "'"));
             in = own;
         }
         return held();
@@ -127,7 +159,7 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
     /** {@inheritDoc} Its driver tells a statement's columns only once it has run. */
     @Override
     List<List<String>> texts(Sessions.Session session, String sql) {
-        return TestSessions.refereeTexts(session, sql);
+        return inItsRate(() -> TestSessions.refereeTexts(session, sql));
     }
 
     @Override
@@ -161,7 +193,7 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
     /** {@inheritDoc} Fewer: each takes many seconds here, and the longest case is to end within CI's time for a job. */
     @Override
     int sent(int random) {
-        return Math.min(random / 5 + 1, 11);
+        return Math.min((random + 3) / 4, 11);
     }
 
     @Override

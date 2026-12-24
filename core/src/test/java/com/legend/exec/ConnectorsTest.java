@@ -210,18 +210,22 @@ class ConnectorsTest {
                                 parts.get(0), parts.get(1), null, parts.get(2), "R&D"), new AuthenticationSpec.NoAuth()))));
     }
 
-    /** What BigQuery refuses only because another program changes the same table is sent again, after a wait; what it
-     *  refuses otherwise is the run's. */
+    /** What BigQuery refuses only because another program changes the same table, or as one statement too many of its
+     *  user in a second, is sent again, after a wait; what it refuses otherwise, a question about a statement already
+     *  begun among it, is the run's. */
     @Test
     void aStatementThatLosesItsTurnIsSentAgain() throws Exception {
         java.util.Iterator<String> refusals = List.of(
                 "Transaction is aborted due to concurrent update against table t.batch_lock",
-                "Exceeded rate limits: too many table update operations for this table", "Syntax error").iterator();
+                "Exceeded rate limits: too many table update operations for this table",
+                "Exceeded rate limits: too many api requests per user per method for this user_method (JobService.query).",
+                "Exceeded rate limits: too many api requests per user per method for this user_method"
+                        + " (JobService.getQueryResults).").iterator();
         java.util.concurrent.Callable<Object> refused = () -> {
             throw new java.sql.SQLException(refusals.next());
         };
         java.util.Iterator<java.util.concurrent.Callable<Object>> answers = List.<java.util.concurrent.Callable<Object>>of(
-                refused, () -> false, refused, () -> 1, refused).iterator();
+                refused, () -> false, refused, () -> 1, refused, () -> true, refused).iterator();
         java.sql.PreparedStatement sent = standIn(java.sql.PreparedStatement.class, Map.of("execute", () -> answers.next().call(),
                 "executeUpdate", () -> answers.next().call()));
         Connection c = standIn(Connection.class, Map.of("createStatement", () -> sent, "prepareStatement", () -> sent,
@@ -234,6 +238,7 @@ class ConnectorsTest {
                     com.legend.planner.ConnectionPlans.type(DatabaseType.BigQuery), null), List.of(), List.of(), null, null, null));
             assertEquals(false, session.execute(sql));
             assertEquals(1, session.update(sql, List.of(), List.of()));
+            assertEquals(true, session.execute(sql));
             assertThrows(com.legend.error.DataError.class, () -> session.execute(sql));
         }
     }
