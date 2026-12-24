@@ -458,8 +458,7 @@ final class GraphEmission {
             var fnType = new Type.FunctionType(
                     List.of(new Type.Param(rowType,
                             com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
-                    new Type.Param(
-                            resultType, body.info().multiplicity()));
+                    new Type.Param(resultType, leafMultiplicity(cs.classFqn(), node, body)));
             leaves.add(new TypedFuncCol(keyOf(node),
                     new TypedLambda(List.of(rowVar), List.of(body),
                             new ExprType(fnType,
@@ -717,6 +716,15 @@ final class GraphEmission {
         return rowFnCol(name, body, rowVar, rowType);
     }
 
+    /** How many values {@code node}'s leaf says it has: a list where the class declares one, whatever single value
+     *  its mapping gives, else what {@code body} has. */
+    private com.legend.compiler.element.type.Multiplicity leafMultiplicity(@com.legend.base.Nullable String classFqn,
+            TypedGraphTree node, TypedSpec body) {
+        return classFqn == null ? body.info().multiplicity() : ctx.findProperty(classFqn, node.property())
+                .map(p -> p.multiplicity())
+                .filter(m -> m.isMany()).orElse(body.info().multiplicity());
+    }
+
     private static TypedFuncCol rowFnCol(String name, TypedSpec body,
             String rowVar, Type.RelationType rowType) {
         var fn = new Type.FunctionType(
@@ -965,10 +973,12 @@ final class GraphEmission {
                                 com.legend.compiler.element.type
                                         .Multiplicity.Bounded.ONE)),
                 colRead.property(), colRead.info()));
+        // one row gives one element of the list, whatever the path to it says of them all
         var fnType = new Type.FunctionType(
                 List.of(new Type.Param(targetRow,
                         com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
-                new Type.Param(value.info().type(), value.info().multiplicity()));
+                new Type.Param(value.info().type(),
+                        com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE));
         TypedFuncCol leaf = new TypedFuncCol(property,
                 new TypedLambda(List.of(childVar), List.of(value),
                         new ExprType(fnType,
@@ -2116,7 +2126,7 @@ final class GraphEmission {
                     List.of(new Type.Param(rowT,
                             com.legend.compiler.element.type.Multiplicity
                                     .Bounded.ONE)),
-                    new Type.Param(e.info().type(), e.info().multiplicity()));
+                    new Type.Param(e.info().type(), leafMultiplicity(childClass, c, e)));
             leaves.add(new TypedFuncCol(keyOf(c),
                     new TypedLambda(List.of(cs.rowVar()), List.of(e),
                             new ExprType(lFn,
@@ -3361,7 +3371,7 @@ final class GraphEmission {
                     List.of(new Type.Param(rowType,
                             com.legend.compiler.element.type
                                     .Multiplicity.Bounded.ONE)),
-                    new Type.Param(rc.type(), rc.multiplicity()));
+                    new Type.Param(rc.type(), leafMultiplicity(node.subTypeFqn(), sub, read)));
             patch.add(new TypedFuncCol(keyOf(sub),
                     new TypedLambda(List.of(rowVar), List.of(read),
                             new ExprType(pFn,

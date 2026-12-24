@@ -1512,7 +1512,18 @@ final class Fold {
         return out == null ? s : s.withProjections(out);
     }
 
-    static SqlExpr jsonDateWrap(SqlExpr e,
+    /** A fetched {@code leaf} as its object writes {@code e}; the one value a mapping gives a property declared a list
+     *  is the list of it. */
+    static SqlExpr jsonLeaf(SqlExpr e, com.legend.compiler.spec.typed.TypedFuncCol leaf) {
+        com.legend.compiler.element.type.Type.Param declared = leaf.fn().functionType().result();
+        SqlExpr written = jsonDateWrap(e, declared.type());
+        com.legend.sql.SqlType held = e.type() instanceof com.legend.sql.TypeFact.Typed known ? known.type() : null;
+        boolean oneValue = held != null && !(held instanceof com.legend.sql.SqlType.Array)
+                && held != com.legend.sql.SqlType.Scalar.JSON;
+        return oneValue && declared.multiplicity().isMany() ? ListEncodings.concatSide(true, written) : written;
+    }
+
+    private static SqlExpr jsonDateWrap(SqlExpr e,
             com.legend.compiler.element.type.Type t) {
         if (e.type() instanceof com.legend.sql.TypeFact.Typed held
                 && held.type() instanceof com.legend.sql.SqlType.Array) {
@@ -1556,17 +1567,6 @@ final class Fold {
         }
         return new SqlExpr.Case(arms, iso, SqlExpr.Reason.OPERATOR);
     }
-
-
-    /** The serialize leaf's DECLARED result type (the lambda's
-     * FunctionType result — the resolver stamps the MODEL property type
-     * there; the body's own info is column-typed). */
-    static com.legend.compiler.element.type.Type leafResultType(
-            com.legend.compiler.spec.typed.TypedFuncCol leaf) {
-        return leaf.fn().functionType().result().type();
-    }
-
-
 
     /** A TDS cell's print text (the Lowerer's makeString-over-row-cells
      * arm): booleans ride the semantic node — the reference prints
