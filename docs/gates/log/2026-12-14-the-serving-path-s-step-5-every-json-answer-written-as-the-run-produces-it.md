@@ -159,13 +159,15 @@ tells the response nothing twice.
 
 **A client whose connection fails is its run's stop, not a defect** (2026-12-23, from an extra review of the code at the
 contributor's ask and a probe of its finding). A client that stopped reading, cut by `--write-stall`, ended its run as
-an internal error with a stack trace on the server's stderr, every time, on both doors: only the transport's watch tells
-a run's control that its client is gone, and it does not see a stall. An Arrow answer did so already, on main's path; a
-JSON answer did not (main sends its body once the route has answered), so this change had brought it there.
-`LegendHttpServer.Body` now marks the run's client gone where a write of the body fails, for either format.
-`StreamedJsonTest.aFailedWriteOfTheAnswerIsTheClientGone` failed before it (500, `internal`) and passes with it (499,
-`gone`). On sockets, a stalled client left a stack trace in each of three cases before it (JSON on each door, Arrow on
-lite's) and in none after.
+an internal error with a stack trace on the server's stderr, on both doors: only the transport's watch told a run's
+control that its client was gone, and it does not see a stall. On main (de5cdb9d33) the same probe finds it for an Arrow
+answer and for no JSON answer, on either door: main sends a JSON body once the route has answered, so this change had
+brought it there. `LegendHttpServer.Body` now stops the run where a write of the body fails, for either format: its
+reason is the client gone, and its open statements are cancelled (`RunControl.stop`). The first form of the fix
+(ae2c1dec63) only marked the run, and the transport's own stop, which sends the cancels, does nothing after a mark.
+`StreamedJsonTest.aFailedWriteOfTheAnswerIsTheClientGone` failed before each part (500, `internal`; no cancel) and
+passes with both (499, `gone`; one cancel). On sockets, a stalled client left a stack trace in each of three cases
+before (JSON on each door, Arrow on lite's) and in none after.
 
 ## The guard files (PROPOSED, awaiting the owner's word, each with its dated note)
 
@@ -302,4 +304,12 @@ Checked against the design of record (2026-12-14), which keeps the first design'
   2.0.1 (JSON 1,053 and 1,504, Arrow 74 and 137; a planted eight copies of the JSON answer 2,306, past the limit), so no
   pin moves; the capped heap 3 of 3; the timing card, on the merge (JSON's first byte 4, Arrow's 12);
   `tools/guards/shrink_only.py --worktree` passed (61 pins in 27 files).
+- **CI on 5a8de926fa** (run 51481143133, the third merge and the first form of the fix): green, 56 jobs passed, no flaky
+  retry; the scorecard's PR card and the capped heap passed on Linux x86_64 with DuckDB 2.0.1; skipped: the other
+  platforms, the cloud databases, the heavy jobs.
+- **The cancels** (the fix's second part), macOS arm64: `//core:core_tests` (every package), `//core:core_edge_tests`,
+  `//core:guardrails`, `//core:census`, `//compatibility/test-runner:guardrails`, `//tools/guards/...`, the PR card and
+  the capped heap: 44 targets, 42 passed, 2 skipped as incompatible with macOS; the socket probe silent in all six cases
+  (a stalled client and 30 connections reset, for each of JSON on both doors and Arrow on lite's);
+  `tools/guards/shrink_only.py --worktree` passed.
 - **Not measured here:** the database lanes, the other platforms (the nightly's); the timing card on Linux x86_64.
