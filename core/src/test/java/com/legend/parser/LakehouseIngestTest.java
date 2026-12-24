@@ -513,6 +513,12 @@ class LakehouseIngestTest {
                 "'KEY' is not one of its columns");
         modelRefused(topics + "Ingest t::I Delta<CSV> [ D( ID: Varchar(8) ) storageLayoutClusterColumns=[ DAY ]; ]",
                 "sorted by 'DAY' (storageLayoutClusterColumns), which is not one of its columns");
+        modelRefused(topics + "Ingest t::I Delta<CSV> [ D( ID: Varchar(8), DOC: Variant ) pk=[ ID, DOC ]; ]",
+                "'s key 'DOC' is a document (Variant), which rows are not told or sorted by");
+        modelRefused(topics + "Ingest t::I Delta<CSV> [ D( ID: Varchar(8), DOC: Variant ) ingestPartitionColumns=[ DOC ]; ]",
+                "'s partition 'DOC' is a document (Variant), which rows are not told or sorted by");
+        modelRefused(topics + "Ingest t::I Delta<CSV> [ D( ID: Varchar(8), DOC: Variant ) storageLayoutClusterColumns=[ DOC ]; ]",
+                "sorted by 'DOC' (storageLayoutClusterColumns), which is a document (Variant), which rows are not told");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( |#>{t::Topics.NOPE}# ); ]", "does not declare");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( |#>{t::Topics.T}#->filter(r|$r.V > 0) ); ]",
                 "a materialized view");

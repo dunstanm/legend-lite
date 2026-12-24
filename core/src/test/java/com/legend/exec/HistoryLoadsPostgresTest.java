@@ -60,6 +60,16 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         assertEquals(6, loads, "each waited for the one before it");
     }
 
+    @Override
+    boolean keepsADocumentsText() {
+        return false;
+    }
+
+    @Override
+    boolean takesALooseDocument() {
+        return false;
+    }
+
     @Test
     void itsReaderRefusesTheReadersOwn() {
         for (String file : READERS_OWN.keySet()) {

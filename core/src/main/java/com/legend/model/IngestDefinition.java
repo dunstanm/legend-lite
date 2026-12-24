@@ -133,20 +133,13 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
             }
             List<String> keyOf = key;
             for (String k : keyOf) {
-                if (read.stream().noneMatch(c -> c.name().equals(k))) {
-                    throw new IllegalArgumentException(where + "'s key '" + k + "' is not one of its columns");
-                }
+                tellsRows(read, k, where + "'s key '" + k + "'");
             }
             for (String p : d.ingestPartitionColumns()) {
-                if (read.stream().noneMatch(c -> c.name().equals(p))) {
-                    throw new IllegalArgumentException(where + "'s partition '" + p + "' is not one of its columns");
-                }
+                tellsRows(read, p, where + "'s partition '" + p + "'");
             }
             for (String s : d.storageLayoutClusterColumns()) {
-                if (read.stream().noneMatch(c -> c.name().equals(s))) {
-                    throw new IllegalArgumentException(where + " is sorted by '" + s + "' (storageLayoutClusterColumns), which"
-                            + " is not one of its columns");
-                }
+                tellsRows(read, s, where + " is sorted by '" + s + "' (storageLayoutClusterColumns), which");
             }
             if (milestoned && keyOf.isEmpty()) {
                 throw new IllegalArgumentException(where + " is batch milestoned and names no key (pk=[ ... ], or the"
@@ -197,6 +190,18 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
     }
 
     private static final String PRECISE = "meta::pure::precisePrimitives::";
+
+
+    /** {@code name} is one of {@code columns} that rows are told or sorted by: a document is written in many ways, and one
+     *  database compares it by its text where another compares what it says. */
+    private static void tellsRows(List<DatabaseDefinition.ColumnDefinition> columns, String name, String as) {
+        DatabaseDefinition.ColumnDefinition column = columns.stream().filter(c -> c.name().equals(name)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(as + " is not one of its columns"));
+        if (column.dataType() instanceof RelationalDataType.SemiStructured
+                || column.dataType() instanceof RelationalDataType.Json) {
+            throw new IllegalArgumentException(as + " is a document (Variant), which rows are not told or sorted by");
+        }
+    }
 
     /**
      * A written column's table type: Legend's precise primitives (meta::pure::precisePrimitives) as their relational
