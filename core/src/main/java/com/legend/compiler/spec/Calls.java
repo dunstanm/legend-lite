@@ -99,6 +99,14 @@ public final class Calls {
                 new com.legend.protocol.spec.CString(table)));
     }
 
+    /** A set node's call ({@link com.legend.model.SetNode.Call}) written as Pure over {@code args}: the names and
+     *  the marker the node was born with ({@link SetNodes}). */
+    static AppliedFunction written(com.legend.model.SetNode.Call call, List<ValueSpecification> args) {
+        return call.infix()
+                ? new AppliedFunction(call.function(), args, call.referents(), null, false, false, true)
+                : new AppliedFunction(call.function(), args, call.referents());
+    }
+
     /** A call whose names a REGISTRY ROW gives (the engine's dynafunction table names the Pure declarations a
      *  dynafunction is: {@code RelOpTranslator}), or the section its text is written in (a function no row declares:
      *  {@code NameResolver.writtenCallNames}): recorded as the resolver records an import-resolved call. */
