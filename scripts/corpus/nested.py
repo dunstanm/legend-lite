@@ -4,8 +4,9 @@ Model-to-model over a JSON record with objects inside it: the services of 99-nes
 
 Each SHAPE is what one mapping reads of the nested objects, asked for as a graph by four ROUTES: the mapping over a
 service's test data, over the JSON its connection holds, over a second mapping that copies the objects, and beneath one.
-Each is a projection too, which legend-engine refuses over a JSON connection (F178). The expected answers are computed
-here, from RECORDS and each line's own Python; no engine is asked and the Pure is never read.
+Each is a projection too, which legend-engine refuses over a JSON connection (F178): its rows are what legend-engine
+answers of the same projection over a relational source, a row for each value and one where there is none. The expected
+answers are computed here, from RECORDS and each line's own Python; no engine is asked and the Pure is never read.
 """
 from __future__ import annotations
 
@@ -155,8 +156,9 @@ SHAPES = [
 ]
 
 # how the mapping reaches the JSON: from the test's data; from its connection's; over a mapping that copies each object;
-# beneath one
+# beneath one. A chain reads its connection's JSON, and GIVEN its test's.
 ROUTES = ("direct", "held", "over", "under")
+GIVEN = {"over_given": "over", "under_given": "under"}
 
 
 def objects(shape: Shape) -> list[dict]:
@@ -181,15 +183,17 @@ def objects(shape: Shape) -> list[dict]:
 
 
 def leaves(o: dict, path: str) -> list:
+    """What a path reads of an object as a projection has it: each step's values, and None where a step has none."""
     at: list = [o]
     for step in path.split("."):
-        at = [v for x in at for v in (x[step] if isinstance(x[step], list) else [x[step]]) if v is not None]
+        at = [v for x in at for v in ([None] if x is None else x[step] if isinstance(x[step], list) and x[step]
+                                      else [None] if isinstance(x[step], list) else [x[step]])]
     return at
 
 
 def rows(shape: Shape) -> list[dict]:
     """The projection of the shape's path: a row a value, and one where there is none."""
-    return [{"id": o["id"], "leaf": v} for o in objects(shape) for v in leaves(o, shape.path) or [None]]
+    return [{"id": o["id"], "leaf": v} for o in objects(shape) for v in leaves(o, shape.path)]
 
 
 def classes(package: str, properties: dict[str, str]) -> str:
@@ -260,7 +264,8 @@ def data_text() -> str:
     return json.dumps(RECORDS, separators=(",", ":"))
 
 
-ROUTE_WORDS = {"direct": "", "held": "_Held", "over": "_Over", "under": "_Under"}
+ROUTE_WORDS = {"direct": "", "held": "_Held", "over": "_Over", "under": "_Under", "over_given": "_Over_Given",
+               "under_given": "_Under_Given"}
 FORM_WORDS = {"graph": "", "tds": "_Tds", "relation": "_Relation"}
 
 
@@ -269,6 +274,7 @@ def services() -> list[tuple[str, Shape, str, str]]:
     out = [(f"NJ_{s.name}{ROUTE_WORDS[r]}{FORM_WORDS[f]}", s, r, f) for s in SHAPES for r in ROUTES
            for f in (("graph", "tds") if r == "direct" else ("graph",))]
     out.append((f"NJ_{SHAPES[0].name}_Relation", SHAPES[0], "direct", "relation"))
+    out += [(f"NJ_{SHAPES[0].name}{ROUTE_WORDS[r]}", SHAPES[0], r, "graph") for r in GIVEN]
     for name, shape, _r, form in out:
         if len(objects(shape)) < 2:
             raise ValueError(f"{name}: one object, which legend-engine serializes with no array around it (F29)")
@@ -278,8 +284,8 @@ def services() -> list[tuple[str, Shape, str, str]]:
 
 
 def service(name: str, shape: Shape, route: str, form: str) -> str:
-    graph, mapped = form == "graph", f"{shape.name}_{'direct' if route == 'held' else route}"
-    data = "" if route == "held" else """         data:
+    graph, mapped = form == "graph", f"{shape.name}_{'direct' if route == 'held' else GIVEN.get(route, route)}"
+    data = "" if route in ("held", "over", "under") else """         data:
          [
             connections:
             [
@@ -338,15 +344,17 @@ READS = {
     "Value": "a nested value", "Values": "values of nested lists", "First": "the first of a list",
     "Where": "a query's filter on a nested value",
 }
-REACHES = {"direct": "a test's JSON", "held": "a connection's JSON", "over": "over a chain", "under": "under a chain"}
+CHAINS = {"over": "over a chain", "under": "under a chain"}
 
 
 def features() -> dict[str, set[str]]:
     """What parity.py counts each service for."""
     out = {}
-    for name, shape, route, form in services():
-        said = {"E2  Pure/M2M ~src", f"NJ {READS[shape.name.split('_')[0]]}", f"NJ {REACHES[route]}",
-                "NJ a graph fetch" if form == "graph" else "NJ a projection"}
+    for name, shape, route, _form in services():
+        said = {"E2  Pure/M2M ~src", f"NJ {READS[shape.name.split('_')[0]]}",
+                "NJ a connection's JSON" if route in ("held", "over", "under") else "NJ a test's JSON"}
+        if GIVEN.get(route, route) in CHAINS:
+            said.add(f"NJ {CHAINS[GIVEN.get(route, route)]}")
         if shape.name.endswith("_Deep"):
             said.add("NJ two levels")
         out[f"stress::{name}"] = said
@@ -363,7 +371,7 @@ HEADER = """// Model-to-model over a JSON record with objects inside it: {n} ser
 
 def render(every=None) -> str:
     every = every or services()
-    used = list(dict.fromkeys((s.name, r) for _n, s, r, _f in every if r != "held"))
+    used = list(dict.fromkeys((s.name, GIVEN.get(r, r)) for _n, s, r, _f in every if r != "held"))
     by = {s.name: s for s in SHAPES}
     return "\n\n".join([
         HEADER.format(n=len(every)),

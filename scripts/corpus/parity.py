@@ -95,6 +95,8 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"^execute: u_serial_ord__", "refused", "a union cut and fetched as a graph"),
     (r"multi-hop navigation \S+ through an embedded/slot head", "refused",
      "a property two levels into a nested object"),
+    (r"class-typed property '[^']*' used as a whole value is graph output", "refused",
+     "a model-to-model object used as a whole value"),
     (r"routed to a non-root mapping set", "refused", "a property lite looks for in another mapping of the class"),
     (r"milestone filter pushdown through TypedGroupBy", "refused", "a mapping's ~groupBy over a milestoned table"),
     (r"union key thread '[^']*' reads column", "refused", "a union of mappings with ~groupBy or ~distinct"),

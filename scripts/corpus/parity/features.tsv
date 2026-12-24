@@ -114,24 +114,22 @@ m5-m2m-transform	model-to-model	in	M5  M2M transform	tested	right
 m5-m2m-transform-over-a-to-many	model-to-model	in	M5  M2M transform over a to-many	tested	refused	m5-m2m-transform-over-a-to-many
 m5-m2m-union	model-to-model	in	M5  M2M union	tested	right	
 milestoning	milestoning	in	--  milestoning	tested	right	
-nj-a-connection-s-json	nested JSON	in	NJ a connection's JSON	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
-nj-a-filter-in-a-line	nested JSON	in	NJ a filter in a line	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
-nj-a-filter-on-a-nested-value	nested JSON	in	NJ a ~filter on a nested value	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
-nj-a-graph-fetch	nested JSON	in	NJ a graph fetch	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
-nj-a-list-of-nested-objects	nested JSON	in	NJ a list of nested objects	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
+nj-a-connection-s-json	nested JSON	in	NJ a connection's JSON	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; q-graph-fetch
+nj-a-filter-in-a-line	nested JSON	in	NJ a filter in a line	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
+nj-a-filter-on-a-nested-value	nested JSON	in	NJ a ~filter on a nested value	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
+nj-a-list-of-nested-objects	nested JSON	in	NJ a list of nested objects	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
 nj-a-nested-object	nested JSON	in	NJ a nested object	tested	refused	m5-m2m-transform; the test runner: a JSON document for a chain of mappings
-nj-a-nested-object-s-computed-property	nested JSON	in	NJ a nested object's computed property	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
-nj-a-nested-object-s-filter	nested JSON	in	NJ a nested object's ~filter	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
-nj-a-nested-value	nested JSON	in	NJ a nested value	tested	refused	m5-m2m-transform; the test runner: a JSON document for a chain of mappings
-nj-a-projection	nested JSON	in	NJ a projection	no test	no test	
+nj-a-nested-object-s-computed-property	nested JSON	in	NJ a nested object's computed property	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
+nj-a-nested-object-s-filter	nested JSON	in	NJ a nested object's ~filter	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
+nj-a-nested-value	nested JSON	in	NJ a nested value	tested	refused	m5-m2m-transform
 nj-a-query-s-filter-on-a-nested-value	nested JSON	in	NJ a query's filter on a nested value	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
-nj-a-size	nested JSON	in	NJ a size	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
-nj-a-test-s-json	nested JSON	in	NJ a test's JSON	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
-nj-over-a-chain	nested JSON	in	NJ over a chain	tested	refused	the test runner: a JSON document for a chain of mappings
-nj-the-first-of-a-list	nested JSON	in	NJ the first of a list	tested	refused	m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
-nj-two-levels	nested JSON	in	NJ two levels	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
-nj-under-a-chain	nested JSON	in	NJ under a chain	tested	refused	the test runner: a JSON document for a chain of mappings
-nj-values-of-nested-lists	nested JSON	in	NJ values of nested lists	tested	refused	m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
+nj-a-size	nested JSON	in	NJ a size	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
+nj-a-test-s-json	nested JSON	in	NJ a test's JSON	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
+nj-over-a-chain	nested JSON	in	NJ over a chain	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; q-graph-fetch; the test runner: a JSON document for a chain of mappings
+nj-the-first-of-a-list	nested JSON	in	NJ the first of a list	tested	refused	m5-m2m-transform-over-a-to-many; q-graph-fetch
+nj-two-levels	nested JSON	in	NJ two levels	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
+nj-under-a-chain	nested JSON	in	NJ under a chain	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
+nj-values-of-nested-lists	nested JSON	in	NJ values of nested lists	tested	refused	m5-m2m-transform-over-a-to-many
 o9-filter-through-an-inner-join	store	in	O9  ~filter through an INNER join	tested	refused	b3-filter-via-join
 o9-filter-through-an-outer-join	store	in	O9  ~filter through an OUTER join	tested	refused	b3-filter-via-join
 o9-filter-through-an-untyped-join	store	in	O9  ~filter through an untyped join	tested	right	

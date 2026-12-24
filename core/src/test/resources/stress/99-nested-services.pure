@@ -1,4 +1,4 @@
-// Model-to-model over a JSON record with objects inside it: 141 services. A child object, a list of them, two levels
+// Model-to-model over a JSON record with objects inside it: 143 services. A child object, a list of them, two levels
 // of them, and what a line or a ~filter reads of them; over the JSON itself, over a second mapping and beneath one.
 // Expectations are computed beside the generator -- see scripts/corpus/nested.py.
 //
@@ -3358,17 +3358,6 @@ Service stress::NJ_One_Over
    [
       NJ_One_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -3406,17 +3395,6 @@ Service stress::NJ_One_Under
    [
       NJ_One_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -3588,17 +3566,6 @@ Service stress::NJ_One_Deep_Over
    [
       NJ_One_Deep_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -3636,17 +3603,6 @@ Service stress::NJ_One_Deep_Under
    [
       NJ_One_Deep_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -3818,17 +3774,6 @@ Service stress::NJ_Many_Over
    [
       NJ_Many_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -3866,17 +3811,6 @@ Service stress::NJ_Many_Under
    [
       NJ_Many_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -4048,17 +3982,6 @@ Service stress::NJ_Many_Deep_Over
    [
       NJ_Many_Deep_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -4096,17 +4019,6 @@ Service stress::NJ_Many_Deep_Under
    [
       NJ_Many_Deep_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -4278,17 +4190,6 @@ Service stress::NJ_Both_Over
    [
       NJ_Both_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -4326,17 +4227,6 @@ Service stress::NJ_Both_Under
    [
       NJ_Both_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -4508,17 +4398,6 @@ Service stress::NJ_Computed_Over
    [
       NJ_Computed_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -4556,17 +4435,6 @@ Service stress::NJ_Computed_Under
    [
       NJ_Computed_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -4738,17 +4606,6 @@ Service stress::NJ_Computed_One_Over
    [
       NJ_Computed_One_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -4786,17 +4643,6 @@ Service stress::NJ_Computed_One_Under
    [
       NJ_Computed_One_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -4968,17 +4814,6 @@ Service stress::NJ_Computed_Absent_Over
    [
       NJ_Computed_Absent_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -5016,17 +4851,6 @@ Service stress::NJ_Computed_Absent_Under
    [
       NJ_Computed_Absent_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -5198,17 +5022,6 @@ Service stress::NJ_LineFilter_Over
    [
       NJ_LineFilter_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -5246,17 +5059,6 @@ Service stress::NJ_LineFilter_Under
    [
       NJ_LineFilter_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -5428,17 +5230,6 @@ Service stress::NJ_LineFilter_Deep_Over
    [
       NJ_LineFilter_Deep_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -5476,17 +5267,6 @@ Service stress::NJ_LineFilter_Deep_Under
    [
       NJ_LineFilter_Deep_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -5658,17 +5438,6 @@ Service stress::NJ_ChildFilter_Over
    [
       NJ_ChildFilter_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -5706,17 +5475,6 @@ Service stress::NJ_ChildFilter_Under
    [
       NJ_ChildFilter_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -5888,17 +5646,6 @@ Service stress::NJ_ChildFilter_One_Over
    [
       NJ_ChildFilter_One_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -5936,17 +5683,6 @@ Service stress::NJ_ChildFilter_One_Under
    [
       NJ_ChildFilter_One_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -6118,17 +5854,6 @@ Service stress::NJ_ChildFilter_Deep_Over
    [
       NJ_ChildFilter_Deep_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -6166,17 +5891,6 @@ Service stress::NJ_ChildFilter_Deep_Under
    [
       NJ_ChildFilter_Deep_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -6348,17 +6062,6 @@ Service stress::NJ_RootFilter_Over
    [
       NJ_RootFilter_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -6396,17 +6099,6 @@ Service stress::NJ_RootFilter_Under
    [
       NJ_RootFilter_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -6578,17 +6270,6 @@ Service stress::NJ_RootFilter_Many_Over
    [
       NJ_RootFilter_Many_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -6626,17 +6307,6 @@ Service stress::NJ_RootFilter_Many_Under
    [
       NJ_RootFilter_Many_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -6808,17 +6478,6 @@ Service stress::NJ_RootFilter_Empty_Over
    [
       NJ_RootFilter_Empty_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -6856,17 +6515,6 @@ Service stress::NJ_RootFilter_Empty_Under
    [
       NJ_RootFilter_Empty_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -7038,17 +6686,6 @@ Service stress::NJ_Size_Over
    [
       NJ_Size_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -7086,17 +6723,6 @@ Service stress::NJ_Size_Under
    [
       NJ_Size_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -7268,17 +6894,6 @@ Service stress::NJ_Size_Filtered_Over
    [
       NJ_Size_Filtered_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -7316,17 +6931,6 @@ Service stress::NJ_Size_Filtered_Under
    [
       NJ_Size_Filtered_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -7498,17 +7102,6 @@ Service stress::NJ_Size_Child_Over
    [
       NJ_Size_Child_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -7546,17 +7139,6 @@ Service stress::NJ_Size_Child_Under
    [
       NJ_Size_Child_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -7728,17 +7310,6 @@ Service stress::NJ_Size_Deep_Over
    [
       NJ_Size_Deep_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -7776,17 +7347,6 @@ Service stress::NJ_Size_Deep_Under
    [
       NJ_Size_Deep_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -7958,17 +7518,6 @@ Service stress::NJ_Value_Over
    [
       NJ_Value_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -8006,17 +7555,6 @@ Service stress::NJ_Value_Under
    [
       NJ_Value_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -8188,17 +7726,6 @@ Service stress::NJ_Value_Computed_Over
    [
       NJ_Value_Computed_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -8236,17 +7763,6 @@ Service stress::NJ_Value_Computed_Under
    [
       NJ_Value_Computed_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -8418,17 +7934,6 @@ Service stress::NJ_Values_Over
    [
       NJ_Values_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -8466,17 +7971,6 @@ Service stress::NJ_Values_Under
    [
       NJ_Values_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -8648,17 +8142,6 @@ Service stress::NJ_Values_Deep_Over
    [
       NJ_Values_Deep_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -8696,17 +8179,6 @@ Service stress::NJ_Values_Deep_Under
    [
       NJ_Values_Deep_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -8878,17 +8350,6 @@ Service stress::NJ_Values_Joined_Over
    [
       NJ_Values_Joined_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -8926,17 +8387,6 @@ Service stress::NJ_Values_Joined_Under
    [
       NJ_Values_Joined_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -9108,17 +8558,6 @@ Service stress::NJ_First_Over
    [
       NJ_First_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -9156,17 +8595,6 @@ Service stress::NJ_First_Under
    [
       NJ_First_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -9338,17 +8766,6 @@ Service stress::NJ_Where_Over
    [
       NJ_Where_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -9386,17 +8803,6 @@ Service stress::NJ_Where_Under
    [
       NJ_Where_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -9568,17 +8974,6 @@ Service stress::NJ_Where_Many_Over
    [
       NJ_Where_Many_Over_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -9616,17 +9011,6 @@ Service stress::NJ_Where_Many_Under
    [
       NJ_Where_Many_Under_suite:
       {
-         data:
-         [
-            connections:
-            [
-               json:
-                  Reference
-                  #{
-                     nested::Records
-                  }#
-            ]
-         ]
          tests:
          [
             expected_rows:
@@ -9690,6 +9074,102 @@ Service stress::NJ_One_Relation
                            #{
                               contentType: 'application/json';
                               data: '[{"id":1,"leaf":"M"},{"id":2,"leaf":"G"},{"id":3,"leaf":null},{"id":4,"leaf":null},{"id":5,"leaf":null}]';
+                           }#;
+                     }#
+               ]
+            }
+         ]
+      }
+   ]
+}
+
+Service stress::NJ_One_Over_Given
+{
+   pattern: '/stress/nested/nj_one_over_given';
+   documentation: 'One Over Given.';
+   execution: Single
+   {
+      query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, main { name } } }#)->serialize(#{ nested::to::Group { id, main { name } } }#);
+      mapping: nested::map::One_over;
+      runtime: nested::run::One_over;
+   }
+   testSuites:
+   [
+      NJ_One_Over_Given_suite:
+      {
+         data:
+         [
+            connections:
+            [
+               json:
+                  Reference
+                  #{
+                     nested::Records
+                  }#
+            ]
+         ]
+         tests:
+         [
+            expected_rows:
+            {
+               asserts:
+               [
+                  matchesOracle:
+                     EqualToJson
+                     #{
+                        expected:
+                           ExternalFormat
+                           #{
+                              contentType: 'application/json';
+                              data: '{"builder":{"_type":"json"},"values":[{"id":1,"main":{"name":"M"}},{"id":2,"main":{"name":"G"}},{"id":3,"main":null},{"id":4,"main":null},{"id":5,"main":{"name":null}}]}';
+                           }#;
+                     }#
+               ]
+            }
+         ]
+      }
+   ]
+}
+
+Service stress::NJ_One_Under_Given
+{
+   pattern: '/stress/nested/nj_one_under_given';
+   documentation: 'One Under Given.';
+   execution: Single
+   {
+      query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, main { name } } }#)->serialize(#{ nested::to::Group { id, main { name } } }#);
+      mapping: nested::map::One_under;
+      runtime: nested::run::One_under;
+   }
+   testSuites:
+   [
+      NJ_One_Under_Given_suite:
+      {
+         data:
+         [
+            connections:
+            [
+               json:
+                  Reference
+                  #{
+                     nested::Records
+                  }#
+            ]
+         ]
+         tests:
+         [
+            expected_rows:
+            {
+               asserts:
+               [
+                  matchesOracle:
+                     EqualToJson
+                     #{
+                        expected:
+                           ExternalFormat
+                           #{
+                              contentType: 'application/json';
+                              data: '{"builder":{"_type":"json"},"values":[{"id":1,"main":{"name":"M"}},{"id":2,"main":{"name":"G"}},{"id":3,"main":null},{"id":4,"main":null},{"id":5,"main":{"name":null}}]}';
                            }#;
                      }#
                ]
