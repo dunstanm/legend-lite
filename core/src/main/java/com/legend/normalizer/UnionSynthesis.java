@@ -289,6 +289,56 @@ final class UnionSynthesis {
                 && model.knowledge().hierarchyClass(nr.name()).isPresent() ? nr.name() : null;
     }
 
+    /** {@code rcm} with the lines a query reads: of a property's several lines, one of which goes to the root set of the
+     *  property's class, a line to a subclass's set is never read (R-target,
+     *  docs/LEG2_STACK_AUDIT_2026_09_14.md). Every stage of the set's synthesis sees what is left and nothing else. */
+    static ClassMapping.Relational readLines(ResolvedMapping md, ClassMapping.Relational rcm, ModelBuilder model) {
+        List<PropertyMapping> read = readLines(md, rcm.propertyMappings(), rcm.className(), model);
+        return read.equals(rcm.propertyMappings()) ? rcm : new ClassMapping.Relational(rcm.className(), rcm.setId(),
+                rcm.extendsSetId(), rcm.root(), rcm.mainTable(), rcm.filter(), rcm.distinct(), rcm.groupBy(),
+                rcm.primaryKey(), read, rcm.sourceUrl(), rcm.propertyTargetSets(), rcm.aggregation());
+    }
+
+    /** One block's lines: the set's own, or an embedded property's. */
+    private static List<PropertyMapping> readLines(ResolvedMapping md, List<PropertyMapping> lines, String ownerCls,
+            ModelBuilder model) {
+        Map<String, String> rootRead = new HashMap<>();
+        for (PropertyMapping pm : lines) {
+            String target = pm instanceof PropertyMapping.Join j ? embeddedOwner(ownerCls, j.propertyName(), model) : null;
+            if (target != null && md.unionOf(target) == null && md.inheritanceOf(target) == null
+                    && toRootOf(md, target, (PropertyMapping.Join) pm)) {
+                rootRead.put(pm.propertyName(), target);
+            }
+        }
+        List<PropertyMapping> out = new ArrayList<>(lines.size());
+        for (PropertyMapping pm : lines) {
+            String target = rootRead.get(pm.propertyName());
+            if (target != null && pm instanceof PropertyMapping.Join j
+                    && md.set(j.targetSetId()) instanceof ClassMapping named && !named.className().equals(target)) {
+                continue;
+            }
+            String inner = pm instanceof PropertyMapping.Embedded || pm instanceof PropertyMapping.OtherwiseEmbedded
+                    ? embeddedOwner(ownerCls, pm.propertyName(), model) : null;
+            out.add(inner == null ? pm : switch (pm) {
+                case PropertyMapping.Embedded e -> new PropertyMapping.Embedded(e.propertyName(),
+                        readLines(md, e.propertyMappings(), inner, model), e.primaryKey());
+                case PropertyMapping.OtherwiseEmbedded oe -> new PropertyMapping.OtherwiseEmbedded(oe.propertyName(),
+                        readLines(md, oe.embedded(), inner, model), oe.fallbackSetId(), oe.fallback());
+                default -> pm;
+            });
+        }
+        return out;
+    }
+
+    /** Whether {@code line} goes to the root set of {@code target}: the set it names, else the one of the default id,
+     *  else, where the mapping has none, the root itself. */
+    private static boolean toRootOf(ResolvedMapping md, String target, PropertyMapping.Join line) {
+        ClassMapping set = md.set(line.targetSetId() != null ? line.targetSetId()
+                : com.legend.model.SetId.defaultFor(target));
+        return set == null ? line.targetSetId() == null && md.roots().get(target) != null
+                : set.className().equals(target) && md.isRootOrSole(set);
+    }
+
     /**
      * Classify every {@code prop[setId]}-routed class-typed Join PM of
      * {@code rcm} from its OWN {@code targetSetId} (per-PM fidelity —
@@ -352,9 +402,15 @@ final class UnionSynthesis {
             List<PropertyMapping.Join> withoutSet = unnamed.getOrDefault(
                     ownedProperty(ownerByProp.getOrDefault(prop, rcm.className()), prop), List.of());
             String defaultId = targetClass == null ? null : com.legend.model.SetId.defaultFor(targetClass);
-            if (md.set(defaultId) != null) {
+            // beside a line to a subclass's set (in a set an Inline splices, which readLines does not see), a line that
+            // names no set goes to the root where none has the default id (toRootOf)
+            ClassMapping root = targetClass == null ? null : md.roots().get(targetClass);
+            String unnamedTo = md.set(defaultId) != null ? defaultId
+                    : root != null && lines.stream().anyMatch(j -> md.set(j.targetSetId()) instanceof ClassMapping named
+                            && !named.className().equals(targetClass)) ? ResolvedMapping.idOf(root) : null;
+            if (unnamedTo != null) {
                 for (PropertyMapping.Join j : withoutSet) {
-                    lines.add(new PropertyMapping.Join(prop, j.database(), j.joins(), defaultId));
+                    lines.add(new PropertyMapping.Join(prop, j.database(), j.joins(), unnamedTo));
                 }
             }
             // ONE line to a set of the property's class: the navigation reads that set itself (its id rides the step)
@@ -393,7 +449,9 @@ final class UnionSynthesis {
                 // A set OUTSIDE this closure is never this mapping's root:
                 // its route names the set's function (pinned-single).
                 boolean rootOrSole = set instanceof ClassMapping.Relational
-                        && md.set(j.targetSetId()) != null && md.isRootOrSole(set);
+                        && md.set(j.targetSetId()) != null && md.isRootOrSole(set)
+                        // nor is a SUBCLASS's set the root of the property's class, beside another line
+                        && (distinctPins == 1 || set.className().equals(targetClass));
                 if (ord >= 0) {
                     routes.add(new UnionRoute(ord, j));
                 } else if (memberIds != null && distinctPins > 1) {

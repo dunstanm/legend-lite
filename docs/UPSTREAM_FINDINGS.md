@@ -2639,3 +2639,18 @@ PASS  s1 / first
 ERROR s2 / second
       "No connection available for source class - Other"
 ```
+
+## F131 — A blank line between test data's rows fails a test of the relation API alone
+
+A service test's data is loaded on DuckDB where the query is of the relation API and on H2 where it is not
+(`RelationalConnectionFactory.buildRelationalTestConnection`, `hints.isRelation()`). The DuckDB loader reads a blank line as a
+row of one cell and asks it for the second: "The system is trying to get an element at offset 1 where the collection is of
+size 1" (`toDDL.pure`). So the same data passes under `project([x|$x.id], ['id'])` and errors under `project(~[id: x|$x.id])`,
+given as a table's CSV or as a relation's rows. Lite skips the line in both (`ServiceTestRelationRowsTest`). Run on
+2026-12-24 by `//tools/engine-runner:testable` at the pin, `ID,NAME`, `1,Ann`, a blank line, `2,Bob`:
+
+```
+PASS  CsvTdsMid / s / t
+ERROR CsvRelMid
+      The system is trying to get an element at offset 1 where the collection is of size 1
+```

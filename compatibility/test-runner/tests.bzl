@@ -52,6 +52,8 @@ COMPAT_TEST_SRCS = [
     "src/test/java/com/legend/integration/EdgeLiveSourceTest.java",
     "src/test/java/com/legend/integration/EdgeRefereeLoadTest.java",
     "src/test/java/com/legend/integration/EmbeddedDataKindsServiceTest.java",
+    # legend-engine's engine model integration tests (EMIT) through lite: :emit_verdicts, below the stress corpus's
+    "src/test/java/com/legend/integration/EmitTool.java",
     "src/test/java/com/legend/integration/FunctionSuitesTest.java",
     "src/test/java/com/legend/integration/MappingSuitesTest.java",
     "src/test/java/com/legend/integration/RelationToOneGuardEdgeTest.java",
@@ -59,6 +61,7 @@ COMPAT_TEST_SRCS = [
     "src/test/java/com/legend/integration/ServiceTestExecutionsTest.java",
     "src/test/java/com/legend/integration/ServiceTestParametersTest.java",
     "src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java",
+    "src/test/java/com/legend/integration/ServiceTestRelationRowsTest.java",
     "src/test/java/com/legend/integration/ServiceTestStoresTest.java",
     "src/test/java/com/legend/integration/ServiceTestSubstringTest.java",
     "src/test/java/com/legend/integration/ServiceTestUnjudgedAssertionTest.java",

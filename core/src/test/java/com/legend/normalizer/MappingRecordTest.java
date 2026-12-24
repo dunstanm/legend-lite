@@ -59,7 +59,7 @@ class MappingRecordTest {
         assertTrue(strict.getMessage().contains("Can't find column 'NAMEX'"), strict.getMessage());
         assertEquals("w::M", strict.element());
         Compiler.BuiltModule module = module(text);
-        String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow();
+        String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow().reason();
         assertTrue(poison.contains("Can't find column 'NAMEX'"), poison);
         assertTrue(module.context().mappingPoison("w::M", "w::Firm").isEmpty());
         assertTrue(module.context().mappingAssociationPoison("w::M", "w::Emp").isEmpty());
@@ -73,7 +73,7 @@ class MappingRecordTest {
         assertTrue(strict.getMessage().contains("AssociationMapping join 'PersonFirmX' not found in db 'w::DB';"
                 + " association='w::Emp', mapping=w::M"), strict.getMessage());
         Compiler.BuiltModule module = module(text);
-        String poison = module.context().mappingAssociationPoison("w::M", "w::Emp").orElseThrow();
+        String poison = module.context().mappingAssociationPoison("w::M", "w::Emp").orElseThrow().reason();
         assertTrue(poison.contains("PersonFirmX"), poison);
         assertTrue(module.context().mappingPoison("w::M", "w::Person").isEmpty());
         assertTrue(module.context().mappingPoison("w::M", "w::Firm").isEmpty());
@@ -121,7 +121,7 @@ class MappingRecordTest {
         ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(text));
         assertEquals(LegendCompileException.Phase.MAPPING, strict.phase());
         assertTrue(strict.getMessage().contains("Can't find association 'w::A_B'"), strict.getMessage());
-        String poison = module(text).context().mappingAssociationPoison("w::M", "w::A_B").orElseThrow();
+        String poison = module(text).context().mappingAssociationPoison("w::M", "w::A_B").orElseThrow().reason();
         assertTrue(poison.contains("Can't find association 'w::A_B'"), poison);
     }
 
@@ -203,7 +203,7 @@ class MappingRecordTest {
             assertTrue(strict.getMessage().contains(c[1]), strict.getMessage());
             assertEquals("w::M", strict.element());
             Compiler.BuiltModule module = module(text);
-            String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow();
+            String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow().reason();
             assertTrue(poison.contains(c[1]), poison);
             assertTrue(module.context().mappingPoison("w::M", "w::Firm").isEmpty(), c[0]);
             assertTrue(module.context().mappingPoison("w::Inc", "w::Firm").isEmpty(), c[0]);
@@ -212,7 +212,7 @@ class MappingRecordTest {
         String included = stores("[w::DB] PERSON", "[w::DB] PERSON.NAME", "[w::DB] FIRMX");
         ModelException strict = assertThrows(ModelException.class, () -> Compiler.compileModel(included));
         assertTrue(strict.getMessage().contains("Can't find table 'FIRMX'"), strict.getMessage());
-        String poison = module(included).context().mappingPoison("w::Inc", "w::Firm").orElseThrow();
+        String poison = module(included).context().mappingPoison("w::Inc", "w::Firm").orElseThrow().reason();
         assertTrue(poison.contains("Can't find table 'FIRMX'"), poison);
     }
 
@@ -299,7 +299,7 @@ class MappingRecordTest {
                 + " @PersonFirm | FIRM.LEGAL)");
         Compiler.compileModel(gap);
         // and the set is refused when a query reads the class (the fourth audit of PR #323, nit 3)
-        String poison = module(gap).context().mappingPoison("w::M", "w::Person").orElseThrow();
+        String poison = module(gap).context().mappingPoison("w::M", "w::Person").orElseThrow().reason();
         assertTrue(poison.contains("Relational mapping without ~mainTable, sourceUrl, or an inferable column binding"),
                 poison);
     }
@@ -324,7 +324,7 @@ class MappingRecordTest {
                 )
                 """;
         Compiler.compileModel(text);
-        String poison = module(text).context().mappingPoison("w::M", "w::Person").orElseThrow();
+        String poison = module(text).context().mappingPoison("w::M", "w::Person").orElseThrow().reason();
         assertTrue(poison.contains("Join 'PersonToView' reads no table other than its source 'PERSON'"), poison);
     }
 
@@ -334,7 +334,7 @@ class MappingRecordTest {
         // legend-engine 4.145.0 compiles such a model (the record's probe expression-unjoined-table.pure)
         String text = model("concat([w::DB] PERSON.NAME, [w::DB] FIRM.LEGAL)", "PersonFirm");
         Compiler.compileModel(text);
-        String poison = module(text).context().mappingPoison("w::M", "w::Person").orElseThrow();
+        String poison = module(text).context().mappingPoison("w::M", "w::Person").orElseThrow().reason();
         assertTrue(poison.contains("ColumnRef references table 'FIRM' not in scope"), poison);
     }
 }

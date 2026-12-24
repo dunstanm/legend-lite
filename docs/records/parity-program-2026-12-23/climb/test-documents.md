@@ -16,13 +16,14 @@ one too.
 
 **Refused by name.** What legend-engine fails: a suite that gives data, and none to the runtime's JSON or XML connection;
 a service's data by class, or by the store; a content type that is not `application/json` to the letter; a second
-document for a service's connection; and data given twice, a store's in a mapping's or a function's test, a table's rows
-anywhere (lite kept the last of them). Instances written in Pure, and XML. And what legend-engine runs:
+document for a service's connection; and data given twice, a store's in a mapping's or a function's test, the rows of a
+table with a key (lite kept the last of them). Instances written in Pure, and XML. And what legend-engine runs:
 
 - a document for a function's own test, whose `from()` reads the project's;
 - a document where the runtime has several connections of the model store, since lite does not keep which one an id is;
 - a mapping's test that gives several classes' documents: legend-engine reads the first one's alone, and fails a query of
-  another ("No connection available for source class", upstream finding F130).
+  another ("No connection available for source class", upstream finding F130);
+- the rows of a table with no key given in two entries for one connection, which legend-engine loads one after the other.
 
-**Tests.** `ServiceTestDocumentsTest`, its verdicts legend-engine's but for those three refusals; `JsonM2MIntegrationTest`,
+**Tests.** `ServiceTestDocumentsTest`, its verdicts legend-engine's but for those four refusals; `JsonM2MIntegrationTest`,
 `DeclaredChainRuntimeTest`.
