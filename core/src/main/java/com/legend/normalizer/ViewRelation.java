@@ -138,7 +138,8 @@ final class ViewRelation {
                       + " join-mediated ~filter; only direct view filters"
                       + " expand as relations. " + owner(md, db));
             }
-            viewFilter = com.legend.compiler.element.ViewRecord.readOnTheRoot(viewFilterDef.condition(), phys);
+            viewFilter = JoinChainEmission.nullSafe(
+                    com.legend.compiler.element.ViewRecord.readOnTheRoot(viewFilterDef.condition(), phys), db, model);
             List<JoinChainEmission.JoinNavSpec> navs = new ArrayList<>();
             JoinChainEmission.collectJoinNavigations(viewFilter, navs);
             for (JoinChainEmission.JoinNavSpec nav : navs) {
