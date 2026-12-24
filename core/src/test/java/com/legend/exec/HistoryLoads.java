@@ -977,6 +977,9 @@ abstract class HistoryLoads {
         Project p = new Project(database, "t::Every", "Parquet", EVERY);
         assertEquals(List.of("EVERY,1,false,3,3,0,0"), p.loadFile("EVERY", parquet("finer-decimal")));
         assertEquals(List.of("-0.02", "12.35"), p.rows("SELECT p FROM every WHERE p IS NOT NULL ORDER BY p"));
+        // a column of no values that its file gives no type, where the dataset has a decimal
+        assertEquals(List.of("EVERY,2,false,3,3,0,0"), p.loadFile("EVERY", parquet("no-type")));
+        assertEquals(List.of("3,0"), p.rows("SELECT count(*), count(q) FROM every WHERE lake_in_id = 2"));
 
         // a time in each unit a file keeps one in, with its zone and without, at the ends of what the unit holds or of
         // the years a column keeps; and a whole number written as a decimal of no digits past the point
@@ -1007,6 +1010,7 @@ abstract class HistoryLoads {
         files.put("more", " has a column the model does not declare");
         files.put("another-kind", " has no column N that holds a whole number, which the model declares");
         files.put("raw-bytes", " has no column ID that holds a text, which the model declares");
+        files.put("no-type-text", " has no column DOC that holds a text, which the model declares");
         files.put("too-large", ": a value in its column I is not a whole number the column holds");
         files.put("too-long", ": a text in its column ID has more than 20 characters");
         files.put("no-document", ": a value in its column DOC is not written as a JSON document");

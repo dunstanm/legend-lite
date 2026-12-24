@@ -78,8 +78,9 @@ final class DuckDbBatchLanding extends LandingInSteps {
     /** The types of its own that a Parquet file's column of this kind can have, as a pattern. */
     private static String types(Held held) {
         return switch (held) {
-            // a decimal of no digits past the point is a whole number
-            case WHOLE -> "U?(TINY|SMALL|BIG|HUGE)INT|U?INTEGER|DECIMAL\\([0-9]+,0\\)";
+            // a decimal of no digits past the point is a whole number; a column its file gives no type, which holds no
+            // value, is one of whole numbers to the other database that reads such a file, so it is one here
+            case WHOLE -> "U?(TINY|SMALL|BIG|HUGE)INT|U?INTEGER|DECIMAL\\([0-9]+,0\\)|\"NULL\"";
             case FLOATING -> "FLOAT|DOUBLE";
             case DECIMAL -> "DECIMAL\\(.*|" + types(Held.WHOLE);
             case TRUTH -> "BOOLEAN";

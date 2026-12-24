@@ -61,6 +61,9 @@ write("nanoseconds-utc", every(AT=pa.array([1797930000123456789, 179794800000000
 write("time-10000", every(SEEN=pa.array([253402300800000000, None, None], pa.int64()).cast(pa.timestamp("us"))))
 # the day after 9999-12-31, in days since 1970
 write("year-10000", every(DAY=pa.array([2932897, None, None], pa.int32()).cast(pa.date32())))
+# a column of no values that its file gives no type: of whole numbers to both databases, so no text's
+write("no-type", every(Q=pa.array([None, None, None], pa.null())))
+write("no-type-text", every(DOC=pa.array([None, None, None], pa.null())))
 # more digits past the point than the dataset's column keeps
 write("finer-decimal", every(P=pa.array([decimal.Decimal("12.345"), decimal.Decimal("-0.015"), None],
                                         pa.decimal128(10, 3))))
