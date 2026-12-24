@@ -1802,8 +1802,7 @@ public final class Lowerer {
         }
         AggCols ac = aggCols(base, g.aggs(), calCtx, contract);
         ps.addAll(ac.ps());
-        return ac.base().withGroupBy(keys)
-                .withProjections(ps);
+        return GroupLists.reduced(this, ac.base().withGroupBy(keys).withProjections(ps), g.aggs(), contract);
     }
 
     /** One envelope lambda lowered STRICTLY against the base select —
@@ -2073,8 +2072,9 @@ public final class Lowerer {
         SqlSelect src = relation(a.source());
         SqlSelect base = Fold.groupByFolds(src) ? src : isolate(src);
         return foldOrIsolate(base, "aggregate", b -> {
-            AggCols ac = aggCols(b, a.aggs(), null, outputsOf(a.info()));
-            return ac.base().withProjections(ac.ps());
+            List<OutputCol> contract = outputsOf(a.info());
+            AggCols ac = aggCols(b, a.aggs(), null, contract);
+            return GroupLists.reduced(this, ac.base().withProjections(ac.ps()), a.aggs(), contract);
         });
     }
 
@@ -2088,7 +2088,7 @@ public final class Lowerer {
             List<OutputCol> contract) {
         List<SqlSelect.Projection> ps = new ArrayList<>(aggs.size());
         for (TypedAggCol a : aggs) {
-            SqlExpr av = aggValue(base, a, cal == null ? null : cal.get(a));
+            SqlExpr av = aggColumn(base, a, cal == null ? null : cal.get(a));
             if (Windows.holdsEma(av)) {
                 throw Windows.unordered();
             }
@@ -2098,10 +2098,53 @@ public final class Lowerer {
                 base = oa.base();
                 av = oa.expr();
             }
-            ps.add(new SqlSelect.Projection(av, a.name(),
-                    Fold.named(contract, a.name())));
+            ps.add(new SqlSelect.Projection(av, a.name(), aggOutput(a, contract)));
         }
         return new AggCols(base, ps);
+    }
+
+    /** What the group's select computes for {@code a}: its aggregate, or the list its reduce reads ({@link GroupLists}). */
+    private SqlExpr aggColumn(SqlSelect base, TypedAggCol a, CalendarAgg.@com.legend.base.Nullable Ctx calendar) {
+        if (!GroupLists.listed(a)) {
+            return aggValue(base, a, calendar);
+        }
+        if (aggSelectorBody(a) instanceof TypedVariable) {
+            throw new NotImplementedException("aggregate '" + a.name() + "' reads its group's rows as a list, which is not"
+                    + " supported yet: aggregate one of their columns");
+        }
+        return new SqlAgg.Reducer(SqlAgg.Fn.LIST, List.of(mappedValue(base, a, calendar)), false, aggOrder(base, a));
+    }
+
+    private static OutputCol aggOutput(TypedAggCol a, List<OutputCol> contract) {
+        return GroupLists.listed(a) ? GroupLists.column(a, aggSelectorBody(a)) : Fold.named(contract, a.name());
+    }
+
+    /** An aggregate column over a window. */
+    private SqlSelect.Projection windowAgg(SqlSelect base, TypedAggCol a, Over over, List<OutputCol> contract) {
+        return new SqlSelect.Projection(Windows.windowize(aggColumn(base, a, null), over.partitionBy(), over.orderBy(),
+                over.frame()), a.name(), aggOutput(a, contract));
+    }
+
+    /** What {@code a}'s map gives for one row; a CALENDAR native's is the CASE over the pre-joined calendar aliases, its
+     *  value argument the value. */
+    private SqlExpr mappedValue(SqlSelect base, TypedAggCol a, CalendarAgg.@com.legend.base.Nullable Ctx calendar) {
+        TypedSpec mapBody = aggSelectorBody(a);
+        return calendar != null && CalendarAgg.calendarCallOf(mapBody) instanceof TypedNativeCall call
+                ? CalendarAgg.caseValue(call, calendar, scalar(call.args().get(3), (v, name) -> resolveOrThrow(base, name)))
+                : scalar(mapBody, (v, name) -> resolveOrThrow(base, name));
+    }
+
+    /** ORDER-SENSITIVE aggregation (sortBy before joinStrings): the key lowers in the SAME row scope as the map body and
+     *  rides inside the SQL aggregate (string_agg(x, sep ORDER BY k)). */
+    private List<SqlSelect.SortKey> aggOrder(SqlSelect base, TypedAggCol a) {
+        List<SqlSelect.SortKey> keys = new ArrayList<>(a.order().size());
+        for (TypedAggCol.AggOrder o : a.order()) {
+            keys.add(new SqlSelect.SortKey(
+                    scalar(LambdaBinding.last(o.key()), (v, name) -> resolveOrThrow(base, name)),
+                    o.ascending(), Sorts.nullsOf(new TypedSort.TypedSortKey("", o.ascending(),
+                            o.nullOrder()), false), null));
+        }
+        return keys;
     }
 
     /**
@@ -2146,6 +2189,10 @@ public final class Lowerer {
     private SqlExpr aggValue(SqlSelect base, TypedAggCol a,
             CalendarAgg.@com.legend.base.Nullable Ctx calendar) {
         TypedSpec reduceBody = LambdaBinding.last(a.reduce());
+        if (GroupLists.listed(a)) {
+            throw new NotImplementedException("aggregate '" + a.name() + "' reads its group as a list, which is not"
+                    + " supported here yet: write it as a column of groupBy, aggregate or extend");
+        }
         // A cast WRAPPING the reducer (y|$y->plus()->cast(@Integer)) rides
         // AROUND the SQL aggregate: unwrap, lower the inner reducer, re-wrap
         // by the cast policy (widening/same-type is the assertion no-op —
@@ -2189,16 +2236,7 @@ public final class Lowerer {
             requireEmaArguments(call.args(), a);
         }
         TypedSpec mapBody = aggSelectorBody(a);
-        // ORDER-SENSITIVE aggregation (sortBy before joinStrings): the key
-        // lowers in the SAME row scope as the map body and rides inside
-        // the SQL aggregate (string_agg(x, sep ORDER BY k))
-        List<SqlSelect.SortKey> aggOrder = new ArrayList<>(a.order().size());
-        for (TypedAggCol.AggOrder o : a.order()) {
-            aggOrder.add(new SqlSelect.SortKey(
-                    scalar(LambdaBinding.last(o.key()), (v, name) -> resolveOrThrow(base, name)),
-                    o.ascending(), Sorts.nullsOf(new TypedSort.TypedSortKey("", o.ascending(),
-                            o.nullOrder()), false), null));
-        }
+        List<SqlSelect.SortKey> aggOrder = aggOrder(base, a);
         // Reducer EXTRA arguments (joinStrings('_') carries its separator;
         // percentile carries p [+ ascending, continuous]): literal args ride
         // along after the value; variable refs are the reducer's own
@@ -2209,11 +2247,7 @@ public final class Lowerer {
         boolean distinctValues = false;
         boolean descending = false;
         for (TypedSpec argSpec : call.args()) {
-            if (argSpec instanceof TypedNativeCall dn
-                    && dn.callee().qualifiedName().equals(
-                            "meta::pure::functions::collection::distinct")
-                    && dn.args().size() == 1
-                    && dn.args().get(0) instanceof TypedVariable) {
+            if (GroupLists.distinctValues(argSpec)) {
                 // y|$y->distinct()->count(): DISTINCT inside the SQL
                 // aggregate (engine: count(distinct(col)))
                 distinctValues = true;
@@ -2286,18 +2320,10 @@ public final class Lowerer {
                 && !Fold.unionBacked(base.from())) {
             return new SqlAgg.Reducer(fn, List.of(), false, java.util.List.of());
         }
-        // CALENDAR native in map position: the value is the CASE over the
-        // pre-joined calendar aliases; the fn's VALUE argument aggregates
-        if (calendar != null
-                && CalendarAgg.calendarCallOf(mapBody)
-                        instanceof TypedNativeCall calCall) {
-            SqlExpr calVal = scalar(calCall.args().get(3),
-                    (v, name) -> resolveOrThrow(base, name));
-            return new SqlAgg.Reducer(fn,
-                    List.of(CalendarAgg.caseValue(calCall, calendar, calVal)),
-                    false, java.util.List.of());
+        SqlExpr value = mappedValue(base, a, calendar);
+        if (calendar != null && CalendarAgg.calendarCallOf(mapBody) != null) {
+            return new SqlAgg.Reducer(fn, List.of(value), false, java.util.List.of());
         }
-        SqlExpr value = scalar(mapBody, (v, name) -> resolveOrThrow(base, name));
         if (valueCast != null) {
             value = CastPolicy.castByPolicy(value,
                     valueCast.source().info().type(), valueCast.target(), valueCast.wire());
@@ -2646,15 +2672,9 @@ public final class Lowerer {
             // line's trader screens found). Only a cast over the reduce's collection: one that reads no row keeps the
             // scalar rule below, with its whole dispatch (a variant's get, a string's +), which this walk has not
             // (2026-12-11, the PR's re-audit)
-            case TypedCast c when readsTheCollection(a, c.source()) -> cast(c, overReducers(base, a, c.source()));
+            case TypedCast c when GroupLists.reads(a, c.source()) -> cast(c, overReducers(base, a, c.source()));
             default -> scalar(e, noScope());
         };
-    }
-
-    /** Whether {@code e} reads the reduce's collection: one of {@code a}'s reduce parameters. */
-    private static boolean readsTheCollection(TypedAggCol a, TypedSpec e) {
-        return a.reduce().parameters().stream()
-                .anyMatch(p -> com.legend.compiler.spec.typed.VarUse.reads(e, p));
     }
 
     /** The list literal a collection lowers to — ONE construction site;
@@ -3646,17 +3666,14 @@ public final class Lowerer {
                         Fold.named(contract, c.name())));
             }
             for (TypedAggCol a : w.aggs()) {
-                ps.add(new SqlSelect.Projection(
-                        Windows.windowize(aggValue(b, a), over.partitionBy(), over.orderBy(),
-                                over.frame()),
-                        a.name(), Fold.named(contract, a.name())));
+                ps.add(windowAgg(b, a, over, contract));
             }
             // the copies the window columns write (Fold.overCopied): past the budget, and where the base isolated reads as it
             // did, isolated and read by name
             if (Fold.overCopied(b, ps) instanceof String copied) {
                 throw new UnfoldableRef(copied);
             }
-            return b.withProjections(ps);
+            return GroupLists.reduced(this, b.withProjections(ps), w.aggs(), contract);
         });
         // a class-extent window closes its select (TypedExtendWindow
         // .extentBoundary): the query's filter lands in the OUTER WHERE
@@ -3671,14 +3688,12 @@ public final class Lowerer {
             List<OutputCol> contract = outputsOf(ea.info());
             List<SqlSelect.Projection> ps = new ArrayList<>(starProjections(b));
             for (TypedAggCol a : ea.aggs()) {
-                ps.add(new SqlSelect.Projection(
-                        Windows.windowize(aggValue(b, a), List.of(), List.of(), null),
-                        a.name(), Fold.named(contract, a.name())));
+                ps.add(windowAgg(b, a, new Over(List.of(), List.of(), null), contract));
             }
             if (Fold.overCopied(b, ps) instanceof String copied) {
                 throw new UnfoldableRef(copied);
             }
-            return b.withProjections(ps);
+            return GroupLists.reduced(this, b.withProjections(ps), ea.aggs(), contract);
         });
         return ea.extentBoundary() ? isolate(out) : out;
     }
