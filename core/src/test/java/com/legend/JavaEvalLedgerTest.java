@@ -574,6 +574,13 @@ class JavaEvalLedgerTest {
                     // a file's bytes are cut between two rows, for a database that reads many files at once -- line ends
                     // counted outside quotes; no value is read
                     "CsvParts.java",
+                    // 2026-12-24, the same page's step 2(f) (a file read as its ingest's format says): a CSV file's bytes
+                    // as they pass, unchanged, refused where one database's reader would take them for other rows than
+                    // another's -- a line left out at the top that does not end where every reader ends it, an
+                    // escape character before any character but the quote or itself, a quote written twice beside one,
+                    // and what Postgres alone drops, which its driver's class checked until now; no value is read,
+                    // converted or compared
+                    "CsvAsWritten.java",
                     // a live source's admission (L6a, 2026-11-10, the user's ruling: a file: source is a pointer):
                     // the run's configured directories, a location's real path compared with them and its path
                     // handed to the binding, or the source refused by name; no value is computed and no session
@@ -874,6 +881,10 @@ class JavaEvalLedgerTest {
                     // right now"): how an ingest's files write their dates and times, read from its format's own settings
                     // into the fields a dialect writes; model text alone, no row and no value: the database reads every one
                     "WrittenTimes.java",
+                    // 2026-12-24 (the same design's step 2(f)): how an ingest's files are laid out, read from its format's
+                    // own settings into the characters and the count a dialect writes into its reader's options; model
+                    // text alone, no row and no value: the database parts every value
+                    "WrittenLayout.java",
                     // 2026-11-15 (docs/DEPLOYMENT_DESIGN_2026_11_14.md step 2): what a deployed data product reads --
                     // its model groups' mappings' main tables as the compiled bindings stamp them, and its access
                     // points' table reads -- each found among the ingests its store includes; model text alone, no row

@@ -2295,6 +2295,31 @@ final class Typer {
     }
 
     /**
+     * {@code $row.column} for a variable {@code row} that names one row of {@code rowT}, trusted to hold exactly one
+     * value where {@code one}: the typing the general read and the call of {@code trustOne} reach for it, for code
+     * whose writer knows it wrote that read and nothing more (a set's record). Null where the row declares no column
+     * of that name or is late bound: such a read is the general read's to decide.
+     */
+    @com.legend.base.Nullable TypedSpec declaredColumn(String row, Type.RelationType rowT, String column, boolean one) {
+        Type.Column declared = rowT.isLateBound() ? null : rowT.column(column);
+        if (declared == null) {
+            return null;
+        }
+        ExprType oneRow = new ExprType(rowT, com.legend.compiler.element.type.Multiplicity.Bounded.ONE);
+        TypedSpec read = new TypedPropertyAccess(new TypedVariable(row, oneRow), declared.name(),
+                new ExprType(declared.type(), compose(oneRow.multiplicity(), declared.multiplicity())));
+        if (!one) {
+            return read;
+        }
+        List<com.legend.compiler.element.TypedFunction> trusts = ctx.findFunction(com.legend.builtin.Pure.Lite.TRUST_ONE);
+        if (trusts.size() != 1) {
+            return null;
+        }
+        return CallNodes.mint(ctx.implementations(), trusts.get(0), List.of(read),
+                new ExprType(read.info().type(), com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
+    }
+
+    /**
      * Multiplicity composition along a navigation path — ONE owner:
      * {@link Multiplicity#product} (audit sections 1d/1e: this copy's Var
      * arm silently dropped a variable source's cardinality across

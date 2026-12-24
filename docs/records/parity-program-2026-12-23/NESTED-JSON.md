@@ -11,14 +11,18 @@ are `stress::NJ_*` in `99-nested-services.pure`.
   there twice, and one list holds the same object twice.
 - **Each is a graph fetch by four routes:** the JSON given as the service's test data; the connection's own; over a second
   mapping that copies the objects; beneath one. A chain reads its connection's JSON, and two more give it as test data.
+  Where a test gives the data its connection holds another record, so an engine that read the wrong one would answer
+  wrongly: legend-engine reads the test's, beneath a chain too.
 - **Each is a projection too,** then kept by a value, sorted and cut, and counted by value, where the rows tell those
   apart: 115 services, one of them to a Relation.
 - **The answers** are computed in the same file from the records and each line's own Python. A projection's rows are what
   legend-engine answers of the same projection over a relational source: a row for each value, and one where there is
   none.
 - **On legend-engine** 123 of the 127 graph fetches answer the same. The other four filter in the query over a chain
-  (F179). It refuses every projection over a JSON connection (F178), so no engine checks those 115: the calculator alone
-  does.
+  (F179). It refuses every projection over a JSON connection (F178), so no engine judges those 115. Their rows were
+  checked another way: the same records as tables, and 15 of the projections (`One`, `One_Deep`, `Many`, `Many_Deep`;
+  plain, kept, cut and counted) over a relational mapping. legend-engine answers the calculator's rows in all 15, an
+  empty list in the middle of a list included.
 
 **What lite does with them** (2026-12-24, DuckDB): refuses all 242.
 

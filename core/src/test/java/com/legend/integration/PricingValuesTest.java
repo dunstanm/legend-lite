@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +54,7 @@ class PricingValuesTest extends AbstractDatabaseTest {
     private static final String TRADES = "#>{trade_capture::Store.TC_TRADE}#";
     private static final String AT_NOON = VALUATIONS + "->filter(v|$v.VALUATION_ID == 'NOON')";
     private static final String SETS = "#>{risk_core::Store.RSK_SCENARIO_SET}#";
+    private static final String CONTRACTS = "#>{pricing::Store.PR_TERMS}#->select(~[INSTRUMENT_ID])";
 
     private static final Lean.Held MODELS = new Lean.Held();
 
@@ -68,7 +70,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
         /** Where its tables are not keyed, a row can be there twice, as on a database that declares keys and enforces none. */
         Book(String seed, boolean keyed) throws Exception {
             TestBackend backend = LaneFloor.backend();
-            session = backend.openSession();
+            // a server's session has no place of its own for the seed's tables
+            session = backend.inProcess() ? backend.openSession() : backend.openWorkspaceSession();
             String made = model(backend, seed);
             model = keyed ? made : made.replaceAll("( [A-Z]+(\\(\\d+\\))?) PRIMARY KEY", "$1 NOT NULL");
             MODELS.run(model, "|#>{core_calendar::Store.CC_CALENDAR}#->size()", "pricing::SeededRuntime", session);
@@ -252,7 +255,92 @@ class PricingValuesTest extends AbstractDatabaseTest {
         }
         try (Book book = new Book(seed(tables))) {
             assertWorth(quantLib(l -> l.startsWith("NOON|MAIN|" + name + "|")), book.values(AT_NOON, TRADES, "MAIN"));
+            assertPaid(resource("quantlib-cashflows.csv").lines().filter(l -> l.startsWith("NOON," + name + ",")).toList(), book.rows("|pricing::cashflows(" + AT_NOON + ", " + CONTRACTS + ")"));
         }
+    }
+
+    /** What each contract still pays, cashflow by cashflow, against QuantLib's schedule of it: every day, and every part of a year.  A
+     *  later valuation pays what NOON's does after its own day, but for a contract whose terms were corrected since, which the file has. */
+    @Test
+    void aContractStillPaysWhatQuantLibSaysOnTheDaysItSays() throws Exception {
+        List<String> kept = resource("quantlib-cashflows.csv").lines().skip(1).toList();
+        Map<String, String> days = Map.of("NOON", "2026-12-21", "EVENING", "2026-12-21", "SEPTEMBER", "2027-09-20");
+        List<String> expected = new ArrayList<>();
+        days.forEach((at, day) -> {
+            List<String> own = kept.stream().filter(l -> l.startsWith(at + ",")).toList();
+            Set<String> corrected = own.stream().map(l -> l.split(",")[1]).collect(Collectors.toSet());
+            expected.addAll(own);
+            if (!at.equals("NOON")) {
+                kept.stream().filter(l -> l.startsWith("NOON,")).filter(l -> !corrected.contains(l.split(",")[1]) && l.split(",")[13].compareTo(day) > 0).forEach(l -> expected.add(at + l.substring(4)));
+            }
+        });
+        try (Book book = new Book(resource("book.csv")).withDays("%2025-06-01", "%2037-06-30")) {
+            // asked together, as one query's valuations are
+            assertPaid(expected, book.rows("|pricing::cashflows(" + in(VALUATIONS, "VALUATION_ID", List.copyOf(days.keySet())) + ", " + CONTRACTS + ")"));
+        }
+    }
+
+    /** A contract's fixed and term-rate cashflows, booked back as another system's would be, are worth what its payouts are: a known
+     *  amount's too, one whose eve is a closed day, and a leg of no notional's. */
+    @Test
+    void aContractsCashflowsBookedBackAreWorthWhatItsPayoutsAre() throws Exception {
+        List<String> names = List.of("Small EURIBOR swap", "Short first period", "Rolls on third Wednesdays", "Fixes 5 days before", "Paid on a Monday");
+        Map<String, List<String>> tables = tables(resource("book.csv"));
+        try (Book book = new Book(resource("book.csv")).withDays("%2025-06-01", "%2037-06-30")) {
+            for (String row : book.rows("|pricing::cashflows(" + AT_NOON + ", " + in(CONTRACTS, "INSTRUMENT_ID", names) + ")")) {
+                String[] cells = row.split("\\|", -1);
+                cells[1] += " again";
+                tables.get("PR_CASHFLOW").add(Arrays.stream(cells).skip(1).map(c -> c.equals("null") ? "" : c).collect(Collectors.joining(",")));
+            }
+        }
+        // each again as a contract of those cashflows alone, held and paid for as the first is
+        for (String name : names) {
+            long booked = tables.get("PR_CASHFLOW").stream().filter(r -> r.startsWith(name + " again,")).count();
+            tables.forEach((table, rows) -> {
+                if (table.startsWith("TC_TRADE") || table.equals("PR_TERMS")) {
+                    for (String row : List.copyOf(rows.subList(3, rows.size()))) {
+                        if (row.startsWith(name + ",")) {
+                            String[] cells = Arrays.stream(row.split(",", -1)).map(c -> c.equals(name) ? name + " again" : c).toArray(String[]::new);
+                            if (table.equals("PR_TERMS")) {
+                                cells[6] = String.valueOf(booked);
+                            }
+                            rows.add(String.join(",", cells));
+                        }
+                    }
+                }
+            });
+        }
+        try (Book book = new Book(seed(tables)).withDays("%2025-06-01", "%2037-06-30")) {
+            Map<String, Double> found = book.values(AT_NOON, in(TRADES, "TRADE_ID", Stream.concat(names.stream(), names.stream().map(n -> n + " again")).toList()), "MAIN");
+            List<String> payouts = found.keySet().stream().filter(k -> k.contains("|PAYOUT|") && !k.contains(" again|")).toList();
+            assertEquals(9, payouts.size(), "the payouts booked back");
+            for (String payout : payouts) {
+                String again = payout.replaceFirst("\\|PAYOUT\\|", " again|PAYOUT|");
+                assertEquals(found.get(payout), found.getOrDefault(again, Double.NaN), TOLERANCE, again);
+            }
+        }
+    }
+
+    /** Cashflows as the library gives them against the file's: the same rows, every cell the same, and a number to 12 places. */
+    private static void assertPaid(List<String> expected, List<String> found) {
+        Map<String, String[]> want = new TreeMap<>();
+        expected.forEach(l -> want.put(String.join("|", Arrays.copyOf(l.split(",", -1), 5)), l.split(",", -1)));
+        Map<String, String[]> got = new TreeMap<>();
+        found.forEach(r -> assertNull(got.put(String.join("|", Arrays.copyOf(r.split("\\|", -1), 5)), r.split("\\|", -1)), r + " is there twice"));
+        assertEquals(String.join("\n", want.keySet()), String.join("\n", got.keySet()), "the cashflows still to be paid");
+        List<String> wrong = new ArrayList<>();
+        want.forEach((key, cells) -> {
+            for (int i = 5; i < cells.length; i++) {
+                // an empty cell of the file is no value at all
+                String kept = cells[i].isEmpty() ? "null" : cells[i];
+                String lite = got.get(key)[i];
+                boolean isText = i < 14 || kept.equals("null") || lite.equals("null");
+                if (!(isText ? kept.equals(lite) : Math.abs(Double.parseDouble(kept) - Double.parseDouble(lite)) <= 1e-12)) {
+                    wrong.add(key + ", cell " + i + ": QuantLib " + kept + ", lite " + lite);
+                }
+            }
+        });
+        assertEquals(List.of(), wrong);
     }
 
     /** What is wrong with a trade or its contract is said once, and what is wrong with a payout names it. */
@@ -289,6 +377,7 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A payment with no curve|FEE|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
             A price and no payment|A price and no payment|MISSING_PAYMENT|it has a price and no payment
             A quantity below zero|A quantity below zero|INVALID_TRADE|its quantity is below 0
+            A shift before its calendar|FLOATING|MISSING_CALENDAR_DAY|a calendar does not reach a day it needs
             A shift over no days|FLOATING|INVALID_PAYOUT|its shift leaves a period no days to read its rate over
             A side not known|A side not known|INVALID_TRADE|its side is not one trade-capture knows
             A status not known|A status not known|INVALID_TRADE|its status is not one trade-capture knows
@@ -296,6 +385,7 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A timing not known|FIXED|INVALID_PAYOUT|its timing is not on the list: PERIOD_MIDDLE
             An Australian FRA|FLOATING|UNPRICED_TERMS|it is paid at PERIOD_START_DISCOUNTED_AFMA
             An FRA not fixed|FLOATING|MISSING_FIXING|EUR-EURIBOR-3M on 2026-12-18
+            An amount in yen|AMOUNT|MISSING_DISCOUNT_BINDING|the model has no curve for JPY under EUR_ESTR
             An averaged rate|FLOATING|UNPRICED_TERMS|its overnight rate is AVERAGED
             An index with a convention not known|FLOATING|MISSING_RATE_INDEX|EUR-ODD leaves out a convention, or names one that is not on the list
             An index with no conventions|FLOATING|MISSING_RATE_INDEX|EUR-NONE has no conventions
@@ -436,10 +526,37 @@ class PricingValuesTest extends AbstractDatabaseTest {
             The same swap with the fund|FLOATING|CURVE_KNOT_INVALID|NOT ONE TODAY has a knot it cannot use in market NOON
             """;
 
+    /** Cashflows of the contract booked in many wrong ways, and why pricing::cashflows stops at each. */
+    private static final Map<String, String> BOOKED_WRONG = Map.of(
+            "KIND", "INVALID_CASHFLOW: number 1 is of a kind that is not on the list, OVERNIGHT",
+            "SIGN", "INVALID_CASHFLOW: number 1 has a sign, a part of a year, an amount or a rate it cannot have",
+            "PAID BEFORE IT STARTS", "INVALID_CASHFLOW: number 1 has dates out of order",
+            "NO INDEX", "INVALID_CASHFLOW: number 1 does not say what its rate is read over",
+            "OVERNIGHT INDEX", "INVALID_CASHFLOW: number 1 reads a term rate from EUR-ESTR, an overnight one",
+            "INDEX NOT KNOWN", "MISSING_RATE_INDEX: EUR-NONE has no conventions",
+            "INDEX HALF STATED", "MISSING_RATE_INDEX: EUR-ODD leaves out a convention, or names one that is not on the list",
+            "DUE TOO LATE", "INVALID_CASHFLOW: number 1 is due after 2173, which no curve reaches");
+
+    /** Those that only a market stops: a curve it lacks or has twice, a fixing it lacks or has twice. */
+    private static final List<String> BOOKED_ON_NO_MARKET = List.of("CURRENCY WITH NO CURVE", "CURRENCY WITH TWO", "INDEX WITH NO CURVE", "INDEX WITH TWO", "NOT FIXED", "FIXED TWICE");
+
     @Test
     void aTradeThatCannotBeValuedIsRefusedByName() throws Exception {
         String shown = "->project(~[trade: r|$r.TRADE_ID, part: r|$r.PART_ID, reason: r|$r.REASON, detail: r|$r.DETAIL])";
-        try (Book book = new Book(with(resource("book.csv"), resource("refused.csv")), false).withDays("%2025-06-01", "%2037-06-30")) {
+        Map<String, List<String>> tables = tables(with(resource("book.csv"), resource("refused.csv")));
+        // one cashflow of the contract booked in many wrong ways, as a contract of its own
+        for (String leg : Stream.concat(BOOKED_WRONG.keySet().stream(), BOOKED_ON_NO_MARKET.stream()).toList()) {
+            tables.get("PR_TERMS").add("Wrong: " + leg + ",2000-01-01,2000-01-01 09:00:00,9999-12-31,9999-12-31 00:00:00,1,1,0");
+            List<String> booked = tables.get("PR_CASHFLOW").stream().filter(r -> r.startsWith("Booked in many wrong ways,1," + leg + ",")).toList();
+            assertEquals(1, booked.size(), leg);
+            tables.get("PR_CASHFLOW").add(booked.get(0).replaceFirst("Booked in many wrong ways", "Wrong: " + leg));
+            // and once more in a currency that nothing else of any contract is paid in
+            if (leg.equals("CURRENCY WITH NO CURVE")) {
+                tables.get("PR_TERMS").add("Wrong: NOK,2000-01-01,2000-01-01 09:00:00,9999-12-31,9999-12-31 00:00:00,1,1,0");
+                tables.get("PR_CASHFLOW").add(booked.get(0).replaceFirst("Booked in many wrong ways", "Wrong: NOK").replace(",CHF,", ",NOK,"));
+            }
+        }
+        try (Book book = new Book(seed(tables), false).withDays("%2025-06-01", "%2037-06-30")) {
             assertEquals(REFUSED, lines(book.rows("|pricing::refusals(" + AT_NOON + ", " + TRADES + ", 'MAIN')" + shown)));
             assertEquals(REFUSED_FOR_ITS_CURVES, lines(book.rows("|pricing::refusals(" + AT_NOON + ", " + TRADES
                     + "->filter(t|$t.TRADE_ID->in(['EURIBOR 1W leg', 'EURIBOR leg fixed today', 'Fixes 5 days before', 'ESTR swap 5y',"
@@ -474,6 +591,31 @@ class PricingValuesTest extends AbstractDatabaseTest {
                             TRADES + "->filter(t|$t.TRADE_ID->in(['" + refused.getKey() + "', 'At its par rate']))", "MAIN"), function);
                     assertTrue(e.getMessage().contains(refused.getValue()), function + ": " + e.getMessage());
                 }
+            }
+
+            // asked what it still pays, a contract whose terms cannot be used stops the query with the same words, and so does a
+            // valuation that cannot be made; what only its market lacks stops nothing, as no market is read
+            for (Map.Entry<String, String> refused : Map.of(
+                    "A leg lost", "MISSING_TERMS: A leg lost counts 2 rows and has 1 (contract A leg lost, at NOON)",
+                    "A day count not known", "INVALID_PAYOUT: its day count, ACT_364, is not on the list (contract A day count not known, FIXED, at NOON)",
+                    "Pays past its calendar", "MISSING_CALENDAR_DAY: a calendar does not reach a day it needs (contract Pays past its calendar, FIXED, at NOON)",
+                    "Fixes before its calendar", "MISSING_CALENDAR_DAY: a calendar does not reach a day it needs (contract Fixes before its calendar, FLOATING, at NOON)",
+                    "A shift before its calendar", "MISSING_CALENDAR_DAY: a calendar does not reach a day it needs (contract A shift before its calendar, FLOATING, at NOON)",
+                    "A shift over no days", "INVALID_PAYOUT: its shift leaves a period no days to read its rate over (contract A shift over no days, FLOATING, at NOON)").entrySet()) {
+                Exception e = assertThrows(Exception.class, () -> book.rows("|pricing::cashflows(" + AT_NOON + ", " + in(CONTRACTS, "INSTRUMENT_ID", List.of(refused.getKey(), "At its par rate")) + ")"));
+                assertTrue(e.getMessage().contains(refused.getValue()), e.getMessage());
+            }
+            Exception unmade = assertThrows(Exception.class, () -> book.rows("|pricing::cashflows(" + in(VALUATIONS, "VALUATION_ID", List.of("SUNDAY")) + ", " + in(CONTRACTS, "INSTRUMENT_ID", List.of("At its par rate")) + ")"));
+            assertTrue(unmade.getMessage().contains("MISSING_MARKET: SUNDAY is not on file (contract At its par rate, at SUNDAY)"), unmade.getMessage());
+            Map.of("A fixing missing", 8, "An index with no curve", 8, "A currency with no curve", 4, "An amount in yen", 1).forEach((lacking, cashflows) ->
+                    assertEquals(cashflows, book.rows("|pricing::cashflows(" + AT_NOON + ", " + in(CONTRACTS, "INSTRUMENT_ID", List.of(lacking)) + ")").size(), lacking));
+            // a cashflow another system booked is held to what pricing::values holds it to, but for its market
+            BOOKED_WRONG.forEach((leg, why) -> {
+                Exception e = assertThrows(Exception.class, () -> book.rows("|pricing::cashflows(" + AT_NOON + ", " + in(CONTRACTS, "INSTRUMENT_ID", List.of("Wrong: " + leg, "At its par rate")) + ")"), leg);
+                assertTrue(e.getMessage().contains(why + " (contract Wrong: " + leg + ", " + leg + ", at NOON)"), e.getMessage());
+            });
+            for (String leg : Stream.concat(BOOKED_ON_NO_MARKET.stream(), Stream.of("NOK")).toList()) {
+                assertEquals(1, book.rows("|pricing::cashflows(" + AT_NOON + ", " + in(CONTRACTS, "INSTRUMENT_ID", List.of("Wrong: " + leg)) + ")").size(), leg);
             }
         }
     }
@@ -749,8 +891,9 @@ class PricingValuesTest extends AbstractDatabaseTest {
     void itsSqlOnlyGetsShorter() throws Exception {
         TestBackend backend = LaneFloor.backend();
         List<String> wrong = new ArrayList<>();
-        for (Map.Entry<String, String> query : Map.of("values", "", "results", "", "scenarioValues", ", " + SETS).entrySet()) {
-            int size = Compiler.query(Compiler.compileModel(model(backend, "")), "|pricing::" + query.getKey() + "(" + VALUATIONS + ", " + TRADES + query.getValue() + ", 'MAIN')")
+        String valued = ", " + TRADES + ", 'MAIN')";
+        for (Map.Entry<String, String> query : Map.of("values", valued, "results", valued, "scenarioValues", ", " + TRADES + ", " + SETS + ", 'MAIN')", "cashflows", ", " + CONTRACTS + ")").entrySet()) {
+            int size = Compiler.query(Compiler.compileModel(model(backend, "")), "|pricing::" + query.getKey() + "(" + VALUATIONS + query.getValue())
                     .executionPlan("pricing::KeptRuntime").answerSql().statement().length();
             int pin = resource("sizes.tsv").lines().map(l -> l.split("\t")).filter(l -> l[0].equals(backend.name()) && l[1].equals(query.getKey()))
                     .mapToInt(l -> Integer.parseInt(l[2])).findFirst().orElse(0);

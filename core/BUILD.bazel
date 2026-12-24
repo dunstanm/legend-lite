@@ -3168,6 +3168,36 @@ junit_test(
     visibility = ["//gates:__pkg__"],
 )
 
+# THE PRICING LIBRARY ON SNOWFLAKE (docs/designs/2026-12-20-pricing-v1-linear-rates.md, "Where it runs"): two small
+# swaps, what each is worth and what it still pays, in a schema of the test's own. An account's, as the warehouses'
+# other lanes, which say why
+junit_test(
+    name = "pricing_snowflake_test",
+    memory_mb = 1024,
+    size = "large",
+    data = _PRICING_PROJECT,
+    env = _PRICING_ENV,
+    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    jvm_flags = [
+        "-Dlegend.test.lane=snowflake",
+        # Snowflake's Arrow result format reads direct buffers, which JDK 17+ opens only on request
+        "--add-opens=java.base/java.nio=ALL-UNNAMED",
+    ],
+    select = ["--select-method=com.legend.integration.PricingValuesTest#aSmallSwapIsWorthTheSameOnEveryDatabase"],
+    tags = [
+        "manual",
+        "no-remote-exec",
+        "no-sandbox",
+        "requires-network",
+    ],
+    runtime_deps = [
+        ":core_tests_lib",
+        ":drivers",
+        "@snowflake_jdbc//jar",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
 # A GUARDED RAISE INSIDE A LAMBDA ON CLICKHOUSE (2026-11-20, the warm lane's finding): ClickHouse evaluates every
 # branch of a CASE inside a lambda, so the dialect writes a raise there with its own guard; on the embedded ClickHouse,
 # valid text in a map's substring answers and a text out of range still raises (ClickHouseLambdaRaiseServerTest; the

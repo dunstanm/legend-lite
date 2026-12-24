@@ -180,9 +180,20 @@ SHAPES = [
 ]
 
 # how the mapping reaches the JSON: from the test's data; from its connection's; over a mapping that copies each object;
-# beneath one. A chain reads its connection's JSON, and GIVEN its test's.
+# beneath one. A chain reads its connection's JSON, and GIVEN its test's. Where the test gives the data the connection
+# holds OTHER, so that an answer says which of the two was read.
 ROUTES = ("direct", "held", "over", "under")
 GIVEN = {"over_given": "over", "under_given": "under"}
+CONNECTIONS = {"held": "nested::Json", "over": "nested::Json", "under": "nested::Json"}
+OTHER = [{"id": 99, "main": {"name": "Z", "code": "z1", "city": "Oslo", "staff": [{"who": "Zed", "age": 50}]},
+          "firms": [{"name": "Z", "code": "z2", "city": "Oslo", "staff": [{"who": "Zoe", "age": 51}]}]}]
+
+
+def mapped(shape: Shape, route: str) -> str:
+    """The mapping a route's services run over."""
+    return f"{shape.name}_{'direct' if route == 'held' else GIVEN.get(route, route)}"
+
+
 
 
 def objects(shape: Shape) -> list[dict]:
@@ -292,17 +303,17 @@ COPY = mapping("Copy", SRC, MID, {"Group": {p: f"$src.{p}" for p in ("id", "main
 
 
 def runtime(shape: Shape, route: str) -> str:
-    name = f"{shape.name}_{route}"
-    chain = {"direct": "", "over": "nested::map::Copy", "under": f"nested::map::{name}_First"}[route]
+    name, over = f"{shape.name}_{route}", mapped(shape, route)
+    chain = {"over": "nested::map::Copy", "under": f"nested::map::{over}_First"}.get(GIVEN.get(route, route), "")
     first = f"\n            chain:\n               #{{\n                  ModelChainConnection\n                  {{\n                     mappings: [ {chain} ];\n                  }}\n               }}#," if chain else ""
     return f"""Runtime nested::run::{name}
 {{
-   mappings: [ nested::map::{name} ];
+   mappings: [ nested::map::{over} ];
    connections:
    [
       ModelStore:
          [{first}
-            json: nested::Json
+            json: {CONNECTIONS.get(route, "nested::Other")}
          ]
    ];
 }}"""
@@ -321,8 +332,8 @@ def query(shape: Shape, form: str) -> str:
                    f"->project([x | $x.id, x | $x.{shape.path}], ['id', 'leaf'])" + rows(shape, form)[0])
 
 
-def data_text() -> str:
-    return json.dumps(RECORDS, separators=(",", ":"))
+def data_text(records: list[dict]) -> str:
+    return json.dumps(records, separators=(",", ":"))
 
 
 ROUTE_WORDS = {"direct": "", "held": "_Held", "over": "_Over", "under": "_Under", "over_given": "_Over_Given",
@@ -346,8 +357,8 @@ def services() -> list[tuple[str, Shape, str, str]]:
 
 
 def service(name: str, shape: Shape, route: str, form: str) -> str:
-    graph, mapped = form == "graph", f"{shape.name}_{'direct' if route == 'held' else GIVEN.get(route, route)}"
-    data = "" if route in ("held", "over", "under") else """         data:
+    graph = form == "graph"
+    data = "" if route in CONNECTIONS else """         data:
          [
             connections:
             [
@@ -367,8 +378,8 @@ def service(name: str, shape: Shape, route: str, form: str) -> str:
    execution: Single
    {{
       query: {query(shape, form)};
-      mapping: nested::map::{mapped};
-      runtime: nested::run::{mapped};
+      mapping: nested::map::{mapped(shape, route)};
+      runtime: nested::run::{shape.name}_{route};
    }}
    testSuites:
    [
@@ -414,10 +425,10 @@ def features() -> dict[str, set[str]]:
     out = {}
     for name, shape, route, _form in services():
         said = {"E2  Pure/M2M ~src", f"NJ {READS[shape.name.split('_')[0]]}",
-                "NJ a connection's JSON" if route in ("held", "over", "under") else "NJ a test's JSON"}
+                "NJ a connection's JSON" if route in CONNECTIONS else "NJ a test's JSON"}
         if GIVEN.get(route, route) in CHAINS:
             said.add(f"NJ {CHAINS[GIVEN.get(route, route)]}")
-        if shape.name.endswith("_Deep"):
+        if shape.name.endswith("_Deep") or shape.name == "Values_Main":
             said.add("NJ two levels")
         out[f"stress::{name}"] = said
     return out
@@ -435,11 +446,15 @@ def render(every=None) -> str:
     every = every or services()
     used = list(dict.fromkeys((s.name, GIVEN.get(r, r)) for _n, s, r, _f in every if r != "held"))
     by = {s.name: s for s in SHAPES}
+
+    def connection(name: str, records: list[dict]) -> str:
+        return (f"JsonModelConnection {name}\n{{\n   class: {SRC}::Group;\n"
+                f"   url: 'data:application/json,{data_text(records)}';\n}}")
     return "\n\n".join([
         HEADER.format(n=len(every)),
         "###Pure\n" + "\n".join([classes(SRC, SOURCE), classes(MID, BETWEEN), classes(TO, PROPERTIES)]),
         "###Mapping\n" + COPY, "\n\n".join(route_mappings(by[s], r) for s, r in used),
-        f"###Connection\nJsonModelConnection nested::Json\n{{\n   class: {SRC}::Group;\n   url: 'data:application/json,{data_text()}';\n}}",
-        f"###Data\nData nested::Records\n{{\n   ExternalFormat\n   #{{\n      contentType: 'application/json';\n      data: '{data_text()}';\n   }}#\n}}",
-        "###Runtime", "\n\n".join(runtime(by[s], r) for s, r in used),
+        "###Connection\n" + connection("nested::Json", RECORDS) + "\n\n" + connection("nested::Other", OTHER),
+        f"###Data\nData nested::Records\n{{\n   ExternalFormat\n   #{{\n      contentType: 'application/json';\n      data: '{data_text(RECORDS)}';\n   }}#\n}}",
+        "###Runtime", "\n\n".join(runtime(by[s], r) for s, r in dict.fromkeys((s.name, r) for _n, s, r, _f in every)),
         "###Service", "\n\n".join(service(*e) for e in every)]) + "\n"
