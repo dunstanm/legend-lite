@@ -337,8 +337,8 @@ model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSup
 semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionInFilter	same	refused	the store functions over arrays (array_max and the like)
 semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionsInMapping	same	refused	the store functions over arrays (array_max and the like)
 semi-structured	meta::relational::tests::semistructured::chain::testComplexChainInStoreLanguage	same	refused	the store functions over arrays (array_max and the like)
-semi-structured	meta::relational::tests::semistructured::composition::testEmbeddedMappingSemiStructuredAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::composition::testSemiStructuredThenDerivedPrimitivePropertyAccess	same	refused	a Binding on a column
+semi-structured	meta::relational::tests::semistructured::composition::testEmbeddedMappingSemiStructuredAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::composition::testSemiStructuredThenDerivedPrimitivePropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::explode::testAggregationAggregateExplodedPropertyInsideProject	same	refused	the store function explodeSemiStructured
 semi-structured	meta::relational::tests::semistructured::explode::testAggregationAggregateExplodedPropertyUsingGroupBy	same	refused	the store function explodeSemiStructured
 semi-structured	meta::relational::tests::semistructured::explode::testCanProperlyMixExtractAndExplode	same	refused	the store function explodeSemiStructured
@@ -357,123 +357,123 @@ semi-structured	meta::relational::tests::semistructured::extract::testAllDataTyp
 semi-structured	meta::relational::tests::semistructured::extract::testArrayElementNoFlattenAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::extract::testDotAndBracketNotationAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::extract::testExtractEnumProperty	same	wrong	a value differs
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexing	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexingFollowedBySubType	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlattening	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlatteningFollowedBySubType	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiFlatten	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiLevelFlatten	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiLevelFlattenMerging	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyArrayIndexing	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyFiltering	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyFlattening	same	refused	a Binding on a column
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexing	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexingFollowedBySubType	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlattening	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlatteningFollowedBySubType	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiFlatten	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiLevelFlatten	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiLevelFlattenMerging	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyArrayIndexing	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyFiltering	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyFlattening	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
 semi-structured	meta::relational::tests::semistructured::flattening::testMultiArrayOlapWithNestedIfExists	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectAt	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectFold	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectIsEmpty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectIsNotEmpty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectSize	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterAtIndex	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirst	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstInIfElse	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstJoinStrings	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstWithEnumComparison	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFold	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterJoinStrings	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterJoinStringsPrefixSuffix	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterMap	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterOnly	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterSize	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterWithIsEmpty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyArrayIndexing	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyArrayIndexingFollowedBySubType	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyFlattening	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyFlatteningFollowedBySubType	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiFlatten	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiLevelFlatten	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiLevelFlattenMerging	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayConcatenate	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayGroupByAggJoin	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayInJoinWithFilter	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayWithReplace	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitivePropertyArrayIndexing	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitivePropertyFiltering	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitivePropertyFlattening	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredSubAggregation	same	refused	a Binding on a column
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectAt	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectFold	same	refused	unnamed: NotImplementedException: object-space expression node TypedFold is not substitutable yet (HN vocabul
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectIsEmpty	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectIsNotEmpty	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectSize	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterAtIndex	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirst	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstInIfElse	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstJoinStrings	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstWithEnumComparison	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFold	same	refused	unnamed: NotImplementedException: object-space expression node TypedFold is not substitutable yet (HN vocabul
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterJoinStrings	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterJoinStringsPrefixSuffix	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterMap	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterOnly	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterSize	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterWithIsEmpty	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyArrayIndexing	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyArrayIndexingFollowedBySubType	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyFlattening	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyFlatteningFollowedBySubType	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiFlatten	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiLevelFlatten	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiLevelFlattenMerging	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayConcatenate	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayGroupByAggJoin	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayInJoinWithFilter	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayWithReplace	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitivePropertyArrayIndexing	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitivePropertyFiltering	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitivePropertyFlattening	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredSubAggregation	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredSubAggregationDeep	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtBaseClass	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClass	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClassNested	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClassNestedUsingProjectWithFunctions	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtBaseClass	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtSubClass	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtSubClassNested	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtSubClassNestedUsingProjectWithFunctions	same	refused	a Binding on a column
+semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtBaseClass	same	same	
+semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClass	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClassNested	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClassNestedUsingProjectWithFunctions	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtBaseClass	same	same	
+semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtSubClass	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtSubClassNested	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtSubClassNestedUsingProjectWithFunctions	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::join::testJoinOnSemiStructuredProperty	same	refused	the store function explodeSemiStructured
 semi-structured	meta::relational::tests::semistructured::join::testJoinOnSemiStructuredPropertyWithQPFilter	same	refused	the store function explodeSemiStructured
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchComplexProperty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchMultilevel	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithComplexFilter	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithDifferentMultiplicities	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithMultipleProject	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithMultipleProjectUsingCol	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithVariableAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchComplexProperty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchMultilevel	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithComplexFilter	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithDifferentMultiplicities	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithMultipleProject	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithMultipleProjectUsingCol	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithVariableAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::multiBinding::relationFunctionMapping::testSemiStructuredPropertyAccessFromMultipleBindingMapping	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredPropertyAccessFromMultipleBindingMapping	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredPropertyAccessFromSingleBindingMapping	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredRelOpWithJoinPropertyAccessFromMultipleBindingMapping	same	refused	a Binding on a column
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchComplexProperty	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchMultilevel	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithComplexFilter	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithDifferentMultiplicities	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithMultipleProject	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithMultipleProjectUsingCol	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithVariableAccess	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchComplexProperty	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchMultilevel	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithComplexFilter	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithDifferentMultiplicities	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithMultipleProject	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithMultipleProjectUsingCol	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithVariableAccess	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::multiBinding::relationFunctionMapping::testSemiStructuredPropertyAccessFromMultipleBindingMapping	same	same	
+semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredPropertyAccessFromMultipleBindingMapping	same	same	
+semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredPropertyAccessFromSingleBindingMapping	same	same	
+semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredRelOpWithJoinPropertyAccessFromMultipleBindingMapping	same	same	
 semi-structured	meta::relational::tests::semistructured::nested::testNestedExplode	same	refused	the store function explodeSemiStructured
-semi-structured	meta::relational::tests::semistructured::parseJson::testParseJsonInMapping	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithEnumConst	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithStringConst	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithWithIfElseLogicEnum	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterWithSemiStructuredProperty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByOnEnumProperty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByWithSemiStructuredProperty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIfElseLogicOnEnumProperties	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPropertyAccessAfterAt	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccessCombined	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testNestedSemiStructuredPropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredArrayElementAccessComplex	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredArrayElementAccessPrimitive	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredDifferentDataTypePropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSingleSemiStructuredPropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccessParallel	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithEnumConst	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithStringConst	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithWithIfElseLogicEnum	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testFilterWithSemiStructuredProperty	same	refused	a Binding on a column
+semi-structured	meta::relational::tests::semistructured::parseJson::testParseJsonInMapping	same	refused	a model connection of objects as the source
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithEnumConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithStringConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithWithIfElseLogicEnum	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByOnEnumProperty	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIfElseLogicOnEnumProperties	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPropertyAccessAfterAt	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccessCombined	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testNestedSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredArrayElementAccessComplex	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredArrayElementAccessPrimitive	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredDifferentDataTypePropertyAccess	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSingleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccessParallel	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithEnumConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithStringConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithWithIfElseLogicEnum	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::testFilterWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
 semi-structured	meta::relational::tests::semistructured::simple::testFilterWithSemiStructuredPropertyAccessAtNestedProperty	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::simple::testGroupByOnEnumProperty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testGroupByWithSemiStructuredProperty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testIfElseLogicOnEnumProperties	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testIsEmptyCheckOnSemiStructuredPropertyAccessAfterAt	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccessCombined	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testNestedSemiStructuredPropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredArrayElementAccessComplex	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredArrayElementAccessPrimitive	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredDifferentDataTypePropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredPropertyAccessAtNestedProperty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredPropertyAccessAtNestedPropertyWithProjectFunctions	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testSingleSemiStructuredPropertyAccess	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testSortByOnEnumProperty	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::simple::testSortByWithSemiStructuredProperty	same	refused	a Binding on a column
+semi-structured	meta::relational::tests::semistructured::simple::testGroupByOnEnumProperty	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::testGroupByWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testIfElseLogicOnEnumProperties	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testIsEmptyCheckOnSemiStructuredPropertyAccessAfterAt	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccessCombined	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testNestedSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredArrayElementAccessComplex	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredArrayElementAccessPrimitive	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredDifferentDataTypePropertyAccess	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredPropertyAccessAtNestedProperty	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredPropertyAccessAtNestedPropertyWithProjectFunctions	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::simple::testSingleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testSortByOnEnumProperty	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::testSortByWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
 semi-structured	meta::relational::tests::semistructured::typeFunctions::relationFunctionMapping::testSemiStructuredTypeNameFunctionUsageAfterArrayElementAccess	same	refused	typeName of a semi-structured value
 semi-structured	meta::relational::tests::semistructured::typeFunctions::relationFunctionMapping::testSemiStructuredTypeNameFunctionUsageAfterFlattenColSpec	same	refused	typeName of a semi-structured value
 semi-structured	meta::relational::tests::semistructured::typeFunctions::relationFunctionMapping::testSemiStructuredTypeNameFunctionUsageAfterFlattenFunction	same	refused	typeName of a semi-structured value
@@ -486,7 +486,7 @@ semi-structured	meta::relational::tests::semistructured::typeFunctions::testSemi
 semi-structured	meta::relational::tests::semistructured::typeFunctions::testSemiStructuredTypeNameFunctionUsageInFilter	same	refused	typeName of a semi-structured value
 semi-structured	meta::relational::tests::semistructured::typeFunctions::testSemiStructuredTypeNameFunctionUsageInProjectWithColSpecs	same	refused	typeName of a semi-structured value
 semi-structured	meta::relational::tests::semistructured::typeFunctions::testSemiStructuredTypeNameFunctionUsageInProjectWithFunctions	same	refused	typeName of a semi-structured value
-semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBinding	same	refused	a Binding on a column
-semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBindingAndFilter	same	refused	a Binding on a column
+semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBinding	same	refused	unnamed: MappingResolutionException: operation 'test::model::Person' names member set 'Type_A', which mapping
+semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBindingAndFilter	same	refused	unnamed: MappingResolutionException: operation 'test::model::Person' names member set 'Type_A', which mapping
 semi-structured	meta::relational::tests::semistructured::unionFlatten::testSemiStructuredUnionFlattenWithAssociation	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::wildcard::testWildcardPathInStoreLanguage	same	refused	the store functions over arrays (array_max and the like)
