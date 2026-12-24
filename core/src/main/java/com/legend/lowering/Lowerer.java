@@ -2165,16 +2165,9 @@ public final class Lowerer {
             throw new IllegalStateException("aggregate reduce must be a native reducer call, got "
                     + reduceBody.getClass().getSimpleName());
         }
-        // A SCALAR around the reducer — y|$y->average()->round(), or the
-        // reducer inside an arithmetic run (y|$y->sum() * 2 = times([sum(y), 2]))
-        SqlExpr around = aroundReducer(base, a, call);
-        if (around != null) {
-            return around;
-        }
-        // A SCALAR OVER SEVERAL REDUCERS, no condition (y|$y->max()->toOne() - $y->min()->toOne(): a range, the DataCube
-        // timeseries library's overPeriod, 2026-10-27) -- each reducer the aggregate it is, the arithmetic around them
-        // the scalar's, as under a condition
-        if (Aggregates.reducerOrNull(call.callee()) == null) {
+        // A SCALAR around reducers (y|$y->average()->round(), y|$y->sum() * 2, a range y|$y->max() - $y->min()): each
+        // reducer the aggregate it is, the arithmetic around them the scalar's, as under a condition
+        if (!reduces(call)) {
             return overReducers(base, a, reduceBody);
         }
         SqlAgg.Fn fn = Aggregates.reducerFor(call.callee());
@@ -2578,48 +2571,22 @@ public final class Lowerer {
         };
     }
 
-    /** The scalar-around-the-reducer shape: the ONE reducer among the
-     *  operands (direct, or inside an arithmetic run) lowers as the
-     *  aggregate, the rest as literals (no row scope), the scalar's rule
-     *  applies around it; null for any other shape. */
-    private @com.legend.base.Nullable SqlExpr aroundReducer(SqlSelect base, TypedAggCol a,
-            TypedNativeCall call) {
-        if (Aggregates.reducerOrNull(call.callee()) != null || call.args().isEmpty()) {
-            return null;
-        }
-        List<TypedNativeCall> reducers = new ArrayList<>();
-        for (TypedSpec arg : call.args()) {
-            for (TypedSpec e : arg instanceof TypedCollection run ? run.elements() : List.of(arg)) {
-                if (e instanceof TypedNativeCall rc && Aggregates.reducerOrNull(rc.callee()) != null) {
-                    reducers.add(rc);
-                }
-            }
-        }
-        if (reducers.size() != 1) {
-            return null;
-        }
-        TypedNativeCall reducer = reducers.get(0);
-        SqlExpr inner = aggValue(base, new TypedAggCol(a.name(), a.map(),
-                new TypedLambda(a.reduce().parameters(),
-                        List.of(reducer), a.reduce().info()),
-                a.order()));
-        java.util.function.Function<TypedSpec, SqlExpr> operand =
-                e -> e == reducer ? inner : scalar(e, noScope());
-        List<SqlExpr> wrapped = new ArrayList<>();
-        for (TypedSpec arg : call.args()) {
-            wrapped.add(arg instanceof TypedCollection run ? listLiteral(run, operand) : operand.apply(arg));
-        }
-        return written(call, wrapped);
+    /** Whether {@code call} reduces the group's values: a reducer, but {@code plus} written between values
+     *  ({@code $y->sum() + 1}), whose operands are a list in place and no group. */
+    private static boolean reduces(TypedNativeCall call) {
+        return Aggregates.reducerOrNull(call.callee()) != null && !(!call.args().isEmpty()
+                && call.args().get(0) instanceof TypedCollection run
+                && run.elements().stream().anyMatch(e -> !(e instanceof TypedVariable)));
     }
 
-    /** A reduce body of SEVERAL REDUCERS under a condition, or one reducer under a cast: each reducer of the reduce's
+    /** A reduce body of reducers under a condition, a cast or a scalar: each reducer of the reduce's
      *  collection lowers as the aggregate it is (one reducer's agg column, {@link #aggValue}), the condition, its arms,
      *  the casts and the arithmetic around them by the scalar's rule -- one CASE, which {@link Windows#windowize}
      *  windows reducer by reducer. A read of the collection other than a reducer's is the scalar rule's error (no row
      *  scope). */
     private SqlExpr overReducers(SqlSelect base, TypedAggCol a, TypedSpec e) {
         return switch (e) {
-            case TypedNativeCall c when Aggregates.reducerOrNull(c.callee()) != null -> aggValue(base,
+            case TypedNativeCall c when reduces(c) -> aggValue(base,
                     new TypedAggCol(a.name(), a.map(), new TypedLambda(a.reduce().parameters(), List.of(c), a.reduce().info()),
                             a.order()));
             case TypedIf i -> {
@@ -2628,6 +2595,16 @@ public final class Lowerer {
                 yield LeanRules.ofCase(MixedEncoding.lubCase(i.info().type(), thenB, elseB,
                         asCondition(i.condition(), () -> overReducers(base, a, i.condition())),
                         overReducers(base, a, thenB), elseB == null ? new SqlExpr.NullLit() : overReducers(base, a, elseB)));
+            }
+            // whether a group holds a value: their count
+            case TypedNativeCall c when c.args().size() == 1 && c.args().get(0) instanceof TypedVariable
+                    && (isFamily(c, Pure.AT_COLLECTION_IS_EMPTY) || isFamily(c, Pure.AT_COLLECTION_IS_NOT_EMPTY)) -> {
+                TypedSpec value = aggSelectorBody(a);
+                boolean empty = isFamily(c, Pure.AT_COLLECTION_IS_EMPTY);
+                yield SqlExpr.Call.of(empty ? SqlFn.LESS : SqlFn.GREATER,
+                        new SqlAgg.Reducer(SqlAgg.Fn.COUNT, value instanceof TypedVariable ? List.of()
+                                : List.of(scalar(value, (v, name) -> resolveOrThrow(base, name))), false, List.of()),
+                        new SqlExpr.IntLit(empty ? 1 : 0));
             }
             case TypedNativeCall c -> {
                 List<SqlExpr> args = new ArrayList<>();
