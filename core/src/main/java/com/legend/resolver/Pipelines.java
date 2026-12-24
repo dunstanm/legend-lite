@@ -766,6 +766,9 @@ public final class Pipelines {
             // View ~groupBy above slots — see groupByOverSlots
             case TypedGroupBy g when containsSlot(g.source()) ->
                     groupByOverSlots(g, targets, classFqn);
+            case com.legend.compiler.spec.typed.TypedExtend e
+                    when containsSlot(e.source()) || !navSteps(e.source()).isEmpty() ->
+                    walkExtend(e, demanded, demandedNavs, targets, prefixes, stripped, classFqn);
             // Mapping ~distinct above slots: the engine FORCES all-property
             // materialization under a distinct (§A.6) — every slot joins and
             // the distinct tuple is the FULL materialized row. Column list
@@ -793,8 +796,11 @@ public final class Pipelines {
                             outCols.add(c);
                         }
                     }
-                    for (String pfx : prefixes.values()) {
-                        if (prefixesBefore.contains(pfx)) {
+                    for (Map.Entry<String, String> slot : prefixes.entrySet()) {
+                        String pfx = slot.getValue();
+                        // a slot the list does not name is one only an expression or the filter reads: its rows
+                        // are joined for those, and the set is not distinct by them
+                        if (prefixesBefore.contains(pfx) || !d.columns().contains(slot.getKey())) {
                             continue;
                         }
                         for (Type.Column c : row.columns()) {
@@ -843,6 +849,25 @@ public final class Pipelines {
                             stripped, classFqn);
             default -> walkOpaque(n, classFqn);
         };
+    }
+
+    /** The values a mapping's {@code ~distinct} is over, computed above its slots. */
+    private static TypedSpec walkExtend(com.legend.compiler.spec.typed.TypedExtend e, Set<String> demanded,
+            Set<String> demandedNavs, @com.legend.base.Nullable TargetResolver targets,
+            Map<String, String> prefixes, Set<String> stripped, String classFqn) {
+        TypedSpec src = walk(e.source(), demanded, demandedNavs, targets, prefixes, stripped, classFqn);
+        List<TypedFuncCol> values = new ArrayList<>(e.columns().size());
+        List<Type.Column> row = new ArrayList<>(Type.requireRelationSchema(src.info().type()).columns());
+        List<Type.Column> old = Type.requireRelationSchema(e.info().type()).columns();
+        row.addAll(old.subList(old.size() - e.columns().size(), old.size()));
+        for (TypedFuncCol c : e.columns()) {
+            String rv = c.fn().parameters().get(0);
+            values.add(new TypedFuncCol(c.name(), new TypedLambda(c.fn().parameters(), c.fn().body().stream()
+                    .map(b -> rewriteRowReads(b, rv, prefixes, stripped, UnaryOperator.identity())).toList(),
+                    c.fn().info()), c.documentation()));
+        }
+        return new com.legend.compiler.spec.typed.TypedExtend(src, values,
+                new ExprType(Type.relation(new Type.RelationType(row)), Multiplicity.Bounded.ONE));
     }
 
     /** An unknown node above the slots is loud; a slot-free node passes. */

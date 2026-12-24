@@ -350,10 +350,12 @@ class CatalogUpstreamDiffTest {
     // 190 -> 192 (2026-12-24, the parity program's time-and-functions lane): meta::legend::lite::arraySum and
     // arrayToString, the store's array_sum and array_to_string, which answer nothing over an array with no element;
     // upstream has them as dynafunctions, not as Pure functions (NativeCatalogGovernanceTest, ENGINE_VOCAB_SHIMS)
-    // 192 -> 193 (2026-12-24, step 2(e) of docs/designs/2026-12-22-lakehouse-end-to-end.md, "Reading the past", signed by
+    // 192 -> 193 (2026-12-24, PR #535's audit): meta::legend::lite::valuesIn, a list property's values in a JSON document
+    // at its declared multiplicity (lite-INTERNAL, the JSON source's two readers); legend-engine reads a document in Java
+    // 193 -> 194 (2026-12-24, step 2(e) of docs/designs/2026-12-22-lakehouse-end-to-end.md, "Reading the past", signed by
     // the user 2026-12-22; register: lakehouse-for-vector-json): meta::lakehouse::forVectorJSON, the lakehouse's function
     // as legend-studio calls it, its declaration lite's own -- no open upstream source declares it
-    private static final int NOT_UPSTREAM_MAX = 193;
+    private static final int NOT_UPSTREAM_MAX = 194;
     private static final int MISSING_MAX = 191;
     private static final int UNREADABLE_MAX = 16;
 
