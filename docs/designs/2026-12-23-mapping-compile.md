@@ -58,8 +58,9 @@ Three steps, each landing alone, each proven by the typed trees being today's.
    filter, its own lines and its construction are typed from its own code, the construction against its own class, so
    every rule of a construction still runs for it. A value the parent's function refused is typed again in the
    child; a child whose parent's function raises is typed whole, and so is one that maps rows of another type than
-   its parent's (a join or a grouping of its own). An error is always the child's own code's, in its own words, and
-   nothing catches an error to try again. No new mechanism in the type-checker: one class finds the parts
+   its parent's (a join or a grouping of its own). An error is always the child's own code's, in its own words: a
+   parent's raise is caught once, where the child asks for the parent's function, and the child is then typed whole;
+   no error of the child's own typing is caught to try again. No new mechanism in the type-checker: one class finds the parts
    (`compiler.spec.ExtendedSet`), by the shape of the two functions as written, never by a function's name.
 
    The second half, nothing copied or written for the child, is built in step 2: the emitter that would stop writing
