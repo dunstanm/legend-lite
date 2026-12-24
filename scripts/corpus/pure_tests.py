@@ -29,6 +29,14 @@ INTERNALS = re.compile(
     r"|::propertyTreeConversion::")
 # DuckDB's own error, as its driver words every class of it
 DATABASE_RAISES = re.compile(r"^DataError: .*\b[A-Z][A-Za-z ]* Error: ")
+# a whole answer that differs for a reason found by running the query on legend-engine: the answer in full, so that any
+# other one is a difference of its own
+EXPLAINED = {
+    # as a service, legend-engine answers lite's names
+    'AssertFailed: expected: ["1,O", "2,O", "3,C", "Id,Entity Type"],'
+    ' actual: ["1,Organization", "2,Organization", "3,Company", "Id,Entity Type"]':
+        "the expected text is the database's stored codes, printed before the enumeration is applied",
+}
 XML = "::modelToModel::test::xmlStore::"
 
 # lite's message -> its cause, first match; a message none matches is refused under its own words, so a new refusal
@@ -89,6 +97,8 @@ def classify(test: str, kind: str, reason: str) -> tuple[str, str]:
     m = _JSON.match(reason)
     if m:
         return "wrong", json_difference(m[1], m[2])
+    if reason in EXPLAINED:
+        return "wrong", EXPLAINED[reason]
     if reason.startswith("AssertFailed: ") and "rows underivable" not in reason:
         return "wrong", "a value differs"
     if DATABASE_RAISES.search(reason):

@@ -356,7 +356,7 @@ semi-structured	meta::relational::tests::semistructured::explode::testSimplePrim
 semi-structured	meta::relational::tests::semistructured::extract::testAllDataTypesAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::extract::testArrayElementNoFlattenAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::extract::testDotAndBracketNotationAccess	same	same	
-semi-structured	meta::relational::tests::semistructured::extract::testExtractEnumProperty	same	wrong	a value differs
+semi-structured	meta::relational::tests::semistructured::extract::testExtractEnumProperty	same	wrong	the expected text is the database's stored codes, printed before the enumeration is applied
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexing	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexingFollowedBySubType	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlattening	same	refused	a navigation of several steps into a document
@@ -431,49 +431,49 @@ semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiS
 semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredRelOpWithJoinPropertyAccessFromMultipleBindingMapping	same	same	
 semi-structured	meta::relational::tests::semistructured::nested::testNestedExplode	same	refused	the store function explodeSemiStructured
 semi-structured	meta::relational::tests::semistructured::parseJson::testParseJsonInMapping	same	refused	a model connection of objects as the source
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithEnumConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithStringConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithWithIfElseLogicEnum	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterWithSemiStructuredProperty	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByOnEnumProperty	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByWithSemiStructuredProperty	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIfElseLogicOnEnumProperties	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPropertyAccessAfterAt	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccessCombined	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testNestedSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccessCombined	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testNestedSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredArrayElementAccessComplex	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredArrayElementAccessPrimitive	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredDifferentDataTypePropertyAccess	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSingleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccessParallel	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSingleSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccessParallel	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithEnumConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithStringConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithWithIfElseLogicEnum	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::testFilterWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testFilterWithSemiStructuredProperty	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testFilterWithSemiStructuredPropertyAccessAtNestedProperty	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::simple::testGroupByOnEnumProperty	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::testGroupByWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testGroupByWithSemiStructuredProperty	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testIfElseLogicOnEnumProperties	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testIsEmptyCheckOnSemiStructuredPropertyAccessAfterAt	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccessCombined	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testNestedSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccessCombined	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testNestedSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredArrayElementAccessComplex	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredArrayElementAccessPrimitive	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredDifferentDataTypePropertyAccess	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredPropertyAccessAtNestedProperty	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredPropertyAccessAtNestedPropertyWithProjectFunctions	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::simple::testSingleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testSingleSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testSortByOnEnumProperty	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::testSortByWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testSortByWithSemiStructuredProperty	same	same	
 semi-structured	meta::relational::tests::semistructured::typeFunctions::relationFunctionMapping::testSemiStructuredTypeNameFunctionUsageAfterArrayElementAccess	same	refused	typeName of a semi-structured value
 semi-structured	meta::relational::tests::semistructured::typeFunctions::relationFunctionMapping::testSemiStructuredTypeNameFunctionUsageAfterFlattenColSpec	same	refused	typeName of a semi-structured value
 semi-structured	meta::relational::tests::semistructured::typeFunctions::relationFunctionMapping::testSemiStructuredTypeNameFunctionUsageAfterFlattenFunction	same	refused	typeName of a semi-structured value
