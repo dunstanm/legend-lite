@@ -417,10 +417,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         // Phase 2b: each ingest's database, made from its datasets once the stores they read are indexed above (a
         // dataset made by a read of another store's table takes that table's columns). An ingest that cannot make
         // one is recorded and registers no database; the integrity pass throws its reason.
-        java.util.Set<String> freshIngests = new java.util.HashSet<>();
+        // every ingest by its name first: what one makes is asked of what it declares, whichever is made first
+        java.util.Map<String, com.legend.model.IngestDefinition> freshIngests = new java.util.HashMap<>();
         for (PackageableElement el : fresh) {
-            if (el instanceof com.legend.model.IngestDefinition) {
-                freshIngests.add(el.qualifiedName());
+            if (el instanceof com.legend.model.IngestDefinition ing) {
+                freshIngests.put(ing.qualifiedName(), ing);
             }
         }
         for (PackageableElement el : fresh) {
@@ -429,8 +430,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                 putAtId(ingests, id, ing);
                 try {
                     ingestDatabase(ing.database((db, schema, table) -> findTablePart(db, schema, table,
-                            new java.util.HashSet<>()), name -> freshIngests.contains(name)
-                                    || findIngest(name).isPresent()));
+                            new java.util.HashSet<>()), read -> ingestMakes(read.database(), read.name(),
+                                    name -> Optional.ofNullable(freshIngests.get(name)).or(() -> findIngest(name)))));
                 } catch (IllegalArgumentException e) {
                     ingestErrors.put(ing.qualifiedName(), e.getMessage());
                 }

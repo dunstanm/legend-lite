@@ -134,9 +134,10 @@ final class WrittenTimes {
             return;
         }
         check(format.times(), digits);
-        List<SqlDdl.Column> columns = ingest.ingest().datasets().stream().flatMap(d -> Ddl.createTable(
-                ctx.findOwnTableDefinition(ingest.qualifiedName(), d.name()).orElseThrow(), null).columns().stream())
-                .toList();
+        // a materialized view's columns are its function's, which no file's format writes
+        List<SqlDdl.Column> columns = ingest.ingest().datasets().stream().filter(d -> !ctx.isView(d)).flatMap(d ->
+                Ddl.createTable(ctx.findOwnTableDefinition(ingest.qualifiedName(), d.name()).orElseThrow(), null).columns()
+                        .stream()).toList();
         Set<String> overridden = new HashSet<>();
         for (Protocol.PIngestColumnOverride o : format.columnOverrides()) {
             check(o.times(), digits);

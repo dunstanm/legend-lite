@@ -76,6 +76,7 @@ class MaterializedViewTest {
                 Table BUSY (SYMBOL VARCHAR(12), QUOTES BIGINT)
               )
               Table ELSEWHERE (ID INTEGER PRIMARY KEY)
+              View SOME_ELSEWHERE (ID: ELSEWHERE.ID)
             )
 
             ###Connection
@@ -203,6 +204,45 @@ class MaterializedViewTest {
                 "the view m::Views.V's function reads the table 'ELSEWHERE' of m::Landed", "no ingest makes");
         refused("V( |#I{m::Feed.NOPE}#->select(~[SYMBOL]) ) writeMode=AppendOnly;", "in the view 'm::Views.V'",
                 "has no dataset 'NOPE'");
+        refused("V( |#>{m::Landed.SOME_ELSEWHERE}#->filter(r|$r.ID > 0) ) writeMode=AppendOnly;",
+                "the view m::Views.V's function reads the view 'SOME_ELSEWHERE' of a store, which no ingest makes");
+        // what a file-fed dataset is held to in its key, its partitions and what it is sorted by
+        refused("V( |#I{m::Feed.QUOTE}#->select(~[SYMBOL]) ) writeMode=AppendOnly storageLayoutClusterColumns=[ AT ];",
+                "the view m::Views.V is sorted by 'AT' (storageLayoutClusterColumns), which is not one of its function's"
+                        + " columns, [SYMBOL]");
+        String document = "V( |#I{m::Feed.QUOTE}#->extend(~DOC: r | $r.SYMBOL->toVariant())->select(~[SYMBOL, DOC]) ) ";
+        refused(document + "pk=[ DOC ] writeMode=BatchMilestoned;",
+                "the view m::Views.V's key 'DOC' is a document (Variant), which rows are not told or sorted by");
+        refused(document + "pk=[ SYMBOL ] writeMode=BatchMilestoned ingestPartitionColumns=[ DOC ];",
+                "the view m::Views.V's partition 'DOC' is a document (Variant)");
+        refused(document + "writeMode=AppendOnly storageLayoutClusterColumns=[ DOC ];",
+                "the view m::Views.V is sorted by 'DOC' (storageLayoutClusterColumns), which is a document (Variant)");
+    }
+
+    /** A plain read of an ingest's table through a store that includes the ingest is a view, whichever of the two
+     *  ingests the model writes first; where the store finds a table of its own by the name first, it is none. */
+    @Test
+    void aPlainReadThroughAStoreIsAViewWhereAnIngestMakesTheTable() {
+        String feed = "Ingest m::Feed Delta<CSV> writeMode=AppendOnly [ QUOTE( SYMBOL: Varchar(12)[1], BID:"
+                + " Decimal(18,4) ); ]\n";
+        String over = "Ingest m::Over [ V( |#>{m::DB.QUOTE}# ) writeMode=AppendOnly; ]\n";
+        String store = "###Relational\nDatabase m::DB ( include Ingest m::Feed )\n";
+        for (String model : List.of("###Lakehouse\n" + feed + over + store, "###Lakehouse\n" + over + feed + store)) {
+            ModelContext ctx = Compiler.compileModel(model);
+            assertTrue(ctx.findIngestView("m::Over", "V").isPresent(), model);
+            assertFalse(ctx.findOwnTableDefinition("m::Over", "V").isPresent(), model);
+            assertEquals(List.of(), Compiler.compileErrors(model), model);
+            assertEquals(List.of("SYMBOL", "BID"), com.legend.compiler.element.type.Type.relationSchema(Compiler.query(ctx,
+                    "|#I{m::Over.V}#").resultType().type()).columns().stream().map(c -> c.name()).toList(), model);
+        }
+        String raw = "###Relational\nDatabase m::Raw ( Table QUOTE (SYMBOL VARCHAR(12) PRIMARY KEY) )\n"
+                + "Database m::DB ( include m::Raw include Ingest m::Feed )\n";
+        for (String model : List.of("###Lakehouse\n" + feed + over + raw, "###Lakehouse\n" + over + feed + raw)) {
+            ModelContext ctx = Compiler.compileModel(model);
+            assertFalse(ctx.findIngestView("m::Over", "V").isPresent(), model);
+            assertEquals(List.of("SYMBOL"), ctx.findOwnTableDefinition("m::Over", "V").orElseThrow().columns().stream()
+                    .map(c -> c.name()).toList(), model);
+        }
     }
 
     /** What lite has not built fails no compile, and is refused where a query reaches it: an incremental view. */

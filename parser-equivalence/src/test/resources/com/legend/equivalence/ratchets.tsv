@@ -533,7 +533,7 @@ own_corpus.matched:src/test/java/com/legend/parser/DocumentationTest.java	16
 
 own_corpus.matched:src/test/java/com/legend/parser/ElementParserTest.java	149
 
-own_corpus.matched:src/test/java/com/legend/parser/MaterializedViewTest.java	4
+own_corpus.matched:src/test/java/com/legend/parser/MaterializedViewTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/parser/SectionGrammarRegistryTest.java	1
 

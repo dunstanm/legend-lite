@@ -364,7 +364,12 @@ class HistoryPlannerTest {
         String mixed = "Ingest t::Trades Delta<CSV> writeMode=AppendOnly [ " + TRADES
                 + " TOTAL( |#I{t::Trades.TRADES}#->groupBy(~[ID], ~[ALL: x | $x.QTY : y | $y->sum()]) ) pk=[ ID ]"
                 + " writeMode=BatchMilestoned; ]";
+        // an ingest that says how its files write a time checks the columns of its files, which a view has none of
+        String written = mixed.replace("Delta<CSV>", "Delta<CSV(timestampFormat='yyyy-MM-dd HH:mm:ss')>");
         for (String on : KEEPING) {
+            ModelContext says = model(written + "\n" + views, "t::Trades, t::Views", on);
+            assertEquals(List.of(), DeploymentPlanner.validate(says, "t::D"), on);
+            HistoryPlanner.load(says, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", "a")), Set.of(), null);
             ModelContext ctx = model(mixed + "\n" + views, "t::Trades, t::Views", on);
             assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::D"), on);
             HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", "a")), Set.of(), null);

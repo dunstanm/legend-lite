@@ -49,20 +49,26 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
         return d.writeMode() != null ? d.writeMode() : ingest.writeMode();
     }
 
-    /** A read of another store's table: the store, the schema if one is written, the table -- the names bare, as
-     *  the store declares them ({@code "tp.trades"} is the table {@code tp.trades}). */
-    public record TableRead(String database, @com.legend.base.Nullable String schema, String table) {
-    }
-
     /** Whether {@code d} is a materialized view: made by a function other than a plain read of a table no ingest makes.
-     *  {@code ingest}: whether a store's name is an ingest's. A plain read of an ingest's own table is a view, of every
-     *  row. */
-    public static boolean isView(Protocol.PIngestDataset d, java.util.function.Predicate<String> ingest) {
+     *  {@code ingestMakes}: whether an ingest makes the table a read names, as the read's store finds it. A plain read
+     *  of an ingest's table is a view, of every row. */
+    public static boolean isView(Protocol.PIngestDataset d, java.util.function.Predicate<TableRead> ingestMakes) {
         if (!(d.source() instanceof Protocol.PIngestFunction)) {
             return false;
         }
         TableRead read = tableRead(d);
-        return read == null || ingest.test(read.database());
+        return read == null || ingestMakes.test(read);
+    }
+
+    /** Whether a read of {@code table} ({@code D}, or {@code SCHEMA.D}) of this ingest names one of its datasets, a view
+     *  among them: by what the ingest declares, whether or not its database is made yet. */
+    public boolean makes(String table) {
+        return ingest.datasets().stream().anyMatch(d -> names(d, table));
+    }
+
+    private boolean names(Protocol.PIngestDataset d, String table) {
+        String group = ingest.datasetGroup();
+        return table.equals(d.name()) || table.equals((group == null ? "default" : group) + "." + d.name());
     }
 
     /** A materialized view: its ingest and its dataset. */
@@ -85,9 +91,16 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
 
         /** Whether a read of {@code table} ({@code VIEW}, or {@code SCHEMA.VIEW}) of its ingest names it. */
         public boolean named(String table) {
-            String group = ingest.ingest().datasetGroup();
-            return table.equals(dataset.name()) || table.equals((group == null ? "default" : group) + "."
-                    + dataset.name());
+            return ingest.names(dataset, table);
+        }
+    }
+
+    /** A read of another store's table: the store, the schema if one is written, the table -- the names bare, as
+     *  the store declares them ({@code "tp.trades"} is the table {@code tp.trades}). */
+    public record TableRead(String database, @com.legend.base.Nullable String schema, String table) {
+        /** The table as a store is asked for it: {@code T}, or {@code SCHEMA.T}. */
+        public String name() {
+            return schema == null ? table : schema + "." + table;
         }
     }
 
@@ -118,9 +131,10 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
 
     /** The database this ingest makes, its tables' columns and keys; refused by name where the design's checks fail. A
      *  dataset that reads another store's table takes its key as it takes its columns, the table's, unless it writes
-     *  its own ({@code pk=}; docs/DEPLOYMENT_DESIGN_2026_11_14.md §4). A view ({@link #isView}, by {@code isIngest}) has no
-     *  table here: what can be said of one without its columns is checked, the rest where its function is typed. */
-    public DatabaseDefinition database(TableLookup tables, java.util.function.Predicate<String> isIngest) {
+     *  its own ({@code pk=}; docs/DEPLOYMENT_DESIGN_2026_11_14.md §4). A view ({@link #isView}, by {@code ingestMakes})
+     *  has no table here: what can be said of one without its columns is checked, the rest where its function is
+     *  typed. */
+    public DatabaseDefinition database(TableLookup tables, java.util.function.Predicate<TableRead> ingestMakes) {
         boolean pull = ingest.schedule() != null;
         Protocol.PIngestDeleteIndicator delete = ingest.readMode() == null ? null : ingest.readMode().deleteIndicator();
         List<DatabaseDefinition.TableDefinition> made = new ArrayList<>();
@@ -154,7 +168,7 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                     }
                 }
                 case Protocol.PIngestFunction f -> {
-                    if (isView(d, isIngest)) {
+                    if (isView(d, ingestMakes)) {
                         if (!f.function().parameters().isEmpty()) {
                             throw new IllegalArgumentException(where + " is a materialized view whose function takes"
                                     + " parameters: a view is computed with none");

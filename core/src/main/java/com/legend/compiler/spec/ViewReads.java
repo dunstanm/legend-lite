@@ -11,13 +11,14 @@ import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
+import com.legend.compiler.spec.typed.TypedUserCall;
+import com.legend.compiler.spec.typed.TypedViewRelation;
 import com.legend.error.TypeInferenceException;
 import com.legend.model.IngestDefinition;
 import com.legend.protocol.IngestWords;
 import com.legend.sql.SqlDdl;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +79,25 @@ final class ViewReads {
                         + " columns, " + given);
             }
         }
+        for (String by : view.dataset().storageLayoutClusterColumns()) {
+            if (!given.contains(by)) {
+                throw new TypeInferenceException(where + " is sorted by '" + by + "' (storageLayoutClusterColumns), which"
+                        + " is not one of its function's columns, " + given);
+            }
+        }
+        // a document is written in many ways, and one database compares it by its text where another compares what it says
+        for (Type.Column c : function.columns()) {
+            if (PlatformTypes.isVariant(c.type())) {
+                String as = key.contains(c.name()) ? "'s key '" + c.name() + "'"
+                        : view.dataset().ingestPartitionColumns().contains(c.name()) ? "'s partition '" + c.name() + "'"
+                        : view.dataset().storageLayoutClusterColumns().contains(c.name()) ? " is sorted by '" + c.name()
+                                + "' (storageLayoutClusterColumns), which" : null;
+                if (as != null) {
+                    throw new TypeInferenceException(where + as + " is a document (Variant), which rows are not told or"
+                            + " sorted by");
+                }
+            }
+        }
         if (milestoned) {
             rows.add(new Type.Column(IngestWords.LAKE_DIGEST, Type.Primitive.STRING, Multiplicity.Bounded.ONE));
             rows.add(new Type.Column(IngestWords.LAKE_IN_ID, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
@@ -88,39 +108,24 @@ final class ViewReads {
                 null, Set.of(), false, stored, false, false, key, store);
     }
 
-    /** What {@code body}, a view's function, reads itself: a class, or a table no ingest makes, refused by name. What the
-     *  functions it calls read is seen once they are inlined, where the view is landed. */
+    /** What {@code body}, a view's function, reads itself: a class, a table no ingest makes, or a store's own view,
+     *  which none makes, refused by name. What the functions it calls read is seen once they are inlined, where the view
+     *  is landed. */
     private static void reads(ModelContext model, String where, TypedSpec body) {
+        String datasets = ": a view reads datasets";
         body.eachNode(n -> {
             if (n instanceof TypedGetAll) {
-                throw new TypeInferenceException(where + "'s function reads a class: a view reads datasets, by #I{...}#");
+                throw new TypeInferenceException(where + "'s function reads a class" + datasets + ", by #I{...}#");
             }
-            if (n instanceof TypedTableReference read && !landed(model, read.store(), read.table(), new HashSet<>())) {
+            if (n instanceof TypedTableReference read && !model.ingestMakes(read.store(), read.table())) {
                 throw new TypeInferenceException(where + "'s function reads the table '" + read.table() + "' of "
-                        + read.store() + ", which no ingest makes: a view reads datasets, and a dataset read straight"
+                        + read.store() + ", which no ingest makes" + datasets + ", and a dataset read straight"
                         + " from a store's table is a plain read of it, |#>{db.table}#");
             }
-        });
-    }
-
-    /** Whether {@code table} of {@code database} is an ingest's: its own dataset or view, or one of a store it
-     *  includes. */
-    private static boolean landed(ModelContext model, String database, String table, Set<String> seen) {
-        if (!seen.add(database)) {
-            return false;
-        }
-        if (model.findIngest(database).isPresent()) {
-            return model.findOwnTableDefinition(database, table).isPresent()
-                    || model.findIngestView(database, table).isPresent();
-        }
-        if (model.findOwnTableDefinition(database, table).isPresent()) {
-            return false;
-        }
-        for (String included : model.findDatabase(database).map(d -> d.includes()).orElse(List.of())) {
-            if (landed(model, included, table, seen)) {
-                return true;
+            if (n instanceof TypedUserCall call && TypedViewRelation.liftedViewName(call.callee()) != null) {
+                throw new TypeInferenceException(where + "'s function reads the view '" + TypedViewRelation.liftedViewName(
+                        call.callee()) + "' of a store, which no ingest makes" + datasets);
             }
-        }
-        return false;
+        });
     }
 }

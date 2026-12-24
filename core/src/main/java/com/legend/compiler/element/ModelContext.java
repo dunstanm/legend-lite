@@ -164,10 +164,15 @@ public interface ModelContext extends StoreLookups {
         return Optional.empty();
     }
 
-    /** Whether {@code dataset}, an ingest's, is a materialized view ({@code IngestDefinition.isView}): a store's name
-     *  is an ingest's where this model declares one by it. */
+    /** Whether {@code dataset}, an ingest's, is a materialized view ({@code IngestDefinition.isView}). */
     default boolean isView(com.legend.protocol.Protocol.PIngestDataset dataset) {
-        return com.legend.model.IngestDefinition.isView(dataset, name -> findIngest(name).isPresent());
+        return com.legend.model.IngestDefinition.isView(dataset, read -> ingestMakes(read.database(), read.name()));
+    }
+
+    /** Whether an ingest makes the table {@code name} ({@code T} or {@code SCHEMA.T}) as a read of {@code database}
+     *  finds it: a dataset of its own, a view among them, or of a store it includes. */
+    default boolean ingestMakes(String database, String name) {
+        return ingestMakes(database, name, this::findIngest);
     }
 
     /** The materialized view a read of {@code table} ({@code VIEW}, or {@code SCHEMA.VIEW}) of {@code database} finds:

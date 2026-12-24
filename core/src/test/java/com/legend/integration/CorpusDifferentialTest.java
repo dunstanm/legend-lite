@@ -273,8 +273,8 @@ class CorpusDifferentialTest {
                         .flatMap(d -> (schema == null ? d.tables() : d.schemas().stream()
                                 .filter(sc -> sc.name().equals(schema)).flatMap(sc -> sc.tables().stream()).toList())
                                 .stream().filter(t -> t.name().equals(table)).findFirst()),
-                        name -> elements.stream().anyMatch(e -> e instanceof com.legend.model.IngestDefinition
-                                && e.qualifiedName().equals(name))));
+                        read -> elements.stream().anyMatch(e -> e instanceof com.legend.model.IngestDefinition made
+                                && made.qualifiedName().equals(read.database()) && made.makes(read.name()))));
             }
         }
         for (DatabaseDefinition db : all) {
