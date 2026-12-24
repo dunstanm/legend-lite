@@ -91,6 +91,7 @@ GraphFetchCheckedIntegrationTest#aClassMetAgainIsCheckedByWhatWasReadOfIt	measur
 GraphFetchCheckedIntegrationTest#aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#aDefectHasWhatItsConstraintSays	measured 2026-12-23: LIST_FILTER reached a dialect without a list encoding
 GraphFetchCheckedIntegrationTest#anAbsentObjectHasNoDefects	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
+GraphFetchCheckedIntegrationTest#anObjectBelowAnInheritedPropertyIsChecked	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#falseAndTrueArmsKeepTheirSpellings	measured 2026-10-29: LIST_FILTER reached a dialect without a list encoding
 GraphFetchCheckedIntegrationTest#nestedObjectConstraintsHoistWithPath	measured 2026-10-29: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#nullPredicateReportsUnableToEvaluateDefects	measured 2026-10-29: LIST_FILTER reached a dialect without a list encoding

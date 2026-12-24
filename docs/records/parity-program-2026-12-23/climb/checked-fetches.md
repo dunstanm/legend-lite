@@ -24,6 +24,9 @@ above may share: legend-engine reports its defects once, under the first. One be
 constraints legend-engine runs without their data. A derived property inside a constraint, as before: legend-engine
 evaluates it without the properties it reads.
 
+**What differs on purpose.** An object below an inherited property is checked like any other; legend-engine skips it
+(F111). Ruled by the user, 2026-12-24: register row `checked-below-inherited-property`.
+
 **What is left.** `toOne()` of nothing inside a constraint: legend-engine's defect says "Cannot cast a collection of
 size 0 to multiplicity [1]", lite's "data not available", and `$this.desk->toOne().region == 'EU'` with no desk is a
 violation in lite where legend-engine cannot evaluate it. Both were so before. On H2 and SQLite a checked fetch with

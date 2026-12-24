@@ -29,6 +29,7 @@ FloatToDecimalIntegrationTest#keepsTheDigits	measured 2026-12-24 (SQLite holds a
 GraphFetchCheckedIntegrationTest#aClassMetAgainIsCheckedByWhatWasReadOfIt	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#anAbsentObjectHasNoDefects	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
+GraphFetchCheckedIntegrationTest#anObjectBelowAnInheritedPropertyIsChecked	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#falseAndTrueArmsKeepTheirSpellings	measured 2026-10-29: clean row must report zero defects: [{"defects":[null,null],"value":{"id":1,"sString":"plain","sInt":5}},{"defects":[{"i
 GraphFetchCheckedIntegrationTest#nestedObjectConstraintsHoistWithPath	measured 2026-10-29: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#reducersOverNavigationsInConstraints	measured 2026-10-29: Empty firm: no defects: ted in the Class Firm","enforcementLevel":"Error","ruleType":"ClassConstraint","ruleDefinerPath"

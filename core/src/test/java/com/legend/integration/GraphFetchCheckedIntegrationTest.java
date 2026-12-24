@@ -466,6 +466,30 @@ class GraphFetchCheckedIntegrationTest {
                 """, defects(model, "test::NRT", "test::Person", "name"));
     }
 
+    /** An object below is checked whichever class declares the property that leads to it. legend-engine goes on only
+     *  through the properties the fetched class declares itself, and reports none of these defects below `firm`
+     *  (register: checked-below-inherited-property). */
+    @Test
+    void anObjectBelowAnInheritedPropertyIsChecked() {
+        String person = NESTED_MODEL.substring(NESTED_MODEL.indexOf("    test::Person: Relational"),
+                NESTED_MODEL.indexOf(")\n###Connection"));
+        String model = NESTED_MODEL.replace("###Relational", """
+                Class test::Clerk extends test::Person { }
+                Class test::Teller extends test::Person [ firmNamed: $this.firm.legalName != '' ] { }
+                ###Relational""").replace(person, person + person.replace("test::Person", "test::Clerk")
+                        + person.replace("test::Person", "test::Teller"));
+        assertEquals("""
+                Ann: hasStreet@firm.addresses[1]
+                Bob: named@firm
+                Cid:
+                """, defects(model, "test::NRT", "test::Clerk", "name, firm {legalName, addresses {street}}"));
+        assertEquals("""
+                Ann:
+                Bob: firmNamed named@firm
+                Cid:
+                """, defects(model, "test::NRT", "test::Teller", "name"));
+    }
+
     /** What legend-engine checks in a way of its own is refused, never answered without its defects. */
     @Test
     void aReachNotDoneIsRefusedByName() {
