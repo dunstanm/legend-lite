@@ -106,6 +106,72 @@ class PureTestRunnerTest {
         }
     }
 
+    @Test
+    @DisplayName("a test function that does not compile fails alone, and the tests beside it run")
+    void aTestThatDoesNotCompileFailsAlone() {
+        Compiler.ParsedModule parsed = Compiler.parseSources(List.of(new Compiler.ModelSource("t.pure", """
+                ###Pure
+                import a::one::*;
+                import a::two::*;
+                Class a::one::S { x: String[1]; }
+                Class a::two::S { x: String[1]; }
+                function <<test.Test>> a::tests::ambiguous(): Boolean[1]
+                {
+                  assertEquals('i', ^S(x = 'i').x);
+                }
+                function <<test.Test>> a::tests::healthy(): Boolean[1]
+                {
+                  assertEquals(2, 1 + 1);
+                }
+                function <<test.Test>> a::tests::missing(): a::Missing[1]
+                {
+                  assertEquals(2, 1 + 1);
+                }
+                function <<test.Test>> a::tests::two(x: Integer[1]): Boolean[1]
+                {
+                  assertEquals('i', 'i');
+                }
+                function <<test.Test>> a::tests::two(x: String[1]): Boolean[1]
+                {
+                  assertEquals('i', 'j');
+                }
+                """), new Compiler.ModelSource("storeless.pure",
+                        com.legend.testbackend.StorelessRuntime.declaration(Databases.PLATFORM))));
+        Compiler.BuiltModule built = Compiler.buildModule(parsed.model());
+        PureTests.Discovery found = PureTests.discover(parsed.model(), Set.of());
+        Map<String, String> answers = new java.util.LinkedHashMap<>();
+        try (PureTestRunner runner = new PureTestRunner(built.context(),
+                com.legend.testbackend.StorelessRuntime.RUNTIME, TestBackends.platform()::openSession, List.of(),
+                found.setupsByPackage(), TestObserver.NONE, com.legend.testdoor.ExecuteOptions.NONE,
+                built.walls())) {
+            for (PureTests.TestCase t : found.runnable()) {
+                PureTestRunner.Result r = runner.run(t);
+                answers.put(com.legend.model.ParsedModel.keyOf(t.fn()), r.status() + " " + r.reason());
+            }
+        }
+        assertEquals("FAIL resolve: ambiguous reference 'S' — matches via imports: [a::one::S, a::two::S]. Use a"
+                + " fully qualified name.", answers.get("a::tests::ambiguous__Boolean_1_"));
+        assertEquals("FAIL resolve: Unknown type: 'a::Missing' is not a known primitive, class, or enum",
+                answers.get("a::tests::missing__Missing_1_"));
+        assertEquals("PASS 1 verdict(s)", answers.get("a::tests::healthy__Boolean_1_"));
+        // two functions of one name and as many parameters: each runs its own body
+        assertEquals("PASS 1 verdict(s)", answers.get("a::tests::two_Integer_1__Boolean_1_"));
+        assertEquals("FAIL AssertFailed: expected: \"i\", actual: \"j\"",
+                answers.get("a::tests::two_String_1__Boolean_1_"));
+        assertEquals(5, answers.size(), answers.toString());
+
+        // a caller that hands the runner no build's refusals still gets a failure of that test alone
+        try (PureTestRunner runner = new PureTestRunner(built.context(),
+                com.legend.testbackend.StorelessRuntime.RUNTIME, TestBackends.platform()::openSession, List.of(),
+                found.setupsByPackage(), TestObserver.NONE)) {
+            for (PureTests.TestCase t : found.runnable()) {
+                PureTestRunner.Result r = runner.run(t);
+                assertEquals(answers.get(com.legend.model.ParsedModel.keyOf(t.fn())).startsWith("PASS"),
+                        r.status() == PureTestRunner.Status.PASS, t.fqn() + ": " + r.reason());
+            }
+        }
+    }
+
     /** A setup's fixture program is written through the parser (piece 2(b), decision 4): a name that needs quoting still
      *  parses, to the one call it names. */
     @Test

@@ -113,9 +113,11 @@ public final class PureTests {
     /** The test's body as the compiled model holds it: its names resolved as any function's are, where the function's
      *  own package ranks below its section's imports. */
     public static List<ValueSpecification> body(ModelContext ctx, TestCase t) {
+        String id = ParsedModel.keyOf(t.fn());
         return ctx.findFunction(t.fqn()).stream()
-                .filter(f -> f.parameters().size() == t.fn().parameters().size())
-                .findFirst().flatMap(f -> f.body()).orElseThrow();
+                .filter(f -> f.id().qualified().equals(id))
+                .findFirst().flatMap(f -> f.body())
+                .orElseThrow(() -> new IllegalStateException("the model holds no function " + id));
     }
 
     /** {@code PureTestBuilder.buildSuite}'s traversal as a comparator: compare

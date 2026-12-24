@@ -103,6 +103,8 @@ public final class PureTestRunner implements AutoCloseable {
     private final List<String> sharedSetups;
     private final Map<String, List<String>> setupsByPackage;
     private final TestObserver observer;
+    /** Why each element the model's build could not compile was refused, by the element's key. */
+    private final Map<String, String> walls;
 
     private com.legend.exec.Sessions.@com.legend.base.Nullable Session sessionConn;
     private @com.legend.base.Nullable String sessionPkg;
@@ -133,6 +135,15 @@ public final class PureTestRunner implements AutoCloseable {
     public PureTestRunner(ModelContext ctx, String runtimeFqn, Sessions sessions,
             List<String> sharedSetups, Map<String, List<String>> setupsByPackage, TestObserver observer,
             ExecuteOptions judging) {
+        this(ctx, runtimeFqn, sessions, sharedSetups, setupsByPackage, observer, judging, Map.of());
+    }
+
+    /** @param walls the model's build's refusals ({@code Compiler.BuiltModule.walls()}): a test whose function is
+     *               among them fails with the build's own reason */
+    public PureTestRunner(ModelContext ctx, String runtimeFqn, Sessions sessions,
+            List<String> sharedSetups, Map<String, List<String>> setupsByPackage, TestObserver observer,
+            ExecuteOptions judging, Map<String, String> walls) {
+        this.walls = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(walls));
         this.ctx = ctx;
         this.runtimeFqn = runtimeFqn;
         this.sessions = sessions;
@@ -312,14 +323,22 @@ public final class PureTestRunner implements AutoCloseable {
         if (!t.pkg().equals(sessionPkg)) {
             beginSession(t.pkg());
         }
-        List<ValueSpecification> body = PureTests.body(ctx, t);
         // the platform's facts about the program decide the session: a test
         // that seeds inline CSV data gets a private workspace
         ValueSpecification resolved;
         com.legend.TypedQuery admitted;
         com.legend.testexecutionplan.BodyFacts facts;
         try {
-            resolved = Compiler.resolveQuery(List.copyOf(body), t.imports(), ctx);
+            // a function the model's build refused stays as it was written, so asking the model for it would give a
+            // reason about that text, not the build's
+            String wall = walls.get(com.legend.model.ParsedModel.keyOf(t.fn()));
+            if (wall == null) {
+                wall = walls.get(t.fqn());
+            }
+            if (wall != null) {
+                return new Result(t.fqn(), Status.FAIL, List.of(), "resolve: " + whole(wall));
+            }
+            resolved = Compiler.resolveQuery(List.copyOf(PureTests.body(ctx, t)), t.imports(), ctx);
         } catch (RuntimeException e) {
             return new Result(t.fqn(), Status.FAIL, List.of(), "resolve: " + whole(e.getMessage()));
         }
