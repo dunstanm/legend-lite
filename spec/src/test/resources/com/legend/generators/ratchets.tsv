@@ -2,12 +2,12 @@
 corpus.census.declared	2761
 corpus.census.discovered	2613
 corpus.census.excluded	148
-dynafn.unsupported	41
-engine.extensions.undeclared	42
+dynafn.unsupported	40
+engine.extensions.undeclared	45
 engine.handlers.undeclared	139
 implementation.kinds.Body	2016
 implementation.kinds.Form	231
-implementation.kinds.Intrinsic	852
+implementation.kinds.Intrinsic	850
 implementation.kinds.PlatformPure	35
 implementation.kinds.Refused	133
 implementation.kinds.Unimplemented	69
