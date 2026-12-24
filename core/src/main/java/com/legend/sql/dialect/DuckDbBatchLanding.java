@@ -71,15 +71,20 @@ final class DuckDbBatchLanding extends LandingInSteps {
                 new Reading.AtItsPath(load));
     }
 
+    /** The types of its own by which a Parquet file's time says its zone, as a pattern: an instant, where any other is a
+     *  day and an hour. */
+    private static final String ZONED = "TIMESTAMP WITH TIME ZONE|TIMESTAMPTZ_NS";
+
     /** The types of its own that a Parquet file's column of this kind can have, as a pattern. */
     private static String types(Held held) {
         return switch (held) {
-            case WHOLE -> "U?(TINY|SMALL|BIG|HUGE)INT|U?INTEGER";
+            // a decimal of no digits past the point is a whole number
+            case WHOLE -> "U?(TINY|SMALL|BIG|HUGE)INT|U?INTEGER|DECIMAL\\([0-9]+,0\\)";
             case FLOATING -> "FLOAT|DOUBLE";
             case DECIMAL -> "DECIMAL\\(.*|" + types(Held.WHOLE);
             case TRUTH -> "BOOLEAN";
             case DAY -> "DATE";
-            case TIME -> "TIMESTAMP(_S|_MS|_NS| WITH TIME ZONE)?";
+            case TIME -> "TIMESTAMP(_S|_MS|_NS)?|" + ZONED;
             // a column that says its text is a document's is a text
             case TEXT -> "VARCHAR|JSON";
         };
@@ -87,7 +92,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
 
     /** What checks the columns of a Parquet {@code file}, by their names and by what each holds, and then the query of
      *  its rows, each value as {@code staged}'s column holds it. A time's digits past those a column keeps are refused,
-     *  never cut; one the file does not say the zone of is UTC's. */
+     *  never cut; one the file does not say the zone of is UTC's. What a time's column is in the file is known only as
+     *  the file is read, so each conversion is written for every kind and asked of its own. */
     private List<String> parquet(SqlDdl.CreateTable staged, Delivered.Parquet file) {
         List<SqlDdl.Column> columns = staged.columns();
         StringBuilder check = new StringBuilder("WITH f AS (SELECT column_name AS name, column_type AS type FROM (DESCRIBE"
@@ -104,10 +110,14 @@ final class DuckDbBatchLanding extends LandingInSteps {
         for (SqlDdl.Column c : columns) {
             String value = "CAST(" + name(c) + " AS " + dialect.ddlType(c.type()) + ")";
             if (Held.of(c) == Held.TIME) {
-                String micros = "make_timestamp(epoch_us(" + name(c) + "))";
-                value = either(name(c) + " IS NULL OR epoch_ns(" + name(c) + ") % 1000 = 0 AND " + micros
-                        + " BETWEEN TIMESTAMP '0001-01-01 00:00:00' AND TIMESTAMP '9999-12-31 23:59:59.999999'", micros, c,
-                        file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, "a time of at most six digits of a second");
+                String time = "CASE WHEN regexp_full_match(typeof(" + name(c) + "), " + literal(ZONED) + ") THEN CAST("
+                        + name(c) + " AS TIMESTAMPTZ) AT TIME ZONE 'UTC' ELSE CAST(" + name(c) + " AS TIMESTAMP) END";
+                String empty = name(c) + " IS NULL OR ";
+                // the digits are asked of the value as its file holds it: a time of other years has no nanoseconds to count
+                value = either(empty + "nanosecond(" + name(c) + ") % 1000 = 0", either(empty + time
+                        + " BETWEEN TIMESTAMP '0001-01-01 00:00:00' AND TIMESTAMP '9999-12-31 23:59:59.999999'", time, c,
+                        file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, "a time of the years 1 to 9999"), c, file,
+                        RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, "a time of at most six digits of a second");
             } else if (Held.of(c) == Held.WHOLE) {
                 value = either(name(c) + " IS NULL OR " + name(c) + " BETWEEN " + (-most(c) - 1) + " AND " + most(c), value, c,
                         file, RaiseKind.FILE_NUMBER_NOT_WHOLE);

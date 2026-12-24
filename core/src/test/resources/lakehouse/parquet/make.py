@@ -56,6 +56,9 @@ write("no-document", every(DOC=pa.array(["{}", "not a document", None], pa.strin
 # a text column that says its text is JSON
 write("json-typed", every(DOC=pa.ExtensionArray.from_storage(pa.json_(pa.string()), every()["DOC"])))
 write("nanoseconds", every(SEEN=pa.array([1797930000123456789, None, None], pa.timestamp("ns"))))
+write("nanoseconds-utc", every(AT=pa.array([1797930000123456789, 1797948000000000000, None], pa.timestamp("ns", tz="UTC"))))
+# the first moment of the year 10000, in microseconds since 1970
+write("time-10000", every(SEEN=pa.array([253402300800000000, None, None], pa.int64()).cast(pa.timestamp("us"))))
 # the day after 9999-12-31, in days since 1970
 write("year-10000", every(DAY=pa.array([2932897, None, None], pa.int32()).cast(pa.date32())))
 # more digits past the point than the dataset's column keeps
@@ -67,3 +70,17 @@ for day, rows in [("monday", [(1, 10), (2, 10)]), ("tuesday", [(1, 10), (2, 20),
 for name, rows in [("delta-first", [(1, 10, None), (2, 10, None)]), ("delta-next", [(1, None, "Y"), (2, 20, None), (3, 30, None)])]:
     write(name, {"ID": pa.array([r[0] for r in rows], pa.int64()), "N": pa.array([r[1] for r in rows], pa.int64()),
                  "GONE": pa.array([r[2] for r in rows], pa.string())})
+# a time in each unit a file keeps one in, with its zone and without, at the ends of what each holds or of the years 1 to
+# 9999; and a whole number written as a decimal of no digits past the point
+last = datetime.datetime(9999, 12, 31, 23, 59, 59, 999999)
+first = datetime.datetime(1, 1, 1)
+nanos = [9223372036854775000, -9223372036854775000, None]
+write("times", {
+    "ID": pa.array([1, 2, 3], pa.int64()),
+    "N": pa.array([decimal.Decimal("100000000000000000"), decimal.Decimal("-1"), None], pa.decimal128(18, 0)),
+    "MS": pa.array([last.replace(microsecond=999000), first, None], pa.timestamp("ms")),
+    "US": pa.array([last, first.replace(microsecond=1), None], pa.timestamp("us")),
+    "NS": pa.array(nanos, pa.timestamp("ns")),
+    "USZ": pa.array([last.replace(tzinfo=utc), first.replace(tzinfo=utc), None], pa.timestamp("us", tz="UTC")),
+    "NSZ": pa.array(nanos, pa.timestamp("ns", tz="UTC")),
+})

@@ -977,6 +977,20 @@ abstract class HistoryLoads {
         Project p = new Project(database, "t::Every", "Parquet", EVERY);
         assertEquals(List.of("EVERY,1,false,3,3,0,0"), p.loadFile("EVERY", parquet("finer-decimal")));
         assertEquals(List.of("-0.02", "12.35"), p.rows("SELECT p FROM every WHERE p IS NOT NULL ORDER BY p"));
+
+        // a time in each unit a file keeps one in, with its zone and without, at the ends of what the unit holds or of
+        // the years a column keeps; and a whole number written as a decimal of no digits past the point
+        Project times = new Project(database, "t::Times", "Parquet", "[ TIMES( ID: BigInt[1], N: BigInt, MS: Timestamp,"
+                + " US: Timestamp, NS: Timestamp, USZ: Timestamp, NSZ: Timestamp ); ]");
+        assertEquals(List.of("TIMES,1,false,3,3,0,0"), times.loadFile("TIMES", parquet("times")));
+        assertEquals(List.of("1,100000000000000000,9999-12-31 23:59:59.999,9999-12-31 23:59:59.999999,"
+                + "2262-04-11 23:47:16.854775,9999-12-31 23:59:59.999999,2262-04-11 23:47:16.854775",
+                "2,-1,0001-01-01 00:00:00,0001-01-01 00:00:00.000001,1677-09-21 00:12:43.145225,0001-01-01 00:00:00,"
+                        + "1677-09-21 00:12:43.145225"), times.rows("SELECT id, n, CAST(ms AS VARCHAR), CAST(us AS VARCHAR),"
+                                + " CAST(ns AS VARCHAR), CAST(usz AS VARCHAR), CAST(nsz AS VARCHAR) FROM times WHERE id < 3"
+                                + " ORDER BY id"));
+        assertEquals(List.of("3"), times.rows("SELECT id FROM times WHERE n IS NULL AND ms IS NULL AND us IS NULL AND ns IS NULL"
+                + " AND usz IS NULL AND nsz IS NULL"));
     }
 
     /** A Parquet file whose columns are not its dataset's by their names and kinds, or that holds a value its column does
@@ -997,8 +1011,10 @@ abstract class HistoryLoads {
         files.put("too-long", ": a text in its column ID has more than 20 characters");
         files.put("no-document", ": a value in its column DOC is not written as a JSON document");
         files.put("year-10000", ": a value in its column DAY is not written as a date of the years 1 to 9999");
+        files.put("time-10000", ": a value in its column SEEN is not written as a time of the years 1 to 9999");
         if (digits() < 9) {
             files.put("nanoseconds", ": a value in its column SEEN is not written as a time of at most six digits of a second");
+            files.put("nanoseconds-utc", ": a value in its column AT is not written as a time of at most six digits of a second");
         }
         Map<String, Future<List<String>>> loads = new LinkedHashMap<>();
         try (ExecutorService several = Executors.newFixedThreadPool(8)) {
@@ -1014,9 +1030,12 @@ abstract class HistoryLoads {
         });
         assertEquals(List.of(), p.everything());
         if (digits() == 9) {
+            // the first has such a time that says no zone, the second one that says UTC
             p.loadFile("EVERY", parquet("nanoseconds"));
-            assertEquals(List.of("2026-12-22T09:00:00.123456789Z"), p.query("|#I{t::Every.EVERY}#->filter(x|$x.ID == 'a')"
-                    + "->select(~SEEN)").subList(1, 2));
+            p.loadFile("EVERY", parquet("nanoseconds-utc"));
+            assertEquals(List.of("2026-12-22T09:00:00.120000000Z,2026-12-22T09:00:00.123456789Z",
+                    "2026-12-22T09:00:00.123456789Z,2026-12-22T09:00:00.123456000Z"), p.query("|#I{t::Every.EVERY}#"
+                            + "->filter(x|$x.ID == 'a')->select(~[SEEN, AT])").stream().skip(1).sorted().toList());
         }
     }
 
