@@ -10,3 +10,15 @@ sqlite	scenarioValues	195557
 duckdb	cashflows	51829
 postgres	cashflows	65670
 sqlite	cashflows	130899
+duckdb	fitEquations	62809
+duckdb	fitRound	4851
+duckdb	fitPivot	1186
+duckdb	fitJacobian	3712
+postgres	fitEquations	83337
+postgres	fitRound	6770
+postgres	fitPivot	1686
+postgres	fitJacobian	5105
+sqlite	fitEquations	139174
+sqlite	fitRound	6584
+sqlite	fitPivot	1304
+sqlite	fitJacobian	4299

@@ -3623,7 +3623,10 @@ junit_test(
         "-Dlegend.test.lane=postgres",
         "-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
     ],
-    select = ["--select-class=com.legend.integration.PricingValuesTest"],
+    select = [
+        "--select-class=com.legend.integration.PricingValuesTest",
+        "--select-class=com.legend.integration.PricingFitTest",
+    ],
     runtime_deps = [
         ":core_tests_lib",
         ":drivers",

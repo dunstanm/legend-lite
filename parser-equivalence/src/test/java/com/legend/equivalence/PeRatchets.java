@@ -210,6 +210,10 @@ public final class PeRatchets {
                     + " new test file): its connections and runtimes, whose database type and seeded rows are %s the test"
                     + " fills per database, as PricingTablesTest's; the model it compiles is the projects' own files, and it"
                     + " has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/integration/PricingFitTest.java 0 -> 1 (2026-12-24, step 2 of"
+                    + " docs/designs/2026-12-23-curves-fitted-to-quotes.md, a new test file): its connections and runtimes,"
+                    + " whose database type and seeded rows are %s the test fills per database, as PricingValuesTest's; the"
+                    + " model it compiles is the projects' own files, and it has no other element",
             "own_corpus.rejected:src/test/java/com/legend/exec/HistoryLoads.java 0 -> 1, a new test file (2026-12-22, step"
                     + " 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day): its one model"
                     + " template, whose ingest, datasets and database are each a %s a test fills, which the reference"

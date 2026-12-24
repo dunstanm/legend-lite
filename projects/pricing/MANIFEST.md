@@ -15,6 +15,12 @@ booked cashflows are dunstanm's, from #108.
 | pricing::refusals | function | `(valuations, trades, model)`: the trades they would refuse, each with a REASON from a fixed list and its DETAIL |
 | pricing::cashflows | function | `(valuations, contracts)`: what each contract still pays after each valuation's day, a row a cashflow, in PR_CASHFLOW's columns after VALUATION_ID. No curve or fixing is read. Terms it cannot use stop the query, by name |
 | pricing::calendarDays | function | `(first, last)`: the rows of PR_CALENDAR_DAY for every calendar and joint calendar |
+| pricing::quotes::dated | function | `(runs)`: each payout of each quote's contract at each market's day: where it starts and ends. Worked, never stored |
+| pricing::quotes::payouts | function | those contracts' payouts in the columns `pricing::terms::payouts` answers a trade's in, so `pricing::terms::legs` rolls them out unchanged |
+| pricing::fit::equations | function | `(valuations, quotes, model)`: each quote's contract as equations of the solver's form (market-model's `MM_FIT_PART`), or one row that says why not |
+| pricing::fit::seeds | function | `(valuations, model)`: where a fit starts: each fitted curve's point at its own quote, on the day its node's recipe puts it |
+| pricing::fit::knotDates | function | `(runs, model)`: where each point of a model's fitted curves sits at each market's day, by its node's recipe (`DATE`, `TENOR`, `RATE_END`) and the calendar table; a node with another rule has no point |
+| pricing::fit::moved | function | a date moved to an open day by a convention, from `PR_CALENDAR_DAY`'s columns |
 | pricing::PrTerms | class | one version of an instrument's terms, with Legend's business and processing dates, how many rows state it, and whether it has a term the tables do not hold; `instrument`, `payouts`, `cashflows` |
 | pricing::PrPayout | class | one payment obligation of an instrument: its kind and its direction (+1 received, -1 paid); `ratePayout`, `amountPayout` |
 | pricing::PrRatePayout | class | a leg of coupons: schedule, payment, day count and rate; `index` |
@@ -29,7 +35,7 @@ booked cashflows are dunstanm's, from #108.
 | pricing::PrStubRate | enum | what sets an odd period's rate: INDEX, INTERPOLATED* |
 | pricing::PrOvernightMethod | enum | COMPOUNDED, COMPOUNDED_WITH_SPREAD*, AVERAGED* |
 | pricing::PrCouponType | enum | a booked cashflow's: FIXED, TERM_INDEX |
-| pricing::Store | store | PR_TERMS, PR_PAYOUT, PR_RATE_PAYOUT, PR_AMOUNT_PAYOUT, PR_CASHFLOW, PR_JOINT_CALENDAR, PR_CALENDAR_DAY; includes its five dependencies' stores |
+| pricing::Store | store | PR_TERMS, PR_PAYOUT, PR_RATE_PAYOUT, PR_AMOUNT_PAYOUT, PR_CASHFLOW, PR_JOINT_CALENDAR, PR_CALENDAR_DAY, PR_QUOTE_RATE_PAYOUT (the contract a quote is the rate of, stated once, its dates from the market's day); includes its six dependencies' stores |
 | pricing::Mapping | mapping | sets `prTerms`, `prPayout`, `prRatePayout`, `prAmountPayout`, `prCashflow`, `prJointCalendar`, `prCalendarDay`; includes its five dependencies' mappings |
 
 A value marked * can be stored, and version 1 of pricing refuses it by name.
