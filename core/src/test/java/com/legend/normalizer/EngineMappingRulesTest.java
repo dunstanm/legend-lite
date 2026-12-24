@@ -416,8 +416,7 @@ class EngineMappingRulesTest {
                 e.getMessage());
     }
 
-    /** A runtime that binds {@code p::Firm} through a JSON connection: lite adds a set of its own for the class,
-     *  which is no set of the mapping to upstream. */
+    /** A runtime that binds {@code p::Firm} through a JSON connection. */
     private static final String JSON_RUNTIME = """
             ###Runtime
             Runtime p::R
@@ -491,16 +490,41 @@ class EngineMappingRulesTest {
             """;
 
     @Test
-    @DisplayName("the set lite adds for a runtime's JSON connection takes no id of the mapping's: a class's unnamed"
-            + " ServiceStore set beside it compiles, as on legend-engine")
-    void theSetLiteAddsIsNoSetOfTheMapping() {
-        // the third audit of PR #372: the ServiceStore set's id and the added set's are both the class's default,
-        // and the model keeps the added one alone. legend-engine, run on both models, compiles them
+    @DisplayName("a runtime's JSON connection takes no id of the mapping's: a class's unnamed set beside it compiles,"
+            + " as on legend-engine")
+    void aRuntimesJsonConnectionIsNoSetOfTheMapping() {
+        // legend-engine, run on each of these, compiles them
         String unnamed = with(XSTORE_TO_A_SERVICE_STORE, "*p::Firm[firm]: ServiceStore", "*p::Firm: ServiceStore",
                 XSTORE_LINES, "");
         assertNotNull(Compiler.compileModel(unnamed + JSON_RUNTIME));
-        // and where the unnamed ServiceStore set is an included mapping's
+        // the unnamed ServiceStore set an included mapping's
         assertNotNull(Compiler.compileModel(SERVICE_STORE_SET_OF_AN_INCLUDE + JSON_RUNTIME));
+        // an included mapping's unnamed set that the model keeps
+        assertNotNull(Compiler.compileModel(with(SERVICE_STORE_SET_OF_AN_INCLUDE, """
+                  *p::Firm: ServiceStore
+                  {
+                    ~service [p::SS] S
+                  }
+                """, """
+                  *p::Firm: Relational
+                  {
+                    ~mainTable [p::DB] PERSON
+                    id: [p::DB] PERSON.FIRM_ID
+                  }
+                """) + JSON_RUNTIME));
+        // another class's set that takes the class's default id
+        String personsId = with(XSTORE_TO_A_SERVICE_STORE, XSTORE_LINES, "", """
+                  *p::Firm[firm]: ServiceStore
+                  {
+                    ~service [p::SS] S
+                  }
+                """, "", "*p::Person[per]: Relational", "*p::Person[p_Firm]: Relational");
+        assertNotNull(Compiler.compileModel(personsId + JSON_RUNTIME));
+        // a runtime of a mapping and of one that includes it, neither with a set of the class
+        assertNotNull(Compiler.compileModel(personsId + """
+                ###Mapping
+                Mapping p::Top ( include p::M )
+                """ + JSON_RUNTIME.replace("[ p::M ]", "[ p::M, p::Top ]")));
     }
 
     @Test

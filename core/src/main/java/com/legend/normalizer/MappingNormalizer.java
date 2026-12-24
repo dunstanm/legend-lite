@@ -73,12 +73,8 @@ import java.util.function.Supplier;
  *
  * <h2>Per class mapping</h2>
  * Synthesizes one {@code Class[*]}-returning function per
- * {@link ClassMapping}. Three Relational source-path variants:
+ * {@link ClassMapping}. Two Relational source-path variants:
  * <ul>
- *   <li><b>JSON-source</b> ({@code sourceUrl != null}): emit
- *       {@code sourceUrl(url)} as source; bind class properties via
- *       {@code $row.data->get('propName', @Type)} (engine parity:
- *       {@code RelationalMapping.variantIdentity}).</li>
  *   <li><b>View-backed</b> ({@code mainTable} resolves to a
  *       {@link DatabaseDefinition.ViewDefinition}): expand view as
  *       macro &mdash; rewrite PMs through view column mappings, apply
@@ -131,8 +127,7 @@ public final class MappingNormalizer {
 
     /** Desugar legacy mapping DSL (E.1) into synthesized realizing
      * functions. {@code model} MUST be {@code ModelBuilder.from(parsed)}
-     * for the SAME parsed (shared resolution view incl. cross-baked
-     * mappings); the index is owned by {@link ModelNormalizer}/tests —
+     * for the SAME parsed (shared resolution view); the index is owned by {@link ModelNormalizer}/tests —
      * this phase is a pure function of {@code (parsed, model)}. */
     public static NormalizedModel normalize(ParsedModel parsed, ModelBuilder model) {
         // the final audit of 9af16fbe58's J5 (2026-11-14): this entry, and the tolerant one, asked nothing
@@ -181,8 +176,7 @@ public final class MappingNormalizer {
                 StoreSubstitutionRewrite.resolveAllStores(parsed.elements().stream()
                         .filter(LegacyMappingDefinition.class::isInstance)
                         .map(LegacyMappingDefinition.class::cast).toList(), model);
-        // EVERY mapping's pre-pass runs to completion first (JSON identity
-        // sets, cycles, declared keys, extends, implicit inheritance, store
+        // EVERY mapping's pre-pass runs to completion first (cycles, declared keys, extends, implicit inheritance, store
         // refs, implicit ops), then the graph-wide mapped-class fact is
         // fixed — a mapping's synthesis never depends on which mappings
         // normalized before it (T4.1 step 2, verified item 1).
@@ -831,7 +825,7 @@ public final class MappingNormalizer {
                         instanceof com.legend.protocol.spec.PackageableElementPtr db
                 && tr.parameters().get(1)
                         instanceof com.legend.protocol.spec.CString t) {
-            return new MappingDefinition.RelationalSource.Table(
+            return new MappingDefinition.RelationalSource(
                     db.fullPath(), t.value(), false, List.of());
         }
         throw new ModelException(LegendCompileException.Phase.NORMALIZE,
@@ -1512,12 +1506,6 @@ public final class MappingNormalizer {
                         set instanceof ClassMapping.Union));
     }
 
-    // ====================================================================
-    // Relational dispatch:  JsonSource | View-backed | Table-backed
-    // ====================================================================
-
-
-
     /** Column names of {@code table} referenced anywhere in the condition. */
     static void collectColumnsOfTable(RelationalOperation cond,
             String table, Set<String> out) {
@@ -1584,12 +1572,6 @@ public final class MappingNormalizer {
                                                      ClassMapping.Relational rcm,
                                                      ModelBuilder model,
                                                      MappingLedger ledger) {
-        // JSON-source: synthesized by ModelBuilder cross-baking from a
-        // RuntimeDefinition's JsonModelConnection. mainTable is null;
-        // sourceUrl carries the inline VARIANT subquery source.
-        if (rcm.sourceUrl() != null) {
-            return synthJsonSourceMapping(md, rcm, model);
-        }
         if (rcm.mainTable() == null) {
             // the model told, so one table's name under two databases is told one table from two (exact, as upstream);
             // the record infers every set's main table first and refuses what cannot be (MappingReferences)
@@ -1601,7 +1583,7 @@ public final class MappingNormalizer {
             }
             if (inferred == null) {
                 throw new NotImplementedException(
-                        "Relational mapping without ~mainTable, sourceUrl, or an"
+                        "Relational mapping without ~mainTable or an"
                       + " inferable column binding; class="
                       + rcm.className() + ", mapping=" + md.qualifiedName()
                       + ". See docs/MAPPING_LEGACY_TO_FUNCTION.md §5.2.3.");
@@ -1609,8 +1591,7 @@ public final class MappingNormalizer {
             rcm = new ClassMapping.Relational(rcm.className(), rcm.setId(),
                     rcm.extendsSetId(), rcm.root(), inferred, rcm.filter(),
                     rcm.distinct(), rcm.groupBy(), rcm.primaryKey(),
-                    rcm.propertyMappings(), rcm.sourceUrl(),
-                    rcm.propertyTargetSets(), rcm.aggregation());
+                    rcm.propertyMappings(), rcm.propertyTargetSets(), rcm.aggregation());
         }
         var vMain = java.util.Objects.requireNonNull(rcm.mainTable(),
                 "table-backed set without ~mainTable");
@@ -1627,31 +1608,22 @@ public final class MappingNormalizer {
      * {@code ~mainTable}, or the engine-parity inference when absent
      * (real engine: the table of the first direct column binding when
      * all agree; corpus mappings rarely spell {@code ~mainTable}). Null
-     * for JSON-source sets and for sets with nothing to infer from (the
-     * synthesis walls loudly on the latter). THE one resolution &mdash;
+     * for sets with nothing to infer from (the synthesis walls loudly). THE one resolution &mdash;
      * both the function synthesis and the {@code ClassBinding} stamp
      * read this, so the derivation logic exists in exactly one place.
      */
     static LegacyMappingDefinition.@com.legend.base.Nullable TableReference
             resolvedMainTable(ClassMapping.Relational rcm) {
-        if (rcm.sourceUrl() != null) {
-            return null;
-        }
         return rcm.mainTable() != null ? rcm.mainTable() : inferMainTable(rcm);
     }
 
     /** The {@code ClassBinding} STAMP for a relational set — cached
      * answers computed by the SAME resolution the function synthesis
      * uses ({@link #resolvedMainTable}); consumers read them verbatim
-     * (the {@code RelationalSource} razor). TOTAL: JSON-source sets
-     * stamp {@code Json}; a set whose synthesis is about to wall stamps
-     * {@code Undeclared} (unreachable on a lifted binding — the wall
-     * poisons first). */
+     * (the {@code RelationalSource} razor). TOTAL: a set whose synthesis
+     * is about to wall never reaches it (the wall poisons first). */
     static MappingDefinition.RelationalSource
             relationalSourceOf(ClassMapping.Relational rcm) {
-        if (rcm.sourceUrl() != null) {
-            return new MappingDefinition.RelationalSource.Json(rcm.sourceUrl());
-        }
         var main = resolvedMainTable(rcm);
         if (main == null) {
             // unreachable on a lifted binding: synthRelational THROWS on
@@ -1668,7 +1640,7 @@ public final class MappingNormalizer {
                         ec.table(), ec.column(), ec.enumMappingId()));
             }
         }
-        return new MappingDefinition.RelationalSource.Table(main.database(),
+        return new MappingDefinition.RelationalSource(main.database(),
                 main.table(), rcm.aggregationAwareMain(), ecs);
     }
 
@@ -1923,57 +1895,6 @@ public final class MappingNormalizer {
     }
 
     // ====================================================================
-    // JSON-source mapping  —  RelationalMapping.variantIdentity parity
-    // ====================================================================
-
-    /**
-     * Synth body for a JSON-backed class:
-     * <pre>
-     *   sourceUrl('data:application/json,...')
-     *     -&gt; map(row | ^Class(
-     *           propA = $row.data-&gt;get('propA', @TypeA),
-     *           propB = $row.data-&gt;get('propB', @TypeB),
-     *           ...))
-     * </pre>
-     * Property bindings are derived from the class's declared
-     * properties; the class mapping itself carries no PMs (the cross-
-     * bake from ModelBuilder synthesizes an empty PM list).
-     */
-    private static ValueSpecification synthJsonSourceMapping(ResolvedMapping md,
-                                                            ClassMapping.Relational rcm,
-                                                            ModelBuilder model) {
-        ValueSpecification source = Calls.exact(Pure.Lite.SOURCE_URL,
-                List.of(new CString(java.util.Objects.requireNonNull(rcm.sourceUrl(),
-                        "sourceUrl-backed set without a source url"))));
-        Variable rowBind = new Variable("row");
-        // the record refuses an unknown class first (MappingReferences)
-        ClassDefinition cd = model.knowledge().hierarchyClass(rcm.className()).orElseThrow(() ->
-                MappingReferences.missedByRecord(
-                        MappingReferences.jsonSourceUnknownClass(rcm.className(), md.qualifiedName())));
-        Map<String, KeyExpression> fields = new LinkedHashMap<>();
-        for (ClassDefinition.PropertyDefinition prop : cd.properties()) {
-            // get($row.data, 'propName') — 2-arg variant access. The only
-            // `get` native is get(Variant[1], Any[1]):Variant[0..1]; the
-            // single VARIANT `data` column is fanned into property values
-            // by key (ours: the engine reads a JsonModelConnection in memory
-            // and generates no SQL for it; this is the SQL-side equivalent).
-            ValueSpecification get = Calls.platform("get", List.of(
-                    new AppliedProperty(rowBind, "data"), new CString(prop.name())));
-            // to(get(...), @Type) — typed text-extraction + cast. Engine uses
-            // `to` (not `cast`) so the Variant text access (->>) strips JSON
-            // string quotes before casting to the declared property type.
-            ValueSpecification value = (prop.type() instanceof TypeExpression.NameRef nr)
-                    ? Calls.platform("to", List.of(get,
-                            new TypeAnnotation.Named(new TypeExpression.NameRef(nr.name()))))
-                    : get;
-            fields.put(prop.name(), new KeyExpression(value, false, false));
-        }
-        return Calls.platform("map", List.of(source,
-                new LambdaFunction(List.of(rowBind),
-                        List.of(buildNewInstanceToOne(rcm.className(), fields, model)))));
-    }
-
-    // ====================================================================
     // View-backed mapping  —  doc §5.3.7
     // ====================================================================
 
@@ -2073,7 +1994,7 @@ public final class MappingNormalizer {
             ClassMapping.Relational noFilter = new ClassMapping.Relational(
                     rcm.className(), rcm.setId(), rcm.extendsSetId(), rcm.root(),
                     rcm.mainTable(), null, rcm.distinct(), rcm.groupBy(),
-                    rcm.primaryKey(), rcm.propertyMappings(), null,
+                    rcm.primaryKey(), rcm.propertyMappings(),
                     rcm.propertyTargetSets(), rcm.aggregation());
             return synthTableBackedParts(md, noFilter, model, ledger, innerSrc);
         }
