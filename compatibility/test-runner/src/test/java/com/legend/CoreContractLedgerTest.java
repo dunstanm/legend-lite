@@ -229,7 +229,10 @@ class CoreContractLedgerTest {
     // 1,407 -> 1,412 (2026-12-24, the parity program's climb, climb/several-stores.md beside that record): the service
     // test runner keeps a test's stores in one database, so it asks which table names each declares (the reviews of PR
     // #481): a database's includes, schemas and tables, a schema's tables, a table's name
-    static final int CONTRACT_MEMBERS = 1412;
+    // 1,412 -> 1,411 (2026-12-24, the parity program's Pure tests, PURE-TESTS.md beside that record; a shrink):
+    // FunctionDefinition#body out -- a Pure test's body is the compiled model's (ModelContext#findFunction, a member
+    // already), its names resolved once, where the test runner took the parsed one and resolved it again
+    static final int CONTRACT_MEMBERS = 1411;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and
