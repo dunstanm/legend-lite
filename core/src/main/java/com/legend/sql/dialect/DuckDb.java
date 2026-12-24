@@ -1293,15 +1293,16 @@ public class DuckDb extends AnsiSqlRenderer {
         };
     }
 
-    /** DuckDB raises on a left shift of a negative number: a value that may be one is multiplied by the power of two,
-     *  which is the shift. */
+    /** DuckDB raises on a left shift of a negative number. A value that may be one is multiplied by the power of two,
+     *  which is the shift; by a count the row holds, its size is shifted and its sign put back, so that DuckDB still
+     *  answers and raises for a count past 62 as it does for a value that is not negative. */
     private static SqlWriter shiftLeft(SqlWriter writer, SqlExpr x, SqlExpr bits) {
         boolean negative = !(x instanceof SqlExpr.Cast c && c.value() instanceof SqlExpr.IntLit i && i.value() >= 0);
         if (negative && bits instanceof SqlExpr.IntLit n && n.value() >= 0 && n.value() <= 62) {
             return writer.append("(").expr(x, 6).append(" * " + (1L << n.value()) + ")");
         }
         return negative && !(bits instanceof SqlExpr.IntLit)
-                ? writer.append("(").expr(x, 6).append(" * (CAST(1 AS BIGINT) << ").expr(bits, 6).append("))")
+                ? writer.append("(sign(").expr(x, 0).append(") * (abs(").expr(x, 0).append(") << ").expr(bits, 6).append("))")
                 : writer.append("(").expr(x, 6).append(" << ").expr(bits, 6).append(")");
     }
 

@@ -3,7 +3,9 @@
 **What the rows named.** VP_, VN_ and VF_BitShiftLeft, "the database raises" (finding F78): DuckDB refuses
 `-1 << 1`, "Cannot left-shift negative number". Legend-engine fails them too; legend-pure's `-1->bitShiftLeft(1)` is -2.
 
-**What changed.** On DuckDB, a left shift of a value that may be negative is a multiplication by the power of two.
+**What changed.** On DuckDB, a left shift of a value that may be negative is a multiplication by the power of two (by a
+count the row holds, the shift of its size with its sign put back). Legend-engine raises there: register
+`shift-left-of-a-negative`.
 
 **How the rows moved.** The three are `same`.
 
