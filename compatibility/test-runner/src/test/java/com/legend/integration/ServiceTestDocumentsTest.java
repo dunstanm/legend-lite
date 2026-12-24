@@ -74,6 +74,23 @@ class ServiceTestDocumentsTest {
               testSuites: [ s: { data: [ connections: [ json: Reference #{ js::Doc }# ] ]
                 tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"name":"Cy Dow","age":5}'; }#; }# ] } ] } ]
             }
+            ###Pure
+            Class h::In { first: String[1]; }
+            Class h::Out { name: String[1]; }
+            Class h::P { name: String[0..1]; }
+            ###Relational
+            Database h::DB ( Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) )
+            ###Mapping
+            Mapping h::M ( *h::P: Relational { ~mainTable [h::DB] T name: [h::DB] T.NAME } *h::Out: Pure { ~src h::In name: $src.first } )
+            ###Connection
+            RelationalDatabaseConnection h::C { store: h::DB; type: H2; specification: LocalH2 {}; auth: DefaultH2; }
+            JsonModelConnection h::J { class: h::In; url: 'data:application/json,{"first":"Own"}'; }
+            ###Runtime
+            Runtime h::R { mappings: [ h::M ]; connections: [ h::DB: [ c: h::C ], ModelStore: [ j: h::J ] ]; }
+            ###Service
+            Service h::OnlyRows { pattern: '/a'; documentation: ''; execution: Single { query: |h::P.all()->project(~[n: x|$x.name]); mapping: h::M; runtime: h::R; } testSuites: [ s: { data: [ connections: [ c: Relational #{ default.T: 'ID,NAME\\n1,Ann\\n'; }# ] ] tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"}]'; }#; }# ] } ] } ] }
+            Service h::OnlyJson { pattern: '/b'; documentation: ''; execution: Single { query: |h::Out.all()->graphFetch(#{ h::Out { name } }#)->serialize(#{ h::Out { name } }#); mapping: h::M; runtime: h::R; } testSuites: [ s: { data: [ connections: [ j: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Given"}'; }# ] ] tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"name":"Given"}'; }#; }# ] } ] } ] }
+            Service h::Both { pattern: '/c'; documentation: ''; execution: Single { query: |h::P.all()->project(~[n: x|$x.name]); mapping: h::M; runtime: h::R; } testSuites: [ s: { data: [ connections: [ j: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Given"}'; }#, c: Relational #{ default.T: 'ID,NAME\\n1,Ann\\n'; }# ] ] tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"}]'; }#; }# ] } ] } ] }
             """;
 
     @Test
@@ -86,7 +103,11 @@ class ServiceTestDocumentsTest {
                         "js::M.two", "js::M.one", "js::M.referred", "js::M.none",
                         "js::M.wrong: a: $ expected array [{name=Ann Lee, age=3}, {name=Bob Ray, age=null}], got object"
                                 + " {name=Cy Dow, age=5}",
-                        "js::ByName.t", "js::Within.t", "js::Referred.t"),
+                        "js::ByName.t", "js::Within.t", "js::Referred.t",
+                        "h::OnlyRows.t: refused by name: the suite gives data, and no document to the JSON connection of"
+                                + " runtime 'h::R'",
+                        "h::OnlyJson.t: refused by name: the suite gives data, and none to the connection 'c' of runtime"
+                                + " 'h::R'", "h::Both.t"),
                         Own.model(MODEL).elements().stream().flatMap(e -> runner.run(e).stream())
                                 .map(r -> r.testable() + "." + r.testId() + (r.pass() ? "" : ": " + r.reason()))
                                 .toList());
