@@ -310,6 +310,8 @@ own_corpus.matched:src/test/java/com/legend/integration/GraphFetchCheckedIntegra
 
 own_corpus.matched:src/test/java/com/legend/integration/IncludeDataSpaceTest.java	17
 
+own_corpus.matched:src/test/java/com/legend/integration/IncludedExtendingSetTest.java	8
+
 own_corpus.matched:src/test/java/com/legend/integration/InheritanceIntegrationTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrationTest.java	6
@@ -338,6 +340,8 @@ own_corpus.matched:src/test/java/com/legend/integration/MappingFidelityIntegrati
 
 own_corpus.matched:src/test/java/com/legend/integration/MappingSuitesTest.java	5
 
+own_corpus.matched:src/test/java/com/legend/integration/MergeOperationIntegrationTest.java	15
+
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelMappingStoreTest.java	21
 
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelQueryFunctionsTest.java	8
@@ -363,6 +367,8 @@ own_corpus.matched:src/test/java/com/legend/integration/ProductRelationTextTest.
 own_corpus.matched:src/test/java/com/legend/integration/ProfileBuildCost.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/QuotedNamesAndNestedLinesTest.java	8
+
+own_corpus.matched:src/test/java/com/legend/integration/RelationAssertionTest.java	15
 
 own_corpus.matched:src/test/java/com/legend/integration/RelationCellsSortTest.java	5
 
