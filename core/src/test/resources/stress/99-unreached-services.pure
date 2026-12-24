@@ -8280,7 +8280,8 @@ Service stress::UO_ArmAll
             kindThen:x|$x.kindThen,
             numIf:x|$x.numIf,
             numNested:x|$x.numNested,
-            never:x|$x.never
+            never:x|$x.never,
+            label:x|$x.label
         ]);
         mapping: surface::ArmSurface;
         runtime: surface::ArmRT;
@@ -8302,7 +8303,7 @@ Service stress::UO_ArmAll
       ]
       tests:
       [
-        // 4 rows; 28 absent cells.
+        // 4 rows; 30 absent cells.
         expected_rows:
         {
           serializationFormat: PURE_TDSOBJECT;
@@ -8315,7 +8316,7 @@ Service stress::UO_ArmAll
                   ExternalFormat
                   #{
                     contentType: 'application/json';
-                    data: '[{"k":"ARM-1","numElse":10,"numThen":null,"noteElse":"alpha","noteThen":null,"dayElse":"2024-01-02","dayThen":null,"kindElse":"CHOSEN","kindThen":null,"numIf":10,"numNested":1,"never":null},{"k":"ARM-2","numElse":null,"numThen":20,"noteElse":null,"noteThen":"beta","dayElse":null,"dayThen":"2024-01-03","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":2,"never":null},{"k":"ARM-3","numElse":null,"numThen":null,"noteElse":null,"noteThen":null,"dayElse":null,"dayThen":null,"kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null},{"k":"ARM-4","numElse":null,"numThen":5,"noteElse":null,"noteThen":"alpha","dayElse":null,"dayThen":"2024-01-05","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null}]';
+                    data: '[{"k":"ARM-1","numElse":10,"numThen":null,"noteElse":"alpha","noteThen":null,"dayElse":"2024-01-02","dayThen":null,"kindElse":"CHOSEN","kindThen":null,"numIf":10,"numNested":1,"never":null,"label":"known"},{"k":"ARM-2","numElse":null,"numThen":20,"noteElse":null,"noteThen":"beta","dayElse":null,"dayThen":"2024-01-03","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":2,"never":null,"label":"known"},{"k":"ARM-3","numElse":null,"numThen":null,"noteElse":null,"noteThen":null,"dayElse":null,"dayThen":null,"kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null,"label":null},{"k":"ARM-4","numElse":null,"numThen":5,"noteElse":null,"noteThen":"alpha","dayElse":null,"dayThen":"2024-01-05","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null,"label":null}]';
                   }#;
               }#
           ]
@@ -8345,9 +8346,10 @@ Service stress::UO_ArmAllTds
                 x|$x.kindThen,
                 x|$x.numIf,
                 x|$x.numNested,
-                x|$x.never
+                x|$x.never,
+                x|$x.label
             ],
-            ['k', 'numElse', 'numThen', 'noteElse', 'noteThen', 'dayElse', 'dayThen', 'kindElse', 'kindThen', 'numIf', 'numNested', 'never']
+            ['k', 'numElse', 'numThen', 'noteElse', 'noteThen', 'dayElse', 'dayThen', 'kindElse', 'kindThen', 'numIf', 'numNested', 'never', 'label']
         );
         mapping: surface::ArmSurface;
         runtime: surface::ArmRT;
@@ -8369,7 +8371,7 @@ Service stress::UO_ArmAllTds
       ]
       tests:
       [
-        // 4 rows; 28 absent cells.
+        // 4 rows; 30 absent cells.
         expected_rows:
         {
           serializationFormat: PURE_TDSOBJECT;
@@ -8382,7 +8384,7 @@ Service stress::UO_ArmAllTds
                   ExternalFormat
                   #{
                     contentType: 'application/json';
-                    data: '[{"k":"ARM-1","numElse":10,"numThen":null,"noteElse":"alpha","noteThen":null,"dayElse":"2024-01-02","dayThen":null,"kindElse":"CHOSEN","kindThen":null,"numIf":10,"numNested":1,"never":null},{"k":"ARM-2","numElse":null,"numThen":20,"noteElse":null,"noteThen":"beta","dayElse":null,"dayThen":"2024-01-03","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":2,"never":null},{"k":"ARM-3","numElse":null,"numThen":null,"noteElse":null,"noteThen":null,"dayElse":null,"dayThen":null,"kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null},{"k":"ARM-4","numElse":null,"numThen":5,"noteElse":null,"noteThen":"alpha","dayElse":null,"dayThen":"2024-01-05","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null}]';
+                    data: '[{"k":"ARM-1","numElse":10,"numThen":null,"noteElse":"alpha","noteThen":null,"dayElse":"2024-01-02","dayThen":null,"kindElse":"CHOSEN","kindThen":null,"numIf":10,"numNested":1,"never":null,"label":"known"},{"k":"ARM-2","numElse":null,"numThen":20,"noteElse":null,"noteThen":"beta","dayElse":null,"dayThen":"2024-01-03","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":2,"never":null,"label":"known"},{"k":"ARM-3","numElse":null,"numThen":null,"noteElse":null,"noteThen":null,"dayElse":null,"dayThen":null,"kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null,"label":null},{"k":"ARM-4","numElse":null,"numThen":5,"noteElse":null,"noteThen":"alpha","dayElse":null,"dayThen":"2024-01-05","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null,"label":null}]';
                   }#;
               }#
           ]
@@ -10151,6 +10153,117 @@ Service stress::UO_ArmKindThenSort
                   #{
                     contentType: 'application/json';
                     data: '[{"k":"ARM-2","kindThen":"OTHER"},{"k":"ARM-3","kindThen":"OTHER"},{"k":"ARM-4","kindThen":"OTHER"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmLabelEqual
+{
+    pattern: '/stress/unreached/armlabelequal';
+    documentation: 'The rows whose label, a literal text for two codes and sqlNull() for any other, equals it.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|($x.label == 'known')})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmLabelEqual_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1"},{"k":"ARM-2"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmLabelGroup
+{
+    pattern: '/stress/unreached/armlabelgroup';
+    documentation: 'The rows counted by label, a literal text for two codes and sqlNull() for any other: by the text, not by the code it is chosen by.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(~[
+            k:x|$x.k,
+            label:x|$x.label
+        ])
+        ->groupBy(~[label], ~[
+            rows: x|$x.k : agg|$agg->count()
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmLabelGroup_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 1 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"label":"known","rows":2},{"label":null,"rows":2}]';
                   }#;
               }#
           ]

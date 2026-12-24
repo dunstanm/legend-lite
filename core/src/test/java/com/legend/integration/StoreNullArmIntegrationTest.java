@@ -18,12 +18,16 @@ class StoreNullArmIntegrationTest extends AbstractDatabaseTest {
 
     private static final String MODEL = """
             Enum t::Kind { X, Y }
+            Class t::S { id: Integer[1]; none: String[0..1]; yes: String[0..1]; }
             Class t::R { id: Integer[1]; n: Integer[0..1]; nThen: Integer[0..1]; s: String[0..1]; sThen: String[0..1];
               d: StrictDate[0..1]; f: Float[0..1]; nested: Integer[0..1]; many: Integer[0..1]; iff: Integer[0..1];
-              first: Integer[0..1]; none: String[0..1]; k: String[0..1];
+              first: Integer[0..1]; none: String[0..1]; both: String[0..1]; either: String[0..1]; joined: String[0..1];
+              wrapped: String[0..1]; k: String[0..1];
               kind: t::Kind[0..1]; }
             ###Relational
-            Database t::DB ( Table T ( ID INTEGER PRIMARY KEY, K VARCHAR(20), N INTEGER, D DATE ) )
+            Database t::DB ( Table T ( ID INTEGER PRIMARY KEY, K VARCHAR(20), N INTEGER, D DATE )
+              View V ( ID: T.ID PRIMARY KEY, NONE: sqlNull(), YES: case(equal(T.K, 'A'), 'yes', sqlNull()) )
+              Join Self(T.ID = {target}.ID) )
             ###Mapping
             Mapping t::M (
               *t::R: Relational { ~mainTable [t::DB]T
@@ -39,8 +43,13 @@ class StoreNullArmIntegrationTest extends AbstractDatabaseTest {
                 iff: if(equal([t::DB]T.K, 'A'), 1, sqlNull()),
                 first: coalesce(case(equal([t::DB]T.K, 'A'), 1, sqlNull()), 9),
                 none: sqlNull(),
+                both: case(equal([t::DB]T.K, 'A'), sqlNull(), sqlNull()),
+                either: case(equal([t::DB]T.K, 'A'), 'x', equal([t::DB]T.K, 'B'), 'x', sqlNull()),
+                joined: [t::DB]@Self | sqlNull(),
+                wrapped: (case(equal([t::DB]T.K, 'A'), 'yes', (sqlNull()))),
                 k: [t::DB]T.K,
                 kind: EnumerationMapping KM: case(equal([t::DB]T.K, 'A'), 'a', sqlNull()) }
+              *t::S: Relational { ~mainTable [t::DB]V id: [t::DB]V.ID, none: [t::DB]V.NONE, yes: [t::DB]V.YES }
               t::Kind: EnumerationMapping KM { X: ['a'], Y: ['b'] }
             )
             ###Connection
@@ -100,6 +109,11 @@ class StoreNullArmIntegrationTest extends AbstractDatabaseTest {
     void underCoalesce_andAlone() {
         assertEquals("[[1, false], [9, false], [9, false], [9, false]]", read("first"));
         assertEquals("[[null, true], [null, true], [null, true], [null, true]]", read("none"));
+        assertEquals("[[null, true], [null, true], [null, true], [null, true]]", read("both"));
+        assertEquals("[[null, true], [null, true], [null, true], [null, true]]", read("joined"));
+        assertEquals(FIRST_ROW_ONLY.formatted("yes"), read("wrapped"));
+        assertEquals("[[1, null, yes], [2, null, null], [3, null, null], [4, null, null]]", rows(
+                "t::S.all()->project(~[id: x|$x.id, none: x|$x.none, yes: x|$x.yes])->sort(~id->ascending())"));
     }
 
     @Test
@@ -112,6 +126,19 @@ class StoreNullArmIntegrationTest extends AbstractDatabaseTest {
                 + "->sort(~id->ascending())"));
         assertEquals("[[1, 1], [null, 3]]", rows("t::R.all()->project(~[id: x|$x.id, v: x|$x.iff])"
                 + "->groupBy(~[v], ~[c: x|$x.id: y|$y->count()])->sort(~c->ascending())"));
+    }
+
+    /** By the text the CASE answers, not by the column it reads: B, C and none are one group. */
+    @Test
+    void groupedByAText() {
+        String counted = "->groupBy(~[v], ~[c: x|$x.id: y|$y->count()])->sort(~c->ascending())";
+        assertEquals("[[yes, 1], [null, 3]]",
+                rows("t::R.all()->project(~[id: x|$x.id, v: x|$x.s])" + counted));
+        assertEquals("[[yes, 1], [null, 3]]",
+                rows("t::R.all()->project(~[id: x|$x.id, v: x|if($x.k == 'A', |'yes', |[])])" + counted));
+        assertEquals("[[null, 2], [x, 2]]", rows("t::R.all()->project(~[id: x|$x.id, v: x|$x.either])"
+                + "->groupBy(~[v], ~[c: x|$x.id: y|$y->count()])->sort([~c->ascending(), ~v->ascending()])")
+                .replace("[[x, 2], [null, 2]]", "[[null, 2], [x, 2]]"));
     }
 
     /** A String its own CASE answers, compared with a String: by what the CASE answers, not by the column it reads. */

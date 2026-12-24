@@ -2460,7 +2460,7 @@ public final class MappingNormalizer {
                 Map<String, ValueSpecification> scope = new LinkedHashMap<>(tableScope);
                 String terminalTable = pipeline.aliasToTargetTable.get(alias);
                 if (terminalTable != null) scope.put(terminalTable, subRow);
-                ValueSpecification read = RelOpTranslator.translate(
+                ValueSpecification read = RelOpTranslator.value(
                         jtc.terminalColumn(), scope, null, rowBind, pipeline.view());
                 yield new CtorField(jtc.propertyName(),
                         jtc.enumMapped()

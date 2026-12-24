@@ -65,6 +65,7 @@ Class surface::OpArm
    numIf: Integer[0..1];
    numNested: Integer[0..1];
    never: String[0..1];
+   label: String[0..1];
 }
 
 // The two joins of the store as one chain: a row of OP_A to the OP_B its NEXT_K names, and on to the OP_C sharing
@@ -150,7 +151,8 @@ Mapping surface::ArmSurface
       kindThen: EnumerationMapping OpArmKindMap: case(equal([surface::OpDB]OP_ARM.CODE, 'A'), sqlNull(), 'b'),
       numIf: if(equal([surface::OpDB]OP_ARM.CODE, 'A'), [surface::OpDB]OP_ARM.NUM, sqlNull()),
       numNested: case(equal([surface::OpDB]OP_ARM.CODE, 'A'), 1, case(equal([surface::OpDB]OP_ARM.CODE, 'B'), 2, sqlNull())),
-      never: sqlNull()
+      never: sqlNull(),
+      label: case(equal([surface::OpDB]OP_ARM.CODE, 'A'), 'known', equal([surface::OpDB]OP_ARM.CODE, 'B'), 'known', sqlNull())
    }
 
    surface::OpArmKind: EnumerationMapping OpArmKindMap

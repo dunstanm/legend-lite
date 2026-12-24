@@ -133,7 +133,7 @@ def arms() -> list[Spec]:
     value is, whichever arm it is and whatever kind the other holds -- read, tested, compared, sorted and grouped."""
     cls, db = "surface::OpArm", "surface::OpDB"
     both = [k + arm for k in ARM_VALUES for arm in ("Else", "Then")]
-    every = ["k"] + both + ["numIf", "numNested", "never"]
+    every = ["k"] + both + ["numIf", "numNested", "never", "label"]
     out = [_op("ArmAll", "sqlNull() in the last arm and in the first, over a number, a text, a date and an "
                          "enumeration; in an `if`; in a nested case; and a property that is always sqlNull().", cls,
                ARMS, db, every),
@@ -152,6 +152,13 @@ def arms() -> list[Spec]:
                       filters=[Pred([prop], "isNotEmpty")])
         ordered.sort = [(prop, False), ("k", False)]
         out += [empty, equal, group, ordered]
+    label = "label, a literal text for two codes and sqlNull() for any other"
+    out.append(_op("ArmLabelEqual", f"The rows whose {label}, equals it.", cls, ARMS, db, ["k"],
+                   filters=[Pred(["label"], "==", "known")]))
+    group = _op("ArmLabelGroup", f"The rows counted by {label}: by the text, not by the code it is chosen by.", cls, ARMS,
+                db, ["k", "label"])
+    group.group_by, group.aggs = ["label"], [("rows", "k", "count")]
+    out.append(group)
     return out
 
 

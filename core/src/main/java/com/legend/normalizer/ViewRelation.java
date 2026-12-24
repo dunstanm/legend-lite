@@ -242,7 +242,7 @@ final class ViewRelation {
         } else {
             List<ColSpec> cols = new ArrayList<>(view.columnMappings().size());
             for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-                ValueSpecification val = RelOpTranslator.translate(vc.expression(), scope,
+                ValueSpecification val = RelOpTranslator.value(vc.expression(), scope,
                         null, r, vp.view());
                 cols.add(new ColSpec(vc.name(),
                         new LambdaFunction(List.of(r), List.of(declaredOne(ones, vc.name(), val))),

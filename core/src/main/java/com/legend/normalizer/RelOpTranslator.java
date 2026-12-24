@@ -138,13 +138,17 @@ final class RelOpTranslator {
         return new AppliedProperty(base, column);
     }
 
-    /** A value a property maps to, or one a {@code case} or an {@code if} chooses. The store's {@code sqlNull()} is no
+    /** A value a property or a view's column maps to, or one a {@code case} or an {@code if} chooses. The store's {@code sqlNull()} is no
      *  value there, Pure's {@code []}: read as the instance of a class it is declared to answer, it gives the choice no
      *  type but {@code Any}, whose value is a document and whose null is one too. */
     static ValueSpecification value(RelationalOperation op, Map<String, ValueSpecification> tableScope,
             @com.legend.base.Nullable ValueSpecification targetVarOrNull,
             @com.legend.base.Nullable Variable rowBindOrNull, PipelineView pipeline) {
-        return op instanceof RelationalOperation.FunctionCall call && dyna(call) == DynaFn.SQL_NULL
+        RelationalOperation inner = op;
+        while (inner instanceof RelationalOperation.Group g) {
+            inner = g.inner();
+        }
+        return inner instanceof RelationalOperation.FunctionCall call && dyna(call) == DynaFn.SQL_NULL
                 ? new PureCollection(List.of())
                 : translate(op, tableScope, targetVarOrNull, rowBindOrNull, pipeline);
     }

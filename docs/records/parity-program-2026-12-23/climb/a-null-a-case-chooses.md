@@ -12,8 +12,12 @@ other arm's type.
 
 **A second wrong answer, on the same road.** A String chosen by a column, `if($x.k == 'A', |'yes', |[])`, has the shape
 of an enumeration's decode, and a comparison of it with a String was written over the column it tests: `== 'yes'` kept
-no row, and `== 'A'` kept the row whose value is `'yes'`. That rewriting is now only an enumeration's. A mapped text met
+no row, and `== 'A'` kept the row whose value is `'yes'`. Grouped by it, each code was a group of its own. Both now read
+the column only for an enumeration. A mapped text met
 it too, once it was no longer refused.
 
-**Tests.** `StoreNullArmIntegrationTest`; 34 new corpus services (`UO_Arm*`): the last arm and the first, over a number,
-a text, a date and an enumeration, projected, tested for absence, compared, sorted and grouped.
+**Tests.** `StoreNullArmIntegrationTest`; 36 new corpus services (`UO_Arm*`): the last arm and the first, over a number,
+a text, a date and an enumeration, projected, tested for absence, compared, sorted and grouped; and a literal text for two
+codes, compared and grouped.
+
+**Left.** On H2, grouping by an enumeration mapped over an expression (not a column) fails in the database, as before.
