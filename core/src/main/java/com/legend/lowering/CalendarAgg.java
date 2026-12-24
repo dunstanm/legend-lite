@@ -113,6 +113,12 @@ final class CalendarAgg {
                         new OutputCol("v", PureSql.type(call.info().type()), true)))));
     }
 
+    /** Whether {@code e} computes over rows other than its own: a window call or a reducer. */
+    static boolean overRows(SqlExpr e) {
+        return e instanceof SqlExpr.WindowCall || e instanceof SqlAgg.Reducer
+                || e.children().stream().anyMatch(CalendarAgg::overRows);
+    }
+
     private static TypedSpec lastBody(TypedAggCol a) {
         List<TypedSpec> b = a.map().body();
         return b.get(b.size() - 1);

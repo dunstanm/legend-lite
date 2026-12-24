@@ -12,7 +12,8 @@ fails.
 calendar to the select for every column; a sorted relation then lost its order and a star showed the calendar's columns
 (the reviews of PR #533), and nothing joined to the select can.
 
-**What is left.** In a pivot's aggregate DuckDB refuses a subquery: put the call in a column before the pivot.
+**What is left.** A call over a value computed in the same window or reduce (`$p->lag($r).day`, `$y->sum()`) is refused:
+compute the value in a column first. DuckDB refuses the subquery in a pivot cast to a written relation type.
 
 **How it was compared.** The 32 functions in 20 forms each (640 queries): the reports' ends on a weekend, in January, at a
 year's end and on a day the calendar has not; a filter before; other reducers; other aggregates beside; a navigation; no

@@ -401,6 +401,10 @@ public final class Lowerer {
      */
     private SqlExpr written(TypedNativeCall call, List<SqlExpr> args) {
         if (CalendarAgg.calendarCallOf(call) != null) {
+            // (a window's or a group's value has no place in the subquery that reads the calendar: read as a column)
+            if (args.stream().anyMatch(CalendarAgg::overRows)) {
+                throw new UnfoldableRef("a calendar function's argument computed over a window or a group");
+            }
             return CalendarAgg.ofARow(call, args, () -> aliasCounter++);
         }
         SqlExpr e = Scalars.lower(call, args, implementations);

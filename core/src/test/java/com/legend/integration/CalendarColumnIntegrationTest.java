@@ -130,13 +130,13 @@ class CalendarColumnIntegrationTest {
                     "project(~[id: x|$x.id, " + columns + "->extend(~z: x|" + PYTD + ")->select(~[id, z])", connection);
             String windowed = "project(~[id: x|$x.id, seg: x|$x.seg, d: x|$x.day, fte: x|$x.fte])"
                     + "->extend(over(~seg), ~day: {p,w,r|$r.d}:y|$y->min())->sort(~id->descending())";
-            for (String column : List.of("->extend(~y: x|" + YTD + ")->select(~[id])", "->project(~[id: x|$x.id, y: x|" + YTD
-                    + "])->select(~[id])", "->extend(~t: x|" + YTD + ":y|$y->sum())->select(~[id])",
-                    "->extend(over(~seg), ~t: {p,w,x|" + YTD + "}:y|$y->sum())->select(~[id])")) {
-                assertRows("[[6], [5], [4], [3], [2], [1]]", windowed + column, connection);
-            }
-            assertRows("[[6], [5], [4], [3]]", "project(~[id: x|$x.id, seg: x|$x.seg, " + columns.replace("->extend(~y: x|" + YTD
-                    + ")", "") + "->limit(4)->extend(over(~seg), ~t: {p,w,x|" + YTD + "}:y|$y->sum())->select(~[id])", connection);
+            // (a group's date and value: B's first day and half; A's first day is 1999's)
+            assertRows("[[6, 0.5], [5, null], [4, 0.5], [3, null], [2, 0.5], [1, null]]", windowed + "->extend(~y: x|"
+                    + YTD.replace("$x.fte", "0.5") + ")->select(~[id, y])", connection);
+            assertRows("[[6, 0.5], [5, null], [4, 0.5], [3, null], [2, 0.5], [1, null]]", windowed + "->project(~[id: x|$x.id, y: x|"
+                    + YTD.replace("$x.fte", "0.5") + "])", connection);
+            assertRows("[[6, 1.5], [5, 1.5], [4, 1.5], [3, 1.5], [2, 1.5], [1, 1.5]]", windowed + "->extend(~t: x|"
+                    + YTD.replace("$x.fte", "0.5") + ":y|$y->sum())->select(~[id, t])", connection);
             assertRows("[[B, 0.5], [A, null]]",
                     "project(~[seg: x|$x.seg, d: x|$x.day, f: x|$x.fte])->filter(x|$x.d->isNotEmpty() && ($x.d->toOne() > %2000-01-01))"
                             + "->groupBy(~seg, ~[day: x|$x.d:y|$y->min(), fte: x|$x.f:y|$y->min()])->sort(~seg->descending())"
@@ -152,6 +152,10 @@ class CalendarColumnIntegrationTest {
             assertRows("[[2]]", "filter(x|" + YTD + " > 0.3)->project([x|$x.id], ['id'])", connection);
             assertRows("[[2], [1]]", "filter(x|" + YTD + "->isNotEmpty())->sortByReversed(x|" + YTD
                     + "->toOne())->project([x|$x.id], ['id'])", connection);
+            // over a group's own values
+            assertRows("[[B]]", "project(~[seg: x|$x.seg, d: x|$x.day, f: x|$x.fte])->filter(x|$x.d->isNotEmpty())"
+                    + "->groupBy(~seg, ~[day: x|$x.d:y|$y->min(), fte: x|$x.f:y|$y->sum()])->filter(x|" + YTD + " > 1.0)"
+                    + "->select(~[seg])", connection);
             assertRows("[[0.25, 1], [0.5, 1], [null, 4]]", "groupBy([x|" + YTD + "], [agg(x|$x.id, y|$y->count())], ['y', 'n'])"
                     + "->sort([asc('n'), asc('y')])", connection);
         }
