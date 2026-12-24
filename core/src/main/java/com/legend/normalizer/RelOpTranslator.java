@@ -322,6 +322,16 @@ final class RelOpTranslator {
                     // dayOfWeek returns the enum — toString is the name
                     Calls.platform("toString", List.of(Calls.platform("dayOfWeek", translateArgs(call, tableScope,
                                     targetVarOrNull, rowBindOrNull, pipeline))));
+            // the DYNAs month and quarter are the NUMBERS, where Pure's of those names are enumerations; monthName is the
+            // name, as dayOfWeek's is
+            case RelationalOperation.FunctionCall call
+                    when (dyna(call) == DynaFn.MONTH || dyna(call) == DynaFn.QUARTER) && call.args().size() == 1 ->
+                    Calls.platform(dyna(call) == DynaFn.MONTH ? "monthNumber" : "quarterNumber", toOneAll(
+                            translateArgs(call, tableScope, targetVarOrNull, rowBindOrNull, pipeline)));
+            case RelationalOperation.FunctionCall call
+                    when dyna(call) == DynaFn.MONTH_NAME && call.args().size() == 1 ->
+                    Calls.platform("toString", List.of(Calls.platform("month", toOneAll(translateArgs(call, tableScope,
+                                    targetVarOrNull, rowBindOrNull, pipeline)))));
             case RelationalOperation.FunctionCall call
                     when dyna(call) == DynaFn.DAY_OF_WEEK_NUMBER
                     && (call.args().size() == 1 || call.args().size() == 2) -> {
