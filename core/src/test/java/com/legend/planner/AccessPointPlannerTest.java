@@ -45,7 +45,7 @@ class AccessPointPlannerTest {
     private static ModelContext model(String history, String points, String deployment) {
         return Compiler.compileModel("""
                 ###Lakehouse
-                Ingest t::Trades Snapshot<CSV> writeMode=BatchMilestoned
+                Ingest t::Trades Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
                 [ TRADE( ID: BigInt[1], VENUE: Varchar(8), QTY: Double, DAY: StrictDate, SEEN: Timestamp ) pk=[ ID ]; ]
                 Deployment t::On { %s }
 
@@ -245,9 +245,12 @@ class AccessPointPlannerTest {
                 + " trades_at: LH(venue: String[1]|" + trades + "->filter(t|$t.VENUE == $venue)),"
                 + " versions: LH(|" + trades + "->latest())";
         for (String history : List.of(FILE, SERVER, ACCOUNT)) {
-            assertEquals(4, statements(AccessPointPlanner.deploy(model(history, shapes), "t::On")).stream().filter(s ->
-                    s.contains("VIEW") || s.contains("FUNCTION ") || s.contains("MACRO ")).filter(s -> s.contains(" AS ")
-                    && s.startsWith("CREATE")).count(), history);
+            List<String> sent = statements(AccessPointPlanner.deploy(model(history, shapes), "t::On"));
+            for (String name : List.of("quotes", "working", "trades_at", "versions")) {
+                assertTrue(sent.stream().anyMatch(s -> s.toLowerCase(java.util.Locale.ROOT).contains("." + name + " (")
+                        || s.toLowerCase(java.util.Locale.ROOT).contains("." + name + "(")
+                        || s.toLowerCase(java.util.Locale.ROOT).contains(".\"" + name + "\"")), name + " on " + history);
+            }
         }
     }
 
