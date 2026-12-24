@@ -30,7 +30,8 @@ final class SetChecker {
                     + " its rows are " + rows.info().type().typeName());
         }
         Type.Param one = new Type.Param(row, Multiplicity.Bounded.ONE);
-        TypedSpec made = NewChecker.ofSet(t, set, env.with(set.row().name(), new ExprType(row, one.multiplicity())));
+        TypedSpec made = NewChecker.ofSet(t, set, row,
+                env.with(set.row().name(), new ExprType(row, one.multiplicity())));
         TypedLambda builds = Overloads.lambda(List.of(set.row().name()), List.of(one), List.of(made));
         return MapChecker.ofRows(rows, builds);
     }

@@ -2035,6 +2035,18 @@ public final class MappingNormalizer {
                            Map<String, KeyExpression> fields, Map<String, KeyExpression> again) {
     }
 
+    /** A binding as the set's record holds it, its column named where its value reads one column of the set's own
+     *  row and does nothing more: what the type-checker types without reading the value's Pure. {@code one}: the
+     *  value is its property's declaration's wrap ({@link #declaredValues}) of the value read here. */
+    private static com.legend.model.SetBody.Line line(String name, KeyExpression key, Variable row, boolean one) {
+        ValueSpecification value = one ? ((AppliedFunction) key.value()).parameters().get(0) : key.value();
+        boolean read = !key.isAdd() && !key.isLocal() && value instanceof AppliedProperty column
+                && column.ownerClass() == null && column.receiver() instanceof Variable of
+                && of.name().equals(row.name());
+        return new com.legend.model.SetBody.Line(name, key, read ? ((AppliedProperty) value).property() : null,
+                read && one);
+    }
+
     private static com.legend.model.SetBody synthTableBackedMapping(ResolvedMapping md,
                                                               ClassMapping.Relational rcm,
                                                               ModelBuilder model,
@@ -2042,11 +2054,12 @@ public final class MappingNormalizer {
                                                               @com.legend.base.Nullable ValueSpecification sourceOverride) {
         RelationalParts parts = synthTableBackedParts(md, rcm, model, ledger, sourceOverride);
         String classFqn = rcm.className();
-        Map<String, KeyExpression> declared = declaredValues(classFqn, parts.fields(), model);
+        java.util.Set<String> trusted = new java.util.HashSet<>();
+        Map<String, KeyExpression> declared = declaredValues(classFqn, parts.fields(), model, trusted);
         Map<String, KeyExpression> again = parts.again();
         List<com.legend.model.SetBody.Line> lines = new ArrayList<>(declared.size() + again.size());
-        declared.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, key)));
-        again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, key)));
+        declared.forEach((name, key) -> lines.add(line(name, key, parts.rowBind(), trusted.contains(name))));
+        again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, key, null, false)));
         return new com.legend.model.SetBody(classFqn, parts.pipeline(), parts.rowBind(), lines,
                 () -> Calls.platform("map", List.of(parts.pipeline(),
                         new LambdaFunction(List.of(parts.rowBind()),
@@ -3284,14 +3297,15 @@ public final class MappingNormalizer {
                                                             Map<String, KeyExpression> fields,
                                                             Map<String, KeyExpression> again,
                                                             ModelBuilder model) {
-        return buildNewInstance(classFqn, declaredValues(classFqn, fields, model), again);
+        return buildNewInstance(classFqn, declaredValues(classFqn, fields, model, new java.util.HashSet<>()), again);
     }
 
     /** {@code fields} as a store-backed construction binds them: each value converted and trusted to be one where
-     *  its property's declaration asks. */
+     *  its property's declaration asks. {@code trusted} takes the name of each property whose value is so trusted. */
     private static Map<String, KeyExpression> declaredValues(@com.legend.base.Nullable String classFqn,
                                                              Map<String, KeyExpression> fields,
-                                                             ModelBuilder model) {
+                                                             ModelBuilder model,
+                                                             java.util.Set<String> trusted) {
         ClassDefinition cd = MissProbe.knownMiss(model.knowledge().hierarchyClass(classFqn));
         Map<String, KeyExpression> wrapped = new LinkedHashMap<>();
         fields.forEach((name, key) -> {
@@ -3329,6 +3343,9 @@ public final class MappingNormalizer {
                         || af.function().equals(Pure.Lite.LEGACY_NAVIGATE)
                         || af.function().equals(Pure.Lite.OTHERWISE)
                         || AppliedFunction.isNew(af));
+            if (toOneDeclared && !exempt) {
+                trusted.add(name);
+            }
             wrapped.put(name, toOneDeclared && !exempt
                     ? new KeyExpression(Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(v)),
                             key.isAdd(), key.isLocal())
