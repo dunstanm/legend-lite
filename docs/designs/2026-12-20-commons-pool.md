@@ -4,7 +4,8 @@
 approved earlier that day ("Yes"). Two numbers they left to the contributor, who settled them the same day: (i)'s wait,
 30 seconds, and (k)'s connections, 100.
 
-**Awaiting the owner's ruling:** (f) and (l) as the contributor changed them since, and (m), new. Each says what is asked.
+**Awaiting the owner's ruling:** (f) and (l) as the contributor changed them since, and (m) and (n), new. Each says what
+is asked.
 
 Each departure's reasons, the measurements and the tests are in `docs/records/commons-pool-2026-12-20.md`, under the same
 letters.
@@ -62,6 +63,13 @@ facts - and our suggestion and why".
   the driver's cancel never arrives, so the request was never answered and kept its place. D21 stays as it is. Each
   driver's open is bounded by its connector, and `DriverTimeoutsTest` holds every driver to both. To rule: the ten
   seconds, and the two drivers that test names as still waiting.
+- **(n)** *New, to rule:* a connection to PostgreSQL, MariaDB or MySQL that has been silent for 10 seconds is asked for a
+  sign of life every 5 (TCP keepalive), and is lost after 6 that nothing answers: a read on a dead network fails in
+  about 40 seconds instead of at (m)'s bound, and a slow query is not cut, since the server's system answers for it.
+  *What it costs:* an outage of more than 25 seconds can now end the queries running through it, which used to finish. A
+  connection lost under a query is then the connection's failure, 500 `internal`, not the query's (422) nor a stop's
+  (504). To rule: the three numbers, and that answer for every error of SQLSTATE class 08 and for 57P, the codes with
+  which PostgreSQL ends a session itself.
 
 ## What it will not do
 
@@ -71,6 +79,9 @@ facts - and our suggestion and why".
   Over TLS, which PostgreSQL's driver uses wherever the server offers it, the wait is twice the bound: Java's TLS socket
   waits as long again as it closes. A request lost at its start is then answered 20 minutes on, at the default deadline.
   H2 over TCP and Snowflake's login still wait. The bound on a read is shown on PostgreSQL and Trino.
+- (n) sees a dead network only under a read that waits. A statement sent into one is the system's to send again, about
+  15 minutes on Linux; a server process that hangs on a live machine, or a proxy between, still answers. (m) bounds
+  each.
 - (l) promises no turns: many clients on one row may run out of tries.
 
 ## The proof
@@ -79,9 +90,13 @@ facts - and our suggestion and why".
 - Files and clashes: `KeptDuckDbFilesTest`, `SharedDuckDbFilesTest`, `DuckDbClashedWritesTest`.
 - (m): `SilentNetworkPostgresTest`, on a real server whose network goes silent; `DriverTimeoutsTest`, every driver on a
   server that accepts and never answers.
+- (n): `ServerPoolPostgresTest`, on the socket under a connection and on one lost under a read;
+  `SilentNetworkPostgresTest`, the answer a request gets; `DriverTimeoutsTest`, every connector. The packets were
+  dropped by hand, on Linux: the record has the numbers.
 - Tests that moved or went, for the owner: `KeeperTest` (its cases are the pool's), one case of `RunStopTest` (no run
   waits for a file now), `KeptDuckDbFilesTest` rewritten, `BusyTest`'s default.
 
 ## Tier and landing
 
-One pull request, #412: a `core/` review, every per-push lane, and the owner's approving review.
+One pull request, #412: a `core/` review, every per-push lane, and the owner's approving review. (n) is another's, after it,
+with a review of its own.
