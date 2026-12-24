@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 /**
  * Pipeline state: accumulated AST plus aliases for hops that have
  * been emitted. Each alias corresponds to a sub-row (clean
@@ -62,6 +63,9 @@ final class Pipeline {
      * unsupported route shape — reason on the poison ledger). Their PMs
      * emit nothing and bind no field; demand fails loudly. */
     final Set<String> droppedRoutedProps = new HashSet<>();
+    /** Of a {@code ~groupBy} set, the grouped row's column each property reads
+     * ({@link GroupBySynthesis#columnsOf}). */
+    final Map<String, String> groupedColumns = new LinkedHashMap<>();
     /** The per-MAPPING ledger this synthesis records into (poisons,
      * mixed unions, key threads, the nullable census) and the graph-wide
      * mapped-class fact it reads — Phase E's own state, stamped on the
@@ -118,12 +122,8 @@ final class Pipeline {
             }
             @Override public boolean targetHasColumn(
                     @com.legend.base.Nullable String alias, String column) {
-                for (String c : aliasToTargetColumns.getOrDefault(alias, Set.of())) {
-                    if (c.equalsIgnoreCase(column)) {
-                        return true;
-                    }
-                }
-                return false;
+                Predicate<String> has = aliasToTargetHasColumn.get(alias);
+                return has != null && has.test(column);
             }
             @Override public boolean expandsMapping() {
                 // a mapping's pipeline carries its ledger; a view's (the lift, E.5) none
@@ -135,8 +135,7 @@ final class Pipeline {
         };
     }
 
-    /** Column names of each hoisted chain slot's TARGET relation (table
-     * or view), recorded beside {@link #aliasToTargetTable} — the
-     * terminal-column rebase reads them. */
-    final Map<String, Set<String>> aliasToTargetColumns = new LinkedHashMap<>();
+    /** Whether each hoisted chain slot's TARGET relation (table or view) declares a column of a name, recorded
+     * beside {@link #aliasToTargetTable} — the terminal-column rebase asks it. */
+    final Map<String, Predicate<String>> aliasToTargetHasColumn = new LinkedHashMap<>();
 }
