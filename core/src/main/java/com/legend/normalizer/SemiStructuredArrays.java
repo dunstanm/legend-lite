@@ -12,6 +12,7 @@ import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.model.RelationalOperation;
 import com.legend.model.RelationalOperation.FunctionCall;
+import com.legend.platform.CoreFn;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.TypeAnnotation;
 import com.legend.protocol.spec.ValueSpecification;
@@ -102,11 +103,11 @@ final class SemiStructuredArrays {
         FunctionCall call = RelationalArrayRules.withoutWildcards(written);
         if (arrayExtraction(call)) {
             String type = elementType(call);
-            return new Elements(Calls.platform("toMany", List.of(document(call, scope), named(type))), type);
+            return new Elements(Calls.form(CoreFn.TO_MANY, List.of(document(call, scope), named(type))), type);
         }
         if (FILTER.equals(call.name()) && lambdaOfOne(call) instanceof RelationalOperation.Lambda keep) {
             Elements from = array(call.args().get(0), scope);
-            return new Elements(Calls.platform("filter", List.of(from.collection(),
+            return new Elements(Calls.form(CoreFn.FILTER, List.of(from.collection(),
                     lambda(keep, scope, inside -> values.of(keep.body(), inside)))), from.type());
         }
         if (TRANSFORM.equals(call.name()) && lambdaOfOne(call) instanceof RelationalOperation.Lambda each) {
@@ -162,7 +163,7 @@ final class SemiStructuredArrays {
     }
 
     private static ValueSpecification map(Elements from, LambdaFunction each) {
-        return Calls.platform("map", List.of(from.collection(), each));
+        return Calls.form(CoreFn.MAP, List.of(from.collection(), each));
     }
 
     private Elements only(FunctionCall call, Map<String, ValueSpecification> scope) {
@@ -232,7 +233,7 @@ final class SemiStructuredArrays {
         }
         Variable element = new Variable("array_element");
         return map(read, new LambdaFunction(List.of(element),
-                List.of(Calls.platform("cast", List.of(element, named("String"))))));
+                List.of(Calls.form(CoreFn.CAST, List.of(element, named("String"))))));
     }
 
     private ValueSpecification one(RelationalOperation op, Map<String, ValueSpecification> scope) {

@@ -113,7 +113,7 @@ q4-tds-join	query	in	Q4  TDS join	tested	right
 q4-tds-olapgroupby	query	in	Q4  TDS olapGroupBy	tested	right	
 q4-tds-ordinal	query	in	Q4  TDS ordinal	tested	right	
 q4-tds-restrict-rename-distinct	query	in	Q4  TDS restrict/rename/distinct	tested	right	
-r6-relation-binding-transformer	relation mapping	in	R6  relation binding transformer	tested	refused	a property lite finds no mapping for
+r6-relation-binding-transformer	relation mapping	in	R6  relation binding transformer	tested	right	
 r6-relation-embedded	relation mapping	in	R6  relation embedded	tested	right	
 r6-relation-expression-right-hand-side	relation mapping	in	R6  relation expression right-hand side	tested	right	
 r6-relation-filter	relation mapping	in	R6  relation filter	tested	right	
@@ -126,12 +126,12 @@ r6-relation-src	relation mapping	in	R6  relation ~src	tested	right
 r6-relation-union	relation mapping	in	R6  relation union	tested	right	
 r6-relation-window-function	relation mapping	in	R6  relation window function	tested	right	
 r6-relation-xstore-association	relation mapping	in	R6  relation XStore association	tested	right	
-s9-binding-over-a-semi-structured-column	semi-structured	in	S9  Binding over a semi-structured column	tested	refused	a property lite finds no mapping for; test data: a quoted CSV cell
+s9-binding-over-a-semi-structured-column	semi-structured	in	S9  Binding over a semi-structured column	tested	right	
 s9-semi-structured-array-function	semi-structured	in	S9  semi-structured array function	tested	right	
 s9-semi-structured-array-index	semi-structured	in	S9  semi-structured array index	tested	right	
 s9-semi-structured-explode	semi-structured	in	S9  semi-structured explode	tested	refused	a function lite does not have; test data: a quoted CSV cell
 s9-semi-structured-filter	semi-structured	in	S9  semi-structured filter	tested	right	
-s9-semi-structured-flatten	semi-structured	in	S9  semi-structured flatten	tested	refused	a property lite finds no mapping for; test data: a quoted CSV cell
+s9-semi-structured-flatten	semi-structured	in	S9  semi-structured flatten	tested	refused	test data: a quoted CSV cell; unnamed: execute: multi-hop navigation body.legs.hop through an embedded/slot head is not; unnamed: execute: multi-hop navigation body.legs.venue through an embedded/slot head is n
 s9-semi-structured-navigation	semi-structured	in	S9  semi-structured navigation	tested	right	
 s9-semi-structured-quoted-key	semi-structured	in	S9  semi-structured quoted key	tested	right	
 s9-semi-structured-store-filter	semi-structured	in	S9  semi-structured store filter	tested	right	

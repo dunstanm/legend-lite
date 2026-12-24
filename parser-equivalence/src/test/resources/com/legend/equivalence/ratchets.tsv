@@ -266,6 +266,8 @@ own_corpus.matched:src/test/java/com/legend/integration/AssociationIntegrationTe
 
 own_corpus.matched:src/test/java/com/legend/integration/AssociationLinesTest.java	7
 
+own_corpus.matched:src/test/java/com/legend/integration/BindingMappingIntegrationTest.java	19
+
 own_corpus.matched:src/test/java/com/legend/integration/ComputedProjectIntegrationTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/integration/CsvJsonColumnTest.java	2
@@ -318,7 +320,7 @@ own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTe
 
 own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	24
 
-own_corpus.matched:src/test/java/com/legend/integration/LetSharingTest.java	3
+own_corpus.matched:src/test/java/com/legend/integration/LetSharingTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/LineSetRowsTest.java	18
 
@@ -397,6 +399,8 @@ own_corpus.matched:src/test/java/com/legend/integration/StoreSubstitutionIntegra
 own_corpus.matched:src/test/java/com/legend/integration/StreamingIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/SubclassSetLineIntegrationTest.java	13
+
+own_corpus.matched:src/test/java/com/legend/integration/TdsContainsIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/TimeseriesLibraryTest.java	17
 
