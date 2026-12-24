@@ -222,17 +222,21 @@ class CoreContractLedgerTest {
     // (LegacyMappingDefinition#tests and its suites; a suite's id, query and tests; a test's id, assertions and its
     // stores' data, each its store and value; 10); an EqualTo's value (1); and a graph fetch's answer with no envelope,
     // the format they are answered in (PureV1Writer#rawObjects, 1)
-    // 1,408 -> 1,424 (2026-12-24, the parity program's climb, climb/function-suites.md beside that record): the service
+    // 1,408 -> 1,414 (2026-12-24, the parity program's climb, climb/several-stores.md beside that record): the service
+    // test runner keeps a test's stores in one database, so it asks which tables each declares, their case aside (the
+    // review of PR #481): a database's includes, schemas and default schema's tables, a schema's name and tables, a
+    // table's name
+    // 1,414 -> 1,430 (2026-12-24, the parity program's climb, climb/function-suites.md beside that record): the service
     // test runner runs a function's own tests too. Its suites, their tests and data (FunctionDefinition#testSuites; a
     // suite's id, tests and data; a test's id, values and assertion; a datum's store and value; a value's name and
     // value; 11); its body with the values bound, by the edge's one binding (ExecuteInputs#boundParameters, 1); whether
     // its runtime declares data of its own (QueryDoor#declaresTestData, 1); and an EqualTo's number or boolean (3).
     // Before the function's records became the ones every test has, 45
-    // 1,424 -> 1,432 (2026-12-24, the parity program's climb, climb/service-executions.md beside that record): a
+    // 1,430 -> 1,438 (2026-12-24, the parity program's climb, climb/service-executions.md beside that record): a
     // service's test runs over the mapping its execution names, and over each of several executions by key: the
     // service's mapping and executions, an execution's key, mapping and runtime, the keys a test names (6), and the
     // runtime's model connections, kept where its mapping is chosen (2)
-    static final int CONTRACT_MEMBERS = 1432;
+    static final int CONTRACT_MEMBERS = 1438;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and

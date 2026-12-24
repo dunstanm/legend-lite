@@ -712,13 +712,26 @@ public final class ServiceTestRunner implements AutoCloseable {
     /** Refuses {@code table}, given data as {@code store}'s, where another of {@code stores} declares it too:
      *  legend-engine gives each store a database of its own, and here one database holds them all, so a read of the
      *  other store's table would answer this one's rows. */
-    private static void apart(ModelContext model, List<String> stores, String store, String table) {
+    private void apart(List<String> stores, String store, String schema, String table) {
         for (String other : stores) {
-            if (!other.equals(store) && model.findTableDefinition(other, table).isPresent()) {
-                throw new Refused("the test data of " + store + " holds the table " + table + ", which " + other
-                        + " declares too: the test runtime keeps both stores in one database");
+            if (!other.equals(store) && declares(other, schema, table, new java.util.HashSet<>())) {
+                throw new Refused("the test data of " + store + " holds the table " + schema + "." + table + ", which "
+                        + other + " declares too: the test runtime keeps both stores in one database");
             }
         }
+    }
+
+    /** Whether {@code store}, or one it includes, declares the table, its names' case aside: the databases find a table
+     *  by its name in any case. */
+    private boolean declares(String store, String schema, String table, java.util.Set<String> seen) {
+        com.legend.model.DatabaseDefinition db = seen.add(store) ? ctx.findDatabase(store).orElse(null) : null;
+        return db != null && ("default".equalsIgnoreCase(schema) && holds(db.defaultSchemaTables(), table)
+                || db.schemas().stream().anyMatch(s -> s.name().equalsIgnoreCase(schema) && holds(s.tables(), table))
+                || db.includes().stream().anyMatch(i -> declares(i, schema, table, seen)));
+    }
+
+    private static boolean holds(List<com.legend.model.DatabaseDefinition.TableDefinition> tables, String table) {
+        return tables.stream().anyMatch(t -> t.name().equalsIgnoreCase(table));
     }
 
     /** The suite's TEST RUNTIME: the service runtime's mappings, its
@@ -747,7 +760,7 @@ public final class ServiceTestRunner implements AutoCloseable {
         }
         for (Provision p : provisions) {
             for (Protocol.PRelationalCsvTable t : p.data().tables()) {
-                apart(ctx, stores, p.store(), t.schema() + "." + t.table());
+                apart(stores, p.store(), t.schema(), t.table());
             }
         }
         StringBuilder csv = new StringBuilder();
