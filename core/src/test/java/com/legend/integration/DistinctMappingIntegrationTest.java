@@ -26,12 +26,18 @@ class DistinctMappingIntegrationTest {
             ###Pure
             Enum d::Kind { STAFF, OTHER }
             Class d::Person { id: Integer[1]; name: String[0..1]; }
+            Class d::Plain { id: Integer[1]; name: String[0..1]; }
             Class d::Coded { id: Integer[1]; kind: d::Kind[0..1]; }
             Class d::Joined { name: String[0..1]; firm: String[0..1]; }
             Class d::Host { id: Integer[1]; inner: d::Inner[0..1]; }
             Class d::Inner { name: String[0..1]; }
             Class d::Firm { fid: Integer[1]; firmName: String[0..1]; }
             Class d::Worker { name: String[0..1]; firm: d::Firm[0..1]; }
+            Class d::ThroughAJoin { name: String[0..1]; }
+            Class d::Kept { name: String[0..1]; }
+            Class d::Site { sid: Integer[1]; }
+            Class d::Routed { name: String[0..1]; sites: d::Site[*]; }
+            Class d::Inlined { name: String[0..1]; inner: d::Inner[0..1]; }
             Class <<temporal.businesstemporal>> d::Dated { kind: String[0..1]; total: Integer[0..1]; }
             Association d::Employs { boss: d::Firm[0..1]; staff: d::Person[*]; }
 
@@ -43,6 +49,8 @@ class DistinctMappingIntegrationTest {
               Table DATED ( milestoning( business(BUS_FROM = FROM_Z, BUS_THRU = THRU_Z) )
                 ID INTEGER PRIMARY KEY, KIND VARCHAR(5), V INTEGER, FROM_Z DATE, THRU_Z DATE )
               Join PF(PERSON.FIRM = FIRM.ID)
+              Join PI(PERSON.ID = FIRM.ID)
+              Filter Bolt(FIRM.NAME = 'Bolt')
               Filter Low(PERSON.ID < 3)
             )
 
@@ -50,6 +58,8 @@ class DistinctMappingIntegrationTest {
             Mapping d::M
             (
               *d::Person: Relational { ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
+                name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') }
+              *d::Plain: Relational { ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
                 name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') }
               *d::Coded: Relational { ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
                 kind: EnumerationMapping K: [d::DB]PERSON.KIND }
@@ -62,6 +72,17 @@ class DistinctMappingIntegrationTest {
                 name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other'), firm: [d::DB]@PF }
               *d::Dated: Relational { ~distinct ~mainTable [d::DB]DATED
                 kind: case(equal([d::DB]DATED.KIND, 'E'), 'staff', 'other'), total: [d::DB]DATED.V }
+              *d::ThroughAJoin: Relational { ~distinct ~mainTable [d::DB]PERSON
+                name: case(equal([d::DB]PERSON.KIND, 'E'), [d::DB]@PF | [d::DB]FIRM.NAME, 'x') }
+              *d::Kept: Relational { ~filter [d::DB]@PF | [d::DB]Bolt ~distinct ~mainTable [d::DB]PERSON
+                name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') }
+              *d::Site: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(s1, s2) }
+              d::Site[s1]: Relational { ~mainTable [d::DB]FIRM sid: [d::DB]FIRM.ID }
+              d::Site[s2]: Relational { ~mainTable [d::DB]FIRM sid: [d::DB]FIRM.ID }
+              *d::Routed: Relational { ~distinct ~mainTable [d::DB]PERSON
+                name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other'), sites[s1]: [d::DB]@PF, sites[s2]: [d::DB]@PI }
+              *d::Inlined: Relational { ~distinct ~mainTable [d::DB]PERSON name: concat([d::DB]PERSON.KIND, 'x'), inner() Inline[in1] }
+              d::Inner[in1]: Relational { ~mainTable [d::DB]PERSON name: [d::DB]PERSON.KIND }
               d::Kind: EnumerationMapping K { STAFF: ['E', 'EX'], OTHER: ['C', 'D'] }
               d::Employs: Relational { AssociationMapping ( boss: [d::DB]@PF, staff: [d::DB]@PF ) }
             )
@@ -102,7 +123,7 @@ class DistinctMappingIntegrationTest {
 
     /** The rows {@code query} answers, in no order. */
     private String answer(String filter, String query) {
-        return Lean.run(MODEL.replace("*d::Person: Relational {", "*d::Person: Relational { " + filter), query, "d::RT", connection).rows().stream()
+        return Lean.run(MODEL.replace("*d::Plain: Relational {", "*d::Plain: Relational { " + filter), query, "d::RT", connection).rows().stream()
                 .map(String::valueOf).sorted().toList().toString();
     }
 
@@ -114,14 +135,41 @@ class DistinctMappingIntegrationTest {
     @DisplayName("two rows that compute one value are one row, a query that reads one property of it notwithstanding")
     void byTheComputedValue() {
         assertEquals("[[100, other], [100, staff], [300, other]]",
-                answer("d::Person.all()->project(~[id: x|$x.id, name: x|$x.name])"));
-        assertEquals("[[other], [other], [staff]]", answer("d::Person.all()->project(~[name: x|$x.name])"));
-        assertEquals("[[100], [100], [300]]", answer("d::Person.all()->project(~[id: x|$x.id])"));
-        assertEquals("[[300]]", answer("d::Person.all()->filter(x|$x.id == 300)->project(~[id: x|$x.id])"));
+                answer("d::Plain.all()->project(~[id: x|$x.id, name: x|$x.name])"));
+        assertEquals("[[other], [other], [staff]]", answer("d::Plain.all()->project(~[name: x|$x.name])"));
+        assertEquals("[[100], [100], [300]]", answer("d::Plain.all()->project(~[id: x|$x.id])"));
+        assertEquals("[[300]]", answer("d::Plain.all()->filter(x|$x.id == 300)->project(~[id: x|$x.id])"));
         assertEquals("[[100, other], [100, staff]]", answer("~filter [d::DB]Low",
-                "d::Person.all()->project(~[id: x|$x.id, name: x|$x.name])"));
+                "d::Plain.all()->project(~[id: x|$x.id, name: x|$x.name])"));
+    }
+
+    @Test
+    @DisplayName("an embedded or inlined line's value counts too; legend-engine cannot run a query that reads one")
+    void byAnEmbeddedLinesValue() {
         assertEquals("[[100, other], [100, staff], [300, other]]",
                 answer("d::Host.all()->project(~[id: x|$x.id, name: x|$x.inner.name])"));
+        assertEquals("[[Cx], [Dx], [EXx], [Ex], [x]]", answer("d::Inlined.all()->project(~[name: x|$x.name])"));
+        assertEquals("[[Cx, C], [Dx, D], [EXx, EX], [Ex, E], [x, null]]",
+                answer("d::Inlined.all()->project(~[name: x|$x.name, k: x|$x.inner.name])"));
+    }
+
+    @Test
+    @DisplayName("a value computed through a join counts as its value: the join gives no key")
+    void byAValueThroughAJoin() {
+        assertEquals("[[Acme], [x]]", answer("d::ThroughAJoin.all()->project(~[name: x|$x.name])"));
+    }
+
+    @Test
+    @DisplayName("a ~filter through a join keeps rows and gives no key")
+    void notByItsFiltersJoin() {
+        assertEquals("[[other]]", answer("d::Kept.all()->project(~[name: x|$x.name])"));
+    }
+
+    @Test
+    @DisplayName("a property routed to two sets counts by each route's key")
+    void byEachRoutesKey() {
+        assertEquals("[[other], [other], [other], [other], [other], [staff]]",
+                answer("d::Routed.all()->project(~[name: x|$x.name])"));
     }
 
     @Test
@@ -146,19 +194,24 @@ class DistinctMappingIntegrationTest {
     @Test
     @DisplayName("a grouped set is distinct by its groups' values")
     void byAGroupsValues() {
-        String grouped = MODEL.replace("*d::Person: Relational { ~distinct ~mainTable [d::DB]PERSON"
+        String grouped = MODEL.replace("*d::Plain: Relational { ~distinct ~mainTable [d::DB]PERSON"
                 + " id: [d::DB]PERSON.GRP,\n    name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') }",
-                "*d::Person: Relational { ~distinct ~groupBy([d::DB]PERSON.KIND) ~mainTable [d::DB]PERSON"
+                "*d::Plain: Relational { ~distinct ~groupBy([d::DB]PERSON.KIND) ~mainTable [d::DB]PERSON"
                 + " id: count([d::DB]PERSON.ID), name: max([d::DB]PERSON.KIND) }");
         org.junit.jupiter.api.Assertions.assertTrue(grouped.contains("~groupBy"));
         assertEquals("[[1, D], [1, EX], [1, E], [1, null], [2, C]]", Lean.run(grouped,
-                "d::Person.all()->project(~[id: x|$x.id, name: x|$x.name])", "d::RT", connection).rows().stream()
+                "d::Plain.all()->project(~[id: x|$x.id, name: x|$x.name])", "d::RT", connection).rows().stream()
                 .map(String::valueOf).sorted().toList().toString());
     }
 
     @Test
-    @DisplayName("an association read from either end is distinct by its key too")
+    @DisplayName("an association's line is its set's: the set is distinct by its key, read or not, from either end")
     void byAnAssociationsKey() {
+        assertEquals("[[100, other], [100, staff], [300, other], [300, other], [300, other]]",
+                answer("d::Person.all()->project(~[id: x|$x.id, name: x|$x.name])"));
+        assertEquals("[[other], [other], [other], [other], [staff]]",
+                answer("d::Person.all()->project(~[name: x|$x.name])"));
+        assertEquals("[[300], [300], [300]]", answer("d::Person.all()->filter(x|$x.id == 300)->project(~[id: x|$x.id])"));
         assertEquals("[[other, Acme], [other, Bolt], [other, Bolt], [other, null], [staff, Acme]]",
                 answer("d::Person.all()->project(~[name: x|$x.name, boss: x|$x.boss.firmName])"));
         assertEquals("[[1, other], [1, staff], [2, other], [3, other]]",
@@ -173,15 +226,5 @@ class DistinctMappingIntegrationTest {
         assertEquals("[[staff, 1]]", answer("d::Dated.all(%2024-01-15)->project(~[k: x|$x.kind, t: x|$x.total])"));
         assertEquals("[[other, 4], [staff, 1]]",
                 answer("d::Dated.all(%2024-03-15)->project(~[k: x|$x.kind, t: x|$x.total])"));
-    }
-
-    @Test
-    @DisplayName("a fetch through an association is refused by name: the fetched rows do not carry its key")
-    void aFetchThroughAnAssociation() {
-        String tree = "#{d::Person{name,boss{firmName}}}#";
-        RuntimeException refused = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
-                () -> answer("d::Person.all()->graphFetch(" + tree + ")->serialize(" + tree + ")"));
-        org.junit.jupiter.api.Assertions.assertTrue(String.valueOf(refused.getMessage()).contains("a ~distinct set"),
-                String.valueOf(refused.getMessage()));
     }
 }

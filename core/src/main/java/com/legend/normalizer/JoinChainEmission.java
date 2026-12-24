@@ -667,6 +667,9 @@ final class JoinChainEmission {
             DatabaseDefinition.JoinDefinition jd = model.findJoin(db, hop.joinName()).orElseThrow(() ->
                     MappingReferences.missedByRecord(MappingReferences.joinNotFound(hop.joinName(), db, propName,
                             md.qualifiedName())));
+            if (inArm || prevAlias == null) {
+                collectColumnsOf(mainTable, jd.operation(), p.joinKeys);   // each route starts from the set's table
+            }
             ValueSpecification rows;
             ValueSpecification cond;
             if (inArm) {
@@ -921,7 +924,7 @@ final class JoinChainEmission {
         }
     }
 
-    private static void collectColumnsOf(String table, RelationalOperation op, Set<String> out) {
+    static void collectColumnsOf(String table, RelationalOperation op, Set<String> out) {
         if (op instanceof RelationalOperation.ColumnRef c && MappingNormalizer.canonicalTable(c.table()).equals(table)) {
             out.add(c.column());
         }

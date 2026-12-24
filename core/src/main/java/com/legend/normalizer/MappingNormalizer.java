@@ -2105,6 +2105,10 @@ public final class MappingNormalizer {
             JoinChainEmission.emitHopsForStructuralPm(p, pm, rcm.className(), mainDb, mainTable,
                     rowBind, model, md);
         }
+        // the lines' own joins: a ~distinct set is distinct by their keys and reads their slots; a join only an
+        // expression or the filter reads (the passes below) gives it neither
+        Set<String> joinKeys = new LinkedHashSet<>(p.joinKeys);
+        Set<String> lineSlots = new LinkedHashSet<>(p.aliasToTargetTable.keySet());
         // Pass 2: hoist JoinNavigation chains nested inside Expression
         // bodies, LocalProperty wrappers, Embedded sub-PMs,
         // OtherwiseEmbedded eager/fallback bodies, groupBy keys, and
@@ -2129,7 +2133,6 @@ public final class MappingNormalizer {
                     mainDb, mainTable, rowBind, model, md,
                     /* classTypedTerminus */ false);
         }
-        Set<String> joinKeys = new LinkedHashSet<>(p.joinKeys);   // the properties', not the filter's
         // Pass 3: JoinMediated filter's join chain (extends pipeline).
         if (rcm.filter() instanceof FilterMapping.JoinMediated jm) {
             JoinChainEmission.emitJoinChain(p, jm.joins(), jm.sourceDb(),
@@ -2189,11 +2192,19 @@ public final class MappingNormalizer {
         if (rcm.distinct()) {
             List<ColSpec> values = new ArrayList<>();
             Set<String> mappedCols = new LinkedHashSet<>();
-            boolean plainColumns = p.aliasToTargetTable.isEmpty();
+            boolean plainColumns = lineSlots.isEmpty();
+            // an association's line from this set is its line too, written in the association's mapping
+            joinKeys.addAll(AssociationSynthesis.keysFrom(rcm, mainTable, md, model));
             if (grouped) {
-                // the grouped row holds each line's value under its property's name, and a join's key under its key's
+                // the grouped row holds each line's value under its property's name, and a join's key under its
+                // key's: a key that is no group's key is no column of it
                 Map<String, String> keys = GroupBySynthesis.groupedKeyColumnNames(rcm, mainTable);
-                joinKeys.forEach(key -> mappedCols.add(keys.getOrDefault(key, key)));
+                for (String key : joinKeys) {
+                    String column = keys.get(key);
+                    if (column != null) {
+                        mappedCols.add(column);
+                    }
+                }
                 for (PropertyMapping pm : rcm.propertyMappings()) {
                     if (!(pm instanceof PropertyMapping.Join)) {
                         mappedCols.add(pm.propertyName());
@@ -2205,10 +2216,10 @@ public final class MappingNormalizer {
                 Map<String, ValueSpecification> scope = new LinkedHashMap<>();
                 scope.put(mainTable, rowBind);
                 seedAliasScope(scope, p, rowBind, mainTable);
-                distinctValues(rcm.propertyMappings(), scope, rowBind, p, values);
+                distinctValues(rcm.propertyMappings(), scope, rowBind, p, values, md);
                 mappedCols.addAll(joinKeys);
                 for (PropertyMapping pm : rcm.propertyMappings()) {
-                    plainColumns &= collectMappedColumns(pm, mappedCols);
+                    plainColumns &= collectMappedColumns(pm, mappedCols, md);
                 }
             }
             if (values.isEmpty() && plainColumns && !mappedCols.isEmpty()) {
@@ -2217,17 +2228,17 @@ public final class MappingNormalizer {
                 p.expr = Calls.platform("select",
                         List.of(p.expr, new ColSpecArray(cols)));
                 p.expr = Calls.platform("distinct", List.of(p.expr));
-            } else if (!values.isEmpty() || !mappedCols.isEmpty() || !p.aliasToTargetTable.isEmpty()) {
+            } else if (!values.isEmpty() || !mappedCols.isEmpty() || !lineSlots.isEmpty()) {
                 // over the main table's mapped columns (never its unmapped key, which would defeat the distinct), the
-                // values, the columns the joins start from, and the slots, whose columns follow from those: the
-                // materializer swaps each slot a query reads for its columns and drops the others
+                // values, the columns the lines' joins start from, and those joins' slots, whose columns follow from
+                // those: the materializer swaps each slot a query reads for its columns and drops the others
                 List<ColSpec> cols = new ArrayList<>(mappedCols.stream()
                         .map(c -> new ColSpec(c, null, null)).toList());
                 if (!values.isEmpty()) {
                     p.expr = Calls.platform("extend", List.of(p.expr, new ColSpecArray(values)));
                     values.forEach(v -> cols.add(new ColSpec(v.name(), null, null)));
                 }
-                for (String alias : p.aliasToTargetTable.keySet()) {
+                for (String alias : lineSlots) {
                     cols.add(new ColSpec(alias, null, null));
                 }
                 p.expr = Calls.platform("distinct",
@@ -2301,12 +2312,16 @@ public final class MappingNormalizer {
      *  ({@link Pipeline#distinctValues}). An enumeration's is its store's code: the set is distinct before it is
      *  decoded. */
     private static void distinctValues(List<PropertyMapping> pms, Map<String, ValueSpecification> scope,
-            Variable rowBind, Pipeline p, List<ColSpec> values) {
+            Variable rowBind, Pipeline p, List<ColSpec> values, ResolvedMapping md) {
         for (PropertyMapping pm : pms) {
             switch (pm) {
-                case PropertyMapping.LocalProperty lp -> distinctValues(List.of(lp.body()), scope, rowBind, p, values);
-                case PropertyMapping.Embedded emb -> distinctValues(emb.propertyMappings(), scope, rowBind, p, values);
-                case PropertyMapping.OtherwiseEmbedded oe -> distinctValues(oe.embedded(), scope, rowBind, p, values);
+                case PropertyMapping.LocalProperty lp ->
+                        distinctValues(List.of(lp.body()), scope, rowBind, p, values, md);
+                case PropertyMapping.Embedded emb ->
+                        distinctValues(emb.propertyMappings(), scope, rowBind, p, values, md);
+                case PropertyMapping.OtherwiseEmbedded oe -> distinctValues(oe.embedded(), scope, rowBind, p, values, md);
+                case PropertyMapping.InlineEmbedded ie ->
+                        distinctValues(inlinedLines(ie, md), scope, rowBind, p, values, md);
                 case PropertyMapping.Expression e -> distinctValue(pm, RelOpTranslator.value(e.expression(), scope,
                         null, rowBind, p.view()), rowBind, p, values);
                 case PropertyMapping.EnumeratedExpression e -> distinctValue(pm, RelOpTranslator.value(
@@ -2315,9 +2330,22 @@ public final class MappingNormalizer {
                 case PropertyMapping.EnumeratedColumn ignored -> { }
                 case PropertyMapping.JoinTerminalColumn ignored -> { }
                 case PropertyMapping.Join ignored -> { }
-                case PropertyMapping.InlineEmbedded ignored -> { }
             }
         }
+    }
+
+    /** The lines of the one set {@code ie} inlines, read off its owner's row as an embedded mapping's are; none where
+     *  the record refuses the line (no such set, or several). */
+    private static List<PropertyMapping> inlinedLines(PropertyMapping.InlineEmbedded ie, ResolvedMapping md) {
+        List<ClassMapping.Relational> matches = new ArrayList<>();
+        for (LegacyMappingDefinition m : md.closure()) {
+            for (ClassMapping cm : m.classMappings()) {
+                if (cm instanceof ClassMapping.Relational rcm && Objects.equals(ResolvedMapping.idOf(rcm), ie.setId())) {
+                    matches.add(rcm);
+                }
+            }
+        }
+        return matches.size() == 1 ? matches.get(0).propertyMappings() : List.of();
     }
 
     private static void distinctValue(PropertyMapping pm, ValueSpecification value, Variable rowBind, Pipeline p,
@@ -2340,25 +2368,25 @@ public final class MappingNormalizer {
      * row); its otherwise-fallback join and every join-carrying mapping
      * answer FALSE — their reads ride a slot the dedup lists beside the
      * columns. */
-    private static boolean collectMappedColumns(PropertyMapping pm, Set<String> sink) {
+    private static boolean collectMappedColumns(PropertyMapping pm, Set<String> sink, ResolvedMapping md) {
         switch (pm) {
             case PropertyMapping.Column c -> sink.add(c.column());
             case PropertyMapping.EnumeratedColumn ec -> sink.add(ec.column());
             case PropertyMapping.Expression ignored -> { }            // its value's column (distinctValues)
             case PropertyMapping.EnumeratedExpression ignored -> { }
             case PropertyMapping.LocalProperty lp -> {
-                return collectMappedColumns(lp.body(), sink);
+                return collectMappedColumns(lp.body(), sink, md);
             }
             case PropertyMapping.Embedded emb -> {
                 boolean plain = true;
                 for (PropertyMapping sub : emb.propertyMappings()) {
-                    plain &= collectMappedColumns(sub, sink);
+                    plain &= collectMappedColumns(sub, sink, md);
                 }
                 return plain;
             }
             case PropertyMapping.OtherwiseEmbedded oe -> {
                 for (PropertyMapping sub : oe.embedded()) {
-                    collectMappedColumns(sub, sink);
+                    collectMappedColumns(sub, sink, md);
                 }
                 return false;
             }
@@ -2368,8 +2396,12 @@ public final class MappingNormalizer {
             case PropertyMapping.JoinTerminalColumn ignored -> {
                 return false;
             }
-            case PropertyMapping.InlineEmbedded ignored -> {
-                return false;
+            case PropertyMapping.InlineEmbedded ie -> {
+                boolean plain = true;
+                for (PropertyMapping sub : inlinedLines(ie, md)) {
+                    plain &= collectMappedColumns(sub, sink, md);
+                }
+                return plain;
             }
         }
         return true;

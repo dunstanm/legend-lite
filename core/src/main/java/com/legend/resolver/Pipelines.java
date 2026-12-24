@@ -796,8 +796,11 @@ public final class Pipelines {
                             outCols.add(c);
                         }
                     }
-                    for (String pfx : prefixes.values()) {
-                        if (prefixesBefore.contains(pfx)) {
+                    for (Map.Entry<String, String> slot : prefixes.entrySet()) {
+                        String pfx = slot.getValue();
+                        // a slot the list does not name is one only an expression or the filter reads: its rows
+                        // are joined for those, and the set is not distinct by them
+                        if (prefixesBefore.contains(pfx) || !d.columns().contains(slot.getKey())) {
                             continue;
                         }
                         for (Type.Column c : row.columns()) {

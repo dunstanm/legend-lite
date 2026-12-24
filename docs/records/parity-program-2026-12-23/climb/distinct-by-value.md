@@ -6,11 +6,20 @@
 **What was wrong.** The set was distinct by the columns its expressions read, so two rows that compute one value stayed two.
 And a join no query read was dropped with its key, so rows that differ by the key became one.
 
-**The rule** (legend-engine 4.145.0, asked for each shape in the tests). A `~distinct` set is distinct by its columns, the
-values its expressions compute, and the main table's columns its joins start from, whatever the query reads. An
-enumeration counts by its code: two codes of one value are two rows.
+**The rule** (legend-engine 4.145.0, asked for each shape in the tests). A `~distinct` set is distinct, whatever the
+query reads, by:
 
-**What changed.** The values are computed beneath the distinct and read back above it. The joins' keys are in it.
+- its columns, and the values its expressions compute: a value computed through a join counts as its value, and the join
+  gives no key;
+- the main table's columns its own joins start from: a joined property's, each route's of a property routed to several
+  sets, and an association's line written from the set, which is the set's line;
+- an enumeration by its code: two codes of one value are two rows.
+
+A join only the `~filter` reads keeps rows and gives no key.
+
+**What changed.** The values are computed beneath the distinct and read back above it. The keys are those of the
+set's own lines, taken where the lines' joins are written (not from every join the set's function happens to make), with
+each route's and each association line's; the resolver counts a joined table's columns only for a join the set names.
 
 **What is refused more.** A set one of whose lines lite cannot compute is refused at every query of it, not only where the
 line is read: without the value, which rows are one is not known.
@@ -19,8 +28,11 @@ line is read: without the value, which rows are one is not known.
 above stands, and the SQL size pins of upstream's `distinct` family rise by the keys the rule adds, 6051 to 6159
 characters on DuckDB and 7516 to 7630 on H2 (`spec/src/test/resources/rcorpus/lean-sql-baseline.tsv`).
 
-**What is left.** Legend-engine refuses every graph fetch of such a set ("Store distinct not allowed in graph fetch
-flow"); lite answers one, as before, but a fetch through an association, which failed with an internal message and is
-now refused by name: the fetched rows are the distinct values, and the association's key is none of them.
+**What is left, as on `main`.** Legend-engine refuses every graph fetch of such a set ("Store distinct not allowed in
+graph fetch flow"); lite answers one. A line of an embedded or inlined mapping: legend-engine cannot run a query that
+reads it and leaves an embedded join out of what the set is distinct by (finding F141); lite counts it and answers. Both
+are for the owner: a register row, or legend-engine's way. A projection through a property routed to a union's members
+answers other rows than legend-engine's (9 for 15 on the test's model): that is the union's navigation, not the distinct.
 
-**Tests.** `DistinctMappingIntegrationTest`. `MappingNormalizerTest` expects the join's key beside its slot.
+**Tests.** `DistinctMappingIntegrationTest`, each answer legend-engine's but the embedded and inlined lines', which it
+cannot run. `MappingNormalizerTest` expects the join's key beside its slot.
