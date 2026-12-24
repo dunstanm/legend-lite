@@ -169,6 +169,15 @@ reason is the client gone, and its open statements are cancelled (`RunControl.st
 passes with both (499, `gone`; one cancel). On sockets, a stalled client left a stack trace in each of three cases
 before (JSON on each door, Arrow on lite's) and in none after.
 
+**The second look at the third merge and that fix** (Opus, medium, on b2a26a902c, 2026-12-23): pass, no must-fix, one
+should-fix, fixed in d53c94068d. A route writes some of an answer once its run has returned (legend-engine's print of a
+relation, the end of its Arrow frame, the status of lite's Arrow), and a write that failed there was still an internal
+error: only `PlanRunner.stream` asked the run's control why. The print's case was this change's; the two Arrow ends were
+main's. The routes' three catches now ask it too, through the response they write to (`LiteV1Api.Response.unwritten`).
+The body throwing the stop itself was tried first and dropped: a route that cleans up on a failed write, as
+`TransportLimitsTest`'s does, no longer saw one. The test asks every streamed answer of both doors, cut at its first
+byte, inside it and at its last: 5 of its 15 cases failed before, none after.
+
 ## The guard files (PROPOSED, awaiting the owner's word, each with its dated note)
 
 - `JavaEvalLedgerTest`: `result/TypedRowsWriter.java` listed.
@@ -312,4 +321,12 @@ Checked against the design of record (2026-12-14), which keeps the first design'
   the capped heap: 44 targets, 42 passed, 2 skipped as incompatible with macOS; the socket probe silent in all six cases
   (a stalled client and 30 connections reset, for each of JSON on both doors and Arrow on lite's);
   `tools/guards/shrink_only.py --worktree` passed.
-- **Not measured here:** the database lanes, the other platforms (the nightly's); the timing card on Linux x86_64.
+- **CI on b2a26a902c** (run 51485090314): green, 56 jobs passed, no flaky retry; the PR card and the capped heap passed
+  on Linux x86_64; skipped: the other platforms, the cloud databases, the heavy jobs.
+- **The second look's fix**, macOS arm64: `//core:core_tests` (every package), `//core:core_edge_tests`,
+  `//core:guardrails`, `//core:census`, `//compatibility/test-runner:tests` (the ledgers among them) and its guardrails,
+  `//tools/guards/...`, the PR card and the capped heap: 45 targets, 43 passed, 2 skipped as incompatible with macOS;
+  the socket probe, a client stalled and 30 connections reset for each of the five streamed answers, left nothing on
+  stderr; `tools/guards/shrink_only.py --worktree` passed.
+- **Not measured here:** the database lanes, the other platforms (the nightly's); the timing card on Linux x86_64; the
+  cancel sent from the run's own thread on any database but DuckDB.
