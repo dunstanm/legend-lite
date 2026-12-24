@@ -198,7 +198,7 @@ final class GroupBySynthesis {
         List<ColSpec> aggCols = new ArrayList<>(aggPms.size());
         for (PropertyMapping pm : aggPms) {
             RelationalOperation.FunctionCall fc = (RelationalOperation.FunctionCall)
-                    ((PropertyMapping.Expression) pm).expression();
+                    Objects.requireNonNull(pmAsRelationalOp(pm));
             if (fc.args().size() != 1) {
                 throw new NotImplementedException(
                         "Aggregate PM '" + pm.propertyName() + "' uses '" + fc.name()
@@ -261,11 +261,7 @@ final class GroupBySynthesis {
 
 
     static boolean isAggregatePm(PropertyMapping pm) {
-        if (pm instanceof PropertyMapping.Expression expr
-                && expr.expression() instanceof RelationalOperation.FunctionCall fc) {
-            return isGroupReducer(fc);
-        }
-        return false;
+        return pmAsRelationalOp(pm) instanceof RelationalOperation.FunctionCall fc && isGroupReducer(fc);
     }
 
     static @com.legend.base.Nullable RelationalOperation pmAsRelationalOp(PropertyMapping pm) {
@@ -273,6 +269,13 @@ final class GroupBySynthesis {
             return new RelationalOperation.ColumnRef(col.database(), col.table(), col.column());
         }
         if (pm instanceof PropertyMapping.Expression expr) {
+            return expr.expression();
+        }
+        // an enumeration's line is its code here: a group is of a code, decoded above the grouping
+        if (pm instanceof PropertyMapping.EnumeratedColumn col) {
+            return new RelationalOperation.ColumnRef(col.database(), col.table(), col.column());
+        }
+        if (pm instanceof PropertyMapping.EnumeratedExpression expr) {
             return expr.expression();
         }
         if (pm instanceof PropertyMapping.JoinTerminalColumn jtc) {

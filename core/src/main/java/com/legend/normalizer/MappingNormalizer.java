@@ -2417,10 +2417,19 @@ public final class MappingNormalizer {
                                                boolean underGroupBy) {
         // Under ~groupBy, every PM (key-matching or aggregate) reads
         // from the post-groupBy row by its own property name (the
-        // groupBy/agg ColSpec was named after the PM).
+        // groupBy/agg ColSpec was named after the PM); an enumeration's
+        // holds its code, decoded here.
         if (underGroupBy) {
-            return new CtorField(pm.propertyName(),
-                    new AppliedProperty(rowBind, pm.propertyName()), false);
+            ValueSpecification read = new AppliedProperty(rowBind, pm.propertyName());
+            return new CtorField(pm.propertyName(), switch (pm) {
+                case PropertyMapping.EnumeratedColumn ec -> translateEnumeratedSource(
+                        ec.propertyName(), ec.enumMappingId(), read, md, ownerClassFqn, model);
+                case PropertyMapping.EnumeratedExpression ee -> translateEnumeratedSource(
+                        ee.propertyName(), ee.enumMappingId(), read, md, ownerClassFqn, model);
+                case PropertyMapping.JoinTerminalColumn jtc when jtc.enumMapped() -> translateEnumeratedSource(
+                        jtc.propertyName(), jtc.enumMappingId(), read, md, ownerClassFqn, model);
+                default -> read;
+            }, false);
         }
         return switch (pm) {
             case PropertyMapping.EnumeratedExpression ee -> new CtorField(ee.propertyName(),
