@@ -13,6 +13,7 @@ import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 
 /**
@@ -33,7 +34,8 @@ final class DocumentInstance {
     /** {@code read}, unless it is such an instance used whole. */
     static TypedSpec notWhole(TypedSpec read, String property) {
         if (folded(read) instanceof TypedNewInstance instance && is(instance)) {
-            throw new NotImplementedException("'" + SyntheticHeads.realHead(property) + "' is read through a Binding:"
+            throw new NotImplementedException(CatalogFeature.BINDING,
+                    "'" + SyntheticHeads.realHead(property) + "' is read through a Binding:"
                     + " reading it whole, or whether it is there, is not supported yet -- read one of its properties");
         }
         return read;

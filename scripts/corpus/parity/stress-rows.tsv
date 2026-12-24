@@ -3706,8 +3706,8 @@ stress::H_Bond / H_Bond_suite / expected_rows	same	same		b2-filter q-projection
 stress::H_Instrument / H_Instrument_suite / expected_rows	same	same		b6-primarykey q-projection
 stress::H_InstrumentReach / H_InstrumentReach_suite / expected_rows	same	same		a2-join-chain a3-dynafunction a4-dyna-over-join b2-filter b3-filter-via-join q-projection
 stress::H_Issuer / H_Issuer_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
-stress::H_IssuerBinding / H_IssuerBinding_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection
-stress::H_IssuerBindingBool / H_IssuerBindingBool_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection
+stress::H_IssuerBinding / H_IssuerBinding_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
+stress::H_IssuerBindingBool / H_IssuerBindingBool_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
 stress::H_IssuerLabel / H_IssuerLabel_suite / expected_rows	same	same		a3-dynafunction b4-distinct q-projection
 stress::H_IssuerProd / H_IssuerProd_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey c2-store-substitution q-projection
 stress::H_Option / H_Option_suite / expected_rows	same	same		b2-filter q-projection
@@ -4732,8 +4732,8 @@ stress::RMR_ExecutedLarge / RMR_ExecutedLarge_suite / expected_rows	same	same		q
 stress::RMR_Fill / RMR_Fill_suite / expected_rows	same	same		a6-embedded q-projection
 stress::RMR_FillLarge / RMR_FillLarge_suite / expected_rows	same	same		a6-embedded q-projection q-query-filter
 stress::RMR_FillTop / RMR_FillTop_suite / expected_rows	same	same		a6-embedded q-projection
-stress::RMR_IssuerFlags / RMR_IssuerFlags_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection
-stress::RMR_IssuersFlagged / RMR_IssuersFlagged_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection q-query-filter
+stress::RMR_IssuerFlags / RMR_IssuerFlags_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
+stress::RMR_IssuersFlagged / RMR_IssuersFlagged_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection q-query-filter
 stress::RMR_MixedUnion / RMR_MixedUnion_suite / expected_rows	same	same		q-projection q-query-filter
 stress::RMR_Priced / RMR_Priced_suite / expected_rows	same	same		q-derived-property q-projection
 stress::RMR_PricedExecuted / RMR_PricedExecuted_suite / expected_rows	same	same		q-projection q-query-filter
@@ -4759,8 +4759,8 @@ stress::RM_FillLarge / RM_FillLarge_suite / expected_rows	same	same		a6-embedded
 stress::RM_FillTop / RM_FillTop_suite / expected_rows	same	same		a6-embedded e5-relation-func q-projection
 stress::RM_Inline / RM_Inline_suite / expected_rows	same	same		a6-embedded a8-inline e5-relation-func q-projection
 stress::RM_InlineLarge / RM_InlineLarge_suite / expected_rows	same	same		a6-embedded a8-inline e5-relation-func q-projection q-query-filter
-stress::RM_IssuerFlags / RM_IssuerFlags_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer e5-relation-func q-projection
-stress::RM_IssuersFlagged / RM_IssuersFlagged_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer e5-relation-func q-projection q-query-filter
+stress::RM_IssuerFlags / RM_IssuerFlags_suite / expected_rows	same	same		a9-binding-transformer e5-relation-func q-projection
+stress::RM_IssuersFlagged / RM_IssuersFlagged_suite / expected_rows	same	same		a9-binding-transformer e5-relation-func q-projection q-query-filter
 stress::RM_JoinedDealDesk / RM_JoinedDealDesk_suite / expected_rows	same	same		c5-local-property e5-relation-func q-projection
 stress::RM_JoinedDeskActivity / RM_JoinedDeskActivity_suite / expected_rows	same	same		c5-local-property e5-relation-func q-emptiness-over-to-many q-projection
 stress::RM_JoinedEurDeals / RM_JoinedEurDeals_suite / expected_rows	same	same		c5-local-property e5-relation-func q-projection q-query-filter
@@ -4803,14 +4803,14 @@ stress::SC0_ScheduleAsOf / SC0_ScheduleAsOf_suite / expected_rows	same	same		b6-
 stress::SC1_ScheduleAsOf / SC1_ScheduleAsOf_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-derived-property q-milestoned-as-of q-projection q-qualified-property
 stress::SC2_ScheduleAsOf / SC2_ScheduleAsOf_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-derived-property q-milestoned-as-of q-projection q-qualified-property
 stress::SD_BigQty / SD_BigQty_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
-stress::SD_Body / SD_Body_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-projection
-stress::SD_BodyDates / SD_BodyDates_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-navigation-depth-3 q-projection
+stress::SD_Body / SD_Body_suite / expected_rows	same	same		a9-binding-transformer q-projection
+stress::SD_BodyDates / SD_BodyDates_suite / expected_rows	same	same		a9-binding-transformer q-navigation-depth-3 q-projection
 stress::SD_Dates / SD_Dates_suite / expected_rows	same	same		a3-dynafunction q-projection
 stress::SD_Explode / SD_Explode_suite / expected_rows	same	refused	a function lite does not have	d4-join-w-dynafunction q-projection
 stress::SD_ExplodeAny / SD_ExplodeAny_suite / expected_rows	same	refused	a function lite does not have	d4-join-w-dynafunction q-emptiness-over-to-many q-projection
 stress::SD_Fee / SD_Fee_suite / expected_rows	F90	same		a3-dynafunction q-projection
-stress::SD_Flatten / SD_Flatten_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-navigation-depth-3 q-projection
-stress::SD_FlattenLegs / SD_FlattenLegs_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-navigation-depth-3 q-projection
+stress::SD_Flatten / SD_Flatten_suite / expected_rows	same	refused	unnamed: execute: multi-hop navigation body.legs.venue through an embedded/slot head is n	a9-binding-transformer q-navigation-depth-3 q-projection
+stress::SD_FlattenLegs / SD_FlattenLegs_suite / expected_rows	same	refused	unnamed: execute: multi-hop navigation body.legs.hop through an embedded/slot head is not	a9-binding-transformer q-navigation-depth-3 q-projection
 stress::SD_HopList / SD_HopList_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection
 stress::SD_Index / SD_Index_suite / expected_rows	same	same		a3-dynafunction q-projection
 stress::SD_LegCount / SD_LegCount_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection
