@@ -292,16 +292,11 @@ public interface ModelContext extends StoreLookups {
     Optional<Property> findProperty(String classFqn, String name);
 
     /**
-     * Resolve a relational table {@code name} within database {@code dbFqn} to its
-     * column schema as a bare {@link Type.RelationType} (engine
-     * {@code ModelContext.findTable} &rarr; {@code Table}, here pre-projected to the
-     * row-struct the Phase-G {@code tableReference} source consumes &mdash; doc
-     * &sect;G-&alpha;). Columns appear in declaration order; each column's
-     * multiplicity is {@code [1]} when {@code NOT NULL}/{@code PRIMARY KEY}, else
-     * {@code [0..1]}. Searches the database's top-level tables, then its schemas'
-     * tables. Empty if the database or table is absent.
+     * The relational table {@code name} of database {@code dbFqn} as a reference to it is typed ({@link TypedTable}):
+     * its own tables, then its schemas', then those of the databases it includes. Made once a table. Empty if the
+     * database or table is absent.
      */
-    Optional<Type.RelationType> findTable(String dbFqn, String name);
+    Optional<TypedTable> findTable(String dbFqn, String name);
 
     /** The VIEW named {@code name} in {@code dbFqn} (include closure; a
      *  schema view by its {@code SCHEMA.NAME} spelling or its bare name) —
