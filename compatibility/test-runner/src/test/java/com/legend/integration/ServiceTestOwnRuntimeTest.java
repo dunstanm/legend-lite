@@ -103,6 +103,29 @@ class ServiceTestOwnRuntimeTest {
         assertEquals(words.size(), refused.size());
     }
 
+    /** What lite does not read of an environment yet is refused where a query reads it, as the catalog's feature. */
+    @Test
+    void whatIsNotReadOfAnEnvironmentYetIsRefusedByItsFeature() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(MODEL + "ExecutionEnvironment ex::InPlace"
+                + " { executions: [ QA: { mapping: ex::Plain; runtime: #{ mappings: [ ex::Plain ]; connections:"
+                + " [ ex::DB: [ c: ex::C ] ]; }#; } ]; }\n");
+        java.util.Map<String, String> refusals = new java.util.LinkedHashMap<>();
+        refusals.put("if(true, |ex::Env, |ex::Env)->get('QA')",
+                "an execution environment that is not named where it is read is not supported yet");
+        refusals.put("ex::InPlace->get('QA')", "the execution environment ex::InPlace gives 'QA' its runtime in place"
+                + " or by components, which is not supported yet");
+        refusals.put("ex::Env->get('Q' + 'A')", "the execution environment ex::Env is read by a key that is not a"
+                + " written String, which is not supported yet");
+        refusals.forEach((from, words) -> {
+            com.legend.error.NotImplementedException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                    com.legend.error.NotImplementedException.class,
+                    () -> Compiler.query(ctx, "|ex::P.all()" + ROWS + "->from(" + from + ")").body(), from);
+            assertEquals(com.legend.error.CatalogFeature.EXECUTION_ENVIRONMENT,
+                    com.legend.error.NotImplementedException.featureOf(refused), from);
+            assertTrue(String.valueOf(refused.getMessage()).contains(words), refused.getMessage());
+        });
+    }
+
     @Test
     void aKeyKnownOnlyWhenTheServiceRunsIsNoCompileError() {
         for (Edition edition : Edition.values()) {
