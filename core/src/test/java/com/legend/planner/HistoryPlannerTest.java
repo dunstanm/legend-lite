@@ -412,6 +412,13 @@ class HistoryPlannerTest {
         assertTrue(sql(ctx, "{|let n = " + log + "->size(); " + log + AT + "->filter(x|$x.ID < $n);}").contains(at));
         assertTrue(sql(ctx, "|" + log + "->filter(r|$r.ID > 1)->extend(~NEXT: r|$r.ID + 1)->filter(x|let k = $x.NEXT + 1;"
                 + " $k > 3;)" + AT).contains(at));
+        // a match's branch names its value itself, with an argument beside it or without
+        for (String matched : List.of("->filter(x|$x.ID->match([i:Integer[1]|$i > 1]))",
+                "->filter(x|$x.ID->match([s:String[1]|false, i:Integer[1]|$i > 1]))",
+                "->filter(x|$x.ID->match([{i:Integer[1], k:Integer[1]|$i > $k}], 3))",
+                "->extend(~N: x|$x.NOTE->match([s:String[1]|$s, a:Any[*]|'none']))")) {
+            assertTrue(sql(ctx, "|" + log + matched + AT).contains(at), matched);
+        }
     }
 
     private static void refusedRead(ModelContext ctx, String query, String... words) {

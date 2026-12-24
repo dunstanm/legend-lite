@@ -11,6 +11,7 @@ import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.FreeVars;
 import com.legend.compiler.spec.typed.TypedAccessPointRead;
 import com.legend.compiler.spec.typed.TypedCInteger;
 import com.legend.compiler.spec.typed.TypedCString;
@@ -20,7 +21,6 @@ import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedFuncCol;
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedLambda;
-import com.legend.compiler.spec.typed.TypedLet;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSelect;
@@ -40,7 +40,6 @@ import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.IngestAccessor;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -230,41 +229,28 @@ final class IngestReads {
      * makes, a read that is of history already, and every variable made outside {@code relation}, whatever it holds.
      */
     static TypedSpec asOf(ModelContext model, TypedSpec relation, BatchOf batch) {
-        return asOf(model, relation, batch, Set.of());
+        Set<String> outside = FreeVars.of(relation);
+        if (!outside.isEmpty()) {
+            throw new NotImplementedException(REACHES + "$" + outside.iterator().next() + " was made outside it, and what"
+                    + " it holds was not read as of the batch" + APPLY);
+        }
+        return reached(model, relation, batch);
     }
 
-    /** {@code scope}: the variables made inside the relation that {@code n} may read, a lambda's parameters within it
-     *  and a let's name after it. */
-    private static TypedSpec asOf(ModelContext model, TypedSpec n, BatchOf batch, Set<String> scope) {
-        String reads = "forVectorJSON reads each dataset as it was at a batch where the read is written in its relation,"
-                + " #I{ingest.DATASET}#: ";
-        String apply = ": apply forVectorJSON to the dataset's read itself, and write the rest after it";
+    private static final String REACHES = "forVectorJSON reads each dataset as it was at a batch where the read is written"
+            + " in its relation, #I{ingest.DATASET}#: ";
+    private static final String APPLY = ": apply forVectorJSON to the dataset's read itself, and write the rest after it";
+
+    private static TypedSpec reached(ModelContext model, TypedSpec n, BatchOf batch) {
         return switch (n) {
             case TypedTableReference table -> asOf(model, table, batch);
-            case TypedUserCall call -> throw new NotImplementedException(reads + "what the function "
-                    + call.callee().qualifiedName() + " reads is not reached" + apply);
-            case TypedAccessPointRead point -> throw new NotImplementedException(reads + "what the access point "
-                    + point.product() + "." + point.accessPoint() + " reads is not reached" + apply);
-            case TypedGetAll all -> throw new NotImplementedException(reads + "the class " + all.classFqn()
-                    + " is read through its mapping, which is not reached" + apply);
-            case TypedVariable held when !scope.contains(held.name()) -> throw new NotImplementedException(reads
-                    + "$" + held.name() + " was made outside it, and what it holds was not read as of the batch" + apply);
-            case TypedLambda lambda -> {
-                Set<String> inside = new HashSet<>(scope);
-                inside.addAll(lambda.parameters());
-                List<TypedSpec> body = new ArrayList<>(lambda.body().size());
-                boolean same = true;
-                for (TypedSpec statement : lambda.body()) {
-                    TypedSpec read = asOf(model, statement, batch, inside);
-                    same &= read == statement;
-                    body.add(read);
-                    if (statement instanceof TypedLet let) {
-                        inside.add(let.name());
-                    }
-                }
-                yield same ? lambda : lambda.withChildren(body);
-            }
-            default -> n.mapChildren(child -> asOf(model, child, batch, scope));
+            case TypedUserCall call -> throw new NotImplementedException(REACHES + "what the function "
+                    + call.callee().qualifiedName() + " reads is not reached" + APPLY);
+            case TypedAccessPointRead point -> throw new NotImplementedException(REACHES + "what the access point "
+                    + point.product() + "." + point.accessPoint() + " reads is not reached" + APPLY);
+            case TypedGetAll all -> throw new NotImplementedException(REACHES + "the class " + all.classFqn()
+                    + " is read through its mapping, which is not reached" + APPLY);
+            default -> n.mapChildren(child -> reached(model, child, batch));
         };
     }
 
