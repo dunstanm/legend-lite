@@ -317,8 +317,8 @@ the program as shipped.)
 - *A model's delete values* are read as a file's would be: BigQuery compares a text with nothing but a text. And it
   reads only `true` and `false` as a Boolean, so lite reads there the words every database here takes: `true`, `t`,
   `yes`, `y`, `1` and `false`, `f`, `no`, `n`, `0`, in any case.
-- *A refusal* by BigQuery's own conversion is in its words, after the file's name. They do not say which column: a text
-  that is no JSON is refused by lite, with the column.
+- *A refusal* by BigQuery's own conversion is in its words, after the file's name. They do not say which column: a
+  document it cannot keep (a text that is no JSON, or a number it would round) is refused by lite, with the column.
 - *Signing in* is as Google's own tools do (`auth: GCPApplicationDefaultCredentials`): `GOOGLE_APPLICATION_CREDENTIALS`
   names a service account's key file. A session runs, for good, where its first statement does, so that is the one that
   makes its first table, in the part of the world the connection's dataset is in; a dataset a load makes is made there

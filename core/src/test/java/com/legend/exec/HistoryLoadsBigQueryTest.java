@@ -169,6 +169,12 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
         assertEquals(6, loads, "each was sent again until its turn came");
     }
 
+    /** {@inheritDoc} A decimal's last digits only where they are not zero. */
+    @Override
+    String asItsDriverWrites(String line) {
+        return line.replaceAll("\\.0+(?=,|$)", "");
+    }
+
     @Override
     boolean keepsADocumentsText() {
         return false;

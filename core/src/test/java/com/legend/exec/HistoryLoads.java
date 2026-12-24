@@ -191,6 +191,11 @@ abstract class HistoryLoads {
             return out.toString().lines().toList();
         }
 
+        /** {@code line}, a row of legend-engine's own files or of this database, as the database's driver writes it. */
+        String written(String line) {
+            return asItsDriverWrites(line);
+        }
+
         /** The database asked directly: {@code sql}'s rows, their cells joined by commas. */
         List<String> rows(String sql) {
             return texts(sql).stream().map(r -> String.join(",", r.stream().map(c -> cell(String.valueOf(c))).toList()))
@@ -259,6 +264,11 @@ abstract class HistoryLoads {
     /** {@code text}, a cell as the database writes it, as every other writes it. */
     String cell(String text) {
         return text;
+    }
+
+    /** {@code line}, a row's cells between commas, as the database's driver writes them. */
+    String asItsDriverWrites(String line) {
+        return line;
     }
 
     /** {@code table} and its {@code rows}, as they count among what the database holds. */

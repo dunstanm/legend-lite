@@ -10,6 +10,7 @@ import com.google.cloud.bigquery.BigQueryOptions;
 import com.google.cloud.bigquery.CsvOptions;
 import com.google.cloud.bigquery.Dataset;
 import com.google.cloud.bigquery.DatasetId;
+import com.google.cloud.bigquery.FormatOptions;
 import com.google.cloud.bigquery.Job;
 import com.google.cloud.bigquery.JobId;
 import com.google.cloud.bigquery.TableDataWriteChannel;
@@ -72,10 +73,13 @@ public final class BigQueryCells implements DriverCells {
             BigQueryConnection session = c.unwrap(BigQueryConnection.class);
             BigQuery client = BigQueryOptions.newBuilder().setProjectId(session.getCatalog()).build().getService();
             DataRef.Csv csv = (DataRef.Csv) file.format();
+            // named as the type its taker names, by a cast: a value taken as a wider type of the driver's has both
+            // read as its class is, and a class of this program is read without the driver
+            Object written = CsvOptions.newBuilder().setFieldDelimiter(String.valueOf(csv.delimiter()))
+                    .setQuote(String.valueOf(csv.quote())).setAllowQuotedNewLines(true)
+                    .setPreserveAsciiControlCharacters(true).setEncoding(StandardCharsets.UTF_8).build();
             WriteChannelConfiguration into = WriteChannelConfiguration.newBuilder(TableId.of("_SESSION", statement.text()))
-                    .setFormatOptions(CsvOptions.newBuilder().setFieldDelimiter(String.valueOf(csv.delimiter()))
-                            .setQuote(String.valueOf(csv.quote())).setAllowQuotedNewLines(true)
-                            .setPreserveAsciiControlCharacters(true).setEncoding(StandardCharsets.UTF_8).build())
+                    .setFormatOptions((FormatOptions) written)
                     .setConnectionProperties(List.of(session.getSessionInfoConnectionProperty())).build();
             try {
                 TableDataWriteChannel job = client.writer(JobId.newBuilder().setRandomJob().setLocation(place(client,

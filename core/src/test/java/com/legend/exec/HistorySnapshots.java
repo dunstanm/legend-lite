@@ -95,15 +95,15 @@ abstract class HistorySnapshots {
             assertEquals(List.of("main," + pass + ",false," + counts[pass - 1]), p.loadMaybeEmpty(null, "main",
                     header + marked + "\n" + rows), name + " " + pass);
             assertEquals(lines(data.resolve("expected/batch_id_based/" + name + "/expected_pass" + pass + ".csv")).stream()
-                    .map(l -> asEachDriver(l.replaceFirst(",DIGEST\\w+", ""))).sorted().toList(), p.rows("SELECT " + header
-                            + ", lake_in_id, lake_out_id FROM main").stream().map(HistorySnapshots::asEachDriver).sorted()
-                                    .toList(), name + " " + pass);
+                    .map(l -> p.written(asEachDriver(l.replaceFirst(",DIGEST\\w+", "")))).sorted().toList(), p.rows("SELECT "
+                            + header + ", lake_in_id, lake_out_id FROM main").stream().map(l -> p.written(asEachDriver(l)))
+                                    .sorted().toList(), name + " " + pass);
         }
     }
 
-    /** A driver writes a time's seconds, and a decimal's last digits, only where they are not zero; another always. */
+    /** A driver writes a time's seconds only where they are not zero; another always. */
     private static String asEachDriver(String line) {
-        return line.replace(":00.0,", ":00,").replaceAll("\\.0+(?=,|$)", "");
+        return line.replace(":00.0,", ":00,");
     }
 
     private static List<String> lines(Path file) throws IOException {
