@@ -469,8 +469,8 @@ stress::CM_Func_Union_Nested_Embedded_Present_Extended_Relation / CM_Func_Union_
 stress::CM_Func_Union_Nested_Enum_Filter_Absent_Doubled / CM_Func_Union_Nested_Enum_Filter_Absent_Doubled_suite / expected_rows	same	same		cm-asks-absent cm-place-nested cm-property-enum cm-rows-filter cm-sets-union cm-source-relation cm-then-doubled
 stress::CM_Func_Union_Split_Enum_Slice / CM_Func_Union_Split_Enum_Slice_suite / expected_rows	same	same		cm-place-split cm-property-enum cm-sets-union cm-source-relation cm-then-slice
 stress::CM_Func_Union_Split_Expression_Filter_Present_Kept_Relation / CM_Func_Union_Split_Expression_Filter_Present_Kept_Relation_suite / expected_rows	same	same		cm-asks-present cm-form-relation cm-place-split cm-property-expression cm-rows-filter cm-sets-union cm-source-relation cm-then-kept
-stress::CM_GroupBy_Bitemporal_Matched_Relation / CM_GroupBy_Bitemporal_Matched_Relation_suite / expected_rows	same	refused	a mapping's ~groupBy over a milestoned table	cm-dates-both cm-form-relation cm-rows-groupby cm-then-matched
-stress::CM_GroupBy_Business / CM_GroupBy_Business_suite / expected_rows	same	refused	a mapping's ~groupBy over a milestoned table	cm-dates-business cm-rows-groupby
+stress::CM_GroupBy_Bitemporal_Matched_Relation / CM_GroupBy_Bitemporal_Matched_Relation_suite / expected_rows	same	same		cm-dates-both cm-form-relation cm-rows-groupby cm-then-matched
+stress::CM_GroupBy_Business / CM_GroupBy_Business_suite / expected_rows	same	same		cm-dates-business cm-rows-groupby
 stress::CM_Included_Joined_Bitemporal_Back_Kept_Relation / CM_Included_Joined_Bitemporal_Back_Kept_Relation_suite / expected_rows	same	same		cm-asks-back cm-dates-both cm-form-relation cm-place-included cm-property-joined cm-then-kept
 stress::CM_JoinFilter_Bitemporal_Reached / CM_JoinFilter_Bitemporal_Reached_suite / expected_rows	F106	same		cm-asks-reached cm-dates-both cm-rows-joinfilter
 stress::CM_M2M_Case_Where_Slice_Graph / CM_M2M_Case_Where_Slice_Graph_suite / expected_rows	same	same		cm-asks-filter cm-form-graph cm-property-case cm-source-m2m cm-then-slice
@@ -492,7 +492,7 @@ stress::CM_M2M_Union / CM_M2M_Union_suite / expected_rows	F99	same		cm-sets-unio
 stress::CM_M2M_Union_Included_Filter_Where_Graph / CM_M2M_Union_Included_Filter_Where_Graph_suite / expected_rows	same	refused	a class lite finds no mapping for	cm-asks-filter cm-form-graph cm-place-included cm-rows-filter cm-sets-union cm-source-m2m
 stress::CM_M2M_Union_Included_Graph / CM_M2M_Union_Included_Graph_suite / expected_rows	same	refused	a class lite finds no mapping for	cm-form-graph cm-place-included cm-sets-union cm-source-m2m
 stress::CM_M2M_Union_ToOne_Graph / CM_M2M_Union_ToOne_Graph_suite / expected_rows	same	refused	a property lite finds no mapping for	cm-form-graph cm-property-toone cm-sets-union cm-source-m2m
-stress::CM_Nested_GroupBy_Processing_Present_Kept / CM_Nested_GroupBy_Processing_Present_Kept_suite / expected_rows	same	refused	a mapping's ~groupBy over a milestoned table	cm-asks-present cm-dates-processing cm-place-nested cm-rows-groupby cm-then-kept
+stress::CM_Nested_GroupBy_Processing_Present_Kept / CM_Nested_GroupBy_Processing_Present_Kept_suite / expected_rows	same	same		cm-asks-present cm-dates-processing cm-place-nested cm-rows-groupby cm-then-kept
 stress::CM_Nested_GroupBy_Slice / CM_Nested_GroupBy_Slice_suite / expected_rows	same	same		cm-place-nested cm-rows-groupby cm-then-slice
 stress::CM_Override_Enum_Business_Totals / CM_Override_Enum_Business_Totals_suite / expected_rows	same	same		cm-dates-business cm-extends-override cm-property-enum cm-then-totals
 stress::CM_Override_Enum_Distinct_Business_Present_Totals / CM_Override_Enum_Distinct_Business_Present_Totals_suite / expected_rows	same	same		cm-asks-present cm-dates-business cm-extends-override cm-property-enum cm-rows-distinct cm-then-totals
@@ -541,7 +541,7 @@ stress::CM_Two_ExtendsSuper_Nested_Joined_JoinFilter_Business_Reached_Slice_Grap
 stress::CM_Two_ExtendsSuper_Split_Case_Key_Kept / CM_Two_ExtendsSuper_Split_Case_Key_Kept_suite / expected_rows	same	same		cm-extends-super cm-place-split cm-property-case cm-rows-key cm-sets-two cm-then-kept
 stress::CM_Two_ExtendsSuper_Split_Chained_Filter_Processing_Back_Cut_Graph / CM_Two_ExtendsSuper_Split_Chained_Filter_Processing_Back_Cut_Graph_suite / expected_rows	same	same		cm-asks-back cm-dates-processing cm-extends-super cm-form-graph cm-place-split cm-property-chained cm-rows-filter cm-sets-two cm-then-cut
 stress::CM_Two_ExtendsSuper_Split_Expression_Distinct_Absent / CM_Two_ExtendsSuper_Split_Expression_Distinct_Absent_suite / expected_rows	same	same		cm-asks-absent cm-extends-super cm-place-split cm-property-expression cm-rows-distinct cm-sets-two
-stress::CM_Two_GroupBy_Processing_Present_Cut_Relation / CM_Two_GroupBy_Processing_Present_Cut_Relation_suite / expected_rows	same	refused	a mapping's ~groupBy over a milestoned table	cm-asks-present cm-dates-processing cm-form-relation cm-rows-groupby cm-sets-two cm-then-cut
+stress::CM_Two_GroupBy_Processing_Present_Cut_Relation / CM_Two_GroupBy_Processing_Present_Cut_Relation_suite / expected_rows	same	same		cm-asks-present cm-dates-processing cm-form-relation cm-rows-groupby cm-sets-two cm-then-cut
 stress::CM_Two_Included_Association_Business_Reached_Doubled / CM_Two_Included_Association_Business_Reached_Doubled_suite / expected_rows	same	same		cm-asks-reached cm-dates-business cm-place-included cm-property-association cm-sets-two cm-then-doubled
 stress::CM_Two_Included_Distinct_Business_Present_Slice_Relation / CM_Two_Included_Distinct_Business_Present_Slice_Relation_suite / expected_rows	same	same		cm-asks-present cm-dates-business cm-form-relation cm-place-included cm-rows-distinct cm-sets-two cm-then-slice
 stress::CM_Two_Nested_Enum_GroupBy_Business / CM_Two_Nested_Enum_GroupBy_Business_suite / expected_rows	same	refused	b5-groupby	cm-dates-business cm-place-nested cm-property-enum cm-rows-groupby cm-sets-two
@@ -5953,6 +5953,42 @@ stress::UJ_PaymentReconItems / UJ_PaymentReconItems_suite / expected_rows	same	s
 stress::UJ_ReconItemLinks / UJ_ReconItemLinks_suite / expected_rows	same	same		a10-src-tgt-ids b6-primarykey q-projection
 stress::UJ_StructuredProductInstrument / UJ_StructuredProductInstrument_suite / expected_rows	same	same		b2-filter d6-filter q-projection
 stress::UJ_SwapInstrument / UJ_SwapInstrument_suite / expected_rows	same	same		b2-filter d6-filter q-projection
+stress::UO_ArmAll / UO_ArmAll_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection
+stress::UO_ArmAllTds / UO_ArmAllTds_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection
+stress::UO_ArmDayElseEmpty / UO_ArmDayElseEmpty_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmDayElseEqual / UO_ArmDayElseEqual_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmDayElseGroup / UO_ArmDayElseGroup_suite / expected_rows	same	same		a3-dynafunction q-groupby q-projection
+stress::UO_ArmDayElseSort / UO_ArmDayElseSort_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmDayThenEmpty / UO_ArmDayThenEmpty_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmDayThenEqual / UO_ArmDayThenEqual_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmDayThenGroup / UO_ArmDayThenGroup_suite / expected_rows	same	same		a3-dynafunction q-groupby q-projection
+stress::UO_ArmDayThenSort / UO_ArmDayThenSort_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmKindElseEmpty / UO_ArmKindElseEmpty_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmKindElseEqual / UO_ArmKindElseEqual_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter q1-enumeration-literal
+stress::UO_ArmKindElseGroup / UO_ArmKindElseGroup_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-groupby q-projection
+stress::UO_ArmKindElseSort / UO_ArmKindElseSort_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmKindThenEmpty / UO_ArmKindThenEmpty_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmKindThenEqual / UO_ArmKindThenEqual_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter q1-enumeration-literal
+stress::UO_ArmKindThenGroup / UO_ArmKindThenGroup_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-groupby q-projection
+stress::UO_ArmKindThenSort / UO_ArmKindThenSort_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmLabelEqual / UO_ArmLabelEqual_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmLabelGroup / UO_ArmLabelGroup_suite / expected_rows	same	same		a3-dynafunction q-groupby q-projection
+stress::UO_ArmNoteElseEmpty / UO_ArmNoteElseEmpty_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmNoteElseEqual / UO_ArmNoteElseEqual_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmNoteElseGroup / UO_ArmNoteElseGroup_suite / expected_rows	same	same		a3-dynafunction q-groupby q-projection
+stress::UO_ArmNoteElseSort / UO_ArmNoteElseSort_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmNoteThenEmpty / UO_ArmNoteThenEmpty_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmNoteThenEqual / UO_ArmNoteThenEqual_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmNoteThenGroup / UO_ArmNoteThenGroup_suite / expected_rows	same	same		a3-dynafunction q-groupby q-projection
+stress::UO_ArmNoteThenSort / UO_ArmNoteThenSort_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmNumElseEmpty / UO_ArmNumElseEmpty_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmNumElseEqual / UO_ArmNumElseEqual_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmNumElseGroup / UO_ArmNumElseGroup_suite / expected_rows	same	same		a3-dynafunction q-groupby q-projection
+stress::UO_ArmNumElseSort / UO_ArmNumElseSort_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmNumThenEmpty / UO_ArmNumThenEmpty_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmNumThenEqual / UO_ArmNumThenEqual_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
+stress::UO_ArmNumThenGroup / UO_ArmNumThenGroup_suite / expected_rows	same	same		a3-dynafunction q-groupby q-projection
+stress::UO_ArmNumThenSort / UO_ArmNumThenSort_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
 stress::UO_Downcast / UO_Downcast_suite / expected_rows	same	same		e6-operation-union q-projection u3-inheritance-dispatch u9-polymorphic-query-subtype-over-inheritance
 stress::UO_DowncastTds / UO_DowncastTds_suite / expected_rows	same	same		e6-operation-union q-projection u3-inheritance-dispatch u9-polymorphic-query-subtype-over-inheritance
 stress::UO_Inheritance / UO_Inheritance_suite / expected_rows	same	same		e6-operation-union q-projection u3-inheritance-dispatch
@@ -5960,7 +5996,7 @@ stress::UO_InheritanceFilter / UO_InheritanceFilter_suite / expected_rows	same	s
 stress::UO_InheritanceTree / UO_InheritanceTree_suite / expected_rows	same	same		e6-operation-union q-graph-fetch u3-inheritance-dispatch
 stress::UO_JoinChain / UO_JoinChain_suite / expected_rows	same	same		a2-join-chain q-projection u5-corpus-profile
 stress::UO_JoinChainExpression / UO_JoinChainExpression_suite / expected_rows	same	same		a3-dynafunction a4-dyna-over-join q-projection u5-corpus-profile u6-join-chain-ending-in-an-expression
-stress::UO_LiteralListCoalesce / UO_LiteralListCoalesce_suite / expected_rows	F83	refused	a collection of optional values	a3-dynafunction q-projection
+stress::UO_LiteralListCoalesce / UO_LiteralListCoalesce_suite / expected_rows	F83	same		a3-dynafunction q-projection
 stress::UO_LiteralListIn / UO_LiteralListIn_suite / expected_rows	F83	same		a3-dynafunction q-projection
 stress::UO_Merge / UO_Merge_suite / expected_rows	same	refused	u2-router-union	e6-operation-union q-projection u4-merge-operation
 stress::UO_MergeTds / UO_MergeTds_suite / expected_rows	same	refused	u2-router-union	e6-operation-union q-projection u4-merge-operation
@@ -6322,7 +6358,7 @@ stress::VN_TimeBucket / VN_TimeBucket_suite / expected_rows	same	same		b6-primar
 stress::VN_TimesDecimal / VN_TimesDecimal_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_TimesFloat / VN_TimesFloat_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_TimesPi / VN_TimesPi_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-as-an-argument q4-function-chain q4-function-in-a-projection q4-function-through-map
-stress::VN_ToDecimal / VN_ToDecimal_suite / expected_rows	same	wrong	a value differs	b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
+stress::VN_ToDecimal / VN_ToDecimal_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_ToDegrees / VN_ToDegrees_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-chain q4-function-in-a-projection q4-function-through-map
 stress::VN_ToFloat / VN_ToFloat_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_ToLower / VN_ToLower_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
@@ -6440,7 +6476,7 @@ stress::VP_TimeBucket / VP_TimeBucket_suite / expected_rows	same	same		b6-primar
 stress::VP_TimesDecimal / VP_TimesDecimal_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_TimesFloat / VP_TimesFloat_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_TimesPi / VP_TimesPi_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-as-an-argument q4-function-chain q4-function-in-a-projection
-stress::VP_ToDecimal / VP_ToDecimal_suite / expected_rows	same	wrong	a value differs	b6-primarykey q-projection q4-function-in-a-projection
+stress::VP_ToDecimal / VP_ToDecimal_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_ToDegrees / VP_ToDegrees_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-chain q4-function-in-a-projection
 stress::VP_ToFloat / VP_ToFloat_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_ToLower / VP_ToLower_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection

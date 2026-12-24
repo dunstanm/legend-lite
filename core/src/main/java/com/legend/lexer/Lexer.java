@@ -33,9 +33,6 @@ public final class Lexer {
 
     // ==================== Keyword Map ====================
 
-    // a constant of the process: built once, then an immutable copy (2026-11-09; the lexer is JDK-only, invariant 7a)
-    private static final Map<String, TokenType> KEYWORDS;
-
     static {
         Map<String, TokenType> keywords = new HashMap<>(200);
         // M3
@@ -104,8 +101,24 @@ public final class Lexer {
         keywords.put("specification", TokenType.RELATIONAL_DATASOURCE_SPEC);
         keywords.put("auth", TokenType.RELATIONAL_AUTH_STRATEGY);
         keywords.put("H2", TokenType.H2);
-        KEYWORDS = java.util.Collections.unmodifiableMap(keywords);
+        java.util.List<java.util.List<Keyword>> byFirst = new java.util.ArrayList<>();
+        for (char first = 0; first < 128; first++) {
+            java.util.List<Keyword> words = new java.util.ArrayList<>();
+            for (Map.Entry<String, TokenType> k : keywords.entrySet()) {
+                if (k.getKey().charAt(0) == first) {
+                    words.add(new Keyword(k.getKey(), k.getValue()));
+                }
+            }
+            byFirst.add(java.util.List.copyOf(words));
+        }
+        KEYWORDS_BY_FIRST = java.util.List.copyOf(byFirst);
     }
+
+    private record Keyword(String word, TokenType type) {
+    }
+
+    /** The keywords by first character: a word of the source is compared where it stands, never cut out. */
+    private static final java.util.List<java.util.List<Keyword>> KEYWORDS_BY_FIRST;
 
     // ==================== Tilde Command Map ====================
 
@@ -683,32 +696,49 @@ public final class Lexer {
         int start = pos;
         pos++;
         while (pos < length && isIdentPart(source.charAt(pos))) pos++;
-        String text = source.substring(start, pos);
 
         // Multi-word composite tokens
-        if (checkMultiWordToken(text, start)) return;
+        if (checkMultiWordToken(start)) return;
 
-        // Keyword lookup
-        TokenType kw = KEYWORDS.get(text);
-        emit(kw != null ? kw : TokenType.VALID_STRING, start, pos);
+        emit(keywordOr(start, pos - start), start, pos);
     }
 
-    private boolean checkMultiWordToken(String text, int start) {
-        if ("PRIMARY".equals(text)) {
+    /** The keyword the source spells at {@code start} in {@code len} characters, else an identifier's type. */
+    private TokenType keywordOr(int start, int len) {
+        char first = source.charAt(start);
+        if (first < 128) {
+            java.util.List<Keyword> words = KEYWORDS_BY_FIRST.get(first);
+            for (int i = 0; i < words.size(); i++) {
+                Keyword k = words.get(i);
+                if (k.word().length() == len && source.startsWith(k.word(), start)) {
+                    return k.type();
+                }
+            }
+        }
+        return TokenType.VALID_STRING;
+    }
+
+    /** Whether the identifier just scanned, from {@code start} to {@code pos}, is {@code word}. */
+    private boolean scanned(String word, int start) {
+        return pos - start == word.length() && source.startsWith(word, start);
+    }
+
+    private boolean checkMultiWordToken(int start) {
+        if (scanned("PRIMARY", start)) {
             int saved = pos; skipWhitespaceOnly();
             if (pos + 3 <= length && source.startsWith("KEY", pos)
                     && (pos + 3 >= length || !isIdentPart(source.charAt(pos + 3)))) {
                 pos += 3; emit(TokenType.PRIMARY_KEY, start, pos); return true;
             }
             pos = saved;
-        } else if ("NOT".equals(text)) {
+        } else if (scanned("NOT", start)) {
             int saved = pos; skipWhitespaceOnly();
             if (pos + 4 <= length && source.startsWith("NULL", pos)
                     && (pos + 4 >= length || !isIdentPart(source.charAt(pos + 4)))) {
                 pos += 4; emit(TokenType.NOT_NULL, start, pos); return true;
             }
             pos = saved;
-        } else if ("is".equals(text)) {
+        } else if (scanned("is", start)) {
             int saved = pos; skipWhitespaceOnly();
             if (pos + 3 <= length && source.startsWith("not", pos)
                     && (pos + 3 >= length || !isIdentPart(source.charAt(pos + 3)))) {
