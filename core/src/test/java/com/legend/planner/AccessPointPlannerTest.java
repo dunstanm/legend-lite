@@ -324,13 +324,14 @@ class AccessPointPlannerTest {
                 + " t__Desk.P", "p: LH(|" + rows + "), P: LH(|" + rows + ")");
         refused(IllegalArgumentException.class, "the deployment t::On deploys no access point that DuckDB serves:"
                 + " [t::Desk.p (its target is Deephaven)]", "p: LH(Deephaven, |" + rows + ")");
-        // what a database's own text cannot say whoever reads it, in its dialect's words
+        // a unit no stranger has read a function of dates by
         String weeks = "p: LH(|" + rows + "->extend(~[W: t|$t.SEEN->toOne()->timeBucket(2, DurationUnit.WEEKS)]))";
-        String bucket = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
-                ACCOUNT, weeks), "t::On")).getMessage());
-        assertTrue(bucket.startsWith("the access point t::Desk.p is not deployed on Snowflake: a time bucket of weeks in a view"
-                + " or a function on Snowflake"), bucket);
-        assertEquals(6, statements(AccessPointPlanner.deploy(model(FILE, weeks), "t::On")).size());
+        for (String history : List.of(FILE, SERVER, ACCOUNT)) {
+            String bucket = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
+                    history, weeks), "t::On")).getMessage());
+            says(bucket, "the access point t::Desk.p is not deployed on ", ": TIME_BUCKET by WEEK in a view's or a function's"
+                    + " text: not yet shown to answer the same for a reader of other settings on ");
+        }
         // the user a view answers is its reader, and a function's its owner: neither is the one lite's own read answers
         for (String history : List.of(FILE, SERVER, ACCOUNT)) {
             for (String mine : List.of("p: LH(|" + rows + "->select(~[ID])->extend(~[WHO: t|currentUserId()]))",

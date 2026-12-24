@@ -159,7 +159,14 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     SqlExpr.DecimalLit.class, SqlExpr.StringLit.class, SqlExpr.BoolLit.class, SqlExpr.DateLit.class,
                     SqlExpr.TimestampLit.class, SqlExpr.DatePartLit.class, SqlExpr.FormatLit.class),
             java.util.Set.of("BIGINT to DOUBLE", "BIGINT to VARCHAR", "DOUBLE to BIGINT", "DOUBLE to DOUBLE", "Decimal to VARCHAR",
-                    "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE"));
+                    "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE"),
+            java.util.Set.of("EXTRACT by YEAR", "EXTRACT by QUARTER", "EXTRACT by MONTH", "EXTRACT by WEEK", "EXTRACT by DAY",
+                    "EXTRACT by DAY_OF_YEAR", "EXTRACT by ISO_DAY_OF_WEEK", "EXTRACT by HOUR", "EXTRACT by MINUTE",
+                    "EXTRACT by SECOND", "DATE_TRUNC by YEAR", "DATE_TRUNC by QUARTER", "DATE_TRUNC by MONTH",
+                    "DATE_TRUNC by WEEK", "DATE_TRUNC by DAY", "ADD_INTERVAL by YEAR", "ADD_INTERVAL by MONTH",
+                    "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
+                    "ADD_INTERVAL by SECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
+                    "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"));
 
     /** {@code c} in a text the database keeps: refused by name where it holds an instant, which each session reads in
      *  its own time zone. */

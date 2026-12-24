@@ -501,13 +501,20 @@ abstract class DeployedAccessPoints {
                 "PLUS_HOUR", seen + "->adjust(1, DurationUnit.HOURS)->toString()",
                 "PLUS_WEEK", day + "->adjust(1, DurationUnit.WEEKS)->toString()",
                 "PLUS_MONTH", day + "->adjust(1, DurationUnit.MONTHS)->toString()",
+                "PLUS_YEAR", day + "->adjust(1, DurationUnit.YEARS)->toString()",
+                "PLUS_MINUTE", seen + "->adjust(1, DurationUnit.MINUTES)->toString()",
+                "PLUS_SECOND", seen + "->adjust(1, DurationUnit.SECONDS)->toString()",
                 "DAYS_TO", "dateDiff(" + day + ", %2026-12-31, DurationUnit.DAYS)->toString()",
                 "WEEKS_TO", "dateDiff(" + day + ", %2026-12-31, DurationUnit.WEEKS)->toString()",
                 "MONTHS_TO", "dateDiff(" + day + ", %2026-12-31, DurationUnit.MONTHS)->toString()",
                 "HOURS_TO", "dateDiff(" + seen + ", %2026-12-31T00:00:00, DurationUnit.HOURS)->toString()",
+                "YEARS_TO", "dateDiff(" + day + ", %2028-01-01, DurationUnit.YEARS)->toString()",
+                "MINUTES_TO", "dateDiff(" + seen + ", %2026-12-31T00:00:00, DurationUnit.MINUTES)->toString()",
+                "SECONDS_TO", "dateDiff(" + seen + ", %2026-12-31T00:00:00, DurationUnit.SECONDS)->toString()",
                 "SINCE_1970", seen + "->toEpochValue()->toString()",
                 "IN_2_DAYS", seen + "->timeBucket(2, DurationUnit.DAYS)->toString()",
                 "IN_2_HOURS", seen + "->timeBucket(2, DurationUnit.HOURS)->toString()",
+                "IN_30_MINUTES", seen + "->timeBucket(30, DurationUnit.MINUTES)->toString()",
                 "MADE", "date(" + id + " + 2000, 1, 2)->toString()",
                 "MADE_AT", "date(" + id + " + 2000, 1, 2, 3, 4, 5)->toString()",
                 "SEEN_TEXT", seen + "->toString()", "DAY_NAME", day + "->dayOfWeek()->toString()",
@@ -641,11 +648,13 @@ abstract class DeployedAccessPoints {
             read.addAll(forms.aggregates());
             read.addAll(forms.kinds());
             read.addAll(forms.casts());
+            read.addAll(forms.units());
         }
         Set<Object> named = new java.util.LinkedHashSet<>(may.functions());
         named.addAll(may.aggregates());
         named.addAll(may.kinds());
         named.addAll(may.casts());
+        named.addAll(may.units());
         assertEquals(Set.of(), difference(named, read), "a form a view's text may hold that no stranger reads here");
     }
 
