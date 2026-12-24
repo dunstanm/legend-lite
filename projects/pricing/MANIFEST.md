@@ -108,8 +108,8 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
 - **`COUPON_TYPE` says what its rate is.** `FIXED` and `TERM_INDEX` are as a booked cashflow's. `OVERNIGHT_INDEX` is
   compounded from `OBS_START_DATE` to `OBS_END_DATE`: the period's own days, or the days its shift moves them to. `FRA`
   is paid at its period's start, discounted at its own rate, against `FIXED_RATE`.
-- **A known amount** is `FIXED` for a year at a rate of 1, from the day before it is paid.
-- **Cashflows that another system booked** are given as they stand.
+- **A known amount** is `FIXED` for a year at a rate of 1, over the day before the day it is paid, open or closed.
+- **Cashflows that another system booked** are given as they stand, each held to what `values` holds it to.
 - **A `FIXED` or `TERM_INDEX` row can be booked back,** as a row of `PR_CASHFLOW`, and is worth what its payout was.
 - **Terms that cannot be used stop the query,** with the reason `values` gives. What only a market lacks, a curve or a
   fixing, stops nothing here.

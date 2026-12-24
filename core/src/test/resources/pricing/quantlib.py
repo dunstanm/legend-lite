@@ -235,7 +235,8 @@ def periods(p, over):
 
 def cashflows(valuation):
     """What each contract still pays after a valuation's day, as pricing::cashflows gives it: a row of PR_CASHFLOW for each period of
-    each payout, and the cashflows another system booked as they stand.  A known amount lasts the day before it is paid, for a year."""
+    each payout, and the cashflows another system booked as they stand.  A known amount lasts the day before the day it is paid,
+    open or closed, and that day counts for a year."""
     v = one("RSK_VALUATION", VALUATION_ID=valuation)
     iso, time = one("MD_MARKET", MARKET_ID=v["MARKET_ID"])["MARKET_DATE"], v["VALUATION_TS"]
     text = lambda d: d and d.ISO()
@@ -249,7 +250,7 @@ def cashflows(valuation):
             if p["PAYOUT_KIND"] == "AMOUNT":
                 a = one("PR_AMOUNT_PAYOUT", PAYOUT_ID=p["PAYOUT_ID"], **key)
                 moved = lambda d: calendar(a["PAYMENT_CALENDAR_ID"]).adjust(d, MOVE[a["BUSINESS_DAY_CONVENTION"]])
-                ccy, of, found = a["CCY"], (None, float(a["AMOUNT"]), 1.0, 0.0), [("FIXED", moved(day(a["PAY_DATE"]) - 1), moved(day(a["PAY_DATE"])), None, None, None, moved(day(a["PAY_DATE"])), 1.0, None)]
+                ccy, of, found = a["CCY"], (None, float(a["AMOUNT"]), 1.0, 0.0), [("FIXED", moved(day(a["PAY_DATE"])) - 1, moved(day(a["PAY_DATE"])), None, None, None, moved(day(a["PAY_DATE"])), 1.0, None)]
             else:
                 a = one("PR_RATE_PAYOUT", PAYOUT_ID=p["PAYOUT_ID"], **key)
                 floats, early = a["RATE_INDEX"] is not None, a["PAYMENT_TIMING"] != "PERIOD_END"

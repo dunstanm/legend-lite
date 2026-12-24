@@ -1305,7 +1305,7 @@ function pricing::refusals(valuations: Relation<(VALUATION_ID:String[1], MARKET_
 // What each contract asked still pays after each valuation's day, a row a cashflow, as PR_CASHFLOW holds one: its days, the part of a
 // year it lasts and what its rate is read over.  No curve and no fixing is read.  A payout's period is FIXED, TERM_INDEX,
 // OVERNIGHT_INDEX, or FRA where it is paid at its start; a known amount is FIXED for a year at a rate of 1.  The cashflows another
-// system booked are given as they stand.  Terms that cannot be used stop the query, by name.
+// system booked are given as they stand.  Terms that cannot be used stop the query, by name, a booked cashflow's among them.
 function pricing::cashflows(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID:String[1], VALUATION_TS:DateTime[1])>[1], contracts: Relation<(INSTRUMENT_ID:String[1])>[1]):
   Relation<(VALUATION_ID:String[1], INSTRUMENT_ID:String[1], TERMS_VERSION:Integer[1], LEG_ID:String[1], CF_IDX:Integer[1], CCY:String[1], COUPON_TYPE:String[1], RATE_INDEX:String[0..1], ACCRUAL_START_DATE:StrictDate[1], ACCRUAL_END_DATE:StrictDate[1],
     FIXING_DATE:StrictDate[0..1], OBS_START_DATE:StrictDate[0..1], OBS_END_DATE:StrictDate[0..1], PAY_DATE:StrictDate[1], DCF:Float[1], OBS_DCF:Float[0..1], NOTIONAL:Float[1], FIXED_RATE:Float[1], SPREAD:Float[1], PAY_RECEIVE:Float[1])>[1]
@@ -1317,11 +1317,12 @@ function pricing::cashflows(valuations: Relation<(VALUATION_ID:String[1], MARKET
   let calendars = pricing::markets::calendars();
   let indices = pricing::markets::indices($calendars);
   // no market: every currency and every index reads curve 0, which is 1 on every day, so a period's ANNUITY is the part of a year it lasts
-  let discounting = $runs->join(#>{pricing::Store.PR_RATE_PAYOUT}#->select(~[CCY])->concatenate(#>{pricing::Store.PR_AMOUNT_PAYOUT}#->select(~[CCY]))->distinct(), JoinKind.INNER, {r, c|true})
+  let discounting = $runs->join(#>{pricing::Store.PR_RATE_PAYOUT}#->select(~[CCY])->concatenate(#>{pricing::Store.PR_AMOUNT_PAYOUT}#->select(~[CCY]))->concatenate(#>{pricing::Store.PR_CASHFLOW}#->select(~[CCY]))->distinct(), JoinKind.INNER, {r, c|true})
     ->project(~[DR: r|$r.RUN, DCCY: r|$r.CCY, DCSA: r|'', DISCOUNT: r|0, DWHY: r|[]->cast(@String)]);
-  let projecting = $runs->join(#>{pricing::Store.PR_RATE_PAYOUT}#->filter(p|$p.RATE_INDEX->isNotEmpty())->select(~[RATE_INDEX])->distinct(), JoinKind.INNER, {r, c|true})
-    ->project(~[QR: r|$r.RUN, QINDEX: r|$r.RATE_INDEX->toOne(), QCSA: r|'', PROJECTION: r|0, QWHY: r|[]->cast(@String)]);
+  let projecting = $runs->join($indices->select(~[RATE_INDEX])->distinct(), JoinKind.INNER, {r, c|true})
+    ->project(~[QR: r|$r.RUN, QINDEX: r|$r.RATE_INDEX, QCSA: r|'', PROJECTION: r|0, QWHY: r|[]->cast(@String)]);
   let legs = pricing::terms::legs(pricing::terms::payouts($stated->filter(c|$c.WHY->isEmpty())->without(~WHY), $discounting, $projecting, $indices->select(~[RATE_INDEX, INDEX_NO, IS_TERM, IWHY]), $calendars));
+  let flows = pricing::flows::bound(pricing::flows::booked($stated->filter(c|$c.WHY->isEmpty())->without(~WHY)), $discounting, $projecting, $indices->select(~[RATE_INDEX, INDEX_NO, IS_TERM, IWHY]));
   let rules = pricing::periods::rules($legs->filter(l|$l.WHY->isEmpty())->without(~[RUN, CONTRACT, CSA, PAYOUT_ID, CCY, SIGNED, RATE, RATE_INDEX, WHY]));
   let days = pricing::periods::days($rules->select(~[CAL, PAY_CAL, INDEX_NO])->join($indices->project(~[IX: i|$i.INDEX_NO, FIX_CAL: i|$i.FIX_CAL]), JoinKind.LEFT, {r, i|$r.INDEX_NO == $i.IX})
     ->join(#TDS
@@ -1347,6 +1348,8 @@ function pricing::cashflows(valuations: Relation<(VALUATION_ID:String[1], MARKET
         IS_SEEN: p|$p.AN->isNotEmpty() && $p.ZN->isNotEmpty(), A_DAY: p|if($p.INDEX_DAYS == 1, |1.0 / 360.0, |1.0 / 365.0)]);
 
   $legs->join($stated->project(~[SR: c|$c.RUN, SC: c|$c.CONTRACT, VERSION: c|$c.VERSION]), JoinKind.INNER, {l, c|($l.RUN == $c.SR) && ($l.CONTRACT == $c.SC)})
+    // a payout of no notional is still paid or received
+    ->join(#>{pricing::Store.PR_PAYOUT}#->project(~[DI: p|$p.INSTRUMENT_ID, DV: p|$p.TERMS_VERSION, DP: p|$p.PAYOUT_ID, DIRECTION: p|$p.DIRECTION]), JoinKind.INNER, {l, p|($l.CONTRACT == $p.DI) && ($l.VERSION == $p.DV) && ($l.PAYOUT_ID == $p.DP)})
     ->join($dated->project(~[PR: p|$p.RULE, I: p|$p.I, PRUN: p|$p.RUN, DAY: p|$p.DAY, STARTS: p|$p.STARTS, ENDS: p|$p.ENDS, PAID_AT: p|$p.PAID_AT, ANNUITY: p|$p.ANNUITY]),
         JoinKind.LEFT, {l, p|($l.RULE == $p.PR) && ($l.RUN == $p.PRUN) && ($p.I >= $l.LOW) && ($p.I <= $l.HIGH)})
     ->join($term, JoinKind.LEFT, {l, t|($l.PR->toOne() == $t.TR) && ($l.I->toOne() == $t.TI) && ($l.RUN == $t.TRUN)})
@@ -1356,10 +1359,11 @@ function pricing::cashflows(valuations: Relation<(VALUATION_ID:String[1], MARKET
     ->extend(~[FLOATS: l|$l.RATE_INDEX != '', IS_EARLY: l|pricing::codes::isEarly($l.READING)])
     ->project(~[RUN: l|$l.RUN, INSTRUMENT_ID: l|$l.CONTRACT, TERMS_VERSION: l|$l.VERSION, LEG_ID: l|$l.PAYOUT_ID, CF_IDX: l|floor(($l.I->coalesce($l.LOW) - $l.LOW) / $l.STEP) + 1, CCY: l|$l.CCY,
         COUPON_TYPE: l|if(!$l.FLOATS, |'FIXED', |if($l.IS_EARLY, |'FRA', |if($l.TR->isNotEmpty(), |'TERM_INDEX', |'OVERNIGHT_INDEX'))), RATE_INDEX: l|if($l.FLOATS, |$l.RATE_INDEX, |[]),
-        ACCRUAL_START_DATE: l|$l.STARTS, ACCRUAL_END_DATE: l|$l.ENDS, FIXING_DATE: l|$l.FIXES, OBS_START_DATE: l|$l.FROM->coalesce($l.SEEN_FROM), OBS_END_DATE: l|$l.UNTIL->coalesce($l.SEEN_UNTIL),
+        // a known amount's own first day is moved as its last is, and from a closed day can land on it: it lasts the day before
+        ACCRUAL_START_DATE: l|if($l.DAY_COUNT == 7, |adjust($l.ENDS->toOne(), -1, DurationUnit.DAYS)->cast(@StrictDate), |$l.STARTS), ACCRUAL_END_DATE: l|$l.ENDS, FIXING_DATE: l|$l.FIXES, OBS_START_DATE: l|$l.FROM->coalesce($l.SEEN_FROM), OBS_END_DATE: l|$l.UNTIL->coalesce($l.SEEN_UNTIL),
         PAY_DATE: l|adjust(%1900-01-01, $l.PAID_AT->toOne(), DurationUnit.DAYS)->cast(@StrictDate), DCF: l|$l.ANNUITY,
         OBS_DCF: l|$l.OVER->coalesce(dateDiff($l.SEEN_FROM->toOne(), $l.SEEN_UNTIL->toOne(), DurationUnit.DAYS) * $l.A_DAY->toOne()),
-        NOTIONAL: l|abs($l.SIGNED), FIXED_RATE: l|if(!$l.FLOATS, |$l.RATE, |if($l.IS_EARLY, |0.0 - $l.RATE, |0.0)), SPREAD: l|if($l.FLOATS && !$l.IS_EARLY, |$l.RATE, |0.0), PAY_RECEIVE: l|if($l.SIGNED < 0.0, |-1.0, |1.0),
+        NOTIONAL: l|abs($l.SIGNED), FIXED_RATE: l|if(!$l.FLOATS, |$l.RATE, |if($l.IS_EARLY, |0.0 - $l.RATE, |0.0)), SPREAD: l|if($l.FLOATS && !$l.IS_EARLY, |$l.RATE, |0.0), PAY_RECEIVE: l|$l.DIRECTION * 1.0,
         WHY: l|if($l.WHY->isNotEmpty(), |$l.WHY,
           |if($l.ANNUITY->isEmpty() || ($l.TR->isNotEmpty() && ($l.FIXES->isEmpty() || $l.FROM->isEmpty() || $l.UNTIL->isEmpty())) || ($l.NR->isNotEmpty() && (($l.IS_SEEN != true) || $l.SEEN_FROM->isEmpty() || $l.SEEN_UNTIL->isEmpty())),
             |'MISSING_CALENDAR_DAY: a calendar does not reach a day it needs',
@@ -1368,6 +1372,9 @@ function pricing::cashflows(valuations: Relation<(VALUATION_ID:String[1], MARKET
       ->project(~[RUN: f|$f.RUN, INSTRUMENT_ID: f|$f.CONTRACT, TERMS_VERSION: f|$f.VERSION, LEG_ID: f|$f.LEG_ID, CF_IDX: f|$f.CF_IDX, CCY: f|$f.CCY, COUPON_TYPE: f|$f.COUPON_TYPE, RATE_INDEX: f|$f.RATE_INDEX,
           ACCRUAL_START_DATE: f|$f.ACCRUAL_START_DATE, ACCRUAL_END_DATE: f|$f.ACCRUAL_END_DATE, FIXING_DATE: f|$f.FIXING_DATE, OBS_START_DATE: f|$f.OBS_START_DATE, OBS_END_DATE: f|$f.OBS_END_DATE, PAY_DATE: f|$f.PAY_DATE, DCF: f|$f.DCF, OBS_DCF: f|$f.OBS_DCF,
           NOTIONAL: f|$f.NOTIONAL, FIXED_RATE: f|$f.FIXED_RATE, SPREAD: f|$f.SPREAD, PAY_RECEIVE: f|$f.PAY_RECEIVE, WHY: f|[]->cast(@String)]))
+    ->concatenate($flows->filter(f|$f.WHY->isNotEmpty())->project(~[RUN: c|$c.RUN, INSTRUMENT_ID: c|$c.OWNER, TERMS_VERSION: c|0, LEG_ID: c|$c.PART_ID, CF_IDX: c|0, CCY: c|'', COUPON_TYPE: c|'', RATE_INDEX: c|[]->cast(@String),
+          ACCRUAL_START_DATE: c|[]->cast(@StrictDate), ACCRUAL_END_DATE: c|[]->cast(@StrictDate), FIXING_DATE: c|[]->cast(@StrictDate), OBS_START_DATE: c|[]->cast(@StrictDate), OBS_END_DATE: c|[]->cast(@StrictDate), PAY_DATE: c|[]->cast(@StrictDate), DCF: c|[]->cast(@Float), OBS_DCF: c|[]->cast(@Float),
+          NOTIONAL: c|0.0, FIXED_RATE: c|0.0, SPREAD: c|0.0, PAY_RECEIVE: c|0.0, WHY: c|$c.WHY]))
     ->concatenate($stated->filter(c|$c.WHY->isNotEmpty())->project(~[RUN: c|$c.RUN, INSTRUMENT_ID: c|$c.CONTRACT, TERMS_VERSION: c|$c.VERSION, LEG_ID: c|'', CF_IDX: c|0, CCY: c|'', COUPON_TYPE: c|'', RATE_INDEX: c|[]->cast(@String),
           ACCRUAL_START_DATE: c|[]->cast(@StrictDate), ACCRUAL_END_DATE: c|[]->cast(@StrictDate), FIXING_DATE: c|[]->cast(@StrictDate), OBS_START_DATE: c|[]->cast(@StrictDate), OBS_END_DATE: c|[]->cast(@StrictDate), PAY_DATE: c|[]->cast(@StrictDate), DCF: c|[]->cast(@Float), OBS_DCF: c|[]->cast(@Float),
           NOTIONAL: c|0.0, FIXED_RATE: c|0.0, SPREAD: c|0.0, PAY_RECEIVE: c|0.0, WHY: c|$c.WHY]))

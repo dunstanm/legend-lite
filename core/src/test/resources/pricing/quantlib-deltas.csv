@@ -290,6 +290,8 @@ NOON,MAIN,Odd periods at both ends,EUR_OIS,1M,EUR,2.64345551
 NOON,MAIN,Odd periods at both ends,EUR_OIS,1Y,EUR,18.23520871
 NOON,MAIN,Odd periods at both ends,EUR_OIS,2Y,EUR,127.26839311
 NOON,MAIN,Odd periods at both ends,EUR_OIS,5Y,EUR,454.91130833
+NOON,MAIN,Paid on a Monday,EUR_OIS,1M,EUR,-270.37728736
+NOON,MAIN,Paid on a Monday,EUR_OIS,1Y,EUR,-223.09819886
 NOON,MAIN,Paid on two calendars 2 days late,EUR_OIS,10Y,EUR,552.88107917
 NOON,MAIN,Paid on two calendars 2 days late,EUR_OIS,15Y,EUR,1.67739683
 NOON,MAIN,Paid on two calendars 2 days late,EUR_OIS,1Y,EUR,25.58123144
@@ -801,6 +803,8 @@ NOON,OTHER,Odd periods at both ends,EUR_OIS,1Y,EUR,26.41085385
 NOON,OTHER,Odd periods at both ends,EUR_OIS,3M,EUR,1.19374427
 NOON,OTHER,Odd periods at both ends,EUR_OIS,3Y,EUR,196.46852896
 NOON,OTHER,Odd periods at both ends,EUR_OIS,7Y,EUR,551.37310219
+NOON,OTHER,Paid on a Monday,EUR_OIS,1Y,EUR,-331.01664111
+NOON,OTHER,Paid on a Monday,EUR_OIS,3M,EUR,-162.35390349
 NOON,OTHER,Paid on two calendars 2 days late,EUR_OIS,1Y,EUR,37.10051599
 NOON,OTHER,Paid on two calendars 2 days late,EUR_OIS,3Y,EUR,121.12296558
 NOON,OTHER,Paid on two calendars 2 days late,EUR_OIS,7Y,EUR,1060.27346772
@@ -1290,6 +1294,8 @@ EVENING,MAIN,Odd periods at both ends,EUR_OIS,1M,EUR,2.64345551
 EVENING,MAIN,Odd periods at both ends,EUR_OIS,1Y,EUR,18.23520871
 EVENING,MAIN,Odd periods at both ends,EUR_OIS,2Y,EUR,127.26839311
 EVENING,MAIN,Odd periods at both ends,EUR_OIS,5Y,EUR,454.91130833
+EVENING,MAIN,Paid on a Monday,EUR_OIS,1M,EUR,-270.37728736
+EVENING,MAIN,Paid on a Monday,EUR_OIS,1Y,EUR,-223.09819886
 EVENING,MAIN,Paid on two calendars 2 days late,EUR_OIS,10Y,EUR,552.88107917
 EVENING,MAIN,Paid on two calendars 2 days late,EUR_OIS,15Y,EUR,1.67739683
 EVENING,MAIN,Paid on two calendars 2 days late,EUR_OIS,1Y,EUR,25.58123144
@@ -1799,6 +1805,8 @@ EVENING,OTHER,Odd periods at both ends,EUR_OIS,1Y,EUR,26.41085385
 EVENING,OTHER,Odd periods at both ends,EUR_OIS,3M,EUR,1.19374427
 EVENING,OTHER,Odd periods at both ends,EUR_OIS,3Y,EUR,196.46852896
 EVENING,OTHER,Odd periods at both ends,EUR_OIS,7Y,EUR,551.37310219
+EVENING,OTHER,Paid on a Monday,EUR_OIS,1Y,EUR,-331.01664111
+EVENING,OTHER,Paid on a Monday,EUR_OIS,3M,EUR,-162.35390349
 EVENING,OTHER,Paid on two calendars 2 days late,EUR_OIS,1Y,EUR,37.10051599
 EVENING,OTHER,Paid on two calendars 2 days late,EUR_OIS,3Y,EUR,121.12296558
 EVENING,OTHER,Paid on two calendars 2 days late,EUR_OIS,7Y,EUR,1060.27346772
@@ -2296,6 +2304,8 @@ NEGATIVE,MAIN,Odd periods at both ends,EUR_OIS,1M,EUR,2.69020883
 NEGATIVE,MAIN,Odd periods at both ends,EUR_OIS,1Y,EUR,18.94694621
 NEGATIVE,MAIN,Odd periods at both ends,EUR_OIS,2Y,EUR,138.05448109
 NEGATIVE,MAIN,Odd periods at both ends,EUR_OIS,5Y,EUR,536.15442749
+NEGATIVE,MAIN,Paid on a Monday,EUR_OIS,1M,EUR,-273.95110019
+NEGATIVE,MAIN,Paid on a Monday,EUR_OIS,1Y,EUR,-226.04708267
 NEGATIVE,MAIN,Paid on two calendars 2 days late,EUR_OIS,10Y,EUR,712.38953989
 NEGATIVE,MAIN,Paid on two calendars 2 days late,EUR_OIS,15Y,EUR,2.23941712
 NEGATIVE,MAIN,Paid on two calendars 2 days late,EUR_OIS,1Y,EUR,26.29992898
