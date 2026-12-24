@@ -2270,12 +2270,7 @@ final class Scalars {
             // legend-engine's own form per database is its edition's isNumericAsTheDatabase (L4; its table's row from 2026-11-26)
             RULES.put(f, (n, args) -> SqlExpr.Call.of(SqlFn.IS_NUMERIC, args.get(0)));
         }
-        // convertTimeZone(dt, tz, fmt): the input is UTC, printed in the
-        // target zone (engine H2 UDF: utcTime.withZoneSameInstant(target)).
-        // DuckDB's timezone(tz, naive_ts) goes the OTHER way (interprets
-        // the naive value as tz-local), so pin the instant first:
-        // timezone('UTC', dt) tags the naive value AS UTC, then
-        // timezone(tz, ...) renders that instant in the target zone.
+        // convertTimeZone(time, zone, format) is upstream's format('%t{[zone]format}', time): the one zoned text
         for (com.legend.model.FunctionId f : com.legend.model.FunctionId.all(Pure.AT_DATE_CONVERT_TIME_ZONE,
                 Pure.AT_LEGEND_LITE_CONVERT_TIME_ZONE_FORMAT)) {
             RULES.put(f, (n, args) -> {
@@ -2283,12 +2278,7 @@ final class Scalars {
                     throw new NotImplementedException(
                             "convertTimeZone needs a LITERAL format string");
                 }
-                SqlExpr asUtc = new SqlExpr.Call(SqlFn.TIMEZONE,
-                        List.of(new SqlExpr.StringLit("UTC"), args.get(0)));
-                SqlExpr shifted = new SqlExpr.Call(SqlFn.TIMEZONE,
-                        List.of(args.get(1), asUtc));
-                return new SqlExpr.Call(SqlFn.STRFTIME, List.of(shifted,
-                        new SqlExpr.FormatLit(DateFormats.pureToParts(fmt.value()))));
+                return zonedText(args.get(1), fmt.value(), args.get(0));
             });
         }
         // sqlNull() — the relational store's NULL literal dynafunction
@@ -3428,8 +3418,12 @@ final class Scalars {
                     new SqlExpr.FormatLit(DateFormats.javaDateToParts(pattern)));
         }
         int zb = pattern.indexOf(']');
-        String zone = pattern.substring(1, zb);
-        String pat = pattern.substring(zb + 1);
+        return zonedText(new SqlExpr.StringLit(pattern.substring(1, zb)), pattern.substring(zb + 1), arg);
+    }
+
+    /** {@code arg}, an instant in UTC, as {@code pat} writes its wall time in {@code zone}. */
+    private static SqlExpr zonedText(SqlExpr zone, String pat, SqlExpr arg) {
+        String pattern = pat;
         // the offset is an UNQUOTED Z: a quoted one is text, as in pure (C5-J item 5, 2026-11-15)
         boolean offsetSuffix = pat.endsWith("Z") && DateFormats.unquoted(pat, 'Z').contains(pat.length() - 1);
         if (offsetSuffix) {
@@ -3441,7 +3435,7 @@ final class Scalars {
             throw new NotImplementedException(
                     "a zone-shifted date pattern supports Z only as a suffix: " + pattern);
         }
-        SqlExpr wall = SqlExpr.Call.of(SqlFn.TIMEZONE, new SqlExpr.StringLit(zone),
+        SqlExpr wall = SqlExpr.Call.of(SqlFn.TIMEZONE, zone,
                 SqlExpr.Call.of(SqlFn.TIMEZONE, new SqlExpr.StringLit("UTC"), arg));
         SqlExpr shifted = SqlExpr.Call.of(SqlFn.STRFTIME, wall,
                 new SqlExpr.FormatLit(DateFormats.javaDateToParts(pat)));

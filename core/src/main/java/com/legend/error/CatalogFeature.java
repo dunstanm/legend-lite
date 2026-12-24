@@ -20,7 +20,6 @@ public enum CatalogFeature {
     M2M_TRANSFORM("m5-m2m-transform"),
     M2M_TRANSFORM_OVER_TO_MANY("m5-m2m-transform-over-a-to-many"),
     DERIVED_PROPERTY("q-derived-property"),
-    FUNCTION_IN_A_PROJECTION("q4-function-in-a-projection"),
     GRAPH_FETCH("q-graph-fetch"),
     SEVERAL_SETS("u2-router-union");
 

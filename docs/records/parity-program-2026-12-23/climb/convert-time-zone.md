@@ -3,12 +3,16 @@
 **What was missing.** `$x.at->map(t|$t->convertTimeZone('Asia/Tokyo', 'yyyy-MM-dd HH:mm:ss'))` was refused, "which the
 platform does not carry yet". A relational mapping's `convertTimeZone` was answered already.
 
-**What changed.** The function is declared with legend-engine's signature (dateExtension.pure) and lowered by the rule
-the mapping's has. Legend-engine 4.145.0's answers are the test's: a summer and a winter instant, in zones each side of
-UTC, projected and in a filter.
+**What changed.** The function is declared with legend-engine's signature (dateExtension.pure), whose body is
+`format('%t{[zone]format}', time)`, and lowered by the rule lite's `format` has for that text. Legend-engine 4.145.0's
+answers are the test's: a summer and a winter instant, in zones each side of UTC, projected and in a filter.
 
-**Found beside it.** A format's letter that lite does not read was written as itself: `dd/MM/yy` answered `04/06/yy`, in a
-mapping too, where legend-engine answers `04/06/24`. It is refused by name now. A two-digit year is the gap left: it
-needs a spelling in each of 13 dialects.
+**A mapping's too.** It read its format as the parse functions do, so `hh` was the 24-hour hour, a quoted `"T"` kept its
+quotes and `dd/MM/yy` answered `04/06/yy`. It takes the same rule now.
+
+**Found beside it.** `SSSSSS` wrote the milliseconds twice, in `format`'s `%t` as well. A run of three, six or nine is one
+fraction; another count is refused by name.
+
+**What is left.** Refused by name: a two-digit year, a month's or a weekday's name, and `SSS` on H2.
 
 **Test.** `ConvertTimeZoneIntegrationTest`, on DuckDB and H2; SQLite has no time zones.

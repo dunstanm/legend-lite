@@ -51,18 +51,28 @@ class ConvertTimeZoneIntegrationTest {
             assertEquals("[[1, 2024-06-04 04:15:00], [2, 2023-01-31 10:02:03], [3, null]]",
                     zoned("Asia/Tokyo", "yyyy-MM-dd HH:mm:ss", connection));
             assertEquals("[[1, 04/06/2024], [2, 31/01/2023], [3, null]]", zoned("Asia/Tokyo", "dd/MM/yyyy", connection));
+            // the twelve-hour clock, unpadded and padded, and quoted text
+            assertEquals("[[1, 3:15PM], [2, 8:02PM], [3, null]]", zoned("America/New_York", "h:mma", connection));
+            assertEquals("[[1, 03:15 at 2024], [2, 08:02 at 2023], [3, null]]",
+                    zoned("America/New_York", "hh:mm \"at\" yyyy", connection));
+            assertEquals("[[1, 2024-06-03T15:15:00-0400], [2, 2023-01-30T20:02:03-0500], [3, null]]",
+                    zoned("America/New_York", "yyyy-MM-dd\"T\"HH:mm:ssZ", connection));
+            assertEquals("[[1, 15:15:00.000000], [2, 20:02:03.000000], [3, null]]",
+                    zoned("America/New_York", "HH:mm:ss.SSSSSS", connection));
             assertEquals("[[1]]", rows("filter(x|$x.at->isNotEmpty() && ($x.at->toOne()"
                     + "->convertTimeZone('Asia/Tokyo', 'yyyy-MM-dd') == '2024-06-04'))->project([x|$x.id], ['id'])", connection));
         }
     }
 
     @Test
-    @DisplayName("a letter the format's reader does not know is refused, never written as itself")
+    @DisplayName("a letter the format's reader does not know, and a fraction no part writes, are refused")
     void anUnreadLetter() {
         try (Sessions.Session connection = LaneFloor.backend().openSession()) {
             RuntimeException refused = assertThrows(RuntimeException.class, () -> zoned("Asia/Tokyo", "dd/MM/yy", connection));
             assertTrue(refused.getMessage().contains("unsupported date-format token 'y' in pattern 'dd/MM/yy'"),
                     refused.getMessage());
+            refused = assertThrows(RuntimeException.class, () -> zoned("Asia/Tokyo", "ss.SSSS", connection));
+            assertTrue(refused.getMessage().contains("unsupported date-format token 'S' in pattern 'ss.SSSS'"), refused.getMessage());
         }
     }
 
