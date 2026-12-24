@@ -18,13 +18,18 @@ duplicate ids are deleted: nothing else used them.
 
 A JSON source's place column, its records' order, is left out of the statement where nothing reads it.
 
-**Checked.** 37 queries over JSON connections, before and after: 27 the same, one wrong answer right, nine refusals
-answered, none worse. The stress corpus has no two runtimes of one mapping with JSON, so no row moves.
+**Checked.** 188 shapes no test asks, on `main` and with the change: JSON given in place, in a file and by a connection
+element; tables beside it, with and without test data of their own; two runtimes over one mapping; included mappings,
+a diamond of them too; chains; services, mapping suites and function tests with their own data. None gives other rows,
+but where a runtime with no JSON read another runtime's: it is refused now, as in legend-engine. The rest that moved
+were refused: they answer now, but four, refused in other words. Of 27 fetches asked of legend-engine too, no value differs.
 
 **Seen beside it, open.**
-- A to-many value in the JSON (`tags: String[*]`) is read as the list's text: a fetch answers `"tags":"[\"x\",\"y\"]"`,
-  `size()` 1. legend-engine answers the list. The next change.
-- An object nested in the JSON is read through (`$src.firm.name`), and is refused as a fetched child.
+- A value read through a list of objects in the JSON (`$src.parts.q->sum()`) is computed over nothing, so a sum answers
+  0. The next change.
+- An object nested in the JSON is read through in a transform (`$src.firm.name`), and is refused as a fetched child and
+  in a query of the class itself.
+- A query of a class no mapping maps answers from the runtime's JSON; legend-engine refuses it.
 
 **Tests.** `JsonM2MIntegrationTest`: `eachRuntimeReadsItsOwnJson`, `aMappingAndOneThatIncludesItAreEachBound`,
 `aSetOfTheSourceClassIsReadOnlyWhereItIsAskedFor`, `aTransformReadsThroughANestedObject`. `EngineMappingRulesTest`:
