@@ -100,7 +100,7 @@ own_corpus.matched:src/test/java/com/legend/catalogpreload/CatalogPreloadTest.ja
 
 own_corpus.matched:src/test/java/com/legend/compat/UpstreamDdlTextsTest.java	3
 
-own_corpus.matched:src/test/java/com/legend/compat/UpstreamPrintsTest.java	2
+own_corpus.matched:src/test/java/com/legend/compat/UpstreamPrintsTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/compiler/InternalNativeCallTest.java	1
 
@@ -338,6 +338,8 @@ own_corpus.matched:src/test/java/com/legend/integration/M2MChainIntegrationTest.
 
 own_corpus.matched:src/test/java/com/legend/integration/M2MIntegrationTest.java	24
 
+own_corpus.matched:src/test/java/com/legend/integration/M2MPropertyMappedTwiceTest.java	12
+
 own_corpus.matched:src/test/java/com/legend/integration/M2MRefusedTransformTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/integration/MappingFidelityIntegrationTest.java	5
@@ -433,6 +435,8 @@ own_corpus.matched:src/test/java/com/legend/integration/UnionTargetLeanJoinTest.
 own_corpus.matched:src/test/java/com/legend/integration/UserFunctionIntegrationTest.java	89
 
 own_corpus.matched:src/test/java/com/legend/integration/VariantIntegrationTest.java	5
+
+own_corpus.matched:src/test/java/com/legend/integration/WhenSubTypeIntegrationTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/integration/WindowFunctionTest.java	5
 

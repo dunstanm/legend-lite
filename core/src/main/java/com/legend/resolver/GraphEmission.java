@@ -2345,6 +2345,7 @@ final class GraphEmission {
             @Override
             public @com.legend.base.Nullable TypedSpec get(Object key) {
                 TypedSpec b = target.bindings().get(key);
+                requireMappedByEachSet(target, key, b);
                 if (b != null && Pipelines.referencesAliasOn(b, target.rowVar(), stripped)
                         && !(Type.asClassType(b.info().type()) instanceof Type.ClassType)) {
                     throw new NotImplementedException(CatalogFeature.GRAPH_FETCH,
@@ -2366,6 +2367,21 @@ final class GraphEmission {
                 env.bindings(), classFqn, prop, env);
         return new ElementPredicate(row, inlineThis(outer, element, Map.of(), bindings,
                 target.classFqn(), prop, new SubqueryEnv(target, env.context(), row, targetRow, bindings)));
+    }
+
+    /** Refuses a predicate's read of {@code property} where a set of the stacked {@code target} leaves it out:
+     *  legend-engine fails there, and the set's rows have no value to read. */
+    private void requireMappedByEachSet(ClassSource target, Object property, @com.legend.base.Nullable TypedSpec read) {
+        List<ClassSource> sets = read == null ? null : sources.stackLeaves(target);
+        if (sets != null) {
+            for (ClassSource set : sets) {
+                if (!set.bindings().containsKey(property)) {
+                    throw new NotImplementedException(target.merged() ? CatalogFeature.MERGE : CatalogFeature.SEVERAL_SETS,
+                            "a predicate over '" + target.classFqn() + "' reads '" + property + "', which its set '"
+                            + set.setId() + "' does not map");
+                }
+            }
+        }
     }
 
     private static TypedSpec renamed(TypedSpec n, String from, String to) {
