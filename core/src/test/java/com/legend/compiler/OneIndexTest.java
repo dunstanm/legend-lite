@@ -172,9 +172,9 @@ class OneIndexTest {
                 )
                 """))).model()).context();
         String reason = poisoned.findMapping("w::M2").orElseThrow().facts().poisons()
-                .get(new com.legend.model.PoisonKey.ForClass("w::Person"));
+                .get(new com.legend.model.PoisonKey.ForClass("w::Person")).reason();
         assertTrue(reason != null && reason.contains("nickname"), String.valueOf(reason));
-        assertEquals(reason, poisoned.mappingPoison("w::M2", "w::Person").orElseThrow());
+        assertEquals(reason, poisoned.mappingPoison("w::M2", "w::Person").orElseThrow().reason());
     }
 
     @Test
@@ -207,13 +207,13 @@ class OneIndexTest {
                 """))).model()).context();
         MappingDefinition md = ctx.findMapping("w::M3").orElseThrow();
         String setReason = md.facts().poisons()
-                .get(new com.legend.model.PoisonKey.ForSet("w::Person", "b"));
+                .get(new com.legend.model.PoisonKey.ForSet("w::Person", "b")).reason();
         assertTrue(setReason != null && setReason.contains("'nope'"), String.valueOf(setReason));
-        assertEquals(setReason, ctx.mappingSetPoison("w::M3", "w::Person", "b").orElseThrow(),
+        assertEquals(setReason, ctx.mappingSetPoison("w::M3", "w::Person", "b").orElseThrow().reason(),
                 "the context reads the per-set reason by the same key the writer used");
         assertTrue(ctx.mappingSetPoison("w::M3", "w::Person", "a").isEmpty(),
                 "set a synthesized: no reason recorded");
-        String classReason = ctx.mappingPoison("w::M3", "w::Person").orElseThrow();
+        String classReason = ctx.mappingPoison("w::M3", "w::Person").orElseThrow().reason();
         assertTrue(classReason.contains("multiple set IDs") && !classReason.contains("'nope'"),
                 "the class key carries the multi-set text; set b's cause lives under its own key: "
                         + classReason);

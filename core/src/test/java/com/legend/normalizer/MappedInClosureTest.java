@@ -28,7 +28,8 @@ class MappedInClosureTest {
     private static Map<String, ResolvedMapping> resolve(String src) {
         ParsedModel resolved = NameResolver.resolve(com.legend.testing.Own.model(src));
         ModelBuilder index = ModelBuilder.from(resolved);
-        return MappingPrePass.run(resolved, index, null, new LiftedViews(resolved, index));
+        SynthesizedNames names = new SynthesizedNames(resolved);
+        return MappingPrePass.run(resolved, index, null, new LiftedViews(resolved, index, names), names);
     }
 
     private static Set<String> mappedFor(Map<String, ResolvedMapping> pre, String mapping) {

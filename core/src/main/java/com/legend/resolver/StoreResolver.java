@@ -57,6 +57,7 @@ import com.legend.error.NotImplementedException;
 import com.legend.model.RuntimeDefinition;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Collection;
@@ -87,6 +88,8 @@ public final class StoreResolver {
     private final ConstructedInstances constructed;   // instances as rows
     private final SpecCompiler specs;
     private int freshVarCounter;
+    /** What each relation became, by the context it was resolved in: two mappings make two of it. */
+    private final Map<TypedSpec, Map<Context, TypedSpec>> resolved = new IdentityHashMap<>();
     /** The set each class fetch mapped by an aggregation-aware set was routed to, in the order resolved: an aggregate
      *  view's id, or the main set's ({@link #routedSets}). */
     private final List<String> routedSets = new ArrayList<>();
@@ -253,6 +256,7 @@ public final class StoreResolver {
                     : com.legend.compiler.spec.typed.TypedSubst.renameBinders(stmt00, reserved, queryScope);
             TypedSpec stmt = ChainNormalizer.normalize(chainDispatch.runtimeIfsAsUnions(stmt0, this::storeRooted), ctx,
                     pr -> java.util.Optional.ofNullable(trackedElementClass(pr)));
+            stmt = storeRooted(stmt) ? ChainNormalizer.withoutToOneMany(stmt) : stmt;
             // milestoning-date let env (engine inScopeVars, M:648):
             // shared by reference with every TemporalFrame
             if (stmt instanceof com.legend.compiler.spec.typed.TypedLet l) {
@@ -405,6 +409,21 @@ public final class StoreResolver {
         return resolveNode(LiteralFolds.unthunk(branch), context);
     }
 
+    /** A relation read twice under one mapping is resolved once: its two reads are one node still, which the lowering
+     *  writes once ({@code lowering.SharedRelations}). */
+    private TypedSpec resolveNode(TypedSpec n, Context context) {
+        if (!Type.isRelation(n.info().type())) {
+            return resolveAnew(n, context);
+        }
+        Map<Context, TypedSpec> under = resolved.computeIfAbsent(n, k -> new HashMap<>());
+        TypedSpec known = under.get(context);
+        if (known == null) {
+            known = resolveAnew(n, context);
+            under.put(context, known);
+        }
+        return known;
+    }
+
     /**
      * TWO-LEVEL dispatch (remediation T3.1): a handful of space-independent
      * normalizations, then an EXHAUSTIVE switch on the node's decided
@@ -412,7 +431,7 @@ public final class StoreResolver {
      * dispatches by variant, INERT is the identity. Guard ORDER is now
      * structure: an arm's precedence is the space level it lives in.
      */
-    private TypedSpec resolveNode(TypedSpec n, Context context) {
+    private TypedSpec resolveAnew(TypedSpec n, Context context) {
         // ---- space-independent normalizations (fire in ANY space) ----
         // withFeatureFlags = IDENTITY (executionPlanFeature.pure:27);
         // evaluateAndDeactivate over a metamodel ROW is the row (a tree-as-
@@ -1666,11 +1685,10 @@ public final class StoreResolver {
      * ({@code ^C(...)}) are not store reads — an object-space query over
      * them keeps the constructed-instance route. */
     private boolean storeRooted(TypedSpec n) {
-        return n instanceof com.legend.compiler.spec.typed.TypedGetAll
-                || n instanceof com.legend.compiler.spec.typed.TypedPackageableRef pr && trackedElementClass(pr) != null
-                || n instanceof com.legend.compiler.spec.typed.TypedUserCall uc
-                        && com.legend.compiler.spec.typed.StoreElementIdentity.isTableIdentity(uc)
-                || n.children().stream().anyMatch(this::storeRooted);
+        return n.anyNode(k -> k instanceof com.legend.compiler.spec.typed.TypedGetAll
+                || k instanceof com.legend.compiler.spec.typed.TypedPackageableRef pr && trackedElementClass(pr) != null
+                || k instanceof com.legend.compiler.spec.typed.TypedUserCall uc
+                        && com.legend.compiler.spec.typed.StoreElementIdentity.isTableIdentity(uc));
     }
 
     /** Every {@code getAll} class FQN beneath {@code n} — D1's tracked-

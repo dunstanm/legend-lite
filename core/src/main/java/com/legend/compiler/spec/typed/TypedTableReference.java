@@ -41,10 +41,21 @@ public record TypedTableReference(String store, String table, ExprType info,
                                   String connectedStore)
         implements TypedSpec {
     public TypedTableReference {
-        quotedColumns = java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(quotedColumns));
-        storedTypes = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(storedTypes));
+        // a table's own facts, and a reference's already frozen here, are kept: every reference to a table, and every
+        // copy of one, took its own copy of the table's columns
+        if (quotedColumns.getClass() != FROZEN_SET) {
+            quotedColumns = java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(quotedColumns));
+        }
+        if (storedTypes.getClass() != FROZEN_MAP) {
+            storedTypes = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(storedTypes));
+        }
         key = List.copyOf(key);
     }
+
+    private static final Class<?> FROZEN_SET =
+            java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>()).getClass();
+    private static final Class<?> FROZEN_MAP =
+            java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>()).getClass();
 
     /** {@code key}: the table's declared primary key, its columns in declaration order (none: no key declared) -- a
      *  fact of the store the lowering reads where a count of rows the key makes one is 1 (KeyedCounts, 2026-11-04). */

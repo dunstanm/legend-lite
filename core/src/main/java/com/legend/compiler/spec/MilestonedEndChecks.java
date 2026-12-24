@@ -48,6 +48,14 @@ final class MilestonedEndChecks {
         }
     }
 
+    /** Whether {@code spec} is a read the rule may be of, by its types alone: a class read through a property of a
+     *  class. */
+    static boolean reads(TypedSpec spec) {
+        return spec instanceof TypedPropertyAccess access
+                && access.source().info().type() instanceof Type.ClassType
+                && access.info().type() instanceof Type.ClassType;
+    }
+
     private void walk(TypedSpec spec, ModelBuilder model) {
         if (spec instanceof TypedPropertyAccess access
                 && access.source().info().type() instanceof Type.ClassType owner
