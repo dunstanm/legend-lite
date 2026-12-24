@@ -380,7 +380,7 @@ final class HostJudge {
         // print since that day, keep the multiset root an unsorted graph's values had: testexec.HostJudgments' D3)
         TypedSpec actual = args.get(1) instanceof com.legend.compiler.spec.typed.TypedPrinted p ? p.operand() : args.get(1);
         return new HostSides.Check(List.of(valueAsk(args.get(0), hook), valueAsk(args.get(1), hook)), new HostJudgment.Json(
-                com.legend.compiler.spec.OrderView.of(actual, letPrefix) == com.legend.compiler.spec.OrderView.INCIDENTAL));
+                com.legend.compiler.spec.OrderView.of(actual, letPrefix, hook) == com.legend.compiler.spec.OrderView.INCIDENTAL));
     }
 
 }

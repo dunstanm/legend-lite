@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 /**
  * Pipeline state: accumulated AST plus aliases for hops that have
  * been emitted. Each alias corresponds to a sub-row (clean
@@ -25,6 +26,8 @@ final class Pipeline {
     // "A__B") AND the lookup readers use to recover the slot name,
     // rather than re-flattening the hop list (which is lossy).
     final Map<List<String>, String> pathToSlot = new LinkedHashMap<>();
+    /** The join of each physical sub-row slot. */
+    final Map<String, JoinChainEmission.Joined> joined = new LinkedHashMap<>();
     /** Class-typed navigate slots: property name -> MINTED alias (differs
      * when the property name collides with a physical main-table column
      * — the milestoningmap 'exchange' case). */
@@ -116,12 +119,8 @@ final class Pipeline {
             }
             @Override public boolean targetHasColumn(
                     @com.legend.base.Nullable String alias, String column) {
-                for (String c : aliasToTargetColumns.getOrDefault(alias, Set.of())) {
-                    if (c.equalsIgnoreCase(column)) {
-                        return true;
-                    }
-                }
-                return false;
+                Predicate<String> has = aliasToTargetHasColumn.get(alias);
+                return has != null && has.test(column);
             }
             @Override public boolean expandsMapping() {
                 // a mapping's pipeline carries its ledger; a view's (the lift, E.5) none
@@ -133,8 +132,7 @@ final class Pipeline {
         };
     }
 
-    /** Column names of each hoisted chain slot's TARGET relation (table
-     * or view), recorded beside {@link #aliasToTargetTable} — the
-     * terminal-column rebase reads them. */
-    final Map<String, Set<String>> aliasToTargetColumns = new LinkedHashMap<>();
+    /** Whether each hoisted chain slot's TARGET relation (table or view) declares a column of a name, recorded
+     * beside {@link #aliasToTargetTable} — the terminal-column rebase asks it. */
+    final Map<String, Predicate<String>> aliasToTargetHasColumn = new LinkedHashMap<>();
 }

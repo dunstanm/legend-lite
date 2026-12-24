@@ -249,10 +249,18 @@ final class GraphEmission {
         return pipeline;
     }
 
+    private static void requireNotMerged(ClassSource cs) {
+        if (cs.merged()) {
+            throw new NotImplementedException(CatalogFeature.MERGE, "a graph fetch of '" + cs.classFqn()
+                    + "', whose sets a merge operation merges, is not supported yet: the objects its lambda matches are one object");
+        }
+    }
+
     private TypedSerializeGraph buildGraphNode0(ClassSource cs, TypedSpec pipeline,
             Map<String, String> slotPrefixes, Set<String> stripped, String rowVar,
             List<TypedGraphTree> tree, StoreResolver.Context context, boolean arrayWrap,
             ExprType info) {
+        requireNotMerged(cs);
         CheckedObject.Checks checks = checked == null ? null
                 : checked.checks(cs, tree, ctx, this::constraintBodies);
         pipeline = demandAssociationParentKeys(cs, pipeline, checks == null ? tree : withReads(tree, checks.read()));
@@ -1906,6 +1914,7 @@ final class GraphEmission {
             String ownerFqn, TypedGraphTree node, TypedNewInstance ctor,
             StoreResolver.Context context, TypedSpec parentPipeline,
             @com.legend.base.Nullable TypedSpec otherwiseFallback) {
+        DocumentInstance.notWhole(ctor, node.property());
         var prop = ctx.findProperty(ownerFqn, node.property())
                 .orElseThrow(() -> new IllegalStateException(
                         "resolver bug: graph child '" + node.property()

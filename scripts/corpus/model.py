@@ -2259,6 +2259,14 @@ SKIP_MAPPINGS = {
     "m2m::GapViews",
     "m2m::Merged",
     "surface::GapPureSurface",
+    # 8120-m2m-cross.pure's, whose expected rows m2m_cross.py computes from the source classes, which are read.
+    "mx::Plain",
+    "mx::Kept",
+    "mx::KeptByDesk",
+    "mx::Union",
+    "mx::Extended",
+    "mx::Included",
+    "mx::two::Second",
     # Both map trading::Trade onto TRADE_FLAT_PARTIAL with embedded blocks; parsing them
     # would rebind Trade's ~mainTable exactly as EmbeddedFlatMapping would. Their
     # expectations are mirrored from the canonical model, which is the claim under test.

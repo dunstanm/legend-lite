@@ -14,6 +14,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -283,6 +286,28 @@ class HistoryPlannerTest {
                 assertEquals(compares ? 0 : 1, text.split("COPY INTO \"" + table + "\" ", -1).length - 1, ingest);
             }
             assertEquals(2, text.split("COPY INTO ", -1).length - 1, "each file is read once: " + ingest);
+        }
+    }
+
+    /** Where a statement costs what it looks through, a partitioned table is kept sorted by its partitions, in the model's
+     *  order, and in each by when its rows ended. A batch names its file's own partitions in what it closes and in what it
+     *  compares a new row with, since its keys alone keep it from none of the others. */
+    @Test
+    void aBatchLooksThroughItsFilesPartitionsAlone() {
+        String table = "PRICES( SERIES: Varchar(20)[1], DAY: StrictDate[1], DESK: Varchar(9)[1], PX: Double )"
+                + " pk=[ SERIES, DAY, DESK ]";
+        for (List<String> by : List.of(List.<String>of(), List.of("DAY"), List.of("DESK", "DAY"))) {
+            String partitioned = by.isEmpty() ? table + ";" : table + " ingestPartitionColumns=[ " + String.join(", ", by) + " ];";
+            for (String ingest : List.of(deltas(partitioned), snapshots(partitioned))) {
+                ExecutionPlan plan = HistoryPlanner.load(model(ingest, "t::Trades", "t::Cloud"), "t::D", "t::Trades", Map.of(
+                        "PRICES", file("a.csv", "a")), Set.of(), null);
+                String text = ((ExecutionPlan.TdsResult) ((ExecutionPlan.Sequence) plan.root()).steps().get(1)).sql().statement();
+                assertTrue(text.contains(" CLUSTER BY (" + Stream.concat(by.stream(), Stream.of("LAKE_OUT_ID")).map(c -> "\"" + c
+                        + "\"").collect(Collectors.joining(", ")) + ");"), text);
+                String own = by.stream().map(c -> " AND \"t\".\"" + c + "\" IN (SELECT \"s\".\"" + c + "\" AS \"" + c
+                        + "\" FROM \"__LANDED_1\" AS \"s\")").collect(Collectors.joining());
+                assertEquals(3, text.split(Pattern.quote("\"t\".\"LAKE_OUT_ID\" = 999999999" + own + " AND "), -1).length, text);
+            }
         }
     }
 
