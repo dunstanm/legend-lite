@@ -49,6 +49,8 @@ final class ResolvedMapping {
     /** The lifted view bodies (E.5, LiftedViews) every view-expansion site of
      * this mapping reads — an input of the phase, never recomputed here. */
     private final LiftedViews views;
+    /** The section this mapping's own text is written in: what a function its relational text names means. */
+    private final SynthesizedNames.Section names;
     /** This record's OWN sets keyed the two ways synthesis asks of them —
      * by class (declaration order) and by effective id (the first set
      * declaring an id) — and the ROOT set per class over the whole closure.
@@ -62,16 +64,19 @@ final class ResolvedMapping {
 
     ResolvedMapping(LegacyMappingDefinition md, LegacyMappingDefinition surface,
             Map<String, MappingDefinition.ClassBinding.DeclaredKeys> declaredKeys,
-            Map<String, String> invalid, MappingClosures.Closure closure, LiftedViews views) {
-        this(md, surface, declaredKeys, invalid, Map.of(), null, closure, views, writtenIds(md, closure));
+            Map<String, String> invalid, MappingClosures.Closure closure, LiftedViews views,
+            SynthesizedNames.Section names) {
+        this(md, surface, declaredKeys, invalid, Map.of(), null, closure, views, names, writtenIds(md, closure));
     }
 
     private ResolvedMapping(LegacyMappingDefinition md, LegacyMappingDefinition surface,
             Map<String, MappingDefinition.ClassBinding.DeclaredKeys> declaredKeys,
             Map<String, String> invalid, Map<Integer, String> invalidAssociations,
             @com.legend.base.Nullable LegacyMappingDefinition expansionMapping,
-            MappingClosures.Closure closure, LiftedViews views, Set<String> writtenIds) {
+            MappingClosures.Closure closure, LiftedViews views, SynthesizedNames.Section names,
+            Set<String> writtenIds) {
         this.md = md;
+        this.names = names;
         this.writtenIds = writtenIds;
         this.closure = closure;
         this.surface = surface;
@@ -108,6 +113,8 @@ final class ResolvedMapping {
 
     LiftedViews views() { return views; }
 
+    SynthesizedNames.Section names() { return names; }
+
     /** The same record over a rewritten mapping (a construction step, the
      * multi-hop injection). */
     ResolvedMapping withMapping(LegacyMappingDefinition rewritten) {
@@ -116,7 +123,7 @@ final class ResolvedMapping {
             return this;
         }
         return new ResolvedMapping(rewritten, surface, declaredKeys, invalid, invalidAssociations, expansionMapping,
-                closure, views, writtenIds);
+                closure, views, names, writtenIds);
     }
 
     /** The same record with the sets the validation walled (by set id), the
@@ -125,7 +132,7 @@ final class ResolvedMapping {
     ResolvedMapping withInvalid(Map<String, String> walled, Map<Integer, String> walledAssociations,
             LegacyMappingDefinition expansionMapping) {
         return new ResolvedMapping(md, surface, declaredKeys, walled, walledAssociations, expansionMapping, closure,
-                views, writtenIds);
+                views, names, writtenIds);
     }
 
     /** The record the expansion reads: the mapping the record checked, its association ends injected and included

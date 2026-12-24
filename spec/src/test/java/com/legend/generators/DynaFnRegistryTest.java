@@ -44,7 +44,10 @@ class DynaFnRegistryTest {
      *  as IS [NOT] DISTINCT FROM, but the engine's new operator NAMES are
      *  not yet claimed) and split — the denominator grew, the platform's
      *  side did not move; each is a leg, not a ledger row. */
-    static final int UNSUPPORTED_MAX = 41;   // 42 -> 41 (2026-09-17: isAlphaNumeric is OURS — ledger F-X)
+    // 42 -> 41 (2026-09-17: isAlphaNumeric is OURS — ledger F-X); 41 -> 40 (2026-12-24, the parity program: monthName
+    // is served, with month and quarter as numbers); 40 -> 39 (2026-12-24: nullSafeEqual, translated by the parity
+    // program's climb)
+    static final int UNSUPPORTED_MAX = 39;
 
     static Path engineRoot() {
         return com.legend.testing.ProgramPaths.rootOf("legend.engine.root");

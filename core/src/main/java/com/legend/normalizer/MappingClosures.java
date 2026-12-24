@@ -51,6 +51,8 @@ final class MappingClosures {
     private final ModelBuilder model;
     private final Map<String, LegacyMappingDefinition> surfaces = new HashMap<>();
     private final Map<String, Closure> closures = new HashMap<>();
+    /** The runtimes that bind a JSON connection, in the model's order: read once for every mapping's surface. */
+    private final List<RuntimeDefinition> jsonRuntimes;
 
     /** An include naming a mapping the model has not: the model's error, in legend-engine's words
      *  ({@code PureModel.getMapping}). */
@@ -61,6 +63,7 @@ final class MappingClosures {
 
     private MappingClosures(ModelBuilder model) {
         this.model = model;
+        this.jsonRuntimes = model.runtimes().filter(rd -> !rd.jsonConnections().isEmpty()).toList();
     }
 
     static MappingClosures of(ModelBuilder model) {
@@ -97,8 +100,8 @@ final class MappingClosures {
 
     private LegacyMappingDefinition withJsonIdentitySets(LegacyMappingDefinition md) {
         List<ClassMapping> updated = null;
-        for (RuntimeDefinition rd : model.runtimes().toList()) {
-            if (rd.jsonConnections().isEmpty() || !rd.mappings().contains(md.qualifiedName())) {
+        for (RuntimeDefinition rd : jsonRuntimes) {
+            if (!rd.mappings().contains(md.qualifiedName())) {
                 continue;
             }
             for (JsonModelConnection jmc : rd.jsonConnections()) {

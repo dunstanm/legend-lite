@@ -75,6 +75,8 @@
     "//core:update_stress_corpus_21_test",
     "//core:update_stress_corpus_22_test",
     "//core:update_stress_corpus_23_test",
+    "//core:update_stress_corpus_24_test",
+    "//core:update_stress_corpus_25_test",
     "//core:update_stress_corpus_2_test",
     "//core:update_stress_corpus_3_test",
     "//core:update_stress_corpus_4_test",
@@ -654,6 +656,7 @@
     "//scripts/corpus:refusals_test",
     "//scripts/corpus:update_parity_0_test",
     "//scripts/corpus:update_parity_1_test",
+    "//scripts/corpus:update_parity_2_test",
     "//scripts/corpus:update_pure_tests_test",
     "//test-runner:runner_tests_integration",
     "//test-runner:runner_tests_testplan"
@@ -1239,6 +1242,8 @@
    "//core:update_stress_corpus_21_test",
    "//core:update_stress_corpus_22_test",
    "//core:update_stress_corpus_23_test",
+   "//core:update_stress_corpus_24_test",
+   "//core:update_stress_corpus_25_test",
    "//core:update_stress_corpus_2_test",
    "//core:update_stress_corpus_3_test",
    "//core:update_stress_corpus_4_test",
@@ -1885,6 +1890,7 @@
    "//scripts/corpus:refusals_test",
    "//scripts/corpus:update_parity_0_test",
    "//scripts/corpus:update_parity_1_test",
+   "//scripts/corpus:update_parity_2_test",
    "//scripts/corpus:update_pure_tests_test"
   ],
   "ui": [
@@ -1969,6 +1975,8 @@
   "//core:ts_ewma_forms_postgres_test",
   "//core:ts_ewma_forms_test",
   "//core:update_stress_corpus_23_test",
+  "//core:update_stress_corpus_24_test",
+  "//core:update_stress_corpus_25_test",
   "//datacube:chart_feed_test",
   "//datacube:desk_model_test",
   "//datacube:kafka_door_test",

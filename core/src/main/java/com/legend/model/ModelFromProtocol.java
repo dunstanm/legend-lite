@@ -109,18 +109,15 @@ public final class ModelFromProtocol {
 
     /** The char offset each line of {@code text} starts at (line 1 at index 0). */
     private static int[] lineStarts(String text) {
-        List<Integer> starts = new ArrayList<>();
-        starts.add(0);
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) == '\n') {
-                starts.add(i + 1);
+        int[] at = new int[Math.max(16, text.length() / 32)];
+        int n = 1;
+        for (int nl = text.indexOf('\n'); nl >= 0; nl = text.indexOf('\n', nl + 1)) {
+            if (n == at.length) {
+                at = java.util.Arrays.copyOf(at, n * 2);
             }
+            at[n++] = nl + 1;
         }
-        int[] out = new int[starts.size()];
-        for (int i = 0; i < out.length; i++) {
-            out[i] = starts.get(i);
-        }
-        return out;
+        return n == at.length ? at : java.util.Arrays.copyOf(at, n);
     }
 
     /**
@@ -223,7 +220,8 @@ public final class ModelFromProtocol {
             // includes and excludes, each a path joined by ","
             case Protocol.PBinding b -> new GenericSectionElementDefinition("ExternalFormat", "Binding",
                     b.qualifiedName(), Map.of(BINDING_INCLUDES, String.join(",", b.modelIncludes()),
-                            BINDING_EXCLUDES, String.join(",", b.modelExcludes())), null);
+                            BINDING_EXCLUDES, String.join(",", b.modelExcludes()),
+                            BINDING_CONTENT_TYPE, b.contentType()), null);
             case Protocol.PServiceStoreDefinition s -> carried("ServiceStore", "ServiceStore", s.qualifiedName());
             // the schemas and tables a relational mapper renames, by pointer (checked only: lite renames nothing yet)
             case Protocol.PRelationalMapper m -> new RelationalMapperDefinition(m.qualifiedName(),
@@ -270,6 +268,7 @@ public final class ModelFromProtocol {
     /** The field of a carried Binding that lists its model unit's includes, and its excludes (paths joined by ","). */
     public static final String BINDING_INCLUDES = "modelIncludes";
     public static final String BINDING_EXCLUDES = "modelExcludes";
+    public static final String BINDING_CONTENT_TYPE = "contentType";
 
     private static PackageableElement carried(String section, String kind, String qualifiedName) {
         return new GenericSectionElementDefinition(section, kind, qualifiedName, Map.of(), null);

@@ -99,6 +99,12 @@ Data surface::OpData
       'OA-0003,,OB-0001\n' +
       'OA-0004,V-004,OB-0002\n' +
       'OA-0005,V-005,OB-0003\n';
+    default.OP_ARM:
+      'K,CODE,NUM,NOTE,DAY\n' +
+      'ARM-1,A,10,alpha,2024-01-02\n' +
+      'ARM-2,B,20,beta,2024-01-03\n' +
+      'ARM-3,C,,,\n' +
+      'ARM-4,,5,alpha,2024-01-05\n';
     default.OP_B:
       'K,V\n' +
       'OB-0001,V-001\n' +
@@ -8246,6 +8252,2018 @@ Service stress::UO_DowncastTds
                   #{
                     contentType: 'application/json';
                     data: '[{"k":"CAR-1","carDoors":4,"truckPayload":null,"truckLabel":null},{"k":"CAR-2","carDoors":2,"truckPayload":null,"truckLabel":null},{"k":"CAR-3","carDoors":null,"truckPayload":null,"truckLabel":null},{"k":"TRK-1","carDoors":null,"truckPayload":12,"truckLabel":"Tipper"},{"k":"TRK-2","carDoors":null,"truckPayload":null,"truckLabel":null}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmAll
+{
+    pattern: '/stress/unreached/armall';
+    documentation: 'sqlNull() in the last arm and in the first, over a number, a text, a date and an enumeration; in an `if`; in a nested case; and a property that is always sqlNull().';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(~[
+            k:x|$x.k,
+            numElse:x|$x.numElse,
+            numThen:x|$x.numThen,
+            noteElse:x|$x.noteElse,
+            noteThen:x|$x.noteThen,
+            dayElse:x|$x.dayElse,
+            dayThen:x|$x.dayThen,
+            kindElse:x|$x.kindElse,
+            kindThen:x|$x.kindThen,
+            numIf:x|$x.numIf,
+            numNested:x|$x.numNested,
+            never:x|$x.never,
+            label:x|$x.label
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmAll_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 4 rows; 30 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1","numElse":10,"numThen":null,"noteElse":"alpha","noteThen":null,"dayElse":"2024-01-02","dayThen":null,"kindElse":"CHOSEN","kindThen":null,"numIf":10,"numNested":1,"never":null,"label":"known"},{"k":"ARM-2","numElse":null,"numThen":20,"noteElse":null,"noteThen":"beta","dayElse":null,"dayThen":"2024-01-03","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":2,"never":null,"label":"known"},{"k":"ARM-3","numElse":null,"numThen":null,"noteElse":null,"noteThen":null,"dayElse":null,"dayThen":null,"kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null,"label":null},{"k":"ARM-4","numElse":null,"numThen":5,"noteElse":null,"noteThen":"alpha","dayElse":null,"dayThen":"2024-01-05","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null,"label":null}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmAllTds
+{
+    pattern: '/stress/unreached/armalltds';
+    documentation: 'The same columns as a TDS.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(
+            [
+                x|$x.k,
+                x|$x.numElse,
+                x|$x.numThen,
+                x|$x.noteElse,
+                x|$x.noteThen,
+                x|$x.dayElse,
+                x|$x.dayThen,
+                x|$x.kindElse,
+                x|$x.kindThen,
+                x|$x.numIf,
+                x|$x.numNested,
+                x|$x.never,
+                x|$x.label
+            ],
+            ['k', 'numElse', 'numThen', 'noteElse', 'noteThen', 'dayElse', 'dayThen', 'kindElse', 'kindThen', 'numIf', 'numNested', 'never', 'label']
+        );
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmAllTds_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 4 rows; 30 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1","numElse":10,"numThen":null,"noteElse":"alpha","noteThen":null,"dayElse":"2024-01-02","dayThen":null,"kindElse":"CHOSEN","kindThen":null,"numIf":10,"numNested":1,"never":null,"label":"known"},{"k":"ARM-2","numElse":null,"numThen":20,"noteElse":null,"noteThen":"beta","dayElse":null,"dayThen":"2024-01-03","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":2,"never":null,"label":"known"},{"k":"ARM-3","numElse":null,"numThen":null,"noteElse":null,"noteThen":null,"dayElse":null,"dayThen":null,"kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null,"label":null},{"k":"ARM-4","numElse":null,"numThen":5,"noteElse":null,"noteThen":"alpha","dayElse":null,"dayThen":"2024-01-05","kindElse":null,"kindThen":"OTHER","numIf":null,"numNested":null,"never":null,"label":null}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNumElseEmpty
+{
+    pattern: '/stress/unreached/armnumelseempty';
+    documentation: 'The rows whose numElse (a value in one arm, sqlNull() in the other) is absent.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.numElse->isEmpty()})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNumElseEmpty_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 3 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-2"},{"k":"ARM-3"},{"k":"ARM-4"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNumElseEqual
+{
+    pattern: '/stress/unreached/armnumelseequal';
+    documentation: 'The rows whose numElse (a value in one arm, sqlNull() in the other) equals one value.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|($x.numElse == 10)})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNumElseEqual_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNumElseGroup
+{
+    pattern: '/stress/unreached/armnumelsegroup';
+    documentation: 'The rows counted by numElse (a value in one arm, sqlNull() in the other): the absent ones one group.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(~[
+            k:x|$x.k,
+            numElse:x|$x.numElse
+        ])
+        ->groupBy(~[numElse], ~[
+            rows: x|$x.k : agg|$agg->count()
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNumElseGroup_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 1 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"numElse":10,"rows":1},{"numElse":null,"rows":3}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNumElseSort
+{
+    pattern: '/stress/unreached/armnumelsesort';
+    documentation: 'The rows that have numElse (a value in one arm, sqlNull() in the other), sorted by it.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.numElse->isNotEmpty()})
+        ->project(~[
+            k:x|$x.k,
+            numElse:x|$x.numElse
+        ])
+        ->sort([~numElse->ascending(), ~k->ascending()]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNumElseSort_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1","numElse":10}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNumThenEmpty
+{
+    pattern: '/stress/unreached/armnumthenempty';
+    documentation: 'The rows whose numThen (a value in one arm, sqlNull() in the other) is absent.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.numThen->isEmpty()})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNumThenEmpty_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1"},{"k":"ARM-3"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNumThenEqual
+{
+    pattern: '/stress/unreached/armnumthenequal';
+    documentation: 'The rows whose numThen (a value in one arm, sqlNull() in the other) equals one value.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|($x.numThen == 20)})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNumThenEqual_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-2"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNumThenGroup
+{
+    pattern: '/stress/unreached/armnumthengroup';
+    documentation: 'The rows counted by numThen (a value in one arm, sqlNull() in the other): the absent ones one group.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(~[
+            k:x|$x.k,
+            numThen:x|$x.numThen
+        ])
+        ->groupBy(~[numThen], ~[
+            rows: x|$x.k : agg|$agg->count()
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNumThenGroup_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 3 rows; 1 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"numThen":null,"rows":2},{"numThen":20,"rows":1},{"numThen":5,"rows":1}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNumThenSort
+{
+    pattern: '/stress/unreached/armnumthensort';
+    documentation: 'The rows that have numThen (a value in one arm, sqlNull() in the other), sorted by it.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.numThen->isNotEmpty()})
+        ->project(~[
+            k:x|$x.k,
+            numThen:x|$x.numThen
+        ])
+        ->sort([~numThen->ascending(), ~k->ascending()]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNumThenSort_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-4","numThen":5},{"k":"ARM-2","numThen":20}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNoteElseEmpty
+{
+    pattern: '/stress/unreached/armnoteelseempty';
+    documentation: 'The rows whose noteElse (a value in one arm, sqlNull() in the other) is absent.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.noteElse->isEmpty()})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNoteElseEmpty_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 3 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-2"},{"k":"ARM-3"},{"k":"ARM-4"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNoteElseEqual
+{
+    pattern: '/stress/unreached/armnoteelseequal';
+    documentation: 'The rows whose noteElse (a value in one arm, sqlNull() in the other) equals one value.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|($x.noteElse == 'alpha')})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNoteElseEqual_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNoteElseGroup
+{
+    pattern: '/stress/unreached/armnoteelsegroup';
+    documentation: 'The rows counted by noteElse (a value in one arm, sqlNull() in the other): the absent ones one group.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(~[
+            k:x|$x.k,
+            noteElse:x|$x.noteElse
+        ])
+        ->groupBy(~[noteElse], ~[
+            rows: x|$x.k : agg|$agg->count()
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNoteElseGroup_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 1 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"noteElse":"alpha","rows":1},{"noteElse":null,"rows":3}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNoteElseSort
+{
+    pattern: '/stress/unreached/armnoteelsesort';
+    documentation: 'The rows that have noteElse (a value in one arm, sqlNull() in the other), sorted by it.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.noteElse->isNotEmpty()})
+        ->project(~[
+            k:x|$x.k,
+            noteElse:x|$x.noteElse
+        ])
+        ->sort([~noteElse->ascending(), ~k->ascending()]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNoteElseSort_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1","noteElse":"alpha"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNoteThenEmpty
+{
+    pattern: '/stress/unreached/armnotethenempty';
+    documentation: 'The rows whose noteThen (a value in one arm, sqlNull() in the other) is absent.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.noteThen->isEmpty()})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNoteThenEmpty_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1"},{"k":"ARM-3"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNoteThenEqual
+{
+    pattern: '/stress/unreached/armnotethenequal';
+    documentation: 'The rows whose noteThen (a value in one arm, sqlNull() in the other) equals one value.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|($x.noteThen == 'alpha')})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNoteThenEqual_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-4"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNoteThenGroup
+{
+    pattern: '/stress/unreached/armnotethengroup';
+    documentation: 'The rows counted by noteThen (a value in one arm, sqlNull() in the other): the absent ones one group.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(~[
+            k:x|$x.k,
+            noteThen:x|$x.noteThen
+        ])
+        ->groupBy(~[noteThen], ~[
+            rows: x|$x.k : agg|$agg->count()
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNoteThenGroup_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 3 rows; 1 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"noteThen":null,"rows":2},{"noteThen":"beta","rows":1},{"noteThen":"alpha","rows":1}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmNoteThenSort
+{
+    pattern: '/stress/unreached/armnotethensort';
+    documentation: 'The rows that have noteThen (a value in one arm, sqlNull() in the other), sorted by it.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.noteThen->isNotEmpty()})
+        ->project(~[
+            k:x|$x.k,
+            noteThen:x|$x.noteThen
+        ])
+        ->sort([~noteThen->ascending(), ~k->ascending()]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmNoteThenSort_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-4","noteThen":"alpha"},{"k":"ARM-2","noteThen":"beta"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmDayElseEmpty
+{
+    pattern: '/stress/unreached/armdayelseempty';
+    documentation: 'The rows whose dayElse (a value in one arm, sqlNull() in the other) is absent.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.dayElse->isEmpty()})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmDayElseEmpty_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 3 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-2"},{"k":"ARM-3"},{"k":"ARM-4"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmDayElseEqual
+{
+    pattern: '/stress/unreached/armdayelseequal';
+    documentation: 'The rows whose dayElse (a value in one arm, sqlNull() in the other) equals one value.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|($x.dayElse == %2024-01-02)})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmDayElseEqual_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmDayElseGroup
+{
+    pattern: '/stress/unreached/armdayelsegroup';
+    documentation: 'The rows counted by dayElse (a value in one arm, sqlNull() in the other): the absent ones one group.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(~[
+            k:x|$x.k,
+            dayElse:x|$x.dayElse
+        ])
+        ->groupBy(~[dayElse], ~[
+            rows: x|$x.k : agg|$agg->count()
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmDayElseGroup_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 1 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"dayElse":"2024-01-02","rows":1},{"dayElse":null,"rows":3}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmDayElseSort
+{
+    pattern: '/stress/unreached/armdayelsesort';
+    documentation: 'The rows that have dayElse (a value in one arm, sqlNull() in the other), sorted by it.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.dayElse->isNotEmpty()})
+        ->project(~[
+            k:x|$x.k,
+            dayElse:x|$x.dayElse
+        ])
+        ->sort([~dayElse->ascending(), ~k->ascending()]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmDayElseSort_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1","dayElse":"2024-01-02"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmDayThenEmpty
+{
+    pattern: '/stress/unreached/armdaythenempty';
+    documentation: 'The rows whose dayThen (a value in one arm, sqlNull() in the other) is absent.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.dayThen->isEmpty()})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmDayThenEmpty_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1"},{"k":"ARM-3"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmDayThenEqual
+{
+    pattern: '/stress/unreached/armdaythenequal';
+    documentation: 'The rows whose dayThen (a value in one arm, sqlNull() in the other) equals one value.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|($x.dayThen == %2024-01-03)})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmDayThenEqual_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-2"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmDayThenGroup
+{
+    pattern: '/stress/unreached/armdaythengroup';
+    documentation: 'The rows counted by dayThen (a value in one arm, sqlNull() in the other): the absent ones one group.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(~[
+            k:x|$x.k,
+            dayThen:x|$x.dayThen
+        ])
+        ->groupBy(~[dayThen], ~[
+            rows: x|$x.k : agg|$agg->count()
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmDayThenGroup_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 3 rows; 1 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"dayThen":null,"rows":2},{"dayThen":"2024-01-03","rows":1},{"dayThen":"2024-01-05","rows":1}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmDayThenSort
+{
+    pattern: '/stress/unreached/armdaythensort';
+    documentation: 'The rows that have dayThen (a value in one arm, sqlNull() in the other), sorted by it.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.dayThen->isNotEmpty()})
+        ->project(~[
+            k:x|$x.k,
+            dayThen:x|$x.dayThen
+        ])
+        ->sort([~dayThen->ascending(), ~k->ascending()]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmDayThenSort_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-2","dayThen":"2024-01-03"},{"k":"ARM-4","dayThen":"2024-01-05"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmKindElseEmpty
+{
+    pattern: '/stress/unreached/armkindelseempty';
+    documentation: 'The rows whose kindElse (a value in one arm, sqlNull() in the other) is absent.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.kindElse->isEmpty()})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmKindElseEmpty_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 3 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-2"},{"k":"ARM-3"},{"k":"ARM-4"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmKindElseEqual
+{
+    pattern: '/stress/unreached/armkindelseequal';
+    documentation: 'The rows whose kindElse (a value in one arm, sqlNull() in the other) equals one value.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|($x.kindElse == surface::OpArmKind.CHOSEN)})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmKindElseEqual_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmKindElseGroup
+{
+    pattern: '/stress/unreached/armkindelsegroup';
+    documentation: 'The rows counted by kindElse (a value in one arm, sqlNull() in the other): the absent ones one group.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(~[
+            k:x|$x.k,
+            kindElse:x|$x.kindElse
+        ])
+        ->groupBy(~[kindElse], ~[
+            rows: x|$x.k : agg|$agg->count()
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmKindElseGroup_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 1 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"kindElse":"CHOSEN","rows":1},{"kindElse":null,"rows":3}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmKindElseSort
+{
+    pattern: '/stress/unreached/armkindelsesort';
+    documentation: 'The rows that have kindElse (a value in one arm, sqlNull() in the other), sorted by it.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.kindElse->isNotEmpty()})
+        ->project(~[
+            k:x|$x.k,
+            kindElse:x|$x.kindElse
+        ])
+        ->sort([~kindElse->ascending(), ~k->ascending()]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmKindElseSort_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1","kindElse":"CHOSEN"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmKindThenEmpty
+{
+    pattern: '/stress/unreached/armkindthenempty';
+    documentation: 'The rows whose kindThen (a value in one arm, sqlNull() in the other) is absent.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.kindThen->isEmpty()})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmKindThenEmpty_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 1 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmKindThenEqual
+{
+    pattern: '/stress/unreached/armkindthenequal';
+    documentation: 'The rows whose kindThen (a value in one arm, sqlNull() in the other) equals one value.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|($x.kindThen == surface::OpArmKind.OTHER)})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmKindThenEqual_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 3 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-2"},{"k":"ARM-3"},{"k":"ARM-4"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmKindThenGroup
+{
+    pattern: '/stress/unreached/armkindthengroup';
+    documentation: 'The rows counted by kindThen (a value in one arm, sqlNull() in the other): the absent ones one group.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(~[
+            k:x|$x.k,
+            kindThen:x|$x.kindThen
+        ])
+        ->groupBy(~[kindThen], ~[
+            rows: x|$x.k : agg|$agg->count()
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmKindThenGroup_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 1 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"kindThen":null,"rows":1},{"kindThen":"OTHER","rows":3}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmKindThenSort
+{
+    pattern: '/stress/unreached/armkindthensort';
+    documentation: 'The rows that have kindThen (a value in one arm, sqlNull() in the other), sorted by it.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|$x.kindThen->isNotEmpty()})
+        ->project(~[
+            k:x|$x.k,
+            kindThen:x|$x.kindThen
+        ])
+        ->sort([~kindThen->ascending(), ~k->ascending()]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmKindThenSort_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 3 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-2","kindThen":"OTHER"},{"k":"ARM-3","kindThen":"OTHER"},{"k":"ARM-4","kindThen":"OTHER"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmLabelEqual
+{
+    pattern: '/stress/unreached/armlabelequal';
+    documentation: 'The rows whose label, a literal text for two codes and sqlNull() for any other, equals it.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->filter({x|($x.label == 'known')})
+        ->project(~[
+            k:x|$x.k
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmLabelEqual_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 0 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"k":"ARM-1"},{"k":"ARM-2"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::UO_ArmLabelGroup
+{
+    pattern: '/stress/unreached/armlabelgroup';
+    documentation: 'The rows counted by label, a literal text for two codes and sqlNull() for any other: by the text, not by the code it is chosen by.';
+    execution: Single
+    {
+    query: |surface::OpArm.all()
+        ->project(~[
+            k:x|$x.k,
+            label:x|$x.label
+        ])
+        ->groupBy(~[label], ~[
+            rows: x|$x.k : agg|$agg->count()
+        ]);
+        mapping: surface::ArmSurface;
+        runtime: surface::ArmRT;
+    }
+  testSuites:
+  [
+    UO_ArmLabelGroup_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          opEnv:
+            Reference
+            #{
+              surface::OpData
+            }#
+        ]
+      ]
+      tests:
+      [
+        // 2 rows; 1 absent cells.
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"label":"known","rows":2},{"label":null,"rows":2}]';
                   }#;
               }#
           ]

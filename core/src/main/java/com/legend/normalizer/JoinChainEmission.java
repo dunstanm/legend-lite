@@ -2,6 +2,7 @@
 
 package com.legend.normalizer;
 
+import com.legend.builtin.DynaFn;
 import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
@@ -327,7 +328,7 @@ final class JoinChainEmission {
             // DuckDB rows: audit fix A4, docs/GATES.md 2026-09-15). The
             // parent-level LEFT is therefore the engine's row shape, and the
             // only INNER that changes rows is the mapping ~filter's
-            // (innerFilteredSource).
+            // (filterThroughJoins).
             if (emitNavigate) {
                 if (p.aliasToTargetTable.containsKey(navAlias)) {
                     prevTable = p.aliasToTargetTable.get(navAlias);
@@ -393,14 +394,9 @@ final class JoinChainEmission {
 
             Variable s = new Variable("s");
             Variable t = new Variable("t");
-            Map<String, ValueSpecification> condScope = new LinkedHashMap<>();
-            condScope.put(prevTable, prevAlias == null
-                    ? s : new AppliedProperty(s, prevAlias));
-            if (!targetTable.equals(prevTable)) condScope.put(targetTable, t);
-            ValueSpecification cond = RelOpTranslator.translate(joinCond, condScope, t,
-                    /*rowBind*/ null, md == null ? RelOpTranslator.PipelineView.LIFT
-                            : RelOpTranslator.PipelineView.NONE);
-            LambdaFunction condLambda = new LambdaFunction(List.of(s, t), List.of(cond));
+            Joined joined = new Joined(hop.joinName(), joinCond, prevTable, prevAlias, targetTable,
+                    RelOpTranslator.PipelineView.outside(md != null, p.names));
+            LambdaFunction condLambda = new LambdaFunction(List.of(s, t), List.of(joined.on(s, t)));
 
             if (emitNavigate) {
                 ColSpec slot = new ColSpec(Objects.requireNonNull(slotAlias, "slotAlias"),
@@ -454,13 +450,144 @@ final class JoinChainEmission {
                         List.of(p.expr, slot, condLambda));
             }
             p.aliasToTargetTable.put(slotAlias, targetTable);
-            p.aliasToTargetColumns.put(slotAlias,
-                    targetColumnNames(hopDb, targetTable, viewTarget, model));
-            if (!emitNavigate) p.pathToSlot.put(pathKey, slotAlias);
+            String columnsOfView = viewTarget;
+            p.aliasToTargetHasColumn.put(slotAlias,
+                    column -> targetHasColumn(hopDb, targetTable, columnsOfView, column, model));
+            if (!emitNavigate) {
+                p.pathToSlot.put(pathKey, slotAlias);
+                p.joined.put(slotAlias, joined);
+            }
             prevTable = targetTable;
             prevAlias = slotAlias;
         }
     }
+
+    /** One physical hop's join: from the table it leaves, in the row itself or in the sub-row {@code fromAlias}, to
+     *  {@code toTable}. */
+    record Joined(String joinName, RelationalOperation on, @com.legend.base.Nullable String fromTable,
+            @com.legend.base.Nullable String fromAlias, String toTable, RelOpTranslator.PipelineView view) {
+
+        /** The join's own condition, between {@code row} and the {@code target} it looks for. */
+        ValueSpecification on(Variable row, Variable target) {
+            return condition(row, target, null);
+        }
+
+        /** Whether {@code row} found its {@code target}. */
+        ValueSpecification found(Variable row, ValueSpecification target) {
+            return condition(row, target, row);
+        }
+
+        private ValueSpecification condition(Variable row, ValueSpecification target,
+                @com.legend.base.Nullable Variable rowBind) {
+            Map<String, ValueSpecification> scope = new LinkedHashMap<>();
+            scope.put(fromTable, fromAlias == null ? row : new AppliedProperty(row, fromAlias));
+            if (!toTable.equals(fromTable)) {
+                scope.put(toTable, target);
+            }
+            return RelOpTranslator.translate(on, scope, target, rowBind, view);
+        }
+
+        boolean readsWhatItLeaves(RelationalOperation op) {
+            return op instanceof RelationalOperation.ColumnRef c
+                    && MappingNormalizer.canonicalTable(c.table()).equals(fromTable);
+        }
+
+        boolean readsWhatItFinds(RelationalOperation op) {
+            return op instanceof RelationalOperation.TargetColumnRef
+                    || op instanceof RelationalOperation.ColumnRef && !readsWhatItLeaves(op);
+        }
+    }
+
+    /** A filter's condition, an {@code =} of two columns of {@code db} that may each be null true of two nulls:
+     *  legend-engine's {@code isEqualsFromFilter} (dbExtension.pure). */
+    static RelationalOperation nullSafe(RelationalOperation condition, @com.legend.base.Nullable String db,
+            ModelBuilder model) {
+        RelationalOperation op = condition.mapChildren(o -> nullSafe(o, db, model));
+        return op instanceof RelationalOperation.Comparison c && c.op() == com.legend.model.ComparisonOp.EQ
+                && mayBeNull(c.left(), db, model) && mayBeNull(c.right(), db, model)
+                ? new RelationalOperation.FunctionCall(DynaFn.NULL_SAFE_EQUAL.dynaName(), List.of(c.left(), c.right()))
+                : op;
+    }
+
+    /** Whether {@code op} is a column its table does not declare {@code NOT NULL}; a view declares none. */
+    private static boolean mayBeNull(RelationalOperation op, @com.legend.base.Nullable String db, ModelBuilder model) {
+        return op instanceof RelationalOperation.ColumnRef c && model.knowledge()
+                .column(c.databaseName() == null || c.databaseName().isEmpty() ? db : c.databaseName(),
+                        MappingNormalizer.canonicalTable(c.table()), c.column())
+                .filter(column -> column.primaryKey() || column.notNull()).isEmpty();
+    }
+
+    /** {@code filter}'s condition over the rows of its joins, {@code scope} saying which each table's is, kept to the
+     *  rows its leading {@code (INNER)} joins find a match for. The joins are left ones, so a condition that needs a
+     *  join's row already is. */
+    static ValueSpecification filterThroughJoins(Pipeline p, FilterMapping.JoinMediated filter,
+            RelationalOperation condition, Map<String, ValueSpecification> scope, ValueSpecification terminalRow,
+            Variable row) {
+        ValueSpecification out = RelOpTranslator.translate(condition, scope, terminalRow, row, p.view());
+        List<JoinChainElement> joins = filter.joins();
+        boolean found = needs(condition, op -> op instanceof RelationalOperation.TargetColumnRef
+                || op instanceof RelationalOperation.ColumnRef c
+                        && terminalRow.equals(scope.get(MappingNormalizer.canonicalTable(c.table()))));
+        for (int i = joins.size() - 1; i >= 0; i--) {
+            String slot = slotFor(p, joins.subList(0, i + 1));
+            Joined join = Objects.requireNonNull(p.joined.get(slot));
+            if (!found && isInner(filter, i)) {
+                // legend-engine nests an (INNER) join under the outer one before it: no row there finds both or neither
+                if (java.util.stream.IntStream.range(0, i).anyMatch(before -> !isInner(filter, before))) {
+                    throw notHeldToItsJoin(filter, join, "after an outer one");
+                }
+                if (!needs(join.on(), join::readsWhatItFinds)) {
+                    throw notHeldToItsJoin(filter, join, "whose condition may hold of a row it does not find");
+                }
+                out = Calls.platform("and", List.of(out, join.found(row, new AppliedProperty(row, slot))));
+                found = true;
+            }
+            found = found && needs(join.on(), join::readsWhatItLeaves);
+        }
+        return out;
+    }
+
+    private static boolean isInner(FilterMapping.JoinMediated filter, int join) {
+        return join == 0 ? filter.inner()
+                : filter.joins().get(join).joinType() == com.legend.model.JoinType.INNER;
+    }
+
+    private static NotImplementedException notHeldToItsJoin(FilterMapping.JoinMediated filter, Joined join,
+            String which) {
+        return new NotImplementedException(CatalogFeature.FILTER_VIA_JOIN, "~filter '" + filter.filter().name()
+                + "', which a null passes, through (INNER) join '" + join.joinName() + "', " + which + ", is not supported yet");
+    }
+
+    /** Whether {@code condition} cannot hold where the row whose columns {@code reads} knows is missing, each of them
+     *  null. */
+    private static boolean needs(RelationalOperation condition,
+            java.util.function.Predicate<RelationalOperation> reads) {
+        return switch (condition) {
+            case RelationalOperation.BooleanOp b when b.op() == com.legend.model.LogicalOp.AND ->
+                    needs(b.left(), reads) || needs(b.right(), reads);
+            case RelationalOperation.BooleanOp b -> needs(b.left(), reads) && needs(b.right(), reads);
+            case RelationalOperation.Comparison c -> nullOf(c.left(), reads) || nullOf(c.right(), reads);
+            case RelationalOperation.IsNotNull n -> nullOf(n.operand(), reads);
+            case RelationalOperation.Group g -> needs(g.inner(), reads);
+            default -> nullOf(condition, reads);
+        };
+    }
+
+    /** Whether {@code value} is null where that row is missing. */
+    private static boolean nullOf(RelationalOperation value, java.util.function.Predicate<RelationalOperation> reads) {
+        return switch (value) {
+            case RelationalOperation.Group g -> nullOf(g.inner(), reads);
+            case RelationalOperation.FunctionCall f -> DynaFn.of(f.name()).filter(NULL_OF_NULL::contains).isPresent()
+                    && f.args().stream().anyMatch(a -> nullOf(a, reads));
+            default -> reads.test(value);
+        };
+    }
+
+    /** Functions known to answer null where an argument is one. A filter that needs any other keeps its join's
+     *  condition too, which is never wrong. */
+    private static final Set<DynaFn> NULL_OF_NULL = Set.of(DynaFn.ABS, DynaFn.ENDS_WITH, DynaFn.LEFT,
+            DynaFn.LENGTH, DynaFn.LTRIM, DynaFn.MINUS, DynaFn.RIGHT, DynaFn.RTRIM, DynaFn.STARTS_WITH, DynaFn.SUBSTRING,
+            DynaFn.TIMES, DynaFn.TO_LOWER, DynaFn.TO_UPPER, DynaFn.TRIM);
 
     /** The minted navigate slot of a class-typed property. A miss is LOUD:
      * every class-typed join PM mints its slot in pass 1, so a miss means
@@ -559,7 +686,7 @@ final class JoinChainEmission {
                 scope.put(landing.table(), new AppliedProperty(t, landing.alias()));
                 cond = RelOpTranslator.translate(
                         ViewRelation.declaredSpelling(jd.operation(), db, model),
-                        scope, t, null, RelOpTranslator.PipelineView.NONE);
+                        scope, t, null, RelOpTranslator.PipelineView.outside(true, p.names));
             } else {
                 String rPrev = java.util.Objects.requireNonNull(prevTable);
                 Set<String> tables = new LinkedHashSet<>();
@@ -581,7 +708,7 @@ final class JoinChainEmission {
                 }
                 cond = RelOpTranslator.translate(
                         ViewRelation.declaredSpelling(jd.operation(), db, model),
-                        scope, t, null, RelOpTranslator.PipelineView.NONE);
+                        scope, t, null, RelOpTranslator.PipelineView.outside(true, p.names));
             }
             // a ROOT route beside others names the root set's own function
             // (its class-level function); the queried mapping resolves it
@@ -932,7 +1059,8 @@ final class JoinChainEmission {
      * [every base column under its original name])}. Duplicate parent rows
      * (one per matching chain terminal row) survive the projection — the
      * engine's getRelationalElementWithInnerJoin shape. The chain emits as
-     * pipeline joins; the null-rejecting WHERE makes LEFT ≡ INNER row-for-row.
+     * pipeline joins, the condition kept to the rows they found
+     * ({@link #filterThroughJoins}).
      */
     static ValueSpecification innerFilteredSource(
             ClassMapping.Relational rcm, FilterMapping.JoinMediated jm,
@@ -949,7 +1077,7 @@ final class JoinChainEmission {
         // must gate that threading by the failing assemblies' shapes.
         // the main relation: a table, or a VIEW's frame (the engine's
         // ViewSelectSQLQuery — the filter chain departs from the view's row)
-        Pipeline p = new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views());
+        Pipeline p = new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names());
         JoinChainEmission.emitJoinChain(p, jm.joins(), jm.sourceDb(),
                 /* propName */ null, rcm.className(), mainDb, mainTable,
                 r, model, md, /* classTypedTerminus */ false);
@@ -962,19 +1090,6 @@ final class JoinChainEmission {
                 dbFqn, jm.filter().name()).orElseThrow(() -> MappingReferences.missedByRecord(
                         MappingReferences.filterNotFound(jm.filter().name(), dbFqn, rcm.className(),
                                 md.qualifiedName())));
-        // LEFT JOIN + WHERE ≡ INNER JOIN + WHERE only when the condition is
-        // NULL-REJECTING on the joined side — a null-TOLERANT condition
-        // (is-null arms) keeps null-extended parents the engine's INNER
-        // join drops (audit 19c, probe-verified). Every corpus (INNER)
-        // condition today is null-rejecting; the first tolerant one must
-        // be LOUD, never silently wrong. Real INNER emission is follow-up.
-        if (nullTolerant(fd.condition())) {
-            throw new NotImplementedException(CatalogFeature.FILTER_VIA_JOIN, "(INNER) mapping ~filter '"
-                    + jm.filter().name() + "' has a NULL-TOLERANT condition —"
-                    + " the LEFT+WHERE realization would keep parents the"
-                    + " engine's INNER join drops; class=" + rcm.className()
-                    + ", mapping=" + md.qualifiedName());
-        }
         String terminalAlias = JoinChainEmission.slotFor(p, jm.joins());
         ValueSpecification terminalRow = new AppliedProperty(r, terminalAlias);
         Map<String, ValueSpecification> scope = new LinkedHashMap<>();
@@ -989,9 +1104,9 @@ final class JoinChainEmission {
         }
         scope.putIfAbsent(mainTable, r);
         MappingNormalizer.seedAliasScope(scope, p, r, mainTable);
-        ValueSpecification cond = RelOpTranslator.translate(
-                ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model),
-                scope, terminalRow, r, p.view());
+        ValueSpecification cond = filterThroughJoins(p, jm, nullSafe(
+                ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model), dbFqn, model),
+                scope, terminalRow, r);
         ValueSpecification src = Calls.platform("filter", List.of(p.expr,
                 new LambdaFunction(List.of(r), List.of(cond))));
         // every base column under its original name: a table's columns, or
@@ -1022,65 +1137,18 @@ final class JoinChainEmission {
                 new ColSpecArray(baseCols)));
     }
 
-    /** A condition with an is-null arm (or a null-literal comparison /
-     * isNull dyna) anywhere in it — the LEFT+WHERE ≡ INNER equivalence
-     * breaks exactly there. Conservative: OR/NOT around a null test also
-     * counts. */
-    private static boolean nullTolerant(RelationalOperation op) {
-        return switch (op) {
-            case RelationalOperation.IsNull ignored -> true;
-            case RelationalOperation.FunctionCall fc -> {
-                // IDENTITY THROUGH THE REGISTRY (audit 2026-09-15 P2-4: these
-                // were seven equalsIgnoreCase string literals ten lines from
-                // the typed registry that owns dyna names; "ifnull"/"nvl" are
-                // not registry names at all and never matched anything)
-                java.util.Optional<com.legend.builtin.DynaFn> dyna =
-                        com.legend.builtin.DynaFn.of(fc.name());
-                if (dyna.filter(d -> d == com.legend.builtin.DynaFn.IS_NULL
-                        || d == com.legend.builtin.DynaFn.SQL_NULL).isPresent()) {
-                    yield true;
-                }
-                // audit 23: NULL-swallowing functions defeat the
-                // classification — LOUD, never a silent null-rejecting
-                // verdict (the (INNER) LEFT+WHERE realization would keep
-                // NULL-extended parents the engine's INNER join drops)
-                if (dyna.filter(d -> d == com.legend.builtin.DynaFn.COALESCE
-                        || d == com.legend.builtin.DynaFn.CASE
-                        || d == com.legend.builtin.DynaFn.IF).isPresent()) {
-                    throw new NotImplementedException("(INNER) mapping-"
-                            + "filter condition uses '" + fc.name()
-                            + "' — null-tolerance cannot be classified;"
-                            + " not supported yet");
-                }
-                yield fc.args().stream()
-                        .anyMatch(JoinChainEmission::nullTolerant);
-            }
-            case RelationalOperation.BooleanOp b ->
-                    nullTolerant(b.left()) || nullTolerant(b.right());
-            case RelationalOperation.Comparison c ->
-                    nullTolerant(c.left()) || nullTolerant(c.right());
-            case RelationalOperation.Group g -> nullTolerant(g.inner());
-            default -> false;
-        };
-    }
-
-    /** The declared column names of a hop's target relation — a view's
-     * column mappings, else the physical table's columns; empty when
-     * unknown (the terminal rebase then leaves the column where spelled). */
-    private static Set<String> targetColumnNames(String dbFqn, String targetTable,
-            @com.legend.base.Nullable String viewTarget, ModelBuilder model) {
-        Set<String> out = new java.util.LinkedHashSet<>();
+    /** Whether a hop's target relation declares {@code column} — among a view's column mappings, else the
+     * physical table's columns; false when the relation is unknown (the terminal rebase then leaves the column
+     * where spelled). */
+    private static boolean targetHasColumn(String dbFqn, String targetTable,
+            @com.legend.base.Nullable String viewTarget, String column, ModelBuilder model) {
         if (viewTarget != null) {
-            model.findView(dbFqn, viewTarget).ifPresent(v ->
-                    v.columnMappings().forEach(c -> out.add(c.name())));
-            return out;
+            return model.findView(dbFqn, viewTarget).stream().anyMatch(v ->
+                    v.columnMappings().stream().anyMatch(c -> c.name().equalsIgnoreCase(column)));
         }
         DatabaseDefinition.TableDefinition t =
                 model.knowledge().table(dbFqn, targetTable).orElseThrow(() -> MissProbe.neverFired("JoinChainEmission#3"));
-        if (t != null) {
-            t.columns().forEach(c -> out.add(c.name()));
-        }
-        return out;
+        return t != null && t.columns().stream().anyMatch(c -> c.name().equalsIgnoreCase(column));
     }
 
 

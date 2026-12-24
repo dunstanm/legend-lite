@@ -76,7 +76,7 @@ final class NavProvenance {
                         com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
                 oa, ob.info()));
         return new ClassSource(src.mappingFqn(), src.classFqn(), src.setId(), st2,
-                src.rowVar(), bindings, src.rowType(), src.over(), src.context())
+                src.rowVar(), bindings, src.rowType(), src.over(), src.merged(), src.context())
                 .withComposedPrefix(src.composedPrefix());
     }
 
@@ -138,7 +138,7 @@ final class NavProvenance {
             if (nmat == null) {
                 provOut.put(he.getKey(), new Substitution.AssocSub(
                         prefix + ip, sub.rowVar(), sub.bindings(), sub.classFqn(),
-                        Pipelines.slotAliases(sub.pipeline())));
+                        Pipelines.slotAliases(sub.pipeline())).of(sub));
                 hopSubNavs.put(he.getKey(), new Substitution.SubNav(
                         ip, sub.rowVar(), sub.bindings()));
                 continue;
@@ -148,7 +148,7 @@ final class NavProvenance {
             provOut.put(he.getKey(), new Substitution.AssocSub(
                     prefix + ip, sub.rowVar(), sub.bindings(), sub.classFqn(),
                     Pipelines.slotAliases(sub.pipeline()),
-                    subSlotOnly, null, null, Map.of(), nmat.subNavs()));
+                    subSlotOnly, null, null, Map.of(), nmat.subNavs()).of(sub));
             hopSubNavs.put(he.getKey(), new Substitution.SubNav(
                     ip, sub.rowVar(), sub.bindings(), nmat.subNavs()));
         }
@@ -175,7 +175,7 @@ final class NavProvenance {
                 outerPrefix + sub.prefix(), sub.rowVar(), sub.bindings(),
                 navClass, Pipelines.slotAliases(navSrc.pipeline()),
                 Map.of(), null, null, Map.of(),
-                rebaseSubNavs(sub.children(), sub.prefix())));
+                rebaseSubNavs(sub.children(), sub.prefix())).of(navSrc));
     }
 
     /** A SubNav tree's prefixes are composed relative to the ROOT target

@@ -21,9 +21,7 @@ other 21, 16 are right now.
 
 - `CK_LineChecked` and `CK_LineBasketDefects`: a checked fetch does not look at the constraints of the objects below the
   one it fetches, unless the tree has them.
-- `TQ_NotAnd_Hop`, `TQ_NotGt_Hop` and `TQ_NotLe_Hop`: `!($x.firm.size > 10)` over an object with no firm leaves the
-  object out. The firm's size is taken to be there, as its column says it is in its own table's rows. The fix writes
-  longer SQL in a few places, so it is a change of its own.
+- `TQ_NotAnd_Hop`, `TQ_NotGt_Hop` and `TQ_NotLe_Hop` were left here, and are right since: `negated-navigations.md`.
 
 **Tests.** `ServiceTestSubstringTest`, `JsonMappingIntegrationTest.PathTests`, `DynaFunctionIntegrationTest`
 (`testNotEqualOverNull`), `GraphFetchCheckedIntegrationTest` (`aDefectHasWhatItsConstraintSays`).
