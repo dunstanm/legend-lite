@@ -1961,14 +1961,23 @@ public final class MappingNormalizer {
             // `to` (not `cast`) so the Variant text access (->>) strips JSON
             // string quotes before casting to the declared property type.
             ValueSpecification value = (prop.type() instanceof TypeExpression.NameRef nr)
-                    ? Calls.platform("to", List.of(get,
-                            Calls.type(nr.name())))
+                    ? listOfValues(prop, nr, model)
+                            ? Calls.exact(Pure.Lite.VALUES_IN, List.of(get, Calls.type(nr.name()),
+                                    new TypeAnnotation.MultiplicityRef(prop.multiplicity(), null)))
+                            : Calls.platform("to", List.of(get, Calls.type(nr.name())))
                     : get;
             fields.put(prop.name(), new KeyExpression(value, false, false));
         }
         return Calls.platform("map", List.of(source,
                 new LambdaFunction(List.of(rowBind),
                         List.of(buildNewInstanceToOne(rcm.className(), fields, model)))));
+    }
+
+    /** Whether {@code prop} holds a list of plain values (an object's are the walls' of a class-typed read). */
+    private static boolean listOfValues(ClassDefinition.PropertyDefinition prop, TypeExpression.NameRef type,
+            ModelBuilder model) {
+        return prop.multiplicity() instanceof Multiplicity.Concrete m
+                && (m.upperBound() == null || m.upperBound() > 1) && model.findClass(type.name()).isEmpty();
     }
 
     // ====================================================================
