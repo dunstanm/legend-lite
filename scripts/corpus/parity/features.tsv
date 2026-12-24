@@ -143,7 +143,7 @@ t8-several-tests-in-a-suite	tests	in	T8  several tests in a suite	tested	right
 u1-densemapping-respelling	mapping	in	U1  DenseMapping respelling	tested	right	
 u2-router-union	mapping	in	U2  router union	tested	right	
 u3-inheritance-dispatch	mapping	in	U3  inheritance dispatch	tested	right	
-u4-merge-operation	mapping	in	U4  merge operation	tested	refused	all() over a class mapped by several sets
+u4-merge-operation	mapping	in	U4  merge operation	tested	right	
 u5-corpus-profile	mapping	in	U5  corpus profile	tested	right	
 u6-join-chain-ending-in-an-expression	mapping	in	U6  join chain ending in an expression	tested	right	
 u7-join-not-equal	mapping	in	U7  join not-equal	tested	right	
