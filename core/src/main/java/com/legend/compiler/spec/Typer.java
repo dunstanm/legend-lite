@@ -932,14 +932,13 @@ final class Typer {
     /** {@code af}, or, where nothing is declared at its path and the code's edition reads such a path so, the call of
      *  the path's last name ({@code EditionRules.aPlatformPathIsItsLastName}). */
     private AppliedFunction byItsLastName(AppliedFunction af) {
-        if (!com.legend.compiler.ResolvedNames.full(af)
-                || !com.legend.compiler.spec.edition.EditionRules.aPlatformPathIsItsLastName(edition)
-                || !com.legend.builtin.EngineHandlers.byItsLastName(af.function())
-                || !functionCandidates(af.function()).isEmpty()) {
+        String name = com.legend.compiler.ResolvedNames.full(af)
+                && com.legend.compiler.spec.edition.EditionRules.aPlatformPathIsItsLastName(edition)
+                ? com.legend.builtin.EngineHandlers.lastNameReadAt(af.function()) : null;
+        if (name == null || !functionCandidates(af.function()).isEmpty()) {
             return af;
         }
-        AppliedFunction named = Calls.renamed(af, af.function().substring(af.function().lastIndexOf("::") + 2),
-                af.parameters());
+        AppliedFunction named = Calls.renamed(af, name, af.parameters());
         return com.legend.compiler.ResolvedNames.referents(named).isEmpty() ? af : named;
     }
 
