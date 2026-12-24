@@ -194,6 +194,28 @@ def leg(p, over, projects):
             for c in map(ql.as_floating_rate_coupon, coupons)]
 
 
+def booked_legs(key):
+    legs = {}
+    for c in rows("PR_CASHFLOW", **key):
+        legs.setdefault((c["LEG_ID"], c["CCY"]), []).append(c)
+    return legs
+
+
+def amount(c, today, model, market, csa):
+    """What a cashflow another system booked pays: at its fixed rate, or at its index's, over the days it says itself."""
+    rate = float(c["FIXED_RATE"]) + float(c["SPREAD"])
+    if c["RATE_INDEX"]:
+        fixes, name = day(c["FIXING_DATE"] or c["OBS_START_DATE"]), one("MD_INDEX_BINDING", MODEL_ID=model, CSA=csa, RATE_INDEX=c["RATE_INDEX"])["PROJ_CURVE_ID"]
+        p = curve(model, market, name).discount
+        if index(c["RATE_INDEX"]).hasHistoricalFixing(fixes):
+            rate += index(c["RATE_INDEX"]).fixing(fixes)
+        elif fixes < day(today):
+            raise ValueError("no fixing of %s on %s" % (c["RATE_INDEX"], fixes))
+        else:
+            rate += (p(day(c["OBS_START_DATE"])) / p(day(c["OBS_END_DATE"])) - 1) / float(c["OBS_DCF"])
+    return float(c["NOTIONAL"]) * float(c["PAY_RECEIVE"]) * float(c["DCF"]) * rate
+
+
 def values(valuation, model):
     v = one("RSK_VALUATION", VALUATION_ID=valuation)
     iso, time, market = one("MD_MARKET", MARKET_ID=v["MARKET_ID"])["MARKET_DATE"], v["VALUATION_TS"], v["MARKET_ID"]
@@ -226,6 +248,9 @@ def values(valuation, model):
                         ccy, flows = a["CCY"], leg(a, max(boundaries(x)[-1] for x in legs), bound and curve(model, market, bound))
                     worth = sum(amount() * discount(ccy)(d) for d, amount in flows if d > today)
                     yield valuation, model, t["TRADE_ID"], "PAYOUT", p["PAYOUT_ID"], ccy, held * int(p["DIRECTION"]) * worth + 0.0
+                for (leg_id, ccy), flows in booked_legs(key).items():
+                    worth = sum(amount(c, iso, model, market, csa) * discount(ccy)(day(c["PAY_DATE"])) for c in flows if c["PAY_DATE"] > iso)
+                    yield valuation, model, t["TRADE_ID"], "PAYOUT", leg_id, ccy, held * worth + 0.0
             for p in in_force("TC_TRADE_PAYMENT", iso, time, TRADE_ID=t["TRADE_ID"]):
                 if p["PAY_DATE"] > iso:
                     yield valuation, model, t["TRADE_ID"], "PAYMENT", p["PAYMENT_ID"], p["CCY"], float(p["AMOUNT"]) * discount(p["CCY"])(day(p["PAY_DATE"]))
