@@ -3452,7 +3452,11 @@ final class Scalars {
         SqlExpr sign = new SqlExpr.Case(List.of(new SqlExpr.Case.When(
                 SqlExpr.Call.of(SqlFn.LESS, off, new SqlExpr.IntLit(0)),
                 new SqlExpr.StringLit("-"))), new SqlExpr.StringLit("+"), SqlExpr.Reason.PRINT);
-        return cat(shifted, sign, hh, mm);
+        SqlExpr text = cat(shifted, sign, hh, mm);
+        // (no time, no text: the join of texts reads a NULL as an empty one, and would answer the sign alone)
+        return arg.type() instanceof com.legend.sql.TypeFact.Typed held && !held.nullable() ? text
+                : new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.IS_NOT_NULL, arg), text)), null,
+                        SqlExpr.Reason.OPERATOR);
     }
 
 

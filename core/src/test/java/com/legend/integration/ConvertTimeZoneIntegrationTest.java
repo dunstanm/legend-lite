@@ -26,13 +26,20 @@ class ConvertTimeZoneIntegrationTest {
 
     private static final String MODEL = """
             ###Pure
-            Class z::Event { id: Integer[1]; at: DateTime[0..1]; }
+            Class z::Event { id: Integer[1]; at: DateTime[0..1]; newYork: String[0..1]; tokyo: String[0..1]; }
             ###Relational
             Database z::DB ( Table EVENT ( ID INTEGER PRIMARY KEY, AT_ TIMESTAMP ) )
             ###Mapping
             Mapping z::M
             (
-               *z::Event: Relational { ~mainTable [z::DB]EVENT id: [z::DB]EVENT.ID, at: [z::DB]EVENT.AT_ }
+               *z::Event: Relational
+               {
+                  ~mainTable [z::DB]EVENT
+                  id: [z::DB]EVENT.ID,
+                  at: [z::DB]EVENT.AT_,
+                  newYork: convertTimeZone([z::DB]EVENT.AT_, 'America/New_York', 'yyyy-MM-dd HH:mm:ssZ'),
+                  tokyo: convertTimeZone([z::DB]EVENT.AT_, 'Asia/Tokyo', 'yyyy-MM-dd HH:mm:ss')
+               }
             )
             ###Connection
             RelationalDatabaseConnection z::C { store: z::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
@@ -61,6 +68,18 @@ class ConvertTimeZoneIntegrationTest {
                     zoned("America/New_York", "yyyy-MM-ddTHH:mm:ss", connection));
             assertEquals("[[1]]", rows("filter(x|$x.at->isNotEmpty() && ($x.at->toOne()"
                     + "->convertTimeZone('Asia/Tokyo', 'yyyy-MM-dd') == '2024-06-04'))->project([x|$x.id], ['id'])", connection));
+        }
+    }
+
+    @Test
+    @DisplayName("mapped to a property, an event with no time answers nothing, with the zone's offset or without")
+    void inAMapping() {
+        try (Sessions.Session connection = LaneFloor.backend().openSession(); Fixture tables = Fixture.on(connection)) {
+            tables.seed(com.legend.Compiler.parseModel(MODEL).elements(), Map.of("EVENT", List.of(
+                    List.of("1", "2024-06-03T19:15:00"), List.of("2", "2023-01-31T01:02:03"), Arrays.asList("3", null))));
+            assertEquals("[[1, 2024-06-03 15:15:00-0400, 2024-06-04 04:15:00],"
+                    + " [2, 2023-01-30 20:02:03-0500, 2023-01-31 10:02:03], [3, null, null]]",
+                    rows("project([x|$x.id, x|$x.newYork, x|$x.tokyo], ['id', 'ny', 'tokyo'])->sort(asc('id'))", connection));
         }
     }
 
