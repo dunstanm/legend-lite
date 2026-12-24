@@ -6,6 +6,7 @@ import com.legend.builtin.DynaFn;
 import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
+import com.legend.error.CatalogFeature;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
@@ -549,8 +550,8 @@ final class JoinChainEmission {
 
     private static NotImplementedException notHeldToItsJoin(FilterMapping.JoinMediated filter, Joined join,
             String which) {
-        return new NotImplementedException("~filter '" + filter.filter().name() + "', which a null passes, through"
-                + " (INNER) join '" + join.joinName() + "', " + which + ", is not supported yet");
+        return new NotImplementedException(CatalogFeature.FILTER_VIA_JOIN, "~filter '" + filter.filter().name()
+                + "', which a null passes, through (INNER) join '" + join.joinName() + "', " + which + ", is not supported yet");
     }
 
     /** Whether {@code condition} cannot hold where the row whose columns {@code reads} knows is missing, each of them

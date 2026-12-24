@@ -6,6 +6,7 @@ package com.legend.normalizer;
 import com.legend.model.KeyThread;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.MappingDefinition;
+import com.legend.model.Withheld;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,13 +33,21 @@ final class MappingLedger {
      * reason is kept (a second reason for one key appends), never
      * first-wins or last-wins (audit 2026-09-15 P1-1: three policies on
      * one map masked real causes behind the generic multi-set text). */
-    final Map<com.legend.model.PoisonKey, String> poisons = new LinkedHashMap<>();
+    final Map<com.legend.model.PoisonKey, Withheld> poisons = new LinkedHashMap<>();
 
     /** Record {@code reason} against {@code key}; a prior reason is kept
      * and this one appended. */
     void poison(com.legend.model.PoisonKey key, String reason) {
-        poisons.merge(key, reason, (a, b) -> a.equals(b) ? a : a + "; " + b);
+        poison(key, new Withheld(reason, null));
     }
+
+    /** As {@link #poison(com.legend.model.PoisonKey, String)}, with the feature {@code withheld} names; of two, the
+     *  first. */
+    void poison(com.legend.model.PoisonKey key, Withheld withheld) {
+        poisons.merge(key, withheld, (a, b) -> a.reason().equals(b.reason()) ? a
+                : new Withheld(a.reason() + "; " + b.reason(), a.feature() != null ? a.feature() : b.feature()));
+    }
+
     /** The per-element errors a STRICT build surfaces (B4: the translator
      * records, the driver alone decides): a USER-model error the engine's
      * compiler rejects (a {@code ModelException}), or an association on
