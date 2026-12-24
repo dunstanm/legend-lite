@@ -392,8 +392,11 @@ final class UnionSynthesis {
                 // while the set itself was resolved through the closure).
                 // A set OUTSIDE this closure is never this mapping's root:
                 // its route names the set's function (pinned-single).
+                // Nor is a SUBCLASS's set the root of the property's class: beside
+                // another line it is a set-pinned route, dead where that root is read.
                 boolean rootOrSole = set instanceof ClassMapping.Relational
-                        && md.set(j.targetSetId()) != null && md.isRootOrSole(set);
+                        && md.set(j.targetSetId()) != null && md.isRootOrSole(set)
+                        && (distinctPins == 1 || set.className().equals(targetClass));
                 if (ord >= 0) {
                     routes.add(new UnionRoute(ord, j));
                 } else if (memberIds != null && distinctPins > 1) {
