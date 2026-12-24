@@ -2352,10 +2352,11 @@ final class GraphEmission {
                 com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
         Set<String> stripped = new LinkedHashSet<>(Pipelines.slotAliases(target.pipeline()));
         stripped.removeAll(slotPrefixes.keySet());
-        Map<String, TypedSpec> bindings = new java.util.AbstractMap<>() {
+        Map<String, TypedSpec> held = read(target, over(env, target));
+        Map<String, TypedSpec> bindings = new Reads() {
             @Override
             public @com.legend.base.Nullable TypedSpec get(Object key) {
-                TypedSpec b = read(target, over(env, target)).get(key);
+                TypedSpec b = held.get(key);
                 if (b != null && Pipelines.referencesAliasOn(b, target.rowVar(), stripped)
                         && !(Type.asClassType(b.info().type()) instanceof Type.ClassType)) {
                     throw new NotImplementedException(CatalogFeature.GRAPH_FETCH,
@@ -2367,8 +2368,10 @@ final class GraphEmission {
             }
 
             @Override
-            public Set<Entry<String, TypedSpec>> entrySet() {
-                throw new UnsupportedOperationException();
+            void leaf(String property, String leaf) {
+                if (held instanceof Reads reads) {
+                    reads.leaf(property, leaf);
+                }
             }
         };
         // and the parameter one no mapping's row bears
@@ -2415,11 +2418,29 @@ final class GraphEmission {
         }
     }
 
-    private static NotImplementedException leftOut(ClassSource cs, @com.legend.base.Nullable String over,
+    private static LeftOut leftOut(ClassSource cs, @com.legend.base.Nullable String over,
             Object property, ClassSource set) {
-        return new NotImplementedException(cs.merged() ? CatalogFeature.MERGE : CatalogFeature.SEVERAL_SETS,
+        return new LeftOut(cs.merged() ? CatalogFeature.MERGE : CatalogFeature.SEVERAL_SETS,
                 "an expression over '" + over + "' reads '" + property + "', which its set '" + set.setId()
                 + "' does not map");
+    }
+
+    /** The refusal of a read one set leaves out: no other road reads it, so none takes it for a shape of its own. */
+    private static final class LeftOut extends NotImplementedException {
+        LeftOut(CatalogFeature feature, String message) {
+            super(feature, message);
+        }
+    }
+
+    /** A class source's bindings as an expression reads them: a property by {@link #get}, and by {@link #leaf} one
+     *  inside the object a property embeds. */
+    private abstract static class Reads extends java.util.AbstractMap<String, TypedSpec> {
+        abstract void leaf(String property, String leaf);
+
+        @Override
+        public Set<Entry<String, TypedSpec>> entrySet() {
+            throw new UnsupportedOperationException();
+        }
     }
 
     /** {@code cs}'s bindings as an expression of {@code over} reads them: what each set it runs over maps. */
@@ -2427,7 +2448,7 @@ final class GraphEmission {
         if (setsOf(cs, over).isEmpty()) {
             return cs.bindings();
         }
-        return new java.util.AbstractMap<>() {
+        return new Reads() {
             @Override
             public @com.legend.base.Nullable TypedSpec get(Object key) {
                 TypedSpec b = cs.bindings().get(key);
@@ -2436,8 +2457,8 @@ final class GraphEmission {
             }
 
             @Override
-            public Set<Entry<String, TypedSpec>> entrySet() {
-                throw new UnsupportedOperationException();
+            void leaf(String property, String leaf) {
+                requireEmbeddedLeafMappedByEachSet(cs, over, property, leaf);
             }
         };
     }
@@ -2916,6 +2937,8 @@ final class GraphEmission {
                         extraPred.parameters().get(0), Map.of(),
                         read(target, over(env, target)), target.classFqn(),
                         leaf.property());
+            } catch (LeftOut refused) {
+                throw refused;
             } catch (NotImplementedException unsupported) {
                 return null;   // the inline route's louder wall takes over
             }
@@ -3051,8 +3074,8 @@ final class GraphEmission {
             }
             if (mb instanceof com.legend.compiler.spec.typed
                     .TypedNewInstance eni) {
-                if (env != null) {
-                    requireEmbeddedLeafMappedByEachSet(env.cs(), env.over(), mid.property(), epa.property());
+                if (bindings instanceof Reads reads) {
+                    reads.leaf(mid.property(), epa.property());
                 }
                 TypedSpec lb = eni.properties().get(epa.property());
                 if (lb != null

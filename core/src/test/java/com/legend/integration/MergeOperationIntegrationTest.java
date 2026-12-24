@@ -301,14 +301,38 @@ class MergeOperationIntegrationTest {
     }
 
     @Test
+    @DisplayName("a derived property that filters by an embedded object's property one set leaves out is refused")
+    void aDerivedPropertyOverAnEmbeddedObjectsProperty() {
+        String filtered = "$this.ts->filter(t|$t.m.y->isEmpty())";
+        String model = withN(UNION, true)
+                .replace("n: g::N[0..1]; }", "n: g::N[0..1]; m: g::E[0..1]; } Class g::E { x: String[0..1]; y: String[0..1]; }")
+                .replace("a: [g::DB] A.A, n: [g::DB] @AB }", "a: [g::DB] A.A, n: [g::DB] @AB, m ( x: [g::DB] A.K, y: [g::DB] A.A ) }")
+                .replace("b: [g::DB] A.B, n: [g::DB] @AB }", "b: [g::DB] A.B, n: [g::DB] @AB, m ( x: [g::DB] A.K ) }")
+                .replace("g::P { id: String[1]; ts: g::T[*]; }", "g::P { id: String[1]; ts: g::T[*]; pk() { "
+                        + filtered + "->first().k }: String[0..1]; pts() { " + filtered + " }: g::T[*]; psz() { " + filtered
+                        + "->size() }: Integer[1]; pn() { " + filtered + ".n }: g::N[*]; }");
+        for (String tree : List.of("g::P{id,pk}", "g::P{id,pts{k}}", "g::P{id,psz}", "g::P{id,pn{nid}}")) {
+            String said = assertThrows(RuntimeException.class, () -> Lean.run(model,
+                    "g::P.all()->graphFetch(#{" + tree + "}#)->serialize(#{" + tree + "}#)", "g::LineRT", connection).json(),
+                    tree).getMessage();
+            assertTrue(said.contains("an expression over 'g::T' reads 'm.y', which its set 'two' does not map"),
+                    tree + ": " + said);
+        }
+    }
+
+    @Test
     @DisplayName("a derived property that reads what one of a union's sets leaves out is refused")
     void aDerivedPropertyOverWhatASetLeavesOut() {
-        String model = UNION.replace("b: String[0..1]; }", "b: String[0..1]; hasB() { $this.b->isNotEmpty() }: Boolean[1]; }");
-        String tree = "g::P{id,ts{k,hasB}}";
-        String said = assertThrows(RuntimeException.class, () -> Lean.run(model,
-                "g::P.all()->graphFetch(#{" + tree + "}#)->serialize(#{" + tree + "}#)", "g::LineRT", connection).json())
-                .getMessage();
-        assertTrue(said.contains("an expression over 'g::T' reads 'b', which its set 'one' does not map"), said);
+        String model = UNION.replace("b: String[0..1]; }", "b: String[0..1]; hasB() { $this.b->isNotEmpty() }: Boolean[1]; }")
+                .replace("g::P { id: String[1]; ts: g::T[*]; }", "g::P { id: String[1]; ts: g::T[*]; "
+                        + "firstWithout() { $this.ts->filter(t|$t.b->isEmpty())->first().k }: String[0..1]; }");
+        for (String tree : List.of("g::P{id,ts{k,hasB}}", "g::P{id,firstWithout}")) {
+            String said = assertThrows(RuntimeException.class, () -> Lean.run(model,
+                    "g::P.all()->graphFetch(#{" + tree + "}#)->serialize(#{" + tree + "}#)", "g::LineRT", connection).json(),
+                    tree).getMessage();
+            assertTrue(said.contains("an expression over 'g::T' reads 'b', which its set 'one' does not map"),
+                    tree + ": " + said);
+        }
     }
 
     @Test
