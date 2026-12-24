@@ -87,7 +87,7 @@ corpus	DuckDB	meta::relational::tests::mapping::embedded::advanced	28	5195	20553
 corpus	DuckDB	meta::relational::tests::mapping::embedded::advanced::inline::nested	13	3232	76806	5	30	0
 corpus	DuckDB	meta::relational::tests::mapping::embedded::advanced::inline::targetid	8	1479	47008	0	172	0
 corpus	DuckDB	meta::relational::tests::mapping::embedded::optionalNumeric	3	509	9062	0	0	0
-corpus	DuckDB	meta::relational::tests::mapping::enumeration	5	3570	64595	0	32	0
+corpus	DuckDB	meta::relational::tests::mapping::enumeration	5	3468	62981	0	0	0
 corpus	DuckDB	meta::relational::tests::mapping::extend::all	2	655	14234	2	0	0
 corpus	DuckDB	meta::relational::tests::mapping::extend::distinct	2	495	12160	2	0	0
 corpus	DuckDB	meta::relational::tests::mapping::extend::embeddedPropertyMapping	2	432	11930	0	0	0
@@ -400,7 +400,7 @@ corpus	H2	meta::relational::tests::mapping::embedded::advanced	28	6117	221217	4	
 corpus	H2	meta::relational::tests::mapping::embedded::advanced::inline::nested	13	3618	84019	5	32	0
 corpus	H2	meta::relational::tests::mapping::embedded::advanced::inline::targetid	8	1781	51526	0	180	0
 corpus	H2	meta::relational::tests::mapping::embedded::optionalNumeric	3	543	10663	0	0	0
-corpus	H2	meta::relational::tests::mapping::enumeration	5	4039	67793	0	38	0
+corpus	H2	meta::relational::tests::mapping::enumeration	5	3934	66176	0	0	0
 corpus	H2	meta::relational::tests::mapping::extend::all	2	767	15452	2	0	0
 corpus	H2	meta::relational::tests::mapping::extend::distinct	2	638	13401	2	0	0
 corpus	H2	meta::relational::tests::mapping::extend::embeddedPropertyMapping	2	478	13034	0	0	0
