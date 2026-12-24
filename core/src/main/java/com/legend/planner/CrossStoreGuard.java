@@ -41,13 +41,6 @@ public final class CrossStoreGuard {
         }
         var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new IllegalStateException(
                 "runtime '" + runtimeFqn + "' is not defined: Compiler.executesOn refuses that before execution"));
-        for (TypedTableReference t : tables(body)) {
-            if (t.historyOf() != null) {
-                throw new com.legend.error.MappingResolutionException("the query reads " + history(t) + ", which a"
-                        + " deployment's history target keeps: runtime '" + runtimeFqn + "' is no deployment, and lite"
-                        + " cannot tell that its database keeps batches", runtimeFqn);
-            }
-        }
         // WHAT THE STATEMENT READS FIRST, then only what that needs (2026-11-29: until then every call walked the
         // includes of every store the runtime binds before it looked at the statement -- 5% of a relational corpus
         // run, for setups of hundreds of statements that read no table at all, under a runtime that binds dozens of
@@ -60,6 +53,13 @@ public final class CrossStoreGuard {
         touched.remove(com.legend.builtin.SystemMetamodel.STORE_FQN);
         if (touched.isEmpty()) {
             return;
+        }
+        for (TypedTableReference t : tables(body)) {
+            if (t.historyOf() != null) {
+                throw new com.legend.error.MappingResolutionException("the query reads " + history(t) + ", which a"
+                        + " deployment's history target keeps: runtime '" + runtimeFqn + "' is no deployment, and lite"
+                        + " cannot tell that its database keeps batches", runtimeFqn);
+            }
         }
         // a store the runtime binds by name is read from its own binding; only a store it does not name can be one
         // a bound database INCLUDES, and only then are the bindings' includes walked
