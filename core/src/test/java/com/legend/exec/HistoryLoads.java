@@ -7,6 +7,7 @@ import com.legend.Compiler;
 import com.legend.Execution;
 import com.legend.base.RunControl;
 import com.legend.compiler.element.ModelContext;
+import com.legend.database.Databases;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
@@ -426,6 +427,46 @@ abstract class HistoryLoads {
                 + "->groupBy(~[], ~n: r|$r.ID: y|$y->count())"), "beside the dataset's rows");
     }
 
+    /** A table of ticks only grows: a correction is another row, of a later update. Its data product shows each tick as it
+     *  was updated last, in whatever order its versions came, to the last digit of a second its column keeps. */
+    @Test
+    void theLastVersionOfATickIsRead() throws Exception {
+        Project p = new Project(database(), "t::Ticks", "Delta<CSV> writeMode=AppendOnly", "[ TICKS( TS: Timestamp[1], SYMBOL:"
+                + " Varchar(64)[1], SEQ: Int[1], UPDATED_AT: Timestamp, DATA: Variant ) pk=[ TS, SYMBOL, SEQ ]"
+                + " storageLayoutClusterColumns=[ TS, SYMBOL ]; ]", """
+                ###DataProduct
+                DataProduct t::Market
+                {
+                  title: 'Ticks'
+                  description: 'Each tick as it was updated last'
+                  accessPoints:
+                  [
+                    ticks ('ticks')
+                    [
+                      last ('each tick as it was updated last'): LH(|#I{t::Ticks.TICKS}#->extend(over(~[TS, SYMBOL, SEQ],
+                        ~UPDATED_AT->descending()), ~version:{p,w,r|$p->rowNumber($r)})->filter(t|$t.version == 1)->select(~[TS,
+                        SYMBOL, SEQ, DATA]))
+                    ]
+                  ]
+                }
+                """);
+        String at = "2026-12-22T09:30:00." + "123456788".substring(0, digits());
+        String next = "2026-12-22T09:30:00." + "123457789".substring(0, digits());
+        String header = "TS,SYMBOL,SEQ,UPDATED_AT,DATA\n";
+        String row = "%s,%s,%s,2026-12-22T%s,\"{\"\"px\"\":%s}\"\n";
+        assertEquals(List.of("TICKS,1,false,4,4,0,0"), p.load(null, "TICKS", header + row.formatted(next, "AB", 0, "10:00", 3)
+                + row.formatted(at, "AB", 1, "10:00", 2) + row.formatted(at, "AB", 0, "10:00", 1)
+                + row.formatted("2026-12-21", "CD", 0, "10:00", 4)));
+        // a correction, a late tick of a day that had landed, and a version older than one that has
+        assertEquals(List.of("TICKS,2,false,3,3,0,0"), p.load(null, "TICKS", header + row.formatted(at, "AB", 1, "11:00", 2.5)
+                + row.formatted("2026-12-21", "AB", 0, "11:00", 5) + row.formatted("2026-12-21", "CD", 0, "09:00", 6)));
+        assertEquals(List.of("TS,SYMBOL,SEQ,px", at + "0".repeat(9 - digits()) + "Z,AB,0,1.0", at + "0".repeat(9 - digits())
+                + "Z,AB,1,2.5"), p.query("|#P{t::Market.last}#->filter(t|$t.SYMBOL == 'AB')->extend(~px:t|$t.DATA->get('px')"
+                        + "->to(@Float))->select(~[TS, SYMBOL, SEQ, px])->sort([~TS->ascending(), ~SEQ->ascending()])->slice(1, 3)"));
+        assertEquals(List.of("5,4.0"), p.query("|#P{t::Market.last}#->extend(~px:t|$t.DATA->get('px')->to(@Float))->groupBy(~[],"
+                + " ~[n:t|$t.SEQ:y|$y->count(), cd:t|if($t.SYMBOL == 'CD', |$t.px, |0.0):y|$y->sum()])").subList(1, 2));
+    }
+
     /** A delivery that comes again, by its caller's id or by its files, lands nothing and is answered with the batch it
      *  was, whatever has landed since. */
     @Test
@@ -590,7 +631,8 @@ abstract class HistoryLoads {
             otherwise.put("1,," + when, "a value in its column AT is not written as yyyy-MM-dd HH:mm:ss");
         }
         for (String time : List.of("09:00:00 CST", "09:00:00 UTC", "09:00:00 +01:00", "09:00:00+15", "24:00:00", "23:59:60",
-                "9:00", "09", "09:00 AM", "09:00:00 BC", "09:00:00.", "09:00:00.1234567", "23:59:59.999999999")) {
+                "9:00", "09", "09:00 AM", "09:00:00 BC", "09:00:00.", "09:00:00." + "1234567891".substring(0, digits() + 1),
+                "23:59:59.9999999999")) {
             otherwise.put("1,,2026-12-22 " + time, "a value in its column AT is not written as yyyy-MM-dd HH:mm:ss");
         }
         for (String never : List.of("2026-02-30", "0000-12-31")) {
@@ -603,17 +645,22 @@ abstract class HistoryLoads {
                 + "1,2026-12-22,2026-12-22\n"
                 + "2,2026-12-22,2026-12-22 09:00:00.123456000\n"
                 + "3,2026-01-02,2026-12-22T09:00:00.5-05:00\n"
-                + "4,9999-12-31,9999-12-31 23:59:59.999999\n"
+                + "4,9999-12-31,9999-12-31 23:59:59." + "9".repeat(digits()) + "\n"
                 + "5,0001-01-01,2026-12-22 09:00:00Z\n"
                 + "6,2026-12-22,2026-12-22 09:00+0530\n"
                 + "7,2026-12-22,2026-12-22T09:00:01+01\n"));
         assertEquals(List.of("1,2026-12-22,2026-12-22 00:00:00", "2,2026-12-22,2026-12-22 09:00:00.123456",
-                "3,2026-01-02,2026-12-22 14:00:00.5", "4,9999-12-31,9999-12-31 23:59:59.999999",
+                "3,2026-01-02,2026-12-22 14:00:00.5", "4,9999-12-31,9999-12-31 23:59:59." + "9".repeat(digits()),
                 "5,0001-01-01,2026-12-22 09:00:00", "6,2026-12-22,2026-12-22 03:30:00", "7,2026-12-22,2026-12-22 08:00:01"),
                 p.rows(DATED));
         // a key is the time it says, not the text that says it
         refused(new Project(database(), "t::One", "[ T( AT: Timestamp ) pk=[ AT ]; ]"), "AT",
                 Map.of("2026-12-22\n2026-12-22T00:00Z", ""));
+    }
+
+    /** How many digits of a second a time keeps here. */
+    private int digits() {
+        return Databases.dialect(type()).timestampColumnDigits();
     }
 
     private static final String DATED = "SELECT id, CAST(t.day AS VARCHAR), CAST(t.at AS VARCHAR) FROM t ORDER BY id";
@@ -654,6 +701,20 @@ abstract class HistoryLoads {
                 "3,null,null,2026-03-08 07:30:00,null", "4,null,null,2026-11-01 06:30:00,null"),
                 p.rows("SELECT id, CAST(t.day AS VARCHAR), CAST(booked AS VARCHAR), CAST(t.at AS VARCHAR), CAST(seen AS"
                         + " VARCHAR) FROM t ORDER BY id"));
+    }
+
+    /** A format may write every digit of a second its database keeps: such a time is read whole, and one written a digit
+     *  short is refused. */
+    @Test
+    void aFormatWritesEveryDigitItsDatabaseKeeps() throws Exception {
+        String format = "yyyy-MM-dd HH:mm:ss." + "S".repeat(digits());
+        Project p = new Project(database(), "t::One", "CSV(timestampFormat='" + format + "')",
+                "[ T( ID: BigInt, AT: Timestamp ) pk=[ ID ]; ]");
+        String at = "2026-12-22 09:30:00." + "123456789".substring(0, digits());
+        refused(p, "ID,AT", Map.of("1," + at.substring(0, at.length() - 1), "a value in its column AT is not written as "
+                + format));
+        p.load(null, "T", "ID,AT\n1," + at + "\n");
+        assertEquals(List.of("1," + at), p.rows("SELECT id, CAST(t.at AS VARCHAR) FROM t"));
     }
 
     /** A zone alone: the standard form is that zone's own clock, so a time that says another is refused. */
@@ -840,4 +901,10 @@ abstract class HistoryLoads {
 
     /** How many of several loads at once were answered: every one where a load waits for the one before it. */
     abstract void landed(int loads);
+
+    /** Whether a document is kept as its text, so that one written another way is another version. */
+    abstract boolean keepsADocumentsText();
+
+    /** Whether the reader takes a document that is no JSON: a comma after a list's last element, NaN, Infinity. */
+    abstract boolean takesALooseDocument();
 }
