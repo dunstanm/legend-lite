@@ -340,7 +340,7 @@ own_corpus.matched:src/test/java/com/legend/integration/InheritanceSetsExpressio
 
 own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrationTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	30
+own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	51
 
 own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	44
 

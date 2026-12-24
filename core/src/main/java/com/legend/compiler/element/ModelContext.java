@@ -314,6 +314,30 @@ public interface ModelContext extends StoreLookups {
      */
     Optional<Property> findProperty(String classFqn, String name);
 
+    /** The stored properties an object of {@code classFqn} has (no association ends), the class's own and then its
+     *  supertypes': of one name, the one {@link #findProperty} answers. */
+    default List<Property.Stored> storedProperties(String classFqn) {
+        List<Property.Stored> out = new java.util.ArrayList<>();
+        java.util.Set<String> names = new java.util.HashSet<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        java.util.Deque<String> work = new java.util.ArrayDeque<>(List.of(classFqn));
+        while (!work.isEmpty()) {
+            String fqn = work.remove();
+            TypedClass declaring = seen.add(fqn) ? findClass(fqn).orElse(null) : null;
+            if (declaring == null) {
+                continue;
+            }
+            for (Property p : declaring.properties()) {
+                if (names.add(p.name())
+                        && findProperty(classFqn, p.name()).orElseThrow() instanceof Property.Stored stored) {
+                    out.add(stored);
+                }
+            }
+            work.addAll(declaring.superClassFqns());
+        }
+        return out;
+    }
+
     /**
      * The relational table {@code name} of database {@code dbFqn} as a reference to it is typed ({@link TypedTable}):
      * its own tables, then its schemas', then those of the databases it includes. Made once a table. Empty if the
