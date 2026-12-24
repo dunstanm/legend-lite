@@ -35,7 +35,7 @@ Runtime swaps::PricingRuntime
 Deployment swaps::DeskInTab
 {
   deploys: [ swaps::PricingInputs, swaps::Desk ];
-  sources: [ swaps::SimulatedWorld: [ trade_capture::Store, core_book::Store, pricing::Store, market_data::Store, core_calendar::Store,
+  sources: [ swaps::SimulatedWorld: [ trade_capture::Store, core_book::Store, pricing::Store, market_data::Store, market_model::Store, core_calendar::Store,
     risk_core::Store, swaps::PricingRun, store::DB, tickerplant::Topics, hr::Topics, clientmaster::Topics, positions::StartOfDay ] ];
   live: swaps::InTab keep [ appended: all, milestoned: current ];
 }
