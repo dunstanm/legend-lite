@@ -33,10 +33,20 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         this.dialect = dialect;
     }
 
-    /** A delivered CSV file: its name, how it is written, and how it writes each date and time column, by the column's
+    /** A delivered CSV file: its name, how it is laid out, and how it writes each date and time column, by the column's
      *  name. */
-    public record Delivered(String name, char delimiter, char quote, Map<String, Written> dates) {
+    public record Delivered(String name, Layout layout, Map<String, Written> dates) {
     }
+
+    /** How a CSV file is laid out: what parts its values; what encloses one, or null where none is enclosed; what a value
+     *  in quotes writes before a quote and before itself, or null where it writes the quote twice; how many lines at its
+     *  top are no rows; and whether the one such line must be its columns' names in their order. Each character is ASCII's:
+     *  one byte to every database. */
+    public record Layout(char delimiter, @Nullable Character quote, @Nullable Character escape, int header, boolean named) {
+    }
+
+    /** The most lines at a file's top that the database's reader leaves out. */
+    public abstract int mostHeaderLines();
 
     /** The current rows among the versions a table keeps: one for each {@code key}, whose {@code closedBy} is
      *  {@code never}. */

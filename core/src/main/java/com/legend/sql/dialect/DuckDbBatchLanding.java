@@ -48,23 +48,34 @@ final class DuckDbBatchLanding extends LandingInSteps {
                 + where + " AND lower(table_name) = lower(" + literal(table.table()) + ")";
     }
 
+    @Override
+    public int mostHeaderLines() {
+        return Integer.MAX_VALUE;
+    }
+
     /** {@inheritDoc} Its reader names the columns as it is told, whatever the header says, so the header is read as a
      *  row first; and it rounds a number read into a column of whole ones, so such a number is read with its fraction and
      *  refused for it. */
     @Override
     public Staging staging(SqlDdl.CreateTable staged, @Nullable Digest digest, Delivered file) {
         List<SqlDdl.Column> columns = staged.columns();
-        String options = ", delim = " + literal(String.valueOf(file.delimiter())) + ", quote = "
-                + literal(String.valueOf(file.quote())) + ", escape = " + literal(String.valueOf(file.quote()))
+        Layout layout = file.layout();
+        Character quote = layout.quote();
+        String options = ", delim = " + literal(String.valueOf(layout.delimiter())) + ", quote = "
+                + (quote == null ? "''" : literal(String.valueOf(quote))) + ", escape = " + (quote == null ? "''"
+                        : literal(String.valueOf(layout.escape() == null ? quote : layout.escape())))
                 + ", auto_detect = false, strict_mode = true, nullstr = '', columns = {";
         SqlDialect.CsvLoad load = dialect.collectingSites(() -> {
-            String header = "SELECT CASE WHEN bool_and(" + IntStream.range(0, columns.size())
-                    .mapToObj(i -> "c" + i + " IS NOT DISTINCT FROM " + literal(columns.get(i).name()))
-                    .collect(Collectors.joining(" AND ")) + ") THEN NULL ELSE "
-                    + raise(RaiseKind.FILE_HEADER_DIFFERS, file.name(), columns.stream().map(SqlDdl.Column::name)
-                            .collect(Collectors.joining(", ")))
-                    + " END FROM (SELECT * FROM read_csv(?, header = false" + options + IntStream.range(0, columns.size())
-                            .mapToObj(i -> "'c" + i + "': 'VARCHAR'").collect(Collectors.joining(", ")) + "}) LIMIT 1)";
+            List<String> statements = new ArrayList<>();
+            if (layout.named()) {
+                statements.add("SELECT CASE WHEN bool_and(" + IntStream.range(0, columns.size())
+                        .mapToObj(i -> "c" + i + " IS NOT DISTINCT FROM " + literal(columns.get(i).name()))
+                        .collect(Collectors.joining(" AND ")) + ") THEN NULL ELSE "
+                        + raise(RaiseKind.FILE_HEADER_DIFFERS, file.name(), columns.stream().map(SqlDdl.Column::name)
+                                .collect(Collectors.joining(", ")))
+                        + " END FROM (SELECT * FROM read_csv(?, header = false" + options + IntStream.range(0, columns.size())
+                                .mapToObj(i -> "'c" + i + "': 'VARCHAR'").collect(Collectors.joining(", ")) + "}) LIMIT 1)");
+            }
             List<String> values = new ArrayList<>();
             List<String> types = new ArrayList<>();
             for (SqlDdl.Column c : columns) {
@@ -82,10 +93,11 @@ final class DuckDbBatchLanding extends LandingInSteps {
                 values.add(value + " AS " + name(c));
                 types.add(literal(c.name()) + ": " + literal(type));
             }
-            String rows = "SELECT " + String.join(", ", values) + " FROM read_csv(?, header = true" + options
-                    + String.join(", ", types) + "})";
-            return new SqlDialect.CsvLoad(List.of(header, "INSERT INTO " + named(staged) + " " + (digest == null ? rows
-                    : "SELECT *, " + md5(digest.of()) + " FROM (" + rows + ")")), List.of());
+            String rows = "SELECT " + String.join(", ", values) + " FROM read_csv(?, " + (layout.named() ? "header = true"
+                    : "header = false, skip = " + layout.header()) + options + String.join(", ", types) + "})";
+            statements.add("INSERT INTO " + named(staged) + " " + (digest == null ? rows
+                    : "SELECT *, " + md5(digest.of()) + " FROM (" + rows + ")"));
+            return new SqlDialect.CsvLoad(statements, List.of());
         }, SqlDialect.CsvLoad::withSites);
         return new Staging(List.of(dialect.render(digest == null ? staged : staged.with(digest.column()))),
                 new Reading.AtItsPath(load));

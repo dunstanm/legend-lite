@@ -262,7 +262,13 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/rcorpus/MappingFeatureTests.java 0 -> 1, a new test file"
                     + " (2026-12-24, step 5 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it"
                     + " writes legend-engine's mapping feature tests as SemiStructuredTests writes the others; one piece is"
-                    + " in both files, and the sweep counts it in the first");
+                    + " in both files, and the sweep counts it in the first",
+            "own_corpus.rejected:src/test/java/com/legend/integration/TableIsOneValueTest.java 0 -> 1 (2026-12-24, PR"
+                    + " #525's review): its one generic function, nd::pick<T>, a piece of its own beside the model."
+                    + " legend-pure declares its own functions with type parameters (first<T>, head<T>) and lite reads"
+                    + " them; legend-engine's grammar reads none on a function, so the reference parser refuses the"
+                    + " piece. A table's first() written in such a function is what the test asserts. The file's"
+                    + " other elements match");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

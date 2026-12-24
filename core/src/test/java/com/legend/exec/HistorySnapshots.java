@@ -55,7 +55,7 @@ abstract class HistorySnapshots {
     }
 
     private HistoryLoads.Project project(HistoryLoads.Db database, String datasets, String more) {
-        return on.new Project(database, "t::Snap", "Snapshot<CSV> writeMode=BatchMilestoned", datasets, more);
+        return on.new Project(database, "t::Snap", "Snapshot<" + HistoryLoads.HEADED + "> writeMode=BatchMilestoned", datasets, more);
     }
 
     // ---- legend-engine's own cases
@@ -110,7 +110,7 @@ abstract class HistorySnapshots {
 
     /** Random snapshots of one dataset, landed each way it can be declared. After each its open rows are what the
      *  snapshots so far say, and what a tab keeps of them, its counts what they changed, and a row that is as it was
-     *  keeps its version; at the end each batch still reads back as it was. */
+     *  keeps its version; at the end each batch still reads back as it was, in the table and by a query as of it. */
     @Test
     void eachBatchReadsBackAsItWas() throws Exception {
         HistoryLoads.Db database = on.database();
@@ -126,6 +126,7 @@ abstract class HistorySnapshots {
         Map<String, Integer> versions = new TreeMap<>();
         datasets.forEach(d -> open.put(d, new TreeMap<>()));
         List<Map<String, List<String>>> was = new ArrayList<>();
+        List<Map<String, List<String>>> answered = new ArrayList<>();
         for (int batch = 1; batch <= on.sent(12); batch++) {
             Map<String, String> snapshot = snapshot(random);
             String file = csv(snapshot);
@@ -160,11 +161,19 @@ abstract class HistorySnapshots {
                 assertEquals(now.get(d), sorted(tab.rows(rows(d, OPEN))), d + " in a tab, batch " + batch);
             }
             was.add(now);
+            Map<String, List<String>> current = new TreeMap<>();
+            for (String d : datasets) {
+                current.put(d, p.query(read(d, "->latest()")));
+                assertEquals(now.get(d).size() + 1, current.get(d).size(), d + " queried after batch " + batch);
+            }
+            answered.add(current);
         }
         for (String d : datasets) {
             for (int batch = 1; batch <= was.size(); batch++) {
                 assertEquals(was.get(batch - 1).get(d), sorted(p.rows(rows(d, "lake_in_id <= " + batch
                         + " AND lake_out_id >= " + batch))), d + " at batch " + batch);
+                assertEquals(answered.get(batch - 1).get(d), p.query(read(d, HistoryLoads.at("t__Snap", batch))),
+                        d + " queried as of batch " + batch);
             }
             assertEquals(List.of(String.valueOf(versions.get(d))), p.rows("SELECT count(*) FROM " + d));
         }
@@ -172,7 +181,41 @@ abstract class HistorySnapshots {
         tab.close();
     }
 
+    /** A read as of a batch shows its rows as they stood then: each was open, whatever batch has closed it since. So the
+     *  same read gives the same rows before and after a later batch, under latest() and under a filter written by hand. */
+    @Test
+    void aReadAsOfABatchShowsItsRowsAsOpenAsTheyWere() throws Exception {
+        HistoryLoads.Project p = project("[ T( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]");
+        p.load(null, "T", "ID,N\n1,10\n2,20\n");
+        String at = "|#I{t::Snap.T}#" + HistoryLoads.at("t__Snap", 1);
+        java.util.Map<String, List<String>> before = new java.util.LinkedHashMap<>();
+        List<String> reads = List.of(at + "->latest()->select(~[ID, N])->sort(~ID->ascending())",
+                "|#I{t::Snap.T}#->latest()" + HistoryLoads.at("t__Snap", 1) + "->select(~[ID, N])->sort(~ID->ascending())",
+                at + "->filter(r|$r.LAKE_OUT_ID == 999999999)->select(~[ID, N])->sort(~ID->ascending())",
+                at + "->select(~[ID, N, LAKE_IN_ID, LAKE_OUT_ID])->sort(~ID->ascending())");
+        for (String read : reads) {
+            before.put(read, p.query(read));
+        }
+        assertEquals(List.of("ID,N", "1,10", "2,20"), before.get(reads.get(0)));
+        assertEquals(List.of("ID,N,LAKE_IN_ID,LAKE_OUT_ID", "1,10,1,999999999", "2,20,1,999999999"),
+                before.get(reads.get(3)));
+        p.load(null, "T", "ID,N\n1,11\n");
+        for (String read : reads) {
+            assertEquals(before.get(read), p.query(read), read + ", after a later batch");
+        }
+        assertEquals(List.of("ID,N,LAKE_IN_ID,LAKE_OUT_ID", "1,11,2,999999999"),
+                p.query("|#I{t::Snap.T}#" + HistoryLoads.at("t__Snap", 2) + "->select(~[ID, N, LAKE_IN_ID, LAKE_OUT_ID])"));
+        assertEquals(List.of("ID,LAKE_OUT_ID", "1,1", "1,999999999", "2,1"), p.query("|#I{t::Snap.T}#->select(~[ID,"
+                + " LAKE_OUT_ID])->sort([~ID->ascending(), ~LAKE_OUT_ID->ascending()])"), "the plain read, every version");
+    }
+
     static final String OPEN = "lake_out_id = 999999999";
+
+    /** The query of a dataset's rows that {@code which} keeps, its own columns, in the order of its key. */
+    private static String read(String dataset, String which) {
+        return "|#I{t::Snap." + dataset + "}#" + which + "->select(~[P, ID, N, NAME, AT, PX])->sort([~P->ascending(),"
+                + " ~ID->ascending()])";
+    }
 
     /** The query of a dataset's rows, each as its file writes it. */
     static String rows(String dataset, String where) {

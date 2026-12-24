@@ -45,6 +45,7 @@
 # own_corpus.rejected:src/test/java/com/legend/javaclasses/GeneratedClassesRunTest.java 0 -> 1 (2026-12-24, PR #482, the Java class generator): its model of what the generator refuses holds a class with a property typed Relation<(x:Integer)>, which the reference parser refuses and lite reads; the generator's refusal of that property by name is what the test asserts. The file's other 2 elements match
 # own_corpus.rejected:src/test/java/com/legend/javaclasses/TrickyModelsTest.java 0 -> 1 (2026-12-24, PR #482, the Java class generator's review fixes): its model of defaults is a text whose two negative defaults (= -1, = -2.5) the test fills into a %s, so the piece alone is no program. legend-pure's grammar reads a negative number as a default (M3CoreParser.g4, instanceLiteral) and lite follows it; legend-engine's refuses one (run on the engine runner: Unexpected token). The generator writing each as a Java literal is what the test asserts. The file's other elements match
 # own_corpus.rejected:src/test/java/com/legend/rcorpus/MappingFeatureTests.java 0 -> 1, a new test file (2026-12-24, step 5 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it writes legend-engine's mapping feature tests as SemiStructuredTests writes the others; one piece is in both files, and the sweep counts it in the first
+# own_corpus.rejected:src/test/java/com/legend/integration/TableIsOneValueTest.java 0 -> 1 (2026-12-24, PR #525's review): its one generic function, nd::pick<T>, a piece of its own beside the model. legend-pure declares its own functions with type parameters (first<T>, head<T>) and lite reads them; legend-engine's grammar reads none on a function, so the reference parser refuses the piece. A table's first() written in such a function is what the test asserts. The file's other elements match
 mutation.deck	950
 
 own_corpus.matched:src/test/java/com/legend/AssertVerdictSpliceTest.java	17
@@ -113,7 +114,7 @@ own_corpus.matched:src/test/java/com/legend/compiler/KnowledgeLayerTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/compiler/LeniencyD6Test.java	21
 
-own_corpus.matched:src/test/java/com/legend/compiler/LiteNamesYieldTest.java	34
+own_corpus.matched:src/test/java/com/legend/compiler/LiteNamesYieldTest.java	39
 
 own_corpus.matched:src/test/java/com/legend/compiler/ModelBuilderTest.java	27
 
@@ -295,7 +296,7 @@ own_corpus.matched:src/test/java/com/legend/integration/DeclaredQuotedTableH2Tes
 
 own_corpus.matched:src/test/java/com/legend/integration/DeliveryFixtures.java	4
 
-own_corpus.matched:src/test/java/com/legend/integration/DistinctMappingIntegrationTest.java	23
+own_corpus.matched:src/test/java/com/legend/integration/DistinctMappingIntegrationTest.java	25
 
 own_corpus.matched:src/test/java/com/legend/integration/DuckDBIntegrationTest.java	262
 
@@ -314,6 +315,8 @@ own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java
 own_corpus.matched:src/test/java/com/legend/integration/EnumerationUnderGroupByTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/integration/EqualityOfOptionalValuesIntegrationTest.java	6
+
+own_corpus.matched:src/test/java/com/legend/integration/ExtendedSetOverridesTest.java	16
 
 own_corpus.matched:src/test/java/com/legend/integration/FilterThroughJoinsTest.java	5
 
@@ -432,6 +435,8 @@ own_corpus.matched:src/test/java/com/legend/integration/StoreSubstitutionIntegra
 own_corpus.matched:src/test/java/com/legend/integration/StreamingIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/SubclassSetLineIntegrationTest.java	13
+
+own_corpus.matched:src/test/java/com/legend/integration/TableIsOneValueTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/integration/TdsContainsIntegrationTest.java	5
 
@@ -988,6 +993,8 @@ own_corpus.rejected:src/test/java/com/legend/integration/StressTest.java	4
 own_corpus.rejected:src/test/java/com/legend/integration/StressTest100K.java	1
 
 own_corpus.rejected:src/test/java/com/legend/integration/StressTestComplexQueries.java	1
+
+own_corpus.rejected:src/test/java/com/legend/integration/TableIsOneValueTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/integration/TimeseriesLibraryTest.java	2
 

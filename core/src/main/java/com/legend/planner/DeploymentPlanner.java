@@ -621,6 +621,7 @@ public final class DeploymentPlanner {
                 IngestDefinition ingest = deployed.ingest();
                 try {
                     WrittenTimes.check(ctx, ingest, com.legend.database.Databases.dialect(type).timestampColumnDigits());
+                    WrittenLayout.check(ingest, type);
                 } catch (IllegalArgumentException e) {
                     problems.add(where + "'s ingest " + ingest.qualifiedName() + ": " + e.getMessage());
                 }
@@ -664,6 +665,18 @@ public final class DeploymentPlanner {
             } catch (IllegalArgumentException | IllegalStateException e) {
                 problems.add(of + ": " + e.getMessage());
                 return;
+            }
+            Protocol.PIngestReadMode read = ingest.ingest().readMode();
+            if (read != null && "CSV".equals(read.formatType())) {
+                try {
+                    if (!WrittenLayout.of(ingest).equals(WrittenLayout.HEADED)) {
+                        problems.add(of + " lays its files out otherwise than a live target reads them yet: with a comma"
+                                + " between values, a double quote around one and a first line of the columns' names"
+                                + " (CSV(parseHeader=true, quoteCharacter='\"'))");
+                    }
+                } catch (IllegalArgumentException e) {
+                    problems.add(of + ": " + e.getMessage());
+                }
             }
             if (target != Target.TAB && WrittenTimes.said(ingest)) {
                 problems.add(of + " says how its files write their dates and times (dateFormat, timestampFormat,"

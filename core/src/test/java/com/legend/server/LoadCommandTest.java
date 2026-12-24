@@ -56,12 +56,12 @@ class LoadCommandTest {
         model = dir.resolve("model");
         file("model/desk/trades.pure", """
                 ###Lakehouse
-                Ingest desk::Trades Delta<CSV> writeMode=AppendOnly
+                Ingest desk::Trades Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=AppendOnly
                 [ TRADES( ID: Varchar(20)[1], QTY: BigInt ) pk=[ ID ]; 'Late notes'( ID: Varchar(20)[1] ); ]
                 """);
         file("model/history.pure", """
                 ###Lakehouse
-                Ingest desk::Held Snapshot<CSV> writeMode=BatchMilestoned
+                Ingest desk::Held Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
                 [ LONG( ID: BigInt[1] ) pk=[ ID ]; SHORT( ID: BigInt[1] ) pk=[ ID ]; ]
                 Deployment desk::OnFile { deploys: [ desk::Trades, desk::Held ]; history: desk::File; }
                 Deployment desk::OnServer { deploys: [ desk::Trades ]; history: desk::Server; }

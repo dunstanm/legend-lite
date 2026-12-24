@@ -10,7 +10,6 @@ import com.legend.sql.dialect.HostOperation;
 import com.legend.sql.dialect.HostOperations;
 import com.legend.sql.dialect.SqlDialect;
 
-import java.util.HashSet;
 import java.util.List;
 
 /**
@@ -196,7 +195,7 @@ public final class IngestPlanner {
     /** The ingest whose dataset {@code name} of {@code table.database()} is; a table of a database no ingest is refused by
      *  name. */
     private static com.legend.model.IngestDefinition ingestOf(LoadPlanner.DeclaredTable table, String name) {
-        String owner = DataProducts.ownerOf(table.ctx(), table.database(), name, new HashSet<>());
+        String owner = DataProducts.ownerOf(table.ctx(), table.database(), name);
         if (owner == null) {
             throw new IllegalStateException("the table " + name + " is declared by " + table.database()
                     + " and owned by none of its includes");

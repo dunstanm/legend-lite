@@ -1407,6 +1407,7 @@ final class Typer {
             case DROP -> SlicingChecker.drop(this, af, env);
             case SLICE -> SlicingChecker.slice(this, af, env);
             case LATEST -> IngestReads.latest(this, af, env);
+            case FOR_VECTOR_JSON -> IngestReads.forVector(this, af, env);
             case FILTER -> {
                 // the meta::json member idiom (keyValuePairs->filter by key)
                 // is a JSON access, never a collection filter
@@ -2276,6 +2277,31 @@ final class Typer {
         Type.Column col = relationColumn(rowT, name);
         return new TypedPropertyAccess(row, col.name(),
                 new ExprType(col.type(), compose(row.info().multiplicity(), col.multiplicity())));
+    }
+
+    /**
+     * {@code $row.column} for a variable {@code row} that names one row of {@code rowT}, trusted to hold exactly one
+     * value where {@code one}: the typing the general read and the call of {@code trustOne} reach for it, for code
+     * whose writer knows it wrote that read and nothing more (a set's record). Null where the row declares no column
+     * of that name or is late bound: such a read is the general read's to decide.
+     */
+    @com.legend.base.Nullable TypedSpec declaredColumn(String row, Type.RelationType rowT, String column, boolean one) {
+        Type.Column declared = rowT.isLateBound() ? null : rowT.column(column);
+        if (declared == null) {
+            return null;
+        }
+        ExprType oneRow = new ExprType(rowT, com.legend.compiler.element.type.Multiplicity.Bounded.ONE);
+        TypedSpec read = new TypedPropertyAccess(new TypedVariable(row, oneRow), declared.name(),
+                new ExprType(declared.type(), compose(oneRow.multiplicity(), declared.multiplicity())));
+        if (!one) {
+            return read;
+        }
+        List<com.legend.compiler.element.TypedFunction> trusts = ctx.findFunction(com.legend.builtin.Pure.Lite.TRUST_ONE);
+        if (trusts.size() != 1) {
+            return null;
+        }
+        return CallNodes.mint(ctx.implementations(), trusts.get(0), List.of(read),
+                new ExprType(read.info().type(), com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
     }
 
     /**

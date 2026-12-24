@@ -102,6 +102,15 @@ abstract class HistoryLoads {
         Sessions.releaseKeptFiles();
     }
 
+    /** A CSV file as most of these cases write theirs: a first line of the columns' names, and a double quote around a
+     *  value. A format says so: one that says nothing has neither. */
+    static final String HEADED = "CSV(parseHeader=true, quoteCharacter='\"')";
+
+    /** {@code format}, a CSV format with settings of its own, of such a file. */
+    static String headed(String format) {
+        return HEADED.substring(0, HEADED.length() - 1) + ", " + format.strip().substring("CSV(".length());
+    }
+
     // ---- a project whose ingest lands on a database
 
     /** A model with one ingest of {@code datasets}, landing as {@code lands} says, deployed on {@code database}, and what
@@ -112,7 +121,7 @@ abstract class HistoryLoads {
         final ExecutionPlan.Target target;
 
         Project(Db database, String ingest, String datasets) {
-            this(database, ingest, "CSV", datasets);
+            this(database, ingest, HEADED, datasets);
         }
 
         Project(Db database, String ingest, String format, String datasets) {
@@ -332,6 +341,8 @@ abstract class HistoryLoads {
                 "b,é ünï,-9223372036854775808,0,0,0,-0.25,1000.0,-0.01,0.000,2026-12-22T14:00:00.000000000Z,"
                         + "2026-02-28,false",
                 "c,,,,,,,,,,,,"), p.query("|#I{t::Every.EVERY}#->sort(~ID->ascending())"));
+        assertEquals(p.query("|#I{t::Every.EVERY}#->sort(~ID->ascending())"), p.query("|#I{t::Every.EVERY}#"
+                + at("t__Every", 1) + "->sort(~ID->ascending())"), "as of its batch");
         assertEquals(List.of("EVERY,2,false,0,0,0,0"), p.load(null, "EVERY", header + "\n"), "a file of no rows");
     }
 
@@ -379,13 +390,57 @@ abstract class HistoryLoads {
                     + batch + " ORDER BY 1"));
         }
         assertEquals(List.of("ID", "1", "1", "2", "3"), p.query("|#I{t::One.T}#->sort(~ID->ascending())"));
+        for (int batch = 1; batch <= asOf.size(); batch++) {
+            assertEquals(Stream.concat(Stream.of("ID"), asOf.get(batch - 1).stream()).toList(),
+                    p.query("|#I{t::One.T}#" + at("t__One", batch) + "->sort(~ID->ascending())"), "at batch " + batch);
+        }
+        assertEquals(List.of("ID", "1", "1", "2", "3"), p.query("|#I{t::One.T}#" + at("t__One", 9)
+                + "->sort(~ID->ascending())"), "a batch that has not landed yet: the rows there are now");
+        assertEquals(List.of("ID", "2"), p.query("|#I{t::One.T}#->filter(r|$r.ID > 1)" + at("t__One", 2)), "under a filter");
+        String counted = "->extend(over(~ID), ~n:{p,w,r|1}:y|$y->count())->sort(~ID->ascending())";
+        assertEquals(List.of("ID,n", "1,2", "1,2", "2,1", "3,1"), p.query("|#I{t::One.T}#" + at("t__One", 3) + counted),
+                "a key a later batch brought again is counted twice");
+    }
+
+    /** The call that reads a relation's datasets as they were at {@code batch} of the ingest a vector writes
+     *  {@code ingest}. */
+    static String at(String ingest, int batch) {
+        return "->forVectorJSON('{\"" + ingest + "\": {\"batchId\": " + batch + "}}')";
+    }
+
+    /** The record of a dataset's batches read as a relation: a row for each batch the dataset was sent in, none of
+     *  another dataset's or another ingest's, whose members are read as any document's are. */
+    @Test
+    void aDatasetsBatchesAreReadAsARelation() throws Exception {
+        Db database = database();
+        Project p = new Project(database, "t::Two", "datasetGroup=desk [ A( ID: BigInt ); B( ID: BigInt ); ]");
+        Project other = new Project(database, "t::Other", "datasetGroup=desk [ C( ID: BigInt ); ]");
+        p.load("eod-1", "A", "ID\n1\n2\n", "B", "ID\n3\n");
+        other.load("eod-1", "C", "ID\n9\n");
+        p.load("eod-2", "A", "ID\n1\n", "B", "ID\n");
+        String read = "->extend(~[rows: r|$r.batch_statistics->get('rowsInserted')->to(@Integer), dataset:"
+                + " r|$r.additional_metadata->get('dataset')->to(@String), at_once: r|$r.batch_start_ts_utc =="
+                + " $r.batch_end_ts_utc])->select(~[table_batch_id, batch_status, ingest_request_id, rows, dataset, at_once])"
+                + "->sort(~table_batch_id->ascending())";
+        String header = "table_batch_id,batch_status,ingest_request_id,rows,dataset,at_once";
+        assertEquals(List.of(header, "1,DONE,eod-1,2,A,true", "2,DONE,eod-2,1,A,true"),
+                p.query("|#I{t::Two.A|metadata}#" + read));
+        assertEquals(List.of(header, "1,DONE,eod-1,1,B,true", "2,DONE,eod-2,0,B,true"),
+                p.query("|#I{t::Two.B|metadata}#" + read));
+        assertEquals(List.of(header, "1,DONE,eod-1,1,C,true"), other.query("|#I{t::Other.C|metadata}#" + read));
+        assertEquals(List.of("table_name,files", "desk.a,1", "desk.a,1"), p.query("|#I{t::Two.A|metadata}#->extend(~files:"
+                + " r|$r.batch_source_info->get('file_paths')->toMany(@String)->size())->select(~[table_name, files])")
+                .stream().map(HistoryLoads::said).toList());
+        assertEquals(List.of("n", "2"), p.query("|#I{t::Two.A}#" + at("t__Two", 1)
+                + "->join(#I{t::Two.A|metadata}#, JoinKind.INNER, {a, b|$a.ID == $b.table_batch_id})"
+                + "->groupBy(~[], ~n: r|$r.ID: y|$y->count())"), "beside the dataset's rows");
     }
 
     /** A table of ticks only grows: a correction is another row, of a later update. Its data product shows each tick as it
      *  was updated last, in whatever order its versions came, to the last digit of a second its column keeps. */
     @Test
     void theLastVersionOfATickIsRead() throws Exception {
-        Project p = new Project(database(), "t::Ticks", "Delta<CSV> writeMode=AppendOnly", "[ TICKS( TS: Timestamp[1], SYMBOL:"
+        Project p = new Project(database(), "t::Ticks", "Delta<" + HEADED + "> writeMode=AppendOnly", "[ TICKS( TS: Timestamp[1], SYMBOL:"
                 + " Varchar(64)[1], SEQ: Int[1], UPDATED_AT: Timestamp, DATA: Variant ) pk=[ TS, SYMBOL, SEQ ]"
                 + " storageLayoutClusterColumns=[ TS, SYMBOL ]; ]", """
                 ###DataProduct
@@ -623,10 +678,10 @@ abstract class HistoryLoads {
      *  zone it names; a value written any other way is refused. */
     @Test
     void aFileIsReadAsItsIngestSaysItIsWritten() throws Exception {
-        Project p = new Project(database(), "t::One", """
+        Project p = new Project(database(), "t::One", headed("""
                 CSV(dateFormat='M/d/yyyy', timestampFormat='dd-MMM-yyyy hh:mm:ss a', timeZone='America/New_York',
                   columnOverrides=[ ColumnOverride(column='BOOKED', dateFormat='yyyyMMdd'), ColumnOverride(column='ID'),
-                    ColumnOverride(column='SEEN', timestampFormat='yyyy-MM-dd\\'T\\'H:mm:ss.SSS', timeZone='UTC') ])""",
+                    ColumnOverride(column='SEEN', timestampFormat='yyyy-MM-dd\\'T\\'H:mm:ss.SSS', timeZone='UTC') ])"""),
                 "[ T( ID: BigInt, DAY: StrictDate, BOOKED: StrictDate, AT: Timestamp, SEEN: Timestamp ) pk=[ ID ]; ]");
         String header = "ID,DAY,BOOKED,AT,SEEN";
         Map<String, String> otherwise = new HashMap<>(Map.of(
@@ -662,7 +717,7 @@ abstract class HistoryLoads {
     @Test
     void aFormatWritesEveryDigitItsDatabaseKeeps() throws Exception {
         String format = "yyyy-MM-dd HH:mm:ss." + "S".repeat(digits());
-        Project p = new Project(database(), "t::One", "CSV(timestampFormat='" + format + "')",
+        Project p = new Project(database(), "t::One", headed("CSV(timestampFormat='" + format + "')"),
                 "[ T( ID: BigInt, AT: Timestamp ) pk=[ ID ]; ]");
         String at = "2026-12-22 09:30:00." + "123456789".substring(0, digits());
         refused(p, "ID,AT", Map.of("1," + at.substring(0, at.length() - 1), "a value in its column AT is not written as "
@@ -671,10 +726,138 @@ abstract class HistoryLoads {
         assertEquals(List.of("1," + at), p.rows("SELECT id, CAST(t.at AS VARCHAR) FROM t"));
     }
 
+    /** A file laid out as its ingest says: what parts its values, what encloses one, and the lines at its top that are no
+     *  rows. What a format leaves out is legend-studio's own default: a comma, no header, and no quote. */
+    @Test
+    void aFileIsLaidOutAsItsIngestSays() throws Exception {
+        Db database = database();
+        // as legend-studio's own samples have one: a bar between values, no header, no quote
+        Project bars = new Project(database, "t::Bars", "CSV(fieldDelimiter='|', headerRowsToSkipCount=0,"
+                + " recordDelimiter='\\n', replaceInvalidCharacters=false)", "[ BARS( ID: BigInt, NAME: String ); ]");
+        assertEquals(List.of("BARS,1,false,4,4,0,0"), bars.load(null, "BARS", "1|a,b\n2|5\" pipe\n3|\"quoted\"\n4|\n"));
+        assertEquals(List.of("1,a,b", "2,5\" pipe", "3,\"quoted\"", "4,null"), bars.rows("SELECT id, name FROM bars ORDER BY"
+                + " id"));
+        assertEquals(List.of("BARS,2,false,0,0,0,0"), bars.load(null, "BARS", ""), "a file of no rows has no line");
+
+        // a format that says nothing: a comma, no header and no quote
+        Project commas = new Project(database, "t::Commas", "CSV", "[ COMMAS( ID: BigInt, NAME: String ); ]");
+        commas.load(null, "COMMAS", "1,\"a\"\n");
+        assertEquals(List.of("1,\"a\""), commas.rows("SELECT id, name FROM commas"));
+
+        int skipped = Math.min(2, mostHeaderLines());
+        Project tabs = new Project(database, "t::Tabs", "CSV(fieldDelimiter='\\t', quoteCharacter='\\'', headerRowsToSkipCount="
+                + skipped + ")", "[ TABS( ID: BigInt, NAME: String ); ]");
+        assertEquals(List.of("TABS,1,false,3,3,0,0"), tabs.load(null, "TABS", "any text, of any width\n".repeat(skipped)
+                + "1\t'it''s'\n2\t'a\tb'\n3\t\"c\"\n"));
+        assertEquals(List.of("1,it's", "2,a\tb", "3,\"c\""), tabs.rows("SELECT id, name FROM tabs ORDER BY id"));
+
+        // a character no text holds parts the values, as another loader's files have it
+        Project marks = new Project(database, "t::Marks", "CSV(fieldDelimiter='\u0001')", "[ MARKS( ID: BigInt, NAME: String ); ]");
+        marks.load(null, "MARKS", "1\u0001a,b\n2\u0001\"c\"\n");
+        assertEquals(List.of("1,a,b", "2,\"c\""), marks.rows("SELECT id, name FROM marks ORDER BY id"));
+    }
+
+    /** The most lines at a file's top that this database's own reader leaves out. */
+    private int mostHeaderLines() {
+        return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).mostHeaderLines();
+    }
+
+    /** A header that is read is the columns' names in their order; one that is only left out is not read at all. More
+     *  lines than a database's reader leaves out are refused by name. */
+    @Test
+    void aHeaderIsReadOrLeftOut() throws Exception {
+        Db database = database();
+        String seen = "[ SEEN( ID: BigInt, NAME: String ); ]";
+        for (String header : List.of("parseHeader=true", "parseHeader=true, headerRowsToSkipCount=1")) {
+            Project read = new Project(database, "t::Seen", "CSV(fieldDelimiter=';', " + header + ")", seen);
+            assertTrue(names(refused(header, () -> read.load(null, "SEEN", "NAME;ID\n1;a\n")), "SEEN"), header);
+            assertTrue(names(refused(header, () -> read.load(null, "SEEN", "1;a\n")), "SEEN"), header);
+            read.load(header, "SEEN", "ID;NAME\n1;a\n");
+        }
+        Project left = new Project(database, "t::Left", "CSV(headerRowsToSkipCount=1)", "[ LEFT_OUT( ID: BigInt, NAME: String ); ]");
+        left.load(null, "LEFT_OUT", "NAME,ID,and whatever else\n2,b\n");
+        assertEquals(List.of("1,a", "1,a"), left.rows("SELECT id, name FROM seen"));
+        assertEquals(List.of("2,b"), left.rows("SELECT id, name FROM left_out"));
+        // a line left out ends where every database ends it: one with a line's end inside quotes, or a quote that neither
+        // opens nor closes a value, ends at another byte to each, which would take the rows after it for its own text
+        Project titled = new Project(database, "t::Titled", "CSV(quoteCharacter='\"', escapeCharacter='\\\\',"
+                + " headerRowsToSkipCount=1)", "[ TITLED( ID: BigInt, NAME: String ); ]");
+        Map<String, String> open = Map.of("\"Report\n", "line 1 is left out, and has a line's end inside quotes",
+                "\"Rep\rort\",z\n", "line 1 is left out, and has a line's end inside quotes",
+                "Rep\rort\n", "line 1 is left out, and has a carriage return that no line feed follows",
+                "Rep\"ort\n", "line 1 is left out, and has a quote that does not open a value",
+                "\"a\"b\"c\"\n", "line 1 is left out, and has a quote that does not open a value");
+        for (Map.Entry<String, String> top : open.entrySet()) {
+            String said = refused(top.getKey(), () -> titled.load(null, "TITLED", top.getKey() + "1,a\n2,b\n"));
+            assertTrue(said.contains("the file 'TITLED-") && said.contains(top.getValue()), said);
+        }
+        // one database takes a byte-order mark for text of such a line's first value, and that value's quotes with it
+        String marked = refused("a mark", () -> titled.load(null, "TITLED", "\uFEFF\"NAME,\",\"N\"\n1,a\n"));
+        assertTrue(marked.contains("line 1 is left out, and its first value, after the file's byte-order mark, holds between"
+                + " its quotes the character that parts values"), marked);
+        // what else the line holds is its own, a byte-order mark before its text too: it is not read
+        titled.load(null, "TITLED", "\"C:\\temp\",\"made \\\"by\\\"\",and whatever else\n1,a\n2,b\n");
+        titled.load(null, "TITLED", "\uFEFFNAME,N\n3,c\n");
+        titled.load(null, "TITLED", "\uFEFF\"NAME\",\"N, in full\"\n4,d\n");
+        assertEquals(List.of("1,a", "2,b", "3,c", "4,d"), titled.rows("SELECT id, name FROM titled ORDER BY id"));
+        // a header that is read is its database's to read, in quotes or not
+        Project quoted = new Project(database, "t::Quoted", "CSV(quoteCharacter='\"', parseHeader=true)",
+                "[ QUOTED( ID: BigInt, NAME: String ); ]");
+        quoted.load(null, "QUOTED", "\"ID\",NAME\n1,a\n");
+        assertEquals(List.of("1,a"), quoted.rows("SELECT id, name FROM quoted"));
+        if (mostHeaderLines() < 2) {
+            Project more = new Project(database, "t::More", "CSV(headerRowsToSkipCount=2)", "[ MORE( ID: BigInt ); ]");
+            String said = refused("two lines", () -> more.load(null, "MORE", "a\nb\n1\n"));
+            assertTrue(said.contains("its headerRowsToSkipCount=2: a " + type() + " database's own reader leaves out 1 at most"),
+                    said);
+        }
+    }
+
+    /** With an escape character a quote inside a value is written after it, and it before itself. Before any other
+     *  character one database keeps it and another drops it, and a quote written twice is read three ways: both refused. */
+    @Test
+    void anEscapeCharacterComesBeforeAQuoteOrItself() throws Exception {
+        Project p = new Project(database(), "t::One", "CSV(quoteCharacter='\"', escapeCharacter='\\\\', parseHeader=true)",
+                "[ T( ID: BigInt, NAME: String ); ]");
+        String header = "ID,NAME\n";
+        Map<String, String> otherwise = Map.of("1,\"a\\xb\"\n", "line 2 has its escape character before a character that is"
+                + " neither a quote nor itself", "1,ok\n2,\"a\"\"b\"\n", "line 3 has a quote written twice inside a value");
+        for (Map.Entry<String, String> file : otherwise.entrySet()) {
+            String said = refused(file.getKey(), () -> p.load(null, "T", header + file.getKey()));
+            assertTrue(says(said, file.getValue()), said);
+        }
+        assertEquals(List.of(), p.everything());
+        p.load(null, "T", header + "1,\"a\\\"b\"\n2,\"c\\\\d\"\n3,e\\f\n4,\"g,\nh\"\n");
+        assertEquals(List.of("1,a\"b", "2,c\\d", "3,e\\f", "4,g,\nh"), p.rows("SELECT id, name FROM t ORDER BY id"));
+
+        // in a value that is not in quotes it is a character, before whatever it stands: twice, before the character that
+        // parts the values, and at the line's end
+        Project bare = new Project(database(), "t::Bare", "CSV(quoteCharacter='\"', escapeCharacter='\\\\')",
+                "[ BARE( A: String, B: String ); ]");
+        bare.load(null, "BARE", "a\\\\b,1\nc\\,d\ne,f\\\n");
+        assertEquals(List.of("a\\\\b,1", "c\\,d", "e,f\\"), bare.rows("SELECT a, b FROM bare ORDER BY a"));
+    }
+
+    /** A byte-order mark at a file's start is read past by one database's reader, and is text of the first value to
+     *  another's. Where the first line is a row the file lands without the mark or is refused by name, never with it. */
+    @Test
+    void aByteOrderMarkIsNoTextOfAFilesFirstValue() throws Exception {
+        Project p = new Project(database(), "t::One", "CSV(quoteCharacter='\"')", "[ T( ID: String, N: BigInt ); ]");
+        String file = "\uFEFF\"a\",1\nb,2\n";
+        if (readsPastAByteOrderMark()) {
+            p.load(null, "T", file);
+            assertEquals(List.of("a,1,1", "b,2,1"), p.rows("SELECT id, n, length(id) FROM t ORDER BY id"));
+        } else {
+            String said = refused("a mark", () -> p.load(null, "T", file));
+            assertTrue(says(said, "line 1 starts with a byte-order mark"), said);
+            assertEquals(List.of(), p.everything());
+        }
+    }
+
     /** A zone alone: the standard form is that zone's own clock, so a time that says another is refused. */
     @Test
     void aTimeIsItsZones() throws Exception {
-        Project p = new Project(database(), "t::One", "CSV(timeZone='Asia/Tokyo')",
+        Project p = new Project(database(), "t::One", headed("CSV(timeZone='Asia/Tokyo')"),
                 "[ T( ID: BigInt, DAY: StrictDate, AT: Timestamp ); ]");
         String words = "a value in its column AT is not written as yyyy-MM-dd HH:mm:ss";
         refused(p, "ID,DAY,AT", Map.of("1,,2026-12-22 09:00:00Z", words, "1,,2026-12-22T09:00:00+09:00", words,
@@ -692,13 +875,13 @@ abstract class HistoryLoads {
         for (String zone : List.of("Europe/London+1", "America/New_York5", "Etc/GMT+15", "Nowhere/Land")) {
             for (String format : List.of("timeZone='" + zone + "'", "timeZone='UTC', columnOverrides=[ ColumnOverride("
                     + "column='AT', timeZone='" + zone + "') ]")) {
-                Project p = new Project(database, "t::One", "CSV(" + format + ")", "[ T( AT: Timestamp ); ]");
+                Project p = new Project(database, "t::One", headed("CSV(" + format + ")"), "[ T( AT: Timestamp ); ]");
                 String said = refused(zone, () -> p.load(null, "T", "AT\n"));
                 assertTrue(said.contains("the database has no time zone named " + zone), said);
                 assertEquals(List.of(), p.everything());
             }
         }
-        Project p = new Project(database, "t::One", "CSV(timeZone='Etc/GMT+5')", "[ T( AT: Timestamp ); ]");
+        Project p = new Project(database, "t::One", headed("CSV(timeZone='Etc/GMT+5')"), "[ T( AT: Timestamp ); ]");
         p.load(null, "T", "AT\n2026-07-04 12:00\n");
         assertEquals(List.of("2026-07-04 17:00:00"), p.rows("SELECT CAST(t.at AS VARCHAR) FROM t"));
     }
@@ -861,4 +1044,7 @@ abstract class HistoryLoads {
 
     /** Whether the reader takes a document that is no JSON: a comma after a list's last element, NaN, Infinity. */
     abstract boolean takesALooseDocument();
+
+    /** Whether the reader reads past a byte-order mark at a file's start, so that it is no text of the first value. */
+    abstract boolean readsPastAByteOrderMark();
 }

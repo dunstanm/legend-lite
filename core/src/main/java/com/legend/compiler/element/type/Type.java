@@ -548,6 +548,13 @@ public sealed interface Type permits
                         && info.multiplicity().isMany());
     }
 
+    /** ONE table at most, by type: a wrapped {@code Relation<T>} that is not many. A table is one value, so what
+     *  picks one value of it ({@code first()}, {@code at(0)}) picks the table; its rows are the {@code .rows} view. */
+    static boolean oneTable(ExprType info) {
+        return isRelation(info.type()) && info.multiplicity() instanceof Multiplicity.Bounded
+                && !info.multiplicity().isMany();
+    }
+
     /** The schema of a node KNOWN to be a table (the resolver/lowering
      * pipeline-cast idiom) — loud on anything else, a bare struct
      * included: a bare struct is a ROW, and a pipeline typed bare is a

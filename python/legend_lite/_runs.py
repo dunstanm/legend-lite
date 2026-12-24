@@ -33,7 +33,7 @@ from ._runframe import in_run, runs
 # may carry ``reads`` (the places a session writes the number of a table an earlier step made); refused as 63's request
 # 65 since 2026-12-22 (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): a file's delivery may be ``copies``, its
 # bytes sent after a statement to a database on another machine; no Python session is one
-PLAN_VERSION = 65
+PLAN_VERSION = 66
 
 
 class LoadRefused(ValueError):

@@ -61,6 +61,11 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
     }
 
     @Override
+    boolean readsPastAByteOrderMark() {
+        return false;
+    }
+
+    @Override
     boolean keepsADocumentsText() {
         return false;
     }
@@ -80,6 +85,18 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         assertTrue(said.contains("line 4 is only \\."), said);
     }
 
+    /** Its reader always has a quote: of a file that has none it is told a character no text holds, and a file that does
+     *  hold it is refused. */
+    @Test
+    void aFileWithNoQuoteHoldsNoneToItsReader() throws Exception {
+        Project p = new Project(database(), "t::One", "CSV(headerRowsToSkipCount=0)", "[ T( NAME: String ); ]");
+        String said = String.valueOf(assertThrows(DataError.class, () -> p.load(null, "T", "a\n\u0001b\n")).getMessage());
+        assertTrue(said.startsWith("the file 'T-") && said.contains("line 2 holds the character U+0001"), said);
+        assertEquals(List.of(), p.everything());
+        p.load(null, "T", "\"a\nb\"\n");
+        assertEquals(List.of("\"a", "b\""), p.rows("SELECT name FROM t ORDER BY 1"));
+    }
+
     /** A decimal that is no number, which a Postgres column would keep and no query could answer. */
     @Test
     void aDecimalThatIsNoNumberIsRefused() {
@@ -94,7 +111,7 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
     @Test
     void currentRowsHaveAnIndexOfTheirOwn() throws Exception {
         Db database = database();
-        Project p = new Project(database, "t::Snap", "Snapshot<CSV> writeMode=BatchMilestoned",
+        Project p = new Project(database, "t::Snap", "Snapshot<" + HEADED + "> writeMode=BatchMilestoned",
                 "[ T( ID: BigInt[1], 'Free Text': Varchar(9)[1] ) pk=[ ID, 'Free Text' ]; ]", "");
         p.load(null, "T", "ID,Free Text\n1,a\n");
         p.load(null, "T", "ID,Free Text\n2,a\n");

@@ -128,6 +128,15 @@ class CodeShapeGuardrailTest {
             // 2026-12-23 (the same page's "On Snowflake"): a large file is sent in parts by several threads, and the one that
             // stops them all closes the parts, set once; one instance a file sent
             "CsvParts.closed",
+            // 2026-12-24, the same page's step 2(f) (a file read as its ingest's format says): the check of a CSV file's
+            // bytes as they pass, until now a class nested in the Postgres driver's own (which this scan does not read),
+            // now core's, since a file with an escape character is checked for every database: where in a value and on
+            // which line the stream is, how much of a line that could end the file it has seen, how many of the lines
+            // left out at its top are still to come, whether the last byte of one was a carriage return, and how much
+            // of a byte-order mark the file's first bytes are (the pull request's review: such a line, and that mark,
+            // are checked by rules of their own); one instance a file read, a stream's own position
+            "CsvAsWritten.in", "CsvAsWritten.line", "CsvAsWritten.end", "CsvAsWritten.top", "CsvAsWritten.returned",
+            "CsvAsWritten.mark", "CsvAsWritten.marked",
             // 2026-12-14, the serving path's step 8 (PR #276): the same two facts in JdbcStatements' twin over DuckDB's
             // C library, learned at check as they are there
             "DuckDbStatements.driver", "DuckDbStatements.declared",
