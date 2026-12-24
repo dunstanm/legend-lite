@@ -30,6 +30,7 @@ import com.legend.protocol.spec.CInteger;
 import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.ValueSpecification;
+import com.legend.protocol.spec.Variable;
 import com.legend.test.PureTestRunner;
 
 import java.util.ArrayList;
@@ -454,12 +455,11 @@ public final class ServiceTestRunner implements AutoCloseable {
     /** A function's test: the function's body, the test's values bound, answered {@code RAW}, the suite's data in place
      *  of the connections of the one runtime the function names (legend-engine's {@code FunctionTestRunner}). */
     private Test test(FunctionDefinition function, Protocol.PTestSuite suite, Protocol.PFunctionTest test) {
-        Map<String, Supplier<ValueSpecification>> lets = new LinkedHashMap<>();
+        Map<String, ValueSpecification> values = new LinkedHashMap<>();
         for (Protocol.PTestParam p : test.parameters()) {
-            String name = java.util.Objects.requireNonNull(p.name());   // the model's checks refuse one unnamed
-            lets.put(name, () -> new AppliedFunction("letFunction", List.of(new CString(name), p.value())));
+            values.put(java.util.Objects.requireNonNull(p.name()), p.value());   // the model's checks refuse one unnamed
         }
-        List<ValueSpecification> statements = com.legend.edge.ExecuteInputs.boundParameters(function, lets);
+        List<ValueSpecification> statements = statements(com.legend.edge.ExecuteInputs.lambda(function), values);
         String named = admit(DOOR, ctx,
                 Compiler.resolveQuery(statements, new ImportScope(List.of()), ctx)).runtime(null);
         Protocol.PTestAssertion assertion = java.util.Objects.requireNonNull(test.assertion());   // and a test with none
@@ -518,19 +518,37 @@ public final class ServiceTestRunner implements AutoCloseable {
      *  declares a let of its value, ahead of the body's statements. */
     public static List<ValueSpecification> bound(ValueSpecification query,
             Protocol.PServiceTestSuite.PSuiteTest test) {
-        Map<String, Supplier<ValueSpecification>> lets = new LinkedHashMap<>();
+        Map<String, ValueSpecification> values = new LinkedHashMap<>();
         if (test.parameters() != null) {
             for (Protocol.PServiceTestSuite.PSuiteParam p : test.parameters()) {
-                lets.put(p.name(), () -> new AppliedFunction("letFunction", List.of(new CString(p.name()), p.value())));
+                values.put(p.name(), p.value());
             }
         }
-        return statements(query, lets);
+        return statements(query, values);
+    }
+
+    /** {@code let name = {name: Type[m]|$name}->eval(value);}: a test's value is of its parameter's declared type and
+     *  multiplicity, as legend-engine checks it; they choose the overloads the body calls, never the value's own. */
+    private static ValueSpecification let(Variable parameter, ValueSpecification value) {
+        ValueSpecification typed = parameter.type() == null || parameter.multiplicity() == null ? value
+                : new AppliedFunction("eval", List.of(new LambdaFunction(List.of(parameter),
+                        List.of(new Variable(parameter.name()))), value));
+        return new AppliedFunction("letFunction", List.of(new CString(parameter.name()), typed));
     }
 
     private static List<ValueSpecification> statements(ValueSpecification query,
-            Map<String, Supplier<ValueSpecification>> lets) {
-        return query instanceof LambdaFunction lambda ? com.legend.edge.ExecuteInputs.boundParameters(lambda, lets).body()
-                : List.of(query);
+            Map<String, ValueSpecification> values) {
+        if (!(query instanceof LambdaFunction lambda)) {
+            return List.of(query);
+        }
+        Map<String, Supplier<ValueSpecification>> lets = new LinkedHashMap<>();
+        for (Variable parameter : lambda.parameters()) {
+            ValueSpecification value = values.get(parameter.name());
+            if (value != null) {
+                lets.put(parameter.name(), () -> let(parameter, value));
+            }
+        }
+        return com.legend.edge.ExecuteInputs.boundParameters(lambda, lets).body();
     }
 
     /** The TEST PLAN {@code svc}'s test {@code testId} of suite {@code suiteId} runs, as JSON, planned and never run
@@ -600,9 +618,11 @@ public final class ServiceTestRunner implements AutoCloseable {
         com.legend.exec.Sessions.Session conn = null;
         try {
             java.io.StringWriter out = new java.io.StringWriter();
+            com.legend.compiler.element.type.ExprType type;
             try {
                 com.legend.TypedQuery admitted = asRun(door, rt.ctx(), test.statements(),
                         admit(door, rt.ctx(), resolved));
+                type = admitted.resultType();
                 privateSession = policy == Sessions.FRESH_PER_TEST
                         || com.legend.testdoor.TestExecution.statementEffects(admitted);
                 conn = privateSession ? opener.open() : shared(door, rt);
@@ -632,7 +652,9 @@ public final class ServiceTestRunner implements AutoCloseable {
                 rowsSink.accept(new Rows(id.testable(), id.suiteId(), id.testId(), actual));
             }
             for (Protocol.PTestAssertion a : test.assertions()) {
-                String diff = judge(a, text, actual, test.readsStore());
+                String diff = !test.readsStore() && isValue(type.type())
+                        ? judge(a, text, actual, type.type(), type.multiplicity().isMany())
+                        : judge(a, text, actual, null);
                 if (diff != null) {
                     return id.fail(a.id() + ": " + diff);
                 }
@@ -987,22 +1009,26 @@ public final class ServiceTestRunner implements AutoCloseable {
     }
 
     /** What {@code a} finds different, or null: {@code text} is the answer as the service writes it in the test's
-     *  format, {@code actual} the tree it reads back to, {@code readsStore} whether a store was read for it. */
+     *  format, {@code actual} the tree it reads back to, {@code held} the JSON the answer holds as its text, if it does. */
     private static @com.legend.base.Nullable String judge(Protocol.PTestAssertion a, String text,
-            @com.legend.base.Nullable Object actual, boolean readsStore) {
+            @com.legend.base.Nullable Object actual, @com.legend.base.Nullable String held) {
         return switch (a.expected()) {
             case Protocol.PExternalFormatData ef -> {
                 if (!"application/json".equalsIgnoreCase(ef.contentType())) {
                     throw new Refused("assertion '" + a.id() + "': content type '"
                             + ef.contentType() + "' is not judged by this runner");
                 }
+                String reading = "expected JSON";
                 Object expected;
+                Object found;
                 try {
                     expected = com.legend.sql.Json.parse(ef.data());
+                    reading = "the function's String, read as JSON,";
+                    found = held == null ? actual : com.legend.sql.Json.parse(held);
                 } catch (RuntimeException e) {
-                    yield "expected JSON does not parse: " + e.getMessage();
+                    yield reading + " does not parse: " + e.getMessage();
                 }
-                yield EqualToJson.diff(expected, actual);
+                yield EqualToJson.diff(expected, found);
             }
             // legend-engine compares the text the service writes, or the one value of a query that answers one
             case Protocol.PEqualToValue eq when eq.value() instanceof CString expected -> {
@@ -1010,22 +1036,59 @@ public final class ServiceTestRunner implements AutoCloseable {
                 yield expected.value().equals(found) ? null
                         : "expected:" + expected.value() + ", Found : " + found;
             }
-            // an answer no store gave is the value itself there, a whole number never equal to a float; one a store
-            // gave is text, which equals no such value
-            case Protocol.PEqualToValue eq when !readsStore && eq.value() instanceof CInteger expected ->
-                    actual instanceof java.math.BigDecimal || EqualToJson.diff(expected.value(), actual) != null
-                            ? "expected:" + expected.value() + ", Found : " + text : null;
-            case Protocol.PEqualToValue eq when !readsStore && eq.value() instanceof CFloat expected ->
-                    !(actual instanceof java.math.BigDecimal) || EqualToJson.diff(expected.value(), actual) != null
-                            ? "expected:" + expected.value() + ", Found : " + text : null;
-            case Protocol.PEqualToValue eq when !readsStore && eq.value() instanceof CBoolean expected ->
-                    EqualToJson.diff(expected.value(), actual) != null
-                            ? "expected:" + expected.value() + ", Found : " + text : null;
             case Protocol.PEqualToValue eq -> throw new Refused("assertion '" + a.id()
                     + "': EqualTo a value that is no text is not judged by this runner");
             case Protocol.PRelationElement rel -> throw new Refused("assertion '" + a.id()
                     + "': a Relation assertion is not judged by this runner");
         };
+    }
+
+    /** Whether an answer of {@code type} is a value or values, not objects or rows. */
+    private static boolean isValue(com.legend.compiler.element.type.Type type) {
+        return type instanceof com.legend.compiler.element.type.Type.Primitive
+                || type instanceof com.legend.compiler.element.type.Type.PrecisionDecimal
+                || type instanceof com.legend.compiler.element.type.Type.EnumType;
+    }
+
+    /** What {@code a} finds different in an answer no store gave, or null. It is the value itself, of {@code type},
+     *  several where {@code many}: a value equals one of its own type alone, and a JSON is what a String holds. */
+    private static @com.legend.base.Nullable String judge(Protocol.PTestAssertion a, String text,
+            @com.legend.base.Nullable Object actual, com.legend.compiler.element.type.Type type, boolean many) {
+        if (a.expected() instanceof Protocol.PExternalFormatData) {
+            if (type != com.legend.compiler.element.type.Type.Primitive.STRING || many || actual == null) {
+                return "the function answers no String of JSON, but " + text;
+            }
+            return judge(a, text, actual, actual instanceof String content ? content : null);
+        }
+        Object expected;
+        com.legend.compiler.element.type.Type.Primitive of;
+        switch (a.expected() instanceof Protocol.PEqualToValue eq ? eq.value() : null) {
+            case CString c -> {
+                expected = c.value();
+                of = com.legend.compiler.element.type.Type.Primitive.STRING;
+            }
+            case CInteger c -> {
+                expected = c.value();
+                of = com.legend.compiler.element.type.Type.Primitive.INTEGER;
+            }
+            case CFloat c -> {
+                expected = c.value();
+                of = com.legend.compiler.element.type.Type.Primitive.FLOAT;
+            }
+            case CBoolean c -> {
+                expected = c.value();
+                of = com.legend.compiler.element.type.Type.Primitive.BOOLEAN;
+            }
+            case null, default -> {
+                return judge(a, text, actual, null);
+            }
+        }
+        if (type == com.legend.compiler.element.type.Type.Primitive.NUMBER) {
+            throw new Refused("assertion '" + a.id() + "': the function answers a Number, whose kind is not judged by"
+                    + " this runner");
+        }
+        return of == type && EqualToJson.diff(expected, actual) == null ? null
+                : "expected:" + expected + ", Found : " + (actual instanceof String value ? value : text);
     }
 
     // ---- SESSIONS -------------------------------------------------------------
