@@ -60,6 +60,13 @@ public enum CompileKind implements ErrorCode {
      *  (its {@code at} native, {@code natives/essentials/collection/index/At.java}). */
     ELEMENT_AT_OFFSET("The system is trying to get an element at offset %1$s where the collection is of size %2$s",
             Raised.RUNNING),
+    /** An execution environment read at a key none of its executions has: which key ({@code key}, {@code master key},
+     *  {@code sub key}), its value, the environment (an {@code assert} of {@code meta::legend::service::get}). */
+    ENVIRONMENT_KEY_UNKNOWN("The %1$s value provided is not present in the execution environment", Raised.RUNNING),
+    /** An execution environment whose executions are grouped by a master key, read by one key: the environment. */
+    ENVIRONMENT_SUBKEY_UNREAD("Please provide the subkey using function ->get(masterKey,subKey)", Raised.RUNNING),
+    /** An execution environment whose executions are not grouped, read by two keys: the environment. */
+    ENVIRONMENT_SUBKEY_UNKNOWN("Please use the function ->get(key)", Raised.RUNNING),
     /** A window frame whose literal start is after its end (the P2 checkpoint audit's M4, 2026-11-16: legend-pure's
      *  sentence was the product's until then). */
     WINDOW_FRAME_INVERTED("Invalid window frame boundary - lower bound of window frame cannot be greater than the upper"

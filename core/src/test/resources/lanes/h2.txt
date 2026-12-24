@@ -47,6 +47,7 @@ CypherIslandIntegrationTest#theIdentityOfAMappedInstanceIsItsKey	measured 2026-1
 ExtendCheckerTest$BitwiseExtend#testBitAnd	measured 2026-10-29: BIT_AND reached a dialect without bit-op support
 ExtendCheckerTest$BitwiseExtend#testBitOr	measured 2026-10-29: BIT_OR reached a dialect without bit-op support
 ExtendCheckerTest$BitwiseExtend#testBitShiftLeft	measured 2026-10-29: BIT_SHIFT_LEFT reached a dialect without bit-op support
+ExtendCheckerTest$BitwiseExtend#testBitShiftLeftOfANegativeNumber	measured 2026-12-24: BIT_SHIFT_LEFT reached a dialect without bit-op support
 ExtendCheckerTest$BitwiseExtend#testBitShiftRight	measured 2026-10-29: BIT_SHIFT_RIGHT reached a dialect without bit-op support
 ExtendCheckerTest$BitwiseExtend#testBitXor	measured 2026-10-29: BIT_XOR reached a dialect without bit-op support
 ExtendCheckerTest$ComparisonExtend#testGreatest	measured 2026-10-29: LIST_MAX reached a dialect without a list encoding

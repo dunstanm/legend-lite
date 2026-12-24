@@ -136,8 +136,9 @@ public record ServiceDefinition(
     }
 
     /** One keyed environment: {@code executions['QA']: { mapping; runtime; }}, its runtime named, or written in place
-     *  ({@code embeddedRuntime}, checked only), or given by components (an execution environment's, checked only). */
-    public record KeyedExecution(String keyValue,
+     *  ({@code embeddedRuntime}, checked only), or given by components (an execution environment's, checked only).
+     *  {@code masterKey}: the key it is grouped under in an execution environment, or null. */
+    public record KeyedExecution(@com.legend.base.Nullable String masterKey, String keyValue,
             @com.legend.base.Nullable String mapping,
             @com.legend.base.Nullable String runtime,
             @com.legend.base.Nullable RuntimeDefinition embeddedRuntime,
@@ -149,7 +150,7 @@ public record ServiceDefinition(
         /** A keyed environment whose runtime is named. */
         public KeyedExecution(String keyValue, @com.legend.base.Nullable String mapping,
                 @com.legend.base.Nullable String runtime) {
-            this(keyValue, mapping, runtime, null, null);
+            this(null, keyValue, mapping, runtime, null, null);
         }
     }
 
