@@ -751,8 +751,7 @@ public final class ServiceTestRunner implements AutoCloseable {
                     notImplemented(e, feature));
             case Protocol.PServiceStoreData st -> throw new com.legend.error.NotImplementedException(
                     notImplemented(st, feature));
-            case Protocol.PRelationData r -> throw new com.legend.error.NotImplementedException(
-                    notImplemented(r, feature));
+            case Protocol.PRelationData r -> csv(r);
         };
         for (Protocol.PRelationalCsvTable t : csv.tables()) {
             if (t.values() == null) {
@@ -761,6 +760,19 @@ public final class ServiceTestRunner implements AutoCloseable {
             }
         }
         out.tables().add(new Provision(store, csv));
+    }
+
+    /** Data given as relations' rows, as the CSV tables they are: each relation's path a schema and a table, its columns
+     *  the header (legend-engine's {@code RelationalConnectionFactory}). */
+    private static Protocol.PRelationalCsvData csv(Protocol.PRelationData data) {
+        return new Protocol.PRelationalCsvData(data.relationElements().stream().map(e -> {
+            if (e.paths().size() != 2) {
+                throw new Refused("the test data's relation " + e.paths() + " is no schema and table");
+            }
+            List<String> lines = new ArrayList<>(List.of(String.join(",", e.columns())));
+            e.rows().forEach(row -> lines.add(String.join(",", row)));
+            return new Protocol.PRelationalCsvTable(e.paths().get(0), e.paths().get(1), String.join("\n", lines), null);
+        }).toList(), data.sourceInformation());
     }
 
     /** {@code value}, or the data element it refers to, as the one document it is. */
