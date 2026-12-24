@@ -282,6 +282,8 @@ own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.ja
 
 own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java	43
 
+own_corpus.matched:src/test/java/com/legend/integration/FloatToDecimalIntegrationTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/integration/FoldCheckerTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/integration/GetCheckerTest.java	3
