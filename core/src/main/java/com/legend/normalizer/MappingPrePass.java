@@ -46,7 +46,8 @@ final class MappingPrePass {
      * absent from the result) or thrown under a strict one &mdash; exactly
      * the driver's own per-mapping discipline. */
     static Map<String, ResolvedMapping> run(ParsedModel parsed, ModelBuilder model,
-            java.util.@com.legend.base.Nullable Map<String, String> wallSink, LiftedViews views) {
+            java.util.@com.legend.base.Nullable Map<String, String> wallSink, LiftedViews views,
+            SynthesizedNames names) {
         Map<String, ResolvedMapping> pre = new LinkedHashMap<>();
         Map<String, MappingValidation.Findings> validated = new HashMap<>();
         for (PackageableElement el : parsed.elements()) {
@@ -56,7 +57,7 @@ final class MappingPrePass {
             try {
                 pre.put(md.qualifiedName(), MappingNormalizer.withElement(
                         md.qualifiedName(), () -> {
-                            ResolvedMapping r = prePass(md, model, views);
+                            ResolvedMapping r = prePass(md, model, views, names);
                             // VALIDATION before synthesis (step 5): the
                             // translator records every invalid set; THE
                             // DRIVER'S policy (B4) — a strict build rejects
@@ -118,7 +119,7 @@ final class MappingPrePass {
     }
 
     private static ResolvedMapping prePass(LegacyMappingDefinition authored, ModelBuilder model,
-            LiftedViews views) {
+            LiftedViews views, SynthesizedNames names) {
         LegacyMappingDefinition surface = MappingClosures.of(model).surface(authored);
         detectM2MCycles(surface);
         // the sets' OWN key text, captured BEFORE the extends pre-pass
@@ -136,7 +137,8 @@ final class MappingPrePass {
         // ONE construction (B3.3): every step rewrites the record under
         // construction and asks its closure questions of that record
         ResolvedMapping r = new ResolvedMapping(surface, surface, declaredKeys, Map.of(),
-                MappingClosures.of(model).closure(surface.qualifiedName()), views);
+                MappingClosures.of(model).closure(surface.qualifiedName()), views,
+                names.of(surface.qualifiedName()));
         r = r.withMapping(resolveExtends(r, model));
         r = r.withMapping(ImplicitInheritance.apply(r, model));
         // Pre-pass: IMPORT-SCOPE store-ref qualification (see
@@ -186,6 +188,13 @@ final class MappingPrePass {
             }
         }
         return md.withClassMappings(rewritten);
+    }
+
+    /** {@code set} of an included mapping whole: with what it takes from the set it extends, which an including mapping
+     *  that copies it up reads nowhere else. */
+    static ClassMapping withInherited(ClassMapping set, ResolvedMapping view, ModelBuilder model) {
+        return set instanceof ClassMapping.Relational relational && relational.extendsSetId() != null
+                ? flattenExtends(relational, view.visibleSets(), new LinkedHashSet<>(), view.raw(), model) : set;
     }
 
     /**

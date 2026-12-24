@@ -957,6 +957,10 @@ public class LegendHttpServer {
      *  the transport module's ({@code com.legend.server.jetty.Main}, the serving path's step 2, 2026-12-12), which
      *  calls this with its own {@code transport}: the core names none. */
     public static void launch(String[] args, Transport.Maker transport) throws IOException {
+        if (GenerateJavaCommand.asked(args)) {
+            System.exit(GenerateJavaCommand.run(args, System.out, System.err));
+            return;
+        }
         if (LoadCommand.asked(args)) {
             System.exit(LoadCommand.run(args, System.getenv(), System.out, System.err));
             return;

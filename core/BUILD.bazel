@@ -218,6 +218,14 @@ legend_java_library(
     srcs = glob(["src/main/java/com/legend/lineage/*.java"]),
     deps = ["//base", ":builtin", ":compiler", ":compiler_element_type", ":error", ":model", ":platform", ":protocol", ":sql"],
 )
+# JAVA CLASSES FROM A MODEL (docs/designs/2026-12-24-java-classes-from-a-model.md): the compiled model's classes and
+# enumerations as Java source for a person's own project. It reads the compiler's model and nothing after it.
+legend_java_library(
+    name = "javaclasses",
+    visibility = [":test_machinery"],
+    srcs = glob(["src/main/java/com/legend/javaclasses/*.java"]),
+    deps = ["//base", ":builtin", ":compiler", ":compiler_element_type", ":model", ":protocol", ":values"],
+)
 legend_java_library(
     name = "validation",
     visibility = [":test_machinery"],
@@ -366,7 +374,7 @@ legend_java_library(
     ),
     # 2026-11-09 (the full audit): no runtime library -- the server hands pure/v1 the product door and names no exec
     # class; :cache, :lowering and :setup were unused
-    deps = ["//base", "//json", ":compiler", ":compiler_element_type", ":database", ":error", ":execution", ":execution_plan", ":model", ":parser", ":plan", ":planner", ":protocol", ":lite_v1", ":result", ":saved_queries", ":sql_dialect"],
+    deps = ["//base", "//json", ":compiler", ":compiler_element_type", ":database", ":error", ":execution", ":execution_plan", ":javaclasses", ":model", ":parser", ":plan", ":planner", ":protocol", ":lite_v1", ":result", ":saved_queries", ":sql_dialect"],
 )
 
 # THE CORE'S LIBRARIES (step 9's S1, 2026-11-30, docs/records/step-9-PLAN-2026-11-28.md): the product, and no test
@@ -374,6 +382,7 @@ legend_java_library(
 # bodies names //test-runner:test_runner.
 _CORE_TARGETS = [
     "//base", "//json", ":spi", ":cache", ":values", ":error", ":diagnostics", ":lexer", ":sql", ":protocol", ":model", ":parser", ":door",
+    ":javaclasses",
     ":builtin", ":platform", ":compiler_element_type", ":sql_dialect", ":database", ":compiler", ":normalizer",
     ":lineage", ":validation", ":lowering", ":plan", ":resolver", ":setup", ":exec", ":testdatagen",
     ":execution_plan", ":result", ":planner", ":lite_v1", ":saved_queries", ":execution",
@@ -717,6 +726,9 @@ legend_java_library(
             # the product's SQL dump is :sql_dump's alone (tools/equality-measure); the measurement and its pin are
             # //test-runner's since step 9's S6, 2026-11-30
             "src/test/java/com/legend/equalitymeasure/*.java",
+            # the Java class generator's tests are :javaclasses_test's alone: they compile what it writes against
+            # Jackson, which no other core test's class path holds
+            "src/test/java/com/legend/javaclasses/*.java",
             # isNumeric's one rule run on four databases, Postgres among them: :is_numeric_probe_test's alone (J20)
             "src/test/java/com/legend/planner/IsNumericProbeTest.java",
             "src/test/java/com/legend/server/SqlIslandPostgresTest.java",
@@ -806,6 +818,9 @@ legend_java_library(
             # a guarded raise in a lambda on ClickHouse is :clickhouse_lambda_raise_test's (2026-11-20): it needs the
             # embedded ClickHouse in its runfiles
             "src/test/java/com/legend/integration/ClickHouseLambdaRaiseServerTest.java",
+            # an absent argument on Postgres runs in :window_read_through_a_list_postgres_test, which holds the
+            # embedded Postgres already
+            "src/test/java/com/legend/integration/AbsentArgumentPostgresTest.java",
             # a window's column read through a list operation on Postgres is :window_read_through_a_list_postgres_test's
             # (the H11 record's P1, 2026-11-19)
             "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
@@ -968,6 +983,31 @@ junit_test(
         ":toy_grammar",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# THE JAVA CLASS GENERATOR'S TESTS: every option compiled, the classes run, Jackson round trips, the corpus's classes.
+legend_java_library(
+    name = "javaclasses_tests_lib",
+    nullaway = False,
+    testonly = True,
+    srcs = glob(["src/test/java/com/legend/javaclasses/*.java"]),
+    deps = [
+        ":core",
+        ":core_tests_lib",
+        ":javaclasses",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+        "@maven_upstream//:com_fasterxml_jackson_core_jackson_annotations",
+        "@maven_upstream//:com_fasterxml_jackson_core_jackson_databind",
+    ],
+)
+
+junit_test(
+    name = "javaclasses_test",
+    memory_mb = 3072,
+    size = "medium",
+    select = ["--select-package=com.legend.javaclasses"],
+    runtime_deps = [":javaclasses_tests_lib"],
     visibility = ["//gates:__pkg__"],
 )
 
@@ -3172,6 +3212,7 @@ junit_test(
     memory_mb = 768,
     size = "medium",
     srcs = [
+        "src/test/java/com/legend/integration/AbsentArgumentPostgresTest.java",
         "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
     ],
     data = [
@@ -3179,7 +3220,10 @@ junit_test(
         "@embedded_postgres//:postgres",
     ],
     jvm_flags = ["-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)"],
-    select = ["--select-class=com.legend.integration.WindowReadThroughAListPostgresTest"],
+    select = [
+        "--select-class=com.legend.integration.AbsentArgumentPostgresTest",
+        "--select-class=com.legend.integration.WindowReadThroughAListPostgresTest",
+    ],
     runtime_deps = [":drivers"],
     target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
     deps = [
@@ -4144,9 +4188,9 @@ filegroup(
     visibility = ["//spec:__pkg__"],
 )
 
-# THE STRESS CORPUS'S GENERATED FILES (Bazel workplan P2-01, from spike S5): twenty-three files in the stress directory
+# THE STRESS CORPUS'S GENERATED FILES (Bazel workplan P2-01, from spike S5): twenty-six files in the stress directory
 # are outputs of //scripts/corpus's Bazel actions, diff-tested in //:generated. They are never generator INPUTS: the generators read
-# :stress_sources, which leaves all twenty-three out.
+# :stress_sources, which leaves all twenty-six out.
 stress_layout(
     name = "stress_layout",
     visibility = ["//scripts/corpus:__pkg__"],
@@ -4154,6 +4198,12 @@ stress_layout(
 
 # the committed layout (core/stress.bzl as JSON), read by the corpus generators; and the files legend-lite builds no
 # model from, which //scripts/corpus:trading_model leaves out as StressCorpus does
+# the features a refusal may name, held to the parity catalog by //scripts/corpus:refusals_test
+exports_files(
+    ["src/main/java/com/legend/error/CatalogFeature.java"],
+    visibility = ["//scripts/corpus:__pkg__"],
+)
+
 exports_files(
     [
         "src/test/java/com/legend/integration/StressExclusions.java",
@@ -4177,7 +4227,7 @@ stress_index(
     out = "src/test/resources/com/legend/integration/stress-index.txt",
 )
 
-# every stress file, the generated twenty-three included: what the corpus ratchets measure (//scripts/corpus, P2-04)
+# every stress file, the generated twenty-six included: what the corpus ratchets measure (//scripts/corpus, P2-04)
 filegroup(
     name = "stress_files",
     srcs = glob(["src/test/resources/stress/*.pure"]),
@@ -4370,6 +4420,7 @@ core_layer_queries(not_layers = {
     "core_next": "core as the generators rewrite it, for the claims generator (spec)",
     "core_next_prelude": "core_next's regenerated prelude resource",
     "core_tests_lib": "the tests' library, not product code",
+    "javaclasses_tests_lib": "the Java class generator's tests' library, not product code",
     "core_edge_tests_lib": "the edge's tests' library (core/edge_tests.bzl; F's census lines A5/A6, 2026-11-17), not product code",
     # (:test_runner, :edge_harness, :edge_service_tests, :core_runner_tests_lib, :test_program: gone with step 9's S5,
     # 2026-11-30 -- test-runner/ and compatibility/)

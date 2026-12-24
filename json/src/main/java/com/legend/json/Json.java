@@ -1426,41 +1426,71 @@ public final class Json {
 
         /**
          * The rest of a string whose characters from {@code start} to {@code pos} are plain: from {@code pos}, escapes
-         * decoded, a control character or the text's end refused -- the character-at-a-time reader's loop, and its
-         * messages at its positions.
+         * decoded, a control character or the text's end refused, each at its place. The closing quote is found
+         * first, then the characters between escapes are copied a run at a time into an array of the string's size.
          */
         private String finishString(int start) {
-            StringBuilder out = new StringBuilder(pos - start + 16);
-            out.append(src, start, pos);
+            int firstEscape = pos;
+            int escaped = 0;
+            boolean closed = false;
             while (pos < end) {
                 char c = src.charAt(pos++);
-                if (c == '"') return out.toString();
+                if (c == '"') {
+                    closed = true;
+                    break;
+                }
                 if (c == '\\') {
                     if (pos >= end) throw error("Bad escape at end of string");
                     char e = src.charAt(pos++);
                     switch (e) {
-                        case '"'  -> out.append('"');
-                        case '\\' -> out.append('\\');
-                        case '/'  -> out.append('/');
-                        case 'n'  -> out.append('\n');
-                        case 'r'  -> out.append('\r');
-                        case 't'  -> out.append('\t');
-                        case 'b'  -> out.append('\b');
-                        case 'f'  -> out.append('\f');
-                        case 'u'  -> {
+                        case '"', '\\', '/', 'n', 'r', 't', 'b', 'f' -> escaped++;
+                        case 'u' -> {
                             if (pos + 4 > end) throw error("Bad unicode escape");
-                            out.append((char) Integer.parseInt(src.substring(pos, pos + 4), 16));
+                            Integer.parseInt(src.substring(pos, pos + 4), 16);
                             pos += 4;
+                            escaped += 5;
                         }
                         default -> throw error("Invalid escape: \\" + e);
                     }
                 } else if (c < 0x20) {
                     throw error("Unescaped control character in string: 0x" + Integer.toHexString(c));
-                } else {
-                    out.append(c);
                 }
             }
-            throw error("Unterminated string");
+            if (!closed) {
+                throw error("Unterminated string");
+            }
+            int close = pos - 1;
+            char[] out = new char[close - start - escaped];
+            src.getChars(start, firstEscape, out, 0);
+            int n = firstEscape - start;
+            int at = firstEscape;
+            while (at < close) {
+                // every character from here to the quote was checked above: a backslash starts a whole escape
+                int e = at + 1;
+                switch (src.charAt(e)) {
+                    case '"'  -> out[n++] = '"';
+                    case '\\' -> out[n++] = '\\';
+                    case '/'  -> out[n++] = '/';
+                    case 'n'  -> out[n++] = '\n';
+                    case 'r'  -> out[n++] = '\r';
+                    case 't'  -> out[n++] = '\t';
+                    case 'b'  -> out[n++] = '\b';
+                    case 'f'  -> out[n++] = '\f';
+                    default -> {
+                        out[n++] = (char) Integer.parseInt(src.substring(e + 1, e + 5), 16);
+                        e += 4;
+                    }
+                }
+                at = e + 1;
+                int next = src.indexOf('\\', at);
+                if (next < 0 || next > close) {
+                    next = close;
+                }
+                src.getChars(at, next, out, n);
+                n += next - at;
+                at = next;
+            }
+            return new String(out);
         }
 
         /** Past a string, checked as {@link #parseString} checks it (each refusal its message at its place), nothing

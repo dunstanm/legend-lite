@@ -59,7 +59,7 @@ class ValidationLineTest {
         Compiler.BuiltModule module = Compiler.buildModule(Compiler.parseSources(List.of(
                 new Compiler.ModelSource("m.pure", BAD_PM_NAME))).model());
         assertTrue(module.context().findMapping("w::M").isPresent(), "the mapping still loads");
-        String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow();
+        String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow().reason();
         assertTrue(poison.contains("Can't find property 'age' in [Person, Any]"), poison);
     }
 
@@ -71,7 +71,7 @@ class ValidationLineTest {
         assertTrue(strict.getMessage().contains("Nonexistent"), strict.getMessage());
         Compiler.BuiltModule module = Compiler.buildModule(Compiler.parseSources(List.of(
                 new Compiler.ModelSource("m.pure", MISSING_JOIN))).model());
-        String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow();
+        String poison = module.context().mappingPoison("w::M", "w::Person").orElseThrow().reason();
         assertTrue(poison.contains("Nonexistent"), poison);
         // the healthy class of the same mapping stays bound
         assertTrue(module.context().mappingPoison("w::M", "w::Firm").isEmpty());

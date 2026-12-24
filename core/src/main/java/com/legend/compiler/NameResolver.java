@@ -680,28 +680,52 @@ public final class NameResolver {
         return new CallNames(fn, candidates, !nothingFound || !platform.isEmpty());
     }
 
+    /** A WRITTEN call's names: what the call arm decides for a call spelled {@code name} with {@code arity}
+     *  arguments in a section whose imports are {@code imports}, over {@code universe}. The normalizer writes a
+     *  function a mapping's own text names with them ({@code normalizer.SynthesizedNames}), as it writes a platform
+     *  call with {@link #builtCallNames}, so nothing it writes is resolved after it is written. */
+    public static CallNames writtenCallNames(String name, int arity, ImportScope imports, NameUniverse universe) {
+        Scope scope = Scope.preludeOf(imports, universe);
+        CallNames named = decide(name, resolveCallCandidates(name, scope), scope.prelude(), arity, scope.knownFqns());
+        refuseCompilersOwn(named.function(), named.referents());
+        return named;
+    }
+
+    /** A BUILT type's name ({@code com.legend.compiler.spec.Calls#type}): a primitive's bare name is reserved in
+     *  every scope, so a builder may hold one, and it becomes the full name the resolver leaves of it under the
+     *  prelude; any other name a builder holds is one the resolver already left, and stays. */
+    public static String builtTypeName(String name) {
+        return PRIMITIVE_TYPE_NAMES.contains(name) ? resolveName(name, QUERY_SCOPE) : name;
+    }
+
     /** A BUILT call's names (L7 "resolve once", step 3; {@code com.legend.compiler.spec.Calls}): what the resolver
      *  decides for the bare {@code name} at {@code arity} under the prelude alone (no imports, no own package: the
      *  sectionless-query scope), so a call the typer, a desugar or the normalizer builds is the same call the parser
      *  and the resolver would have made of the same spelling. One table per process, filled on demand: its inputs
      *  are the platform's static tables. */
     public static CallNames builtCallNames(String name, int arity) {
-        String key = name + '/' + arity;
-        CallNames hit = BUILT.get(key);
-        if (hit != null) {
-            return hit;
+        CallNames[] byArity = BUILT.get(name);
+        if (byArity != null && arity < byArity.length && byArity[arity] != null) {
+            return byArity[arity];
         }
         CallNames made = decide(name, resolveCallCandidates(name, QUERY_SCOPE), true, arity,
                 QUERY_SCOPE.knownFqns());
         if (made.found()) {
             // a trivial answer (a full name, or a bare name nothing declares) is not kept: the table holds only
             // what the platform's tables say, and a long-lived process cannot grow it with spellings
-            BUILT.putIfAbsent(key, made);
+            BUILT.compute(name, (spelling, kept) -> {
+                CallNames[] next = java.util.Arrays.copyOf(kept == null ? new CallNames[0] : kept,
+                        Math.max(arity + 1, kept == null ? 0 : kept.length));
+                next[arity] = made;
+                return next;
+            });
         }
         return made;
     }
 
-    private static final java.util.concurrent.ConcurrentHashMap<String, CallNames> BUILT =
+    /** {@link #builtCallNames}'s answers by spelling, then by arity: a lookup makes no key. An array is replaced,
+     *  never written in place, so a reader sees one whole. */
+    private static final java.util.concurrent.ConcurrentHashMap<String, CallNames[]> BUILT =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     private static Scope querycope() {
@@ -1315,7 +1339,7 @@ public final class NameResolver {
                 String className = resolveName(u.className(), scope);
                 yield className.equals(u.className()) ? u
                         : new ClassMapping.Union(className, u.setId(),
-                                u.extendsSetId(), u.root(), u.memberSetIds());
+                                u.extendsSetId(), u.root(), u.memberSetIds(), u.merge());
             }
             case ClassMapping.Inheritance ih -> {
                 String className = resolveName(ih.className(), scope);

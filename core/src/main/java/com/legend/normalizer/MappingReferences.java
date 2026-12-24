@@ -277,7 +277,7 @@ final class MappingReferences {
 
     /** The class a run of lines maps, or null where the model has none of the name (refused by that name,
      *  elsewhere). */
-    private static @com.legend.base.Nullable ClassDefinition linesClass(String owner, ModelBuilder model) {
+    static @com.legend.base.Nullable ClassDefinition linesClass(String owner, ModelBuilder model) {
         return MissProbe.knownMiss(model.knowledge().hierarchyClass(owner));
     }
 
@@ -753,7 +753,7 @@ final class MappingReferences {
      *  ({@code MappingExpansion.structure}); the chain's names are the record's, checked where the model is built. */
     static void filterJoinFromItsTable(ClassMapping.Relational rcm, ResolvedMapping md, ModelBuilder model) {
         if (rcm.sourceUrl() != null || !(rcm.filter() instanceof FilterMapping.JoinMediated jm)
-                || jm.joinType() != null) {
+                || jm.inner()) {
             return;
         }
         LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
@@ -841,11 +841,10 @@ final class MappingReferences {
     }
 
     /** MappingNormalizer.synthM2M's binding walk, up to the first binding it cannot expand yet (a local colliding
-     *  with a declared property, an explosion, an enumeration transformer); no {@code ~src} expands nothing. */
+     *  with a declared property, an explosion); no {@code ~src} expands nothing. */
     private static void m2m(ClassMapping.Pure pcm, ResolvedMapping md, ModelBuilder model) {
         // a property's enumeration mapping is one the mapping or its includes hold, by its id (legend-engine's
-        // "Can't find enumeration mapping"). The transformer itself is a gap of lite's, refused when a query needs
-        // the set; the name was let through until 2026-12-19 (legend-engine's own compile tests, testMappingIncludes)
+        // "Can't find enumeration mapping")
         for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
             String id = pb.enumMappingId();
             if (id != null && md.enumerationMappingsWithIncludes().stream()
@@ -866,8 +865,11 @@ final class MappingReferences {
                 }
                 continue;
             }
-            if (pb.explode() || pb.enumMappingId() != null) {
+            if (pb.explode()) {
                 return;
+            }
+            if (pb.enumMappingId() != null) {
+                enumMapped(pb.propertyName(), pb.enumMappingId(), pcm.className(), md, model);
             }
             String undeclared = M2mRouteGuards.undeclaredBinding(pb, tgt, md,
                     b -> model.knowledge().propertyType(tgt, b) != null);
@@ -1001,7 +1003,7 @@ final class MappingReferences {
         void run() {
             // an (INNER) ~filter's row-exploding source comes first (JoinChainEmission.innerFilteredSource): its
             // chain from the main table as written, its filter, its main table
-            if (rcm.filter() instanceof FilterMapping.JoinMediated inner && inner.joinType() != null) {
+            if (rcm.filter() instanceof FilterMapping.JoinMediated inner && inner.inner()) {
                 chain(inner.joins(), inner.sourceDb(), null, main == null ? null : main.table(), true, true);
                 filter(inner);
                 if (main != null && model.findView(main.database(), main.table()).isEmpty()
@@ -1053,7 +1055,7 @@ final class MappingReferences {
             }
             // pass 3: a join-mediated ~filter's chain. That it starts at the set's table is legend-pure's rule
             // alone (legend-engine compiles the probe j1): an edition's check, filterJoinFromItsTable
-            if (rcm.filter() instanceof FilterMapping.JoinMediated jm && jm.joinType() == null) {
+            if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {
                 chain(jm.joins(), jm.sourceDb(), null, mainTable, true, false);
             }
             // the ~filter (applyFilter); a direct one's condition is translated with no join target
@@ -1063,7 +1065,7 @@ final class MappingReferences {
                 }
                 directFilterTarget(direct, directDb);
             }
-            if (rcm.filter() instanceof FilterMapping.JoinMediated jm && jm.joinType() == null) {
+            if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {
                 filter(jm);
             }
             if (!rcm.groupBy().isEmpty()) {
@@ -1074,10 +1076,14 @@ final class MappingReferences {
                 }
                 for (PropertyMapping pm : rcm.propertyMappings()) {
                     if (GroupBySynthesis.isAggregatePm(pm)
-                            && ((PropertyMapping.Expression) pm).expression()
-                                    instanceof RelationalOperation.FunctionCall fc
+                            && GroupBySynthesis.pmAsRelationalOp(pm) instanceof RelationalOperation.FunctionCall fc
                             && fc.args().size() == 1) {
                         noTarget(fc.args().get(0));
+                    }
+                    if (pm instanceof PropertyMapping.EnumeratedColumn
+                            || pm instanceof PropertyMapping.EnumeratedExpression
+                            || pm instanceof PropertyMapping.JoinTerminalColumn jtc && jtc.enumMapped()) {
+                        terminal(pm, rcm.className(), new LinkedHashSet<>());
                     }
                 }
                 return;

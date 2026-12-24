@@ -302,7 +302,7 @@ public final class Lowerer {
         return SqlSelect.starOf(new SqlSource.Cte(cte.name(), nextAlias(), cte.outputs()));
     }
 
-    /** The equalities standing as POSITIVE CONDITIONS ({@link #asCondition}), by node, while their condition is
+    /** The comparisons standing as POSITIVE CONDITIONS ({@link #asCondition}), by node, while their condition is
      *  lowered. */
     private final java.util.Set<TypedSpec> positiveConditions =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -358,11 +358,12 @@ public final class Lowerer {
         }
     }
 
-    /** The equalities reached from {@code condition} through {@code &&} and {@code ||} alone, each with how many
+    /** The comparisons reached from {@code condition} through {@code &&} and {@code ||} alone, each with how many
      *  times it is so reached. */
     private void countPositive(TypedSpec condition, java.util.IdentityHashMap<TypedSpec, int[]> out) {
         if (condition instanceof TypedNativeCall n) {
-            if (isFamily(n, com.legend.builtin.Comparisons.EQUAL) && n.args().size() == 2) {
+            if (isFamily(n, com.legend.builtin.Comparisons.EQUAL) && n.args().size() == 2
+                    || isFamily(n, NullSemantics.GUARDED)) {
                 out.computeIfAbsent(n, k -> new int[1])[0]++;
             } else if (isFamily(n, Pure.AT_BOOLEAN_AND) || isFamily(n, Pure.AT_BOOLEAN_OR)) {
                 n.args().forEach(a -> countPositive(a, out));
@@ -400,7 +401,15 @@ public final class Lowerer {
      * Here, because every position passes here: a window's column and a reducer's input never pass {@link #scalar}.
      */
     private SqlExpr written(TypedNativeCall call, List<SqlExpr> args) {
-        SqlExpr e = Scalars.lower(call, args, implementations);
+        if (CalendarAgg.calendarCallOf(call) != null) {
+            // (a window's or a group's value has no place in the subquery that reads the calendar: read as a column)
+            if (args.stream().anyMatch(CalendarAgg::overRows)) {
+                throw new UnfoldableRef("a calendar function's argument computed over a window or a group");
+            }
+            return CalendarAgg.ofARow(call, args, () -> aliasCounter++);
+        }
+        SqlExpr e = Scalars.lower(positiveConditions.contains(call) && isFamily(call, NullSemantics.GUARDED)
+                ? NullSemantics.asTheirRowsHold(call) : call, args, implementations);
         if (e instanceof SqlExpr.Call erf && erf.fn() == SqlFn.ERF && !targetFor("erf").erf()) {
             return ErfFormula.of(erf.args().getFirst(), this::nextAlias);
         }
@@ -1766,6 +1775,11 @@ public final class Lowerer {
         return foldOrIsolate(base, "groupBy", b -> buildGroupBy(b, g));
     }
 
+    private static boolean enumeration(TypedGroupBy g, String key) {
+        return Type.requireRelationSchema(g.info().type()).columns().stream()
+                .anyMatch(c -> c.name().equals(key) && c.type() instanceof Type.EnumType);
+    }
+
     private SqlSelect buildGroupBy(SqlSelect base0, TypedGroupBy g) {
         // CALENDAR AGGREGATIONS (task G1): calendar natives in agg maps
         // LEFT-join the fiscal calendar table (twice per distinct
@@ -1783,8 +1797,9 @@ public final class Lowerer {
                     ? scalar(LambdaBinding.last(k.fn().get()), (v, name) -> resolveOrThrow(base, name))
                     : resolveOrThrow(base, k.column());
             // an enum-DECODE key groups on its RAW source (C1.4, engine
-            // parity); the projection keeps the decoded name
-            SqlExpr key = com.legend.sql.DecodeShapes.sourceExpr(e).orElse(e);
+            // parity); the projection keeps the decoded name. A String's own
+            // CASE of the same shape groups on what it answers
+            SqlExpr key = enumeration(g, k.column()) ? com.legend.sql.DecodeShapes.sourceExpr(e).orElse(e) : e;
             // a NULL key (a typed empty: a property no class declares) groups
             // as a value of the contract's declared type, CAST(NULL AS t): a
             // constant key is an expression only where it is typed (Postgres,
@@ -1863,6 +1878,16 @@ public final class Lowerer {
         }
         List<SqlExpr.CheckedDefects.Hoist> hoists = new ArrayList<>();
         for (var child : g.nested()) {
+            if (child.defectsOnly()) {
+                enclosing.push(own);
+                try {
+                    CheckedEnvelope.childTerm(fr, serializeGraph(child.node(), false),
+                            child, hoists, this::nextAlias, List.of());
+                } finally {
+                    enclosing.pop();
+                }
+                continue;
+            }
             kv.add(new SqlExpr.StringLit(child.property()));
             if (child.node().arrayWrap()) {
                 arrayProps.add(child.property());
@@ -2165,16 +2190,9 @@ public final class Lowerer {
             throw new IllegalStateException("aggregate reduce must be a native reducer call, got "
                     + reduceBody.getClass().getSimpleName());
         }
-        // A SCALAR around the reducer — y|$y->average()->round(), or the
-        // reducer inside an arithmetic run (y|$y->sum() * 2 = times([sum(y), 2]))
-        SqlExpr around = aroundReducer(base, a, call);
-        if (around != null) {
-            return around;
-        }
-        // A SCALAR OVER SEVERAL REDUCERS, no condition (y|$y->max()->toOne() - $y->min()->toOne(): a range, the DataCube
-        // timeseries library's overPeriod, 2026-10-27) -- each reducer the aggregate it is, the arithmetic around them
-        // the scalar's, as under a condition
-        if (Aggregates.reducerOrNull(call.callee()) == null) {
+        // A SCALAR around reducers (y|$y->average()->round(), y|$y->sum() * 2, a range y|$y->max() - $y->min()): each
+        // reducer the aggregate it is, the arithmetic around them the scalar's, as under a condition
+        if (!reduces(a, call)) {
             return overReducers(base, a, reduceBody);
         }
         SqlAgg.Fn fn = Aggregates.reducerFor(call.callee());
@@ -2197,37 +2215,40 @@ public final class Lowerer {
                     o.ascending(), Sorts.nullsOf(new TypedSort.TypedSortKey("", o.ascending(),
                             o.nullOrder()), false), null));
         }
-        // Reducer EXTRA arguments (joinStrings('_') carries its separator;
-        // percentile carries p [+ ascending, continuous]): literal args ride
-        // along after the value; variable refs are the reducer's own
-        // collection params; anything ELSE is unsupported and must be LOUD.
+        // A reducer's arguments, each by its place. First the group's values: the reduce's own collection, bare, made
+        // distinct or cast. Then its constants (joinStrings('_') carries its separator; percentile carries p
+        // [+ ascending, continuous]): a literal, or a variable that is not the reduce's (a query's parameter), bound as
+        // the value it is. Anything ELSE is unsupported and must be LOUD. Read by their kind until the parity
+        // program's aggregates (2026-12-24), any variable was taken for the collection: joinStrings($separator)
+        // dropped its separator, and a reducer over a parameter's list answered the group's figure.
         List<SqlExpr> extra = new ArrayList<>();
         List<Boolean> flags = new ArrayList<>();
         TypedCast valueCast = null;
         boolean distinctValues = false;
         boolean descending = false;
-        for (TypedSpec argSpec : call.args()) {
-            if (argSpec instanceof TypedNativeCall dn
-                    && dn.callee().qualifiedName().equals(
-                            "meta::pure::functions::collection::distinct")
-                    && dn.args().size() == 1
-                    && dn.args().get(0) instanceof TypedVariable) {
-                // y|$y->distinct()->count(): DISTINCT inside the SQL
-                // aggregate (engine: count(distinct(col)))
-                distinctValues = true;
-            } else if (argSpec instanceof TypedCBoolean b) {
+        TypedSpec values = call.args().get(0);
+        if (values instanceof TypedNativeCall dn
+                && dn.callee().qualifiedName().equals(
+                        "meta::pure::functions::collection::distinct")
+                && dn.args().size() == 1
+                && theCollection(a, dn.args().get(0))) {
+            // y|$y->distinct()->count(): DISTINCT inside the SQL
+            // aggregate (engine: count(distinct(col)))
+            distinctValues = true;
+        } else if (values instanceof TypedCast vc && theCollection(a, vc.source())) {
+            // $x->cast(@T)->plus(): the grouped VALUES cast before
+            // reducing — a value-cast on the aggregated expression.
+            valueCast = vc;
+        } else if (!theCollection(a, values)) {
+            throw notAReducersArgument(values);
+        }
+        for (TypedSpec argSpec : call.args().subList(1, call.args().size())) {
+            if (argSpec instanceof TypedCBoolean b) {
                 flags.add(b.value());
-            } else if (constantArgument(argSpec)) {
+            } else if (constantArgument(argSpec) || argSpec instanceof TypedVariable && !theCollection(a, argSpec)) {
                 extra.add(scalar(argSpec, (v, name) -> resolveOrThrow(base, name)));
-            } else if (argSpec instanceof TypedCast vc
-                    && vc.source() instanceof TypedVariable) {
-                // $x->cast(@T)->plus(): the grouped VALUES cast before
-                // reducing — a value-cast on the aggregated expression.
-                valueCast = vc;
-            } else if (!(argSpec instanceof TypedVariable)) {
-                throw new IllegalStateException("aggregate reducer argument of kind "
-                        + argSpec.getClass().getSimpleName()
-                        + " is not supported (literals only)");
+            } else {
+                throw notAReducersArgument(argSpec);
             }
         }
         Aggregates.AggFlavor flavor = Aggregates.aggFlavor(fn, flags, extra.size());
@@ -2578,48 +2599,29 @@ public final class Lowerer {
         };
     }
 
-    /** The scalar-around-the-reducer shape: the ONE reducer among the
-     *  operands (direct, or inside an arithmetic run) lowers as the
-     *  aggregate, the rest as literals (no row scope), the scalar's rule
-     *  applies around it; null for any other shape. */
-    private @com.legend.base.Nullable SqlExpr aroundReducer(SqlSelect base, TypedAggCol a,
-            TypedNativeCall call) {
-        if (Aggregates.reducerOrNull(call.callee()) != null || call.args().isEmpty()) {
-            return null;
+    /** Whether {@code call} reduces the group's values: a reducer whose values, its first argument, read the reduce's
+     *  own collection. One over anything else is a scalar (a query parameter's list; a {@code plus} written between
+     *  values, {@code $y->sum() + 1}, whose operands are a list in place and no group). An ema is its window's fold
+     *  wherever it is written: any other value in its values' place is refused by name
+     *  ({@link #requireEmaArguments}). */
+    private static boolean reduces(TypedAggCol a, TypedNativeCall call) {
+        SqlAgg.Fn fn = Aggregates.reducerOrNull(call.callee());
+        if (fn == null || call.args().isEmpty()) {
+            return false;
         }
-        List<TypedNativeCall> reducers = new ArrayList<>();
-        for (TypedSpec arg : call.args()) {
-            for (TypedSpec e : arg instanceof TypedCollection run ? run.elements() : List.of(arg)) {
-                if (e instanceof TypedNativeCall rc && Aggregates.reducerOrNull(rc.callee()) != null) {
-                    reducers.add(rc);
-                }
-            }
-        }
-        if (reducers.size() != 1) {
-            return null;
-        }
-        TypedNativeCall reducer = reducers.get(0);
-        SqlExpr inner = aggValue(base, new TypedAggCol(a.name(), a.map(),
-                new TypedLambda(a.reduce().parameters(),
-                        List.of(reducer), a.reduce().info()),
-                a.order()));
-        java.util.function.Function<TypedSpec, SqlExpr> operand =
-                e -> e == reducer ? inner : scalar(e, noScope());
-        List<SqlExpr> wrapped = new ArrayList<>();
-        for (TypedSpec arg : call.args()) {
-            wrapped.add(arg instanceof TypedCollection run ? listLiteral(run, operand) : operand.apply(arg));
-        }
-        return written(call, wrapped);
+        return fn == SqlAgg.Fn.EMA || readsTheCollection(a, call.args().get(0))
+                && !(call.args().get(0) instanceof TypedCollection run
+                        && run.elements().stream().anyMatch(e -> !(e instanceof TypedVariable)));
     }
 
-    /** A reduce body of SEVERAL REDUCERS under a condition, or one reducer under a cast: each reducer of the reduce's
+    /** A reduce body of reducers under a condition, a cast or a scalar: each reducer of the reduce's
      *  collection lowers as the aggregate it is (one reducer's agg column, {@link #aggValue}), the condition, its arms,
      *  the casts and the arithmetic around them by the scalar's rule -- one CASE, which {@link Windows#windowize}
      *  windows reducer by reducer. A read of the collection other than a reducer's is the scalar rule's error (no row
      *  scope). */
     private SqlExpr overReducers(SqlSelect base, TypedAggCol a, TypedSpec e) {
         return switch (e) {
-            case TypedNativeCall c when Aggregates.reducerOrNull(c.callee()) != null -> aggValue(base,
+            case TypedNativeCall c when reduces(a, c) -> aggValue(base,
                     new TypedAggCol(a.name(), a.map(), new TypedLambda(a.reduce().parameters(), List.of(c), a.reduce().info()),
                             a.order()));
             case TypedIf i -> {
@@ -2628,6 +2630,16 @@ public final class Lowerer {
                 yield LeanRules.ofCase(MixedEncoding.lubCase(i.info().type(), thenB, elseB,
                         asCondition(i.condition(), () -> overReducers(base, a, i.condition())),
                         overReducers(base, a, thenB), elseB == null ? new SqlExpr.NullLit() : overReducers(base, a, elseB)));
+            }
+            // whether a group holds a value: their count
+            case TypedNativeCall c when c.args().size() == 1 && theCollection(a, c.args().get(0))
+                    && (isFamily(c, Pure.AT_COLLECTION_IS_EMPTY) || isFamily(c, Pure.AT_COLLECTION_IS_NOT_EMPTY)) -> {
+                TypedSpec value = aggSelectorBody(a);
+                boolean empty = isFamily(c, Pure.AT_COLLECTION_IS_EMPTY);
+                yield SqlExpr.Call.of(empty ? SqlFn.LESS : SqlFn.GREATER,
+                        new SqlAgg.Reducer(SqlAgg.Fn.COUNT, value instanceof TypedVariable ? List.of()
+                                : List.of(scalar(value, (v, name) -> resolveOrThrow(base, name))), false, List.of()),
+                        new SqlExpr.IntLit(empty ? 1 : 0));
             }
             case TypedNativeCall c -> {
                 List<SqlExpr> args = new ArrayList<>();
@@ -2647,6 +2659,16 @@ public final class Lowerer {
             case TypedCast c when readsTheCollection(a, c.source()) -> cast(c, overReducers(base, a, c.source()));
             default -> scalar(e, noScope());
         };
+    }
+
+    /** Whether {@code e} is the reduce's collection itself: a variable of {@code a}'s reduce parameters. */
+    private static boolean theCollection(TypedAggCol a, TypedSpec e) {
+        return e instanceof TypedVariable v && a.reduce().parameters().contains(v.name());
+    }
+
+    private static IllegalStateException notAReducersArgument(TypedSpec argSpec) {
+        return new IllegalStateException("aggregate reducer argument of kind " + argSpec.getClass().getSimpleName()
+                + " is not supported (literals only)");
     }
 
     /** Whether {@code e} reads the reduce's collection: one of {@code a}'s reduce parameters. */
@@ -4169,26 +4191,19 @@ public final class Lowerer {
         // is declared many and is ONE value a row (Equalities.oneValue). The final review of the closing batch, X1:
         // asked for a list's length, a number was "empty" on SQLite (its JSON length is 0) and a database error on
         // DuckDB and H2
-        return Equalities.oneValue(where) ? Equalities.isNone(where) : Scalars.emptiness(side, withoutEmptySlots(side, where));
+        return Equalities.oneValue(where) ? Equalities.isNone(where) : Scalars.emptiness(side, CollectionLanes.withoutEmptySlots(side, where));
     }
 
-    /** {@code where}, the list value {@code side} lowers to, with its empty slots dropped where it may hold one: a
-     *  slot is no element, so a list of them alone holds nothing (step 6B, slice 5: counted as it stood, an empty
-     *  optional value through a filter was "some", and two sides that both held nothing were not the same). */
-    private static SqlExpr withoutEmptySlots(TypedSpec side, SqlExpr where) {
-        // (a mixed list keeps its own size: its positions are its elements, and a wrapper would hide it from the rule
-        // that counts them -- the audit of slice 5's last fixes, finding 2)
-        // (only where the query's text shows the list is built with such slots: this is a count, no comparison of
-        // two list values, and a filter written on suspicion grew two of core's statements -- the SQL size pin)
-        return Equalities.aList(where) && !(where instanceof SqlExpr.TaggedList || where instanceof SqlExpr.CompactList)
-                && CollectionLanes.buildsEmptySlots(side) ? new SqlExpr.CompactList(where) : where;
+    /** {@code list} lowered to be read by position: its elements alone. */
+    private SqlExpr listOf(TypedSpec list, ColumnResolver columns) {
+        return CollectionLanes.withoutEmptySlots(list, scalar(list, columns));
     }
 
     /** {@code side}, declared many and read by no statement of its own, evaluated where it stands: the one value
      *  the SQL carries it as, or "none, or some" of the list it is. */
     private static SqlExpr readWhereItStands(TypedSpec side, SqlExpr where) {
         return Equalities.oneValue(where) ? where
-                : Equalities.noneOrSome(Scalars.emptiness(side, withoutEmptySlots(side, where)));
+                : Equalities.noneOrSome(Scalars.emptiness(side, CollectionLanes.withoutEmptySlots(side, where)));
     }
 
     /** Every value of {@code side}, a computed list, READ by the planner's statement that folds them to one
@@ -4694,9 +4709,9 @@ public final class Lowerer {
             // column types and an instance's rawType, so equality compares
             // paths and a reader resolves a namesake; a
             // printer takes the name (Scalars.pureToString)
-            case com.legend.compiler.spec.typed.TypedTypeRef tr ->
-                    new SqlExpr.StringLit(com.legend.compiler.element.type.PlatformTypes
-                            .typeValuePath(tr.target()));
+            case com.legend.compiler.spec.typed.TypedTypeRef tr when Stamps.isMany(tr) -> new SqlExpr.NullLit();   // @[m]: no value
+            case com.legend.compiler.spec.typed.TypedTypeRef tr -> new SqlExpr.StringLit(
+                    com.legend.compiler.element.type.PlatformTypes.typeValuePath(tr.target()));
             case com.legend.compiler.spec.typed.TypedPackageableRef pr
                     when pr.info().type() instanceof
                             com.legend.compiler.element.type.Type.GenericType g
@@ -4756,14 +4771,14 @@ public final class Lowerer {
             // six collection ops were hard Binder errors on singletons)
             case TypedSlice s when !Type.relationValued(s.source().info()) ->
                     ListEncodings.slice(
-                            PureSql.asList(scalar(s.source(), columns),
+                            PureSql.asList(listOf(s.source(), columns),
                                     !CollectionLanes.c1Literal(s.source())),
                             scalar(s.start(), columns),
                             scalar(s.stop(), columns),
                             !com.legend.builtin.Pure.AT_LEGEND_LITE_SLICE_AS_THE_DATABASE.contains(s.function()));
             // drop(n): the suffix from n+1; negative n drops nothing (PCT).
             case TypedDrop d when !Type.relationValued(d.source().info()) -> {
-                SqlExpr src = PureSql.asList(scalar(d.source(), columns),
+                SqlExpr src = PureSql.asList(listOf(d.source(), columns),
                         !CollectionLanes.c1Literal(d.source()));
                 yield SqlExpr.Call.of(SqlFn.LIST_SLICE, src,
                         ListEncodings.onePlus(ListEncodings.clamp0(scalar(d.count(), columns))),
@@ -4773,7 +4788,7 @@ public final class Lowerer {
             // matters because DuckDB reads a negative bound FROM THE END.
             case TypedLimit t when !Type.relationValued(t.source().info()) ->
                     SqlExpr.Call.of(SqlFn.LIST_SLICE,
-                            PureSql.asList(scalar(t.source(), columns),
+                            PureSql.asList(listOf(t.source(), columns),
                                     !CollectionLanes.c1Literal(t.source())),
                             new SqlExpr.IntLit(1),
                             ListEncodings.clamp0(scalar(t.count(), columns)));
