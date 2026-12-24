@@ -45,6 +45,7 @@ class FetchedArraysInAnyOrderTest {
             Class t::RawFirm { name: String[1]; names: String[*]; }
             Class t::ReadFirm { name: String[1]; names: String[*]; }
             Association t::Staff { employer: t::Firm[0..1]; ranked: t::Ranked[*]; }
+            Association t::Play { cat: t::Cat[0..1]; toys: t::Ranked[*]; }
             function t::byName(): meta::pure::metamodel::relation::Relation<Any>[1]
             {
               #>{t::DB.PERSON}#->sort(~NAME->ascending())
@@ -92,6 +93,7 @@ class FetchedArraysInAnyOrderTest {
                 +firmId: Integer[1]: FIRM
               }
               t::Staff: ModelJoin { {employer: t::Firm[1], ranked: t::Ranked[1] | $employer.id == $ranked.firmId} }
+              t::Play: ModelJoin { {cat: t::Cat[1], toys: t::Ranked[1] | $cat.ID == $toys.firmId} }
             )
             Mapping t::Companies
             (
@@ -242,6 +244,16 @@ class FetchedArraysInAnyOrderTest {
                 "[{\"ID\":1,\"name\":\"Rex\",\"toys\":[{\"kind\":\"ball\"},{\"kind\":\"rope\"}]},{\"ID\":1,\"name\":\"Tom\"}]",
                 "[{\"ID\":1,\"name\":\"Rex\",\"toys\":[{\"kind\":\"rope\"},{\"kind\":\"ball\"}]},{\"ID\":1,\"name\":\"Tom\"}]");
         fails(pets, tree, "[{\"ID\":1,\"name\":\"Rex\",\"toys\":[{\"kind\":\"ball\"},{\"kind\":\"bone\"}]},{\"ID\":1,\"name\":\"Tom\"}]");
+    }
+
+    @Test
+    @DisplayName("two subtypes' arrays under one name, one of them sorted: in the order written")
+    void ofTwoSubtypesOneSorted() {
+        String tree = "t::Pet{name,->subType(@t::Dog){toys{kind}},->subType(@t::Cat){toys{name}}}";
+        String pets = "t::Pet.all()->sortBy(p|$p.name)";
+        String rex = "{\"name\":\"Rex\",\"toys\":[{\"kind\":\"rope\"},{\"kind\":\"ball\"}]}";
+        passes(pets, tree, "[" + rex + ",{\"name\":\"Tom\",\"toys\":[{\"name\":\"Adam\"},{\"name\":\"Kim\"},{\"name\":\"Zoe\"}]}]");
+        fails(pets, tree, "[" + rex + ",{\"name\":\"Tom\",\"toys\":[{\"name\":\"Kim\"},{\"name\":\"Adam\"},{\"name\":\"Zoe\"}]}]");
     }
 
     @Test

@@ -316,7 +316,7 @@ own_corpus.matched:src/test/java/com/legend/integration/EqualityOfOptionalValues
 
 own_corpus.matched:src/test/java/com/legend/integration/ExtendedSetOverridesTest.java	16
 
-own_corpus.matched:src/test/java/com/legend/integration/FetchedArraysInAnyOrderTest.java	21
+own_corpus.matched:src/test/java/com/legend/integration/FetchedArraysInAnyOrderTest.java	22
 
 own_corpus.matched:src/test/java/com/legend/integration/FilterThroughJoinsTest.java	5
 

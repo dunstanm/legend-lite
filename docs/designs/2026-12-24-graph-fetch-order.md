@@ -15,15 +15,24 @@ SELECT json_group_array(json_object('name', t0.NAME, 'people',
 ```
 
 It was written on 2026-07-29 so that five of legend-engine's tests would compare in a stable order. Tests and product
-share one compiler, so the product got it too. On DuckDB, over 3 million objects:
+share one compiler, so the product got it too. legend-engine writes no such sort (`relationalGraphFetch.pure`,
+4.145.0), so removing it brings lite closer to upstream.
+
+A database must read every row before it can sort, so nothing streams until then. Through the product on DuckDB, with 4
+threads, over a table stored in its key's order and over one that is not (medians of three runs):
 
 | | with the sort | without |
 |---|---|---|
-| the first object arrives after | 170 ms | 20 ms |
-| the whole answer | 1,019 ms | 570 ms |
+| 3 million objects: the first arrives after | 113 / 156 ms | 27 / 24 ms |
+| the whole answer | 384 / 525 ms | 545 / 539 ms |
+| 300,000 objects, 3 million in their arrays: the first | 995 / 942 ms | 383 / 439 ms |
+| the whole answer | 1,115 / 1,066 ms | 884 / 969 ms |
+| the memory DuckDB takes for 3 million, beyond the table | 225 MB | 5 MB |
 
-A database must read every row before it can sort, so nothing streams until then. legend-engine writes no such sort
-(`relationalGraphFetch.pure`, 4.145.0), so removing it brings lite closer to upstream.
+**The whole answer of a fetch with no arrays gets no faster, and slower over a table stored in key order.** DuckDB
+streams an unsorted answer in the table's order, so its threads wait on each other: four are no faster than one. Every
+unsorted query of the product streams so today. With DuckDB's `preserve_insertion_order=false` that fetch takes about
+240 ms, but an unsorted answer's order would then change from run to run: the user's choice, not made here.
 
 ## The rulings it rests on
 
