@@ -75,7 +75,7 @@ final class M2mRouteGuards {
     static java.util.List<String> mappedAgain(ClassMapping cm, ModelBuilder model) {
         java.util.List<String> again = new java.util.ArrayList<>();
         if (cm instanceof ClassMapping.Pure pcm) {
-            ClassDefinition tgt = MissProbe.knownMiss(model.knowledge().hierarchyClass(pcm.className()));
+            ClassDefinition tgt = MappingReferences.linesClass(pcm.className(), model);
             java.util.Set<String> seen = new java.util.HashSet<>();
             for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
                 String key = pb.local() ? pb.propertyName()

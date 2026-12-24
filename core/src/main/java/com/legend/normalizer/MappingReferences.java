@@ -277,7 +277,7 @@ final class MappingReferences {
 
     /** The class a run of lines maps, or null where the model has none of the name (refused by that name,
      *  elsewhere). */
-    private static @com.legend.base.Nullable ClassDefinition linesClass(String owner, ModelBuilder model) {
+    static @com.legend.base.Nullable ClassDefinition linesClass(String owner, ModelBuilder model) {
         return MissProbe.knownMiss(model.knowledge().hierarchyClass(owner));
     }
 
