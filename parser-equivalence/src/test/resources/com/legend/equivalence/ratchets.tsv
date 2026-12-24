@@ -43,6 +43,7 @@
 # own_corpus.rejected:src/test/java/com/legend/javaclasses/GeneratedClassesRunTest.java 0 -> 1 (2026-12-24, PR #482, the Java class generator): its model of what the generator refuses holds a class with a property typed Relation<(x:Integer)>, which the reference parser refuses and lite reads; the generator's refusal of that property by name is what the test asserts. The file's other 2 elements match
 # own_corpus.rejected:src/test/java/com/legend/javaclasses/TrickyModelsTest.java 0 -> 1 (2026-12-24, PR #482, the Java class generator's review fixes): its model of defaults is a text whose two negative defaults (= -1, = -2.5) the test fills into a %s, so the piece alone is no program. legend-pure's grammar reads a negative number as a default (M3CoreParser.g4, instanceLiteral) and lite follows it; legend-engine's refuses one (run on the engine runner: Unexpected token). The generator writing each as a Java literal is what the test asserts. The file's other elements match
 # own_corpus.rejected:src/test/java/com/legend/rcorpus/MappingFeatureTests.java 0 -> 1, a new test file (2026-12-24, step 5 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it writes legend-engine's mapping feature tests as SemiStructuredTests writes the others; one piece is in both files, and the sweep counts it in the first
+# own_corpus.rejected:src/test/java/com/legend/parser/MaterializedViewTest.java 0 -> 1, a new test file (2026-12-24, the first pull request of step 2 of docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user that day): its stores, a database that includes the ###Lakehouse ingests its views are in and read, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)
 # own_corpus.rejected:src/test/java/com/legend/integration/TableIsOneValueTest.java 0 -> 1 (2026-12-24, PR #525's review): its one generic function, nd::pick<T>, a piece of its own beside the model. legend-pure declares its own functions with type parameters (first<T>, head<T>) and lite reads them; legend-engine's grammar reads none on a function, so the reference parser refuses the piece. A table's first() written in such a function is what the test asserts. The file's other elements match
 mutation.deck	950
 
@@ -298,7 +299,7 @@ own_corpus.matched:src/test/java/com/legend/integration/DistinctMappingIntegrati
 
 own_corpus.matched:src/test/java/com/legend/integration/DuckDBIntegrationTest.java	262
 
-own_corpus.matched:src/test/java/com/legend/integration/DynaFunctionIntegrationTest.java	104
+own_corpus.matched:src/test/java/com/legend/integration/DynaFunctionIntegrationTest.java	107
 
 own_corpus.matched:src/test/java/com/legend/integration/EdgeCasesGoldenTest.java	1
 
@@ -326,7 +327,7 @@ own_corpus.matched:src/test/java/com/legend/integration/FunctionSuitesTest.java	
 
 own_corpus.matched:src/test/java/com/legend/integration/GetCheckerTest.java	3
 
-own_corpus.matched:src/test/java/com/legend/integration/GraphFetchCheckedIntegrationTest.java	27
+own_corpus.matched:src/test/java/com/legend/integration/GraphFetchCheckedIntegrationTest.java	29
 
 own_corpus.matched:src/test/java/com/legend/integration/IncludeDataSpaceTest.java	17
 
@@ -561,6 +562,8 @@ own_corpus.matched:src/test/java/com/legend/parser/CleanSheetProtocolShapeTest.j
 own_corpus.matched:src/test/java/com/legend/parser/DocumentationTest.java	16
 
 own_corpus.matched:src/test/java/com/legend/parser/ElementParserTest.java	149
+
+own_corpus.matched:src/test/java/com/legend/parser/MaterializedViewTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/parser/SectionGrammarRegistryTest.java	1
 
@@ -1057,6 +1060,8 @@ own_corpus.rejected:src/test/java/com/legend/parser/IngestAccessorTest.java	1
 own_corpus.rejected:src/test/java/com/legend/parser/KafkaConnectionTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/parser/LakehouseIngestTest.java	2
+
+own_corpus.rejected:src/test/java/com/legend/parser/MaterializedViewTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/parser/PureMappingEndTest.java	1
 

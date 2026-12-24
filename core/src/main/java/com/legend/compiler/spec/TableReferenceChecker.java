@@ -33,7 +33,19 @@ final class TableReferenceChecker {
     private TableReferenceChecker() {
     }
 
-    static TypedSpec check(Typer t, AppliedFunction af, Env env) {
+    /** A table reference's names as written: its {@code database}; the table's name as the model keeps it,
+     *  {@code resolved} with its schema and {@code bare} without; whether the schema is the default one, spelled
+     *  ({@code strictDefault}); and whether it is the island form ({@code accessor}) or the native's call. */
+    record Named(String database, String resolved, String bare, boolean strictDefault, boolean accessor) {
+
+        /** The name a scan carries, and a view is found by: the default schema's tables by their bare names. */
+        String carried() {
+            return strictDefault ? bare : resolved;
+        }
+    }
+
+    /** The names {@code af} is written with; a call that is not a table reference's refused. */
+    static Named named(AppliedFunction af) {
         int n = af.parameters().size();
         // Two spellings: the #>{db.TABLE}# desugar (db, 'TABLE') and the
         // REAL engine 3-arg form (db, 'SCHEMA', 'TABLE') —
@@ -73,6 +85,20 @@ final class TableReferenceChecker {
                 name = schemaName + "." + name;
             }
         }
+        return new Named(dbRef.fullPath(), name, tableBare, strictDefault, n == 2);
+    }
+
+    /** The materialized view of an ingest that {@code named} reads, which has no table in the model since its columns
+     *  are its function's ({@link ViewReads}): found where a table of its ingest would be, in the one order a read's
+     *  name is looked up in ({@code StoreLookups.findDatasetOwner}). Null where the name is a table's, a relational
+     *  view's, or nothing the model has. */
+    static com.legend.model.IngestDefinition.@com.legend.base.Nullable View view(
+            com.legend.compiler.element.ModelContext model, Named named) {
+        return model.findIngestView(named.database(), named.resolved()).orElse(null);
+    }
+
+    /** {@code named} typed as a read of the table, or of the relational view, the model has by that name. */
+    static TypedSpec check(Typer t, Named named) {
         // Validate the call against the registered native signature — never
         // ignored: upstream's tableReference(database:Database[1],
         // schemaName:String[1], tableName:String[1]) — the #>{db.T}# desugar
@@ -81,9 +107,10 @@ final class TableReferenceChecker {
         // so the signature is the FORM's at arity 3, not the call's own record
         InferenceKernel.Resolution sig = t.tableReferenceSignature();
 
-        final String resolvedName = name;
+        String database = named.database();
+        final String resolvedName = named.resolved();
         java.util.Optional<com.legend.compiler.element.TypedTable> table =
-                t.model().findTable(dbRef.fullPath(), resolvedName);
+                t.model().findTable(database, resolvedName);
         if (table.isEmpty()) {
             // #>{db.View}# — a VIEW is a lifted zero-arg relation function
             // (E.5, docs/VIEWS_COMPILED_ONCE_HOMEWORK_2026_09_22.md §7): its
@@ -92,9 +119,8 @@ final class TableReferenceChecker {
             // user-call splice) — every user call inlines, a view's too.
             // Reached through the include closure like a table (the lifted
             // function is named by the OWNING database).
-            String viewName = strictDefault ? tableBare : resolvedName;
             java.util.Optional<com.legend.compiler.element.TypedFunction> lifted =
-                    t.model().findViewFunction(dbRef.fullPath(), viewName);
+                    t.model().findViewFunction(database, named.carried());
             if (lifted.isPresent()) {
                 // a CALL to the lifted function, typed from its DECLARED
                 // signature like every call (the view's relation type, read
@@ -106,21 +132,20 @@ final class TableReferenceChecker {
                         lifted.get(), List.of(), new ExprType(
                                 lifted.get().returnType(), lifted.get().returnMultiplicity()));
             }
-            if (!t.model().isDatabase(dbRef.fullPath())) {
+            if (!t.model().isDatabase(database)) {
                 // the database itself is missing: said so, not as one of its tables. legend-engine words a mapping's
                 // table reference so (HelperRelationalBuilder.getDatabase: "Can't find database"), but a query's
                 // accessor #>{db.T}# as a missing STORE (PureModel.getStore, PureModel.java:1241; its REPL's
                 // TestCompleter.java:77). Both reach this one checker, which cannot tell them apart: the accessor's
                 // words stay a known difference (stage B's B1 audit, 2026-11-20; register S391, PROPOSED), to fix where the
                 // reference's origin is known
-                throw new TypeInferenceException(com.legend.error.CompileKind.MISSING, java.util.List.of("database", dbRef.fullPath()));
+                throw new TypeInferenceException(com.legend.error.CompileKind.MISSING, java.util.List.of("database", database));
             }
             throw new TypeInferenceException(
-                    "unknown table '" + resolvedName + "' in database '" + dbRef.fullPath() + "'");
+                    "unknown table '" + resolvedName + "' in database '" + database + "'");
         }
         com.legend.compiler.element.TypedTable typed = table.get();
-        String carried = strictDefault ? tableBare : resolvedName;
-        return new TypedTableReference(dbRef.fullPath(), carried,
+        return new TypedTableReference(database, named.carried(),
                 // the literal IS the store accessor (upstream: RelationStoreAccessor<T>
                 // extends Relation<T>) — every Relation<T> formal admits it through the
                 // declared hierarchy, and write's RelationElementAccessor<T> demands it
@@ -129,8 +154,8 @@ final class TableReferenceChecker {
                         java.util.List.of(typed.rows())), sig.output().multiplicity()),
                 // a TABULAR FUNCTION is read as a call; the table's and its schema's names declared quoted are
                 // carried to the scan as data (NameQuoting); its declared primary key (KeyedCounts)
-                n == 2, null, typed.quotedColumns(), typed.function(), typed.storedTypes(), typed.quoted(),
-                typed.schemaQuoted(), typed.key(), dbRef.fullPath());
+                named.accessor(), null, typed.quotedColumns(), typed.function(), typed.storedTypes(), typed.quoted(),
+                typed.schemaQuoted(), typed.key(), database);
     }
 
     /**

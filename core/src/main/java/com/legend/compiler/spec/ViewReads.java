@@ -1,0 +1,133 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.compiler.spec;
+
+import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Multiplicity;
+import com.legend.compiler.element.type.PlatformTypes;
+import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedGetAll;
+import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedTableReference;
+import com.legend.compiler.spec.typed.TypedUserCall;
+import com.legend.compiler.spec.typed.TypedViewRelation;
+import com.legend.error.TypeInferenceException;
+import com.legend.model.IngestDefinition;
+import com.legend.protocol.IngestWords;
+import com.legend.sql.SqlDdl;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * An ingest's materialized view read as a relation (docs/designs/2026-12-24-materialized-views-and-availability.md,
+ * step 2): a dataset made by a function of other datasets ({@link IngestDefinition#isView}). The model keeps no table for one, since its columns are
+ * its function's, and a function is typed on demand (AGENTS.md invariant 6): the typer types it at each read of the
+ * view ({@code Typer.readFunction}), as it types an access point's. The read is then a read of the view's table, in the
+ * schema its ingest's dataset group names: the function's columns, then those its write mode adds. What lands the
+ * table's rows is the planner's.
+ */
+final class ViewReads {
+
+    private ViewReads() {
+    }
+
+    /** The read of {@code view}'s table, {@code store} the store the read names and {@code body} its function's as
+     *  typed: what it reads and what it gives held to what a view's table can be, each refusal by name. */
+    static TypedSpec read(ModelContext model, IngestDefinition.View view, TypedSpec body, String store,
+            boolean accessor, Multiplicity one) {
+        String where = "the view " + view.name();
+        Type.RelationType function = Type.relationSchema(body.info().type());
+        if (function == null) {
+            throw new TypeInferenceException(where + "'s function returns " + body.info().type().typeName()
+                    + ", not a relation whose columns are known: a view is a table of its function's rows");
+        }
+        if (!function.dynamicColumns().isEmpty()) {
+            throw new TypeInferenceException(where + "'s function gives columns that its rows decide: a view is a table,"
+                    + " whose columns are fixed");
+        }
+        reads(model, where, body);
+        List<String> key = view.dataset().primaryKey();
+        boolean milestoned = "batch_milestoned".equals(view.ingest().writeModeOf(view.dataset()));
+        List<Type.Column> rows = new ArrayList<>();
+        Map<String, SqlDdl.ColumnType> stored = new LinkedHashMap<>();
+        for (Type.Column c : function.columns()) {
+            if (milestoned && IngestWords.MILESTONES.contains(c.name())) {
+                throw new TypeInferenceException(where + "'s function gives the column '" + c.name()
+                        + "', which its batch milestoning adds");
+            }
+            rows.add(key.contains(c.name()) ? new Type.Column(c.name(), c.type(), Multiplicity.Bounded.ONE) : c);
+            if (PlatformTypes.isVariant(c.type())) {
+                stored.put(c.name(), new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.JSON));
+            }
+        }
+        List<String> given = function.columns().stream().map(Type.Column::name).toList();
+        for (String k : key) {
+            if (!given.contains(k)) {
+                throw new TypeInferenceException(where + "'s key '" + k + "' is not one of its function's columns, "
+                        + given);
+            }
+        }
+        for (String p : view.dataset().ingestPartitionColumns()) {
+            if (!given.contains(p)) {
+                throw new TypeInferenceException(where + "'s partition '" + p + "' is not one of its function's"
+                        + " columns, " + given);
+            }
+        }
+        for (String by : view.dataset().storageLayoutClusterColumns()) {
+            if (!given.contains(by)) {
+                throw new TypeInferenceException(where + " is sorted by '" + by + "' (storageLayoutClusterColumns), which"
+                        + " is not one of its function's columns, " + given);
+            }
+        }
+        // a document is written in many ways, and one database compares it by its text where another compares what it says
+        for (Type.Column c : function.columns()) {
+            if (PlatformTypes.isVariant(c.type())) {
+                String as = key.contains(c.name()) ? "'s key '" + c.name() + "'"
+                        : view.dataset().ingestPartitionColumns().contains(c.name()) ? "'s partition '" + c.name() + "'"
+                        : view.dataset().storageLayoutClusterColumns().contains(c.name()) ? " is sorted by '" + c.name()
+                                + "' (storageLayoutClusterColumns), which" : null;
+                if (as != null) {
+                    throw new TypeInferenceException(where + as + " is a document (Variant), which rows are not told or"
+                            + " sorted by");
+                }
+            }
+        }
+        if (milestoned) {
+            rows.add(new Type.Column(IngestWords.LAKE_DIGEST, Type.Primitive.STRING, Multiplicity.Bounded.ONE));
+            rows.add(new Type.Column(IngestWords.LAKE_IN_ID, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
+            rows.add(new Type.Column(IngestWords.LAKE_OUT_ID, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
+        }
+        return new TypedTableReference(store, view.table(), new ExprType(new Type.GenericType(
+                PlatformTypes.RELATION_STORE_ACCESSOR, List.of(new Type.RelationType(rows, List.of()))), one), accessor,
+                null, Set.of(), false, stored, false, false, key, store);
+    }
+
+    /** What {@code body}, a view's function, reads itself: a class, a table no ingest makes, or a store's own view,
+     *  which none makes, refused by name. What the functions it calls read is seen once they are inlined, where the view
+     *  is landed. */
+    private static void reads(ModelContext model, String where, TypedSpec body) {
+        String datasets = ": a view reads datasets";
+        body.eachNode(n -> {
+            if (n instanceof TypedGetAll) {
+                throw new TypeInferenceException(where + "'s function reads a class" + datasets + ", by #I{...}#");
+            }
+            // the record of a dataset's batches is read as its dataset's table is
+            if (n instanceof TypedTableReference read && !model.ingestMakes(read.store(), read.historyOf() != null
+                    ? read.historyOf() : read.table())) {
+                throw new TypeInferenceException(where + "'s function reads the table '" + read.table() + "' of "
+                        + read.store() + ", which no ingest makes" + datasets + ", and a dataset read straight"
+                        + " from a store's table is a plain read of it, |#>{db.table}#");
+            }
+            if (n instanceof TypedUserCall call && TypedViewRelation.liftedViewName(call.callee()) != null) {
+                throw new TypeInferenceException(where + "'s function reads the view '" + TypedViewRelation.liftedViewName(
+                        call.callee()) + "' of a store, which no ingest makes" + datasets);
+            }
+        });
+    }
+}

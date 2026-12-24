@@ -432,6 +432,41 @@ class HistoryPlannerTest {
         return ((ExecutionPlan.TdsResult) ((ExecutionPlan.Sequence) plan.root()).steps().get(1)).sql().statement();
     }
 
+    /** A materialized view is no delivery: a deployment's checks and a load pass it by, the ingest's other datasets land
+     *  as they did, and a query that reads the view is refused by name, since nothing lands one yet. */
+    @Test
+    void aViewIsPassedByUntilItsOwnCommandLandsIt() {
+        String views = "Ingest t::Views [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; EVERY( |#I{t::Trades.TRADES}# ) writeMode=AppendOnly; ]";
+        String mixed = "Ingest t::Trades Delta<CSV> writeMode=AppendOnly [ " + TRADES
+                + " TOTAL( |#I{t::Trades.TRADES}#->groupBy(~[ID], ~[ALL: x | $x.QTY : y | $y->sum()]) ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; ]";
+        // an ingest that says how its files write a time checks the columns of its files, which a view has none of
+        String written = mixed.replace("Delta<CSV>", "Delta<CSV(timestampFormat='yyyy-MM-dd HH:mm:ss')>");
+        for (String on : KEEPING) {
+            ModelContext says = model(written + "\n" + views, "t::Trades, t::Views", on);
+            assertEquals(List.of(), DeploymentPlanner.validate(says, "t::D"), on);
+            HistoryPlanner.load(says, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", "a")), Set.of(), null);
+            ModelContext ctx = model(mixed + "\n" + views, "t::Trades, t::Views", on);
+            assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::D"), on);
+            HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", "a")), Set.of(), null);
+            refusedLoad(ctx, "t::Trades", Map.of("TRADES", file("a.csv", "a"), "TOTAL", file("b.csv", "b")), null,
+                    "takes one file for each dataset the deployment t::D lands of it, [TRADES]");
+            refusedLoad(ctx, "t::Views", Map.of("BIG", file("a.csv", "a")), null,
+                    "the deployment t::D lands no dataset of t::Views");
+            Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
+            // a view's rows, its rows as of a batch and the record of its batches, a milestoned view's and an appended one's
+            for (String view : List.of("t::Trades.TOTAL", "t::Views.BIG", "t::Views.EVERY")) {
+                for (String read : List.of("|#I{" + view + "}#", "|#I{" + view + "}#" + at("{\"t__Trades\": {\"batchId\": 1},"
+                        + " \"t__Views\": {\"batchId\": 1}}"), "|#I{" + view + "|metadata}#")) {
+                    assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx, read)
+                            .executionPlan("t::D")).getMessage()).contains("the query reads the materialized view " + view
+                                    + ", which no deployment lands yet: the deployment t::D does not load it"), read);
+                }
+            }
+        }
+    }
+
     private static ExecutionPlan load(ModelContext ctx, String digest, Set<String> mayBeEmpty) {
         return HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", digest)), mayBeEmpty, null);
     }

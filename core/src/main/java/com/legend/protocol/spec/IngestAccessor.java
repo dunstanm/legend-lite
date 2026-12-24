@@ -60,6 +60,13 @@ public record IngestAccessor(String ingest, String dataset, @com.legend.base.Nul
         }
     }
 
+    /** A lambda that reads {@code dataset} of {@code ingest}: what a compile types of a materialized view, so it finds
+     *  what a query's read of the view would. */
+    public static LambdaFunction reading(String ingest, String dataset) {
+        return new LambdaFunction(java.util.List.of(), java.util.List.of(new IngestAccessor(ingest, dataset, null, null)),
+                null);
+    }
+
     /** This read with the ingest's name {@code fullName} (the name resolver's rewrite). */
     public IngestAccessor withIngest(String fullName) {
         return fullName.equals(ingest) ? this : new IngestAccessor(fullName, dataset, qualifier, pos);
