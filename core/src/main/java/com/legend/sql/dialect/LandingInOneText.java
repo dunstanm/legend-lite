@@ -37,7 +37,7 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         record Zones(List<String> zones) implements Act {
         }
 
-        /** It is refused where the file's header is not its columns. */
+        /** It is refused where the file's header, or a file's own columns, are not its columns. */
         record Header(Sent sent) implements Act {
         }
 

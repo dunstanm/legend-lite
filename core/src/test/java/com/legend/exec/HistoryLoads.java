@@ -169,6 +169,18 @@ abstract class HistoryLoads {
                     environment());
         }
 
+        /** The plan of {@code file}, delivered as it is for {@code dataset}. */
+        Planned plannedFile(String dataset, Path file) throws IOException {
+            DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
+            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, ref), Set.of(), null),
+                    Map.of(ref.digest(), file), environment());
+        }
+
+        /** What the load of {@code file}, delivered as it is for {@code dataset}, says it did. */
+        List<String> loadFile(String dataset, Path file) throws IOException {
+            return plannedFile(dataset, file).run(new RunControl());
+        }
+
         /** What the load of {@code delivery} says it did, a line for each dataset. */
         List<String> load(@com.legend.base.Nullable String request, String... delivery) throws IOException {
             return planned(request, delivery).run(new RunControl());
@@ -910,6 +922,127 @@ abstract class HistoryLoads {
             String said = said(String.valueOf(assertThrows(ExecutionException.class, load::get, row).getCause().getMessage()));
             assertTrue(says(said, words), words + " of " + row + " in: " + said);
         });
+    }
+
+    // ---- Parquet files
+
+    private static final String EVERY = "[ EVERY( ID: Varchar(20)[1], 'Free Text': String, N: BigInt, I: Int,"
+            + " S: SmallInt, T: TinyInt, F: Float4, D: Double, P: Decimal(10,2), Q: Numeric(12,3), AT: Timestamp, SEEN: Timestamp,"
+            + " DAY: StrictDate, OK: Boolean, DOC: Variant ) pk=[ ID ]; ]";
+
+    /** A Parquet file of these cases' own, which {@code make.py} beside it writes. */
+    private static Path parquet(String name) {
+        return Runfile.property("lite.parquet.cases").resolveSibling(name + ".parquet");
+    }
+
+    private boolean readsParquet() {
+        return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).readsParquet();
+    }
+
+    /** A Parquet file's columns are its dataset's by their names, in any order, and each value lands as its column's: a
+     *  time that says its zone in UTC, one that says none as UTC's, a whole number in a decimal's column, a text in a
+     *  document's. A decimal's digits past its column's are rounded, as a CSV file's are. A database whose own reader reads
+     *  no such file refuses the ingest by name. */
+    @Test
+    void aParquetFileLandsByItsColumnsNames() throws Exception {
+        if (!readsParquet()) {
+            String said = refused("a Parquet file", () -> new Project(database(), "t::Every", "Parquet", EVERY).loadFile("EVERY",
+                    parquet("every")));
+            assertTrue(said.contains("is delivered as Parquet files, which a " + type() + " database's own reader does not read"),
+                    said);
+            return;
+        }
+        Db database = database();
+        // each of a database's readers of such a file, and the one it reads with where the ingest names none
+        String[] formats = {"Parquet", "Parquet(useVectorizedScanner=true)", "Parquet(useVectorizedScanner=false)"};
+        for (int i = 0; i < formats.length; i++) {
+            String ingest = "t::Every" + i;
+            Project p = new Project(database, ingest, formats[i], EVERY.replace("EVERY", "EVERY" + i));
+            // the second says that its documents' text is JSON
+            for (String file : List.of("every", "json-typed")) {
+                p.loadFile("EVERY" + i, parquet(file));
+            }
+            String rows = "|#I{" + ingest + ".EVERY" + i + "}#%s->extend(~px:x|$x.DOC->get('px')->to(@Float))->select(~[ID,"
+                    + " 'Free Text', N, I, S, T, F, D, P, Q, AT, SEEN, DAY, OK, px])->sort(~ID->ascending())";
+            List<String> read = p.query(rows.formatted(at(ingest.replace("::", "__"), 1)));
+            assertEquals(List.of("ID,Free Text,N,I,S,T,F,D,P,Q,AT,SEEN,DAY,OK,px",
+                    "a,\"says \"\"hi\"\", twice\",9223372036854775807,-2147483648,32767,1,1.5,0.1,12.30,1125.000,"
+                            + "2026-12-22T09:00:00.123456000Z,2026-12-22T09:00:00.120000000Z,2026-12-22,true,1.5",
+                    "b,é ünï,-9223372036854775808,0,0,0,-0.25,1000.0,-0.01,0.000,2026-12-22T14:00:00.000000000Z,,2026-02-28,"
+                            + "false,",
+                    "c,,,,,,,,,,,,,,"), read, formats[i]);
+            assertEquals(Stream.concat(read.stream().limit(1), read.stream().skip(1).flatMap(r -> Stream.of(r, r))).toList(),
+                    p.query(rows.formatted("")), formats[i] + ", both files");
+        }
+        Project p = new Project(database, "t::Every", "Parquet", EVERY);
+        assertEquals(List.of("EVERY,1,false,3,3,0,0"), p.loadFile("EVERY", parquet("finer-decimal")));
+        assertEquals(List.of("-0.02", "12.35"), p.rows("SELECT p FROM every WHERE p IS NOT NULL ORDER BY p"));
+    }
+
+    /** A Parquet file whose columns are not its dataset's by their names and kinds, or that holds a value its column does
+     *  not, is refused by its name and the column's, and leaves nothing. A time finer than the database keeps is refused,
+     *  never cut. */
+    @Test
+    void aParquetFileThatIsNotAsItsDatasetIsRefused() throws Exception {
+        if (!readsParquet()) {
+            return;
+        }
+        Project p = new Project(database(), "t::Every", "Parquet", EVERY);
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("missing", " has no column DAY that holds a date, which the model declares");
+        files.put("more", " has a column the model does not declare");
+        files.put("another-kind", " has no column N that holds a whole number, which the model declares");
+        files.put("raw-bytes", " has no column ID that holds a text, which the model declares");
+        files.put("too-large", ": a value in its column I is not a whole number the column holds");
+        files.put("too-long", ": a text in its column ID has more than 20 characters");
+        files.put("no-document", ": a value in its column DOC is not written as a JSON document");
+        files.put("year-10000", ": a value in its column DAY is not written as a date of the years 1 to 9999");
+        if (digits() < 9) {
+            files.put("nanoseconds", ": a value in its column SEEN is not written as a time of at most six digits of a second");
+        }
+        Map<String, Future<List<String>>> loads = new LinkedHashMap<>();
+        try (ExecutorService several = Executors.newFixedThreadPool(8)) {
+            for (String file : files.keySet()) {
+                Planned load = p.plannedFile("EVERY", parquet(file));
+                loads.put(file, several.submit(() -> load.run(new RunControl())));
+            }
+        }
+        loads.forEach((file, load) -> {
+            String words = "the file '" + file + ".parquet'" + files.get(file);
+            String said = String.valueOf(assertThrows(ExecutionException.class, load::get, file).getCause().getMessage());
+            assertTrue(said.contains(words), words + " in: " + said);
+        });
+        assertEquals(List.of(), p.everything());
+        if (digits() == 9) {
+            p.loadFile("EVERY", parquet("nanoseconds"));
+            assertEquals(List.of("2026-12-22T09:00:00.123456789Z"), p.query("|#I{t::Every.EVERY}#->filter(x|$x.ID == 'a')"
+                    + "->select(~SEEN)").subList(1, 2));
+        }
+    }
+
+    /** A snapshot of Parquet files closes what it no longer holds as it was, read by the reader its ingest names; a delta
+     *  of them ends the rows it marks deleted, by a field its files have beside the dataset's columns. */
+    @Test
+    void parquetFilesAreMilestonedAsAnyOther() throws Exception {
+        if (!readsParquet()) {
+            return;
+        }
+        Db database = database();
+        String kept = "SELECT id, n, lake_in_id, lake_out_id FROM %s ORDER BY id, lake_in_id";
+        Project snapshots = new Project(database, "t::Snap", "Snapshot<Parquet(useVectorizedScanner=true)>"
+                + " writeMode=BatchMilestoned", "[ WHOLE( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]", "");
+        assertEquals(List.of("WHOLE,1,false,2,2,0,0"), snapshots.loadFile("WHOLE", parquet("monday")));
+        assertEquals(List.of("WHOLE,2,false,3,1,1,0"), snapshots.loadFile("WHOLE", parquet("tuesday")));
+        assertEquals(List.of("1,10,1,999999999", "2,10,1,1", "2,20,2,999999999", "3,30,2,999999999"),
+                snapshots.rows(kept.formatted("whole")));
+        assertEquals(List.of("WHOLE,2,true,3,1,1,0"), snapshots.loadFile("WHOLE", parquet("tuesday")), "the same file again");
+
+        Project deltas = new Project(database, "t::Delta", "Delta<Parquet> deleteIndicator=DeleteIndicator(deleteField='GONE',"
+                + " deleteValues=['Y']) writeMode=BatchMilestoned", "[ CHANGED( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]", "");
+        assertEquals(List.of("CHANGED,1,false,2,2,0,0"), deltas.loadFile("CHANGED", parquet("delta-first")));
+        assertEquals(List.of("CHANGED,2,false,3,1,1,1"), deltas.loadFile("CHANGED", parquet("delta-next")));
+        assertEquals(List.of("1,10,1,1", "2,10,1,1", "2,20,2,999999999", "3,30,2,999999999"),
+                deltas.rows(kept.formatted("changed")));
     }
 
     /** {@code said} names the file delivered for {@code dataset}, in lite's words or its database's. */

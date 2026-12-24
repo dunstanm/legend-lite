@@ -868,6 +868,8 @@ legend_java_library(
             "src/test/resources/cypher-parity/**",
             # the toy section grammar's binding is :toy_grammar's, so no other core test loads it (P3-04)
             "src/test/resources/META-INF/services/com.legend.spi.SectionGrammar",
+            # Parquet files and what writes them: the history_loads targets' data, read as files
+            "src/test/resources/lakehouse/parquet/**",
         ],
     ),
     # :duckdb_cells: DuckDB's cell types, declared, not borrowed from :drivers (P3-02)
@@ -1897,7 +1899,10 @@ _INCREMENTAL_CASES = _MILESTONED_CASES + "incremental-milestoning/"
 
 _INCREMENTAL_CASE = _INCREMENTAL_CASES + "input/batch_id_based/without_delete_ind/staging_data_pass1.csv"
 
-_HISTORY_LOADS_DATA = [
+# Parquet files of lite's own writing (their folder's make.py), read as files
+_PARQUET_CASE = "src/test/resources/lakehouse/parquet/every.parquet"
+
+_HISTORY_LOADS_DATA = glob(["src/test/resources/lakehouse/parquet/*.parquet"]) + [
     _APPENDED_CASE,
     _LOADER_CASES + "input/vanilla_case/data_pass2.csv",
     _LOADER_CASES + "expected/vanilla_case/expected_pass1.csv",
@@ -1931,6 +1936,7 @@ junit_test(
     data = _HISTORY_LOADS_DATA,
     jvm_flags = [
         "-Dlegend.engine.appended=$(rlocationpath %s)" % _APPENDED_CASE,
+        "-Dlite.parquet.cases=$(rlocationpath %s)" % _PARQUET_CASE,
         "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
         "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
     ],
@@ -1963,6 +1969,7 @@ junit_test(
     jvm_flags = [
         "-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
         "-Dlegend.engine.appended=$(rlocationpath %s)" % _APPENDED_CASE,
+        "-Dlite.parquet.cases=$(rlocationpath %s)" % _PARQUET_CASE,
         "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
         "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
         # the account a connection that names no user signs in as: the server's own
@@ -2002,6 +2009,7 @@ junit_test(
         "-XX:TieredStopAtLevel=1",
         "-XX:+UseSerialGC",
         "-Dlegend.engine.appended=$(rlocationpath %s)" % _APPENDED_CASE,
+        "-Dlite.parquet.cases=$(rlocationpath %s)" % _PARQUET_CASE,
         "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
         "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
     ],
