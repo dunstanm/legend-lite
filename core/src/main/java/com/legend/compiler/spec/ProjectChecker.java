@@ -66,7 +66,11 @@ final class ProjectChecker {
     }
 
     private static TypedSpec projected(Typer t, AppliedFunction modern, java.util.Map<String, String> docs, Env env) {
-        Application a = t.checkGeneric(withMappedColumns(modern), env);
+        return of(t.checkGeneric(withMappedColumns(modern), env), docs);
+    }
+
+    /** {@code project} applied as {@code a}; {@code docs}: the documentation of the columns that state one. */
+    static TypedSpec of(Application a, java.util.Map<String, String> docs) {
         List<TypedFuncCol> cols = Args.funcCols(a.args().get(1));
         if (!docs.isEmpty()) {
             // col()'s documentation rides the typed column (the

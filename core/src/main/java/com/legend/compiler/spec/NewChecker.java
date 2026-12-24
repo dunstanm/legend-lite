@@ -159,6 +159,47 @@ final class NewChecker {
                 com.legend.compiler.spec.typed.Evaluation.of(set.construction()), env);
     }
 
+    /** The instance a construction among a set's nodes builds, each binding typed as the node it is; null where
+     *  one has no rule yet, or is refused in words its Pure gives. */
+    static @com.legend.base.Nullable TypedSpec ofMade(Typer t, com.legend.model.SetNode.Made made, Env env) {
+        String classFqn = made.className();
+        if (classFqn.isEmpty() || JsonChecker.isArray(t, classFqn)) {
+            return null;
+        }
+        int refused = env.refusedSoFar();
+        try {
+            Map<String, TypedSpec> properties = new LinkedHashMap<>();
+            requireClass(t, classFqn);
+            for (com.legend.model.SetNode.Bound bound : made.properties()) {
+                bind(t, classFqn, bound.name(), bound.isLocal(), null,
+                        () -> SetTyper.direct(t, bound.value(), env), properties, env);
+            }
+            return made(t, classFqn, java.util.List.of(), properties,
+                    com.legend.compiler.spec.typed.Evaluation.of(made), env);
+        } catch (NoRule none) {
+            env.refusedBackTo(refused);
+            return null;
+        }
+    }
+
+    /** A binding that is typed, or refused, from its Pure, which its holder does not have. */
+    private static final class NoRule extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        NoRule() {
+            super(null, null, false, false);
+        }
+    }
+
+    /** The Pure a binding is written as, from {@code written}. */
+    private static com.legend.protocol.spec.ValueSpecification pure(
+            java.util.function.@com.legend.base.Nullable Supplier<com.legend.protocol.spec.ValueSpecification> written) {
+        if (written == null) {
+            throw new NoRule();
+        }
+        return written.get();
+    }
+
     private static void requireClass(Typer t, String classFqn) {
         if (t.model().findClass(classFqn).isEmpty()) {
             throw new TypeInferenceException("unknown class '" + classFqn + "' in ^" + classFqn + "(…)");
@@ -168,7 +209,7 @@ final class NewChecker {
     /** One binding of a construction of {@code classFqn}, typed and put among {@code properties}. {@code read}: the
      *  value's typing where its writer knows it without its Pure, or null where the Pure is typed. */
     private static void bind(Typer t, String classFqn, String name, boolean local,
-            java.util.function.Supplier<com.legend.protocol.spec.ValueSpecification> written,
+            java.util.function.@com.legend.base.Nullable Supplier<com.legend.protocol.spec.ValueSpecification> written,
             java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read,
             Map<String, TypedSpec> properties, Env env) {
         if (local) {
@@ -177,7 +218,7 @@ final class NewChecker {
             // semantics) — no class property to validate against; the
             // value's own type stands (the normalizer emitted both)
             TypedSpec known = read == null ? null : read.get();
-            properties.put(name, known != null ? known : t.synthRecordField(written.get(), env));
+            properties.put(name, known != null ? known : t.synthRecordField(pure(written), env));
             return;
         }
         java.util.Optional<Property> declared = t.model().findProperty(classFqn, name)
@@ -324,14 +365,14 @@ final class NewChecker {
     }
 
     private static TypedSpec conforming(Typer t, String classFqn, String name, Property prop,
-            java.util.function.Supplier<com.legend.protocol.spec.ValueSpecification> written,
+            java.util.function.@com.legend.base.Nullable Supplier<com.legend.protocol.spec.ValueSpecification> written,
             java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read, Env env) {
         TypedSpec known = read == null ? null : read.get();
-        TypedSpec value = known != null ? known : t.synthRecordField(written.get(), env);
+        TypedSpec value = known != null ? known : t.synthRecordField(pure(written), env);
         try {
             t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
         } catch (TypeInferenceException e) {
-            String v = String.valueOf(written.get());
+            String v = String.valueOf(pure(written));
             throw new TypeInferenceException("property '" + name + "' of '"
                     + classFqn + "': " + e.getMessage()
                     + " (value: " + (v.length() > 400 ? v.substring(0, 400) : v)

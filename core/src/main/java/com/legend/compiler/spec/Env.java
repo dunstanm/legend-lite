@@ -203,6 +203,18 @@ public final class Env {
         return set;
     }
 
+    /** How many properties the typer has refused in this set function's constructor so far. */
+    int refusedSoFar() {
+        return setFunction == null ? 0 : setFunction.size();
+    }
+
+    /** The refusals after the first {@code count} taken back: those of a typing that was given up for another. */
+    void refusedBackTo(int count) {
+        if (setFunction != null) {
+            setFunction.subList(count, setFunction.size()).clear();
+        }
+    }
+
     /** A property the typer refused in this set function's constructor. */
     void refused(com.legend.compiler.spec.typed.TypedRefusal refusal) {
         java.util.Objects.requireNonNull(setFunction, "a refusal outside a set function").add(refusal);

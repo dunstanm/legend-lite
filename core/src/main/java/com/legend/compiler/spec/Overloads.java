@@ -162,7 +162,29 @@ final class Overloads {
      * shadow target is a user function, so no re-shadowing recursion). */
     private @com.legend.base.Nullable TypedSpec derivedShadow(AppliedFunction af,
             Application a, Env env) {
-        if (af.parameters().isEmpty() || !a.chosen().isNative()
+        Property.Derived d = shadowing(af.function(), a);
+        if (d == null) {
+            return null;
+        }
+        TypedSpec recv = a.args().get(0);
+        int cut = af.function().lastIndexOf("::");
+        String simple = cut < 0 ? af.function() : af.function().substring(cut + 2);
+        java.util.List<ValueSpecification> qargs = new ArrayList<>(af.parameters());
+        if (!(recv.info().multiplicity() instanceof Multiplicity.Bounded rb1
+                && rb1.lower() == 1)) {
+            // the same [0..1]-runs-like-[1] conformance spelling as the
+            // main derived route (ledger cluster 48)
+            qargs.set(0, Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE,
+                    List.of(qargs.get(0))));
+        }
+        com.legend.builtin.DecisionProbe.lifted(af.propertyCall() ? "qp-owned:dot" : "qp-owned:call", simple, d.bodyFunctionFqn(), ctx.findFunction(d.bodyFunctionFqn()).size());
+        return applyGeneric(Calls.exact(d.bodyFunctionFqn(), qargs), env);
+    }
+
+    /** The qualified property of the receiver's class that stands before the native {@code a} chose for a call of
+     *  {@code function} ({@link #derivedShadow}); null where none does. */
+    private Property.@com.legend.base.Nullable Derived shadowing(String function, Application a) {
+        if (a.args().isEmpty() || !a.chosen().isNative()
                 || a.chosen().parameters().isEmpty()
                 || !com.legend.compiler.element.type.PlatformTypes.isAny(
                         a.chosen().parameters().get(0).type())) {
@@ -180,23 +202,10 @@ final class Overloads {
         // native (`->meta::pure::functions::string::toString()`, the PCT
         // printer's form) names the same call and real pure routes the
         // receiver's own toString() all the same (testPairToString, batch 152)
-        int cut = af.function().lastIndexOf("::");
-        String simple = cut < 0 ? af.function() : af.function().substring(cut + 2);
-        if (!(ctx.findProperty(classFqn, simple).orElse(null)
-                        instanceof Property.Derived d)
-                || d.parameters().size() != af.parameters().size() - 1) {
-            return null;
-        }
-        java.util.List<ValueSpecification> qargs = new ArrayList<>(af.parameters());
-        if (!(recv.info().multiplicity() instanceof Multiplicity.Bounded rb1
-                && rb1.lower() == 1)) {
-            // the same [0..1]-runs-like-[1] conformance spelling as the
-            // main derived route (ledger cluster 48)
-            qargs.set(0, Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE,
-                    List.of(qargs.get(0))));
-        }
-        com.legend.builtin.DecisionProbe.lifted(af.propertyCall() ? "qp-owned:dot" : "qp-owned:call", simple, d.bodyFunctionFqn(), ctx.findFunction(d.bodyFunctionFqn()).size());
-        return applyGeneric(Calls.exact(d.bodyFunctionFqn(), qargs), env);
+        int cut = function.lastIndexOf("::");
+        String simple = cut < 0 ? function : function.substring(cut + 2);
+        return ctx.findProperty(classFqn, simple).orElse(null) instanceof Property.Derived d
+                && d.parameters().size() == a.args().size() - 1 ? d : null;
     }
 
     /** Phase 1c (One-Platform Plan): {@code executeInDb} with a LITERAL
@@ -765,15 +774,15 @@ final class Overloads {
     @com.legend.base.Nullable TypedSpec applyGenericTyped(String function, List<String> referents,
             List<TypedSpec> args, Env env) {
         Application a = resolveTyped(function, referents, args);
-        return a == null ? null : applied(a, env);
+        return a == null ? null : applied(function, a, env);
     }
 
-    /** The call {@code a} applies, where it is its function's call and nothing more ({@link #applyGenericTyped});
-     *  else null. */
-    @com.legend.base.Nullable TypedSpec applied(Application a, Env env) {
+    /** The call of {@code function} that {@code a} applies, where it is its function's call and nothing more
+     *  ({@link #applyGenericTyped}); else null. */
+    @com.legend.base.Nullable TypedSpec applied(String function, Application a, Env env) {
         TypedFunction chosen = a.chosen();
         if (com.legend.compiler.element.type.PlatformTypes.FORMAT.equals(chosen.qualifiedName())
-                || requiresNormalization(chosen) && storedLambdas.isEmpty() || ownedByReceiver(chosen, a.args())) {
+                || requiresNormalization(chosen) && storedLambdas.isEmpty() || shadowing(function, a) != null) {
             return null;
         }
         return applied(chosen, a.args(), a.out(), null, env);
@@ -805,11 +814,22 @@ final class Overloads {
                 continue;
             }
             if (raw.get(i) instanceof com.legend.model.SetNode.Col || raw.get(i) instanceof com.legend.model.SetNode.Cols) {
-                // columns that state no function are values, and none at all take their kind from the overload
-                if (columnsOf(raw.get(i)).stream().noneMatch(c -> c.function1() != null)) {
+                List<com.legend.model.SetNode.Col> columns = columnsOf(raw.get(i));
+                if (columns.stream().anyMatch(c -> c.function1() != null)) {
+                    continue;
+                }
+                // no column at all takes its kind from the overload: the typing of its Pure
+                if (columns.isEmpty()) {
                     return null;
                 }
-                continue;
+            }
+            // a list of functions, and a window, wait for the overload as a function does
+            if (raw.get(i) instanceof com.legend.model.SetNode.Many list && !list.values().isEmpty()
+                    && list.values().stream().allMatch(v -> v instanceof com.legend.model.SetNode.Lambda)
+                    || raw.get(i) instanceof com.legend.model.SetNode.Call window
+                            && com.legend.compiler.ResolvedNames.form(window.function(), window.referents())
+                                    .orElse(null) == com.legend.platform.CoreFn.OVER) {
+                return null;
             }
             TypedSpec value = SetTyper.direct(t, raw.get(i), env);
             if (value == null) {
@@ -836,11 +856,12 @@ final class Overloads {
     private boolean nodeLambdasFit(TypedFunction c, List<com.legend.model.SetNode> raw) {
         for (int i = 0; i < raw.size(); i++) {
             Type pt = c.parameters().get(i).type();
-            if (raw.get(i) instanceof com.legend.model.SetNode.Col || raw.get(i) instanceof com.legend.model.SetNode.Cols) {
+            if ((raw.get(i) instanceof com.legend.model.SetNode.Col || raw.get(i) instanceof com.legend.model.SetNode.Cols)
+                    && columnsOf(raw.get(i)).stream().anyMatch(x -> x.function1() != null)) {
                 List<com.legend.model.SetNode.Col> columns = columnsOf(raw.get(i));
                 boolean array = raw.get(i) instanceof com.legend.model.SetNode.Cols;
                 boolean reduces = columns.stream().anyMatch(x -> x.function2() != null);
-                if (columns.stream().anyMatch(x -> x.function1() != null) && !genericRawIs(pt, reduces
+                if (!genericRawIs(pt, reduces
                         ? array ? com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC_ARRAY
                                 : com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC
                         : array ? com.legend.compiler.element.type.PlatformTypes.FUNC_COL_SPEC_ARRAY
@@ -872,6 +893,20 @@ final class Overloads {
         return true;
     }
 
+    /** Whether {@code node}, an argument of a call, is typed after the call's overload is chosen
+     *  ({@link DeferredArgs#deferredArg}). */
+    static boolean deferredNode(com.legend.model.SetNode node) {
+        return node instanceof com.legend.model.SetNode.Lambda
+                || node instanceof com.legend.model.SetNode.Many list && !list.values().isEmpty()
+                        && list.values().stream().allMatch(v -> v instanceof com.legend.model.SetNode.Lambda)
+                || node instanceof com.legend.model.SetNode.Call window
+                        && com.legend.compiler.ResolvedNames.form(window.function(), window.referents())
+                                .orElse(null) == com.legend.platform.CoreFn.OVER
+                || node instanceof com.legend.model.SetNode.Col col && col.function1() != null
+                || node instanceof com.legend.model.SetNode.Cols cols && (cols.colSpecs().isEmpty()
+                        || cols.colSpecs().stream().anyMatch(c -> c.function1() != null));
+    }
+
     /** The columns of a column specification, one or a list of them. */
     private static List<com.legend.model.SetNode.Col> columnsOf(com.legend.model.SetNode columns) {
         return columns instanceof com.legend.model.SetNode.Cols list ? list.colSpecs()
@@ -894,6 +929,10 @@ final class Overloads {
         for (int i = 0; i < raw.size(); i++) {
             TypedSpec value = typed[i];
             if (value == null && !(raw.get(i) instanceof com.legend.model.SetNode.Lambda)) {
+                if (!(raw.get(i) instanceof com.legend.model.SetNode.Col
+                        || raw.get(i) instanceof com.legend.model.SetNode.Cols)) {
+                    return null;
+                }
                 List<Part.Column> columns = new ArrayList<>();
                 for (com.legend.model.SetNode.Col col : columnsOf(raw.get(i))) {
                     com.legend.model.SetNode.Lambda first = col.function1();
@@ -996,15 +1035,6 @@ final class Overloads {
             return null;
         }
         return application(r, args);
-    }
-
-    /** Whether the receiver of a call of {@code chosen} may own a property that stands before it
-     *  ({@link #derivedShadow}): a native that takes anything first, given an instance of a class. */
-    private static boolean ownedByReceiver(TypedFunction chosen, List<TypedSpec> args) {
-        return chosen.isNative() && !args.isEmpty() && !chosen.parameters().isEmpty()
-                && com.legend.compiler.element.type.PlatformTypes.isAny(chosen.parameters().get(0).type())
-                && (args.get(0).info().type() instanceof Type.ClassType
-                        || args.get(0).info().type() instanceof Type.GenericType);
     }
 
     /** The call of {@code chosen} with {@code args} as typed and {@code out} its value: the node every generic call

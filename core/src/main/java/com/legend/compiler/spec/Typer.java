@@ -1017,15 +1017,12 @@ final class Typer {
         ExprType rt = !af.parameters().isEmpty() && af.parameters().get(0) instanceof Variable rv
                 ? env.lookup(rv.name()).orElse(null) : null;
         if (rt != null) {
-            String rcls = rt.type() instanceof Type.ClassType ct ? ct.fqn()
-                    : rt.type() instanceof Type.GenericType g ? g.rawFqn() : null;
-            // the call may already carry an import-resolved FQN (meta::pure::tds::join):
-            // the property is looked up by its simple name
-            int sep = af.function().lastIndexOf("::");
-            String simple = sep < 0 ? af.function() : af.function().substring(sep + 2);
-            Property.Derived d = rcls == null ? null
-                    : qualifiedProperty(rcls, simple, af.parameters().size() - 1).orElse(null);
-            if (d != null && rt.multiplicity() instanceof Multiplicity.Bounded rb && !rb.isMany()) {
+            Property.Derived d = ownedByVariable(af.function(), rt, af.parameters().size());
+            if (d != null && rt.multiplicity() instanceof Multiplicity.Bounded rb) {
+                // the call may already carry an import-resolved FQN (meta::pure::tds::join):
+                // the property is looked up by its simple name
+                int sep = af.function().lastIndexOf("::");
+                String simple = sep < 0 ? af.function() : af.function().substring(sep + 2);
                 java.util.List<ValueSpecification> qargs = new ArrayList<>(af.parameters());
                 if (rb.lower() != 1) {
                     qargs.set(0, Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE,
@@ -2352,9 +2349,21 @@ final class Typer {
         return overloads.checkDeferredNodes(function, referents, parameters, env);
     }
 
-    /** {@link Overloads#applied(Application, Env)}. */
-    @com.legend.base.Nullable TypedSpec applied(Application a, Env env) {
-        return overloads.applied(a, env);
+    /** {@link Overloads#applied(String, Application, Env)}. */
+    @com.legend.base.Nullable TypedSpec applied(String function, Application a, Env env) {
+        return overloads.applied(function, a, env);
+    }
+
+    /** The qualified property named as {@code function} is that a variable holding {@code held} owns, where the
+     *  variable is the receiver of a call of {@code function} with {@code arguments} arguments: its body is what
+     *  the call runs. Null where it owns none. */
+    Property.@com.legend.base.Nullable Derived ownedByVariable(String function, ExprType held, int arguments) {
+        String rcls = held.type() instanceof Type.ClassType ct ? ct.fqn()
+                : held.type() instanceof Type.GenericType g ? g.rawFqn() : null;
+        int sep = function.lastIndexOf("::");
+        String simple = sep < 0 ? function : function.substring(sep + 2);
+        Property.Derived d = rcls == null ? null : qualifiedProperty(rcls, simple, arguments - 1).orElse(null);
+        return d != null && held.multiplicity() instanceof Multiplicity.Bounded rb && !rb.isMany() ? d : null;
     }
 
     /** {@link Overloads#resolveTyped}. */
@@ -2600,38 +2609,51 @@ final class Typer {
             throw new TypeInferenceException("~" + cs.name()
                     + ": mapped/aggregate column specifications need an enclosing call to type against");
         }
-        Type row = new Type.RelationType(List.of(unknownColumn(cs.name())));
-        return new TypedColSpec(cs.name(),
+        return colSpecNamed(cs.name());
+    }
+
+    /** The column specification that names the one column {@code name}. */
+    TypedSpec colSpecNamed(String name) {
+        Type row = new Type.RelationType(List.of(unknownColumn(name)));
+        return new TypedColSpec(name,
                 ExprType.one(new Type.GenericType(com.legend.compiler.element.type.PlatformTypes.COL_SPEC, List.of(row))));
     }
 
     /** A bare {@code ~[a,b]}: a first-class {@code ColSpecArray<(a:?, b:?)>[1]} value. */
     private TypedSpec typedColSpecArray(ColSpecArray arr) {
+        List<String> names = new ArrayList<>(arr.colSpecs().size());
+        for (ColSpec cs : arr.colSpecs()) {
+            names.add(cs.name());
+        }
+        return colSpecsNamed(names, at -> arr.colSpecs().get(at).function1() != null);
+    }
+
+    /** The column specification that names the columns {@code names}, none of them {@code mapped} by a function. */
+    TypedSpec colSpecsNamed(List<String> names, java.util.function.IntPredicate mapped) {
         // ~[] is LEGAL where zero columns mean something: groupBy(~[], aggs)
         // is the whole-relation aggregate (the engine's empty-key grouping).
-        if (arr.colSpecs().isEmpty()) {
+        if (names.isEmpty()) {
             return new TypedColSpecArray(List.of(),
                     ExprType.one(new Type.GenericType(com.legend.compiler.element.type.PlatformTypes.COL_SPEC_ARRAY,
                             List.of(new Type.RelationType(List.of())))));
         }
-        List<Type.Column> cols = new ArrayList<>(arr.colSpecs().size());
-        List<String> names = new ArrayList<>(arr.colSpecs().size());
+        List<Type.Column> cols = new ArrayList<>(names.size());
         java.util.Set<String> seen = new java.util.HashSet<>();
-        for (ColSpec cs : arr.colSpecs()) {
-            if (cs.function1() != null) {
-                throw new TypeInferenceException("~" + cs.name()
+        for (int at = 0; at < names.size(); at++) {
+            String name = names.get(at);
+            if (mapped.test(at)) {
+                throw new TypeInferenceException("~" + name
                         + ": mapped/aggregate column specifications need an enclosing call to type against");
             }
             // a set's lookup, not the list's scan (2026-10-15, the IQ island's census scale suite: quadratic in a
             // wide select's width)
-            if (!seen.add(cs.name())) {
-                throw new SchemaInvariantException("duplicate column '" + cs.name() + "' in ~[…]");
+            if (!seen.add(name)) {
+                throw new SchemaInvariantException("duplicate column '" + name + "' in ~[…]");
             }
-            names.add(cs.name());
-            cols.add(unknownColumn(cs.name()));
+            cols.add(unknownColumn(name));
         }
         Type row = new Type.RelationType(cols);
-        return new TypedColSpecArray(names,
+        return new TypedColSpecArray(List.copyOf(names),
                 ExprType.one(new Type.GenericType(com.legend.compiler.element.type.PlatformTypes.COL_SPEC_ARRAY, List.of(row))));
     }
 

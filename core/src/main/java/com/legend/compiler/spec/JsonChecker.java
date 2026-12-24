@@ -142,11 +142,16 @@ final class JsonChecker {
      * elements BY EMISSION — {@code toVariant(elements)} cast to the
      * kind (real json.pure:56; the variant lane's array value). Null
      * for any other construction. */
+    /** Whether a construction of {@code className} is a JSON array's, written as its values converted. */
+    static boolean isArray(Typer t, String className) {
+        String fqn = t.model().findClass(className)
+                .map(c -> c.qualifiedName()).orElse(className);
+        return PlatformTypes.JSON_ARRAY.equals(fqn);
+    }
+
     static @com.legend.base.Nullable TypedSpec newInstance(Typer t,
             com.legend.protocol.spec.NewInstance ni, Env env) {
-        String fqn = t.model().findClass(ni.className())
-                .map(c -> c.qualifiedName()).orElse(ni.className());
-        if (!PlatformTypes.JSON_ARRAY.equals(fqn)) {
+        if (!isArray(t, ni.className())) {
             return null;
         }
         var values = ni.first("values");
