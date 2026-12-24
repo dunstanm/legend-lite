@@ -122,9 +122,9 @@ public final class CrossStoreGuard {
         }
         var missing = new java.util.LinkedHashSet<String>();
         for (TypedTableReference t : tables) {
-            DataProducts.Dataset dataset = DataProducts.datasetOf(ctx, t.store(), t.table());
+            DataProducts.Dataset dataset = DataProducts.datasetOf(ctx, t.connectedStore(), t.table());
             if (dataset == null) {
-                missing.add(DataProducts.unmade(t.store(), t.table()));
+                missing.add(DataProducts.unmade(t.connectedStore(), t.table()));
             } else if (!landed.datasets().contains(dataset)) {
                 missing.add("the dataset " + dataset);
             }

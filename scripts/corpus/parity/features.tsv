@@ -16,7 +16,7 @@ b4-distinct	mapping	in	B4  ~distinct	tested	right
 b5-groupby	mapping	in	B5  ~groupBy	tested	right	
 b6-primarykey	mapping	in	B6  ~primaryKey	tested	right	
 b9-extends-id	mapping	in	B9  extends [id]	tested	right	
-c2-store-substitution	mapping	in	C2  store substitution	tested	refused	the query reads a store the test runtime does not bind
+c2-store-substitution	mapping	in	C2  store substitution	tested	right	
 c5-local-property	mapping	in	C5  local property +	tested	right	
 c8-constraint-exists-forall	constraints	in	C8  constraint exists/forAll	tested	right	
 c8-constraint-if	constraints	in	C8  constraint if	tested	right	
