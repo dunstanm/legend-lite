@@ -701,7 +701,7 @@ own_corpus.matched:src/test/java/com/legend/sql/dialect/TrinoNanosecondTest.java
 
 own_corpus.matched:src/test/java/com/legend/sql/dialect/UpstreamProtocolFieldsTest.java	5
 
-own_corpus.matched:src/test/java/com/legend/test/PureTestRunnerTest.java	16
+own_corpus.matched:src/test/java/com/legend/test/PureTestRunnerTest.java	19
 
 own_corpus.matched:src/test/java/com/legend/testbackend/StorelessRuntime.java	1
 

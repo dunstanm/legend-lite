@@ -127,6 +127,18 @@ class PureTestRunnerTest {
                 {
                   assertEquals(2, 1 + 1);
                 }
+                function <<test.Test, nowhere.Marked>> a::tests::marked(): Boolean[1]
+                {
+                  assertEquals(2, 1 + 1);
+                }
+                function <<test.Test, nowhere.Marked>> a::tests::markedAndMissing(): a::Missing[1]
+                {
+                  assertEquals(2, 1 + 1);
+                }
+                function <<test.Test, nowhere.Marked>> a::tests::markedAndAmbiguous(): Boolean[1]
+                {
+                  assertEquals('i', ^S(x = 'i').x);
+                }
                 function <<test.Test>> a::tests::two(x: Integer[1]): Boolean[1]
                 {
                   assertEquals('i', 'i');
@@ -149,16 +161,26 @@ class PureTestRunnerTest {
                 answers.put(com.legend.model.ParsedModel.keyOf(t.fn()), r.status() + " " + r.reason());
             }
         }
-        assertEquals("FAIL resolve: ambiguous reference 'S' — matches via imports: [a::one::S, a::two::S]. Use a"
-                + " fully qualified name.", answers.get("a::tests::ambiguous__Boolean_1_"));
-        assertEquals("FAIL resolve: Unknown type: 'a::Missing' is not a known primitive, class, or enum",
-                answers.get("a::tests::missing__Missing_1_"));
+
+        String ambiguous = "FAIL resolve: ambiguous reference 'S' — matches via imports: [a::one::S, a::two::S]. Use"
+                + " a fully qualified name. (taking it from the model: Unknown type: 'Boolean' is not a known"
+                + " primitive, class, or enum)";
+        String missing = "Unknown type: 'a::Missing' is not a known primitive, class, or enum";
+        assertEquals(ambiguous, answers.get("a::tests::ambiguous__Boolean_1_"));
+        assertEquals("FAIL resolve: " + missing, answers.get("a::tests::missing__Missing_1_"));
         assertEquals("PASS 1 verdict(s)", answers.get("a::tests::healthy__Boolean_1_"));
+        // a stereotype of a profile the model does not hold is a remark of the build's, and the test runs
+        assertEquals("Can't find the profile 'nowhere'", built.walls().get("a::tests::marked__Boolean_1_"));
+        assertEquals("PASS 1 verdict(s)", answers.get("a::tests::marked__Boolean_1_"));
+        // with such a remark on a function that does not compile, the failure says both
+        assertEquals("FAIL resolve: Can't find the profile 'nowhere' (taking it from the model: " + missing + ")",
+                answers.get("a::tests::markedAndMissing__Missing_1_"));
+        assertEquals(ambiguous, answers.get("a::tests::markedAndAmbiguous__Boolean_1_"));
         // two functions of one name and as many parameters: each runs its own body
         assertEquals("PASS 1 verdict(s)", answers.get("a::tests::two_Integer_1__Boolean_1_"));
         assertEquals("FAIL AssertFailed: expected: \"i\", actual: \"j\"",
                 answers.get("a::tests::two_String_1__Boolean_1_"));
-        assertEquals(5, answers.size(), answers.toString());
+        assertEquals(8, answers.size(), answers.toString());
 
         // a caller that hands the runner no build's refusals still gets a failure of that test alone
         try (PureTestRunner runner = new PureTestRunner(built.context(),
