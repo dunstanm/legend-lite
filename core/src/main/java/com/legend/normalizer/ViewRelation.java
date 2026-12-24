@@ -203,7 +203,7 @@ final class ViewRelation {
                     // witness): an implicit first()-reduced aggregate —
                     // DB-side (ANY_VALUE), the engine-style text spells
                     // the bare column exactly like the golden
-                    ValueSpecification wSel = RelOpTranslator.translate(
+                    ValueSpecification wSel = RelOpTranslator.value(
                             expr, scope, null, r, vp.view());
                     Variable wVals = new Variable("vals");
                     aggCols.add(new ColSpec(vc.name(),
@@ -214,7 +214,7 @@ final class ViewRelation {
                     continue;
                 }
                 claimed[match] = true;
-                ValueSpecification keyValue = RelOpTranslator.translate(expr, scope,
+                ValueSpecification keyValue = RelOpTranslator.value(expr, scope,
                         null, r, vp.view());
                 keyCols.add(new ColSpec(vc.name(),
                         new LambdaFunction(List.of(r), List.of(declaredOne(ones, vc.name(), keyValue))),

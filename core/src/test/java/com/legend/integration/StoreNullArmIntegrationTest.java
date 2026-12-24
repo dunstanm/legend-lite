@@ -21,12 +21,14 @@ class StoreNullArmIntegrationTest extends AbstractDatabaseTest {
             Class t::S { id: Integer[1]; none: String[0..1]; yes: String[0..1]; }
             Class t::R { id: Integer[1]; n: Integer[0..1]; nThen: Integer[0..1]; s: String[0..1]; sThen: String[0..1];
               d: StrictDate[0..1]; f: Float[0..1]; nested: Integer[0..1]; many: Integer[0..1]; iff: Integer[0..1];
-              first: Integer[0..1]; none: String[0..1]; both: String[0..1]; either: String[0..1]; joined: String[0..1];
+              first: Integer[0..1]; none: String[0..1]; both: String[0..1]; either: String[0..1]; joined: String[0..1]; grouped: String[0..1];
               wrapped: String[0..1]; k: String[0..1];
               kind: t::Kind[0..1]; }
             ###Relational
             Database t::DB ( Table T ( ID INTEGER PRIMARY KEY, K VARCHAR(20), N INTEGER, D DATE )
               View V ( ID: T.ID PRIMARY KEY, NONE: sqlNull(), YES: case(equal(T.K, 'A'), 'yes', sqlNull()) )
+              View G ( ~groupBy(T.ID) ID: T.ID PRIMARY KEY, NONE: sqlNull() )
+              Join OfG(T.ID = G.ID)
               Join Self(T.ID = {target}.ID) )
             ###Mapping
             Mapping t::M (
@@ -46,6 +48,7 @@ class StoreNullArmIntegrationTest extends AbstractDatabaseTest {
                 both: case(equal([t::DB]T.K, 'A'), sqlNull(), sqlNull()),
                 either: case(equal([t::DB]T.K, 'A'), 'x', equal([t::DB]T.K, 'B'), 'x', sqlNull()),
                 joined: [t::DB]@Self | sqlNull(),
+                grouped: [t::DB]@OfG | [t::DB]G.NONE,
                 wrapped: (case(equal([t::DB]T.K, 'A'), 'yes', (sqlNull()))),
                 k: [t::DB]T.K,
                 kind: EnumerationMapping KM: case(equal([t::DB]T.K, 'A'), 'a', sqlNull()) }
@@ -111,6 +114,7 @@ class StoreNullArmIntegrationTest extends AbstractDatabaseTest {
         assertEquals("[[null, true], [null, true], [null, true], [null, true]]", read("none"));
         assertEquals("[[null, true], [null, true], [null, true], [null, true]]", read("both"));
         assertEquals("[[null, true], [null, true], [null, true], [null, true]]", read("joined"));
+        assertEquals("[[null, true], [null, true], [null, true], [null, true]]", read("grouped"));
         assertEquals(FIRST_ROW_ONLY.formatted("yes"), read("wrapped"));
         assertEquals("[[1, null, yes], [2, null, null], [3, null, null], [4, null, null]]", rows(
                 "t::S.all()->project(~[id: x|$x.id, none: x|$x.none, yes: x|$x.yes])->sort(~id->ascending())"));
