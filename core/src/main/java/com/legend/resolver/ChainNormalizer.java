@@ -14,6 +14,7 @@ import com.legend.compiler.spec.typed.TypedCInteger;
 import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedDrop;
+import com.legend.compiler.spec.typed.TypedCollection;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedAggCol;
 import com.legend.compiler.spec.typed.TypedFuncCol;
@@ -25,6 +26,7 @@ import com.legend.compiler.spec.typed.TypedPackageableRef;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedSubst;
 
 import java.util.List;
 import java.util.function.Function;
@@ -93,7 +95,33 @@ public final class ChainNormalizer {
                 return rw;
             }
         }
+        if (r instanceof TypedNativeCall c && Comparisons.TDS_CONTAINS.contains(c.callee().id())) {
+            return ofItsObject(c);
+        }
         return r;
+    }
+
+    /** {@code object->tdsContains([f, g], ...)} holding what each function answers for the object in the function's place:
+     *  the object's own reads, which every later pass sees as any other of the query's. */
+    private static TypedSpec ofItsObject(TypedNativeCall call) {
+        TypedSpec object = call.args().get(0);
+        TypedSpec functions = call.args().get(1);
+        List<TypedSpec> values = new java.util.ArrayList<>();
+        for (TypedSpec f : functions instanceof TypedCollection fs ? fs.elements() : List.of(functions)) {
+            if (com.legend.compiler.element.type.PlatformTypes.functionTypeOf(f.info().type()) == null) {
+                // no function, so the object's value already: a tree the resolver hands on is read here again
+                values.add(f);
+                continue;
+            }
+            if (!(Pipelines.unwrapToOne(f) instanceof TypedLambda l) || l.parameters().size() != 1 || l.body().size() != 1) {
+                throw new com.legend.error.NotImplementedException("tdsContains of a function that is not written in the"
+                        + " call as one expression is not supported yet");
+            }
+            values.add(TypedSubst.apply(l.body().get(0), java.util.Map.of(l.parameters().get(0), object)));
+        }
+        List<TypedSpec> args = new java.util.ArrayList<>(call.args());
+        args.set(1, new TypedCollection(values, functions.info()));
+        return call.withChildren(args);
     }
 
     /**

@@ -1439,21 +1439,11 @@ public final class MappingNormalizer {
                       + " target instance per source element); mapping="
                       + md.qualifiedName());
             }
-            if (pb.enumMappingId() != null) {
-                // parsed and RECORDED (the mft/testExplosion corpus
-                // families) — dropping the transformer would read raw
-                // source values as enum names, silently wrong; a gap of lite's,
-                // refused when a query needs it (the normalizer on demand, 2026-12-16)
-                throw new NotImplementedException(
-                        CatalogFeature.M2M_ENUMERATION, "M2M enum transformer 'EnumerationMapping "
-                      + pb.enumMappingId() + "' on '" + pb.propertyName()
-                      + "' is a roadmap feature (source-value decode on"
-                      + " the M2M read); mapping=" + md.qualifiedName());
-            }
             String keyName = M2mRouteGuards.m2mBindingKey(pb, tgt, md,
                     b -> model.knowledge().propertyType(tgt, b) != null);
-            fields.put(keyName,
-                    new KeyExpression(m2mPropertyValue(pb, tgt, md, model), false, false));
+            ValueSpecification value = pb.enumMappingId() == null ? m2mPropertyValue(pb, tgt, md, model)
+                    : m2mEnumeration(pb, pcm.className(), md, model);
+            fields.put(keyName, new KeyExpression(value, false, false));
         }
         return Calls.platform("map", List.of(source,
                 new LambdaFunction(List.of(srcBind),
@@ -1473,6 +1463,24 @@ public final class MappingNormalizer {
         }
         if (!(propType instanceof TypeExpression.NameRef nr)) return null;
         return model.knowledge().hierarchyClass(nr.name()).isEmpty() ? null : nr.name();
+    }
+
+    /** A property's enumeration transform, Pure's {@code toDomainValue} of each value it is given: one the enumeration
+     *  mapping does not list raises, where a column's answers nothing. */
+    private static ValueSpecification m2mEnumeration(ClassMapping.Pure.PropertyBinding pb, String ownerClassFqn,
+            ResolvedMapping md, ModelBuilder model) {
+        EnumerationMapping em = enumMapping(pb.propertyName(), pb.enumMappingId(), md, ownerClassFqn, model);
+        if (em.valueMappings().isEmpty()) {
+            throw new NotImplementedException(CatalogFeature.M2M_ENUMERATION, "property '" + pb.propertyName() + "' of '"
+                    + ownerClassFqn + "' is given through enumeration mapping '" + pb.enumMappingId() + "', which lists no value");
+        }
+        Variable given = new Variable("given");
+        List<ValueSpecification> unmapped = List.of(
+                Calls.platform("fail", List.of(new CString("Unmapped value: enumeration mapping '" + pb.enumMappingId()
+                        + "' does not list a value that property '" + pb.propertyName() + "' is given"))),
+                new EnumValue(em.enumName(), em.valueMappings().get(0).enumValue()));
+        return Calls.platform("map", List.of(pb.expression(),
+                new LambdaFunction(List.of(given), decoded(em, given, unmapped))));
     }
 
     private static ValueSpecification m2mPropertyValue(
@@ -2046,7 +2054,7 @@ public final class MappingNormalizer {
                                                              ModelBuilder model, MappingLedger ledger,
                                                               @com.legend.base.Nullable ValueSpecification sourceOverride) {
         ClassMapping.Relational rcm = UnionSynthesis.readLines(md, written, model);
-        // A mapping ~filter with an EXPLICIT (INNER) join type row-explodes:
+        // A mapping ~filter whose first join is (INNER) row-explodes:
         // the engine swaps the main table for a subselect that joins the
         // filter chain, applies the condition, and projects every base
         // column under its original name (getRelationalElementWithInnerJoin,
@@ -2057,8 +2065,7 @@ public final class MappingNormalizer {
         // (the recursion below passes the filtered source with the filter
         // removed, so a frame source with an INNER filter takes this path
         // once — the frame is rebuilt view-aware inside innerFilteredSource)
-        if (rcm.filter() instanceof FilterMapping.JoinMediated jmi
-                && jmi.joinType() != null) {
+        if (rcm.filter() instanceof FilterMapping.JoinMediated jmi && jmi.inner()) {
             ValueSpecification innerSrc = JoinChainEmission.innerFilteredSource(rcm, jmi, model, md, ledger);
             ClassMapping.Relational noFilter = new ClassMapping.Relational(
                     rcm.className(), rcm.setId(), rcm.extendsSetId(), rcm.root(),
@@ -2710,9 +2717,9 @@ public final class MappingNormalizer {
         seedAliasScope(scope, p, rowBind, mainTable);
         String terminalTable = p.aliasToTargetTable.get(terminalAlias);
         if (terminalTable != null) scope.putIfAbsent(terminalTable, terminalRow);
-        ValueSpecification cond = RelOpTranslator.translate(
-                ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model),
-                scope, terminalRow, rowBind, p.view());
+        ValueSpecification cond = JoinChainEmission.filterThroughJoins(p, jm, JoinChainEmission.nullSafe(
+                ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model), dbFqn, model),
+                scope, terminalRow, rowBind);
         // an EXPLICIT (INNER) filter never reaches here: synthTableBackedParts
         // intercepts it first and builds the row-exploding source
         // (innerFilteredSource) — the wall that stood here described an
@@ -2883,13 +2890,25 @@ public final class MappingNormalizer {
     static ValueSpecification translateEnumeratedSource(
             String propertyName, @com.legend.base.Nullable String enumMappingId, ValueSpecification sourceRead,
             ResolvedMapping md, String ownerClassFqn, ModelBuilder model) {
+        return decoded(enumMapping(propertyName, enumMappingId, md, ownerClassFqn, model), sourceRead,
+                List.of(new PureCollection(List.of()))).get(0);
+    }
+
+    /** The enumeration mapping {@code propertyName} is read through; the record refuses a mapping that has none. */
+    private static EnumerationMapping enumMapping(String propertyName, @com.legend.base.Nullable String enumMappingId,
+            ResolvedMapping md, String ownerClassFqn, ModelBuilder model) {
         EnumDecode decode = enumDecode(propertyName, enumMappingId, md, ownerClassFqn, model);
         if (decode.refusal() != null) {
             // the record refuses it first (MappingReferences)
             throw MappingReferences.missedByRecord(decode.refusal());
         }
-        EnumerationMapping em = java.util.Objects.requireNonNull(decode.mapping());
-        ValueSpecification tail = new PureCollection(List.of());
+        return java.util.Objects.requireNonNull(decode.mapping());
+    }
+
+    /** The value {@code em} gives {@code read}, or what the statements {@code otherwise} give where it lists none. */
+    private static List<ValueSpecification> decoded(EnumerationMapping em, ValueSpecification read,
+            List<ValueSpecification> otherwise) {
+        List<ValueSpecification> tail = otherwise;
         List<EnumerationMapping.EnumValueMapping> values = em.valueMappings();
         for (int i = values.size() - 1; i >= 0; i--) {
             EnumerationMapping.EnumValueMapping ev = values.get(i);
@@ -2907,15 +2926,15 @@ public final class MappingNormalizer {
                     throw new NotImplementedException("Unhandled SourceValue: " + sv);
                 }
                 ValueSpecification eq = Calls.platform("equal",
-                        List.of(sourceRead, srcLit));
+                        List.of(read, srcLit));
                 disj = disj == null ? eq
                         : Calls.platform("or", List.of(disj, eq));
             }
             ValueSpecification then = new EnumValue(em.enumName(), ev.enumValue());
-            tail = Calls.platform("if", List.of(java.util.Objects.requireNonNull(disj,
+            tail = List.of(Calls.platform("if", List.of(java.util.Objects.requireNonNull(disj,
                             "a value the record let through declares a source value"),
                     new LambdaFunction(List.of(), List.of(then)),
-                    new LambdaFunction(List.of(), List.of(tail))));
+                    new LambdaFunction(List.of(), tail))));
         }
         return tail;
     }
