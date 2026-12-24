@@ -2505,7 +2505,7 @@ channel_a	SQLite	TypedProject	16	9017	142757	38	698	1
 channel_a	SQLite	TypedRename	1	168	3232	1	0	0
 channel_a	SQLite	TypedSelect	8	3044	48249	9	338	0
 channel_a	SQLite	TypedSlice	7	3886	19288	41	1375	0
-channel_a	SQLite	TypedSort	17	38455	144529	87	11183	0
+channel_a	SQLite	TypedSort	17	38439	144513	87	11175	0
 channel_a	SQLite	TypedWrite	1	288	5360	3	0	0
 channel_a	SQLite	let	239	183213	2096880	896	23090	5
 channel_a	SQLite	meta::pure::functions::boolean::and_Boolean_1__Boolean_1__Boolean_1_	0	0	5375	0	0	0
