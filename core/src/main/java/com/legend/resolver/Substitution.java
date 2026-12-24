@@ -1110,13 +1110,13 @@ final class Substitution {
                                             + " in-subquery column '"
                                             + q.column() + "' missing"));
                     TypedSpec eq = new TypedNativeCall(eqCalleeOf(mkey),
-                            List.of(new TypedPropertyAccess(
+                            List.of(member(new TypedPropertyAccess(
                                             new TypedVariable(qv, new ExprType(
                                                     qRow, Multiplicity.Bounded.ONE)),
                                             java.util.Objects.requireNonNull(q.column()),
                                             new ExprType(qc.type(),
-                                                    qc.multiplicity())),
-                                    rewrite(singletonNeedle(needle))),
+                                                    qc.multiplicity()))),
+                                    member(rewrite(singletonNeedle(needle)))),
                             new ExprType(Type.Primitive.BOOLEAN,
                                     Multiplicity.Bounded.ONE));
                     TypedLambda qPred = new TypedLambda(List.of(qv),
@@ -1996,11 +1996,8 @@ final class Substitution {
             }
         }
         List<String> path = pathOf(n, target.userVar());
-        if (path != null && path.size() == 2) {
-            return rewritePath(path.get(0), path.get(1), n);
-        }
-        if (path != null && path.size() > 2) {
-            return rewriteMultiHop(path, n);
+        if (path != null && path.size() >= 2) {
+            return absentWith(n, path.size() == 2 ? rewritePath(path.get(0), path.get(1), n) : rewriteMultiHop(path, n));
         }
         String prop = propertyOnUserVar(n, target.userVar());
         if (prop != null) {
@@ -2475,6 +2472,14 @@ final class Substitution {
         return rebuilt;
     }
 
+    /** {@code read}, what {@code navigation} is read as, absent where the navigation is: its column says only that
+     *  its own table has a value on every row, not that every row reaches one. */
+    private static TypedSpec absentWith(TypedSpec navigation, TypedSpec read) {
+        return navigation.info().multiplicity().equals(Multiplicity.Bounded.ZERO_ONE)
+                && read.info().multiplicity().equals(Multiplicity.Bounded.ONE)
+                ? read.withInfo(new ExprType(read.info().type(), Multiplicity.Bounded.ZERO_ONE)) : read;
+    }
+
     /** {@code $p.head.leaf}: embedded ctor look-through, or association leaf. */
     private TypedSpec rewritePath(String head, String leaf, TypedSpec original) {
         // the generated milestone STRUCT: $p.milestoning.from/.thru reads
@@ -2870,6 +2875,13 @@ final class Substitution {
                 && tc.elements().size() == 1 ? tc.elements().get(0) : v;
     }
 
+    /** {@code side} of a membership's comparison, as a value that is there: a list holds no empty, and an empty is in
+     *  no list, so two that are not there are not a match. */
+    private static TypedSpec member(TypedSpec side) {
+        return Multiplicity.Bounded.ZERO_ONE.equals(side.info().multiplicity())
+                ? side.withInfo(new ExprType(side.info().type(), Multiplicity.Bounded.ONE)) : side;
+    }
+
     private TypedSpec rewriteMembershipExists(ExistsSub ex, String leaf,
             TypedSpec needle, com.legend.model.FunctionId membership) {
         TypedLambda cond = ex.orientedCond();
@@ -2905,7 +2917,7 @@ final class Substitution {
                     + "' (membership crossing leaf)", ex.targetClassFqn());
         }
         TypedSpec eq = new TypedNativeCall(eqCalleeOf(membership),
-                List.of(leafBinding, rewrite(singletonNeedle(needle))),
+                List.of(member(leafBinding), member(rewrite(singletonNeedle(needle)))),
                 new ExprType(Type.Primitive.BOOLEAN, Multiplicity.Bounded.ONE));
         TypedLambda memberPred = new TypedLambda(List.of(ex.targetRowVar()),
                 List.of(eq), predType);
