@@ -13,4 +13,5 @@ reference now carries the store it is connected through beside the store that de
 mapping's own resolutions, which compose through nested includes.
 
 **Tests.** `StoreSubstitutionIntegrationTest`, its answers legend-engine's: an association's join, a graph fetch, two
-levels of includes, and a mapping that substitutes nothing, refused as before.
+levels of includes, a write and a staged let, and a mapping that substitutes nothing, refused as before.
+`DeploymentPlannerTest`: a deployment's datasets, read through a mapping whose store is substituted.
