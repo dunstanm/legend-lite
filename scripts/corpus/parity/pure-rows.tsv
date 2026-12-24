@@ -334,8 +334,8 @@ model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSer
 model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSupportForEmptyValues	same	refused	out of the program's scope: XML, a later family
 model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSupportForPrimitivesAndEnumerations	same	refused	out of the program's scope: XML, a later family
 model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSupportForReplacementUnsupportedCharactersInNames	same	refused	out of the program's scope: XML, a later family
-semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionInFilter	same	refused	the store functions over arrays (array_max and the like)
-semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionsInMapping	same	refused	the store functions over arrays (array_max and the like)
+semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionInFilter	same	refused	a model connection of objects as the source
+semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionsInMapping	same	refused	a model connection of objects as the source
 semi-structured	meta::relational::tests::semistructured::chain::testComplexChainInStoreLanguage	same	refused	the store functions over arrays (array_max and the like)
 semi-structured	meta::relational::tests::semistructured::composition::testEmbeddedMappingSemiStructuredAccess	same	refused	a Binding on a column
 semi-structured	meta::relational::tests::semistructured::composition::testSemiStructuredThenDerivedPrimitivePropertyAccess	same	refused	a Binding on a column
@@ -489,4 +489,4 @@ semi-structured	meta::relational::tests::semistructured::typeFunctions::testSemi
 semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBinding	same	refused	a Binding on a column
 semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBindingAndFilter	same	refused	a Binding on a column
 semi-structured	meta::relational::tests::semistructured::unionFlatten::testSemiStructuredUnionFlattenWithAssociation	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::wildcard::testWildcardPathInStoreLanguage	same	refused	the store functions over arrays (array_max and the like)
+semi-structured	meta::relational::tests::semistructured::wildcard::testWildcardPathInStoreLanguage	same	refused	a model connection of objects as the source
