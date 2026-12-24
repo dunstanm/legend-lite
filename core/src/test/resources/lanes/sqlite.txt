@@ -36,6 +36,7 @@ GraphFetchCheckedIntegrationTest#falseAndTrueArmsKeepTheirSpellings	measured 202
 GraphFetchCheckedIntegrationTest#nestedObjectConstraintsHoistWithPath	measured 2026-10-29: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#reducersOverNavigationsInConstraints	measured 2026-10-29: Empty firm: no defects: ted in the Class Firm","enforcementLevel":"Error","ruleType":"ClassConstraint","ruleDefinerPath"
 GraphFetchCheckedIntegrationTest#theFirstElementThatDecidesDoes	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
+InheritanceSetsExpressionTest#theClassesOwnConstraintOverWhatEverySetMaps	measured 2026-12-24: Cannot invoke "java.util.Map.get(Object)" because "d" is null: a defect that is not there is answered as null
 JsonM2MChainIntegrationTest$FileSource#testArrayFilter	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
 JsonM2MChainIntegrationTest$FileSource#testArrayGraphFetch	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
 JsonM2MChainIntegrationTest$FileSource#testArrayProject	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
@@ -55,6 +56,7 @@ JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHopFilter	measured 202
 LookedUpRowsTest#twoRowsForOneObjectAreRefused	measured 2026-12-23: Expected java.lang.RuntimeException to be thrown, but nothing was thrown.
 LookedUpValuesTest#twoRowsAreRefused	measured 2026-12-23: two rows for one value ==> Expected java.lang.RuntimeException to be thrown, but nothing was thrown.
 MergeOperationIntegrationTest#aConstraintOverItsRows	measured 2026-12-24: Cannot invoke "java.util.Map.get(Object)" because "d" is null: a defect that is not there is answered as null
+MergeOperationIntegrationTest#aConstraintOverWhatEverySetMaps	measured 2026-12-24: Cannot invoke "java.util.Map.get(Object)" because "d" is null: a defect that is not there is answered as null
 PivotCheckerTest$MultiColumnPivot#testTwoColumnPivot	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; SQLite has no EXCLUDE): Should use EXCLUDE to remove pivot columns ==> expected: <true> but was: <false>
 PivotCheckerTest$SqlGeneration#testMultiColumnPivotSql	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; SQLite has no EXCLUDE): Should use EXCLUDE clause ==> expected: <true> but was: <false>
 PricingValuesTest#aBookUnderAScenarioIsWorthWhatItsTradesAreOnTheCurvesItMoves	not run 2026-12-23 (pricing's scenarios): SQLite copies a shared step into each of its readers, and this reads more of them than one small swap's deltas, which took over two minutes and 4 GB to prepare
