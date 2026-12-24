@@ -10,7 +10,9 @@ moving a project. A register id marked provisional is settled when the program's
 **The one rule behind every entry** is the goal the user ruled on 2026-11-19 (~13:25, "Okay agree with all"), now
 AGENTS.md's upstream-fidelity tenet: lite follows Pure; legend-engine's formats are matched, and its answers where they
 agree with Pure; the rest is recorded. Where they do not agree, the difference is listed here, with what to write if
-you need legend-engine's answer.
+you need legend-engine's answer. Where legend-engine's answer is a bug, lite gives the right answer to everyone. Where
+it is not a bug, a legend-engine project keeps legend-engine's answer, and lite's own and Pure's code keep Pure's
+(amended 2026-12-24).
 
 **When:**
 - **today:** lite behaved this way before the compatibility program;
