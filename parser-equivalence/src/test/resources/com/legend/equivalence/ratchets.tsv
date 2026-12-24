@@ -306,6 +306,8 @@ own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java
 
 own_corpus.matched:src/test/java/com/legend/integration/EnumerationUnderGroupByTest.java	10
 
+own_corpus.matched:src/test/java/com/legend/integration/ExtendedSetOverridesTest.java	12
+
 own_corpus.matched:src/test/java/com/legend/integration/FilterThroughJoinsTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/FloatToDecimalIntegrationTest.java	3
