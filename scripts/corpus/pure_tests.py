@@ -38,6 +38,7 @@ CAUSES: list[tuple[str, str]] = [
     (r"does not parse: |is not a known class, mapping, runtime", "a file lite does not parse"),
     (r"unknown function 'explodeSemiStructured'", "the store function explodeSemiStructured"),
     (r"engine dynafunction 'array_\w+'", "the store functions over arrays (array_max and the like)"),
+    (r"array_\w+ over an array of values", "a store function over an array of values, a null of which legend-engine counts"),
     (r"typeName_Any_1__String_1_", "typeName of a semi-structured value"),
     (r"^MappingResolutionException: property '(firm|customer|tradeContent|address|instanceContent|tags)' of class", "a Binding on a column"),
     (r"^MappingResolutionException: association '.*' is not mapped", "a model-to-model query over a source association"),

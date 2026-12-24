@@ -13,6 +13,11 @@ import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedFilter;
+import com.legend.compiler.spec.typed.TypedAggCol;
+import com.legend.compiler.spec.typed.TypedFuncCol;
+import com.legend.compiler.spec.typed.TypedGroupBy;
+import com.legend.compiler.spec.typed.TypedProject;
+import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedPackageableRef;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
@@ -79,6 +84,82 @@ public final class ChainNormalizer {
             }
         }
         return r;
+    }
+
+    /**
+     * A query over stored objects without the {@code toOneMany()} calls that say only how many are expected, as
+     * {@code toOne()} says it: one on the objects themselves, and one that is a column's whole value, which the column
+     * holds a row each as it holds the values without the call. One that hands its values on to a function stays as
+     * written, and so does one over values the query itself wrote, which is checked.
+     */
+    static TypedSpec withoutToOneMany(TypedSpec query) {
+        return query.rewriteNodes(n -> true, n -> switch (n) {
+            case TypedNativeCall c when isToOneMany(c) && Type.asClassType(c.args().get(0).info().type()) != null
+                    && fromAnObject(c.args().get(0)) -> c.args().get(0);
+            case TypedProject p -> {
+                List<TypedFuncCol> columns = p.columns().stream().map(c -> {
+                    TypedLambda fn = ofItsValues(c.fn());
+                    return fn == c.fn() ? c : new TypedFuncCol(c.name(), fn, c.documentation());
+                }).toList();
+                yield columns.equals(p.columns()) ? p : new TypedProject(p.source(), columns, p.info());
+            }
+            case TypedGroupBy g -> {
+                List<TypedGroupBy.GroupKey> keys = g.keys().stream().map(k -> {
+                    TypedLambda written = k.fn().orElse(null);
+                    TypedLambda fn = written == null ? null : ofItsValues(written);
+                    return fn == written || fn == null ? k
+                            : new TypedGroupBy.GroupKey(k.column(), java.util.Optional.of(fn));
+                }).toList();
+                List<TypedAggCol> aggs = g.aggs().stream().map(a -> {
+                    TypedLambda map = ofItsValues(a.map());
+                    return map == a.map() ? a : new TypedAggCol(a.name(), map, a.reduce(), a.order());
+                }).toList();
+                yield keys.equals(g.keys()) && aggs.equals(g.aggs()) ? g : new TypedGroupBy(g.source(), keys, aggs, g.info());
+            }
+            default -> n;
+        });
+    }
+
+    private static boolean isToOneMany(TypedSpec n) {
+        return n instanceof TypedNativeCall c && Pure.AT_MULTIPLICITY_TO_ONE_MANY.contains(c.callee().id());
+    }
+
+    /** {@code column} answering the values its {@code toOneMany()} is of, where that call is all it answers. */
+    private static TypedLambda ofItsValues(TypedLambda column) {
+        if (!(column.body().getLast() instanceof TypedNativeCall value) || !isToOneMany(value)
+                || !fromAnObject(value.args().get(0))) {
+            return column;
+        }
+        List<TypedSpec> body = new java.util.ArrayList<>(column.body());
+        body.set(body.size() - 1, value.args().get(0));
+        // a call of a call says the same twice
+        return ofItsValues(new TypedLambda(column.parameters(), body, column.info(), column.quoted()));
+    }
+
+    /** Whether the values of {@code n} are stored objects, or are read off them by navigation alone: a list in the query
+     *  is neither, nor is what a function computes, whatever it reads. */
+    private static boolean fromAnObject(TypedSpec n) {
+        return switch (n) {
+            case com.legend.compiler.spec.typed.TypedGetAll ignored -> true;
+            case com.legend.compiler.spec.typed.TypedVariable v -> Type.asClassType(v.info().type()) != null;
+            case com.legend.compiler.spec.typed.TypedIf i -> fromAnObject(i.thenBranch())
+                    && i.elseBranch().map(ChainNormalizer::fromAnObject).orElse(true);
+            case TypedPropertyAccess read -> fromAnObject(read.source());
+            case com.legend.compiler.spec.typed.TypedMilestonedAccess read -> fromAnObject(read.source());
+            // what the mapper answers is the map's values: read off its parameter, not written or computed there
+            case com.legend.compiler.spec.typed.TypedMap each -> fromAnObject(each.source())
+                    && fromAnObject(each.mapper().body().getLast());
+            case TypedFilter some -> fromAnObject(some.source());
+            case TypedCast as -> fromAnObject(as.source());
+            case TypedSortBy sorted -> fromAnObject(sorted.source());
+            case com.legend.compiler.spec.typed.TypedLimit first -> fromAnObject(first.source());
+            case com.legend.compiler.spec.typed.TypedDrop rest -> fromAnObject(rest.source());
+            case com.legend.compiler.spec.typed.TypedSlice some -> fromAnObject(some.source());
+            // the calls that say how many, which answer what they are given
+            case TypedNativeCall c -> c.args().size() == 1 && (isToOneMany(c) || Pure.isToOneCall(c.callee().qualifiedName()))
+                    && fromAnObject(c.args().get(0));
+            default -> false;
+        };
     }
 
     /** {@code n} with its nearest sortBy (through filter / cast) reversed;

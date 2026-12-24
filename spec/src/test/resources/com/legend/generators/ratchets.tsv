@@ -2,7 +2,7 @@
 corpus.census.declared	2761
 corpus.census.discovered	2613
 corpus.census.excluded	148
-dynafn.unsupported	28
+dynafn.unsupported	27
 engine.extensions.undeclared	45
 engine.handlers.undeclared	139
 implementation.kinds.Body	2016
