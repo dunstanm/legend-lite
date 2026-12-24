@@ -27,6 +27,8 @@ OUT_OF_SCOPE = "out of the program's scope: "
 INTERNALS = re.compile(
     r"::sourceTreeCalc::|::enrichSourceTeeNode::|::directConditionalCurrents::|::graphFetch::tests::routing::"
     r"|::propertyTreeConversion::")
+# DuckDB's own error, as its driver words every class of it
+DATABASE_RAISES = re.compile(r"^DataError: .*\b[A-Z][A-Za-z ]* Error: ")
 XML = "::modelToModel::test::xmlStore::"
 
 # lite's message -> its cause, first match; a message none matches is refused under its own words, so a new refusal
@@ -86,8 +88,10 @@ def classify(test: str, kind: str, reason: str) -> tuple[str, str]:
     m = _JSON.match(reason)
     if m:
         return "wrong", json_difference(m[1], m[2])
-    if reason.startswith("AssertFailed: expected"):
+    if reason.startswith("AssertFailed: ") and "rows underivable" not in reason:
         return "wrong", "a value differs"
+    if DATABASE_RAISES.search(reason):
+        return "wrong", "the database raises"
     for rx, cause in _CAUSES:
         if rx.search(reason):
             return "refused", cause
