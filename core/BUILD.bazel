@@ -1798,6 +1798,7 @@ junit_test(
     select = ["--select-class=com.legend.exec.DriverTimeoutsTest"],
     runtime_deps = [
         ":drivers",
+        "@bigquery_jdbc//jar",
         "@mariadb_jdbc//jar",
         "@snowflake_jdbc//jar",
         "@trino_jdbc//jar",
