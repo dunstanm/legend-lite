@@ -207,6 +207,12 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
         return line.replaceAll("\\.0+(?=,|$)", "");
     }
 
+    /** {@inheritDoc} BigQuery's loader takes it for text of the first value, and that value's quotes with it. */
+    @Override
+    boolean readsPastAByteOrderMark() {
+        return false;
+    }
+
     @Override
     boolean keepsADocumentsText() {
         return false;
@@ -272,7 +278,7 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
      *  days to BigQuery, which then reads those alone. */
     @Test
     void aMilestonedTableLiesByItsPartitions() throws Exception {
-        Project p = new Project(database(), "t::Days", "Delta<CSV> writeMode=BatchMilestoned", "[ T( DAY: StrictDate[1], ID:"
+        Project p = new Project(database(), "t::Days", "Delta<" + HEADED + "> writeMode=BatchMilestoned", "[ T( DAY: StrictDate[1], ID:"
                 + " BigInt[1], N: BigInt ) pk=[ DAY, ID ] ingestPartitionColumns=[ DAY ]; ]", "");
         assertEquals(List.of("T,1,false,3,3,0,0"), p.load(null, "T", "DAY,ID,N\n2026-12-21,1,1\n2026-12-21,2,1\n2026-12-22,1,1\n"));
         assertEquals(List.of("T,2,false,2,1,1,0"), p.load(null, "T", "DAY,ID,N\n2026-12-22,1,2\n2026-12-23,1,1\n"));
@@ -288,7 +294,7 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
     @Test
     void aFileOfMoreValuesThanAStatementIsToldIsComparedWithAllItsTableKeeps() throws Exception {
         Db database = database();
-        Project p = new Project(database, "t::Many", "Delta<CSV> writeMode=BatchMilestoned", "[ T( ID: BigInt[1], N: BigInt )"
+        Project p = new Project(database, "t::Many", "Delta<" + HEADED + "> writeMode=BatchMilestoned", "[ T( ID: BigInt[1], N: BigInt )"
                 + " pk=[ ID ] storageLayoutClusterColumns=[ ID ]; ]", "");
         StringBuilder first = new StringBuilder("ID,N\n");
         StringBuilder second = new StringBuilder("ID,N\n");
@@ -300,7 +306,7 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
         assertEquals(List.of("T,2,false,2500,0,3,0"), p.load(null, "T", second.toString()));
         assertEquals(List.of("2503,2500,2500"), p.rows("SELECT count(*), count(DISTINCT id), sum(CASE WHEN lake_out_id ="
                 + " 999999999 THEN 1 ELSE 0 END) FROM t"));
-        Project q = new Project(database, "t::Long", "Delta<CSV> writeMode=BatchMilestoned", "[ U( ID: Varchar(300)[1], N:"
+        Project q = new Project(database, "t::Long", "Delta<" + HEADED + "> writeMode=BatchMilestoned", "[ U( ID: Varchar(300)[1], N:"
                 + " BigInt ) pk=[ ID ] storageLayoutClusterColumns=[ ID ]; ]", "");
         String longer = "k".repeat(260);
         assertEquals(List.of("U,1,false,2,2,0,0"), q.load(null, "U", "ID,N\n" + longer + ",1\nb,1\n"));
@@ -314,9 +320,9 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
     @Test
     void theListsABatchIsToldShareOneRoom() throws Exception {
         Db database = database();
-        Project one = new Project(database, "t::Edge", "Delta<CSV> writeMode=BatchMilestoned", "[ X( ID: Varchar(200)[1], N:"
+        Project one = new Project(database, "t::Edge", "Delta<" + HEADED + "> writeMode=BatchMilestoned", "[ X( ID: Varchar(200)[1], N:"
                 + " BigInt ) pk=[ ID ] storageLayoutClusterColumns=[ ID ]; ]", "");
-        Project three = new Project(database, "t::Wide", "Delta<CSV> writeMode=BatchMilestoned", "[ W( A: Varchar(250)[1], B:"
+        Project three = new Project(database, "t::Wide", "Delta<" + HEADED + "> writeMode=BatchMilestoned", "[ W( A: Varchar(250)[1], B:"
                 + " Varchar(250)[1], C: Varchar(250)[1], N: BigInt ) pk=[ A, B, C ] storageLayoutClusterColumns=[ A, B, C ]; ]",
                 "");
         StringBuilder edge = new StringBuilder("ID,N\n");

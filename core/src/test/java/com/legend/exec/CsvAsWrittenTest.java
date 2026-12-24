@@ -41,6 +41,17 @@ class CsvAsWrittenTest {
         return read(csv, strict, text.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** What a reader that takes a byte-order mark for text, and reads the rest as the others do, says of {@code text}. */
+    private static String marked(DataRef.Csv csv, String text) throws IOException {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        try (InputStream in = CsvAsWritten.marked("f.csv", csv, new ByteArrayInputStream(bytes))) {
+            assertEquals(Arrays.toString(bytes), Arrays.toString(in.readAllBytes()));
+            return "";
+        } catch (DataError refused) {
+            return String.valueOf(refused.getMessage());
+        }
+    }
+
     /** Where every reader reads a file alike there is nothing to refuse: one with no escape character and no line left
      *  out, whatever its header holds, which its database's own reader reads. */
     @Test
@@ -135,6 +146,12 @@ class CsvAsWrittenTest {
         assertEquals("the file 'f.csv': line 1 has its escape character before a character that is neither a quote nor"
                 + " itself: one database keeps the escape character there, and another drops it",
                 read(ESCAPED, false, "\uFEFF\"a\\xb\",1\n"));
+        // a reader that takes the mark for text and is strict about nothing else
+        DataRef.Csv quoted = new DataRef.Csv(',', '"', null, false, 0);
+        assertEquals(starts, marked(quoted, "\uFEFF\"a\",1\n"));
+        assertEquals("", marked(DataRef.Csv.DEFAULT, "\uFEFFA,B\nx,1\n"));
+        assertEquals("", marked(one, "\uFEFFany, title\n\"x\",1\n"));
+        assertEquals("", marked(quoted, "a\"b,1\n\\.\nx,\uFEFF2\n"));
     }
 
     /** An escape character stands before a quote or itself, inside a value in quotes; outside one it is a character. */

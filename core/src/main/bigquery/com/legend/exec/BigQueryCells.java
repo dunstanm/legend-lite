@@ -76,15 +76,16 @@ public final class BigQueryCells implements DriverCells {
             // named as the type its taker names, by a cast: a value taken as a wider type of the driver's has both
             // read as its class is, and a class of this program is read without the driver
             Object written = CsvOptions.newBuilder().setFieldDelimiter(String.valueOf(csv.delimiter()))
-                    .setQuote(String.valueOf(csv.quote())).setAllowQuotedNewLines(true)
-                    .setPreserveAsciiControlCharacters(true).setEncoding(StandardCharsets.UTF_8).build();
+                    .setQuote(csv.quote() == null ? "" : String.valueOf(csv.quote())).setSkipLeadingRows(csv.skipped())
+                    .setAllowQuotedNewLines(true).setPreserveAsciiControlCharacters(true)
+                    .setEncoding(StandardCharsets.UTF_8).build();
             WriteChannelConfiguration into = WriteChannelConfiguration.newBuilder(TableId.of("_SESSION", statement.text()))
                     .setFormatOptions((FormatOptions) written)
                     .setConnectionProperties(List.of(session.getSessionInfoConnectionProperty())).build();
             try {
                 TableDataWriteChannel job = client.writer(JobId.newBuilder().setRandomJob().setLocation(place(client,
                         session)).build(), into);
-                write(bytes, job, file.name());
+                write(CsvAsWritten.marked(file.name(), csv, bytes), job, file.name());
                 // its bytes all sent, the job begins: one that failed before leaves none
                 job.close();
                 Job load = job.getJob();

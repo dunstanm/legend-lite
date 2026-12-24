@@ -40,6 +40,8 @@ final class CsvAsWritten extends FilterInputStream {
     private final int quote;
     private final int escape;
     private final boolean strict;
+    /** Whether the reader takes a byte-order mark at the file's start for text of the first value. */
+    private final boolean markIsText;
     /** Whether the quote is one the file's format has not, and its reader is told. */
     private final boolean never;
     /** Whether a row is checked at all: readers that are not strict read every row alike, but where the format names
@@ -60,13 +62,15 @@ final class CsvAsWritten extends FilterInputStream {
     /** Whether this byte is of the first value after a byte-order mark, in a line left out, and that value in quotes. */
     private boolean marked;
 
-    private CsvAsWritten(String name, DataRef.Csv csv, InputStream bytes, boolean strict, int noQuote) {
+    private CsvAsWritten(String name, DataRef.Csv csv, InputStream bytes, boolean strict, boolean markIsText,
+            int noQuote) {
         super(bytes);
         this.name = name;
         this.delimiter = csv.delimiter();
         this.quote = csv.quote() == null ? noQuote : csv.quote();
         this.escape = csv.escape() == null ? NONE : csv.escape();
         this.strict = strict;
+        this.markIsText = markIsText;
         this.never = csv.quote() == null && noQuote != NONE;
         this.rows = strict || escape != NONE;
         this.top = csv.skipped();
@@ -76,13 +80,20 @@ final class CsvAsWritten extends FilterInputStream {
     /** {@code bytes}, the file {@code name}'s, refused where a line left out at its top, or its escape character, is read
      *  by one database otherwise than by another: as they are, where its format has neither. */
     static InputStream escapes(String name, DataRef.Csv csv, InputStream bytes) {
-        return csv.escape() == null && csv.skipped() == 0 ? bytes : new CsvAsWritten(name, csv, bytes, false, NONE);
+        return csv.escape() == null && csv.skipped() == 0 ? bytes
+                : new CsvAsWritten(name, csv, bytes, false, false, NONE);
+    }
+
+    /** {@code bytes}, the file {@code name}'s, for a reader that takes a byte-order mark at its start for text of the
+     *  first value, and reads the rest as the others do. */
+    static InputStream marked(String name, DataRef.Csv csv, InputStream bytes) {
+        return new CsvAsWritten(name, csv, bytes, false, true, NONE);
     }
 
     /** {@code bytes}, the file {@code name}'s, for a strict reader, which is told that {@code noQuote} is the quote of a
      *  file that has none. */
     static InputStream strict(String name, DataRef.Csv csv, char noQuote, InputStream bytes) {
-        return new CsvAsWritten(name, csv, bytes, true, noQuote);
+        return new CsvAsWritten(name, csv, bytes, true, true, noQuote);
     }
 
     @Override
@@ -110,9 +121,9 @@ final class CsvAsWritten extends FilterInputStream {
         return read;
     }
 
-    /** One of the file's first three bytes. A byte-order mark there is read past by a reader that is not strict, so it
-     *  is no part of the first value; a strict one takes it for text, which changes no row where the first line is left
-     *  out, makes a header it reads another header, which it refuses itself, and is refused here where the line is a row. */
+    /** One of the file's first three bytes. A byte-order mark there is read past by one reader, so it is no part of the
+     *  first value; another takes it for text, which changes no row where the first line is left out, makes a header it
+     *  reads another header, which it refuses itself, and is refused here where the line is a row. */
     private void first(byte b) {
         if (b == marks(mark)) {
             if (++mark < MARK) {
@@ -120,14 +131,14 @@ final class CsvAsWritten extends FilterInputStream {
             }
             mark = -1;
             marked = top > 0;
-            if (!strict || top > 0) {
+            if (!markIsText || top > 0) {
                 return;
             }
             if (!headed) {
                 throw refused("starts with a byte-order mark, which its database's reader takes for text of the first"
                         + " value, where another reads past it");
             }
-            for (int k = 0; k < MARK; k++) {
+            for (int k = 0; rows && k < MARK; k++) {
                 pass(marks(k));
             }
             return;

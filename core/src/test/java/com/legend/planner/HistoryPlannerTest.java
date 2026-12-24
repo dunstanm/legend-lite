@@ -254,7 +254,7 @@ class HistoryPlannerTest {
         });
         for (String said : List.of("fieldDelimiter='|'", "fieldDelimiter='\\t', recordDelimiter='\\n'",
                 "fieldDelimiter='\\u001f', headerRowsToSkipCount=0, parseHeader=false, replaceInvalidCharacters=false",
-                "quoteCharacter='\\'', escapeCharacter='\\\\'", "quoteCharacter='\"', escapeCharacter='\"'",
+                "quoteCharacter='\"', escapeCharacter='\"'",
                 "parseHeader=true", "parseHeader=true, headerRowsToSkipCount=1", "headerRowsToSkipCount=1")) {
             for (String on : KEEPING) {
                 assertEquals(List.of(), problems(trades.replace("CSV", "CSV(" + said + ")"), on), said);
@@ -262,8 +262,14 @@ class HistoryPlannerTest {
         }
         String three = trades.replace("CSV", "CSV(headerRowsToSkipCount=3)");
         refused(three, "t::Server", "its headerRowsToSkipCount=3: a Postgres database's own reader leaves out 1 at most");
-        assertEquals(List.of(), problems(three, "t::File"));
-        assertEquals(List.of(), problems(three, "t::Cloud"));
+        String escaped = trades.replace("CSV", "CSV(quoteCharacter='\\'', escapeCharacter='\\\\')");
+        refused(escaped, "t::Billed", "its escapeCharacter \"\\\\\": a BigQuery database's own reader reads none");
+        for (String on : List.of("t::File", "t::Cloud")) {
+            assertEquals(List.of(), problems(three, on));
+            assertEquals(List.of(), problems(escaped, on));
+        }
+        assertEquals(List.of(), problems(three, "t::Billed"));
+        assertEquals(List.of(), problems(escaped, "t::Server"));
     }
 
     /** What a format leaves out of its layout is legend-studio's own default, a format that says nothing among them: a
@@ -292,6 +298,10 @@ class HistoryPlannerTest {
                     "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null));
             assertTrue(bars.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\"|\",\"header\":false}"), bars);
             assertEquals(bars, PlanJson.write(PlanJson.read(bars)));
+            if (on.equals("t::Billed")) {
+                // its reader reads no escape character: whatAFormatOfALayoutCannotSayIsRefusedByName
+                continue;
+            }
             String escaped = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(quoteCharacter='\\'',"
                     + " escapeCharacter='\\\\', headerRowsToSkipCount=1)"), "t::Trades", on), "t::D", "t::Trades", files, Set.of(),
                     null));
@@ -468,6 +478,16 @@ class HistoryPlannerTest {
                     + "__among.a1.few)) AND "), text);
             assertFalse(text.contains("__among.a1 IS NULL"), text);
         });
+        // a header that is read is told by its values, its loader keeping no order of lines: found once, and left out of
+        // the rows; a file with none has every line for a row
+        String headed = text(HistoryPlanner.load(model(appended(table + ";").replace("CSV", "CSV(parseHeader=true)"),
+                "t::Trades", "t::Billed"), "t::D", "t::Trades", Map.of("PRICES", file("a.csv", "a")), Set.of(), null));
+        String every = text(HistoryPlanner.load(model(appended(table + ";"), "t::Trades", "t::Billed"), "t::D", "t::Trades",
+                Map.of("PRICES", file("a.csv", "a")), Set.of(), null));
+        String header = "`SERIES` = 'SERIES' AND `DAY` = 'DAY' AND `PX` = 'PX'";
+        assertTrue(headed.contains("WHEN (SELECT COUNTIF(" + header + ") FROM "), headed);
+        assertTrue(headed.contains(" WHERE NOT COALESCE(" + header + ", FALSE)) AS "), headed);
+        assertFalse(every.contains("COUNTIF(") || every.contains("WHERE NOT COALESCE("), every);
         // a time's day by the first and the last of the file's, where the table lies by the time itself
         String ticks = text(HistoryPlanner.load(model(deltas("TICKS( TS: Timestamp[1], SYMBOL: Varchar(20)[1], PX: Double )"
                 + " pk=[ TS, SYMBOL ] storageLayoutClusterColumns=[ TS, SYMBOL ];"), "t::Trades", "t::Billed"), "t::D", "t::Trades",

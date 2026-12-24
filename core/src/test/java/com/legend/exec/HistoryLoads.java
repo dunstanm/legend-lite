@@ -787,6 +787,11 @@ abstract class HistoryLoads {
         return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).mostHeaderLines();
     }
 
+    /** Whether this database's own reader reads an escape character. */
+    private boolean readsAnEscape() {
+        return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).readsAnEscape();
+    }
+
     /** A header that is read is the columns' names in their order; one that is only left out is not read at all. More
      *  lines than a database's reader leaves out are refused by name. */
     @Test
@@ -805,8 +810,8 @@ abstract class HistoryLoads {
         assertEquals(List.of("2,b"), left.rows("SELECT id, name FROM left_out"));
         // a line left out ends where every database ends it: one with a line's end inside quotes, or a quote that neither
         // opens nor closes a value, ends at another byte to each, which would take the rows after it for its own text
-        Project titled = new Project(database, "t::Titled", "CSV(quoteCharacter='\"', escapeCharacter='\\\\',"
-                + " headerRowsToSkipCount=1)", "[ TITLED( ID: BigInt, NAME: String ); ]");
+        Project titled = new Project(database, "t::Titled", "CSV(quoteCharacter='\"'" + (readsAnEscape()
+                ? ", escapeCharacter='\\\\'" : "") + ", headerRowsToSkipCount=1)", "[ TITLED( ID: BigInt, NAME: String ); ]");
         Map<String, String> open = Map.of("\"Report\n", "line 1 is left out, and has a line's end inside quotes",
                 "\"Rep\rort\",z\n", "line 1 is left out, and has a line's end inside quotes",
                 "Rep\rort\n", "line 1 is left out, and has a carriage return that no line feed follows",
@@ -821,7 +826,8 @@ abstract class HistoryLoads {
         assertTrue(marked.contains("line 1 is left out, and its first value, after the file's byte-order mark, holds between"
                 + " its quotes the character that parts values"), marked);
         // what else the line holds is its own, a byte-order mark before its text too: it is not read
-        titled.load(null, "TITLED", "\"C:\\temp\",\"made \\\"by\\\"\",and whatever else\n1,a\n2,b\n");
+        titled.load(null, "TITLED", "\"C:\\temp\",\"made " + (readsAnEscape() ? "\\\"by\\\"" : "\"\"by\"\"")
+                + "\",and whatever else\n1,a\n2,b\n");
         titled.load(null, "TITLED", "\uFEFFNAME,N\n3,c\n");
         titled.load(null, "TITLED", "\uFEFF\"NAME\",\"N, in full\"\n4,d\n");
         assertEquals(List.of("1,a", "2,b", "3,c", "4,d"), titled.rows("SELECT id, name FROM titled ORDER BY id"));
@@ -845,6 +851,17 @@ abstract class HistoryLoads {
         Project p = new Project(database(), "t::One", "CSV(quoteCharacter='\"', escapeCharacter='\\\\', parseHeader=true)",
                 "[ T( ID: BigInt, NAME: String ); ]");
         String header = "ID,NAME\n";
+        if (!readsAnEscape()) {
+            String said = refused("an escape character", () -> p.load(null, "T", header + "1,a\n"));
+            assertTrue(said.contains("its escapeCharacter \"\\\\\": a " + type() + " database's own reader reads none"),
+                    said);
+            // a quote inside a value is written twice there, and nothing else is written before it
+            Project twice = new Project(database(), "t::Twice", "CSV(quoteCharacter='\"', parseHeader=true)",
+                    "[ U( ID: BigInt, NAME: String ); ]");
+            twice.load(null, "U", header + "1,\"a\"\"b\"\n2,c\\d\n");
+            assertEquals(List.of("1,a\"b", "2,c\\d"), twice.rows("SELECT id, name FROM u ORDER BY id"));
+            return;
+        }
         Map<String, String> otherwise = Map.of("1,\"a\\xb\"\n", "line 2 has its escape character before a character that is"
                 + " neither a quote nor itself", "1,ok\n2,\"a\"\"b\"\n", "line 3 has a quote written twice inside a value");
         for (Map.Entry<String, String> file : otherwise.entrySet()) {

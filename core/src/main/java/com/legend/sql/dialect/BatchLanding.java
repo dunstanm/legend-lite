@@ -48,6 +48,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** The most lines at a file's top that the database's reader leaves out. */
     public abstract int mostHeaderLines();
 
+    /** Whether the database's reader reads an escape character before a quote inside a value: where not, it reads a
+     *  quote written twice alone, and a format that names an escape character is refused. */
+    public boolean readsAnEscape() {
+        return true;
+    }
+
     /** The current rows among the versions a table keeps: one for each {@code key}, whose {@code closedBy} is
      *  {@code never}. */
     public record OpenRows(List<SqlDdl.Column> key, SqlDdl.Column closedBy, long never) {

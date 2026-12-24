@@ -275,6 +275,18 @@ final class BigQueryBatchLanding extends LandingInOneText {
         return false;
     }
 
+    /** {@inheritDoc} Any number: its loader is told how many. */
+    @Override
+    public int mostHeaderLines() {
+        return Integer.MAX_VALUE;
+    }
+
+    /** {@inheritDoc} No: its loader has no such setting. */
+    @Override
+    public boolean readsAnEscape() {
+        return false;
+    }
+
     /** {@inheritDoc} A column hides a variable of its name, and a table's name in a statement. */
     @Override
     public boolean namesItsOwn(String column) {
@@ -444,8 +456,8 @@ final class BigQueryBatchLanding extends LandingInOneText {
                         .map(c -> name(c) + " " + dialect.ddlType(c.type()) + (c.primaryKey() || c.notNull() ? " NOT NULL"
                                 : "")).collect(Collectors.joining(", "))
                 + ") AS SELECT " + OWN + "v.*" + (digest == null ? "" : ", " + digest)
-                + " FROM (SELECT " + values + " FROM " + named(read(sent)) + " WHERE NOT COALESCE(" + header(sent)
-                + ", FALSE)) AS " + OWN + "v; EXCEPTION WHEN ERROR THEN IF STRPOS(@@error.message, CHR(31)) > 0 THEN RAISE;"
+                + " FROM (SELECT " + values + " FROM " + named(read(sent)) + (sent.file().layout().named()
+                        ? " WHERE NOT COALESCE(" + header(sent) + ", FALSE)" : "") + ") AS " + OWN + "v; EXCEPTION WHEN ERROR THEN IF STRPOS(@@error.message, CHR(31)) > 0 THEN RAISE;"
                 + " ELSE RAISE USING MESSAGE = CONCAT(" + literal("the file '" + sent.file().name() + "': ")
                 + ", @@error.message); END IF; END; ";
     }
