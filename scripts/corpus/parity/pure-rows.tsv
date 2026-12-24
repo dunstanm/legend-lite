@@ -123,7 +123,7 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::fi
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnSourceToBridgeMapping	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithConstantParameter	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithVariableParameter	same	refused	a model-to-model query over a source association
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeFlat	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeFlat	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeFlatChecked	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNested	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedChecked	same	refused	a model-to-model query over a source association
@@ -141,8 +141,8 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::test
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsDistinctConstraint	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsDistinctConstraintWithPrimitiveValues	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsEqualConstraint	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnSourceTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnSourceTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWhenRelatedTargetPropertiesAreNotSpecifiedOnGraphFetchTree	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWithNew	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWithNewPropertyAssociation	same	refused	a graph fetch leaf that is a derived property over more than its own columns
@@ -158,8 +158,8 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::cons
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsFailForInvalidDataTwoDefects	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassForValidData	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassWhenUsingGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnSourceWhenConstraintsSuppressed	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnTargetWhenConstraintsSuppressed	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnSourceWhenConstraintsSuppressed	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnTargetWhenConstraintsSuppressed	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedToAccomodateImplicitConstraintPropertiesOnSource	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedToAccomodateImplicitConstraintPropertiesOnTarget	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedfForInheritedConstraintWithQualifier	same	wrong	a checked fetch leaves out the source record
@@ -170,7 +170,7 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::retu
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForMultiplicityConstructionViolationOnSource	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithoutDefectForConstraintViolationOnSourceWhenConstraintsSuppressed	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithoutDefectForConstraintViolationOnTargetWhenConstraintsSuppressed	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::testWordCountForM2MNonRecursiveFunction	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::testWordCountForM2MNonRecursiveFunction	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesCauseDefects	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesViaQualifierCauseDefects	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testBasicExplosion	same	refused	a model-to-model explosion (property*)
@@ -179,15 +179,15 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testEx
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelWithNullResult	same	refused	a graph fetch child mapped by an embedded or model-to-model property
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionWithEnums	same	refused	a model-to-model explosion (property*)
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithExplosionAtPropertyLevel	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithSetsUsingAndNotUsingExplosion	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithSetsUsingAndNotUsingExplosion	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMultiplePropertyExplosion	same	refused	a model-to-model explosion (property*)
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testTargetConstraintsViolatedWithExplosion	same	refused	a model-to-model explosion (property*)
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyInput	same	refused	a model-to-model transform lite cannot compose yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyValue	same	refused	a model-to-model transform lite cannot compose yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyInput	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyValue	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyValue	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canExecuteFilterAtSetLevel	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMapping	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMapping	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMappingChecked	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMappingOnChildObjects	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::FilterOnEnum	same	refused	a query called through a function value
@@ -202,17 +202,17 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::testPartia
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::testSimplemerge	same	refused	all() over a class mapped by several sets
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersions	same	refused	a milestoned property in a model-to-model transform
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersionsInRange	same	refused	a milestoned property in a model-to-model transform
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSource	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithAllVersions	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSource	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithAllVersions	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedManyMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndMilestonedSource	same	refused	unnamed: TypeInferenceException: in function 'meta::pure::mapping::modelToModel::test::alloy::milestoning::mo
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedOptionalMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndMilestonedSource	same	refused	a milestoned property in a model-to-model transform
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndNonMilestonedSource	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithProcessingTemporalTargetAndNonMilestonedSource	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndNonMilestonedSource	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithProcessingTemporalTargetAndNonMilestonedSource	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::multiStep::testMultiLevelModelToModelTransformation	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::multiStep::testMultiLevelModelToModelTransformationChecked	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::TargetClassInstantiation	same	refused	a function lite does not have
@@ -221,29 +221,29 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandle
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleNilWhileMapping	same	refused	a name two imported packages hold
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleNonNilWhileMapping	same	refused	a name two imported packages hold
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleSimplePropertyMappedToNil	same	refused	a name two imported packages hold
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapBetweenClassesWithTheSameName	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapBetweenClassesWithTheSameName	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapBetweenClassesWithTheSameNameChecked	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapToAnEnumerationName	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapToAnEnumerationName	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canNavigateSourceAssociationToClassNotSeparatelyMapped	same	refused	unnamed: NotImplementedException: property 'names' of 'meta::pure::mapping::modelToModel::test::alloy::simple
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumInMapping	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumInMapping	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMapping	same	refused	a model-to-model transform lite cannot compose yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMappingFilter	same	refused	a model-to-model transform lite cannot compose yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseFunctionsInAMapping	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::ignoresUnwantedValues	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::ignoresUnwantedValues	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapFunction::simpleM2MUsingMap	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapSourceToTargetBasedOnNameAndType	same	refused	unnamed: MappingResolutionException: property 'name' of class 'meta::pure::mapping::modelToModel::test::alloy
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityManyIsSupportedForOneValue	same	wrong	a value differs
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityOneIsSupportedForOneValue	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityZeroOneIsSupportedForOneValue	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityOneIsSupportedForOneValue	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityZeroOneIsSupportedForOneValue	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithAssociations	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithoutAssociations	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleGraphFetchAndSerialize	same	refused	unnamed: AssertFailed: assertEquals (sql-text, rows underivable — NotImplementedException: a data: source's p
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingEpochDateInMicrosecondsToDate	same	wrong	the database raises
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingUsingExplicitAssert	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingUsingImplicitAssert	same	refused	a function lite does not have
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeMissingProperty	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeMissingProperty	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfMultipleObjects	same	same	
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObject	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObject	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultiLevelInheritance	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultipleSubTypes	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultipleSubTypesForAutoMapping	same	refused	a function lite does not have
@@ -255,7 +255,7 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSer
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeSameNameFullyQualifiedSerialize	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeWithNestedAssosiationChecked	same	refused	a model-to-model transform lite cannot compose yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeWithoutAssoc	same	refused	a JSON source class with no plain property of its own
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOneObjectReverse	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOneObjectReverse	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimeNoSubsecondsSerializedWithNanoseconds	same	refused	a serialize option lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimePartialNoMinutesSerializedWithNanoseconds	same	refused	a serialize option lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimePartialNoSecondsSerializedWithNanoseconds	same	refused	a serialize option lite does not have
