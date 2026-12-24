@@ -1485,7 +1485,7 @@ public class SQLite extends AnsiSqlRenderer {
     }
 
     /** A Variant's value as {@code to}: a scalar by its SQL value ({@code ->> '$'}: a string unquoted, a boolean 1 or
-     *  0), as text a string's text and anything else's JSON; a list re-held element by element. */
+     *  0), as text a string's text, nothing for a JSON null, and anything else's JSON; a list re-held element by element. */
     private SqlWriter.Piece fromVariant(SqlExpr v, SqlType to) {
         // a member read as text is its scalar text (a string unquoted); a whole value as text is its JSON (DuckDB's
         // CAST(json AS VARCHAR) keeps a string's quotes)
@@ -1494,8 +1494,9 @@ public class SQLite extends AnsiSqlRenderer {
             return w -> w.expr(v, 0);
         }
         if (to == SqlType.Scalar.VARCHAR) {
-            return w -> w.append("(CASE WHEN json_type(").expr(v, 0).append(") = 'text' THEN (").expr(v, 9)
-                    .append(" ->> '$') ELSE ").expr(v, 0).append(" END)");
+            // (->> is a JSON null's NULL)
+            return w -> w.append("iif(json_type(").expr(v, 0).append(") IN ('text','null'), ").expr(v, 9)
+                    .append(" ->> '$', ").expr(v, 0).append(")");
         }
         if (to == SqlType.Scalar.BOOLEAN) {
             // JSON true and false read as 1 and 0 by ->> (measured); a string by its text
