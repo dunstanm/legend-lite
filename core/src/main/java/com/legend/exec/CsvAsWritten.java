@@ -31,8 +31,8 @@ final class CsvAsWritten extends FilterInputStream {
     /** No byte: what stands for a character the format has not. */
     private static final int NONE = 256;
 
-    /** UTF-8's byte-order mark. */
-    private static final byte[] MARK = {(byte) 0xef, (byte) 0xbb, (byte) 0xbf};
+    /** How many bytes UTF-8's byte-order mark is. */
+    private static final int MARK = 3;
 
     private final String name;
     private final int delimiter;
@@ -113,8 +113,8 @@ final class CsvAsWritten extends FilterInputStream {
      *  is no part of the first value; a strict one takes it for text, which changes no row where the first line is left
      *  out, makes a header it reads another header, which it refuses itself, and is refused here where the line is a row. */
     private void first(byte b) {
-        if (b == MARK[mark]) {
-            if (++mark < MARK.length) {
+        if (b == marks(mark)) {
+            if (++mark < MARK) {
                 return;
             }
             mark = -1;
@@ -126,17 +126,22 @@ final class CsvAsWritten extends FilterInputStream {
                 throw refused("starts with a byte-order mark, which its database's reader takes for text of the first"
                         + " value, where another reads past it");
             }
-            for (byte marks : MARK) {
-                pass(marks);
+            for (int k = 0; k < MARK; k++) {
+                pass(marks(k));
             }
             return;
         }
         int held = mark;
         mark = -1;
         for (int k = 0; k < held; k++) {
-            next(MARK[k]);
+            next(marks(k));
         }
         next(b);
+    }
+
+    /** The byte at {@code place} of UTF-8's byte-order mark, EF BB BF. */
+    private static byte marks(int place) {
+        return (byte) (place == 0 ? 0xef : place == 1 ? 0xbb : 0xbf);
     }
 
     private void next(byte b) {
