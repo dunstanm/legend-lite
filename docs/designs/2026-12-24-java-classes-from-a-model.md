@@ -1,6 +1,9 @@
 # Java classes generated from a class model (2026-12-24)
 
-Not yet signed off.
+**Direction:** the user, 2026-12-24: "Can we build the world's most expert java pojo generator in the next 2 hours?
+Just focus on making it the best pure class to java class gen the world has ever seen. With like all the bells and
+whistles java experts expect". Built that day on this page's pull request, which stays a draft for their review; the
+page is not yet signed off. Where the build departs from the page below, **"As built"** at the end says how.
 
 **In one line:** a command reads a Pure model and writes one plain Java file for each class and enumeration, for a
 person to compile in their own Java project.
@@ -100,3 +103,31 @@ and its page for users.
    instance of the second type in Java. The alternative is to refuse, as upstream does.
 4. **The floor by shape, not text.** Recommended, because half of upstream's expected results do not compile.
 5. **The command first.** Recommended: it works with any build tool. The alternative is a server route.
+
+## As built (2026-12-24)
+
+The user's direction above replaced this page's "no choice of single features": the generator now has 51 options, each
+a row of one registry (`com.legend.javaclasses.Knob`) that the command's help and `docs/JAVA_CLASSES.md` list. The
+defaults are this page's recommendations, so the five questions above are now options with a default each:
+
+1. Number types: `integer`, `float`, `decimal`, `number` (default `Long`, `Double`, `BigDecimal`, `Number`).
+2. Associations: `associations` (default: in a bean only).
+3. Several supertypes: `several-supertypes=copy|refuse`, and `inheritance=interfaces`, which keeps every supertype.
+4. The floor by shape: not built yet (below).
+5. The command: `legend-lite generate-java`, with `--check` and `--clean`.
+
+**Beyond the page:** records (Java 17), interfaces with implementations, sealed types, builders (a subclass's extends
+its superclass's), withers, `Optional` getters, primitives, null and multiplicity checks, nullability annotations
+(JSpecify, JetBrains, Jakarta, javax, Checker, custom), Bean Validation, Jackson, Gson and JSON-B annotations,
+`Serializable`, `@Generated`, field-name constants, package and type mappings, presets, Java 8, 11, 17 and 21.
+
+**Still as the page says:** it reads types, never data; derived properties and constraints are named in Javadoc and
+not written; a relation-typed property is refused by name.
+
+**The proof, as run:** every value of every option, in each style and each way of writing supertypes, compiled at its
+Java release (over 400 combinations); the generated classes loaded and used; Jackson reading and writing them; all six
+presets over the stress corpus (2,418 types each), compiled. `//core:javaclasses_test`, on every pull request.
+
+**Not built:** upstream's 8 tests as a floor by shape; the register row of the differences from legend-engine's
+generator; Lombok output; `module-info.java`. Annotations of libraries other than Jackson are compiled against
+declarations that mirror each library's own, not its jar.
