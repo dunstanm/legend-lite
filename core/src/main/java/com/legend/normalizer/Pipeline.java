@@ -3,6 +3,7 @@
 package com.legend.normalizer;
 
 import com.legend.model.JoinChainElement;
+import com.legend.model.PropertyMapping;
 import com.legend.protocol.spec.ValueSpecification;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -29,6 +30,11 @@ final class Pipeline {
      * when the property name collides with a physical main-table column
      * — the milestoningmap 'exchange' case). */
     final Map<String, String> navSlotByProp = new LinkedHashMap<>();
+    /** The main table's columns the properties' joins start from: a {@code ~distinct} set is distinct by them too. */
+    final Set<String> joinKeys = new java.util.LinkedHashSet<>();
+    /** The values a {@code ~distinct} set's rows are distinct by: a line's computed value, by the line, in the column
+     *  it is computed into beneath the distinct. */
+    final Map<PropertyMapping, String> distinctValues = new java.util.IdentityHashMap<>();
     /** The Inline embedded set ids being spliced right now, outermost first
      * — the one cycle an embedded materialization can have (set a splices
      * set b splices set a); a set already on the stack is loud

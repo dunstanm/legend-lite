@@ -2122,6 +2122,7 @@ public final class MappingNormalizer {
                     mainDb, mainTable, rowBind, model, md,
                     /* classTypedTerminus */ false);
         }
+        Set<String> joinKeys = new LinkedHashSet<>(p.joinKeys);   // the properties', not the filter's
         // Pass 3: JoinMediated filter's join chain (extends pipeline).
         if (rcm.filter() instanceof FilterMapping.JoinMediated jm) {
             JoinChainEmission.emitJoinChain(p, jm.joins(), jm.sourceDb(),
@@ -2179,30 +2180,34 @@ public final class MappingNormalizer {
         // the main table; slot-carrying distinct mappings stay the
         // H3-pending wall downstream.
         if (rcm.distinct()) {
-            Set<String> mappedCols = new LinkedHashSet<>();
+            // a line that computes its value is distinct by the value, not by the columns it is computed from: the
+            // values are computed beneath the distinct, and the constructor reads them back
+            Map<String, ValueSpecification> scope = new LinkedHashMap<>();
+            scope.put(mainTable, rowBind);
+            seedAliasScope(scope, p, rowBind, mainTable);
+            List<ColSpec> values = new ArrayList<>();
+            distinctValues(rcm.propertyMappings(), scope, rowBind, p, values);
+            Set<String> mappedCols = new LinkedHashSet<>(joinKeys);
             boolean plainColumns = p.aliasToTargetTable.isEmpty();
             for (PropertyMapping pm : rcm.propertyMappings()) {
                 plainColumns &= collectMappedColumns(pm, mappedCols);
             }
-            if (plainColumns && !mappedCols.isEmpty()) {
+            if (values.isEmpty() && plainColumns && !mappedCols.isEmpty()) {
                 List<ColSpec> cols = mappedCols.stream()
                         .map(c -> new ColSpec(c, null, null)).toList();
                 p.expr = Calls.platform("select",
                         List.of(p.expr, new ColSpecArray(cols)));
                 p.expr = Calls.platform("distinct", List.of(p.expr));
-            } else if (!mappedCols.isEmpty() || !p.aliasToTargetTable.isEmpty()) {
-                // SLOT-CARRYING ~distinct: dedup by the mapped MAIN-TABLE
-                // columns (the unmapped PK must not defeat the dedup —
-                // engine dedups the mapped row) PLUS the slot pseudo-columns
-                // (so slot reads above the distinct still type-check); the
-                // materializer swaps each demanded slot for its prefixed
-                // physical columns (join-equality makes them dependent,
-                // dedup-neutral) and drops the undemanded ones. A set whose
-                // properties are ALL join reads dedups by the slots alone —
-                // never by the raw row, whose unique key defeats the dedup
-                // (audit 2026-09-15 P0-4, proven by probe).
+            } else if (!values.isEmpty() || !mappedCols.isEmpty() || !p.aliasToTargetTable.isEmpty()) {
+                // over the main table's mapped columns (never its unmapped key, which would defeat the distinct), the
+                // values, the columns the joins start from, and the slots, whose columns follow from those: the
+                // materializer swaps each slot a query reads for its columns and drops the others
                 List<ColSpec> cols = new ArrayList<>(mappedCols.stream()
                         .map(c -> new ColSpec(c, null, null)).toList());
+                if (!values.isEmpty()) {
+                    p.expr = Calls.platform("extend", List.of(p.expr, new ColSpecArray(values)));
+                    values.forEach(v -> cols.add(new ColSpec(v.name(), null, null)));
+                }
                 for (String alias : p.aliasToTargetTable.keySet()) {
                     cols.add(new ColSpec(alias, null, null));
                 }
@@ -2277,6 +2282,43 @@ public final class MappingNormalizer {
         return more;
     }
 
+    /** Computes the value of each of {@code pms} that is an expression into a column of its own
+     *  ({@link Pipeline#distinctValues}). An enumeration's is its store's code: the set is distinct before it is
+     *  decoded. */
+    private static void distinctValues(List<PropertyMapping> pms, Map<String, ValueSpecification> scope,
+            Variable rowBind, Pipeline p, List<ColSpec> values) {
+        for (PropertyMapping pm : pms) {
+            switch (pm) {
+                case PropertyMapping.LocalProperty lp -> distinctValues(List.of(lp.body()), scope, rowBind, p, values);
+                case PropertyMapping.Embedded emb -> distinctValues(emb.propertyMappings(), scope, rowBind, p, values);
+                case PropertyMapping.OtherwiseEmbedded oe -> distinctValues(oe.embedded(), scope, rowBind, p, values);
+                case PropertyMapping.Expression e -> distinctValue(pm, RelOpTranslator.translate(e.expression(), scope,
+                        null, rowBind, p.view()), rowBind, p, values);
+                case PropertyMapping.EnumeratedExpression e -> distinctValue(pm, RelOpTranslator.translate(
+                        e.expression(), scope, null, rowBind, p.view()), rowBind, p, values);
+                case PropertyMapping.Column ignored -> { }
+                case PropertyMapping.EnumeratedColumn ignored -> { }
+                case PropertyMapping.JoinTerminalColumn ignored -> { }
+                case PropertyMapping.Join ignored -> { }
+                case PropertyMapping.InlineEmbedded ignored -> { }
+            }
+        }
+    }
+
+    private static void distinctValue(PropertyMapping pm, ValueSpecification value, Variable rowBind, Pipeline p,
+            List<ColSpec> values) {
+        String name = "distinct_" + values.size() + "__" + pm.propertyName();
+        values.add(new ColSpec(name, new LambdaFunction(List.of(rowBind), List.of(value)), null));
+        p.distinctValues.put(pm, name);
+    }
+
+    /** {@code pm}'s value: {@code computed}, or the column a distinct computed it into. */
+    private static ValueSpecification storeValue(PropertyMapping pm, Variable rowBind, Pipeline pipeline,
+            java.util.function.Supplier<ValueSpecification> computed) {
+        String column = pipeline.distinctValues.get(pm);
+        return column == null ? computed.get() : new AppliedProperty(rowBind, column);
+    }
+
     /** The MAIN-TABLE columns a property mapping reads into {@code sink};
      * TRUE when the mapping is a plain read (no join slot). An embedded
      * block contributes its sub-mappings' columns (they read the owner's
@@ -2287,9 +2329,8 @@ public final class MappingNormalizer {
         switch (pm) {
             case PropertyMapping.Column c -> sink.add(c.column());
             case PropertyMapping.EnumeratedColumn ec -> sink.add(ec.column());
-            case PropertyMapping.Expression e -> collectExprColumns(e.expression(), sink);
-            case PropertyMapping.EnumeratedExpression ee ->
-                    collectExprColumns(ee.expression(), sink);
+            case PropertyMapping.Expression ignored -> { }            // its value's column (distinctValues)
+            case PropertyMapping.EnumeratedExpression ignored -> { }
             case PropertyMapping.LocalProperty lp -> {
                 return collectMappedColumns(lp.body(), sink);
             }
@@ -2317,32 +2358,6 @@ public final class MappingNormalizer {
             }
         }
         return true;
-    }
-
-    private static void collectExprColumns(RelationalOperation op,
-            Set<String> sink) {
-        switch (op) {
-            case RelationalOperation.ColumnRef cr -> sink.add(cr.column());
-            case RelationalOperation.FunctionCall fc ->
-                    fc.args().forEach(a -> collectExprColumns(a, sink));
-            case RelationalOperation.Comparison c -> {
-                collectExprColumns(c.left(), sink);
-                collectExprColumns(c.right(), sink);
-            }
-            case RelationalOperation.BooleanOp b -> {
-                collectExprColumns(b.left(), sink);
-                collectExprColumns(b.right(), sink);
-            }
-            case RelationalOperation.IsNull n ->
-                    collectExprColumns(n.operand(), sink);
-            case RelationalOperation.IsNotNull n ->
-                    collectExprColumns(n.operand(), sink);
-            case RelationalOperation.Group g ->
-                    collectExprColumns(g.inner(), sink);
-            case RelationalOperation.ArrayLiteral a ->
-                    a.elements().forEach(e -> collectExprColumns(e, sink));
-            default -> op.children().forEach(x -> collectExprColumns(x, sink));
-        }
     }
 
     /** The set PINS a relational set's own property mappings declare
@@ -2426,8 +2441,8 @@ public final class MappingNormalizer {
         return switch (pm) {
             case PropertyMapping.EnumeratedExpression ee -> new CtorField(ee.propertyName(),
                     translateEnumeratedSource(ee.propertyName(), ee.enumMappingId(),
-                            RelOpTranslator.translate(ee.expression(), tableScope, null,
-                                    rowBind, pipeline.view()),
+                            storeValue(pm, rowBind, pipeline, () -> RelOpTranslator.translate(ee.expression(),
+                                    tableScope, null, rowBind, pipeline.view())),
                             md, ownerClassFqn, model),
                     false);
             case PropertyMapping.Column col -> new CtorField(col.propertyName(),
@@ -2441,8 +2456,8 @@ public final class MappingNormalizer {
                     false);
             case PropertyMapping.Expression expr -> new CtorField(expr.propertyName(),
                     DeclaredCoercions.coerceToDeclaredNumeric(
-                            RelOpTranslator.translate(expr.expression(), tableScope, null,
-                                    rowBind, pipeline.view()),
+                            storeValue(pm, rowBind, pipeline, () -> RelOpTranslator.translate(expr.expression(),
+                                    tableScope, null, rowBind, pipeline.view())),
                             expr.propertyName(), ownerClassFqn, model),
                     false);
             case PropertyMapping.Join j -> {

@@ -1,0 +1,147 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.integration;
+
+import com.legend.exec.Sessions;
+import com.legend.testbackend.Fixture;
+import com.legend.testing.LaneFloor;
+import com.legend.testing.Lean;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/** A {@code ~distinct} set is distinct by the values its lines compute (legend-engine 4.145.0's answers). */
+@org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
+class DistinctMappingIntegrationTest {
+
+    private static final String MODEL = """
+            ###Pure
+            Enum d::Kind { STAFF, OTHER }
+            Class d::Person { id: Integer[1]; name: String[0..1]; }
+            Class d::Coded { id: Integer[1]; kind: d::Kind[0..1]; }
+            Class d::Joined { name: String[0..1]; firm: String[0..1]; }
+            Class d::Host { id: Integer[1]; inner: d::Inner[0..1]; }
+            Class d::Inner { name: String[0..1]; }
+            Class d::Firm { fid: Integer[1]; firmName: String[0..1]; }
+            Class d::Worker { name: String[0..1]; firm: d::Firm[0..1]; }
+            Association d::Employs { boss: d::Firm[0..1]; staff: d::Person[*]; }
+
+            ###Relational
+            Database d::DB
+            (
+              Table PERSON (ID INTEGER PRIMARY KEY, GRP INTEGER, KIND VARCHAR(5), FIRM INTEGER)
+              Table FIRM (ID INTEGER PRIMARY KEY, NAME VARCHAR(20))
+              Join PF(PERSON.FIRM = FIRM.ID)
+              Filter Low(PERSON.ID < 3)
+            )
+
+            ###Mapping
+            Mapping d::M
+            (
+              *d::Person: Relational { FILTER ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
+                name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') }
+              *d::Coded: Relational { ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
+                kind: EnumerationMapping K: [d::DB]PERSON.KIND }
+              *d::Joined: Relational { ~distinct ~mainTable [d::DB]PERSON
+                name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other'), firm: [d::DB]@PF | [d::DB]FIRM.NAME }
+              *d::Host: Relational { ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
+                inner ( name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') ) }
+              *d::Firm: Relational { ~mainTable [d::DB]FIRM fid: [d::DB]FIRM.ID, firmName: [d::DB]FIRM.NAME }
+              *d::Worker: Relational { ~distinct ~mainTable [d::DB]PERSON
+                name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other'), firm: [d::DB]@PF }
+              d::Kind: EnumerationMapping K { STAFF: ['E', 'EX'], OTHER: ['C', 'D'] }
+              d::Employs: Relational { AssociationMapping ( boss: [d::DB]@PF, staff: [d::DB]@PF ) }
+            )
+
+            ###Connection
+            RelationalDatabaseConnection d::Conn { store: d::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+
+            ###Runtime
+            Runtime d::RT { mappings: [ d::M ]; connections: [ d::DB: [ c: d::Conn ] ]; }
+            """;
+
+    private static final Map<String, List<List<String>>> ROWS = Map.of(
+            "PERSON", List.of(List.of("1", "100", "E", "1"), List.of("2", "100", "EX", "1"),
+                    Arrays.asList("3", "300", null, "2"), List.of("4", "300", "C", "2"),
+                    Arrays.asList("5", "300", "D", null), List.of("6", "300", "C", "3")),
+            "FIRM", List.of(List.of("1", "Acme"), List.of("2", "Bolt"), List.of("3", "Bolt")));
+
+    private Sessions.Session connection;
+
+    @BeforeEach
+    void setUp() {
+        connection = LaneFloor.backend().openSession();
+        try (Fixture s = Fixture.on(connection)) {
+            s.seed(com.legend.Compiler.parseModel(MODEL.replace("FILTER", "")).elements(), ROWS);
+        }
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (connection != null && !Sessions.closed(connection)) {
+            connection.close();
+        }
+    }
+
+    /** The rows {@code query} answers, in no order. */
+    private String answer(String filter, String query) {
+        return Lean.run(MODEL.replace("FILTER", filter), query, "d::RT", connection).rows().stream()
+                .map(String::valueOf).sorted().toList().toString();
+    }
+
+    private String answer(String query) {
+        return answer("", query);
+    }
+
+    @Test
+    @DisplayName("two rows that compute one value are one row, a query that reads one property of it notwithstanding")
+    void byTheComputedValue() {
+        assertEquals("[[100, other], [100, staff], [300, other]]",
+                answer("d::Person.all()->project(~[id: x|$x.id, name: x|$x.name])"));
+        assertEquals("[[other], [other], [staff]]", answer("d::Person.all()->project(~[name: x|$x.name])"));
+        assertEquals("[[100], [100], [300]]", answer("d::Person.all()->project(~[id: x|$x.id])"));
+        assertEquals("[[300]]", answer("d::Person.all()->filter(x|$x.id == 300)->project(~[id: x|$x.id])"));
+        assertEquals("[[100, other], [100, staff]]", answer("~filter [d::DB]Low",
+                "d::Person.all()->project(~[id: x|$x.id, name: x|$x.name])"));
+        assertEquals("[[100, other], [100, staff], [300, other]]",
+                answer("d::Host.all()->project(~[id: x|$x.id, name: x|$x.inner.name])"));
+    }
+
+    @Test
+    @DisplayName("an enumeration is distinct by its code: two codes of one value are two rows")
+    void byAnEnumerationsCode() {
+        assertEquals("[[100, STAFF], [100, STAFF], [300, OTHER], [300, OTHER], [300, null]]",
+                answer("d::Coded.all()->project(~[id: x|$x.id, kind: x|$x.kind])"));
+    }
+
+    @Test
+    @DisplayName("a joined property is distinct by the column its join starts from, whatever the query reads")
+    void byAJoinsKey() {
+        for (String type : List.of("Joined", "Worker")) {
+            String firm = type.equals("Joined") ? "firm" : "firm.firmName";
+            assertEquals("[[other, Acme], [other, Bolt], [other, Bolt], [other, null], [staff, Acme]]",
+                    answer("d::" + type + ".all()->project(~[name: x|$x.name, firm: x|$x." + firm + "])"), type);
+            assertEquals("[[other], [other], [other], [other], [staff]]",
+                    answer("d::" + type + ".all()->project(~[name: x|$x.name])"), type);
+        }
+    }
+
+    @Test
+    @DisplayName("an association read from either end is distinct by its key too")
+    void byAnAssociationsKey() {
+        assertEquals("[[other, Acme], [other, Bolt], [other, Bolt], [other, null], [staff, Acme]]",
+                answer("d::Person.all()->project(~[name: x|$x.name, boss: x|$x.boss.firmName])"));
+        assertEquals("[[1, other], [1, staff], [2, other], [3, other]]",
+                answer("d::Firm.all()->project(~[firm: x|$x.fid, staff: x|$x.staff.name])"));
+        assertEquals("[[1]]", answer("d::Firm.all()->filter(f|$f.staff->exists(s|$s.name == 'staff'))"
+                + "->project(~[firm: x|$x.fid])"));
+    }
+}

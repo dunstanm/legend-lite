@@ -766,6 +766,23 @@ public final class Pipelines {
             // View ~groupBy above slots — see groupByOverSlots
             case TypedGroupBy g when containsSlot(g.source()) ->
                     groupByOverSlots(g, targets, classFqn);
+            // the values a mapping's ~distinct is over, computed above its slots
+            case com.legend.compiler.spec.typed.TypedExtend e
+                    when containsSlot(e.source()) || !navSteps(e.source()).isEmpty() -> {
+                TypedSpec src = walk(e.source(), demanded, demandedNavs, targets, prefixes, stripped, classFqn);
+                List<TypedFuncCol> values = new ArrayList<>(e.columns().size());
+                List<Type.Column> row = new ArrayList<>(Type.requireRelationSchema(src.info().type()).columns());
+                List<Type.Column> old = Type.requireRelationSchema(e.info().type()).columns();
+                row.addAll(old.subList(old.size() - e.columns().size(), old.size()));
+                for (TypedFuncCol c : e.columns()) {
+                    String rv = c.fn().parameters().get(0);
+                    values.add(new TypedFuncCol(c.name(), new TypedLambda(c.fn().parameters(), c.fn().body().stream()
+                            .map(b -> rewriteRowReads(b, rv, prefixes, stripped, UnaryOperator.identity())).toList(),
+                            c.fn().info()), c.documentation()));
+                }
+                yield new com.legend.compiler.spec.typed.TypedExtend(src, values,
+                        new ExprType(Type.relation(new Type.RelationType(row)), Multiplicity.Bounded.ONE));
+            }
             // Mapping ~distinct above slots: the engine FORCES all-property
             // materialization under a distinct (§A.6) — every slot joins and
             // the distinct tuple is the FULL materialized row. Column list

@@ -384,6 +384,9 @@ final class JoinChainEmission {
             HopTarget ht = hopTarget(joinCond, viewTarget, prevTable, hopDb,
                     hop.joinName(), propName, i, p, model, md);
             joinCond = ht.cond();
+            if (prevAlias == null) {
+                collectColumnsOf(mainTable, joinCond, p.joinKeys);
+            }
             String targetTable = ht.table();
             viewTarget = ht.view();
 
@@ -793,6 +796,13 @@ final class JoinChainEmission {
                 case PropertyMapping.EnumeratedColumn ignored -> { }
             }
         }
+    }
+
+    private static void collectColumnsOf(String table, RelationalOperation op, Set<String> out) {
+        if (op instanceof RelationalOperation.ColumnRef c && MappingNormalizer.canonicalTable(c.table()).equals(table)) {
+            out.add(c.column());
+        }
+        op.children().forEach(child -> collectColumnsOf(table, child, out));
     }
 
     static void collectJoinNavigations(RelationalOperation op,

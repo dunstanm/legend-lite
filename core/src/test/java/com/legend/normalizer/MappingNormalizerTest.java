@@ -1422,8 +1422,8 @@ class MappingNormalizerTest {
         assertEquals(2, distinctCall.parameters().size(),
                 "distinct BY the listed columns — never the zero-arg raw-row form");
         ColSpecArray by = (ColSpecArray) distinctCall.parameters().get(1);
-        assertEquals(List.of("P_F"), by.colSpecs().stream().map(ColSpec::name).toList(),
-                "the only dedup key is the join slot the two reads ride");
+        assertEquals(List.of("FIRM_ID", "P_F"), by.colSpecs().stream().map(ColSpec::name).toList(),
+                "the join's key, as legend-engine is distinct by it, and the slot the two reads ride: never the unique ID");
     }
 
     @Test
