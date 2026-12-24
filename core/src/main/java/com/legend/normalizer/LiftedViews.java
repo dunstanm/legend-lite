@@ -59,6 +59,7 @@ import java.util.Set;
 final class LiftedViews {
 
     private final ModelBuilder model;
+    private final SynthesizedNames names;
     private final Map<DatabaseDefinition.ViewDefinition, ModelBuilder.ViewLift> owners =
             new IdentityHashMap<>();
     private final List<DatabaseDefinition.ViewDefinition> order = new ArrayList<>();
@@ -69,8 +70,9 @@ final class LiftedViews {
     private final Set<DatabaseDefinition.ViewDefinition> expanding =
             Collections.newSetFromMap(new IdentityHashMap<>());
 
-    LiftedViews(ParsedModel parsed, ModelBuilder model) {
+    LiftedViews(ParsedModel parsed, ModelBuilder model, SynthesizedNames names) {
         this.model = model;
+        this.names = names;
         for (PackageableElement el : parsed.elements()) {
             if (!(el instanceof DatabaseDefinition db)) {
                 continue;
@@ -81,6 +83,11 @@ final class LiftedViews {
                 order.add(iv.definition());
             }
         }
+    }
+
+    /** The section a view of {@code db} is written in. */
+    SynthesizedNames.Section names(String db) {
+        return names.of(db);
     }
 
     /** The view's relation body — the lifted function's one body expression,
