@@ -3964,7 +3964,7 @@ stress::H_Issuer / H_Issuer_suite / expected_rows	same	same		a6-embedded b6-prim
 stress::H_IssuerBinding / H_IssuerBinding_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer b6-primarykey q-projection
 stress::H_IssuerBindingBool / H_IssuerBindingBool_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer b6-primarykey q-projection
 stress::H_IssuerLabel / H_IssuerLabel_suite / expected_rows	same	same		a3-dynafunction b4-distinct q-projection
-stress::H_IssuerProd / H_IssuerProd_suite / expected_rows	same	refused	the query reads a store the test runtime does not bind	a6-embedded b6-primarykey c2-store-substitution q-projection
+stress::H_IssuerProd / H_IssuerProd_suite / expected_rows	same	same		a6-embedded b6-primarykey c2-store-substitution q-projection
 stress::H_Option / H_Option_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-projection
 stress::IDNX_All / IDNX_All_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection q-qualified-property
 stress::IDNX_BloombergTicker / IDNX_BloombergTicker_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
@@ -5185,7 +5185,7 @@ stress::SNWX_UsMediumTermNote / SNWX_UsMediumTermNote_suite / expected_rows	same
 stress::SP_ComboC9Group / SP_ComboC9Group_suite / expected_rows	same	same		a2-join-chain a3-dynafunction a4-dyna-over-join a6-embedded b10-scope-block b2-filter b3-filter-via-join b6-primarykey d3-multi-column-join d4-join-w-dynafunction d6-filter join-non-equality join-with-or q-groupby q-projection q-query-filter
 stress::SP_ComboScopedGraph / SP_ComboScopedGraph_suite / expected_rows	same	same		b10-scope-block b6-primarykey q-graph-fetch
 stress::SP_InlineFlatTradeGroup / SP_InlineFlatTradeGroup_suite / expected_rows	same	same		a5-enum-transformer a8-inline b2-filter b6-primarykey d6-filter q-derived-property q-groupby q-projection q-query-filter
-stress::SP_IssuerProdIssuerGraph / SP_IssuerProdIssuerGraph_suite / expected_rows	same	refused	the query reads a store the test runtime does not bind	b6-primarykey c2-store-substitution q-graph-fetch
+stress::SP_IssuerProdIssuerGraph / SP_IssuerProdIssuerGraph_suite / expected_rows	same	same		b6-primarykey c2-store-substitution q-graph-fetch
 stress::SP_JoinTradeGroup / SP_JoinTradeGroup_suite / expected_rows	same	same		b2-filter c5-local-property d6-filter e5-relation-func q-groupby q-projection q-query-filter
 stress::SP_OtherwiseTradeGroup / SP_OtherwiseTradeGroup_suite / expected_rows	same	same		a7-otherwise b2-filter b6-primarykey d6-filter q-groupby q-projection q-query-filter
 stress::SP_defCuConversionGroup / SP_defCuConversionGroup_suite / expected_rows	same	same		composite-pk d8-schema q-derived-property q-groupby q-projection q-qualified-property q-query-filter

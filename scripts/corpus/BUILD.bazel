@@ -431,7 +431,10 @@ write_source_files(
 
 test_suite(
     name = "parity_test",
-    tests = [":update_parity_tests"],
+    tests = [
+        ":update_parity_tests",
+        ":update_pure_tests_tests",
+    ],
     visibility = ["//gates:__pkg__"],
 )
 
@@ -440,6 +443,45 @@ py_binary(
     srcs = ["parity.py"],
     data = ["parity/" + f for f in _PARITY + [_EMIT_ROWS]],
     main = "parity.py",
+)
+
+# THE PURE-TEST ROWS (the parity design's step 6): legend-engine's own Pure tests outside the relational corpus, a line a
+# test, pinned as the parity rows are. `bazel run //scripts/corpus:pure_tests` prints their counts and work list.
+py_binary(
+    name = "pure_tests",
+    srcs = ["pure_tests.py"],
+    data = ["parity/pure-rows.tsv"],
+)
+
+py_binary(
+    name = "pure_tests_write",
+    testonly = True,
+    srcs = ["pure_tests.py"],
+    main = "pure_tests.py",
+)
+
+run_binary(
+    name = "pure_rows",
+    testonly = True,
+    srcs = [
+        "//spec:model_to_model_verdicts",
+        "//spec:semi_structured_verdicts",
+    ],
+    outs = ["parity_out/pure-rows.tsv"],
+    args = [
+        "--write",
+        "$(execpath parity_out/pure-rows.tsv)",
+        "$(execpath //spec:semi_structured_verdicts)",
+        "$(execpath //spec:model_to_model_verdicts)",
+    ],
+    tool = ":pure_tests_write",
+)
+
+write_source_files(
+    name = "update_pure_tests",
+    testonly = True,
+    diff_test_failure_message = "{{DEFAULT_MESSAGE}}\nThe Pure-test rows moved (scripts/corpus/pure_tests.py): in the diff, < is what the run gives now and > is the pinned line. A line that becomes `same` is the work: update the file. A line that LEAVES `same` is a test whose answer moved: fix it, or bring it to the user (AGENTS.md, the dev loop's step 6).",
+    files = {"parity/pure-rows.tsv": ":parity_out/pure-rows.tsv"},
 )
 
 # the engine-surface and function inventories' ratchets (Bazel workplan P2-04, D3 row 7): every construct the engine
