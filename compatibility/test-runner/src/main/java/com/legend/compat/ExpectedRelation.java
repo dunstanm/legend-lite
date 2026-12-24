@@ -31,7 +31,13 @@ final class ExpectedRelation {
             @com.legend.base.Nullable Map<String, String> types) {
         List<String> names = expected.columns().stream().map(ExpectedRelation::unquoted).toList();
         List<Map<String, Object>> out = new ArrayList<>();
-        for (List<String> row : expected.rows()) {
+        // a blank line is a row of nulls; the last one, which the closing ; stands on, is none
+        List<List<String>> written = expected.rows();
+        int last = written.size() - 1;
+        if (last >= 0 && written.get(last).size() == 1 && written.get(last).get(0).isEmpty()) {
+            written = written.subList(0, last);
+        }
+        for (List<String> row : written) {
             Map<String, Object> cells = new LinkedHashMap<>();
             for (int i = 0; i < names.size(); i++) {
                 String name = names.get(i);

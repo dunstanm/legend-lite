@@ -6,7 +6,7 @@ a service's. The runner refused it by name. The corpus writes none; legend-engin
 **What changed.** The expected table is read into the JSON the answer reads back to, and compared as an `EqualToJson`
 is, as legend-engine's `RelationResultHelper` does: rows in any order, each cell read by its column's type, `null` and an
 empty cell null. A legacy TDS states no types, so its cells are read by what they look like, and the text `007` expected
-of a String column is the number 7, which is not equal to it. Legend-engine answers so, and lite with it.
+of a String column is the number 7, which is not equal to it. Legend-engine answers so, and lite with it. A blank line is a row of nulls, but the one the closing `;` stands on.
 
 **What is left.** The corpus has no Relation assertion, so nothing there holds this but its test.
 

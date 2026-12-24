@@ -40,6 +40,23 @@ class RelationAssertionTest {
                 narrow | rows() => Relation #{ code
                   007
                   8; }#;
+                between | rows() => Relation #{ code, qty, price, flag, day, note
+                  007, 3, 1.5, true, 2024-01-02, "a, b"
+
+                  8, null, 2, false, null, null; }#;
+                first | rows() => Relation #{ code, qty, price, flag, day, note
+
+                  007, 3, 1.5, true, 2024-01-02, "a, b"
+                  8, null, 2, false, null, null; }#;
+                closed | rows() => Relation #{ code, qty, price, flag, day, note
+                  007, 3, 1.5, true, 2024-01-02, "a, b"
+                  8, null, 2, false, null, null
+                  ; }#;
+                last | rows() => Relation #{ code, qty, price, flag, day, note
+                  007, 3, 1.5, true, 2024-01-02, "a, b"
+                  8, null, 2, false, null, null
+
+                  ; }#;
                 wrong | rows() => Relation #{ code, qty, price, flag, day, note
                   007, 4, 1.5, true, 2024-01-02, "a, b"
                   8, null, 2, false, null, null; }#;
@@ -63,6 +80,13 @@ class RelationAssertionTest {
                 text | notes() => Relation #{ note
                   null
                   "a, b"; }#;
+                blank | notes() => Relation #{ note
+
+                  "a, b"; }#;
+                closed | notes() => Relation #{ note
+                  null
+                  "a, b"
+                  ; }#;
               )
             }
             ###Relational
@@ -83,7 +107,8 @@ class RelationAssertionTest {
                 () -> ServiceSessions.of(LaneFloor.backend()), ServiceTestRunner.Sessions.SHARED,
                 LaneFloor.backend().type())) {
             assertEquals(List.of("rows.all PASS", "rows.turned PASS", "rows.float FAIL", "rows.fewer FAIL",
-                    "rows.narrow FAIL", "rows.wrong FAIL", "codes.padded FAIL", "notes.text PASS"),
+                    "rows.narrow FAIL", "rows.between FAIL", "rows.first FAIL", "rows.closed PASS", "rows.last FAIL",
+                    "rows.wrong FAIL", "codes.padded FAIL", "notes.text PASS", "notes.blank PASS", "notes.closed PASS"),
                     Own.model(MODEL).elements().stream().flatMap(e -> runner.run(e).stream())
                             .map(r -> r.testable().substring(4) + "." + r.testId() + " " + r.status()
                                     + (r.reason().startsWith("default: $") || r.pass() ? "" : ": " + r.reason()))
