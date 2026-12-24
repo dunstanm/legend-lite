@@ -63,6 +63,7 @@ class TableIsOneValueTest {
             function nd::pick<T>(x: T[*]): T[0..1] { $x->first() }
             function nd::pick2<T>(x: T[*]): T[0..1] { $x->nd::pick() }
             function nd::cnt<T>(x: T[*]): Integer[1] { $x->first()->size() }
+            function nd::one<T>(x: T[*]): T[1] { $x->toOne() }
             function nd::rowsof(x: meta::pure::tds::TabularDataSet[1]): meta::pure::tds::TDSRow[*] { $x.rows }
             """;
 
@@ -94,14 +95,22 @@ class TableIsOneValueTest {
         assertEquals("[[a]]", rows("nd::Deal.all()->sortBy(d|$d.k)->first()->project([d|$d.k], ['k'])"));
     }
 
-    /** {@code toOne()} at a query's end checks for exactly one row, so over the table {@code first()} answers it
-     *  raises where the table has several. */
+    /** One table is one: its {@code toOne()} is the table, whatever its rows, and its rows' is one row. */
     @Test
-    void toOneAtTheEndStillChecksForOneRow() {
+    void itsToOneIsTheTable() {
         for (String table : TABLES) {
-            RuntimeException raised = assertThrows(RuntimeException.class, () -> rows(table + "->first()->toOne()"));
-            assertTrue(raised.getMessage().contains("to multiplicity [1]"), raised.getMessage());
-            assertEquals("[[a]]", rows(table.replace("all()", "all()->filter(d|$d.k == 'a')") + "->first()->toOne()"));
+            for (String one : List.of("toOne()", "toOne('a table')", "first()->toOne()", "toOne()->toOne()", "nd::one()")) {
+                assertEquals("[[a], [b], [c]]", rows(MODEL + GENERIC, table + "->" + one), table + "->" + one);
+            }
+            assertEquals("[[a], [b], [c]]", rows("{|let t = " + table + "->toOne(); $t;}"), table);
+            assertEquals("[]", rows(table.replace("all()", "all()->filter(d|$d.k == 'none')") + "->toOne()"), table);
+            assertEquals("[[3]]", rows(table + "->toOne()->size()"), table);
+            for (String several : List.of(table + ".rows->toOne()", table + "->toOne().rows->toOne()",
+                    table + ".rows->nd::one()", "{|let r = " + table + ".rows; $r->toOne();}")) {
+                RuntimeException raised = assertThrows(RuntimeException.class, () -> rows(MODEL + GENERIC, several), several);
+                assertTrue(raised.getMessage().contains("to multiplicity [1]"), raised.getMessage());
+            }
+            assertEquals("[[b]]", rows(table.replace("all()", "all()->filter(d|$d.k == 'b')") + ".rows->toOne()"), table);
         }
     }
 

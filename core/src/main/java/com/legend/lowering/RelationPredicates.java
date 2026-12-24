@@ -26,8 +26,8 @@ final class RelationPredicates {
     /** Rows-level ->toOne() over a relation ($r.values.rows->toOne(),
      * the corpus's single-ROW claim): row-identical to the relation
      * itself. The exactly-one contract is checked at a statement's
-     * ROOT, by the database ({@link ToOneGuard}, decision D2,
-     * 2026-11-07); mid-expression the position looks through.
+     * ROOT, by the database ({@link ToOneGuard}); mid-expression the
+     * position looks through.
      * ANY 1-arg toOne in relation position looks through — the
      * POSITION is the contract (a class-typed nav arg arrives
      * here after resolution; the inner dispatch stays loud when

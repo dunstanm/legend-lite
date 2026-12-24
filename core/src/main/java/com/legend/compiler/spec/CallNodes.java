@@ -65,9 +65,10 @@ final class CallNodes {
     }
 
     /** {@code n}, or, where it picks one value of a table or of its rows, what it picks. A table is one value, not its
-     *  rows, so its {@code first()}, {@code head()}, {@code last()} and {@code at(0)} are the table, and no other place
-     *  of it is in range. Its rows are its {@code .rows} view, many: a pick of theirs is the cut to that row, written
-     *  as the cut, so it stays a row's when the view is read as its table ({@link #rowsAsTheirTable}). Asked where the
+     *  rows, so its {@code first()}, {@code head()}, {@code last()}, {@code at(0)} and {@code toOne()} are the table, and
+     *  no other place of it is in range. Its rows are its {@code .rows} view, many: a pick of theirs is the cut to that row, written
+     *  as the cut, so it stays a row's when the view is read as its table ({@link #rowsAsTheirTable}); their
+     *  {@code toOne()} stays a call, which the database holds to one row. Asked where the
      *  arguments are final, once the functions are inlined: only then has a call written in a generic function what it
      *  was handed, and a place held in a {@code let} its number. */
     static TypedSpec picked(TypedSpec n) {
@@ -85,6 +86,11 @@ final class CallNodes {
                 && (Pure.AT_COLLECTION_FIRST.contains(id) || Pure.AT_COLLECTION_HEAD.contains(id));
         if (first || table && call.args().size() == 1 && Pure.AT_COLLECTION_LAST.contains(id)) {
             return table ? of : new TypedLimit(of, number(1), call.info());
+        }
+        // a table that may be absent is still asked for: its toOne() stays a call
+        if (table && Pure.AT_MULTIPLICITY_TO_ONE.contains(id)
+                && of.info().multiplicity().equals(com.legend.compiler.element.type.Multiplicity.Bounded.ONE)) {
+            return of;
         }
         if (call.args().size() == 2 && Pure.AT_COLLECTION_AT.contains(id)
                 && call.args().get(1) instanceof TypedCInteger at) {

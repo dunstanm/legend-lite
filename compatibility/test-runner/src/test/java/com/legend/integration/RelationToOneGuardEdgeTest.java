@@ -22,11 +22,11 @@ class RelationToOneGuardEdgeTest {
     private static final String ROWS = "#TDS\na\n1\n2\n#";
 
     @Test
-    @DisplayName("D2 at the edge: a relation's toOne() at the root raises Pure's size error for 0 and 2 rows")
+    @DisplayName("D2 at the edge: the toOne() of a table's rows at the root raises Pure's size error for 0 and 2 rows")
     void onTheLane() throws Exception {
         TestBackend backend = LaneFloor.backend();
         String model = backend.withStorelessRuntime("");
-        for (String query : new String[] {"{|" + ROWS + "->toOne()}", "{|" + ROWS + "->filter(r|$r.a > 5)->toOne()}"}) {
+        for (String query : new String[] {"{|" + ROWS + ".rows->toOne()}", "{|" + ROWS + "->filter(r|$r.a > 5).rows->toOne()}"}) {
             Exception edge;
             try (Sessions.Session edgeSession = backend.openSession(com.legend.edge.PureText.ENGINE_CONNECTION_DATA)) {   // the edge's database (the audit's J22)
                 edge = assertThrows(Exception.class, () -> com.legend.testing.EdgeProgram.last(model, query,
