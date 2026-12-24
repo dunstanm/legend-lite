@@ -3,8 +3,10 @@
 
 package com.legend.compiler.spec;
 
+import com.legend.builtin.Pure;
 import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedUserCall;
@@ -44,6 +46,9 @@ final class CallNodes {
      * provenance channel (leg 2). */
     static TypedSpec mint(ImplementationTable implementations, TypedFunction chosen,
             List<TypedSpec> args, ExprType out, com.legend.protocol.@com.legend.base.Nullable SourceInfo pos) {
+        if (oneTable(chosen, args)) {
+            return args.get(0);
+        }
         // A call is a NATIVE node when the platform runs the declaration by its
         // own rule or form (the table's row), or when there is no body to run;
         // a bodied declaration the platform REFUSES stays a user call — the
@@ -56,5 +61,20 @@ final class CallNodes {
         return nativeNode
                 ? NormalizeFolds.foldReflection(new TypedNativeCall(chosen, args, out, pos))
                 : new TypedUserCall(chosen, args, out, pos);
+    }
+
+    /** Whether the call picks the one value of a table: a table is one value, not its rows, so its {@code first()},
+     *  {@code head()}, {@code last()} and {@code at(0)} are the table. ({@code $tds.rows} is the rows, many.) */
+    private static boolean oneTable(TypedFunction chosen, List<TypedSpec> args) {
+        if (args.isEmpty() || !Type.isRelation(args.get(0).info().type())
+                || !args.get(0).info().multiplicity().equals(com.legend.compiler.element.type.Multiplicity.Bounded.ONE)) {
+            return false;
+        }
+        com.legend.model.FunctionId id = chosen.id();
+        return args.size() == 1 && (Pure.AT_COLLECTION_FIRST.contains(id) || Pure.AT_COLLECTION_HEAD.contains(id)
+                        || Pure.AT_COLLECTION_LAST.contains(id))
+                || args.size() == 2 && Pure.AT_COLLECTION_AT.contains(id)
+                        && args.get(1) instanceof com.legend.compiler.spec.typed.TypedCInteger n
+                        && n.value().longValue() == 0;
     }
 }
