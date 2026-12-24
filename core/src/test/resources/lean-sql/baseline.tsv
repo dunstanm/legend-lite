@@ -3442,7 +3442,7 @@ core	DuckDB	TypedDistinct	11	1023	30734	0	0	0
 core	DuckDB	TypedDrop	6	632	13692	0	0	0
 core	DuckDB	TypedEnumValue	1	19	2229	0	0	0
 core	DuckDB	TypedEval	1	26	1279	0	0	0
-core	DuckDB	TypedExtend	174	25098	526242	10	82	0
+core	DuckDB	TypedExtend	174	25097	526241	10	82	0
 core	DuckDB	TypedExtendAgg	25	6129	124307	1	230	0
 core	DuckDB	TypedExtendWindow	124	38915	778954	2	1272	0
 core	DuckDB	TypedFilter	48	12355	231396	26	393	0
