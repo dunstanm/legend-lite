@@ -84,8 +84,11 @@ public final class NativeFn {
          *  this member — the CoreFn parse-name rule, for the front-end forms
          *  the Typer reads before names resolve. */
         default boolean matches(String appliedName) {
-            return appliedName.equals(fqn()) || appliedName.equals(bareName())
-                    || appliedName.endsWith("::" + bareName());
+            // (no text is built: every written call is asked this of several members)
+            String bare = bareName();
+            int cut = appliedName.length() - bare.length();
+            return appliedName.equals(fqn()) || (appliedName.endsWith(bare) && (cut == 0
+                    || (cut >= 2 && appliedName.charAt(cut - 1) == ':' && appliedName.charAt(cut - 2) == ':')));
         }
     }
 
