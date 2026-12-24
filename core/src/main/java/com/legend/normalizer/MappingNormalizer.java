@@ -2046,9 +2046,10 @@ public final class MappingNormalizer {
      * conditions resolve against.
      */
     static RelationalParts synthTableBackedParts(ResolvedMapping md,
-                                                             ClassMapping.Relational rcm,
+                                                             ClassMapping.Relational written,
                                                              ModelBuilder model, MappingLedger ledger,
                                                               @com.legend.base.Nullable ValueSpecification sourceOverride) {
+        ClassMapping.Relational rcm = UnionSynthesis.readLines(md, written, model);
         // A mapping ~filter with an EXPLICIT (INNER) join type row-explodes:
         // the engine swaps the main table for a subselect that joins the
         // filter chain, applies the condition, and projects every base
