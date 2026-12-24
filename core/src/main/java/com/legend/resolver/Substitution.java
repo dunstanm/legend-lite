@@ -2000,7 +2000,8 @@ final class Substitution {
         if (prop != null) {
             TypedSpec headArm = rewriteHeadProp(prop, n);
             if (headArm != null) {
-                return headArm;
+                // (a column says itself whether it may be empty; a value computed from one does not)
+                return headArm instanceof TypedPropertyAccess ? headArm : absentWith(n, headArm);
             }
         }
         // XStore property-space LOCAL read (route A):
