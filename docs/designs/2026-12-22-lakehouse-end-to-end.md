@@ -312,14 +312,16 @@ the program as shipped.)
 - *What a load costs is what it reads.* BigQuery bills a statement for the columns it reads, and leaves part of a table
   unread only for values it knows as the statement begins: a list worked out inside the statement does not count. So a
   batch first works out its file's own values of the columns its table lies by (a list of up to 2,000; of a time, the
-  first and the last day) and names them to every statement. Where a file has more than 2,000 of them, or one longer
-  than 250 bytes, its statements name none and read the table whole. By hand, with the load's own two statements, on 100
-  million rows of 1,000 days clustered by day: a million rows of ten recent days closed and added in 9 seconds reading
-  0.3 GB, where naming the days by a subquery read 10.2 GB, nearly all the table; ten new days took 8 seconds and 0.13
-  GB; a million rows spread over all 1,000 days took 13 seconds and 11.7 GB, and 10,000 so spread 9 seconds and 11.6 GB.
-  So a scattered batch is not slow there, as it is on Snowflake: it is billed for the table. Partitioned by day as well,
-  the ten recent days read 0.2 GB. With the program as shipped, 100,000 rows of two days into five million of fifty
-  read, to close its rows, 81 MB of the 296 MB the columns it compares hold: a small table has few blocks to leave out.
+  first and the last day) and names them to every statement. All a batch's lists share one room, half of what a script's
+  variable holds (a megabyte; a number in a list takes 16 bytes of it and a text some 50 beside its own, measured), so
+  that no file is refused for what is told of it: a list of more than 2,000 values, or one that does not fit its share,
+  is left out, and its statements read the table whole. By hand, with the load's own two statements, on 100 million rows
+  of 1,000 days clustered by day: a million rows of ten recent days closed and added in 9 seconds reading 0.3 GB, where
+  naming the days by a subquery read 10.2 GB, nearly all the table; ten new days took 8 seconds and 0.13 GB; a million
+  rows spread over all 1,000 days took 13 seconds and 11.7 GB, and 10,000 so spread 9 seconds and 11.6 GB. So a
+  scattered batch is not slow there, as it is on Snowflake: it is billed for the table. Partitioned by day as well, the
+  ten recent days read 0.2 GB. With the program as shipped, 100,000 rows of two days into five million of fifty read, to
+  close its rows, 81 MB of the 296 MB the columns it compares hold: a small table has few blocks to leave out.
 - *A model's delete values* are read as a file's would be: BigQuery compares a text with nothing but a text. And it
   reads only `true` and `false` as a Boolean, so lite reads there the words every database here takes: `true`, `t`,
   `yes`, `y`, `1` and `false`, `f`, `no`, `n`, `0`, in any case.

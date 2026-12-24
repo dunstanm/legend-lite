@@ -309,6 +309,35 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
                 + " THEN 1 ELSE 0 END) FROM u"));
     }
 
+    /** The lists a batch's statements are told share one room, whatever its files hold: a list at the room's edge is
+     *  told, and lists that together would pass it are left out, their file landing all the same. */
+    @Test
+    void theListsABatchIsToldShareOneRoom() throws Exception {
+        Db database = database();
+        Project one = new Project(database, "t::Edge", "Delta<CSV> writeMode=BatchMilestoned", "[ X( ID: Varchar(200)[1], N:"
+                + " BigInt ) pk=[ ID ] storageLayoutClusterColumns=[ ID ]; ]", "");
+        Project three = new Project(database, "t::Wide", "Delta<CSV> writeMode=BatchMilestoned", "[ W( A: Varchar(250)[1], B:"
+                + " Varchar(250)[1], C: Varchar(250)[1], N: BigInt ) pk=[ A, B, C ] storageLayoutClusterColumns=[ A, B, C ]; ]",
+                "");
+        StringBuilder edge = new StringBuilder("ID,N\n");
+        StringBuilder wide = new StringBuilder("A,B,C,N\n");
+        for (int i = 0; i < 2000; i++) {
+            String id = String.format(Locale.ROOT, "%06d", i);
+            edge.append("x".repeat(184)).append(id).append(",1\n");
+            wide.append("a".repeat(235)).append(id).append(',').append("b".repeat(235)).append(id).append(',')
+                    .append("c".repeat(235)).append(id).append(",1\n");
+        }
+        assertEquals(List.of("X,1,false,2000,2000,0,0"), one.load(null, "X", edge.toString()));
+        assertEquals(List.of("X,2,false,2000,0,1,0"), one.load(null, "X", edge.toString().replace("000007,1\n", "000007,2\n")));
+        assertEquals(List.of("2001,2000,2000"), one.rows("SELECT count(*), count(DISTINCT id), sum(CASE WHEN lake_out_id ="
+                + " 999999999 THEN 1 ELSE 0 END) FROM x"));
+        assertEquals(List.of("W,1,false,2000,2000,0,0"), three.load(null, "W", wide.toString()));
+        assertEquals(List.of("W,2,false,2000,0,1,0"), three.load(null, "W", wide.toString().replace("000007,1\n",
+                "000007,2\n")));
+        assertEquals(List.of("2001,2000"), three.rows("SELECT count(*), sum(CASE WHEN lake_out_id = 999999999 THEN 1 ELSE 0"
+                + " END) FROM w"));
+    }
+
     /** A run stopped while its batch's text runs: BigQuery is not told to stop it, since a text stopped inside its
      *  transaction keeps its tables. The batch lands whole, and the next load is not kept waiting. */
     @Test

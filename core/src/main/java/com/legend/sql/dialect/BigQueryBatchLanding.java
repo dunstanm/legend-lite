@@ -44,9 +44,12 @@ final class BigQueryBatchLanding extends LandingInOneText {
     private static final String SAID = OWN + "said";
     private static final String AMONG = OWN + "among";
 
-    /** The most values a list of them is worked out of, and the most bytes of one: a variable of a text holds a megabyte. */
+    /** The most values a list of them is worked out of, and the most bytes that all a text's lists hold together, each
+     *  value counted as its text and what BigQuery keeps beside it: a variable of a text holds a megabyte, of which this
+     *  is half. */
     private static final int LISTED = 2000;
-    private static final int LISTED_BYTES = 250;
+    private static final int LISTED_ROOM = 512 * 1024;
+    private static final int LISTED_BESIDE = 64;
 
     private final InItsText text;
 
@@ -63,7 +66,11 @@ final class BigQueryBatchLanding extends LandingInOneText {
     private static final class InItsText extends BigQuery {
 
         /** What the text works out once of its files' rows, each a member of {@link #AMONG} by its place from 1. */
-        private final List<String> among = new ArrayList<>();
+        private final List<Worked> among = new ArrayList<>();
+
+        /** One of them: a value by itself, or, where {@code from} is given, the list of the values that has of it. */
+        private record Worked(String value, @Nullable String from) {
+        }
 
         /** The columns of each table of the session's own that holds a file's rows, by its name. */
         private final Map<String, List<SqlDdl.Column>> staged = new HashMap<>();
@@ -210,31 +217,43 @@ final class BigQueryBatchLanding extends LandingInOneText {
             SqlExpr theirs = rows.projections().getFirst().expr();
             if (in.value() instanceof SqlExpr.Cast day && theirs instanceof SqlExpr.Cast its) {
                 String time = newWriter().expr(its.value(), 0).text();
-                String first = member("(SELECT DATETIME_TRUNC(MIN(" + time + "), DAY) FROM " + from + ")");
-                String last = member("(SELECT DATETIME(DATE(MAX(" + time + ")), TIME '23:59:59.999999') FROM " + from + ")");
+                String first = member(new Worked("(SELECT DATETIME_TRUNC(MIN(" + time + "), DAY) FROM " + from + ")", null));
+                String last = member(new Worked("(SELECT DATETIME(DATE(MAX(" + time + ")), TIME '23:59:59.999999') FROM "
+                        + from + ")", null));
                 return writer.expr(day.value(), 5).append(" BETWEEN " + first + " AND " + last);
             }
-            String value = newWriter().expr(theirs, 0).text();
-            String few = "COUNT(DISTINCT " + value + ") <= " + LISTED + " AND COALESCE(MAX(BYTE_LENGTH(CAST(" + value
-                    + " AS STRING))), 0) <= " + LISTED_BYTES;
-            String theirOwn = member("(SELECT AS STRUCT NOT (" + few + ") AS many, IF(" + few + ", ARRAY_AGG(DISTINCT "
-                    + value + " IGNORE NULLS), NULL) AS few FROM " + from + ")");
+            String theirOwn = member(new Worked(newWriter().expr(theirs, 0).text(), from));
             return writer.append("(" + theirOwn + ".many OR ").expr(in.value(), 5).append(" IN UNNEST(" + theirOwn
                     + ".few))");
         }
 
-        /** The member of {@link #AMONG} that {@code worked} works out. */
-        private String member(String worked) {
+        /** The member of {@link #AMONG} that {@code worked} is. */
+        private String member(Worked worked) {
             if (!among.contains(worked)) {
                 among.add(worked);
             }
             return AMONG + ".a" + (among.indexOf(worked) + 1);
         }
 
-        /** The statement that works out what the text's statements say their rows are among, or nothing. */
+        /** The statement that works out what the text's statements say their rows are among, or nothing. Its lists share
+         *  the room one variable has: a list is worked out where its values are few and fit its share, and is said to be
+         *  too many where not, so that no file is refused for what a statement is told of it. */
         String worked() {
+            long lists = among.stream().filter(w -> w.from() != null).count();
             return among.isEmpty() ? "" : "DECLARE " + AMONG + " DEFAULT (SELECT AS STRUCT " + IntStream.range(0,
-                    among.size()).mapToObj(i -> among.get(i) + " AS a" + (i + 1)).collect(Collectors.joining(", ")) + "); ";
+                    among.size()).mapToObj(i -> worked(among.get(i), lists) + " AS a" + (i + 1)).collect(
+                            Collectors.joining(", ")) + "); ";
+        }
+
+        private static String worked(Worked w, long lists) {
+            if (w.from() == null) {
+                return w.value();
+            }
+            String few = "COUNT(DISTINCT " + w.value() + ") <= " + LISTED + " AND COUNT(DISTINCT " + w.value()
+                    + ") * (COALESCE(MAX(BYTE_LENGTH(CAST(" + w.value() + " AS STRING))), 0) + " + LISTED_BESIDE + ") <= "
+                    + LISTED_ROOM / lists;
+            return "(SELECT AS STRUCT NOT (" + few + ") AS many, IF(" + few + ", ARRAY_AGG(DISTINCT " + w.value()
+                    + " IGNORE NULLS), NULL) AS few FROM " + w.from() + ")";
         }
     }
 

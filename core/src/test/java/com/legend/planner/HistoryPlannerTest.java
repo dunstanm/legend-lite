@@ -384,8 +384,9 @@ class HistoryPlannerTest {
             // what says that a file's values are too many to list is a value of its own: a list that is none is read
             // back as one of no values, which no kept row is among
             assertEquals(named ? 1 : 0, text.split(Pattern.quote("DECLARE __among DEFAULT (SELECT AS STRUCT (SELECT AS STRUCT"
-                    + " NOT (COUNT(DISTINCT `__s`.`DAY`) <= 2000 AND COALESCE(MAX(BYTE_LENGTH(CAST(`__s`.`DAY` AS STRING))),"
-                    + " 0) <= 250) AS many, IF(COUNT(DISTINCT `__s`.`DAY`) <= 2000"), -1).length - 1, text);
+                    + " NOT (COUNT(DISTINCT `__s`.`DAY`) <= 2000 AND COUNT(DISTINCT `__s`.`DAY`) * (COALESCE(MAX(BYTE_LENGTH("
+                    + "CAST(`__s`.`DAY` AS STRING))), 0) + 64) <= 524288) AS many, IF(COUNT(DISTINCT `__s`.`DAY`) <= 2000"),
+                    -1).length - 1, text);
             assertEquals(named, text.contains("`__t`.`LAKE_OUT_ID` = 999999999 AND (__among.a1.many OR `__t`.`DAY` IN UNNEST("
                     + "__among.a1.few)) AND "), text);
             assertFalse(text.contains("__among.a1 IS NULL"), text);
@@ -398,6 +399,11 @@ class HistoryPlannerTest {
         assertTrue(ticks.contains("`__t`.`TS` BETWEEN __among.a1 AND __among.a2 AND (__among.a3.many OR `__t`.`SYMBOL` IN"
                 + " UNNEST(__among.a3.few))"), ticks);
         assertFalse(ticks.contains(" ORDER BY `__s`"), "the table sorts what is written to it: " + ticks);
+        // all a text's lists share the room one variable has, so that no file is refused for what is told of it
+        String two = text(HistoryPlanner.load(model(deltas("POSITIONS( DAY: StrictDate[1], BOOK: Varchar(20)[1], QTY: BigInt )"
+                + " pk=[ DAY, BOOK ] ingestPartitionColumns=[ DAY, BOOK ];"), "t::Trades", "t::Billed"), "t::D", "t::Trades",
+                Map.of("POSITIONS", file("a.csv", "a")), Set.of(), null));
+        assertEquals(2, two.split(Pattern.quote(" + 64) <= 262144) AS many"), -1).length - 1, two);
         // a name the text would read for one of its own
         refused(appended("TRADES( ID: Varchar(20)[1], __n: BigInt ) pk=[ ID ];"), "t::Billed", "declares the column __n, which a"
                 + " load's own statements on a BigQuery database would read for a name of theirs");
