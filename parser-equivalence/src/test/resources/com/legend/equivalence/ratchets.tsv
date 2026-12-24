@@ -461,7 +461,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/ValidationLineTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ViewsByEditionTest.java	8
 
-own_corpus.matched:src/test/java/com/legend/normalizer/WrittenNamesTest.java	14
+own_corpus.matched:src/test/java/com/legend/normalizer/WrittenNamesTest.java	18
 
 own_corpus.matched:src/test/java/com/legend/parser/CleanSheetProtocolShapeTest.java	1
 

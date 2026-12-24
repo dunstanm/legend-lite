@@ -134,6 +134,44 @@ class WrittenNamesTest {
                 refused::toString);
     }
 
+    /** Two faults in one line: the function is named first, so its refusal is the one reported. */
+    @Test
+    void anUnsupportedDatabaseFunctionIsRefusedBeforeItsArgumentsAreRead() {
+        ModelContext ctx = Compiler.compileModel("""
+                ###Pure
+                Class m::P { n: String[1]; }
+                """ + STORE + """
+                ###Mapping
+                Mapping m::M
+                (
+                  m::P: Relational
+                  {
+                    ~mainTable [m::DB] T
+                    n: array_to_string(extractFromSemiStructured([m::DB] T.PAYLOAD, 'legs[*].hop', 'VARCHAR[]'), ',')
+                  }
+                )
+                ###Connection
+                RelationalDatabaseConnection m::Conn
+                {
+                  store: m::DB;
+                  type: DuckDB;
+                  specification: DuckDB { };
+                  auth: Test;
+                }
+                ###Runtime
+                Runtime m::RT
+                {
+                  mappings: [m::M];
+                  connections: [ m::DB: [ c0: m::Conn ] ];
+                }
+                """);
+
+        RuntimeException refused = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> Compiler.query(ctx, "|m::P.all()->project(~[n: p|$p.n])->from(m::M, m::RT)").plan("m::RT"));
+        assertTrue(String.valueOf(refused.getMessage()).contains("engine dynafunction 'array_to_string' is not supported"),
+                refused::toString);
+    }
+
     @Test
     void aDeclaredTypeIsWrittenByItsFullName() {
         String text = written("""

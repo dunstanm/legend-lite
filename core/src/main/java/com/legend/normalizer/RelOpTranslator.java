@@ -593,9 +593,13 @@ final class RelOpTranslator {
             // in the 'position' toOne idiom (typing-level trust; the
             // lowering's erasure keeps SQL identical, and [1] args are
             // unaffected).
-            case RelationalOperation.FunctionCall call -> functionCall(call,
-                    toOneAll(translateArgs(call, tableScope, targetVarOrNull,
-                            rowBindOrNull, pipeline)), pipeline);
+            case RelationalOperation.FunctionCall call -> {
+                // named before its arguments are read: an unsupported dynafunction is refused first
+                String name = dynaFnName(call);
+                yield functionCall(call, name,
+                        toOneAll(translateArgs(call, tableScope, targetVarOrNull,
+                                rowBindOrNull, pipeline)), pipeline);
+            }
             case RelationalOperation.Comparison cmp -> {
                 // a RELATIONAL comparison over a column has SQL null
                 // semantics BY DEFINITION — conform by EMISSION (toOne;
@@ -804,15 +808,15 @@ final class RelOpTranslator {
 
     /** A database function's call. One the registry gives no declarations (no dynafunction of the engine's, or one
      *  that passes through bare) is a Pure function the text names: its section's names decide it. */
-    private static AppliedFunction functionCall(RelationalOperation.FunctionCall call, List<ValueSpecification> args,
-            PipelineView pipeline) {
+    private static AppliedFunction functionCall(RelationalOperation.FunctionCall call, String name,
+            List<ValueSpecification> args, PipelineView pipeline) {
         DynaFn d = dyna(call);
         List<String> candidates = dynaFnCandidates(call);
         if (candidates.isEmpty() && (d == null || d.resolution() == DynaFn.Resolution.PURE)) {
-            com.legend.compiler.NameResolver.CallNames named = pipeline.names().call(call.name(), args.size());
+            com.legend.compiler.NameResolver.CallNames named = pipeline.names().call(name, args.size());
             return Calls.among(named.function(), named.referents(), args);
         }
-        return operatorCall(dynaFnName(call), candidates, args);
+        return operatorCall(name, candidates, args);
     }
 
     /** The engine's arithmetic dynaFn IS the infix operator: its call is
