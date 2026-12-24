@@ -34,8 +34,6 @@ public final class PureFamilies {
     /** The families that are the corpus's tests in other folders. The model-to-model tests come first: a file belongs to
      *  the first family whose folder holds it. */
     private static final Map<String, Path> FOLDERS = folders();
-    /** A comment, or a String: neither declares a test, whatever it holds. */
-    private static final Pattern NOT_CODE = Pattern.compile("'(?:[^'\\\\]|\\\\.)*'|/\\*.*?\\*/|//[^\\n]*", Pattern.DOTALL);
     /** A test function's stereotypes and name, in a file's text without its Strings. */
     private static final Pattern TEST = Pattern.compile("\\bfunction\\s*<<([^>]*\\btest\\.Test\\b[^>]*)>>\\s*"
             + "(?:\\{[^{}]*\\}\\s*)?([\\w:]+)\\s*\\(");
@@ -73,6 +71,38 @@ public final class PureFamilies {
         System.exit(0);
     }
 
+    /** {@code text} without its Strings and comments: neither declares a test, whatever it holds. Read by a loop, for a
+     *  pattern's match of a String is as deep as the String is long. One that is not closed is kept. */
+    static String code(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        int n = text.length();
+        int i = 0;
+        while (i < n) {
+            char c = text.charAt(i);
+            int end = -1;
+            if (c == '\'') {
+                int j = i + 1;
+                while (j < n && text.charAt(j) != '\'') {
+                    j += text.charAt(j) == '\\' ? 2 : 1;
+                }
+                end = j < n ? j + 1 : -1;
+            } else if (c == '/' && i + 1 < n && text.charAt(i + 1) == '*') {
+                int close = text.indexOf("*/", i + 2);
+                end = close < 0 ? -1 : close + 2;
+            } else if (c == '/' && i + 1 < n && text.charAt(i + 1) == '/') {
+                int line = text.indexOf('\n', i);
+                end = line < 0 ? n : line;
+            }
+            if (end < 0) {
+                out.append(c);
+                i++;
+            } else {
+                i = end;
+            }
+        }
+        return out.toString();
+    }
+
     private static List<String> corpusFamilies() throws IOException {
         Map<String, String> familyOf = new LinkedHashMap<>();
         Map<String, String> unparsed = new LinkedHashMap<>();
@@ -82,7 +112,7 @@ public final class PureFamilies {
                 List<String> walls = new ArrayList<>();
                 Compiler.parseSources(List.of(new Compiler.ModelSource(f.getFileName().toString(), text)),
                         (name, err) -> walls.add(err), GrammarLevel.LEGEND_PLATFORM);
-                Matcher m = TEST.matcher(NOT_CODE.matcher(text).replaceAll(""));
+                Matcher m = TEST.matcher(code(text));
                 while (m.find()) {
                     if (!m.group(1).contains("ToFix") && !m.group(1).contains("ExcludeAlloy")) {
                         familyOf.put(m.group(2), family.getKey());
