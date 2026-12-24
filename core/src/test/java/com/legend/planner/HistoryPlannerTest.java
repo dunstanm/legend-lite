@@ -507,6 +507,22 @@ class HistoryPlannerTest {
         }
     }
 
+    /** A history target keeps an appended dataset's table with no key, since a later batch may bring one again: a count
+     *  of the rows of one key is counted there, never written as 1. A milestoned table's key, with the batch a row came
+     *  in, holds. */
+    @Test
+    void anAppendedDatasetsKeyIsNoKeyOfTheTableAHistoryTargetKeeps() {
+        for (String on : KEEPING) {
+            ModelContext ctx = model(KEPT, "t::Log, t::Trades", on);
+            String counted = "->extend(over(~%s), ~n:{p,w,r|1}:y|$y->count())";
+            assertTrue(sql(ctx, "|#I{t::Log.LOG}#" + counted.formatted("ID")).contains("COUNT(*) OVER (PARTITION BY"), on);
+            assertTrue(sql(ctx, "|#>{t::Log.LOG}#" + counted.formatted("ID")).contains("COUNT(*) OVER (PARTITION BY"), on);
+            assertTrue(sql(ctx, "|#I{t::Trades.TRADES}#" + counted.formatted("ID")).contains("COUNT(*) OVER (PARTITION BY"),
+                    on);
+            assertTrue(sql(ctx, "|#I{t::Trades.TRADES}#" + counted.formatted("[ID, LAKE_IN_ID]")).contains(" 1 AS "), on);
+        }
+    }
+
     /** The record of a dataset's batches is its rows of the table beside the dataset's, nine columns none of which is
      *  sure to hold a value, as legend-studio types them. */
     @Test
