@@ -846,6 +846,8 @@ own_corpus.rejected:src/test/java/com/legend/integration/ErfIntegrationTest.java
 
 own_corpus.rejected:src/test/java/com/legend/integration/FrameFromParameterTest.java	1
 
+own_corpus.rejected:src/test/java/com/legend/integration/GraphFetchCheckedIntegrationTest.java	1
+
 own_corpus.rejected:src/test/java/com/legend/integration/IncludeDataSpaceTest.java	5
 
 own_corpus.rejected:src/test/java/com/legend/integration/InheritanceIntegrationTest.java	1

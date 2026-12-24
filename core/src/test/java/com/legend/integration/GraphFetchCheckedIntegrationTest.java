@@ -501,4 +501,25 @@ class GraphFetchCheckedIntegrationTest {
                 NoneThenMiss: someLong? allLong? allAfter
                 """, defects(model, "test::FRT", "test::Firm", "legalName"));
     }
+
+    /** A constraint on a property the mapping leaves out: not checked over a store, as legend-engine does not; over a
+     *  model legend-engine checks it without the property, which is refused, never answered with no defect. */
+    @Test
+    void aConstraintOnAnUnmappedPropertyIsNotCheckedOverAStoreAndRefusedOverAModel() {
+        String model = MODEL.replace("posInt: $this.sInt > 0,", "posInt: $this.sInt > 0, lost: $this.lost != 'x',")
+                .replace("sInt: Integer[1]; }", """
+                sInt: Integer[1]; lost: String[0..1]; }
+                Class test::Over [ kept: $this.lost != 'x' ] { id: Integer[1]; lost: String[0..1]; }""")
+                .replace("sInt: [store::DB] T_EDGE.S_INT\n    }", """
+                sInt: [store::DB] T_EDGE.S_INT
+                    }
+                    test::Over: Pure { ~src test::Edge id: $src.id }""");
+        assertEquals("""
+                1:
+                2: posInt nonEmptyStr
+                5: posInt?
+                """, defects(model, "test::RT", "test::Edge", "id"));
+        assertTrue(org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.NotImplementedException.class,
+                () -> defects(model, "test::RT", "test::Over", "id")).getMessage().contains("reads 'lost'"));
+    }
 }

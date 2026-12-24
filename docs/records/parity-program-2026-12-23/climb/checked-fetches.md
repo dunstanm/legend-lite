@@ -18,7 +18,8 @@ constraints read too, and checks the objects it so reaches.
 - A supertype's constraints come first, then the class's own; the objects below, by property name. The calculator had
   the class's own first: no corpus test had both, and none's answer moved.
 
-**What is refused by name.** Constraints of an embedded object. An object only the constraints reach that two objects
+**What is refused by name.** A model-to-model class's constraint on a property its mapping leaves out, as before:
+legend-engine checks it without the property. Constraints of an embedded object. An object only the constraints reach that two objects
 above may share: legend-engine reports its defects once, under the first. One below a class met again on the path, whose
 constraints legend-engine runs without their data. A derived property inside a constraint, as before: legend-engine
 evaluates it without the properties it reads.

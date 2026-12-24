@@ -25,6 +25,7 @@ CypherWritePlansTest#aWriteStatementsPlanAnswersAsItsExecution	measured 2026-10-
 DynaFunctionIntegrationTest$MiscFunctions#testCurrentUserId	measured 2026-10-29: CURRENT_USER_FN reached SQLite: SQLite has no users
 ExtendCheckerTest$BivariantExtend#testMaxBy	measured 2026-10-29: a windowed ARG_MAX reached SQLite
 ExtendCheckerTest$BivariantExtend#testMinBy	measured 2026-10-29: a windowed ARG_MIN reached SQLite
+GraphFetchCheckedIntegrationTest#aConstraintOnAnUnmappedPropertyIsNotCheckedOverAStoreAndRefusedOverAModel	measured 2026-12-24: Cannot invoke "java.util.Map.get(Object)" because "defect" is null
 GraphFetchCheckedIntegrationTest#aClassMetAgainIsCheckedByWhatWasReadOfIt	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#anAbsentObjectHasNoDefects	measured 2026-12-24: nested checked defects reached a dialect without list lambdas

@@ -81,6 +81,7 @@ GetCheckerTest$TypedExtraction#testStringExtraction	measured 2026-11-05 (H2 2.5.
 GetCheckerTest$UntypedFieldAccess#testChainedFieldAccess	measured 2026-11-05 (H2 2.5.252): expected: <Alice> but was: <null>
 GetCheckerTest$UntypedFieldAccess#testDeeplyNested	measured 2026-11-05 (H2 2.5.252): Cannot invoke "java.lang.Number.intValue()" because the return value of "java.util.List.get(int)" is null
 GetCheckerTest$UntypedFieldAccess#testTopLevelField	measured 2026-11-05 (H2 2.5.252): expected: not <null>
+GraphFetchCheckedIntegrationTest#aConstraintOnAnUnmappedPropertyIsNotCheckedOverAStoreAndRefusedOverAModel	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 GraphFetchCheckedIntegrationTest#aClassMetAgainIsCheckedByWhatWasReadOfIt	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#aDefectHasWhatItsConstraintSays	measured 2026-12-23: LIST_FILTER reached a dialect without a list encoding

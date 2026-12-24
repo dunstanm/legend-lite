@@ -22,7 +22,8 @@ import java.util.function.Function;
  * {@code createLegacyAllConstraintsMethod}). The fetch reads what the constraints read as well as what the query wrote,
  * so it reaches objects the query never named, and those are checked too:
  * <ul>
- *   <li>a constraint whose property is not mapped is not checked;</li>
+ *   <li>a constraint whose property a set over a store does not map is not checked. A model-to-model set's is, the
+ *       property missing (graphFetchInMemory.pure), which is not done: the constraint's own read refuses it;</li>
  *   <li>an object the query wrote is checked in full. One only the constraints reach is checked in full unless its class
  *       is already on the path from the root: then only by the constraints whose every property was read anyway.</li>
  * </ul>
@@ -59,7 +60,7 @@ record CheckedObject(Set<String> above, ConstraintReads added, boolean written, 
                 .map(c -> ConstraintReads.of(bodies.apply(c.constraint()))).toList();
         List<Check> own = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) {
-            boolean here = inFull ? mapped(cs, needs.get(i), ctx) : read.contains(needs.get(i));
+            boolean here = inFull ? cs.over() != null || mapped(cs, needs.get(i), ctx) : read.contains(needs.get(i));
             if (here) {
                 own.add(all.get(i));
             } else if (bare) {
