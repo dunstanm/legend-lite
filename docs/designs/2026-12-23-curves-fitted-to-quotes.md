@@ -1,0 +1,337 @@
+# Curves fitted to quoted swaps, and risk to the quotes, by the pricing library's own expansion (2026-12-23)
+
+**Signed off:** Not yet signed off.
+
+Proposed by dunstanm. This page is phase 2's calibration design, which `2026-12-21-pricing-and-risk-architecture.md`
+asks for ("phase 2's design picks one from measurements"). It covers interest-rate curves in one currency, quoted by
+swaps. It changes no table that page or `2026-12-22-pricing-data-model.md` signed; it adds the quote tables they name
+for phase 2. Revised twice, after sceptical reviews: what changed is marked **(review)**.
+
+## The problem
+
+1. **Knots are given, and nobody quotes a knot.** Version 1 reads `MD_CURVE_KNOT` as an input. A market quotes swap
+   rates. Until something turns the one into the other, every curve lite prices from is made outside lite.
+2. **Risk is to knots, and nobody hedges a knot.** A desk hedges with the quoted swaps. The architecture page puts
+   quote risk in phase 2, through the calibration's Jacobian.
+3. **A fit written apart from the pricer drifts from it.** A prototype of this design first described each quoted swap
+   by its own short formula: yearly payments, ACT/360, from today, the floating leg as 1 − D(T). It fitted, and its
+   curves priced no real swap at its quote, because the library's swap starts at spot, pays with a lag, and rolls its
+   dates on a calendar. A fit is right only if the curve it finds reprices its quotes **by the code that prices the
+   book**.
+4. **Curves that read each other cannot be built one at a time.** A EURIBOR swap is discounted on the ESTR curve. The
+   architecture page records the measurement: one pass in order misses such quotes by 7 to 45 basis points.
+5. **(review) A recursion with a sum in its step runs on DuckDB alone.** The solver's step sums over an equation's
+   terms, uses a window, and reads its state twice. SQLite refuses each of the three ("recursive aggregate queries not
+   supported", "cannot use window functions in recursive queries", "multiple references to recursive table"). The
+   review reports the same rule on H2, Postgres and Snowflake; that is not yet run. `timeseries::ewmaRecursive`
+   passes there because its step is a join of one row.
+
+The evidence below was measured on the Swaps desk (`datacube/demo/swaps/`), in the tab, on DuckDB-WASM, on the
+prototype (the series' desk step): five curves, 96 quoted swaps, two markets.
+
+## The rulings it rests on
+
+- **Tenet 1 of the six, and G6:** the database computes. Every step, the inverse and the Jacobian are SQL. No value is
+  computed in Java or in the page's TypeScript.
+- **G4:** exec runs only the plan's statements. A fit of a statement a round is therefore a plan of that many
+  statements, written at planning, never a loop exec decides to go round.
+- **The architecture page, tier C:** calibration by `recurse`; "curves that read each other are solved together ... by
+  a Newton step over all their unknowns at once"; quote risk "through the calibration's Jacobian ... for curves built
+  together, a linear solve". This page picks the step over all unknowns, from the measurements below.
+- **The same page's proof:** "a calibrated curve reprices its own quotes, and so do curves solved together".
+- **The same page, as amended 2026-12-22:** the curve solve is keyed by model and layer.
+- **The data-model page:** "what is stored is what is priced", and a contract is not a trade. A quoted swap is a
+  contract in `PR_RATE_PAYOUT`, never a second description of a swap, and never a position.
+- **Invariant 4:** no fallbacks. What the fit cannot take is refused by name; a fit that does not converge writes no
+  knot.
+- It changes no ruling and adds no difference from legend-engine. **It asks for one change in `core/`** (the plan of a
+  statement a round, below), which is the user's to rule.
+
+## The approach
+
+### Three layers, each reading only the ones before it
+
+| Layer | Holds | Why there |
+|---|---|---|
+| `market-data` | quotes, curve nodes, knots, curve definitions | as signed |
+| `market-model` (new project) | a curve's interpolation and each factor's weights on the knots; the generic solver | pricing reads curves through it |
+| `pricing` | the top-level fitter: a quoted contract as the solver's equations | it reads the trade expansion |
+
+A fitter in `market-model` would need pricing's expansion, and pricing needs `market-model`'s curves: a cycle. So the
+fitter sits in pricing and the solver below it knows nothing of trades.
+
+### One form of equation, and where it is exact
+
+The solver takes equations of one form. Each is a sum of terms that must come to nothing:
+
+    sum over terms of (C0 + C1 · quote) · exp( sum over points J of W · zero rate at J )  =  0
+
+- A fixed period is one term. A floating period is the library's own parts of it (`pricing::periods::parts`), each
+  moving as D(paid) · D(from) / D(to). The weights are the library's own (`pricing::markets::weights`). A part that
+  reads no point, such as a notional exchanged today, is a term with no weight.
+- **(review) It is exact on a curve of zero rates read by `LINEAR_ZERO` or `LOG_LINEAR_DF`,** where the log of a
+  discount factor is a sum over the knots. There the coefficients, worked out once at the curves as they stand, hold
+  at any other.
+- **(review) It is refused, by name, on a curve of discount factors or one read by `LINEAR_DF`.** There the weights
+  are a tangent at the curves as they stand. Such a curve needs the equations made again each round; this page leaves
+  it out.
+- **(review) One coefficient reads the curve:** an overnight period that starts or ends on a closed day is split by a
+  share that reads its rate. Measured on the desk's 96 swaps: making the equations again at the fit found, and fitting
+  again, moved the check below by nothing (2.5e-8 on a million both times, which is rounding). **So an exact fit
+  makes the equations again at the fit and fits again, until they agree:** core's test does it twice. The desk makes
+  them once, at the knots a market's day begins with, and not again as the market moves; its test makes them again
+  at the fit and finds the check unmoved, and the pricing run's check of every quoted swap holds the error to the
+  2.6e-8 on a million shown below. A caller without such a check makes them again.
+- **(review) The quote is the rate of one named payout of the contract** (`QUOTED` in the quote's terms;
+  `QUOTED_PAYOUT` in the prototype): its fixed leg's rate, or a
+  floating leg's spread for a basis swap. There the quote stands in for the rate on file (`C1`); every other payout is
+  worth what it is on file (`C0`), an amount paid (`PR_AMOUNT_PAYOUT`) among them. The prototype's quoted swaps all
+  name their fixed leg.
+
+### What it builds
+
+1. **Three tables** **(review: split, keyed as signed, and a quote's terms stated once)**:
+   - `MD_QUOTE (MARKET_ID, QUOTE_ID, QUOTE_VALUE)` in `market-data`: a market's snapshot and nothing else. Names
+     follow `MD~IR~USD~SOFR-SWAP@5Y`.
+   - `MD_CURVE_NODE (MODEL_ID, CURVE_ID, LAYER_ID, PILLAR, QUOTE_ID, CSA, SOLVED_WITH)` in `market-data`: the curve
+     model's wiring, which does not change with the day: which quote sets which point, under which collateral terms,
+     and the curves found together.
+   - `PR_QUOTE_TERMS` and `PR_QUOTE_RATE_PAYOUT` in `pricing`, keyed by `QUOTE_ID` with Legend's two date pairs: what
+     contract a quote is the rate of, stated once and not once a day. A payout's row has `PR_RATE_PAYOUT`'s columns,
+     with two differences. Its four dates may be stated as they stand (a future, a dated FRA) or from the market's
+     day: `SPOT_LAG_DAYS`, `START_TENOR` and `TENOR`, exactly one of the two ways, the other refused by name. And
+     `QUOTED` says which of its numbers the quote fills, `FIXED_RATE` or `SPREAD`, on exactly one payout of the quote.
+2. **A quote's contract at a market's day is worked, never stored.** `pricing::quotes::dated` works each quote's
+   start, end and last day from the market's day by the calendar table, and `pricing::quotes::payouts` answers the
+   columns `pricing::terms::payouts` answers for a contract on file. The library's own `pricing::terms::legs`,
+   periods and parts then roll them as they roll a trade's. So a quote can be seen and
+   priced as of any day; a holiday announced later moves its dates with no row rewritten; and no factory books a
+   contract a quote a day. **(built)** The prototype does this with no change to the library: the fit reads no trade. It
+   still books the same swaps as trades, for one purpose: the pricing run values them at the fitted curves, as a check
+   that does not share the fit's code. What it leaves out is in "What it will not do".
+   - **Its cost is version 1's static half, no more.** Version 1 works what depends on dates once for each valuation
+     date and market, and only what depends on rates again for each scenario. A quote's dates from the market's day
+     are date work: done once for a market's day, shared by every scenario and every round of a fit, and done again
+     for the next day, as a trade's schedule is. So a start that moves with the day costs a fit nothing a round.
+3. **`pricing::fit::equations`:** each contract asked, as terms of the form above. What it cannot take is one row that
+   says `WHY`: a trade or leg the library refuses, with the library's own reason; `UNSUPPORTED_QUOTE` for an FRA
+   period settled at its start, or a quote with no payout marked as the quoted one, or two;
+   `UNSUPPORTED_CURVE` as above.
+   **(review)** A block needs one equation a point. A point with two quotes (`DUPLICATE_QUOTE`) or none
+   (`UNQUOTED_POINT`) is named, and its block is refused, never fitted round it.
+4. **`market_model::solver`:**
+   - `step`: every block not yet done moves by a kept inverse times what its equations are out by, mixed with the
+     step before (Anderson's, one back). **(review)** This is a chord step, not Newton's own: the inverse is the fit
+     before's. A block is a model's curves solved together in one market.
+   - **(review) Done means two things:** the largest step is within 1e-12 of a rate, **and** no quoted contract's own
+     rate is more than 1e-10 from its quote: what its equation is out by, over what the equation moves with the quote.
+     That is a rate, so it does not change with the notional or the currency. A small step off a stale inverse is not
+     an answer. The last step is taken unmixed.
+   - `inverse`: each block's Jacobian inverted by Gauss–Jordan, a pivot a round. **(review)** A pivot of nothing ends
+     the block: its inverse is answered as noughts, which says it has none, and its fit is refused with no knot
+     written. Rows are not exchanged; see what it will not do.
+   - `jacobian`: how far each knot moves as each quote does: minus the inverse times what each equation moves with
+     its own quote.
+5. **The fit's answer is `MD_CURVE_KNOT`'s rows,** the table version 1 already reads. Nothing in `pricing::valued`
+   changes, and a curve may still be given its knots.
+6. **Quote risk without repricing:** a book's DV01 to a quote is the sum, over the knots, of its DV01 at the knot
+   times the Jacobian. The DV01s at knots are version 1's.
+7. **(review) Two ways to go round, one answer:**
+   - **by `recurse`,** on a database whose recursion takes sums and windows (DuckDB);
+   - **a statement a round,** the state in a working table between them, everywhere else. A step answers nothing for
+     a block once it is done or at its cap, so `cap` rounds as statements are the recursion's rounds exactly: the same
+     steps of the same blocks. The Pure is one `step` and one `pivot`, called both ways.
+   - The planner chooses at planning, from what the dialect declares. **This is the new mechanism in `core/`:**
+     `recurse` given a bound, and a plan that is a sequence of statements over a working table. The existing
+     mechanisms cannot do it: a single statement of chained queries doubles in size a round, since each round reads
+     the last twice (SQLite: "too many references" at 40 rounds), and exec may not loop.
+   - **(review) Both bounds are written, since exec may not count.** A fit's is its cap, a number in the query. An
+     inverse takes a pivot a point of its largest block, which is data: so the node table's model declares the most
+     points a block may have, `M`, the plan has `M` pivot statements, and a block of more is refused by name, never
+     left part reduced.
+   - **(review) Its cost is a statement a round.** In the tab, 40 rounds and 56 pivots are 96 statements and about
+     2 s a fit, against 25 ms and 230 ms by `recurse`. On a warehouse each is a round trip. Where that matters, the
+     blocks are ordered (the euro's 56 as 20, then 19 and 17) and the cap is set near the 6 rounds a fit takes.
+
+### The record's bootstrap is its simplest case
+
+The probe in `docs/records/pricing-2026-12-20/` fits one OIS curve a pillar a round, with the swap's formula in the
+query. In this form it is the same solver with a triangular Jacobian: each quoted swap reads no point after its own,
+and it converges as the bootstrap does. Two things the architecture page asks of phase 2 follow from the form and
+need no code of their own: curves that read each other are a block with a full Jacobian, and "the number of an
+instrument's payments between two pillars has no fixed limit", since a payment is a row.
+
+### Names
+
+A quote, a fitted point and a sensitivity are each one name, so one file or table holds all three:
+`MD~IR~USD~SOFR-SWAP@5Y` (a market quote), `MP~IR~USD_SOFR~ZERO@5Y` (a fitted parameter), and
+`MP~IR~USD_SOFR~ZERO@5Y|MD~IR~USD~SOFR-SWAP@5Y` (how far the one moves with the other). A name does not say how a quote
+becomes an instrument; the node's contract does. The scheme is the one put on #442, and is not settled there.
+
+### Measured
+
+| | |
+|---|---|
+| Rounds, from knots seeded at the quotes | 5 to 6 a curve |
+| A fit after the market moves (five curves) | about 25 ms |
+| The Jacobian after it (blocks of 20, 20 and 56) | about 230 ms; about 70 ms with blocks of 20 alone |
+| The pricing run it sits beside | about 280 ms |
+| The first fit, with its equations made from 192 expansions | about 1.7 s |
+| The same by statements, in the tab: 40 rounds and 56 pivots, twice | 4.3 s; zero rates within 4e-15 of the recursion's, the same rounds |
+| The shape by statements on SQLite 3.45, written by hand: 20 unknowns, cap 40 | 21 ms; longest statement 542 characters |
+| A spike at 100 unknowns in one block, by `recurse` | a fit in 21 to 26 ms; its inverse in 610 ms |
+| The library's fit by statements in core's test (`PricingFitTest`: 12 quotes, blocks of 4 and 8, three passes) | 7 s on DuckDB, 9 s on the embedded Postgres 16, all of it |
+| Its equations (12 contracts) read | 0.3 to 0.5 s on DuckDB, 0.8 to 1.0 s on Postgres |
+| The same equations under a `write` to a table, on DuckDB | 210 s and 29 million characters: a write lowers its rows without the step-sharing a read gets. So they are read, then written as rows (`WISH_LIST.md`, 10) |
+
+## What it will not do
+
+- **FX forwards, cross-currency basis, or a curve collateralised in another currency.** The same form and a wider
+  block; they wait until this is in.
+- **Deposits, futures and FRAs as quotes.** An FRA settled at its start is not of the form. A term-rate curve so has
+  no point shorter than its rate: 19 points on 3M EURIBOR, 17 on 6M.
+- **Curves of discount factors, or `LINEAR_DF`.** Refused by name.
+- **Exchange rows in the inverse.** The diagonal is the pivot. It is the largest of its row where each quoted swap
+  reads its own point most, which holds for swaps quoted a maturity at a time. A block where it does not hold is
+  refused, never answered badly; row exchange comes with the first instrument that needs it.
+- **Refresh the inverse within a fit, or search along a step.** A market that has jumped far from the last fit may not
+  converge in its cap; it is then not done, and the caller takes a new inverse and fits again.
+- **Order the blocks.** The euro's three curves are one dense block of 56. Solving ESTR first and each EURIBOR curve
+  against it would cut the Jacobian's time; left until a measurement asks for it.
+- **Fit a curve with more quotes than points, or fewer.** One node a point. Anything else has no inverse and is
+  refused.
+- **Volatility.** A surface's fit is not of this form; see question 3.
+- **Change `pricing::valued`'s answers,** or raise its SQL size pins.
+- **The prototype's quote terms are a part of the design's.** Dates from the market's day alone (no future, no dated
+  FRA); the fixed rate as the quoted number (no spread); one calendar and one convention for every date of a payout;
+  a schedule that turns on its start's day of the month; no history on the terms; and of the library's checks of a
+  payout's terms only a missing binding, calendar or convention is named (the rest want question 2's split). So
+  today's table is `PR_QUOTE_RATE_PAYOUT` alone: the header `PR_QUOTE_TERMS`, with the two date pairs and the count of
+  payouts that catches a lost row, is not built, and until it is a quote's convention changed tomorrow changes
+  yesterday's fit. The market's day is taken to be open on the quote's calendar.
+- **The desk still books the quoted swaps as trades,** in a book of their own that its pricing and stress screens
+  leave out, for the one check that shares none of the fit's code. They go when a contract can be valued without a
+  trade (question 2).
+
+## Considered, and not chosen
+
+- **A formula for each quoted instrument in the fitter.** Shorter, and what the prototype did first. It is the fault of
+  problem 3.
+- **A bootstrap, one pillar a round.** It does not solve curves that read each other, and the Jacobian for quote risk
+  is needed whichever way the knots are found.
+- **Rounds unrolled into one statement.** Six rounds were 16,000 characters against 3,500; and it does not run far:
+  each round reads the last twice, so its size doubles a round.
+- **DuckDB alone.** It would leave the proof off H2 and SQLite, where the pricing tests run.
+- **A loop in exec, or in the caller.** G4. The prototype's page does loop, to show the two ways agree; the product
+  would not.
+- **Quote risk by bumping each quote and fitting again.** It agrees (below) and costs a fit and a pricing run a quote.
+- **The fitter in `market-model`.** The cycle above.
+- **Quotes and nodes in one table,** as the first prototype had. A model's wiring would be written again in every
+  market.
+- **A quote's contract booked in `PR_TERMS`, under an `INSTRUMENT_ID` of its own like a trade's.** The terms tables
+  could hold it: a quote's contract differs from a trade's only in dates that move with the day. Not chosen, for
+  three reasons. `PR_TERMS` states dates as they stand, so either a contract is booked a quote a day, or every
+  reader of it must learn dates that move. A table keyed by `QUOTE_ID` is a few hundred rows a model, and is kept by
+  whoever keeps the curve model, apart from the book's contracts. And the two can then be held to different rules:
+  contracts no trade refers to can be archived without asking whether a curve reads them, and "no contract in
+  `PR_TERMS` has a date that moves" stays true and can be asserted.
+
+## The proof
+
+- **Already run, in the library** (`PricingFitTest`, in `//core:core_tests_integration` on DuckDB and in
+  `//core:pricing_postgres_test`; the series' library step): two blocks, a dollar overnight curve of four
+  points, and a euro overnight curve with the six-month curve discounted on it, eight. The fit is a round a statement,
+  driven in Pure alone (`write`, `merge`, `delete`, `update`), so it is the same statements on both databases. Every
+  block converges; each quoted contract's rate is within 1e-9 of its quote at the equations made again at the fit; and
+  what the Jacobian says of a basis point on the dollar five-year quote is what a fit of the moved quote finds, at
+  every point, to 2e-8. A second test holds the refusals: a payout marked with a word that is not `FIXED_RATE` or
+  `SPREAD`, and a curve that draws a line between discount factors, are each named; their blocks are answered as not
+  fitted (`DONE` -2) and their knots stay as they were. The rounds are a fixed number, set before any runs. The
+  characters of the equations, a round, a pivot and the Jacobian are pinned on DuckDB, Postgres and SQLite
+  (`pricing/sizes.tsv`). **Not on SQLite or H2:** lite writes no query's rows on SQLite, and a round is such a write;
+  the pricing library's SQL is not H2's. What it is not yet held to: a number from outside (QuantLib's), and a
+  contract valued by `pricing::results` (the desk's check below does that). Refusals not yet tested there: an FRA as
+  a quote, a curve of discount factors, a point with two quotes.
+- **Already run, on the desk reading the library** (`//datacube:swaps_desk_test`, `//datacube:verify_swaps_desk_test`):
+  - **A fitted curve reprices its quotes, by the pricing run.** `pricing::results` values each of 96 quoted swaps of
+    a million, in two markets, struck at the open's quote. Each is within 2.6e-8 of (quote − struck) times its annuity:
+    nothing at the open. The fit read the quotes' terms and the pricing run the trades, so the two agree only if the
+    library dated each quote's contract as the desk's own calendar did.
+  - **Where each point sits:** all 96, worked in Pure from the quote's terms, are on the day the desk's own calendar
+    arithmetic gives.
+  - **Quote risk against a bump and a fit again,** one basis point:
+
+    | Quote | By the Jacobian | By a refit |
+    |---|---|---|
+    | USD SOFR 10Y | −11,988.07 | −11,985.27 |
+    | EUR ESTR 5Y | −26,313.15 | −26,313.27 |
+    | EUR EURIBOR 6M 10Y | −3,116.46 | −3,117.02 |
+    | EUR EURIBOR 3M 2Y | 2,317.41 | 2,317.42 |
+    | GBP SONIA 30Y | 9,001.35 | 9,002.89 |
+
+  - **The Jacobian's shape:** a quote moves no point before its own, on its own curve or on one solved with it.
+  - **The two ways agree:** after two quotes move 5 basis points, a statement a round and `recurse` take the same
+    rounds and give zero rates within 4e-15 and inverses within 5e-21.
+  - **Nothing is refused** of the desk's 96.
+  - **(review) A block that cannot be fitted is refused:** a quote gone from the market leaves its point with none
+    (`UNQUOTED_POINT`); a quote wired to two points gives two equations that are one (`SHARED_QUOTE`). Each is
+    named, the block's fit says so by `recurse` and by statements alike, its knots stay as they were, and it fits
+    again once put back. The node table's key leaves a point no second quote, so `DUPLICATE_QUOTE` cannot arise there.
+- **Shown before this prototype, and not through the library's expansion:** an earlier spike of the same form, its
+  terms written by hand for each instrument, matched QuantLib to 3e-14 on six cases of curves fitted together and on
+  3,567 quote sensitivities (dunstanm's branches, not rerun for this page). It says the form and the solver carry
+  curves that read each other; it does not say `pricing::fit::equations` does.
+- **Not yet shown, and owed before PR 2 is reviewed:**
+  - **curves that each read the other, through the library.** The desk's EURIBOR curves read ESTR, and nothing reads
+    them back. A 3M against 6M basis swap, quoted on its spread, is the case the architecture page names;
+  - **each remaining refusal,** by a test of its own: an FRA, a `LINEAR_DF` curve, a curve of discount factors, a
+    block larger than `M`;
+  - **an amount paid among a quoted contract's payouts** (a deposit, a bond): the form takes it, and none is quoted
+    yet;
+  - **a statement a round through lite on SQLite and H2.** Only DuckDB-WASM through lite, and SQLite by hand.
+- **In the PRs:**
+  - the identities above as tests of `projects/pricing` on DuckDB, H2 and SQLite;
+  - QuantLib as the oracle (#441's lane), which shares no code or method with this solver. One file of inputs, the
+    quotes by name; one of answers by name: each fitted point, and each point's move with each quote, found there by
+    moving the quote and building the curve again. Its `PiecewiseYieldCurve` puts each point on the contract's last
+    relevant date (`LastRelevantDate`), and so must the nodes;
+  - SQL size pins for a step, a pivot and the Jacobian, which then only go down.
+
+## Tier and landing
+
+- **Tier 2:** a design, and a change in `core/`. It lands on the user's word.
+- **PR 0 (`core/`, tier 2):** `recurse` with a bound; a recursion whose step sums or uses a window refused at planning
+  on a dialect that cannot run it, and planned as a statement a round where the user rules it may be.
+- **PR 1:** the `market-model` project, with version 1's interpolation and weights moved into it unchanged. No answer
+  moves; the size pins hold.
+- **PR 2:** `MD_QUOTE`, `MD_CURVE_NODE`, a quote's terms, the solver and `pricing::fit`, with the tests above. Tier 1.
+  **(built)** The solver's working tables are a store of `market-model`'s own (`MM_FIT_*`), keyed by the curve model
+  first, so two models' fits do not meet; its functions take the curve model as an argument and answer that model's
+  rows. A fit is of the `BASE` layer, the one market-data has today. `pricing::Store` includes that store, so one
+  connection reaches a fit's tables and what it prices.
+- **PR 3:** the Swaps desk's Fit sheet, reading PR 2. Tier 1. **(built)** The desk keeps its curve
+  model's name, its valuations, the check on booked swaps and its screens; nothing of the fit is its own.
+- PRs 1 to 3 do not wait for PR 0 on DuckDB.
+
+## Questions for the user
+
+1. **A plan of a statement a round.** Is a product plan allowed to be a sequence of statements over a working table,
+   chosen at planning by dialect, its length written at planning (a fit's cap; an inverse's `M`)? If not, is phase 2's
+   calibration DuckDB's alone, and refused by name elsewhere?
+2. **The expansion asked by contract, and once.** `pricing::fit::equations` repeats the first 45 lines of
+   `pricing::valued`, which does not answer its periods and factors, and it can only ask by trade. Would you split
+   `valued` so both read one function, and let it be asked for terms given as rows under a CSA, with no trade and
+   no row in `PR_TERMS`? A quote's contract at a market's day is such rows.
+3. **A function passed to a function.** A volatility fit's equations are not of the form above, so its solver would
+   take "what the equations are out by" from its caller. The planner runs it today; `ProtocolEmitter` has no rule for
+   a function-typed parameter, so listing the model's elements fails. Not asked for now: it waits for the second
+   caller that proves the interface.
+4. **Where a fitted curve's point sits.** The prototype puts it on the last day the swap pays, plus five open days on
+   a term-rate curve so its last rate's end does not pass it. That pad is arbitrary, and it steps forward off a
+   closed end day whatever the convention, so the point can sit a day or two past the last day that matters (which
+   is harmless to the fit, and is not QuantLib's pillar). Proposed (review): the contract's last relevant date by
+   rule, the latest day any of its rolled periods is paid on or its rate ends on, which the roll-out already knows.
+   It needs the roll-out's dates answered before the curves are read, which is question 2's split; until then the
+   comparison with QuantLib (the series' step 2) will show the difference. Or should it be a column on the node?
+5. **The names:** `MD_QUOTE`, `MD_CURVE_NODE`, `PR_QUOTE_TERMS` (not built yet), `PR_QUOTE_RATE_PAYOUT`, `market-model`,
+   `pricing::fit`, `pricing::quotes`, `market_model::solver`.
