@@ -2794,9 +2794,10 @@ public final class MappingNormalizer {
         // a set over a VIEW: the filter's references to the view's root table
         // resolve through the frame; a set over a TABLE whose filter names a
         // view's columns reads the view's expressions (the base table in scope)
+        RelationalOperation written = JoinChainEmission.nullSafe(fd.condition(), dbFqn, model);
         RelationalOperation fcond = model.findView(mainDb, mainTable).isPresent()
-                ? ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model)
-                : ViewRelation.inlineViewRefs(fd.condition(), dbFqn, model);
+                ? ViewRelation.frameRewriteIfView(written, mainDb, mainTable, md, model)
+                : ViewRelation.inlineViewRefs(written, dbFqn, model);
         ValueSpecification cond = RelOpTranslator.translate(fcond, scope, null, rowBind, p.view());
         return Calls.platform("filter", List.of(source,
                 new LambdaFunction(List.of(rowBind), List.of(cond))));

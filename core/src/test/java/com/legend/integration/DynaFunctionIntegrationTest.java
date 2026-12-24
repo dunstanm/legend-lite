@@ -591,29 +591,67 @@ class DynaFunctionIntegrationTest extends AbstractDatabaseTest {
 
         /** legend-engine's answers. */
         @Test
-        @DisplayName("nullSafeEqual() is true of two nulls")
-        void testNullSafeEqual() {
-            sql("CREATE TABLE TEQ (ID INT, A VARCHAR(10), B VARCHAR(10))",
-                "INSERT INTO TEQ VALUES (1, 'x', 'x'), (2, 'x', 'y'), (3, 'x', NULL), (4, NULL, NULL), (5, NULL, 'y')");
-            for (Map.Entry<String, String> filter : Map.of(
-                    "nullSafeEqual(TEQ.A, TEQ.B)", "[[1], [4]]",
-                    "nullSafeEqual(toLower(TEQ.A), TEQ.B)", "[[1], [4]]",
-                    "nullSafeEqual(TEQ.A, 'x')", "[[1], [2], [3]]",
-                    "not(nullSafeEqual(TEQ.A, 'x'))", "[[4], [5]]").entrySet()) {
-                assertEquals(filter.getValue(), rows(withRuntime("""
-                        ###Pure
-                        Class model::R { id: Integer[1]; }
-                        ###Relational
-                        Database store::DB
-                        (
-                            Table TEQ ( ID INTEGER PRIMARY KEY, A VARCHAR(10), B VARCHAR(10) )
-                            Filter Same(TEQ.A = TEQ.B)
-                        )
-                        ###Mapping
-                        Mapping model::M ( model::R: Relational { ~filter [store::DB]Same id: [store::DB]TEQ.ID } )
-                        """.replace("TEQ.A = TEQ.B", filter.getKey()), "store::DB", "model::M"),
-                        "model::R.all()->project(~[id: x|$x.id])"), filter.getKey());
+        @DisplayName("a filter's = of two columns is true of two nulls, its other comparisons are SQL's")
+        void testFilterOverNull() {
+            sql("CREATE TABLE TEQ (ID INT, A VARCHAR(10), B VARCHAR(10), C VARCHAR(10) NOT NULL)",
+                "INSERT INTO TEQ VALUES (1, 'x', 'x', 'x'), (2, 'x', 'y', 'x'), (3, 'x', NULL, 'x'),"
+                        + " (4, NULL, NULL, 'x'), (5, NULL, 'y', 'x')");
+            String model = """
+                    ###Pure
+                    Class model::R { id: Integer[1]; }
+                    ###Relational
+                    Database store::DB
+                    (
+                        Table TEQ ( ID INTEGER PRIMARY KEY, A VARCHAR(10), B VARCHAR(10), C VARCHAR(10) NOT NULL )
+                        Filter Same(%s)
+                        View V ( ~filter Same ID: TEQ.ID PRIMARY KEY )
+                        View All ( ID: TEQ.ID PRIMARY KEY, A: TEQ.A, B: TEQ.B, LOWER: toLower(TEQ.A) )
+                        Filter SameInView(All.A = All.B)
+                        Filter SameLower(All.LOWER = All.B)
+                    )
+                    ###Mapping
+                    Mapping model::M ( model::R: Relational { ~filter [store::DB]Same id: [store::DB]TEQ.ID } )
+                    Mapping model::OfView ( model::R: Relational { id: [store::DB]V.ID } )
+                    Mapping model::OverView ( model::R: Relational { ~filter [store::DB]SameInView id: [store::DB]All.ID } )
+                    Mapping model::OverLower ( model::R: Relational { ~filter [store::DB]SameLower id: [store::DB]All.ID } )
+                    """;
+            for (Map.Entry<String, String> filter : Map.ofEntries(
+                    Map.entry("TEQ.A = TEQ.B", "[[1], [4]]"),
+                    Map.entry("(TEQ.A = TEQ.B)", "[[1], [4]]"),
+                    Map.entry("nullSafeEqual(TEQ.A, TEQ.B)", "[[1], [4]]"),
+                    Map.entry("nullSafeEqual(toLower(TEQ.A), TEQ.B)", "[[1], [4]]"),
+                    Map.entry("nullSafeEqual(TEQ.A, 'x')", "[[1], [2], [3]]"),
+                    Map.entry("not(nullSafeEqual(TEQ.A, 'x'))", "[[4], [5]]"),
+                    Map.entry("TEQ.A = TEQ.B and TEQ.C = 'x'", "[[1], [4]]"),
+                    Map.entry("TEQ.A = TEQ.B or TEQ.ID = 2", "[[1], [2], [4]]"),
+                    Map.entry("case(TEQ.A = TEQ.B, 1, 0) = 1", "[[1], [4]]"),
+                    Map.entry("TEQ.A = TEQ.C", "[[1], [2], [3]]"),
+                    Map.entry("toLower(TEQ.A) = TEQ.B", "[[1]]"),
+                    Map.entry("TEQ.B = 'x' or not(TEQ.A = 'x')", "[[1], [4], [5]]"),
+                    Map.entry("not(TEQ.A = TEQ.B)", "[[2], [3], [5]]"),
+                    Map.entry("not(TEQ.A = 'x')", "[[4], [5]]"),
+                    Map.entry("not(toLower(TEQ.A) = TEQ.B)", "[[2], [3], [5]]"),
+                    Map.entry("not(TEQ.A = TEQ.B or TEQ.ID = 2)", "[[3], [5]]"),
+                    Map.entry("not(and(TEQ.A = TEQ.B, TEQ.C = 'x'))", "[[2], [3], [5]]"),
+                    Map.entry("not(not(TEQ.A = TEQ.B))", "[[1], [4]]"),
+                    Map.entry("not(TEQ.A = 'x' or TEQ.ID = 2)", "[]"),
+                    Map.entry("not(and(TEQ.A = 'x', TEQ.C = 'x'))", "[]"),
+                    Map.entry("not(TEQ.A != TEQ.B or TEQ.ID = 9)", "[[1]]"),
+                    Map.entry("not(TEQ.A < 'y')", "[]"),
+                    Map.entry("not(in(TEQ.A, 'x'))", "[[4], [5]]")).entrySet()) {
+                String filtered = withRuntime(model.formatted(filter.getKey()), "store::DB", "model::M");
+                for (String mapping : List.of("model::M", "model::OfView")) {
+                    assertEquals(filter.getValue(), ids(filtered, mapping), filter.getKey() + " " + mapping);
+                }
             }
+            String overView = withRuntime(model.formatted("TEQ.A = TEQ.B"), "store::DB", "model::M");
+            for (String mapping : List.of("model::OverView", "model::OverLower")) {
+                assertEquals("[[1], [4]]", ids(overView, mapping), mapping);
+            }
+        }
+
+        private String ids(String model, String mapping) {
+            return rows(model, "model::R.all()->project(~[id: x|$x.id])->from(" + mapping + ", test::RT)");
         }
 
         @Test
