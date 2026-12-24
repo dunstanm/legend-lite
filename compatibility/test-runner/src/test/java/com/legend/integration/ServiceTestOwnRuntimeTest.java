@@ -129,6 +129,33 @@ class ServiceTestOwnRuntimeTest {
         });
     }
 
+    /** A multi execution's key is the variable its query reads the environment by, in legend-engine's code alone: its
+     *  compile refuses any other, where lite's own code answers (register: multi-execution-written-environment-key). */
+    @Test
+    void aMultiExecutionsKeyIsAVariableInLegendEnginesCode() {
+        for (String query : List.of("{env: String[1]|ex::P.all()" + ROWS + "->from(ex::Env->get('UAT'))}",
+                "{env: String[1]|ex::P.all()" + ROWS + "->from(ex::Grouped->get('QA', $env))}",
+                "{env: String[1]|ex::P.all()" + ROWS + "->from(ex::Env->get('U' + 'AT'))}",
+                "{env: String[1]|let e = ex::Env; ex::P.all()" + ROWS + "->from($e->get('UAT'));}")) {
+            String multi = service("Multi", "Multi { query: " + query + "; }", "parameters: [ env = 'two' ]");
+            List<RuntimeException> refused = Compiler.compileFailures(MODEL + multi, Edition.ENGINE);
+            assertEquals(1, refused.size(), query + refused);
+            assertTrue(refused.get(0).getMessage().contains("the key is not a variable"), refused.get(0).getMessage());
+            assertEquals(List.of(), Compiler.compileFailures(MODEL + multi, Edition.LITE), query);
+            assertEquals(List.of(), Compiler.compileFailures(MODEL + multi, Edition.PURE), query);
+        }
+        for (String query : List.of("{env: String[1]|ex::P.all()" + ROWS + "->from(ex::Env->get($env))}",
+                "{env: String[1]|ex::P.all()" + ROWS + "->from(ex::Grouped->get($env, 'two'))}",
+                "{env: String[1]|let k = 'UAT'; ex::P.all()" + ROWS + "->from(ex::Env->get($k));}",
+                "{env: String[1]|let e = ex::Env; ex::P.all()" + ROWS + "->from($e->get($env));}")) {
+            assertEquals(List.of(), Compiler.compileFailures(MODEL + service("Multi", "Multi { query: " + query + "; }",
+                    "parameters: [ env = 'UAT' ]"), Edition.ENGINE), query);
+        }
+        // a single execution names its key as it likes
+        assertEquals(List.of(), Compiler.compileFailures(MODEL + single("Single", "->from(ex::Env->get('UAT'))"),
+                Edition.ENGINE));
+    }
+
     @Test
     void aKeyKnownOnlyWhenTheServiceRunsIsNoCompileError() {
         for (Edition edition : Edition.values()) {

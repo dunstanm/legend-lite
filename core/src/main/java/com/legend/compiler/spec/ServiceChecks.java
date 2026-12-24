@@ -1,5 +1,7 @@
 package com.legend.compiler.spec;
 
+import com.legend.builtin.Pure;
+import com.legend.compiler.ResolvedNames;
 import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.TypedParameter;
 import com.legend.compiler.element.type.ExprType;
@@ -10,9 +12,14 @@ import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.model.ServiceDefinition;
+import com.legend.platform.CoreFn;
 import com.legend.protocol.Protocol;
+import com.legend.protocol.spec.AppliedFunction;
+import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
+import com.legend.protocol.spec.PackageableElementPtr;
 import com.legend.protocol.spec.ValueSpecification;
+import com.legend.protocol.spec.Variable;
 
 import java.util.List;
 
@@ -23,7 +30,8 @@ import java.util.List;
  * legend-engine's order: a legacy test's parameter values are typed, and its assertions' parameters; each test's
  * parameter values are typed, then each stands where the query's parameter of its name is written; each post
  * validation's parameters are typed, and its assertions' parameters, and each assertion's one parameter is the query's
- * result, by type and multiplicity.
+ * result, by type and multiplicity. One rule more is an edition's ({@link #requireAVariableKey}): the compile check
+ * asks whether its edition holds it.
  */
 final class ServiceChecks {
 
@@ -94,6 +102,35 @@ final class ServiceChecks {
                     }
                 }
             }
+        }
+    }
+
+    /** Refuse {@code sv} where its multi execution lists no executions and its query reads an execution environment by a
+     *  first key that is no variable: the execution's key is that variable. */
+    static void requireAVariableKey(ServiceDefinition sv, SpecCompiler specs) {
+        if (sv.multiExecution() != null && sv.multiExecution().executions() == null) {
+            requireAVariableKey(sv.functionBody(), specs, new java.util.HashMap<>());
+        }
+    }
+
+    /** {@code lets}: the values of the lets before {@code read}, for an environment one holds. */
+    private static void requireAVariableKey(ValueSpecification read, SpecCompiler specs,
+            java.util.Map<String, ValueSpecification> lets) {
+        if (read instanceof AppliedFunction get && get.parameters().size() > 1
+                && !(get.parameters().get(1) instanceof Variable)
+                && ResolvedNames.names(get, Pure.GET__EXECUTION_ENVIRONMENT_1__STRING_1.qualifiedName())) {
+            ValueSpecification of = get.parameters().get(0) instanceof Variable held ? lets.get(held.name())
+                    : get.parameters().get(0);
+            if (of instanceof PackageableElementPtr named
+                    && specs.ctx().findExecutionEnvironment(named.fullPath()).isPresent()) {
+                throw new ModelException(LegendCompileException.Phase.TYPE, CompileKind.SERVICE_MULTI_EXECUTION_KEY,
+                        List.of(named.fullPath()));
+            }
+        }
+        read.children().forEach(child -> requireAVariableKey(child, specs, lets));
+        if (read instanceof AppliedFunction let && ResolvedNames.form(let).orElse(null) == CoreFn.LET
+                && let.parameters().size() == 2 && let.parameters().get(0) instanceof CString name) {
+            lets.put(name.value(), let.parameters().get(1));
         }
     }
 
