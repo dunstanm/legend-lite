@@ -101,23 +101,24 @@ public final class Lexer {
         keywords.put("specification", TokenType.RELATIONAL_DATASOURCE_SPEC);
         keywords.put("auth", TokenType.RELATIONAL_AUTH_STRATEGY);
         keywords.put("H2", TokenType.H2);
-        String[][] words = new String[128][];
-        TokenType[][] types = new TokenType[128][];
-        for (Map.Entry<String, TokenType> k : keywords.entrySet()) {
-            char first = k.getKey().charAt(0);
-            int n = words[first] == null ? 0 : words[first].length;
-            words[first] = n == 0 ? new String[1] : java.util.Arrays.copyOf(words[first], n + 1);
-            types[first] = n == 0 ? new TokenType[1] : java.util.Arrays.copyOf(types[first], n + 1);
-            words[first][n] = k.getKey();
-            types[first][n] = k.getValue();
+        java.util.List<java.util.List<Keyword>> byFirst = new java.util.ArrayList<>();
+        for (char first = 0; first < 128; first++) {
+            java.util.List<Keyword> words = new java.util.ArrayList<>();
+            for (Map.Entry<String, TokenType> k : keywords.entrySet()) {
+                if (k.getKey().charAt(0) == first) {
+                    words.add(new Keyword(k.getKey(), k.getValue()));
+                }
+            }
+            byFirst.add(java.util.List.copyOf(words));
         }
-        KEYWORD_WORDS = words;
-        KEYWORD_TYPES = types;
+        KEYWORDS_BY_FIRST = java.util.List.copyOf(byFirst);
+    }
+
+    private record Keyword(String word, TokenType type) {
     }
 
     /** The keywords by first character: a word of the source is compared where it stands, never cut out. */
-    private static final String[][] KEYWORD_WORDS;
-    private static final TokenType[][] KEYWORD_TYPES;
+    private static final java.util.List<java.util.List<Keyword>> KEYWORDS_BY_FIRST;
 
     // ==================== Tilde Command Map ====================
 
@@ -705,11 +706,12 @@ public final class Lexer {
     /** The keyword the source spells at {@code start} in {@code len} characters, else an identifier's type. */
     private TokenType keywordOr(int start, int len) {
         char first = source.charAt(start);
-        String[] words = first < 128 ? KEYWORD_WORDS[first] : null;
-        if (words != null) {
-            for (int i = 0; i < words.length; i++) {
-                if (words[i].length() == len && source.startsWith(words[i], start)) {
-                    return KEYWORD_TYPES[first][i];
+        if (first < 128) {
+            java.util.List<Keyword> words = KEYWORDS_BY_FIRST.get(first);
+            for (int i = 0; i < words.size(); i++) {
+                Keyword k = words.get(i);
+                if (k.word().length() == len && source.startsWith(k.word(), start)) {
+                    return k.type();
                 }
             }
         }
