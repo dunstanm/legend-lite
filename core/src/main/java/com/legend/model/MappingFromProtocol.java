@@ -210,7 +210,7 @@ public final class MappingFromProtocol {
         for (Protocol.PEnumerationMapping em : m.enumerationMappings()) {
             enums.add(enumerationMapping(em));
         }
-        // its tests, which lite runs none of: the model's checks read them (legend-engine's rules of them)
+        // its tests: the model's checks read them (legend-engine's rules of them)
         return new LegacyMappingDefinition(m.qualifiedName(), includes,
                 classMappings, associations, enums, written,
                 new LegacyMappingDefinition.MappingTests(m.testSuites() == null ? List.of() : m.testSuites(),

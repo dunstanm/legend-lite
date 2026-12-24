@@ -217,11 +217,16 @@ class CoreContractLedgerTest {
     // parameter values by the edge's one binding, as an execute request's are bound, where it ran the parameterised
     // lambda as a value (171 stress tests refused). A binding of the runner's own reached five members instead (a
     // parameter's type and multiplicity, the empty collection, its cast), and was a second rule beside the edge's
-    // 1,396 -> 1,395 (2026-12-23, a table typed once, the model compile's timing work; a shrink):
+    // 1,396 -> 1,408 (2026-12-23, the parity program's climb, climb/test-suites.md beside that record): the service test
+    // runner runs a mapping's own tests too, and reads their protocol records as it reads a service's
+    // (LegacyMappingDefinition#tests and its suites; a suite's id, query and tests; a test's id, assertions and its
+    // stores' data, each its store and value; 10); an EqualTo's value (1); and a graph fetch's answer with no envelope,
+    // the format they are answered in (PureV1Writer#rawObjects, 1)
+    // 1,408 -> 1,407 (2026-12-23, a table typed once, the model compile's timing work; a shrink):
     // ModelContext#findTable out -- it answers a table as a reference to it is typed, and the test planner's CSV load
     // reads its columns' names from the table's definition it already holds, where it looked the table up a second
     // time by its bare name
-    static final int CONTRACT_MEMBERS = 1395;
+    static final int CONTRACT_MEMBERS = 1407;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and
