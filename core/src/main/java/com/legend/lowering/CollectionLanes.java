@@ -332,9 +332,10 @@ final class CollectionLanes {
         };
     }
 
-    private static final java.util.Set<com.legend.model.FunctionId> KEEPS_SLOTS = java.util.Set.copyOf(
-            com.legend.model.FunctionId.all(com.legend.builtin.Pure.AT_COLLECTION_SORT,
-                    com.legend.builtin.Pure.AT_COLLECTION_REVERSE, com.legend.builtin.Pure.AT_COLLECTION_CONCATENATE));
+    private static final java.util.Set<com.legend.model.FunctionId> KEEPS_SLOTS =
+            java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(com.legend.model.FunctionId.all(
+                    com.legend.builtin.Pure.AT_COLLECTION_SORT, com.legend.builtin.Pure.AT_COLLECTION_REVERSE,
+                    com.legend.builtin.Pure.AT_COLLECTION_CONCATENATE)));
 
     /** {@code lowered}, the list {@code list} lowers to, with its empty slots dropped where the query's text shows it is
      *  built with some ({@link #buildsEmptySlots}): what every reader of a list by position, or of its emptiness, reads.
