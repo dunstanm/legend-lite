@@ -456,6 +456,8 @@ class LakehouseIngestTest {
                 "a query of the source's store");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( |#>{t::Topics.T}# ) pk=[ KEY ]; ]",
                 "'KEY' is not one of its columns");
+        modelRefused(topics + "Ingest t::I Delta<CSV> [ D( ID: Varchar(8) ) storageLayoutClusterColumns=[ DAY ]; ]",
+                "sorted by 'DAY' (storageLayoutClusterColumns), which is not one of its columns");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( |#>{t::Topics.NOPE}# ); ]", "does not declare");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( |#>{t::Topics.T}#->filter(r|$r.V > 0) ); ]",
                 "a materialized view");

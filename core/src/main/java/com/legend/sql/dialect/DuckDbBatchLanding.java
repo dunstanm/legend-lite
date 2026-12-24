@@ -107,6 +107,13 @@ final class DuckDbBatchLanding extends LandingInSteps {
         return "printf('%.16e', " + x + " + 0)";
     }
 
+    /** {@inheritDoc} A document by its values, its keys in one order: its column keeps the text its file has. */
+    @Override
+    String asText(SqlDdl.Column c) {
+        return c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON
+                ? "CAST(json_normalize(" + name(c) + ") AS VARCHAR)" : super.asText(c);
+    }
+
     @Override
     String matches(String text, String pattern) {
         return "regexp_matches(" + text + ", '" + pattern + "')";

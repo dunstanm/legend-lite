@@ -142,6 +142,12 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                     throw new IllegalArgumentException(where + "'s partition '" + p + "' is not one of its columns");
                 }
             }
+            for (String s : d.storageLayoutClusterColumns()) {
+                if (read.stream().noneMatch(c -> c.name().equals(s))) {
+                    throw new IllegalArgumentException(where + " is sorted by '" + s + "' (storageLayoutClusterColumns), which"
+                            + " is not one of its columns");
+                }
+            }
             if (milestoned && keyOf.isEmpty()) {
                 throw new IllegalArgumentException(where + " is batch milestoned and names no key (pk=[ ... ], or the"
                         + " read table's primary key): its versions are each key's");
@@ -236,10 +242,12 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
             case "Timestamp", "DateTime" -> n.length == 0 ? new RelationalDataType.Timestamp() : null;
             case "Date", "StrictDate" -> n.length == 0 ? new RelationalDataType.Date_() : null;
             case "Boolean" -> n.length == 0 ? new RelationalDataType.Bit() : null;
+            case "Variant", "meta::pure::metamodel::variant::Variant" ->
+                    n.length == 0 ? new RelationalDataType.SemiStructured() : null;
             case "String" -> n.length == 0 ? new RelationalDataType.Varchar(Integer.MAX_VALUE) : null;
             default -> throw new IllegalArgumentException(where + "'s column '" + c.name() + "' is typed " + bare
                     + ", which names no table type: write TinyInt, SmallInt, Int, BigInt, Float4, Double,"
-                    + " Varchar(n), Decimal(p, s), Numeric(p, s), Timestamp, StrictDate, Boolean or String");
+                    + " Varchar(n), Decimal(p, s), Numeric(p, s), Timestamp, StrictDate, Boolean, Variant or String");
         };
         if (t == null) {
             throw new IllegalArgumentException(where + "'s column '" + c.name() + "' writes " + bare + " with "
