@@ -515,6 +515,7 @@ _DUCKDB_USERS = [
     "chart-queries",
     # graph mode's G0: a Cypher query planned in the tab and run on its DuckDB (docs/DATACUBE_GRAPH_MODE_2026_10_18.md)
     "cypher-spike",
+    "fit-recurse-spike",
     "duckdb",
     "group-derived",
     # the screen's grid over a real DuckDB, its document held to Python's (docs/DATACUBE_COMMAND_API_HOMEWORK_2026_10_17.md §11)
@@ -720,6 +721,7 @@ _WASM_TESTS = [
     "calc-fix",
     "chart-queries",
     "cypher-spike",
+    "fit-recurse-spike",
     "infer",
     "offer-facts",
     "upload",
@@ -948,6 +950,7 @@ _HEADLESS_TESTS = [
     "cube-document",
     # a grid edit as a value (docs/DATACUBE_COMMANDS_STAGE1_2026_10_18.md)
     "cypher-spike",
+    "fit-recurse-spike",
     # a flow sheet's layout, a box's words and its page commands (docs/DATACUBE_FLOW_MODE_2026_10_24.md FL4): pure
     "flow-sheet",
     # a page's parameters, bound where its queries are sent (docs/DATACUBE_FLOW_MODE_2026_10_24.md M8): pure

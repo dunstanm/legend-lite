@@ -12,6 +12,7 @@ import type { NodeDuckDb } from '../../engine-client/src/node-require.ts';
 import { startNodeDuckDb } from '../../engine-client/test/node-database.ts';
 import { runfileFromEnv, runfilesFromEnv } from '../../tools/js/runfiles.mts';
 import { openLiveSwaps, type LiveSwaps } from '../demo/swaps/live-swaps.ts';
+import { FITTED } from '../demo/swaps/world.ts';
 import { SWAPS_DEPLOYMENT, SWAPS_IN_TAB, SWAPS_MODEL, SWAPS_PROJECT, SWAPS_SPACE } from '../demo/swaps/model.ts';
 import { readPage } from '../src/page-document.ts';
 import { modelShelf } from '../src/project-sources.ts';
@@ -60,6 +61,13 @@ const number = (row: Row | undefined, column: string): number => {
   return v as number;
 };
 const near = (a: number, b: number, within: number, what: string): void => assert.ok(Math.abs(a - b) <= within, `${what}: ${a} against ${b}`);
+
+/** The swaps the market quotes: 20 to each overnight curve, 19 to the three-month one (none shorter than its rate), 17 to the six-month. */
+const QUOTES_FITTED = 20 + 20 + 20 + 19 + 17;
+const FIT_CHECKED = `#>{swaps::Lake.FIT_CHECK}#->join(swaps::fit::quoted()->project(~[QM: q|$q.MARKET_ID, QT: q|$q.QUOTE_ID, QUOTE_ID: q|$q.QUOTE_ID, QUOTE: q|$q.QUOTE]), JoinKind.INNER, {c, q|($c.MARKET_ID == $q.QM) && ($c.TRADE_ID == $q.QT)})
+  ->join(swaps::fit::quoted()->filter(q|$q.MARKET_ID == 'OPEN')->project(~[ST: q|$q.QUOTE_ID, STRUCK: q|$q.QUOTE]), JoinKind.INNER, {c, s|$c.TRADE_ID == $s.ST})
+  ->join(#>{swaps::Lake.FIT_JACOBIAN}#->project(~[JM: j|$j.MARKET_ID, JQ: j|$j.QUOTE_ID, ANNUITY: j|$j.ANNUITY])->distinct(), JoinKind.INNER, {c, j|($c.MARKET_ID == $j.JM) && ($c.QUOTE_ID == $j.JQ)})
+  ->project(~[market: c|$c.MARKET_ID, instrument: c|$c.QUOTE_ID, value: c|$c.VALUE, expected: c|($c.QUOTE - $c.STRUCK) * $c.ANNUITY])`;
 
 /** Every swap's day P&L, the book priced twice, against its DV01s times how far each rate moved; and the ladder's sums. */
 async function explained(): Promise<void> {
@@ -167,6 +175,145 @@ describe('the swaps desk in the tab', () => {
 
   it('says why it made what it made: what the rates did to the DV01s it had, and its new trades', explained);
 
+  it('fits its overnight curves to the swap rates the market quotes: each quoted swap, a trade on file, priced by the library at its quote, is worth nothing', async () => {
+    const fits = await rows('swaps::screens::fit()');
+    assert.deepEqual(fits.map((f) => `${f['market']} ${f['curve']} ${f['points']} ${f['converged']}`).sort(),
+      ['NOW', 'OPEN'].flatMap((m) => ['EUR 3M 19', 'EUR 6M 17', 'EUR OIS 20', 'GBP SONIA 20', 'USD SOFR 20'].map((c) => `${m} ${c} yes`)));
+    console.log(`FIT\tstart ${desk.started.fitted.toFixed(0)} ms\t${fits.map((f) => `${f['market']} ${f['curve']}: ${f['rounds']} rounds`).join(', ')}`);
+    // the pricing run's own value of each quoted swap, of a million, struck at the quote the day opened with: nothing at
+    // the open, and now what the quote has moved since times what a unit of its rate is worth
+    const checked = await rows(FIT_CHECKED);
+    assert.equal(checked.length, 2 * QUOTES_FITTED);
+    let worst = 0;
+    for (const c of checked) {
+      const out = Math.abs(number(c, 'value') - number(c, 'expected'));
+      worst = Math.max(worst, out);
+      near(out, 0, 1e-5, `${c['market']} ${c['instrument']}: worth ${c['value']}, expected ${c['expected']}`);
+    }
+    console.log(`FIT CHECK\tthe library's value of ${checked.length} quoted swaps of a million against the fit: worst ${worst.toExponential(2)}`);
+    assert.deepEqual(await rows('swaps::fit::refused()'), [], 'every quoted swap is one the fit takes');
+    // the equations made again at the fit found, and fitted again: what was of the first curves (a closed day's share) is now of these
+    await desk.refit({ remade: true });
+    const again = (await rows(FIT_CHECKED)).reduce((most, c) => Math.max(most, Math.abs(number(c, 'value') - number(c, 'expected'))), 0);
+    console.log(`FIT CHECK\tthe equations made again at the fit, NOW fitted again: worst ${again.toExponential(2)}`);
+    const quotes = await rows('swaps::screens::marketQuotes()');
+    assert.equal(quotes.length, QUOTES_FITTED);
+    assert.ok(quotes.every((q) => number(q, 'quote') > 0.5 && number(q, 'quote') < 8 && Math.abs(number(q, 'quote') - number(q, 'zeroRate')) < 0.5), 'each a rate in per cent, near its zero rate');
+  });
+
+  it("turns its DV01 at each point of a curve into one to each quote, by the fit's Jacobian: what a quote moved and the curves fitted again makes", async () => {
+    const ladder = await rows('swaps::screens::quoteLadder()');
+    assert.equal(ladder.length, QUOTES_FITTED);
+    // a quote moves no point after its own, and its own most: the Jacobian of swaps quoted one maturity at a time is a triangle
+    const jacobian = await rows('swaps::screens::jacobian()');
+    // a quote moves the points of the curves solved with its own: the dollar's 20, sterling's 20, the euro's three curves' 56
+    assert.equal(jacobian.length, 20 * 20 + 20 * 20 + 56 * 56);
+    const curveOf = (instrument: unknown): string => Object.entries(FITTED).find(([, f]) => String(instrument).startsWith(`${f.name}@`))![0].replace('_', ' ');
+    for (const j of jacobian) {
+      if (number(j, 'zeroYears') < number(j, 'quoteYears')) near(number(j, 'moves'), 0, 1e-9, `${j['instrument']} at ${j['zeroTenor']}`);
+      if (j['zeroYears'] === j['quoteYears'] && j['curve'] === curveOf(j['instrument'])) assert.ok(number(j, 'moves') > 0.9 && number(j, 'moves') < 2.5, `${j['instrument']} at its own point: ${j['moves']}`);
+    }
+    // all the DV01 the desk has at the fitted curves' points is in the ladder: every quote up a basis point is every zero rate up about one
+    const worth = async (): Promise<number> => (await rows(BOOK)).reduce((sum, s) => sum + number(s, 'npv'), 0);
+    const conn = db.connect() as { query(sql: string): { toArray(): Record<string, unknown>[] } };
+    const [own] = conn.query("SELECT table_catalog || '.' || table_schema AS place FROM information_schema.tables WHERE table_name = 'MD_QUOTE'").toArray();
+    const quoted = async (instrument: string, by: number): Promise<void> => {
+      const moved = conn.query(`UPDATE ${String(own!['place'])}.MD_QUOTE SET QUOTE_VALUE = QUOTE_VALUE + ${by} WHERE MARKET_ID = 'NOW' AND QUOTE_ID = '${instrument}' RETURNING QUOTE_ID`).toArray();
+      assert.equal(moved.length, 1, instrument);
+      await desk.refit();
+    };
+    const before = await worth();
+    for (const instrument of ['MD~IR~USD~SOFR-SWAP@10Y', 'MD~IR~EUR~ESTR-SWAP@5Y', 'MD~IR~EUR~EURIBOR6M-SWAP@10Y', 'MD~IR~EUR~EURIBOR3M-SWAP@2Y', 'MD~IR~GBP~SONIA-SWAP@30Y']) {
+      const said = number(ladder.find((l) => l['instrument'] === instrument), 'dv01');
+      await quoted(instrument, 0.0001);
+      const made = await worth() - before;
+      await quoted(instrument, -0.0001);
+      console.log(`QUOTE DV01\t${instrument}\tby the Jacobian ${said.toFixed(2)}\tby a refit ${made.toFixed(2)}`);
+      near(made, said, 0.5 + 0.01 * Math.abs(said), instrument);
+    }
+    near(await worth(), before, 0.01, 'the quotes put back, the desk is worth what it was');
+  });
+
+  it('dates each quote\'s contract from the market\'s day in the library, with no trade booked for it: its point sits where the desk\'s own calendar puts it', async () => {
+    // the fit read no trade: its equations are keyed by the quote, from the quote's terms stated once
+    const terms = await rows('#>{swaps::Lake.PR_QUOTE_RATE_PAYOUT}#->filter(t|$t.LAKE_OUT_ID == 999999999)->groupBy(~[QUOTE_ID], ~[payouts: t|$t.PAYOUT_ID : y|$y->count()])');
+    assert.equal(terms.length, QUOTES_FITTED, 'a quote\'s terms are stated once, whatever the day');
+    assert.ok(terms.every((t) => number(t, 'payouts') === 2));
+    // where each point sits, by the library from those terms and the calendar table, against the simulated desk's own arithmetic
+    const told = desk.world.knotDays();
+    const made = await rows("#>{swaps::Lake.MD_CURVE_KNOT}#->filter(k|($k.LAKE_OUT_ID == 999999999) && ($k.MARKET_ID == 'NOW'))->join(#>{swaps::Lake.MD_CURVE_NODE}#->filter(n|$n.LAKE_OUT_ID == 999999999)->project(~[NC: n|$n.CURVE_ID, NP: n|$n.PILLAR, quote: n|$n.QUOTE_ID]), JoinKind.INNER, {k, n|($k.CURVE_ID == $n.NC) && ($k.PILLAR == $n.NP)})->project(~[quote: k|$k.quote, at: k|$k.KNOT_DATE])");
+    assert.equal(made.length, QUOTES_FITTED);
+    for (const k of made) assert.equal(String(k['at']).slice(0, 10), new Date(told[String(k['quote'])]! * 86_400_000).toISOString().slice(0, 10), String(k['quote']));
+  });
+
+  it('refuses a block it cannot fit, by name, and leaves its curves as they were: a point with no quote, a quote that sets two points', async () => {
+    const conn = db.connect() as { query(sql: string): { toArray(): Record<string, unknown>[] } };
+    const place = (table: string): string => String(conn.query(`SELECT table_catalog || '.' || table_schema AS place FROM information_schema.tables WHERE table_name = '${table}'`).toArray()[0]!['place']);
+    const one = (sql: string): void => assert.equal(conn.query(`${sql} RETURNING QUOTE_ID`).toArray().length, 1, sql);
+    const knots = async (): Promise<string> => JSON.stringify(await rows("market_data::MdCurveKnot.all()->filter(k|$k.marketId == 'NOW' && $k.curveId == 'USD_SOFR')->project(~[at: k|$k.pillar, value: k|$k.knotValue])->sort(~at->ascending())"));
+    const status = async (): Promise<string[]> => (await rows('swaps::screens::fit()')).filter((f) => f['market'] === 'NOW').map((f) => `${f['curve']} ${f['converged']}`).sort();
+    const whys = async (): Promise<string[]> => (await rows('swaps::fit::refused()')).filter((r) => r['market'] === 'NOW').map((r) => String(r['why']).split(':')[0]!).sort();
+    const refused = async (said: string[]): Promise<void> => {
+      for (const how of [{ remade: true }, { remade: true, pivots: 56 }]) {
+        await desk.refit(how);
+        assert.deepEqual(await status(), ['EUR 3M yes', 'EUR 6M yes', 'EUR OIS yes', 'GBP SONIA yes', 'USD SOFR NO'], JSON.stringify(how));
+        assert.equal(await knots(), before, 'a block refused writes no knot');
+      }
+      assert.deepEqual(await whys(), said);
+    };
+    // the market says no dollar 5-year swap rate now: its point has no quote. The model's keys leave a point no second quote
+    let before = await knots();
+    one(`UPDATE ${place('MD_QUOTE')}.MD_QUOTE SET QUOTE_ID = 'MD~IR~USD~SOFR-SWAP@5Y-GONE' WHERE MARKET_ID = 'NOW' AND QUOTE_ID = 'MD~IR~USD~SOFR-SWAP@5Y'`);
+    await refused(['UNQUOTED_POINT']);
+    one(`UPDATE ${place('MD_QUOTE')}.MD_QUOTE SET QUOTE_ID = 'MD~IR~USD~SOFR-SWAP@5Y' WHERE MARKET_ID = 'NOW' AND QUOTE_ID = 'MD~IR~USD~SOFR-SWAP@5Y-GONE'`);
+    await desk.refit({ remade: true });
+    assert.deepEqual(await whys(), []);
+    assert.ok((await status()).every((c) => c.endsWith('yes')), 'put back, it fits again');
+    // the model's wiring says the 4-year quote sets the 5-year point too: two equations that are one
+    before = await knots();
+    one(`UPDATE ${place('MD_CURVE_NODE')}.MD_CURVE_NODE SET QUOTE_ID = 'MD~IR~USD~SOFR-SWAP@4Y' WHERE MODEL_ID = 'MAIN' AND CURVE_ID = 'USD_SOFR' AND PILLAR = '5Y'`);
+    await refused(['SHARED_QUOTE']);
+    one(`UPDATE ${place('MD_CURVE_NODE')}.MD_CURVE_NODE SET QUOTE_ID = 'MD~IR~USD~SOFR-SWAP@5Y' WHERE MODEL_ID = 'MAIN' AND CURVE_ID = 'USD_SOFR' AND PILLAR = '5Y'`);
+    await desk.refit({ remade: true });
+    assert.deepEqual(await rows('swaps::fit::refused()'), []);
+    assert.ok((await status()).every((c) => c.endsWith('yes')), 'put back, it fits again');
+  });
+
+  it('fits the same with no recursion, a round a statement: for a database whose recursion takes no sums', async () => {
+    const conn = db.connect() as { query(sql: string): { toArray(): Record<string, unknown>[] } };
+    const [own] = conn.query("SELECT table_catalog || '.' || table_schema AS place FROM information_schema.tables WHERE table_name = 'MD_QUOTE'").toArray();
+    const bump = (by: number): void => {
+      conn.query(`UPDATE ${String(own!['place'])}.MD_QUOTE SET QUOTE_VALUE = QUOTE_VALUE + ${by} WHERE MARKET_ID = 'NOW' AND QUOTE_ID IN ('MD~IR~EUR~ESTR-SWAP@5Y', 'MD~IR~USD~SOFR-SWAP@10Y')`);
+    };
+    const found = async (): Promise<{ result: Row[]; inverse: Row[] }> => ({
+      result: await rows("#>{swaps::Lake.FIT_RESULT}#->join(#>{swaps::Lake.FIT_KNOT}#->filter(k|$k.MARKET_ID == 'NOW')->project(~[KB: k|$k.B, KK: k|$k.K]), JoinKind.INNER, {r, k|($r.B == $k.KB) && ($r.K == $k.KK)})->select(~[B, K, VALUE, ROUNDS, DONE])->sort([~B->ascending(), ~K->ascending()])"),
+      inverse: await rows("#>{swaps::Lake.FIT_INVERSE}#->join(#>{swaps::Lake.FIT_KNOT}#->filter(k|$k.MARKET_ID == 'NOW')->project(~[KB: k|$k.B, KK: k|$k.K]), JoinKind.INNER, {r, k|($r.B == $k.KB) && ($r.K == $k.KK)})->select(~[B, K, I, H])->sort([~B->ascending(), ~K->ascending(), ~I->ascending()])"),
+    });
+    // the euro's three curves are the largest block: 56 points, so 56 pivots
+    const started = performance.now();
+    bump(0.0005);
+    await desk.refit({ pivots: 56 });
+    const stepped = await found();
+    bump(-0.0005);
+    await desk.refit({ pivots: 56 });
+    const took = performance.now() - started;
+    bump(0.0005);
+    await desk.refit();
+    const recursed = await found();
+    bump(-0.0005);
+    await desk.refit();
+    assert.equal(stepped.result.length, 96);
+    assert.equal(stepped.inverse.length, 20 * 20 + 20 * 20 + 56 * 56);
+    assert.deepEqual(stepped.result.map((r) => `${r['B']} ${r['K']} ${r['ROUNDS']} ${r['DONE']}`), recursed.result.map((r) => `${r['B']} ${r['K']} ${r['ROUNDS']} ${r['DONE']}`), 'the same rounds, and done');
+    assert.ok(stepped.result.every((r) => r['DONE'] === 1));
+    let [worst, worstInverse] = [0, 0];
+    stepped.result.forEach((r, i) => { worst = Math.max(worst, Math.abs(number(r, 'VALUE') - number(recursed.result[i], 'VALUE'))); });
+    stepped.inverse.forEach((r, i) => { worstInverse = Math.max(worstInverse, Math.abs(number(r, 'H') - number(recursed.inverse[i], 'H'))); });
+    console.log(`BY STATEMENTS\ttwo fits and their inverses in ${took.toFixed(0)} ms\tzero rates within ${worst.toExponential(2)} of the recursion's, inverses within ${worstInverse.toExponential(2)}`);
+    near(worst, 0, 1e-11, 'the zero rates');
+    near(worstInverse, 0, 1e-8, 'the inverses');
+  });
+
   it('quotes a new swap at the rate that makes it worth nothing', async () => {
     const quotes = await rows(QUOTES);
     assert.equal(quotes.length, QUOTED);
@@ -229,6 +376,7 @@ describe('the swaps desk in the tab', () => {
       await desk.move();
     }
     assert.deepEqual({ moves: desk.counts.moves, deals: desk.counts.deals, failed: desk.counts.lastFailure }, { moves: 5, deals: 1, failed: null });
+    console.log(`TICK\tfit ${desk.counts.fittedMs.toFixed(0)} ms\tpricing ${desk.counts.pricedMs.toFixed(0)} ms\tJacobian ${desk.counts.jacobianMs.toFixed(0)} ms`);
     const book = await rows(`${BOOK}->sort(~tradeTime->descending())`);
     assert.equal(book.length, SWAPS + 1, 'the new swap is in the book');
     assert.deepEqual([book[0]!['today'], book[0]!['dayPnl']], [true, book[0]!['npv']], 'and is the last dealt, priced');
@@ -281,7 +429,7 @@ describe('the swaps desk in the tab', () => {
   });
 
   it('has a page saved as any is: its queries the model\'s own functions, over its data space, of the columns the compiler gives', async () => {
-    assert.deepEqual(readPage(file).sheets.map((s) => s.name), ['Book', 'P&L', 'Risk', 'Stress', 'Swaps', 'Rates', 'Clients', 'History']);
+    assert.deepEqual(readPage(file).sheets.map((s) => s.name), ['Book', 'P&L', 'Risk', 'Stress', 'Swaps', 'Rates', 'Fit', 'Clients', 'History']);
     await checkDeskFile(file, planner, { of: /^swaps::screens::\w+\(\)$/, project: SWAPS_PROJECT, space: SWAPS_SPACE, context: SWAPS_IN_TAB.name });
   });
 

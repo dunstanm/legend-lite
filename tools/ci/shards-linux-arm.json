@@ -244,13 +244,13 @@
   },
   {
    "key": "shard-05",
-   "title": "shard-05: checks 103, datacube 78, ui 6, pct_duckdb 1",
+   "title": "shard-05: checks 104, datacube 78, ui 6, pct_duckdb 1",
    "stage": "early",
    "noc": false,
    "est_s": 312,
    "waits_for": [],
    "lanes": {
-    "checks": 103,
+    "checks": 104,
     "datacube": 78,
     "ui": 6,
     "pct_duckdb": 1
@@ -390,6 +390,7 @@
     "//projects:liquidity-view_test",
     "//projects:margin-calc_test",
     "//projects:market-data_test",
+    "//projects:market-model_test",
     "//projects:order-core_test",
     "//projects:order-execution_test",
     "//projects:pnl-attribution_test",
@@ -836,7 +837,7 @@
   },
   {
    "key": "shard-11",
-   "title": "shard-11: datacube 3",
+   "title": "shard-11: datacube 4",
    "stage": "late",
    "noc": false,
    "est_s": 368,
@@ -844,9 +845,10 @@
     "product"
    ],
    "lanes": {
-    "datacube": 3
+    "datacube": 4
    },
    "targets": [
+    "//datacube:fit_recurse_spike_test",
     "//datacube:swaps_desk_test",
     "//datacube:timeseries_ts_parity_test",
     "//datacube:verify_smoke_test"
@@ -1168,6 +1170,7 @@
    "//projects:liquidity-view_test",
    "//projects:margin-calc_test",
    "//projects:market-data_test",
+   "//projects:market-model_test",
    "//projects:ops-control_test",
    "//projects:order-core_test",
    "//projects:order-execution_test",
@@ -1466,6 +1469,7 @@
    "//datacube:export_test",
    "//datacube:filter_editor_dom_test",
    "//datacube:filter_editor_test",
+   "//datacube:fit_recurse_spike_test",
    "//datacube:flow_page_test",
    "//datacube:flow_sheet_test",
    "//datacube:form_test",
@@ -1830,6 +1834,7 @@
   "//core:update_stress_corpus_23_test",
   "//datacube:chart_feed_test",
   "//datacube:desk_model_test",
+  "//datacube:fit_recurse_spike_test",
   "//datacube:kafka_door_test",
   "//datacube:market_sim_test",
   "//datacube:project_sources_test",
@@ -1843,6 +1848,7 @@
   "//engine-client:deephaven_session_test",
   "//engine-client:duckdb_live_test",
   "//projects:market-data_test",
+  "//projects:market-model_test",
   "//projects:pricing_test",
   "//python:ruff_test",
   "//python:ty_test",

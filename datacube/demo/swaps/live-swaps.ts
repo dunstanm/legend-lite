@@ -22,7 +22,8 @@ const LANDED: Readonly<Record<string, readonly string[]>> = {
   'swaps::Lake': ['TC_TRADE', 'TC_TRADE_VERSION', 'TC_TRADE_PAYMENT', 'TC_COUNTERPARTY', 'TC_ENTITY_CSA', 'CB_BOOK', 'PR_TERMS', 'PR_PAYOUT',
     'PR_RATE_PAYOUT', 'PR_AMOUNT_PAYOUT', 'PR_CASHFLOW', 'MD_MARKET', 'MD_CURVE_KNOT', 'MD_FIXING', 'RATE_CURVE_POINT', 'MD_CURVE', 'MD_RATE_INDEX',
     'MD_DISCOUNT_BINDING', 'MD_INDEX_BINDING', 'CC_CALENDAR', 'CC_HOLIDAY', 'PR_JOINT_CALENDAR', 'PR_CALENDAR_DAY', 'RSK_VALUATION', 'SWAP_RESULT',
-    'RSK_RISK_FACTOR', 'RSK_STRESS_SCENARIO', 'RSK_SCENARIO_SET', 'RSK_SCENARIO_SET_MEMBER', 'RSK_SCENARIO_SHOCK', STRESS],
+    'RSK_RISK_FACTOR', 'RSK_STRESS_SCENARIO', 'RSK_SCENARIO_SET', 'RSK_SCENARIO_SET_MEMBER', 'RSK_SCENARIO_SHOCK', STRESS,
+    'MD_QUOTE', 'MD_CURVE_NODE', 'PR_QUOTE_RATE_PAYOUT', 'FIT_PART', 'FIT_KNOT', 'FIT_TERM', 'FIT_WEIGHT', 'FIT_INVERSE', 'FIT_RESULT', 'FIT_JACOBIAN', 'FIT_CHECK', 'FIT_STATE', 'FIT_ELIM'],
   'store::DB': ['BUSINESS_UNIT', 'DESK', 'TRADER', 'BOOK', 'COUNTERPARTY', 'FX_RATE'],
 };
 
@@ -60,8 +61,10 @@ export interface LiveSwapsOptions {
 export interface SwapsCounts {
   moves: number;
   deals: number;
-  /** The last move, ms: the pricing run, then every screen's queries. */
+  /** The last move, ms: the curves fitted to the quotes, the pricing run, the fit's Jacobian, then every screen's queries. */
+  fittedMs: number;
   pricedMs: number;
+  jacobianMs: number;
   shownMs: number;
   /** The stress runs, and what the last took, ms. */
   stresses: number;
@@ -74,9 +77,16 @@ export interface LiveSwaps {
   readonly world: RatesWorld;
   readonly counts: SwapsCounts;
   /** How long each part of the start took, ms. */
-  readonly started: Readonly<Record<'asked' | 'made' | 'landed' | 'priced', number>>;
+  readonly started: Readonly<Record<'asked' | 'made' | 'landed' | 'fitted' | 'priced', number>>;
   /** The market moved once, the desk priced at it, and every screen told. */
   move(): Promise<void>;
+  /** The curves fitted to the quotes as they stand and the desk priced at them, the market not moved: a test's, of a quote it moved itself. */
+  refit(how?: {
+    /** The equations made again first, at the curves as they stand. */
+    readonly remade?: boolean;
+    /** With no recursion, a round a statement: the pivots the largest block's inverse takes (its points). */
+    readonly pivots?: number;
+  }): Promise<void>;
   /** The desk priced under every scenario, and every screen told. */
   stress(): Promise<void>;
   close(): Promise<void>;
@@ -123,12 +133,73 @@ export async function openLiveSwaps(o: LiveSwapsOptions): Promise<LiveSwaps> {
   const every = planned(`swaps::priced(['${OPEN}', '${NOW}'])`);
   const valued = planned(`swaps::priced(['${NOW}'])`);
   valued.catch(() => { /* said when the market first moves */ });
+  // THE CURVE FIT (swaps.pure, the curve fit): the market quotes swap rates, and the fitted curves' knots are what the
+  // fit makes of them. Its equations are made once, by the pricing library's own expansion of the quoted swaps; then each fit starts from the knots as
+  // they stand, with the Jacobian's inverse kept from the fit before, and the Jacobian at what it found is kept in turn: for
+  // the next fit, and for the screens that turn a DV01 at a point into one to a quote.
+  // a fit's rounds at most; and when it is done: its largest step within 1e-12 of a rate, and no quoted swap's own rate 1e-10 from its quote
+  const [CAP, TOL] = [40, '1.0e-12, 1.0e-10'];
+  // where a fit starts: each point at its own quote, on the day the library dates its quote's contract to
+  const seeds = planned('swaps::fit::seeds()');
+  const fit = (markets: readonly string[]) => {
+    const asked = `[${markets.map((m) => `'${m}'`).join(', ')}]`;
+    const plans = {
+      inverse: planned(`market_model::solver::inverse(${asked})`), fitted: planned(`market_model::solver::fitted(${asked}, ${CAP}, ${TOL})`),
+      knots: planned(`market_model::solver::fittedKnots(${asked})`), jacobian: planned(`market_model::solver::jacobian(${asked})`), check: planned(`swaps::fit::check(${asked})`),
+    };
+    // the same with no recursion, a round a statement: planned only when asked for
+    let stepped: Record<'started' | 'round' | 'fitted' | 'unreduced' | 'pivoted' | 'inverse', ReturnType<typeof planned>> | undefined;
+    const byStatements = () => stepped ??= {
+      started: planned(`market_model::solver::started(${asked})`), round: planned(`market_model::solver::round(${CAP}, ${TOL})`),
+      fitted: planned(`market_model::solver::fittedByRounds(${CAP})`), unreduced: planned(`market_model::solver::unreduced(${asked})`),
+      pivoted: planned('market_model::solver::pivoted()'), inverse: planned('market_model::solver::inverseByPivots()'),
+    };
+    for (const plan of Object.values(plans)) plan.catch(() => { /* said when it is run */ });
+    return {
+      solve: async (): Promise<void> => {
+        await live.fill('FIT_RESULT', await plans.fitted);
+        await live.fill('MD_CURVE_KNOT', await plans.knots);
+      },
+      check: async (): Promise<void> => { await live.fill('FIT_CHECK', await plans.check); },
+      solveByStatements: async (): Promise<void> => {
+        const plan = byStatements();
+        await live.fill('FIT_STATE', await plan.started);
+        for (let round = 0; round < CAP; round++) await live.fill('FIT_STATE', await plan.round);
+        await live.fill('FIT_RESULT', await plan.fitted);
+        await live.fill('MD_CURVE_KNOT', await plans.knots);
+      },
+      differentiateByStatements: async (pivots: number): Promise<void> => {
+        const plan = byStatements();
+        await live.fill('FIT_ELIM', await plan.unreduced);
+        for (let pivot = 0; pivot < pivots; pivot++) await live.fill('FIT_ELIM', await plan.pivoted);
+        await live.fill('FIT_INVERSE', await plan.inverse);
+        await live.fill('FIT_JACOBIAN', await plans.jacobian);
+      },
+      differentiate: async (): Promise<void> => {
+        await live.fill('FIT_INVERSE', await plans.inverse);
+        await live.fill('FIT_JACOBIAN', await plans.jacobian);
+      },
+    };
+  };
+  const [opening, moving] = [fit([OPEN, NOW]), fit([NOW])];
+  const equations = [['FIT_KNOT', planned('swaps::fit::knots()')], ['FIT_PART', planned('swaps::fit::equations()')], ['FIT_WEIGHT', planned('swaps::fit::weights()->select(~[B, I, F, J, C0, C1, W, QUOTE_ID])')], ['FIT_TERM', planned('swaps::fit::terms()')]] as const;
   await land(world.first());
   await live.fill('PR_CALENDAR_DAY', await days);
   const landed = since();
+  const equate = async (): Promise<void> => {
+    for (const [table, plan] of equations) await live.fill(table, await plan);
+  };
+  await live.fill('MD_CURVE_KNOT', await seeds);
+  await equate();
+  // the first inverse is at the knots the market's day began with, each at its own quote; the second at what the fit found
+  await opening.differentiate();
+  await opening.solve();
+  await opening.differentiate();
+  await opening.check();
+  const fitted = since();
   await live.fill('SWAP_RESULT', await every);
-  const counts: SwapsCounts = { moves: 0, deals: 0, pricedMs: 0, shownMs: 0, stresses: 0, stressedMs: 0, lastFailure: null };
-  const started = { asked: askedMs, made: madeMs, landed, priced: since() };
+  const counts: SwapsCounts = { moves: 0, deals: 0, fittedMs: 0, pricedMs: 0, jacobianMs: 0, shownMs: 0, stresses: 0, stressedMs: 0, lastFailure: null };
+  const started = { asked: askedMs, made: madeMs, landed, fitted, priced: since() };
 
   let stressed: ReturnType<typeof planned> | undefined;
   const stressing = () => stressed ??= planned('swaps::stressed()');
@@ -155,8 +226,12 @@ export async function openLiveSwaps(o: LiveSwapsOptions): Promise<LiveSwaps> {
       counts.deals++;
     }
     since();
+    await moving.solve();
+    counts.fittedMs = since();
     await live.fill('SWAP_RESULT', await valued);
     counts.pricedMs = since();
+    await moving.differentiate();
+    counts.jacobianMs = since();
     // told once its values have landed, so no screen shows a market its swaps are not yet priced at
     await live.emit();
     counts.shownMs = since();
@@ -183,6 +258,21 @@ export async function openLiveSwaps(o: LiveSwapsOptions): Promise<LiveSwaps> {
   }, 200);
   return {
     live, world, counts, started, move, stress,
+    refit: async (how = {}) => {
+      // equations made again want their own inverse before a step is taken with them
+      if (how.remade === true) {
+        await equate();
+        if (how.pivots === undefined) await moving.differentiate();
+        else await moving.differentiateByStatements(how.pivots);
+      }
+      if (how.pivots === undefined) await moving.solve();
+      else await moving.solveByStatements();
+      await live.fill('SWAP_RESULT', await valued);
+      if (how.pivots === undefined) await moving.differentiate();
+      else await moving.differentiateByStatements(how.pivots);
+      await moving.check();
+      await live.emit();
+    },
     close: async () => {
       if (timer !== undefined) clearInterval(timer);
       await live.close();
