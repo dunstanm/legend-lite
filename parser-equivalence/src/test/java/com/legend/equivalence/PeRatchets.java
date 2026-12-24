@@ -230,7 +230,11 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/rcorpus/SemiStructuredTests.java 0 -> 1, a new test file"
                     + " (2026-12-24, step 6 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it"
                     + " writes each of legend-engine's semi-structured tests as a Pure function round the test's own names"
-                    + " and data, so the pieces in its text are no program alone; the parser reads each whole when it runs");
+                    + " and data, so the pieces in its text are no program alone; the parser reads each whole when it runs",
+            "own_corpus.rejected:src/test/java/com/legend/rcorpus/MappingFeatureTests.java 0 -> 1, a new test file"
+                    + " (2026-12-24, step 5 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it"
+                    + " writes legend-engine's mapping feature tests as SemiStructuredTests writes the others; one piece is"
+                    + " in both files, and the sweep counts it in the first");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

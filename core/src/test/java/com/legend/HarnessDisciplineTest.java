@@ -129,6 +129,10 @@ class HarnessDisciplineTest {
             // lines of legend-engine's semi-structured tests, whose helper sorts both sides' rows (sortCsv); the actual
             // side's sort is in the Pure body the product judges
             Map.entry("SemiStructuredTests.java", 1),
+            // 0 -> 1 (2026-12-24, the parity program's mapping feature tests, PURE-TESTS.md): the expected lines of
+            // legend-engine's MFT tables, which its own comparison takes in any order; the actual side's sort is in the
+            // Pure body the product judges
+            Map.entry("MappingFeatureTests.java", 1),
             // the timing ledger: the slowest tests DISPLAYED, no comparison
             // 1 -> 2 (2026-09-20, statement-origin census): the per-origin top-five is a
             // DISPLAY ordering of statement counts (largest first) — no verdict, no comparison policy

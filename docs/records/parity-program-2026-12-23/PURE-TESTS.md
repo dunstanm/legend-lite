@@ -1,7 +1,7 @@
 # legend-engine's other Pure tests on lite, as rows (from 2026-12-24)
 
 The design: `docs/designs/2026-12-23-parity-program.md`, step 6. The relational corpus (`spec/`) runs legend-engine's
-relational tests. These are three families it does not run. They are a floor lite must pass, never the measure.
+relational tests. These are four families it does not run. They are a floor lite must pass, never the measure.
 
     bazel run //scripts/corpus:pure_tests                      # the counts and the work list
     bazel run //scripts/corpus:pure_tests -- --cause <words>   # one cause's tests
@@ -11,7 +11,7 @@ relational tests. These are three families it does not run. They are a floor lit
   `//scripts/corpus:parity_test` holds a pull request to them. A test lite does not pass is a row, never a red test.
 - **The run** (`PureFamilies`, about 15 seconds) uses the corpus's door, database and judge.
 - **What legend-engine does** is upstream's word: its own build runs these tests and they pass, the semi-structured ones
-  on DuckDB with none skipped. This lane does not run legend-engine. Tests upstream marks `ToFix` or `ExcludeAlloy` have
+  on DuckDB with none skipped, the mapping feature ones on H2. This lane does not run legend-engine. Tests upstream marks `ToFix` or `ExcludeAlloy` have
   no row.
 
 ## The families
@@ -21,6 +21,16 @@ relational tests. These are three families it does not run. They are a floor lit
   with its rows sorted. Lite has no reflection, so `SemiStructuredTests` reads the literals and writes the same question
   as a relational test. One spelling is adjusted in the expected text: a whole second is `01:00:00.0` in legend-engine's
   plan CSV and `01:00:00` in a relational test's.
+- **Mapping feature** (MFT, the design's step 5): legend-engine's grid of a mapping's kind against a query, over a
+  relational store (`relational/tests/mft`): simple, embedded, extended, filtered, distinct, grouped, union, cross-store
+  and model chain, each with the same 25 queries (`core/pure/test/mft/collectionTests.pure`). `MappingFeatureTests` reads
+  the collections' literals and writes each pair as a relational test. The model-to-model collections are not read yet.
+  - 329 have an answer to match. For the other 45 upstream states none: legend-engine refuses the query (`refused`), or
+    its own tests leave it out as a defect of its own (`left out`). They are out of the counts, and lite's column says
+    whether it `answers`.
+  - Written otherwise than upstream, for the question to reach lite: a graph's `serialize` before the `from`, where
+    upstream has it after and lite refuses it ("object-space operation TypedGraphFetch is not supported yet"); a setup
+    file's blank line as the line of dashes lite's reader ends a table at; an empty cell for `TDSNull`.
 - **Model-to-model:** `core/store/m2m/tests`. Two of the tests' words are written as the relational tests write them:
   the list of legend-engine's extensions, which lite reads nowhere, and `assert(jsonEquivalent(a->parseJSON(),
   b->parseJSON()))`, which is `assertJsonStringsEqual(a, b)`. As written, lite knows neither, and every test would show
@@ -33,6 +43,15 @@ relational tests. These are three families it does not run. They are a floor lit
   `propertyTreeToGraphFetchTree`, `routeFunction`): they run no query, and the program leaves the router's internals out.
   They are all but two of the graph fetch family.
 - **XML** (`modelToModel::test::xmlStore`), a later family.
+
+## The mapping feature tests' wrong answers
+
+- **`first()` of a table takes its first row** (11). `project(...)` is one value, so its `first()` is the whole table, in
+  Pure and on legend-engine (run 2026-12-24, a table of both kinds). Lite cuts it to a row.
+- **legend-engine's graph fetch passes over `first()`** (6). `Person.all()->first()->graphFetch(...)` answers every
+  person there (run: `project` after it too), where Pure's is the first alone, as lite answers. A difference for the owner.
+- **Which rows a cut keeps where nothing orders them** (2): `take(1)` over a `~distinct` set. Neither is wrong.
+- **One result written as a list of one** (42): the presentation PR #504 changes. With it, 234 of the 329 match.
 
 ## What to know before taking a cause
 
