@@ -1874,7 +1874,7 @@ public class SQLite extends AnsiSqlRenderer {
             case REGEXP_EXTRACT_ALL -> writer.piece(regexpExtractAll(a));
             case REGEXP_REPLACE -> writer.piece(regexpReplace(a));
             case ENCODE_BASE64 -> writer.piece(base64Encoded(a.get(0)));
-            case DECODE_BASE64 -> writer.piece(base64Decoded(a.get(0)));
+            case DECODE_BASE64 -> writer.piece(base64Decoded(unpaddedBase64(a.get(0))));
             // SQLite has no digest function: each is written in its SQL (SqliteDigests)
             case MD5 -> writer.piece(SqliteDigests.md5(w -> w.expr(a.get(0), 0)));
             case SHA1 -> writer.piece(SqliteDigests.sha1(w -> w.expr(a.get(0), 0)));

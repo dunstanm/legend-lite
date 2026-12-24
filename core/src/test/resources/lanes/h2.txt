@@ -19,6 +19,8 @@
 # and its time buckets (floored from the epoch) pass them; the windowed maxBy and minBy too, their window written on the
 # array's aggregate (H2.windowCall)
 AggregateUnderAScalarIntegrationTest#aParameterAsAnArgument	measured 2026-12-24: a joinStrings separator from a query's parameter reached H2, which reads the separator before the parameter has its value
+AbsentArgumentIntegrationTest#decodeBase64	measured 2026-12-24: decodeBase64 reached H2, which has no from_base64()
+AbsentArgumentIntegrationTest#shift	measured 2026-12-24: BIT_SHIFT_LEFT reached a dialect without bit-op support
 ListWithoutEmptyIntegrationTest#emptiness	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 ListWithoutEmptyIntegrationTest#ends	measured 2026-12-24: LIST_GET reached a dialect without a list encoding
 ListWithoutEmptyIntegrationTest#flattened	measured 2026-12-24: LIST_GET reached a dialect without a list encoding
