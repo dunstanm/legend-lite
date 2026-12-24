@@ -506,14 +506,12 @@ class GraphFetchCheckedIntegrationTest {
      *  model legend-engine checks it without the property, which is refused, never answered with no defect. */
     @Test
     void aConstraintOnAnUnmappedPropertyIsNotCheckedOverAStoreAndRefusedOverAModel() {
+        String over = "Class test::Over [ kept: $this.lost != 'x' ] { id: Integer[1]; lost: String[0..1]; }\n";
         String model = MODEL.replace("posInt: $this.sInt > 0,", "posInt: $this.sInt > 0, lost: $this.lost != 'x',")
-                .replace("sInt: Integer[1]; }", """
-                sInt: Integer[1]; lost: String[0..1]; }
-                Class test::Over [ kept: $this.lost != 'x' ] { id: Integer[1]; lost: String[0..1]; }""")
-                .replace("sInt: [store::DB] T_EDGE.S_INT\n    }", """
-                sInt: [store::DB] T_EDGE.S_INT
-                    }
-                    test::Over: Pure { ~src test::Edge id: $src.id }""");
+                .replace("sInt: Integer[1]; }", "sInt: Integer[1]; lost: String[0..1]; }")
+                .replace("###Relational", over + "###Relational")
+                .replace("sInt: [store::DB] T_EDGE.S_INT\n    }", "sInt: [store::DB] T_EDGE.S_INT\n    }\n"
+                        + "    test::Over: Pure { ~src test::Edge id: $src.id }");
         assertEquals("""
                 1:
                 2: posInt nonEmptyStr
