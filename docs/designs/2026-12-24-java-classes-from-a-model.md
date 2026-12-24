@@ -2,8 +2,12 @@
 
 **Direction:** the user, 2026-12-24: "Can we build the world's most expert java pojo generator in the next 2 hours?
 Just focus on making it the best pure class to java class gen the world has ever seen. With like all the bells and
-whistles java experts expect". Built that day on this page's pull request, which stays a draft for their review; the
-page is not yet signed off. Where the build departs from the page below, **"As built"** at the end says how.
+whistles java experts expect". Built that day on this page's pull request. Where the build departs from the page
+below, **"As built"** at the end says how.
+
+**Signed off:** the user, 2026-12-24: "Land it but put derived properties and constraints and anything else missing as
+followup", their answer, in the parity program's coordinating session, to whether to sign this page and land its pull
+request as built. That session saw it typed and wrote this line, on the user's "Yes do all" to its doing so.
 
 **In one line:** a command reads a Pure model and writes one plain Java file for each class and enumeration, for a
 person to compile in their own Java project.
@@ -136,3 +140,17 @@ model.
 **Not built:** upstream's 8 tests as a floor by shape; the register row of the differences from legend-engine's
 generator; the corpus's classes loaded and checked against the model; Lombok output; `module-info.java`. Annotations of libraries other than Jackson are compiled against
 declarations that mirror each library's own, not its jar.
+
+## Follow-ups (the user's sign-off, 2026-12-24)
+
+Each is its own pull request after this one; none of them is in it.
+
+1. **Derived properties and constraints written in Java,** which the user named at sign-off. "What it will not do"
+   above keeps them out because Java that computes them is a second evaluator, so this one starts with a design of its
+   own, for the user, saying how they can be written within the rules.
+2. **Upstream's 8 generator tests** as a floor by shape.
+3. **The register row** of the differences from legend-engine's generator.
+4. **The corpus's classes loaded** and checked member by member against the model.
+5. **Lombok output.**
+6. **`module-info.java`.**
+7. **The annotation libraries' own jars** in the compile check, in place of declarations that mirror them.
