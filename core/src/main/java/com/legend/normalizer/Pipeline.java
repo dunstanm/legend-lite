@@ -2,6 +2,7 @@
 
 package com.legend.normalizer;
 
+import com.legend.model.PropertyMapping;
 import com.legend.model.JoinChainElement;
 import com.legend.protocol.spec.ValueSpecification;
 import java.util.HashSet;
@@ -60,6 +61,9 @@ final class Pipeline {
      * unsupported route shape — reason on the poison ledger). Their PMs
      * emit nothing and bind no field; demand fails loudly. */
     final Set<String> droppedRoutedProps = new HashSet<>();
+    /** The lines that emit nothing: to a subclass's set, of a property another line of which goes to its class's
+     * root ({@link UnionSynthesis#classifyUnionRoutes}). The property reads that other line. */
+    final Set<PropertyMapping.Join> deadLines = new HashSet<>();
     /** The per-MAPPING ledger this synthesis records into (poisons,
      * mixed unions, key threads, the nullable census) and the graph-wide
      * mapped-class fact it reads — Phase E's own state, stamped on the

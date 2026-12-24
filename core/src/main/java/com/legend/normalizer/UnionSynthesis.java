@@ -371,6 +371,8 @@ final class UnionSynthesis {
             // distinct pin is that set, member of the root or not
             long distinctPins = lines.stream()
                     .map(PropertyMapping.Join::targetSetId).distinct().count();
+            boolean toRoot = lines.stream().anyMatch(j -> md.set(j.targetSetId()) instanceof ClassMapping named
+                    && named.className().equals(targetClass) && md.isRootOrSole(named));
             for (PropertyMapping.Join j : lines) {
                 PinTarget pin = resolvePin(md, j.targetSetId(), model);
                 if (pin == null) {
@@ -392,11 +394,17 @@ final class UnionSynthesis {
                 // while the set itself was resolved through the closure).
                 // A set OUTSIDE this closure is never this mapping's root:
                 // its route names the set's function (pinned-single).
-                // Nor is a SUBCLASS's set the root of the property's class: beside
-                // another line it is a set-pinned route, dead where that root is read.
                 boolean rootOrSole = set instanceof ClassMapping.Relational
-                        && md.set(j.targetSetId()) != null && md.isRootOrSole(set)
-                        && (distinctPins == 1 || set.className().equals(targetClass));
+                        && md.set(j.targetSetId()) != null && md.isRootOrSole(set);
+                // Nor is a SUBCLASS's set the root of the property's class: beside
+                // that root's own line it is dead, and beside any other a pinned route.
+                if (distinctPins > 1 && !set.className().equals(targetClass)) {
+                    if (memberIds == null && toRoot) {
+                        p.deadLines.add(j);
+                        continue;
+                    }
+                    rootOrSole = false;
+                }
                 if (ord >= 0) {
                     routes.add(new UnionRoute(ord, j));
                 } else if (memberIds != null && distinctPins > 1) {

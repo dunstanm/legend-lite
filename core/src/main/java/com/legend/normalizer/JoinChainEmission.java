@@ -52,6 +52,9 @@ final class JoinChainEmission {
                 // routed property dropped at classification (poisoned
                 // reason on the ledger) — no hops, no slot, no binding
             }
+            case PropertyMapping.Join j when p.deadLines.contains(j) -> {
+                // the property's line to its class's root is the one read
+            }
             case PropertyMapping.Join j -> emitJoinChain(p, j.joins(), j.database(),
                     j.propertyName(), ownerClassFqn, mainDb, mainTable,
                     rowBind, model, md, /*classTypedTerminus*/ true,
