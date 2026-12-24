@@ -502,22 +502,25 @@ class GraphFetchCheckedIntegrationTest {
                 """, defects(model, "test::FRT", "test::Firm", "legalName"));
     }
 
-    /** A constraint on a property the mapping leaves out: not checked over a store, as legend-engine does not; over a
-     *  model legend-engine checks it without the property, which is refused, never answered with no defect. */
+    /** A constraint on a property the mapping leaves out is refused over a store, a model and a union of models:
+     *  legend-engine skips it over a store and checks it without the property over a model. */
     @Test
-    void aConstraintOnAnUnmappedPropertyIsNotCheckedOverAStoreAndRefusedOverAModel() {
-        String over = "Class test::Over [ kept: $this.lost != 'x' ] { id: Integer[1]; lost: String[0..1]; }\n";
-        String model = MODEL.replace("posInt: $this.sInt > 0,", "posInt: $this.sInt > 0, lost: $this.lost != 'x',")
-                .replace("sInt: Integer[1]; }", "sInt: Integer[1]; lost: String[0..1]; }")
-                .replace("###Relational", over + "###Relational")
+    void aConstraintOnAnUnmappedPropertyIsRefused() {
+        String over = "Class test::Over [ kept: $this.lost->isNotEmpty() ] { id: Integer[1]; lost: String[0..1]; }\n";
+        String both = "Class test::Both [ kept: $this.lost->isNotEmpty() ] { id: Integer[1]; lost: String[0..1]; }\n";
+        String table = "Class test::Table [ kept: $this.lost->isNotEmpty() ] { id: Integer[1]; lost: String[0..1]; }\n";
+        String model = MODEL.replace("###Relational", over + both + table + "###Relational")
                 .replace("sInt: [store::DB] T_EDGE.S_INT\n    }", "sInt: [store::DB] T_EDGE.S_INT\n    }\n"
-                        + "    test::Over: Pure { ~src test::Edge id: $src.id }");
-        assertEquals("""
-                1:
-                2: posInt nonEmptyStr
-                5: posInt?
-                """, defects(model, "test::RT", "test::Edge", "id"));
-        assertTrue(org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.NotImplementedException.class,
-                () -> defects(model, "test::RT", "test::Over", "id")).getMessage().contains("reads 'lost'"));
+                        + "    test::Table: Relational { ~mainTable [store::DB] T_EDGE id: [store::DB] T_EDGE.ID }\n"
+                        + "    test::Over: Pure { ~src test::Edge id: $src.id }\n"
+                        + "    *test::Both[u]: Operation { meta::pure::router::operations"
+                        + "::union_OperationSetImplementation_1__SetImplementation_MANY_(a, b) }\n"
+                        + "    test::Both[a]: Pure { ~src test::Edge id: $src.id }\n"
+                        + "    test::Both[b]: Pure { ~src test::Edge id: $src.id }");
+        for (String c : java.util.List.of("test::Table", "test::Over", "test::Both")) {
+            String said = org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.NotImplementedException.class,
+                    () -> defects(model, "test::RT", c, "id"), c).getMessage();
+            assertTrue(said.contains("reads 'lost' which is not a stored binding"), c + ": " + said);
+        }
     }
 }

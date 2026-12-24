@@ -22,8 +22,6 @@ import java.util.function.Function;
  * {@code createLegacyAllConstraintsMethod}). The fetch reads what the constraints read as well as what the query wrote,
  * so it reaches objects the query never named, and those are checked too:
  * <ul>
- *   <li>a constraint whose property a set over a store does not map is not checked. A model-to-model set's is, the
- *       property missing (graphFetchInMemory.pure), which is not done: the constraint's own read refuses it;</li>
  *   <li>an object the query wrote is checked in full. One only the constraints reach is checked in full unless its class
  *       is already on the path from the root: then only by the constraints whose every property was read anyway.</li>
  * </ul>
@@ -60,8 +58,7 @@ record CheckedObject(Set<String> above, ConstraintReads added, boolean written, 
                 .map(c -> ConstraintReads.of(bodies.apply(c.constraint()))).toList();
         List<Check> own = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) {
-            boolean here = inFull ? cs.over() != null || mapped(cs, needs.get(i), ctx) : read.contains(needs.get(i));
-            if (here) {
+            if (inFull || read.contains(needs.get(i))) {
                 own.add(all.get(i));
             } else if (bare) {
                 throw new NotImplementedException("a checked graph fetch reaches '" + cs.classFqn()
@@ -70,11 +67,7 @@ record CheckedObject(Set<String> above, ConstraintReads added, boolean written, 
             }
         }
         if (inFull) {
-            for (int i = 0; i < all.size(); i++) {
-                if (own.contains(all.get(i))) {
-                    read.add(needs.get(i));
-                }
-            }
+            needs.forEach(read::add);
         }
         return new Checks(own, read);
     }
@@ -135,11 +128,5 @@ record CheckedObject(Set<String> above, ConstraintReads added, boolean written, 
         }
         supers.addAll(own);
         return supers;
-    }
-
-    private static boolean mapped(ClassSource cs, ConstraintReads need, ModelContext ctx) {
-        return need.children().keySet().stream().allMatch(p -> cs.bindings().containsKey(p)
-                || ctx.findAssociationOf(cs.classFqn(), p).isPresent()
-                || Type.asClassType(ctx.findProperty(cs.classFqn(), p).orElseThrow().type()) instanceof Type.ClassType);
     }
 }

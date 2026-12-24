@@ -12,14 +12,14 @@ constraints read too, and checks the objects it so reaches.
 - `exists` and `forAll` over a navigation from `$this`, their predicate free to read `$this` as well; `size()` and
   `count()` of one, filtered or not. Elements are asked in primary-key
   order, and the first that decides does: a match, or one the predicate has no value for, which the defect says.
-- Each object is checked as legend-engine does: a constraint with an unmapped property is not; an object only the
+- Each object is checked as legend-engine does: an object only the
   constraints reach is checked in full unless its class is already on the path from the root, then only by what was
   read of it anyway. Its defects are answered with their path and its value is not.
 - A supertype's constraints come first, then the class's own; the objects below, by property name. The calculator had
   the class's own first: no corpus test had both, and none's answer moved.
 
-**What is refused by name.** A model-to-model class's constraint on a property its mapping leaves out, as before:
-legend-engine checks it without the property. Constraints of an embedded object. An object only the constraints reach that two objects
+**What is refused by name.** A constraint on a property its mapping leaves out, as before: legend-engine
+skips it over a store and checks it without the property over a model. Constraints of an embedded object. An object only the constraints reach that two objects
 above may share: legend-engine reports its defects once, under the first. One below a class met again on the path, whose
 constraints legend-engine runs without their data. A derived property inside a constraint, as before: legend-engine
 evaluates it without the properties it reads.
