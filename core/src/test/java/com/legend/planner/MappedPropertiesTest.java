@@ -55,7 +55,7 @@ class MappedPropertiesTest {
                 ~src t::Desk
                 text: $src.name,
                 from: $src.country,
-                loud: $src.head->map(h | $h->toUpper())
+                loud: ^t::Desk(name = $src.name, head = $src.head).head
               }
             )
 

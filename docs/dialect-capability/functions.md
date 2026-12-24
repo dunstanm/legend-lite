@@ -379,7 +379,7 @@ Database types planned with it: Postgres.
 | `INT_DIVIDE` | emulated | `CAST(div(…, …) AS BIGINT)` |  | 40 |
 | `REPEAT_STR` | spelled | `repeat` |  | 4 |
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
-| `DECODE_BASE64` | emulated | `convert_from(decode(…, 'base64'), 'UTF8')` |  | 4 |
+| `DECODE_BASE64` | emulated | `paddedBase64: convert_from(decode(…, 'base64'), 'UTF8')` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
 | `LIST_LENGTH` | emulated | `listOf: cardinality(…)` |  | 27 |
 | `LIST_ZIP` | refused | `collections over the jsonb carrier are leg P4 reached Postgres:` |  | 0 |
@@ -791,7 +791,7 @@ Database types planned with it: Trino.
 | `INT_DIVIDE` | emulated | `divisor: (… / …)` |  | 40 |
 | `REPEAT_STR` | emulated | `(CASE WHEN … IS NULL THEN NULL ELSE array_join(repeat(…, greatest(…, 0)), '')...` |  | 4 |
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
-| `DECODE_BASE64` | emulated | `from_utf8(from_base64(…))` |  | 4 |
+| `DECODE_BASE64` | emulated | `paddedBase64: from_utf8(from_base64(…))` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
 | `LIST_LENGTH` | emulated | `list: cardinality(…)` |  | 52 |
 | `LIST_ZIP` | emulated | `composed in a block` | `via Trino.listCall` | 0 |
@@ -1821,7 +1821,7 @@ Database types planned with it: SQLite.
 | `INT_DIVIDE` | emulated | `intDivide` |  | 40 |
 | `REPEAT_STR` | emulated | `replace(hex(zeroblob(max(…, 0))), '00', …)` |  | 4 |
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
-| `DECODE_BASE64` | emulated | `base64Decoded` |  | 4 |
+| `DECODE_BASE64` | emulated | `base64Decoded, unpaddedBase64` |  | 4 |
 | `CURRENT_USER_FN` | refused | `SQLite has no users reached SQLite:` |  | 2 |
 | `LIST_LENGTH` | spelled | `json_array_length` |  | 27 |
 | `LIST_ZIP` | emulated | `zip` | `via SQLite.lists` | 0 |
@@ -2027,7 +2027,7 @@ Database types planned with it: MariaDB.
 | `INT_DIVIDE` | emulated | `intDivide` |  | 40 |
 | `REPEAT_STR` | emulated | `…REPEAT(CAST(… AS CHAR), REPEAT(…, …)` |  | 4 |
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
-| `DECODE_BASE64` | emulated | `CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...` |  | 4 |
+| `DECODE_BASE64` | emulated | `unpaddedBase64: CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...` |  | 4 |
 | `CURRENT_USER_FN` | emulated | `SUBSTRING_INDEX(CURRENT_USER(), '@', 1)` |  | 2 |
 | `LIST_LENGTH` | spelled | `JSON_LENGTH` |  | 27 |
 | `LIST_ZIP` | emulated | `zip` | `via MariaDb.lists` | 0 |
@@ -2233,7 +2233,7 @@ Database types planned with it: MySQL.
 | `INT_DIVIDE` | emulated | `intDivide` | `as MariaDb` | 40 |
 | `REPEAT_STR` | emulated | `…REPEAT(CAST(… AS CHAR), REPEAT(…, …)` | `as MariaDb` | 4 |
 | `JARO_WINKLER` | emulated | `jaroWinkler` | `as MariaDb` | 2 |
-| `DECODE_BASE64` | emulated | `CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...` | `as MariaDb` | 4 |
+| `DECODE_BASE64` | emulated | `unpaddedBase64: CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...` | `as MariaDb` | 4 |
 | `CURRENT_USER_FN` | emulated | `SUBSTRING_INDEX(CURRENT_USER(), '@', 1)` | `as MariaDb` | 2 |
 | `LIST_LENGTH` | spelled | `JSON_LENGTH` | `as MariaDb` | 27 |
 | `LIST_ZIP` | emulated | `zip` | `as MariaDb, via MariaDb.lists` | 0 |
