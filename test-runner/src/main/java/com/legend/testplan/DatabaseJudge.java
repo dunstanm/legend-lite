@@ -1180,7 +1180,7 @@ public final class DatabaseJudge {
         SideRows jw = planSide(writtenActual, false, false, false, letPrefix, specs, env, hook);
         SideRows je = planSide(com.legend.compiler.spec.AssertConditions.canonicalJsonGolden(goldenRead), true, false,
                 false, letPrefix, specs, env, hook);
-        boolean unordered = com.legend.compiler.spec.OrderView.of(args.get(1), letPrefix)
+        boolean unordered = com.legend.compiler.spec.OrderView.of(args.get(1), letPrefix, hook)
                 == com.legend.compiler.spec.OrderView.INCIDENTAL;
         TypedSpec elements = unordered ? com.legend.compiler.spec.AssertConditions.jsonRootElements(goldenRead) : null;
         SideRows jr = elements == null ? null : planSide(elements, true, false, false, letPrefix, specs, env, hook);

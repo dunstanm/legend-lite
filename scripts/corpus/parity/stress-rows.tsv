@@ -3712,8 +3712,8 @@ stress::H_Bond / H_Bond_suite / expected_rows	same	same		b2-filter q-projection
 stress::H_Instrument / H_Instrument_suite / expected_rows	same	same		b6-primarykey q-projection
 stress::H_InstrumentReach / H_InstrumentReach_suite / expected_rows	same	same		a2-join-chain a3-dynafunction a4-dyna-over-join b2-filter b3-filter-via-join q-projection
 stress::H_Issuer / H_Issuer_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
-stress::H_IssuerBinding / H_IssuerBinding_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection
-stress::H_IssuerBindingBool / H_IssuerBindingBool_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection
+stress::H_IssuerBinding / H_IssuerBinding_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
+stress::H_IssuerBindingBool / H_IssuerBindingBool_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
 stress::H_IssuerLabel / H_IssuerLabel_suite / expected_rows	same	same		a3-dynafunction b4-distinct q-projection
 stress::H_IssuerProd / H_IssuerProd_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey c2-store-substitution q-projection
 stress::H_Option / H_Option_suite / expected_rows	same	same		b2-filter q-projection
@@ -4262,12 +4262,224 @@ stress::MT_Shaped / RM_Ranked / expected_rows	same	same
 stress::MT_Twins / RMR_Deals / expected_rows	same	same		
 stress::MT_Twins / RMR_Executed / expected_rows	same	same		
 stress::MU0_MonetaryTrade / MU0_MonetaryTrade_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
+stress::MXC_Band_Absent_Union_Link1 / MXC_Band_Absent_Union_Link1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Band_Compute_Included_Link2 / MXC_Band_Compute_Included_Link2_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Band_Counted_KeptByDesk_Many2 / MXC_Band_Counted_KeptByDesk_Many2_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::two::DeskView' has no binding in mapp	
+stress::MXC_Band_Differs_Plain_Root1 / MXC_Band_Differs_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Band_Distinct_Kept_Root1 / MXC_Band_Distinct_Kept_Root1_suite / expected_rows	same	same		
+stress::MXC_Band_Equals_KeptByDesk_Root1 / MXC_Band_Equals_KeptByDesk_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Band_Exists_Union_Many2 / MXC_Band_Exists_Union_Many2_suite / expected_rows	F86	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_Band_Groups_Plain_Link2 / MXC_Band_Groups_Plain_Link2_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Band_Project_Routed_Same2 / MXC_Band_Project_Routed_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Band_Top_KeptByDesk_Root2 / MXC_Band_Top_KeptByDesk_Root2_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Band_TreeKept_Plain_Link1 / MXC_Band_TreeKept_Plain_Link1_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Band_Tree_Included_Many2 / MXC_Band_Tree_Included_Many2_suite / expected_rows	same	same		
+stress::MXC_DayOf_Above_Plain_Root1 / MXC_DayOf_Above_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_DayOf_Absent_Union_Link2 / MXC_DayOf_Absent_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_Compute_KeptByDesk_Same1 / MXC_DayOf_Compute_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_DayOf_Counted_Plain_Many1 / MXC_DayOf_Counted_Plain_Many1_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::DeskView' has no binding in mapping '	
+stress::MXC_DayOf_Differs_Kept_Link2 / MXC_DayOf_Differs_Kept_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_Distinct_Union_Link2 / MXC_DayOf_Distinct_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_Equals_Routed_Root1 / MXC_DayOf_Equals_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_DayOf_Exists_Union_Many1 / MXC_DayOf_Exists_Union_Many1_suite / expected_rows	F86	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_DayOf_Groups_Included_Root1 / MXC_DayOf_Groups_Included_Root1_suite / expected_rows	same	same		
+stress::MXC_DayOf_Project_Kept_Many2 / MXC_DayOf_Project_Kept_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_Top_KeptByDesk_Root1 / MXC_DayOf_Top_KeptByDesk_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_DayOf_Total_KeptByDesk_Same2 / MXC_DayOf_Total_KeptByDesk_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_TreeKept_Routed_Link1 / MXC_DayOf_TreeKept_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_Tree_Kept_Link2 / MXC_DayOf_Tree_Kept_Link2_suite / expected_rows	same	same		
+stress::MXC_DeskName_Absent_Routed_Link1 / MXC_DeskName_Absent_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_Compute_KeptByDesk_Link2 / MXC_DeskName_Compute_KeptByDesk_Link2_suite / expected_rows	F163	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_Counted_Included_Many1 / MXC_DeskName_Counted_Included_Many1_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::DeskView' has no binding in mapping '	
+stress::MXC_DeskName_Differs_Union_Same1 / MXC_DeskName_Differs_Union_Same1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_Distinct_Kept_Root2 / MXC_DeskName_Distinct_Kept_Root2_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_DeskName_Equals_Plain_Same2 / MXC_DeskName_Equals_Plain_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_Exists_Included_Many2 / MXC_DeskName_Exists_Included_Many2_suite / expected_rows	same	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_DeskName_Groups_Routed_Root1 / MXC_DeskName_Groups_Routed_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_DeskName_Project_Kept_Link2 / MXC_DeskName_Project_Kept_Link2_suite / expected_rows	F68	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_TreeKept_Included_Same2 / MXC_DeskName_TreeKept_Included_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_Tree_Union_Root2 / MXC_DeskName_Tree_Union_Root2_suite / expected_rows	F86	refused	m5-m2m-transform	
+stress::MXC_FeesDoubled_Above_Included_Root2 / MXC_FeesDoubled_Above_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_FeesDoubled_Absent_KeptByDesk_Same1 / MXC_FeesDoubled_Absent_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_FeesDoubled_Compute_KeptByDesk_Link1 / MXC_FeesDoubled_Compute_KeptByDesk_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Counted_Union_Many2 / MXC_FeesDoubled_Counted_Union_Many2_suite / expected_rows	F86	refused	unnamed: execute: property 'views#fN' of class 'mx::two::DeskView' has no binding in mapp	
+stress::MXC_FeesDoubled_Differs_Plain_Link1 / MXC_FeesDoubled_Differs_Plain_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Distinct_Routed_Link1 / MXC_FeesDoubled_Distinct_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Equals_Plain_Link2 / MXC_FeesDoubled_Equals_Plain_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Exists_Included_Many2 / MXC_FeesDoubled_Exists_Included_Many2_suite / expected_rows	same	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_FeesDoubled_Groups_Kept_Root1 / MXC_FeesDoubled_Groups_Kept_Root1_suite / expected_rows	same	same		
+stress::MXC_FeesDoubled_Project_Included_Many2 / MXC_FeesDoubled_Project_Included_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Total_Union_Same1 / MXC_FeesDoubled_Total_Union_Same1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_TreeKept_Kept_Link2 / MXC_FeesDoubled_TreeKept_Kept_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Tree_Routed_Many1 / MXC_FeesDoubled_Tree_Routed_Many1_suite / expected_rows	same	same		
+stress::MXC_Gross_Above_Kept_Same2 / MXC_Gross_Above_Kept_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Gross_Absent_KeptByDesk_Link1 / MXC_Gross_Absent_KeptByDesk_Link1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Gross_Compute_Union_Root2 / MXC_Gross_Compute_Union_Root2_suite / expected_rows	F86	same		
+stress::MXC_Gross_Counted_Routed_Many1 / MXC_Gross_Counted_Routed_Many1_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::DeskView' has no binding in mapping '	
+stress::MXC_Gross_Differs_KeptByDesk_Link1 / MXC_Gross_Differs_KeptByDesk_Link1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Gross_Distinct_Included_Same2 / MXC_Gross_Distinct_Included_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Gross_Equals_Union_Root2 / MXC_Gross_Equals_Union_Root2_suite / expected_rows	F86	same		
+stress::MXC_Gross_Exists_Plain_Many1 / MXC_Gross_Exists_Plain_Many1_suite / expected_rows	same	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_Gross_Groups_Plain_Root1 / MXC_Gross_Groups_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Gross_Project_KeptByDesk_Root1 / MXC_Gross_Project_KeptByDesk_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Gross_Top_Kept_Root2 / MXC_Gross_Top_Kept_Root2_suite / expected_rows	same	same		
+stress::MXC_Gross_Total_Routed_Root1 / MXC_Gross_Total_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Gross_TreeKept_Plain_Link1 / MXC_Gross_TreeKept_Plain_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Gross_Tree_Plain_Many1 / MXC_Gross_Tree_Plain_Many1_suite / expected_rows	same	same		
+stress::MXC_Kind_Absent_Kept_Link2 / MXC_Kind_Absent_Kept_Link2_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Kind_Compute_Union_Same2 / MXC_Kind_Compute_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Kind_Counted_Union_Many2 / MXC_Kind_Counted_Union_Many2_suite / expected_rows	F86	refused	unnamed: execute: property 'views#fN' of class 'mx::two::DeskView' has no binding in mapp	
+stress::MXC_Kind_Differs_Kept_Same2 / MXC_Kind_Differs_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Kind_Distinct_Plain_Same1 / MXC_Kind_Distinct_Plain_Same1_suite / expected_rows	same	same		
+stress::MXC_Kind_Equals_Union_Link1 / MXC_Kind_Equals_Union_Link1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Kind_Exists_KeptByDesk_Many1 / MXC_Kind_Exists_KeptByDesk_Many1_suite / expected_rows	same	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_Kind_Groups_Kept_Root2 / MXC_Kind_Groups_Kept_Root2_suite / expected_rows	same	same		
+stress::MXC_Kind_Project_KeptByDesk_Many2 / MXC_Kind_Project_KeptByDesk_Many2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Kind_TreeKept_Included_Link1 / MXC_Kind_TreeKept_Included_Link1_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Kind_Tree_Routed_Many2 / MXC_Kind_Tree_Routed_Many2_suite / expected_rows	same	same		
+stress::MXC_Large_Absent_Kept_Same2 / MXC_Large_Absent_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Large_Compute_Kept_Same2 / MXC_Large_Compute_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Large_Distinct_Routed_Root1 / MXC_Large_Distinct_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Large_Groups_Union_Same2 / MXC_Large_Groups_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Large_Holds_Included_Same1 / MXC_Large_Holds_Included_Same1_suite / expected_rows	same	same		
+stress::MXC_Large_Holds_KeptByDesk_Root2 / MXC_Large_Holds_KeptByDesk_Root2_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Large_Holds_Kept_Same1 / MXC_Large_Holds_Kept_Same1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Large_Holds_Plain_Same2 / MXC_Large_Holds_Plain_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Large_Holds_Routed_Link2 / MXC_Large_Holds_Routed_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Large_Holds_Union_Same2 / MXC_Large_Holds_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Large_Project_Union_Many2 / MXC_Large_Project_Union_Many2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Large_Tree_Kept_Many2 / MXC_Large_Tree_Kept_Many2_suite / expected_rows	same	same		
+stress::MXC_PartyName_Absent_Included_Root1 / MXC_PartyName_Absent_Included_Root1_suite / expected_rows	F161	refused	m5-m2m-transform	
+stress::MXC_PartyName_Compute_Plain_Same1 / MXC_PartyName_Compute_Plain_Same1_suite / expected_rows	F68	refused	m5-m2m-transform	
+stress::MXC_PartyName_Counted_Union_Many2 / MXC_PartyName_Counted_Union_Many2_suite / expected_rows	F86	refused	unnamed: execute: property 'views#fN' of class 'mx::two::DeskView' has no binding in mapp	
+stress::MXC_PartyName_Differs_Routed_Link1 / MXC_PartyName_Differs_Routed_Link1_suite / expected_rows	F161	refused	m5-m2m-nested-set	
+stress::MXC_PartyName_Distinct_Plain_Same1 / MXC_PartyName_Distinct_Plain_Same1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_PartyName_Equals_Plain_Root1 / MXC_PartyName_Equals_Plain_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_PartyName_Exists_Kept_Many1 / MXC_PartyName_Exists_Kept_Many1_suite / expected_rows	same	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_PartyName_Groups_Routed_Link1 / MXC_PartyName_Groups_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_PartyName_Project_Kept_Many2 / MXC_PartyName_Project_Kept_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_PartyName_TreeKept_KeptByDesk_Link1 / MXC_PartyName_TreeKept_KeptByDesk_Link1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_PartyName_Tree_KeptByDesk_Many1 / MXC_PartyName_Tree_KeptByDesk_Many1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Qty_Above_Union_Link2 / MXC_Qty_Above_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Absent_KeptByDesk_Same1 / MXC_Qty_Absent_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_Qty_Compute_Included_Same2 / MXC_Qty_Compute_Included_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Counted_Routed_Many1 / MXC_Qty_Counted_Routed_Many1_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::DeskView' has no binding in mapping '	
+stress::MXC_Qty_Differs_Kept_Same2 / MXC_Qty_Differs_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Distinct_KeptByDesk_Same2 / MXC_Qty_Distinct_KeptByDesk_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Equals_Kept_Same2 / MXC_Qty_Equals_Kept_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Exists_Routed_Many1 / MXC_Qty_Exists_Routed_Many1_suite / expected_rows	same	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_Qty_Groups_Union_Root1 / MXC_Qty_Groups_Union_Root1_suite / expected_rows	F86	same		
+stress::MXC_Qty_Project_Included_Root2 / MXC_Qty_Project_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_Qty_Top_Plain_Root1 / MXC_Qty_Top_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Qty_Total_Included_Link1 / MXC_Qty_Total_Included_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Qty_TreeKept_Union_Link2 / MXC_Qty_TreeKept_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Tree_Included_Many2 / MXC_Qty_Tree_Included_Many2_suite / expected_rows	same	same		
+stress::MXC_Ref_Absent_Plain_Link1 / MXC_Ref_Absent_Plain_Link1_suite / expected_rows	F54	refused	m5-m2m-nested-set	
+stress::MXC_Ref_Compute_Included_Root2 / MXC_Ref_Compute_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_Ref_Counted_Routed_Many2 / MXC_Ref_Counted_Routed_Many2_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::two::DeskView' has no binding in mapp	
+stress::MXC_Ref_Differs_Plain_Link1 / MXC_Ref_Differs_Plain_Link1_suite / expected_rows	F54	refused	m5-m2m-nested-set	
+stress::MXC_Ref_Distinct_Union_Root2 / MXC_Ref_Distinct_Union_Root2_suite / expected_rows	F86	same		
+stress::MXC_Ref_Equals_Union_Same2 / MXC_Ref_Equals_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Ref_Exists_Kept_Many2 / MXC_Ref_Exists_Kept_Many2_suite / expected_rows	same	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_Ref_Groups_KeptByDesk_Same1 / MXC_Ref_Groups_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_Ref_Project_Included_Many1 / MXC_Ref_Project_Included_Many1_suite / expected_rows	F54	refused	m5-m2m-nested-set	
+stress::MXC_Ref_Top_Included_Root2 / MXC_Ref_Top_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_Ref_TreeKept_Kept_Root2 / MXC_Ref_TreeKept_Kept_Root2_suite / expected_rows	same	same		
+stress::MXC_Ref_Tree_Union_Many2 / MXC_Ref_Tree_Union_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Role_Absent_Routed_Same1 / MXC_Role_Absent_Routed_Same1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Role_Counted_Kept_Many2 / MXC_Role_Counted_Kept_Many2_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::two::DeskView' has no binding in mapp	
+stress::MXC_Role_Differs_Routed_Root2 / MXC_Role_Differs_Routed_Root2_suite / expected_rows	same	same		
+stress::MXC_Role_Distinct_KeptByDesk_Link2 / MXC_Role_Distinct_KeptByDesk_Link2_suite / expected_rows	F87	refused	m5-m2m-nested-set	
+stress::MXC_Role_Equals_Kept_Link2 / MXC_Role_Equals_Kept_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Role_Exists_Kept_Many1 / MXC_Role_Exists_Kept_Many1_suite / expected_rows	same	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_Role_Groups_Plain_Root1 / MXC_Role_Groups_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Role_Project_Union_Many1 / MXC_Role_Project_Union_Many1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Role_TreeKept_Plain_Same2 / MXC_Role_TreeKept_Plain_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Role_Tree_Included_Root1 / MXC_Role_Tree_Included_Root1_suite / expected_rows	same	same		
+stress::MXC_Sliced_Above_Plain_Same2 / MXC_Sliced_Above_Plain_Same2_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Absent_KeptByDesk_Same2 / MXC_Sliced_Absent_KeptByDesk_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Compute_KeptByDesk_Same1 / MXC_Sliced_Compute_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_Sliced_Counted_Kept_Many1 / MXC_Sliced_Counted_Kept_Many1_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::DeskView' has no binding in mapping '	
+stress::MXC_Sliced_Differs_Kept_Same2 / MXC_Sliced_Differs_Kept_Same2_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Distinct_Plain_Root1 / MXC_Sliced_Distinct_Plain_Root1_suite / expected_rows	F82	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Sliced_Equals_Union_Same2 / MXC_Sliced_Equals_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Exists_Included_Many2 / MXC_Sliced_Exists_Included_Many2_suite / expected_rows	F162	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_Sliced_Groups_Plain_Link1 / MXC_Sliced_Groups_Plain_Link1_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Project_Kept_Root2 / MXC_Sliced_Project_Kept_Root2_suite / expected_rows	F82	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Sliced_Top_Routed_Root2 / MXC_Sliced_Top_Routed_Root2_suite / expected_rows	F82	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Sliced_Total_Routed_Root2 / MXC_Sliced_Total_Routed_Root2_suite / expected_rows	F82	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Sliced_TreeKept_Union_Link1 / MXC_Sliced_TreeKept_Union_Link1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Tree_Included_Many2 / MXC_Sliced_Tree_Included_Many2_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Slices_Above_KeptByDesk_Link1 / MXC_Slices_Above_KeptByDesk_Link1_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Absent_Plain_Link1 / MXC_Slices_Absent_Plain_Link1_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Compute_Included_Same2 / MXC_Slices_Compute_Included_Same2_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Counted_Plain_Many2 / MXC_Slices_Counted_Plain_Many2_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::two::DeskView' has no binding in mapp	
+stress::MXC_Slices_Differs_Included_Same2 / MXC_Slices_Differs_Included_Same2_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Distinct_Plain_Same1 / MXC_Slices_Distinct_Plain_Same1_suite / expected_rows	F162	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Slices_Equals_Union_Link1 / MXC_Slices_Equals_Union_Link1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Exists_Included_Many2 / MXC_Slices_Exists_Included_Many2_suite / expected_rows	F162	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_Slices_Groups_Kept_Root2 / MXC_Slices_Groups_Kept_Root2_suite / expected_rows	F162	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Slices_Project_Included_Many2 / MXC_Slices_Project_Included_Many2_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Top_KeptByDesk_Root1 / MXC_Slices_Top_KeptByDesk_Root1_suite / expected_rows	F162	refused	m5-m2m-transform	
+stress::MXC_Slices_Total_Kept_Root2 / MXC_Slices_Total_Kept_Root2_suite / expected_rows	F162	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Slices_TreeKept_Routed_Root2 / MXC_Slices_TreeKept_Routed_Root2_suite / expected_rows	F162	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Slices_Tree_Included_Many2 / MXC_Slices_Tree_Included_Many2_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Status_Absent_Routed_Link1 / MXC_Status_Absent_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Status_Compute_Routed_Link1 / MXC_Status_Compute_Routed_Link1_suite / expected_rows	F68	refused	m5-m2m-nested-set	
+stress::MXC_Status_Counted_Kept_Many1 / MXC_Status_Counted_Kept_Many1_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::DeskView' has no binding in mapping '	
+stress::MXC_Status_Differs_Included_Same2 / MXC_Status_Differs_Included_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Status_Distinct_Union_Link2 / MXC_Status_Distinct_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Status_Equals_Plain_Root1 / MXC_Status_Equals_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Status_Exists_KeptByDesk_Many1 / MXC_Status_Exists_KeptByDesk_Many1_suite / expected_rows	same	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_Status_Groups_Routed_Root1 / MXC_Status_Groups_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Status_Project_Plain_Root1 / MXC_Status_Project_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Status_Top_KeptByDesk_Root1 / MXC_Status_Top_KeptByDesk_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Status_TreeKept_Plain_Link2 / MXC_Status_TreeKept_Plain_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Status_Tree_Union_Many2 / MXC_Status_Tree_Union_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tag_Absent_KeptByDesk_Same1 / MXC_Tag_Absent_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_Tag_Compute_Routed_Root1 / MXC_Tag_Compute_Routed_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Tag_Counted_Plain_Many1 / MXC_Tag_Counted_Plain_Many1_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::DeskView' has no binding in mapping '	
+stress::MXC_Tag_Differs_Plain_Root1 / MXC_Tag_Differs_Plain_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Tag_Distinct_Routed_Link2 / MXC_Tag_Distinct_Routed_Link2_suite / expected_rows	F54	refused	m5-m2m-nested-set	
+stress::MXC_Tag_Equals_KeptByDesk_Same2 / MXC_Tag_Equals_KeptByDesk_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Tag_Exists_Union_Many1 / MXC_Tag_Exists_Union_Many1_suite / expected_rows	F86	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_Tag_Groups_Included_Root2 / MXC_Tag_Groups_Included_Root2_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Tag_Project_Included_Many1 / MXC_Tag_Project_Included_Many1_suite / expected_rows	F54	refused	m5-m2m-nested-set	
+stress::MXC_Tag_Top_Union_Same2 / MXC_Tag_Top_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Tag_TreeKept_Routed_Root1 / MXC_Tag_TreeKept_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Tag_Tree_Kept_Same2 / MXC_Tag_Tree_Kept_Same2_suite / expected_rows	same	refused	q-graph-fetch	
+stress::MXC_Tripled_Above_Routed_Root2 / MXC_Tripled_Above_Routed_Root2_suite / expected_rows	same	refused	m5-m2m-derived-source-property	
+stress::MXC_Tripled_Absent_Kept_Link2 / MXC_Tripled_Absent_Kept_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Compute_KeptByDesk_Root1 / MXC_Tripled_Compute_KeptByDesk_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Tripled_Counted_Routed_Many1 / MXC_Tripled_Counted_Routed_Many1_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::DeskView' has no binding in mapping '	
+stress::MXC_Tripled_Differs_Routed_Link1 / MXC_Tripled_Differs_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Distinct_Routed_Link1 / MXC_Tripled_Distinct_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Equals_Included_Link1 / MXC_Tripled_Equals_Included_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Exists_KeptByDesk_Many1 / MXC_Tripled_Exists_KeptByDesk_Many1_suite / expected_rows	same	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_Tripled_Groups_Included_Link2 / MXC_Tripled_Groups_Included_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Project_KeptByDesk_Link1 / MXC_Tripled_Project_KeptByDesk_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Top_Union_Same1 / MXC_Tripled_Top_Union_Same1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Total_Plain_Same1 / MXC_Tripled_Total_Plain_Same1_suite / expected_rows	same	refused	m5-m2m-derived-source-property	
+stress::MXC_Tripled_TreeKept_Included_Same2 / MXC_Tripled_TreeKept_Included_Same2_suite / expected_rows	F84	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Tree_KeptByDesk_Link1 / MXC_Tripled_Tree_KeptByDesk_Link1_suite / expected_rows	F84	refused	m5-m2m-transform	
+stress::MXC_TypeLower_Absent_Routed_Same1 / MXC_TypeLower_Absent_Routed_Same1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Compute_Kept_Same2 / MXC_TypeLower_Compute_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Counted_KeptByDesk_Many1 / MXC_TypeLower_Counted_KeptByDesk_Many1_suite / expected_rows	F43	refused	unnamed: execute: property 'views#fN' of class 'mx::DeskView' has no binding in mapping '	
+stress::MXC_TypeLower_Differs_Kept_Same2 / MXC_TypeLower_Differs_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Distinct_Plain_Same1 / MXC_TypeLower_Distinct_Plain_Same1_suite / expected_rows	same	same		
+stress::MXC_TypeLower_Equals_Union_Same2 / MXC_TypeLower_Equals_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Exists_Plain_Many2 / MXC_TypeLower_Exists_Plain_Many2_suite / expected_rows	same	refused	unnamed: execute: class-typed property '$x.views' used as a whole value is graph output (	
+stress::MXC_TypeLower_Groups_Routed_Same1 / MXC_TypeLower_Groups_Routed_Same1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Project_Union_Many1 / MXC_TypeLower_Project_Union_Many1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Top_Included_Root2 / MXC_TypeLower_Top_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_TypeLower_TreeKept_Routed_Link1 / MXC_TypeLower_TreeKept_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Tree_KeptByDesk_Link1 / MXC_TypeLower_Tree_KeptByDesk_Link1_suite / expected_rows	same	refused	m5-m2m-transform	
 stress::MXR_DealActivity / MXR_DealActivity_suite / expected_rows	same	same		a5-enum-transformer q-emptiness-over-to-many q-projection
 stress::MXR_DealSide / MXR_DealSide_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
 stress::MXR_DealSideBuys / MXR_DealSideBuys_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
 stress::MXR_DeskLoad / MXR_DeskLoad_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-projection
 stress::MXR_DeskLoadIdle / MXR_DeskLoadIdle_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-projection q-query-filter
-stress::MXR_LocalProperty / MXR_LocalProperty_suite / expected_rows	same	refused	a file lite leaves out	q-projection
+stress::MXR_LocalProperty / MXR_LocalProperty_suite / expected_rows	same	same		q-projection
 stress::MXR_OpenTrade / MXR_OpenTrade_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
 stress::MXR_OpenTradeTop / MXR_OpenTradeTop_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
 stress::MXR_PartyGrade / MXR_PartyGrade_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-projection
@@ -4305,31 +4517,31 @@ stress::MXR_UsdDeskTrade / MXR_UsdDeskTrade_suite / expected_rows	same	same		a5-
 stress::MXR_UsdDeskTradeTop / MXR_UsdDeskTradeTop_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-projection q-query-filter
 stress::MX_DealActivity / MX_DealActivity_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src q-projection
 stress::MX_DealActivityTree / MX_DealActivityTree_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src q-graph-fetch
-stress::MX_DealSide / MX_DealSide_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer b2-filter e2-pure-m2m-src q-projection
-stress::MX_DealSideBuys / MX_DealSideBuys_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer b2-filter e2-pure-m2m-src q-projection q-query-filter
-stress::MX_DealSideTree / MX_DealSideTree_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer b2-filter e2-pure-m2m-src q-graph-fetch
-stress::MX_DeskLoad / MX_DeskLoad_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection
-stress::MX_DeskLoadIdle / MX_DeskLoadIdle_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection q-query-filter
-stress::MX_DeskLoadTree / MX_DeskLoadTree_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-graph-fetch
-stress::MX_LocalProperty / MX_LocalProperty_suite / expected_rows	same	refused	a file lite leaves out	c5-local-property e2-pure-m2m-src q-projection
-stress::MX_LocalPropertyTree / MX_LocalPropertyTree_suite / expected_rows	same	refused	a file lite leaves out	c5-local-property e2-pure-m2m-src q-graph-fetch
+stress::MX_DealSide / MX_DealSide_suite / expected_rows	same	same		a5-enum-transformer b2-filter e2-pure-m2m-src q-projection
+stress::MX_DealSideBuys / MX_DealSideBuys_suite / expected_rows	same	same		a5-enum-transformer b2-filter e2-pure-m2m-src q-projection q-query-filter
+stress::MX_DealSideTree / MX_DealSideTree_suite / expected_rows	same	same		a5-enum-transformer b2-filter e2-pure-m2m-src q-graph-fetch
+stress::MX_DeskLoad / MX_DeskLoad_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-projection
+stress::MX_DeskLoadIdle / MX_DeskLoadIdle_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-projection q-query-filter
+stress::MX_DeskLoadTree / MX_DeskLoadTree_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-graph-fetch
+stress::MX_LocalProperty / MX_LocalProperty_suite / expected_rows	same	refused	unnamed: MNM local mapping property '+localTag' collides with a declared property of 'sur	c5-local-property e2-pure-m2m-src q-projection
+stress::MX_LocalPropertyTree / MX_LocalPropertyTree_suite / expected_rows	same	refused	unnamed: MNM local mapping property '+localTag' collides with a declared property of 'sur	c5-local-property e2-pure-m2m-src q-graph-fetch
 stress::MX_OpenTrade / MX_OpenTrade_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src q-projection
 stress::MX_OpenTradeTop / MX_OpenTradeTop_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src q-projection
 stress::MX_OpenTradeTree / MX_OpenTradeTree_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src q-graph-fetch
-stress::MX_PartyGrade / MX_PartyGrade_suite / expected_rows	F87	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection
-stress::MX_PartyGradeTree / MX_PartyGradeTree_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-graph-fetch
+stress::MX_PartyGrade / MX_PartyGrade_suite / expected_rows	F87	same		a5-enum-transformer e2-pure-m2m-src q-projection
+stress::MX_PartyGradeTree / MX_PartyGradeTree_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-graph-fetch
 stress::MX_PartyProfileTree / MX_PartyProfileTree_suite / expected_rows	F86	refused	u2-router-union	e2-pure-m2m-src e6-operation-union q-graph-fetch
-stress::MX_PartyTier / MX_PartyTier_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection
-stress::MX_PartyTierPrime / MX_PartyTierPrime_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection q-query-filter
+stress::MX_PartyTier / MX_PartyTier_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-projection
+stress::MX_PartyTierPrime / MX_PartyTierPrime_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TicketTree / MX_TicketTree_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src e6-operation-union q-graph-fetch
 stress::MX_TradeCard / MX_TradeCard_suite / expected_rows	same	refused	m5-m2m-nested-set	e2-pure-m2m-src q-projection
 stress::MX_TradeCardEconomics / MX_TradeCardEconomics_suite / expected_rows	same	refused	m5-m2m-nested-set	e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeCardGb / MX_TradeCardGb_suite / expected_rows	same	refused	m5-m2m-nested-set	e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeCardTop / MX_TradeCardTop_suite / expected_rows	same	refused	m5-m2m-nested-set	e2-pure-m2m-src q-projection
 stress::MX_TradeCardTree / MX_TradeCardTree_suite / expected_rows	same	same		e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeLinkDesk / MX_TradeLinkDesk_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeLinkTier / MX_TradeLinkTier_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeLinkTree / MX_TradeLinkTree_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeLinkDesk / MX_TradeLinkDesk_suite / expected_rows	same	refused	unnamed: execute: class 'mNm::src::BookRecord' is not mapped in mapping 'mNm::GapViews'	e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeLinkTier / MX_TradeLinkTier_suite / expected_rows	same	refused	unnamed: execute: class 'mNm::src::Party' is not mapped in mapping 'mNm::GapViews'	e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeLinkTree / MX_TradeLinkTree_suite / expected_rows	same	refused	unnamed: execute: class 'mNm::src::Party' is not mapped in mapping 'mNm::GapViews'	e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeRef / MX_TradeRef_suite / expected_rows	same	refused	m5-m2m-derived-source-property	e2-pure-m2m-src q-projection
 stress::MX_TradeRefGroups / MX_TradeRefGroups_suite / expected_rows	same	refused	m5-m2m-derived-source-property	e2-pure-m2m-src q-groupby q-projection
 stress::MX_TradeRefLarge / MX_TradeRefLarge_suite / expected_rows	same	refused	m5-m2m-derived-source-property	e2-pure-m2m-src q-projection q-query-filter
@@ -4337,17 +4549,17 @@ stress::MX_TradeRefTop / MX_TradeRefTop_suite / expected_rows	same	refused	m5-m2
 stress::MX_TradeRefTree / MX_TradeRefTree_suite / expected_rows	F84	same		e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeStampJoined / MX_TradeStampJoined_suite / expected_rows	F85	refused	m5-m2m-target-instantiation	e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeStampTree / MX_TradeStampTree_suite / expected_rows	same	refused	m5-m2m-target-instantiation	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeView / MX_TradeView_suite / expected_rows	same	refused	m5-m2m-transform	a3-dynafunction e2-pure-m2m-src q-projection
+stress::MX_TradeView / MX_TradeView_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection
 stress::MX_TradeViewBands / MX_TradeViewBands_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-groupby q-projection
 stress::MX_TradeViewDay / MX_TradeViewDay_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeViewExecuted / MX_TradeViewExecuted_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeViewFiltered / MX_TradeViewFiltered_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeViewLarge / MX_TradeViewLarge_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeViewLargeBand / MX_TradeViewLargeBand_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeViewNoFees / MX_TradeViewNoFees_suite / expected_rows	same	refused	m5-m2m-transform	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeViewNoFees / MX_TradeViewNoFees_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeViewTop / MX_TradeViewTop_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection
-stress::MX_TradeViewTree / MX_TradeViewTree_suite / expected_rows	same	refused	m5-m2m-transform	a3-dynafunction e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeViewVenue / MX_TradeViewVenue_suite / expected_rows	same	refused	m5-m2m-transform	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeViewTree / MX_TradeViewTree_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeViewVenue / MX_TradeViewVenue_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_UsdDeskCount / MX_UsdDeskCount_suite / expected_rows	same	refused	m5-m2m-transform	b2-filter e2-pure-m2m-src q-groupby q-projection
 stress::MX_UsdDeskTrade / MX_UsdDeskTrade_suite / expected_rows	same	refused	m5-m2m-transform	b2-filter e2-pure-m2m-src q-projection
 stress::MX_UsdDeskTradeTop / MX_UsdDeskTradeTop_suite / expected_rows	same	refused	m5-m2m-transform	b2-filter e2-pure-m2m-src q-projection
@@ -4395,21 +4607,21 @@ stress::OHTX_TwapAlgorithmOrder / OHTX_TwapAlgorithmOrder_suite / expected_rows	
 stress::OHTX_VwapAlgorithmOrder / OHTX_VwapAlgorithmOrder_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::OJR_Booked / OJR_Booked_suite / expected_rows	same	same		a2-join-chain q-projection
 stress::OJR_BookedIn / OJR_BookedIn_suite / expected_rows	same	same		a2-join-chain q-projection
-stress::OJR_NoAccInner / OJR_NoAccInner_suite / expected_rows	same	refused	b3-filter-via-join	b2-filter q-projection
-stress::OJR_NoAccOuter / OJR_NoAccOuter_suite / expected_rows	same	refused	b3-filter-via-join	b2-filter q-projection
+stress::OJR_NoAccInner / OJR_NoAccInner_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJR_NoAccOuter / OJR_NoAccOuter_suite / expected_rows	same	same		b2-filter q-projection
 stress::OJR_NoAccPlain / OJR_NoAccPlain_suite / expected_rows	same	same		b2-filter b3-filter-via-join q-projection
-stress::OJR_NoLabelInner / OJR_NoLabelInner_suite / expected_rows	same	refused	b3-filter-via-join	b2-filter q-projection
-stress::OJR_NoLabelMixed / OJR_NoLabelMixed_suite / expected_rows	same	refused	b3-filter-via-join	b2-filter q-projection
-stress::OJR_NoLabelOuter / OJR_NoLabelOuter_suite / expected_rows	same	refused	b3-filter-via-join	b2-filter q-projection
+stress::OJR_NoLabelInner / OJR_NoLabelInner_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJR_NoLabelMixed / OJR_NoLabelMixed_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJR_NoLabelOuter / OJR_NoLabelOuter_suite / expected_rows	same	same		b2-filter q-projection
 stress::OJR_NoLabelPlain / OJR_NoLabelPlain_suite / expected_rows	same	same		b2-filter b3-filter-via-join q-projection
 stress::OJT_Booked / OJT_Booked_suite / expected_rows	same	same		a2-join-chain q-projection
 stress::OJT_BookedIn / OJT_BookedIn_suite / expected_rows	same	same		a2-join-chain q-projection
-stress::OJT_NoAccInner / OJT_NoAccInner_suite / expected_rows	same	refused	b3-filter-via-join	b2-filter q-projection
-stress::OJT_NoAccOuter / OJT_NoAccOuter_suite / expected_rows	same	refused	b3-filter-via-join	b2-filter q-projection
+stress::OJT_NoAccInner / OJT_NoAccInner_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJT_NoAccOuter / OJT_NoAccOuter_suite / expected_rows	same	same		b2-filter q-projection
 stress::OJT_NoAccPlain / OJT_NoAccPlain_suite / expected_rows	same	same		b2-filter b3-filter-via-join q-projection
-stress::OJT_NoLabelInner / OJT_NoLabelInner_suite / expected_rows	same	refused	b3-filter-via-join	b2-filter q-projection
-stress::OJT_NoLabelMixed / OJT_NoLabelMixed_suite / expected_rows	same	refused	b3-filter-via-join	b2-filter q-projection
-stress::OJT_NoLabelOuter / OJT_NoLabelOuter_suite / expected_rows	same	refused	b3-filter-via-join	b2-filter q-projection
+stress::OJT_NoLabelInner / OJT_NoLabelInner_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJT_NoLabelMixed / OJT_NoLabelMixed_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJT_NoLabelOuter / OJT_NoLabelOuter_suite / expected_rows	same	same		b2-filter q-projection
 stress::OJT_NoLabelPlain / OJT_NoLabelPlain_suite / expected_rows	same	same		b2-filter b3-filter-via-join q-projection
 stress::OR_DSDeep_TradeReport / OR_DSDeep_TradeReport_suite / expected_rows	same	same		
 stress::OR_DSGroup_SalesCredit / OR_DSGroup_SalesCredit_suite / expected_rows	same	same		
@@ -4746,8 +4958,8 @@ stress::RMR_ExecutedLarge / RMR_ExecutedLarge_suite / expected_rows	same	same		q
 stress::RMR_Fill / RMR_Fill_suite / expected_rows	same	same		a6-embedded q-projection
 stress::RMR_FillLarge / RMR_FillLarge_suite / expected_rows	same	same		a6-embedded q-projection q-query-filter
 stress::RMR_FillTop / RMR_FillTop_suite / expected_rows	same	same		a6-embedded q-projection
-stress::RMR_IssuerFlags / RMR_IssuerFlags_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection
-stress::RMR_IssuersFlagged / RMR_IssuersFlagged_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection q-query-filter
+stress::RMR_IssuerFlags / RMR_IssuerFlags_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
+stress::RMR_IssuersFlagged / RMR_IssuersFlagged_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection q-query-filter
 stress::RMR_MixedUnion / RMR_MixedUnion_suite / expected_rows	same	same		q-projection q-query-filter
 stress::RMR_Priced / RMR_Priced_suite / expected_rows	same	same		q-derived-property q-projection
 stress::RMR_PricedExecuted / RMR_PricedExecuted_suite / expected_rows	same	same		q-projection q-query-filter
@@ -4773,8 +4985,8 @@ stress::RM_FillLarge / RM_FillLarge_suite / expected_rows	same	same		a6-embedded
 stress::RM_FillTop / RM_FillTop_suite / expected_rows	same	same		a6-embedded e5-relation-func q-projection
 stress::RM_Inline / RM_Inline_suite / expected_rows	same	same		a6-embedded a8-inline e5-relation-func q-projection
 stress::RM_InlineLarge / RM_InlineLarge_suite / expected_rows	same	same		a6-embedded a8-inline e5-relation-func q-projection q-query-filter
-stress::RM_IssuerFlags / RM_IssuerFlags_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer e5-relation-func q-projection
-stress::RM_IssuersFlagged / RM_IssuersFlagged_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer e5-relation-func q-projection q-query-filter
+stress::RM_IssuerFlags / RM_IssuerFlags_suite / expected_rows	same	same		a9-binding-transformer e5-relation-func q-projection
+stress::RM_IssuersFlagged / RM_IssuersFlagged_suite / expected_rows	same	same		a9-binding-transformer e5-relation-func q-projection q-query-filter
 stress::RM_JoinedDealDesk / RM_JoinedDealDesk_suite / expected_rows	same	same		c5-local-property e5-relation-func q-projection
 stress::RM_JoinedDeskActivity / RM_JoinedDeskActivity_suite / expected_rows	same	same		c5-local-property e5-relation-func q-emptiness-over-to-many q-projection
 stress::RM_JoinedEurDeals / RM_JoinedEurDeals_suite / expected_rows	same	same		c5-local-property e5-relation-func q-projection q-query-filter
@@ -4817,14 +5029,14 @@ stress::SC0_ScheduleAsOf / SC0_ScheduleAsOf_suite / expected_rows	same	same		b6-
 stress::SC1_ScheduleAsOf / SC1_ScheduleAsOf_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-derived-property q-milestoned-as-of q-projection q-qualified-property
 stress::SC2_ScheduleAsOf / SC2_ScheduleAsOf_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-derived-property q-milestoned-as-of q-projection q-qualified-property
 stress::SD_BigQty / SD_BigQty_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
-stress::SD_Body / SD_Body_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-projection
-stress::SD_BodyDates / SD_BodyDates_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-navigation-depth-3 q-projection
+stress::SD_Body / SD_Body_suite / expected_rows	same	same		a9-binding-transformer q-projection
+stress::SD_BodyDates / SD_BodyDates_suite / expected_rows	same	same		a9-binding-transformer q-navigation-depth-3 q-projection
 stress::SD_Dates / SD_Dates_suite / expected_rows	same	same		a3-dynafunction q-projection
 stress::SD_Explode / SD_Explode_suite / expected_rows	same	refused	a function lite does not have	d4-join-w-dynafunction q-projection
 stress::SD_ExplodeAny / SD_ExplodeAny_suite / expected_rows	same	refused	a function lite does not have	d4-join-w-dynafunction q-emptiness-over-to-many q-projection
 stress::SD_Fee / SD_Fee_suite / expected_rows	F90	same		a3-dynafunction q-projection
-stress::SD_Flatten / SD_Flatten_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-navigation-depth-3 q-projection
-stress::SD_FlattenLegs / SD_FlattenLegs_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-navigation-depth-3 q-projection
+stress::SD_Flatten / SD_Flatten_suite / expected_rows	same	refused	unnamed: execute: multi-hop navigation body.legs.venue through an embedded/slot head is n	a9-binding-transformer q-navigation-depth-3 q-projection
+stress::SD_FlattenLegs / SD_FlattenLegs_suite / expected_rows	same	refused	unnamed: execute: multi-hop navigation body.legs.hop through an embedded/slot head is not	a9-binding-transformer q-navigation-depth-3 q-projection
 stress::SD_HopList / SD_HopList_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection
 stress::SD_Index / SD_Index_suite / expected_rows	same	same		a3-dynafunction q-projection
 stress::SD_LegCount / SD_LegCount_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection
@@ -5409,13 +5621,13 @@ stress::TQ_EmptyOr_Hop / TQ_EmptyOr_Hop_suite / expected_rows	same	same		a5-enum
 stress::TQ_EmptyOr_Root / TQ_EmptyOr_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_InOrNotIn_Hop / TQ_InOrNotIn_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_InOrNotIn_Root / TQ_InOrNotIn_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_NotAnd_Hop / TQ_NotAnd_Hop_suite / expected_rows	same	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_NotAnd_Hop / TQ_NotAnd_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotAnd_Root / TQ_NotAnd_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEqBool_Hop / TQ_NotEqBool_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEqBool_Root / TQ_NotEqBool_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEq_Hop / TQ_NotEq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEq_Root / TQ_NotEq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_NotGt_Hop / TQ_NotGt_Hop_suite / expected_rows	same	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_NotGt_Hop / TQ_NotGt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotGt_Root / TQ_NotGt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInDate_Hop / TQ_NotInDate_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInDate_Root / TQ_NotInDate_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
@@ -5423,7 +5635,7 @@ stress::TQ_NotInGrade_Hop / TQ_NotInGrade_Hop_suite / expected_rows	same	same		a
 stress::TQ_NotInGrade_Root / TQ_NotInGrade_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInName_Hop / TQ_NotInName_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInName_Root / TQ_NotInName_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_NotLe_Hop / TQ_NotLe_Hop_suite / expected_rows	same	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_NotLe_Hop / TQ_NotLe_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotLe_Root / TQ_NotLe_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotNot_Hop / TQ_NotNot_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotNot_Root / TQ_NotNot_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
@@ -5757,8 +5969,8 @@ stress::UO_JoinChain / UO_JoinChain_suite / expected_rows	same	same		a2-join-cha
 stress::UO_JoinChainExpression / UO_JoinChainExpression_suite / expected_rows	same	same		a2-join-chain a3-dynafunction q-projection
 stress::UO_LiteralListCoalesce / UO_LiteralListCoalesce_suite / expected_rows	F83	same		a3-dynafunction q-projection
 stress::UO_LiteralListIn / UO_LiteralListIn_suite / expected_rows	F83	same		a3-dynafunction q-projection
-stress::UO_Merge / UO_Merge_suite / expected_rows	same	refused	u2-router-union	e6-operation-union q-projection
-stress::UO_MergeTds / UO_MergeTds_suite / expected_rows	same	refused	u2-router-union	e6-operation-union q-projection
+stress::UO_Merge / UO_Merge_suite / expected_rows	same	same		e6-operation-union q-projection
+stress::UO_MergeTds / UO_MergeTds_suite / expected_rows	same	same		e6-operation-union q-projection
 stress::UO_RouterUnion / UO_RouterUnion_suite / expected_rows	same	same		e6-operation-union q-projection
 stress::UO_RouterUnionTds / UO_RouterUnionTds_suite / expected_rows	same	same		e6-operation-union q-projection
 stress::UO_RouterUnionTree / UO_RouterUnionTree_suite / expected_rows	same	same		e6-operation-union q-graph-fetch

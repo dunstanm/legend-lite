@@ -8,10 +8,10 @@ load("//core:stress.bzl", "LINKED_PROJECTS", "STRESS_GENERATED")
 load("//tools/guards:defs.bzl", "guards_package")
 load("//tools/jars:defs.bzl", "file_list")
 
-# THE STRESS-CORPUS GENERATORS (spike S5). Twenty-three committed files in
+# THE STRESS-CORPUS GENERATORS (spike S5). Twenty-five committed files in
 # core/src/test/resources/stress are their outputs (core/stress.bzl's STRESS_GENERATED);
 # //core:update_stress_corpus writes them back and diff-tests them. Every input is declared: the
-# hand-written stress sources (//core:stress_sources -- the generated twenty-three excluded), the
+# hand-written stress sources (//core:stress_sources -- the generated twenty-five excluded), the
 # linked projects, and the hand-written queries 92 is generated from.
 
 # Every corpus module: the gates' library (the generators run on their own closures, below). Stdlib only, except
@@ -42,6 +42,7 @@ py_library(
         "intraday.py",
         "literals.py",
         "m2m.py",
+        "m2m_cross.py",
         "mapping_tests.py",
         "model.py",
         "oracle.py",
@@ -99,6 +100,7 @@ _BUILD_MODULES = [
     "intraday",
     "literals",
     "m2m",
+    "m2m_cross",
     "mapping_tests",
     "model",
     "oracle",
@@ -139,6 +141,7 @@ _DENSE_MODULES = [
     "graphs",
     "literals",
     "m2m",
+    "m2m_cross",
     "model",
     "oracle",
     "partition",
@@ -167,6 +170,7 @@ _DIFFERENTIAL_MODULES = [
     "graphs",
     "literals",
     "m2m",
+    "m2m_cross",
     "model",
     "oracle",
     "partition",

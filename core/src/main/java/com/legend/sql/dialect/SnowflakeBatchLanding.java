@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /** Snowflake's {@link BatchLanding}: each file is sent to a stage of the session's own, and one {@code COPY} reads it from
  *  there, checks each of its values and writes it. A {@code COPY} takes only some functions, and no query but over its
@@ -206,10 +207,11 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     }
 
     /** The table is described for {@link #columnsOf}: its catalog's view takes seconds to answer. The rows a batch looks for
-     *  lie together, apart from those that ended. */
+     *  lie together, each partition's by themselves: sorted by when they ended alone, they are spread among the others'. */
     private String kept(Act.Kept k) {
-        return statement(dialect.render(k.table())) + (k.open() == null ? "" : " CLUSTER BY (" + dialect.ddlIdentifier(
-                k.open().closedBy().name(), k.open().closedBy().declaredQuoted()) + ")") + "; DESC TABLE " + named(k.table())
+        return statement(dialect.render(k.table())) + (k.open() == null ? "" : " CLUSTER BY (" + Stream.concat(
+                k.open().partitions().stream(), Stream.of(k.open().closedBy())).map(c -> dialect.ddlIdentifier(c.name(),
+                        c.declaredQuoted())).collect(Collectors.joining(", ")) + ")") + "; DESC TABLE " + named(k.table())
                 + "; " + asDeclared(k.table(), new SqlDdl.CreateTable(null, k.table().table(), NameQuoting.BARE,
                         k.table().columns(), true)).sql() + "; ";
     }
