@@ -522,18 +522,18 @@ stress::CM_Two_ExtendsOwn_Chained_Key_Bitemporal_Where_Cut_Graph / CM_Two_Extend
 stress::CM_Two_ExtendsOwn_Distinct_Kept / CM_Two_ExtendsOwn_Distinct_Kept_suite / expected_rows	same	same		cm-extends-own cm-rows-distinct cm-sets-two cm-then-kept
 stress::CM_Two_ExtendsOwn_Embedded_Filter_Processing_Exists / CM_Two_ExtendsOwn_Embedded_Filter_Processing_Exists_suite / expected_rows	same	same		cm-asks-exists cm-dates-processing cm-extends-own cm-property-embedded cm-rows-filter cm-sets-two
 stress::CM_Two_ExtendsOwn_Expression_JoinFilter_Bitemporal_Grouped / CM_Two_ExtendsOwn_Expression_JoinFilter_Bitemporal_Grouped_suite / expected_rows	same	same		cm-asks-group cm-dates-both cm-extends-own cm-property-expression cm-rows-joinfilter cm-sets-two
-stress::CM_Two_ExtendsOwn_Included_Association / CM_Two_ExtendsOwn_Included_Association_suite / expected_rows	same	refused	a property lite looks for in another mapping of the class	cm-extends-own cm-place-included cm-property-association cm-sets-two
-stress::CM_Two_ExtendsOwn_Included_Association_Exists_Totals_Relation / CM_Two_ExtendsOwn_Included_Association_Exists_Totals_Relation_suite / expected_rows	same	refused	a property lite looks for in another mapping of the class	cm-asks-exists cm-extends-own cm-form-relation cm-place-included cm-property-association cm-sets-two cm-then-totals
+stress::CM_Two_ExtendsOwn_Included_Association / CM_Two_ExtendsOwn_Included_Association_suite / expected_rows	same	same		cm-extends-own cm-place-included cm-property-association cm-sets-two
+stress::CM_Two_ExtendsOwn_Included_Association_Exists_Totals_Relation / CM_Two_ExtendsOwn_Included_Association_Exists_Totals_Relation_suite / expected_rows	same	same		cm-asks-exists cm-extends-own cm-form-relation cm-place-included cm-property-association cm-sets-two cm-then-totals
 stress::CM_Two_ExtendsOwn_Included_Distinct_Bitemporal_Matched / CM_Two_ExtendsOwn_Included_Distinct_Bitemporal_Matched_suite / expected_rows	same	same		cm-dates-both cm-extends-own cm-place-included cm-rows-distinct cm-sets-two cm-then-matched
 stress::CM_Two_ExtendsOwn_Included_Inline_Key_Reached_Kept / CM_Two_ExtendsOwn_Included_Inline_Key_Reached_Kept_suite / expected_rows	same	same		cm-asks-reached cm-extends-own cm-place-included cm-property-inline cm-rows-key cm-sets-two cm-then-kept
-stress::CM_Two_ExtendsOwn_Nested_Association_JoinFilter_Bitemporal_Present_Cut_Graph / CM_Two_ExtendsOwn_Nested_Association_JoinFilter_Bitemporal_Present_Cut_Graph_suite / expected_rows	same	refused	a property lite looks for in another mapping of the class	cm-asks-present cm-dates-both cm-extends-own cm-form-graph cm-place-nested cm-property-association cm-rows-joinfilter cm-sets-two cm-then-cut
+stress::CM_Two_ExtendsOwn_Nested_Association_JoinFilter_Bitemporal_Present_Cut_Graph / CM_Two_ExtendsOwn_Nested_Association_JoinFilter_Bitemporal_Present_Cut_Graph_suite / expected_rows	same	same		cm-asks-present cm-dates-both cm-extends-own cm-form-graph cm-place-nested cm-property-association cm-rows-joinfilter cm-sets-two cm-then-cut
 stress::CM_Two_ExtendsOwn_Nested_Case_Business_Extended / CM_Two_ExtendsOwn_Nested_Case_Business_Extended_suite / expected_rows	same	same		cm-dates-business cm-extends-own cm-place-nested cm-property-case cm-sets-two cm-then-extended
 stress::CM_Two_ExtendsOwn_Split_ToMany_JoinFilter_Back_Ranked / CM_Two_ExtendsOwn_Split_ToMany_JoinFilter_Back_Ranked_suite / expected_rows	same	same		cm-asks-back cm-extends-own cm-place-split cm-property-tomany cm-rows-joinfilter cm-sets-two cm-then-ranked
 stress::CM_Two_ExtendsOwn_Split_ToMany_Key_Bitemporal_Reached / CM_Two_ExtendsOwn_Split_ToMany_Key_Bitemporal_Reached_suite / expected_rows	same	same		cm-asks-reached cm-dates-both cm-extends-own cm-place-split cm-property-tomany cm-rows-key cm-sets-two
 stress::CM_Two_ExtendsOwn_Split_ToOne_Key_Business_Back_Unique / CM_Two_ExtendsOwn_Split_ToOne_Key_Business_Back_Unique_suite / expected_rows	same	same		cm-asks-back cm-dates-business cm-extends-own cm-place-split cm-property-toone cm-rows-key cm-sets-two cm-then-unique
 stress::CM_Two_ExtendsOwn_ToOne_JoinFilter_Business_Relation / CM_Two_ExtendsOwn_ToOne_JoinFilter_Business_Relation_suite / expected_rows	same	same		cm-dates-business cm-extends-own cm-form-relation cm-property-toone cm-rows-joinfilter cm-sets-two
 stress::CM_Two_ExtendsSuper_Chained_Processing_Reached_Relation / CM_Two_ExtendsSuper_Chained_Processing_Reached_Relation_suite / expected_rows	same	same		cm-asks-reached cm-dates-processing cm-extends-super cm-form-relation cm-property-chained cm-sets-two
-stress::CM_Two_ExtendsSuper_Included_Association_Graph / CM_Two_ExtendsSuper_Included_Association_Graph_suite / expected_rows	same	refused	a property lite finds no mapping for	cm-extends-super cm-form-graph cm-place-included cm-property-association cm-sets-two
+stress::CM_Two_ExtendsSuper_Included_Association_Graph / CM_Two_ExtendsSuper_Included_Association_Graph_suite / expected_rows	same	same		cm-extends-super cm-form-graph cm-place-included cm-property-association cm-sets-two
 stress::CM_Two_ExtendsSuper_Included_Expression_Distinct_Processing_Doubled_Relation / CM_Two_ExtendsSuper_Included_Expression_Distinct_Processing_Doubled_Relation_suite / expected_rows	same	same		cm-dates-processing cm-extends-super cm-form-relation cm-place-included cm-property-expression cm-rows-distinct cm-sets-two cm-then-doubled
 stress::CM_Two_ExtendsSuper_Included_Inline_JoinFilter_Bitemporal_Grouped / CM_Two_ExtendsSuper_Included_Inline_JoinFilter_Bitemporal_Grouped_suite / expected_rows	same	same		cm-asks-group cm-dates-both cm-extends-super cm-place-included cm-property-inline cm-rows-joinfilter cm-sets-two
 stress::CM_Two_ExtendsSuper_Joined_Key_Business_Absent_Relation / CM_Two_ExtendsSuper_Joined_Key_Business_Absent_Relation_suite / expected_rows	same	same		cm-asks-absent cm-dates-business cm-extends-super cm-form-relation cm-property-joined cm-rows-key cm-sets-two
@@ -579,7 +579,7 @@ stress::CM_Union_ExtendsDeep_Split_ToOne_Key_Exists_Slice / CM_Union_ExtendsDeep
 stress::CM_Union_ExtendsOwn_Included_Embedded_Bitemporal_Where_Ranked / CM_Union_ExtendsOwn_Included_Embedded_Bitemporal_Where_Ranked_suite / expected_rows	same	same		cm-asks-filter cm-dates-both cm-extends-own cm-place-included cm-property-embedded cm-sets-union cm-then-ranked
 stress::CM_Union_ExtendsOwn_Included_Inline_Key_Bitemporal_Back_Slice_Graph / CM_Union_ExtendsOwn_Included_Inline_Key_Bitemporal_Back_Slice_Graph_suite / expected_rows	same	same		cm-asks-back cm-dates-both cm-extends-own cm-form-graph cm-place-included cm-property-inline cm-rows-key cm-sets-union cm-then-slice
 stress::CM_Union_ExtendsOwn_Included_Inline_Key_Where_Matched / CM_Union_ExtendsOwn_Included_Inline_Key_Where_Matched_suite / expected_rows	same	same		cm-asks-filter cm-extends-own cm-place-included cm-property-inline cm-rows-key cm-sets-union cm-then-matched
-stress::CM_Union_ExtendsOwn_Nested_Association_Bitemporal_Absent_Graph / CM_Union_ExtendsOwn_Nested_Association_Bitemporal_Absent_Graph_suite / expected_rows	same	refused	a property lite finds no mapping for	cm-asks-absent cm-dates-both cm-extends-own cm-form-graph cm-place-nested cm-property-association cm-sets-union
+stress::CM_Union_ExtendsOwn_Nested_Association_Bitemporal_Absent_Graph / CM_Union_ExtendsOwn_Nested_Association_Bitemporal_Absent_Graph_suite / expected_rows	same	same		cm-asks-absent cm-dates-both cm-extends-own cm-form-graph cm-place-nested cm-property-association cm-sets-union
 stress::CM_Union_ExtendsOwn_Nested_Chained_JoinFilter_Bitemporal_Absent_Graph / CM_Union_ExtendsOwn_Nested_Chained_JoinFilter_Bitemporal_Absent_Graph_suite / expected_rows	same	same		cm-asks-absent cm-dates-both cm-extends-own cm-form-graph cm-place-nested cm-property-chained cm-rows-joinfilter cm-sets-union
 stress::CM_Union_ExtendsOwn_Nested_Chained_JoinFilter_Business_Where_Ranked / CM_Union_ExtendsOwn_Nested_Chained_JoinFilter_Business_Where_Ranked_suite / expected_rows	same	same		cm-asks-filter cm-dates-business cm-extends-own cm-place-nested cm-property-chained cm-rows-joinfilter cm-sets-union cm-then-ranked
 stress::CM_Union_ExtendsOwn_Nested_Enum_JoinFilter_Processing_Back_Slice_Relation / CM_Union_ExtendsOwn_Nested_Enum_JoinFilter_Processing_Back_Slice_Relation_suite / expected_rows	same	same		cm-asks-back cm-dates-processing cm-extends-own cm-form-relation cm-place-nested cm-property-enum cm-rows-joinfilter cm-sets-union cm-then-slice
@@ -3968,8 +3968,8 @@ stress::H_Bond / H_Bond_suite / expected_rows	same	same		b2-filter b9-extends-id
 stress::H_Instrument / H_Instrument_suite / expected_rows	same	same		b6-primarykey q-projection
 stress::H_InstrumentReach / H_InstrumentReach_suite / expected_rows	same	same		a2-join-chain a3-dynafunction a4-dyna-over-join b2-filter b3-filter-via-join d6-filter q-projection
 stress::H_Issuer / H_Issuer_suite / expected_rows	same	same		a6-embedded b6-primarykey q-projection
-stress::H_IssuerBinding / H_IssuerBinding_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer b6-primarykey q-projection
-stress::H_IssuerBindingBool / H_IssuerBindingBool_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer b6-primarykey q-projection
+stress::H_IssuerBinding / H_IssuerBinding_suite / expected_rows	same	same		a9-binding-transformer b6-primarykey q-projection
+stress::H_IssuerBindingBool / H_IssuerBindingBool_suite / expected_rows	same	same		a9-binding-transformer b6-primarykey q-projection
 stress::H_IssuerLabel / H_IssuerLabel_suite / expected_rows	same	same		a3-dynafunction b4-distinct q-projection
 stress::H_IssuerProd / H_IssuerProd_suite / expected_rows	same	same		a6-embedded b6-primarykey c2-store-substitution q-projection
 stress::H_Option / H_Option_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-projection
@@ -4518,6 +4518,218 @@ stress::MT_Shaped / RM_Ranked / expected_rows	same	same
 stress::MT_Twins / RMR_Deals / expected_rows	same	same		
 stress::MT_Twins / RMR_Executed / expected_rows	same	same		
 stress::MU0_MonetaryTrade / MU0_MonetaryTrade_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
+stress::MXC_Band_Absent_Union_Link1 / MXC_Band_Absent_Union_Link1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Band_Compute_Included_Link2 / MXC_Band_Compute_Included_Link2_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Band_Counted_KeptByDesk_Many2 / MXC_Band_Counted_KeptByDesk_Many2_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_Band_Differs_Plain_Root1 / MXC_Band_Differs_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Band_Distinct_Kept_Root1 / MXC_Band_Distinct_Kept_Root1_suite / expected_rows	same	same		
+stress::MXC_Band_Equals_KeptByDesk_Root1 / MXC_Band_Equals_KeptByDesk_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Band_Exists_Union_Many2 / MXC_Band_Exists_Union_Many2_suite / expected_rows	F86	refused	a model-to-model object used as a whole value	
+stress::MXC_Band_Groups_Plain_Link2 / MXC_Band_Groups_Plain_Link2_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Band_Project_Routed_Same2 / MXC_Band_Project_Routed_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Band_Top_KeptByDesk_Root2 / MXC_Band_Top_KeptByDesk_Root2_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Band_TreeKept_Plain_Link1 / MXC_Band_TreeKept_Plain_Link1_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Band_Tree_Included_Many2 / MXC_Band_Tree_Included_Many2_suite / expected_rows	same	same		
+stress::MXC_DayOf_Above_Plain_Root1 / MXC_DayOf_Above_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_DayOf_Absent_Union_Link2 / MXC_DayOf_Absent_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_Compute_KeptByDesk_Same1 / MXC_DayOf_Compute_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_DayOf_Counted_Plain_Many1 / MXC_DayOf_Counted_Plain_Many1_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_DayOf_Differs_Kept_Link2 / MXC_DayOf_Differs_Kept_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_Distinct_Union_Link2 / MXC_DayOf_Distinct_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_Equals_Routed_Root1 / MXC_DayOf_Equals_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_DayOf_Exists_Union_Many1 / MXC_DayOf_Exists_Union_Many1_suite / expected_rows	F86	refused	a model-to-model object used as a whole value	
+stress::MXC_DayOf_Groups_Included_Root1 / MXC_DayOf_Groups_Included_Root1_suite / expected_rows	same	same		
+stress::MXC_DayOf_Project_Kept_Many2 / MXC_DayOf_Project_Kept_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_Top_KeptByDesk_Root1 / MXC_DayOf_Top_KeptByDesk_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_DayOf_Total_KeptByDesk_Same2 / MXC_DayOf_Total_KeptByDesk_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_TreeKept_Routed_Link1 / MXC_DayOf_TreeKept_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DayOf_Tree_Kept_Link2 / MXC_DayOf_Tree_Kept_Link2_suite / expected_rows	same	same		
+stress::MXC_DeskName_Absent_Routed_Link1 / MXC_DeskName_Absent_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_Compute_KeptByDesk_Link2 / MXC_DeskName_Compute_KeptByDesk_Link2_suite / expected_rows	F163	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_Counted_Included_Many1 / MXC_DeskName_Counted_Included_Many1_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_DeskName_Differs_Union_Same1 / MXC_DeskName_Differs_Union_Same1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_Distinct_Kept_Root2 / MXC_DeskName_Distinct_Kept_Root2_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_DeskName_Equals_Plain_Same2 / MXC_DeskName_Equals_Plain_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_Exists_Included_Many2 / MXC_DeskName_Exists_Included_Many2_suite / expected_rows	same	refused	a model-to-model object used as a whole value	
+stress::MXC_DeskName_Groups_Routed_Root1 / MXC_DeskName_Groups_Routed_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_DeskName_Project_Kept_Link2 / MXC_DeskName_Project_Kept_Link2_suite / expected_rows	F68	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_TreeKept_Included_Same2 / MXC_DeskName_TreeKept_Included_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_DeskName_Tree_Union_Root2 / MXC_DeskName_Tree_Union_Root2_suite / expected_rows	F86	refused	m5-m2m-transform	
+stress::MXC_FeesDoubled_Above_Included_Root2 / MXC_FeesDoubled_Above_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_FeesDoubled_Absent_KeptByDesk_Same1 / MXC_FeesDoubled_Absent_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_FeesDoubled_Compute_KeptByDesk_Link1 / MXC_FeesDoubled_Compute_KeptByDesk_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Counted_Union_Many2 / MXC_FeesDoubled_Counted_Union_Many2_suite / expected_rows	F86	refused	a property lite looks for in another mapping of the class	
+stress::MXC_FeesDoubled_Differs_Plain_Link1 / MXC_FeesDoubled_Differs_Plain_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Distinct_Routed_Link1 / MXC_FeesDoubled_Distinct_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Equals_Plain_Link2 / MXC_FeesDoubled_Equals_Plain_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Exists_Included_Many2 / MXC_FeesDoubled_Exists_Included_Many2_suite / expected_rows	same	refused	a model-to-model object used as a whole value	
+stress::MXC_FeesDoubled_Groups_Kept_Root1 / MXC_FeesDoubled_Groups_Kept_Root1_suite / expected_rows	same	same		
+stress::MXC_FeesDoubled_Project_Included_Many2 / MXC_FeesDoubled_Project_Included_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Total_Union_Same1 / MXC_FeesDoubled_Total_Union_Same1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_TreeKept_Kept_Link2 / MXC_FeesDoubled_TreeKept_Kept_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_FeesDoubled_Tree_Routed_Many1 / MXC_FeesDoubled_Tree_Routed_Many1_suite / expected_rows	same	same		
+stress::MXC_Gross_Above_Kept_Same2 / MXC_Gross_Above_Kept_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Gross_Absent_KeptByDesk_Link1 / MXC_Gross_Absent_KeptByDesk_Link1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Gross_Compute_Union_Root2 / MXC_Gross_Compute_Union_Root2_suite / expected_rows	F86	same		
+stress::MXC_Gross_Counted_Routed_Many1 / MXC_Gross_Counted_Routed_Many1_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_Gross_Differs_KeptByDesk_Link1 / MXC_Gross_Differs_KeptByDesk_Link1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Gross_Distinct_Included_Same2 / MXC_Gross_Distinct_Included_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Gross_Equals_Union_Root2 / MXC_Gross_Equals_Union_Root2_suite / expected_rows	F86	same		
+stress::MXC_Gross_Exists_Plain_Many1 / MXC_Gross_Exists_Plain_Many1_suite / expected_rows	same	refused	a model-to-model object used as a whole value	
+stress::MXC_Gross_Groups_Plain_Root1 / MXC_Gross_Groups_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Gross_Project_KeptByDesk_Root1 / MXC_Gross_Project_KeptByDesk_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Gross_Top_Kept_Root2 / MXC_Gross_Top_Kept_Root2_suite / expected_rows	same	same		
+stress::MXC_Gross_Total_Routed_Root1 / MXC_Gross_Total_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Gross_TreeKept_Plain_Link1 / MXC_Gross_TreeKept_Plain_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Gross_Tree_Plain_Many1 / MXC_Gross_Tree_Plain_Many1_suite / expected_rows	same	same		
+stress::MXC_Kind_Absent_Kept_Link2 / MXC_Kind_Absent_Kept_Link2_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Kind_Compute_Union_Same2 / MXC_Kind_Compute_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Kind_Counted_Union_Many2 / MXC_Kind_Counted_Union_Many2_suite / expected_rows	F86	refused	a property lite looks for in another mapping of the class	
+stress::MXC_Kind_Differs_Kept_Same2 / MXC_Kind_Differs_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Kind_Distinct_Plain_Same1 / MXC_Kind_Distinct_Plain_Same1_suite / expected_rows	same	same		
+stress::MXC_Kind_Equals_Union_Link1 / MXC_Kind_Equals_Union_Link1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Kind_Exists_KeptByDesk_Many1 / MXC_Kind_Exists_KeptByDesk_Many1_suite / expected_rows	same	refused	a model-to-model object used as a whole value	
+stress::MXC_Kind_Groups_Kept_Root2 / MXC_Kind_Groups_Kept_Root2_suite / expected_rows	same	same		
+stress::MXC_Kind_Project_KeptByDesk_Many2 / MXC_Kind_Project_KeptByDesk_Many2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Kind_TreeKept_Included_Link1 / MXC_Kind_TreeKept_Included_Link1_suite / expected_rows	F8	refused	m5-m2m-nested-set	
+stress::MXC_Kind_Tree_Routed_Many2 / MXC_Kind_Tree_Routed_Many2_suite / expected_rows	same	same		
+stress::MXC_Large_Absent_Kept_Same2 / MXC_Large_Absent_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Large_Compute_Kept_Same2 / MXC_Large_Compute_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Large_Distinct_Routed_Root1 / MXC_Large_Distinct_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Large_Groups_Union_Same2 / MXC_Large_Groups_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Large_Holds_Included_Same1 / MXC_Large_Holds_Included_Same1_suite / expected_rows	same	same		
+stress::MXC_Large_Holds_KeptByDesk_Root2 / MXC_Large_Holds_KeptByDesk_Root2_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Large_Holds_Kept_Same1 / MXC_Large_Holds_Kept_Same1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Large_Holds_Plain_Same2 / MXC_Large_Holds_Plain_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Large_Holds_Routed_Link2 / MXC_Large_Holds_Routed_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Large_Holds_Union_Same2 / MXC_Large_Holds_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Large_Project_Union_Many2 / MXC_Large_Project_Union_Many2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Large_Tree_Kept_Many2 / MXC_Large_Tree_Kept_Many2_suite / expected_rows	same	same		
+stress::MXC_PartyName_Absent_Included_Root1 / MXC_PartyName_Absent_Included_Root1_suite / expected_rows	F161	refused	m5-m2m-transform	
+stress::MXC_PartyName_Compute_Plain_Same1 / MXC_PartyName_Compute_Plain_Same1_suite / expected_rows	F68	refused	m5-m2m-transform	
+stress::MXC_PartyName_Counted_Union_Many2 / MXC_PartyName_Counted_Union_Many2_suite / expected_rows	F86	refused	a property lite looks for in another mapping of the class	
+stress::MXC_PartyName_Differs_Routed_Link1 / MXC_PartyName_Differs_Routed_Link1_suite / expected_rows	F161	refused	m5-m2m-nested-set	
+stress::MXC_PartyName_Distinct_Plain_Same1 / MXC_PartyName_Distinct_Plain_Same1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_PartyName_Equals_Plain_Root1 / MXC_PartyName_Equals_Plain_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_PartyName_Exists_Kept_Many1 / MXC_PartyName_Exists_Kept_Many1_suite / expected_rows	same	refused	a model-to-model object used as a whole value	
+stress::MXC_PartyName_Groups_Routed_Link1 / MXC_PartyName_Groups_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_PartyName_Project_Kept_Many2 / MXC_PartyName_Project_Kept_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_PartyName_TreeKept_KeptByDesk_Link1 / MXC_PartyName_TreeKept_KeptByDesk_Link1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_PartyName_Tree_KeptByDesk_Many1 / MXC_PartyName_Tree_KeptByDesk_Many1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Qty_Above_Union_Link2 / MXC_Qty_Above_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Absent_KeptByDesk_Same1 / MXC_Qty_Absent_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_Qty_Compute_Included_Same2 / MXC_Qty_Compute_Included_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Counted_Routed_Many1 / MXC_Qty_Counted_Routed_Many1_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_Qty_Differs_Kept_Same2 / MXC_Qty_Differs_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Distinct_KeptByDesk_Same2 / MXC_Qty_Distinct_KeptByDesk_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Equals_Kept_Same2 / MXC_Qty_Equals_Kept_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Exists_Routed_Many1 / MXC_Qty_Exists_Routed_Many1_suite / expected_rows	same	refused	a model-to-model object used as a whole value	
+stress::MXC_Qty_Groups_Union_Root1 / MXC_Qty_Groups_Union_Root1_suite / expected_rows	F86	same		
+stress::MXC_Qty_Project_Included_Root2 / MXC_Qty_Project_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_Qty_Top_Plain_Root1 / MXC_Qty_Top_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Qty_Total_Included_Link1 / MXC_Qty_Total_Included_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Qty_TreeKept_Union_Link2 / MXC_Qty_TreeKept_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Qty_Tree_Included_Many2 / MXC_Qty_Tree_Included_Many2_suite / expected_rows	same	same		
+stress::MXC_Ref_Absent_Plain_Link1 / MXC_Ref_Absent_Plain_Link1_suite / expected_rows	F54	refused	m5-m2m-nested-set	
+stress::MXC_Ref_Compute_Included_Root2 / MXC_Ref_Compute_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_Ref_Counted_Routed_Many2 / MXC_Ref_Counted_Routed_Many2_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_Ref_Differs_Plain_Link1 / MXC_Ref_Differs_Plain_Link1_suite / expected_rows	F54	refused	m5-m2m-nested-set	
+stress::MXC_Ref_Distinct_Union_Root2 / MXC_Ref_Distinct_Union_Root2_suite / expected_rows	F86	same		
+stress::MXC_Ref_Equals_Union_Same2 / MXC_Ref_Equals_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Ref_Exists_Kept_Many2 / MXC_Ref_Exists_Kept_Many2_suite / expected_rows	same	refused	a model-to-model object used as a whole value	
+stress::MXC_Ref_Groups_KeptByDesk_Same1 / MXC_Ref_Groups_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_Ref_Project_Included_Many1 / MXC_Ref_Project_Included_Many1_suite / expected_rows	F54	refused	m5-m2m-nested-set	
+stress::MXC_Ref_Top_Included_Root2 / MXC_Ref_Top_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_Ref_TreeKept_Kept_Root2 / MXC_Ref_TreeKept_Kept_Root2_suite / expected_rows	same	same		
+stress::MXC_Ref_Tree_Union_Many2 / MXC_Ref_Tree_Union_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Role_Absent_Routed_Same1 / MXC_Role_Absent_Routed_Same1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Role_Counted_Kept_Many2 / MXC_Role_Counted_Kept_Many2_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_Role_Differs_Routed_Root2 / MXC_Role_Differs_Routed_Root2_suite / expected_rows	same	same		
+stress::MXC_Role_Distinct_KeptByDesk_Link2 / MXC_Role_Distinct_KeptByDesk_Link2_suite / expected_rows	F87	refused	m5-m2m-nested-set	
+stress::MXC_Role_Equals_Kept_Link2 / MXC_Role_Equals_Kept_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Role_Exists_Kept_Many1 / MXC_Role_Exists_Kept_Many1_suite / expected_rows	same	refused	a model-to-model object used as a whole value	
+stress::MXC_Role_Groups_Plain_Root1 / MXC_Role_Groups_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Role_Project_Union_Many1 / MXC_Role_Project_Union_Many1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Role_TreeKept_Plain_Same2 / MXC_Role_TreeKept_Plain_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Role_Tree_Included_Root1 / MXC_Role_Tree_Included_Root1_suite / expected_rows	same	same		
+stress::MXC_Sliced_Above_Plain_Same2 / MXC_Sliced_Above_Plain_Same2_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Absent_KeptByDesk_Same2 / MXC_Sliced_Absent_KeptByDesk_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Compute_KeptByDesk_Same1 / MXC_Sliced_Compute_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_Sliced_Counted_Kept_Many1 / MXC_Sliced_Counted_Kept_Many1_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_Sliced_Differs_Kept_Same2 / MXC_Sliced_Differs_Kept_Same2_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Distinct_Plain_Root1 / MXC_Sliced_Distinct_Plain_Root1_suite / expected_rows	F82	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Sliced_Equals_Union_Same2 / MXC_Sliced_Equals_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Exists_Included_Many2 / MXC_Sliced_Exists_Included_Many2_suite / expected_rows	F162	refused	a model-to-model object used as a whole value	
+stress::MXC_Sliced_Groups_Plain_Link1 / MXC_Sliced_Groups_Plain_Link1_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Project_Kept_Root2 / MXC_Sliced_Project_Kept_Root2_suite / expected_rows	F82	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Sliced_Top_Routed_Root2 / MXC_Sliced_Top_Routed_Root2_suite / expected_rows	F82	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Sliced_Total_Routed_Root2 / MXC_Sliced_Total_Routed_Root2_suite / expected_rows	F82	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Sliced_TreeKept_Union_Link1 / MXC_Sliced_TreeKept_Union_Link1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Sliced_Tree_Included_Many2 / MXC_Sliced_Tree_Included_Many2_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Slices_Above_KeptByDesk_Link1 / MXC_Slices_Above_KeptByDesk_Link1_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Absent_Plain_Link1 / MXC_Slices_Absent_Plain_Link1_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Compute_Included_Same2 / MXC_Slices_Compute_Included_Same2_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Counted_Plain_Many2 / MXC_Slices_Counted_Plain_Many2_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_Slices_Differs_Included_Same2 / MXC_Slices_Differs_Included_Same2_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Distinct_Plain_Same1 / MXC_Slices_Distinct_Plain_Same1_suite / expected_rows	F162	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Slices_Equals_Union_Link1 / MXC_Slices_Equals_Union_Link1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Exists_Included_Many2 / MXC_Slices_Exists_Included_Many2_suite / expected_rows	F162	refused	a model-to-model object used as a whole value	
+stress::MXC_Slices_Groups_Kept_Root2 / MXC_Slices_Groups_Kept_Root2_suite / expected_rows	F162	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Slices_Project_Included_Many2 / MXC_Slices_Project_Included_Many2_suite / expected_rows	F162	refused	m5-m2m-nested-set	
+stress::MXC_Slices_Top_KeptByDesk_Root1 / MXC_Slices_Top_KeptByDesk_Root1_suite / expected_rows	F162	refused	m5-m2m-transform	
+stress::MXC_Slices_Total_Kept_Root2 / MXC_Slices_Total_Kept_Root2_suite / expected_rows	F162	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Slices_TreeKept_Routed_Root2 / MXC_Slices_TreeKept_Routed_Root2_suite / expected_rows	F162	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Slices_Tree_Included_Many2 / MXC_Slices_Tree_Included_Many2_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	
+stress::MXC_Status_Absent_Routed_Link1 / MXC_Status_Absent_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Status_Compute_Routed_Link1 / MXC_Status_Compute_Routed_Link1_suite / expected_rows	F68	refused	m5-m2m-nested-set	
+stress::MXC_Status_Counted_Kept_Many1 / MXC_Status_Counted_Kept_Many1_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_Status_Differs_Included_Same2 / MXC_Status_Differs_Included_Same2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Status_Distinct_Union_Link2 / MXC_Status_Distinct_Union_Link2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Status_Equals_Plain_Root1 / MXC_Status_Equals_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Status_Exists_KeptByDesk_Many1 / MXC_Status_Exists_KeptByDesk_Many1_suite / expected_rows	same	refused	a model-to-model object used as a whole value	
+stress::MXC_Status_Groups_Routed_Root1 / MXC_Status_Groups_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Status_Project_Plain_Root1 / MXC_Status_Project_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Status_Top_KeptByDesk_Root1 / MXC_Status_Top_KeptByDesk_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Status_TreeKept_Plain_Link2 / MXC_Status_TreeKept_Plain_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Status_Tree_Union_Many2 / MXC_Status_Tree_Union_Many2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tag_Absent_KeptByDesk_Same1 / MXC_Tag_Absent_KeptByDesk_Same1_suite / expected_rows	F160	refused	m5-m2m-transform	
+stress::MXC_Tag_Compute_Routed_Root1 / MXC_Tag_Compute_Routed_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Tag_Counted_Plain_Many1 / MXC_Tag_Counted_Plain_Many1_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_Tag_Differs_Plain_Root1 / MXC_Tag_Differs_Plain_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Tag_Distinct_Routed_Link2 / MXC_Tag_Distinct_Routed_Link2_suite / expected_rows	F54	refused	m5-m2m-nested-set	
+stress::MXC_Tag_Equals_KeptByDesk_Same2 / MXC_Tag_Equals_KeptByDesk_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_Tag_Exists_Union_Many1 / MXC_Tag_Exists_Union_Many1_suite / expected_rows	F86	refused	a model-to-model object used as a whole value	
+stress::MXC_Tag_Groups_Included_Root2 / MXC_Tag_Groups_Included_Root2_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Tag_Project_Included_Many1 / MXC_Tag_Project_Included_Many1_suite / expected_rows	F54	refused	m5-m2m-nested-set	
+stress::MXC_Tag_Top_Union_Same2 / MXC_Tag_Top_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Tag_TreeKept_Routed_Root1 / MXC_Tag_TreeKept_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Tag_Tree_Kept_Same2 / MXC_Tag_Tree_Kept_Same2_suite / expected_rows	same	refused	q-graph-fetch	
+stress::MXC_Tripled_Above_Routed_Root2 / MXC_Tripled_Above_Routed_Root2_suite / expected_rows	same	refused	m5-m2m-derived-source-property	
+stress::MXC_Tripled_Absent_Kept_Link2 / MXC_Tripled_Absent_Kept_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Compute_KeptByDesk_Root1 / MXC_Tripled_Compute_KeptByDesk_Root1_suite / expected_rows	same	refused	m5-m2m-transform	
+stress::MXC_Tripled_Counted_Routed_Many1 / MXC_Tripled_Counted_Routed_Many1_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_Tripled_Differs_Routed_Link1 / MXC_Tripled_Differs_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Distinct_Routed_Link1 / MXC_Tripled_Distinct_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Equals_Included_Link1 / MXC_Tripled_Equals_Included_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Exists_KeptByDesk_Many1 / MXC_Tripled_Exists_KeptByDesk_Many1_suite / expected_rows	same	refused	a model-to-model object used as a whole value	
+stress::MXC_Tripled_Groups_Included_Link2 / MXC_Tripled_Groups_Included_Link2_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Project_KeptByDesk_Link1 / MXC_Tripled_Project_KeptByDesk_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Top_Union_Same1 / MXC_Tripled_Top_Union_Same1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Total_Plain_Same1 / MXC_Tripled_Total_Plain_Same1_suite / expected_rows	same	refused	m5-m2m-derived-source-property	
+stress::MXC_Tripled_TreeKept_Included_Same2 / MXC_Tripled_TreeKept_Included_Same2_suite / expected_rows	F84	refused	m5-m2m-nested-set	
+stress::MXC_Tripled_Tree_KeptByDesk_Link1 / MXC_Tripled_Tree_KeptByDesk_Link1_suite / expected_rows	F84	refused	m5-m2m-transform	
+stress::MXC_TypeLower_Absent_Routed_Same1 / MXC_TypeLower_Absent_Routed_Same1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Compute_Kept_Same2 / MXC_TypeLower_Compute_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Counted_KeptByDesk_Many1 / MXC_TypeLower_Counted_KeptByDesk_Many1_suite / expected_rows	F43	refused	a property lite looks for in another mapping of the class	
+stress::MXC_TypeLower_Differs_Kept_Same2 / MXC_TypeLower_Differs_Kept_Same2_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Distinct_Plain_Same1 / MXC_TypeLower_Distinct_Plain_Same1_suite / expected_rows	same	same		
+stress::MXC_TypeLower_Equals_Union_Same2 / MXC_TypeLower_Equals_Union_Same2_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Exists_Plain_Many2 / MXC_TypeLower_Exists_Plain_Many2_suite / expected_rows	same	refused	a model-to-model object used as a whole value	
+stress::MXC_TypeLower_Groups_Routed_Same1 / MXC_TypeLower_Groups_Routed_Same1_suite / expected_rows	F160	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Project_Union_Many1 / MXC_TypeLower_Project_Union_Many1_suite / expected_rows	F86	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Top_Included_Root2 / MXC_TypeLower_Top_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_TypeLower_TreeKept_Routed_Link1 / MXC_TypeLower_TreeKept_Routed_Link1_suite / expected_rows	same	refused	m5-m2m-nested-set	
+stress::MXC_TypeLower_Tree_KeptByDesk_Link1 / MXC_TypeLower_Tree_KeptByDesk_Link1_suite / expected_rows	same	refused	m5-m2m-transform	
 stress::MXR_DealActivity / MXR_DealActivity_suite / expected_rows	same	same		q-emptiness-over-to-many q-projection
 stress::MXR_DealSide / MXR_DealSide_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
 stress::MXR_DealSideBuys / MXR_DealSideBuys_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter q1-enumeration-literal
@@ -4643,10 +4855,10 @@ stress::NJ_ChildFilter / NJ_ChildFilter_suite / expected_rows	same	refused	m5-m2
 stress::NJ_ChildFilter_Cut / NJ_ChildFilter_Cut_suite / expected_rows	F178	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-nested-object-s-filter nj-a-test-s-json
 stress::NJ_ChildFilter_Deep / NJ_ChildFilter_Deep_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-nested-object-s-filter nj-a-test-s-json nj-two-levels
 stress::NJ_ChildFilter_Deep_Held / NJ_ChildFilter_Deep_Held_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-nested-object-s-filter nj-two-levels
-stress::NJ_ChildFilter_Deep_Kept / NJ_ChildFilter_Deep_Kept_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-nested-object-s-filter nj-a-test-s-json nj-two-levels
+stress::NJ_ChildFilter_Deep_Kept / NJ_ChildFilter_Deep_Kept_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-nested-object-s-filter nj-a-test-s-json nj-two-levels
 stress::NJ_ChildFilter_Deep_Over / NJ_ChildFilter_Deep_Over_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-nested-object-s-filter nj-over-a-chain nj-two-levels
-stress::NJ_ChildFilter_Deep_Tds / NJ_ChildFilter_Deep_Tds_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-nested-object-s-filter nj-a-test-s-json nj-two-levels
-stress::NJ_ChildFilter_Deep_Totals / NJ_ChildFilter_Deep_Totals_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-nested-object-s-filter nj-a-test-s-json nj-two-levels
+stress::NJ_ChildFilter_Deep_Tds / NJ_ChildFilter_Deep_Tds_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-nested-object-s-filter nj-a-test-s-json nj-two-levels
+stress::NJ_ChildFilter_Deep_Totals / NJ_ChildFilter_Deep_Totals_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-nested-object-s-filter nj-a-test-s-json nj-two-levels
 stress::NJ_ChildFilter_Deep_Under / NJ_ChildFilter_Deep_Under_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-nested-object-s-filter nj-two-levels nj-under-a-chain
 stress::NJ_ChildFilter_Held / NJ_ChildFilter_Held_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-nested-object-s-filter
 stress::NJ_ChildFilter_Kept / NJ_ChildFilter_Kept_suite / expected_rows	F178	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-nested-object-s-filter nj-a-test-s-json
@@ -4697,10 +4909,10 @@ stress::NJ_LineFilter / NJ_LineFilter_suite / expected_rows	same	refused	m5-m2m-
 stress::NJ_LineFilter_Cut / NJ_LineFilter_Cut_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json
 stress::NJ_LineFilter_Deep / NJ_LineFilter_Deep_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json nj-two-levels
 stress::NJ_LineFilter_Deep_Held / NJ_LineFilter_Deep_Held_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-in-a-line nj-two-levels
-stress::NJ_LineFilter_Deep_Kept / NJ_LineFilter_Deep_Kept_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json nj-two-levels
+stress::NJ_LineFilter_Deep_Kept / NJ_LineFilter_Deep_Kept_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json nj-two-levels
 stress::NJ_LineFilter_Deep_Over / NJ_LineFilter_Deep_Over_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-in-a-line nj-over-a-chain nj-two-levels
-stress::NJ_LineFilter_Deep_Tds / NJ_LineFilter_Deep_Tds_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json nj-two-levels
-stress::NJ_LineFilter_Deep_Totals / NJ_LineFilter_Deep_Totals_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json nj-two-levels
+stress::NJ_LineFilter_Deep_Tds / NJ_LineFilter_Deep_Tds_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json nj-two-levels
+stress::NJ_LineFilter_Deep_Totals / NJ_LineFilter_Deep_Totals_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json nj-two-levels
 stress::NJ_LineFilter_Deep_Under / NJ_LineFilter_Deep_Under_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-in-a-line nj-two-levels nj-under-a-chain
 stress::NJ_LineFilter_Held / NJ_LineFilter_Held_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-a-filter-in-a-line
 stress::NJ_LineFilter_Kept / NJ_LineFilter_Kept_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json
@@ -4712,10 +4924,10 @@ stress::NJ_Many / NJ_Many_suite / expected_rows	same	refused	m5-m2m-transform-ov
 stress::NJ_Many_Cut / NJ_Many_Cut_suite / expected_rows	F178	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-list-of-nested-objects nj-a-test-s-json
 stress::NJ_Many_Deep / NJ_Many_Deep_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-list-of-nested-objects nj-a-test-s-json nj-two-levels
 stress::NJ_Many_Deep_Held / NJ_Many_Deep_Held_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-list-of-nested-objects nj-two-levels
-stress::NJ_Many_Deep_Kept / NJ_Many_Deep_Kept_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-list-of-nested-objects nj-a-test-s-json nj-two-levels
+stress::NJ_Many_Deep_Kept / NJ_Many_Deep_Kept_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-list-of-nested-objects nj-a-test-s-json nj-two-levels
 stress::NJ_Many_Deep_Over / NJ_Many_Deep_Over_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-list-of-nested-objects nj-over-a-chain nj-two-levels
-stress::NJ_Many_Deep_Tds / NJ_Many_Deep_Tds_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-list-of-nested-objects nj-a-test-s-json nj-two-levels
-stress::NJ_Many_Deep_Totals / NJ_Many_Deep_Totals_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-list-of-nested-objects nj-a-test-s-json nj-two-levels
+stress::NJ_Many_Deep_Tds / NJ_Many_Deep_Tds_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-list-of-nested-objects nj-a-test-s-json nj-two-levels
+stress::NJ_Many_Deep_Totals / NJ_Many_Deep_Totals_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-list-of-nested-objects nj-a-test-s-json nj-two-levels
 stress::NJ_Many_Deep_Under / NJ_Many_Deep_Under_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-list-of-nested-objects nj-two-levels nj-under-a-chain
 stress::NJ_Many_Held / NJ_Many_Held_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-a-list-of-nested-objects
 stress::NJ_Many_Kept / NJ_Many_Kept_suite / expected_rows	F178	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-list-of-nested-objects nj-a-test-s-json
@@ -4726,12 +4938,12 @@ stress::NJ_Many_Under / NJ_Many_Under_suite / expected_rows	same	refused	m5-m2m-
 stress::NJ_One / NJ_One_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json
 stress::NJ_One_Cut / NJ_One_Cut_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json
 stress::NJ_One_Deep / NJ_One_Deep_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json nj-two-levels
-stress::NJ_One_Deep_Cut / NJ_One_Deep_Cut_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json nj-two-levels
+stress::NJ_One_Deep_Cut / NJ_One_Deep_Cut_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json nj-two-levels
 stress::NJ_One_Deep_Held / NJ_One_Deep_Held_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-a-nested-object nj-two-levels
-stress::NJ_One_Deep_Kept / NJ_One_Deep_Kept_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json nj-two-levels
+stress::NJ_One_Deep_Kept / NJ_One_Deep_Kept_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json nj-two-levels
 stress::NJ_One_Deep_Over / NJ_One_Deep_Over_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-a-nested-object nj-over-a-chain nj-two-levels
-stress::NJ_One_Deep_Tds / NJ_One_Deep_Tds_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json nj-two-levels
-stress::NJ_One_Deep_Totals / NJ_One_Deep_Totals_suite / expected_rows	F178	refused	a property two levels into a nested object	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json nj-two-levels
+stress::NJ_One_Deep_Tds / NJ_One_Deep_Tds_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json nj-two-levels
+stress::NJ_One_Deep_Totals / NJ_One_Deep_Totals_suite / expected_rows	F178	refused	a property two steps past a nested or embedded object	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json nj-two-levels
 stress::NJ_One_Deep_Under / NJ_One_Deep_Under_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-a-nested-object nj-two-levels nj-under-a-chain
 stress::NJ_One_Held / NJ_One_Held_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-a-nested-object
 stress::NJ_One_Kept / NJ_One_Kept_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-nested-object nj-a-test-s-json
@@ -5236,8 +5448,8 @@ stress::RMR_ExecutedLarge / RMR_ExecutedLarge_suite / expected_rows	same	same		q
 stress::RMR_Fill / RMR_Fill_suite / expected_rows	same	same		a6-embedded q-projection
 stress::RMR_FillLarge / RMR_FillLarge_suite / expected_rows	same	same		a6-embedded q-projection q-query-filter
 stress::RMR_FillTop / RMR_FillTop_suite / expected_rows	same	same		a6-embedded q-projection
-stress::RMR_IssuerFlags / RMR_IssuerFlags_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer b6-primarykey q-projection
-stress::RMR_IssuersFlagged / RMR_IssuersFlagged_suite / expected_rows	same	refused	a property lite finds no mapping for	b6-primarykey q-projection q-query-filter
+stress::RMR_IssuerFlags / RMR_IssuerFlags_suite / expected_rows	same	same		a9-binding-transformer b6-primarykey q-projection
+stress::RMR_IssuersFlagged / RMR_IssuersFlagged_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter
 stress::RMR_MixedUnion / RMR_MixedUnion_suite / expected_rows	same	same		q-projection q-query-filter q4-relation-concatenate
 stress::RMR_Priced / RMR_Priced_suite / expected_rows	same	same		q-derived-property q-projection q4-function-in-a-projection q4-if
 stress::RMR_PricedExecuted / RMR_PricedExecuted_suite / expected_rows	same	same		q-projection q-query-filter q4-function-in-a-filter q4-function-in-a-projection
@@ -5263,8 +5475,8 @@ stress::RM_FillLarge / RM_FillLarge_suite / expected_rows	same	same		a6-embedded
 stress::RM_FillTop / RM_FillTop_suite / expected_rows	same	same		a6-embedded e5-relation-func q-projection r6-relation-embedded
 stress::RM_Inline / RM_Inline_suite / expected_rows	same	same		a6-embedded a8-inline e5-relation-func q-projection r6-relation-inline-embedded
 stress::RM_InlineLarge / RM_InlineLarge_suite / expected_rows	same	same		a6-embedded a8-inline e5-relation-func q-projection q-query-filter r6-relation-inline-embedded
-stress::RM_IssuerFlags / RM_IssuerFlags_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer e5-relation-func q-projection r6-relation-binding-transformer
-stress::RM_IssuersFlagged / RM_IssuersFlagged_suite / expected_rows	same	refused	a property lite finds no mapping for	e5-relation-func q-projection q-query-filter r6-relation-binding-transformer
+stress::RM_IssuerFlags / RM_IssuerFlags_suite / expected_rows	same	same		a9-binding-transformer e5-relation-func q-projection r6-relation-binding-transformer
+stress::RM_IssuersFlagged / RM_IssuersFlagged_suite / expected_rows	same	same		e5-relation-func q-projection q-query-filter r6-relation-binding-transformer
 stress::RM_JoinedDealDesk / RM_JoinedDealDesk_suite / expected_rows	same	same		b2-filter c5-local-property d6-filter e5-relation-func q-projection r6-relation-local-property r6-relation-model-join
 stress::RM_JoinedDeskActivity / RM_JoinedDeskActivity_suite / expected_rows	same	same		b2-filter c5-local-property d6-filter e5-relation-func q-emptiness-over-to-many q-projection r6-relation-local-property r6-relation-model-join
 stress::RM_JoinedEurDeals / RM_JoinedEurDeals_suite / expected_rows	same	same		c5-local-property e5-relation-func q-projection q-query-filter r6-relation-local-property r6-relation-model-join
@@ -5307,14 +5519,14 @@ stress::SC0_ScheduleAsOf / SC0_ScheduleAsOf_suite / expected_rows	same	same		b6-
 stress::SC1_ScheduleAsOf / SC1_ScheduleAsOf_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-derived-property q-milestoned-as-of q-projection q-qualified-property
 stress::SC2_ScheduleAsOf / SC2_ScheduleAsOf_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-derived-property q-milestoned-as-of q-projection q-qualified-property
 stress::SD_BigQty / SD_BigQty_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter s9-semi-structured-filter
-stress::SD_Body / SD_Body_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-projection s9-binding-over-a-semi-structured-column
-stress::SD_BodyDates / SD_BodyDates_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-navigation-depth-3 q-projection s9-binding-over-a-semi-structured-column
+stress::SD_Body / SD_Body_suite / expected_rows	same	same		a9-binding-transformer q-projection s9-binding-over-a-semi-structured-column
+stress::SD_BodyDates / SD_BodyDates_suite / expected_rows	same	same		a9-binding-transformer q-navigation-depth-3 q-projection s9-binding-over-a-semi-structured-column
 stress::SD_Dates / SD_Dates_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-navigation
 stress::SD_Explode / SD_Explode_suite / expected_rows	same	refused	a function lite does not have	d4-join-w-dynafunction q-projection s9-semi-structured-explode
 stress::SD_ExplodeAny / SD_ExplodeAny_suite / expected_rows	same	refused	a function lite does not have	d4-join-w-dynafunction q-emptiness-over-to-many q-projection s9-semi-structured-explode
 stress::SD_Fee / SD_Fee_suite / expected_rows	F90	same		a3-dynafunction q-projection
-stress::SD_Flatten / SD_Flatten_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-navigation-depth-3 q-projection s9-semi-structured-flatten
-stress::SD_FlattenLegs / SD_FlattenLegs_suite / expected_rows	same	refused	a property lite finds no mapping for	a9-binding-transformer q-navigation-depth-3 q-projection s9-semi-structured-flatten
+stress::SD_Flatten / SD_Flatten_suite / expected_rows	same	refused	a property two steps past a nested or embedded object	a9-binding-transformer q-navigation-depth-3 q-projection s9-semi-structured-flatten
+stress::SD_FlattenLegs / SD_FlattenLegs_suite / expected_rows	same	refused	a property two steps past a nested or embedded object	a9-binding-transformer q-navigation-depth-3 q-projection s9-semi-structured-flatten
 stress::SD_HopList / SD_HopList_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
 stress::SD_Index / SD_Index_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-array-index
 stress::SD_LegCount / SD_LegCount_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
@@ -6247,8 +6459,8 @@ stress::UO_JoinChain / UO_JoinChain_suite / expected_rows	same	same		a2-join-cha
 stress::UO_JoinChainExpression / UO_JoinChainExpression_suite / expected_rows	same	same		a3-dynafunction a4-dyna-over-join q-projection u5-corpus-profile u6-join-chain-ending-in-an-expression
 stress::UO_LiteralListCoalesce / UO_LiteralListCoalesce_suite / expected_rows	F83	same		a3-dynafunction q-projection
 stress::UO_LiteralListIn / UO_LiteralListIn_suite / expected_rows	F83	same		a3-dynafunction q-projection
-stress::UO_Merge / UO_Merge_suite / expected_rows	same	refused	u2-router-union	e6-operation-union q-projection u4-merge-operation
-stress::UO_MergeTds / UO_MergeTds_suite / expected_rows	same	refused	u2-router-union	e6-operation-union q-projection u4-merge-operation
+stress::UO_Merge / UO_Merge_suite / expected_rows	same	same		e6-operation-union q-projection u4-merge-operation
+stress::UO_MergeTds / UO_MergeTds_suite / expected_rows	same	same		e6-operation-union q-projection u4-merge-operation
 stress::UO_RouterUnion / UO_RouterUnion_suite / expected_rows	same	same		e6-operation-union q-projection u2-router-union u5-corpus-profile
 stress::UO_RouterUnionTds / UO_RouterUnionTds_suite / expected_rows	same	same		e6-operation-union q-projection u2-router-union u5-corpus-profile
 stress::UO_RouterUnionTree / UO_RouterUnionTree_suite / expected_rows	same	same		e6-operation-union q-graph-fetch u2-router-union u5-corpus-profile

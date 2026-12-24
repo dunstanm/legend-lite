@@ -26,11 +26,11 @@ are `stress::NJ_*` in `99-nested-services.pure`.
 |---|---|
 | 124 | a line that reads a list of nested objects (`m5-m2m-transform-over-a-to-many`) |
 | 98 | a line that reads a nested object, or a filter or a map in a line (`m5-m2m-transform`) |
-| 13 | a projection two levels into a nested object |
+| 13 | a projection two steps past a nested object |
 | 2 | a query's filter through a model-to-model object (`m5-m2m-nested-set`) |
 | 2 | a model-to-model object used as a whole value, in a query's filter over a chain |
 | 2 | the test runner: a JSON document is taken for a runtime of one JSON connection, not for a chain of mappings |
 | 1 | the first of a list fetched over a chain (`q-graph-fetch`) |
 
-    before: features in scope 197: right in lite 182; pairs right in lite 1913 of 2004; tests 6581
-    after:  features in scope 214: right in lite 182; pairs right in lite 1913 of 2080; tests 6823
+    before: features in scope 197: right in lite 186; pairs right in lite 1930 of 2004; tests 6793
+    after:  features in scope 214: right in lite 186; pairs right in lite 1930 of 2080; tests 7035

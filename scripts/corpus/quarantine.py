@@ -345,6 +345,66 @@ ENGINE_QUARANTINE["stress::MX_PartyProfileTree"] = ("F86", "an M2M merge over a 
 # absent (MX_PartyGradeTree). Minimized in repro/m2m-absent-enum-tds/.
 ENGINE_QUARANTINE["stress::MX_PartyGrade"] = ("F87", "an M2M enumeration transform of an absent code projects as ''")
 
+# The model-to-model matrix (m2m_cross.py, 8120-m2m-cross.pure and 99-m2m-cross-services.pure): 17 ways of computing a
+# property by 15 uses of it, over six shapes of Pure set, reached as itself, as its own source, through a to-one link
+# and through a to-many one, one and two layers deep. 104 of its 212 services pass on legend-engine 4.145.0; each of
+# the other 108 has one cause, read from its error or its rows. Four causes were new, each with its repro:
+# m2m-nested-filter (F160), filtered-link-not-equals (F161), m2m-aggregate-transform (F162) and
+# concat-of-concat-over-link (F163).
+for _finding, _why, _services in (
+    ("F8", "a transform is computed on the absent object",
+     "Band_Compute_Included_Link2 Band_Groups_Plain_Link2 Band_TreeKept_Plain_Link1 Kind_Absent_Kept_Link2 "
+     "Kind_TreeKept_Included_Link1"),
+    ("F43", "size() over a filtered to-many end fails",
+     "Band_Counted_KeptByDesk_Many2 DayOf_Counted_Plain_Many1 DeskName_Counted_Included_Many1 "
+     "Gross_Counted_Routed_Many1 Qty_Counted_Routed_Many1 Ref_Counted_Routed_Many2 Role_Counted_Kept_Many2 "
+     "Sliced_Counted_Kept_Many1 Slices_Counted_Plain_Many2 Status_Counted_Kept_Many1 "
+     "Tag_Counted_Plain_Many1 Tripled_Counted_Routed_Many1 TypeLower_Counted_KeptByDesk_Many1"),
+    ("F54", "text added up on the absent object is not absent",
+     "Ref_Absent_Plain_Link1 Ref_Differs_Plain_Link1 Ref_Project_Included_Many1 Tag_Distinct_Routed_Link2 "
+     "Tag_Project_Included_Many1"),
+    ("F68", "map over an absent value applies the function to NULL",
+     "DeskName_Project_Kept_Link2 PartyName_Compute_Plain_Same1 Status_Compute_Routed_Link1"),
+    ("F82", "a sum over no slices is NULL, not 0",
+     "Sliced_Distinct_Plain_Root1 Sliced_Project_Kept_Root2 Sliced_Top_Routed_Root2 "
+     "Sliced_Total_Routed_Root2"),
+    ("F84", "a source's derived property is not read in an M2M graph fetch over a chain",
+     "Tripled_TreeKept_Included_Same2 Tripled_Tree_KeptByDesk_Link1"),
+    ("F86", "an M2M union over a ModelChainConnection fails",
+     "Band_Absent_Union_Link1 Band_Exists_Union_Many2 DayOf_Absent_Union_Link2 DayOf_Distinct_Union_Link2 "
+     "DayOf_Exists_Union_Many1 DeskName_Differs_Union_Same1 DeskName_Tree_Union_Root2 "
+     "FeesDoubled_Counted_Union_Many2 FeesDoubled_Total_Union_Same1 Gross_Compute_Union_Root2 "
+     "Gross_Equals_Union_Root2 Kind_Compute_Union_Same2 Kind_Counted_Union_Many2 Kind_Equals_Union_Link1 "
+     "Large_Groups_Union_Same2 Large_Holds_Union_Same2 Large_Project_Union_Many2 "
+     "PartyName_Counted_Union_Many2 Qty_Above_Union_Link2 Qty_Groups_Union_Root1 Qty_TreeKept_Union_Link2 "
+     "Ref_Distinct_Union_Root2 Ref_Equals_Union_Same2 Role_Project_Union_Many1 Sliced_Equals_Union_Same2 "
+     "Sliced_TreeKept_Union_Link1 Slices_Equals_Union_Link1 Status_Distinct_Union_Link2 "
+     "Tag_Exists_Union_Many1 Tag_Top_Union_Same2 Tripled_Top_Union_Same1 TypeLower_Equals_Union_Same2 "
+     "TypeLower_Project_Union_Many1"),
+    ("F87", "an M2M enumeration transform of an absent object projects as ''",
+     "Role_Distinct_KeptByDesk_Link2"),
+    ("F160", "a nested Pure set's ~filter is applied to its parent, or not at all",
+     "Band_Project_Routed_Same2 DayOf_Compute_KeptByDesk_Same1 DayOf_Total_KeptByDesk_Same2 "
+     "FeesDoubled_Absent_KeptByDesk_Same1 Gross_Absent_KeptByDesk_Link1 Gross_Differs_KeptByDesk_Link1 "
+     "Kind_Differs_Kept_Same2 Kind_Project_KeptByDesk_Many2 Large_Absent_Kept_Same2 "
+     "Large_Compute_Kept_Same2 PartyName_TreeKept_KeptByDesk_Link1 Qty_Absent_KeptByDesk_Same1 "
+     "Qty_Differs_Kept_Same2 Qty_Distinct_KeptByDesk_Same2 Ref_Groups_KeptByDesk_Same1 "
+     "Role_Absent_Routed_Same1 Sliced_Absent_KeptByDesk_Same2 Sliced_Compute_KeptByDesk_Same1 "
+     "Tag_Absent_KeptByDesk_Same1 Tag_Equals_KeptByDesk_Same2 TypeLower_Absent_Routed_Same1 "
+     "TypeLower_Compute_Kept_Same2 TypeLower_Differs_Kept_Same2 TypeLower_Groups_Routed_Same1"),
+    ("F161", "a filter through a link to a class with a ~filter drops the rows whose link is absent",
+     "PartyName_Absent_Included_Root1 PartyName_Differs_Routed_Link1"),
+    ("F162", "a count or sum in a transform is written with no GROUP BY",
+     "Sliced_Above_Plain_Same2 Sliced_Differs_Kept_Same2 Sliced_Exists_Included_Many2 "
+     "Sliced_Groups_Plain_Link1 Slices_Above_KeptByDesk_Link1 Slices_Absent_Plain_Link1 "
+     "Slices_Compute_Included_Same2 Slices_Differs_Included_Same2 Slices_Distinct_Plain_Same1 "
+     "Slices_Exists_Included_Many2 Slices_Groups_Kept_Root2 Slices_Project_Included_Many2 "
+     "Slices_Top_KeptByDesk_Root1 Slices_Total_Kept_Root2 Slices_TreeKept_Routed_Root2"),
+    ("F163", "text added twice to a value read through a link fails",
+     "DeskName_Compute_KeptByDesk_Link2"),
+):
+    ENGINE_QUARANTINE.update({f"stress::MXC_{_s}": (_finding, _why) for _s in _services.split()})
+
 # F88 -- the relation-mapping pack (the improvement plan's Phase 6, relmap.py): a relation-API projection over a class
 # mapped from a grouped relation sends SQL DuckDB refuses ("GROUP BY term out of range"); the same class projected as a
 # TDS passes (RM_BookTotals). Minimized in repro/relation-groupby-project/.
