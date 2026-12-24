@@ -37,9 +37,10 @@ in each way Postgres has. Whose rows each answered:
 | A superuser, then `SET SESSION AUTHORIZATION alice` | alice's | its owner's | alice's | alice's |
 
 Step 3's text is `COALESCE(NULLIF(current_setting('role'), 'none'), session_user)`: the role a session took, or else
-the user it signed in as. Step 3 found and measured it, and will write it for `currentUserId()` on Postgres; the column
-is this page's own run of it. (A sign-in with a Kerberos ticket answered as a password's does in the first three
-columns; a view that asks `session_user` answers as the function that does.) Two things follow.
+the user it signed in as. Step 3 found and measured it, and is to write it for `currentUserId()` on Postgres (its
+pushed branch does not hold it yet); the column is this page's own run of it. (A sign-in with a Kerberos ticket
+answered as a password's does in the first three columns; a view that asks `session_user` answers as the function
+that does.) Two things follow.
 
 - **A session signed in as alice is right for all that lite writes:** its own SQL, a view, and a function with step
   3's text.
@@ -78,7 +79,8 @@ Lite's parser reads all of those words and refuses any other by name. Its `load`
 - **Invariant 4, no fallbacks:** a request that cannot be signed in as its caller is refused, never run as someone else.
 - **Loading is a command** (the phase's page, answer 4): "Whoever runs it is the caller."
 - **What it changes, on the user's word with this page:** the phase's page says lite's server "goes on refusing a
-  connection with a password". It still never signs in with a password of its own; it signs in as the caller.
+  connection with a password". In the phases this page details it still never signs in with a password of its own; it
+  signs in as the caller.
 
 ## The approach
 
@@ -136,6 +138,10 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 9. **`load`, `deploy`, `refresh`, `check` and `publish` are not delegated.** They are commands an operator runs as
    themselves, as the phase's page ruled for `load`.
 
+The last phase, a shared account for a Postgres that knows only its own passwords, departs from items 2, 5 and 7: its
+sign-in is the account's, and one pool serves every caller. Its own page has to square that with the ruling that
+nothing pooled is lent from one identity to another.
+
 **Each database:** what its administrator sets up once, what the server sends, and what was measured by hand on
 2026-12-24 from this session (medians; the token rows with each database's Python driver, not lite's own).
 
@@ -186,8 +192,9 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
    Postgres, which gives the same rows (above): it reaches any Postgres with a token, one pool serves everyone, and
    to take a role for one transaction, read and end it cost 0.35 ms. Downside: the database no longer checks who the
    caller is, so lite must (choice 2's other branch); the server holds that account's password, and the account is
-   granted every user's role; whatever in the database asks `session_user` sees the shared account. It is not refused
-   for good: it is the last phase.
+   granted every user's role, so nothing in the database holds a session to the role it took: a statement that set
+   another's would read another's rows, where a user signed in as themselves is refused that. Whatever in the database
+   asks `session_user` sees the shared account. It is not refused for good: it is the last phase.
 4. **The door says who signs in, not the model** (recommended): one connection serves the operator's `load` and the
    callers' reads. Downside: a new difference from legend-engine, whose server follows the model's `auth:` (only its
    `DelegatedKerberos` means the caller), with its register row; a model cannot ask the server for a shared account.
@@ -230,7 +237,8 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
    of its own: it is the one phase in which lite judges who somebody is. It needs lite to check the token (choice 2's
    other branch), the account's password in the server's environment, as `load` reads one, and each user's role
    granted to the account with no rights of its own. The role is taken for one transaction, so a session given back
-   to the pool is nobody's.
+   to the pool is nobody's. Its page must show, with a test, that nothing a request can send changes the role it runs
+   under.
 
 ## The proof
 
