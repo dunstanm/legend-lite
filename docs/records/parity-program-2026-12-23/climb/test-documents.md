@@ -15,8 +15,9 @@ A query of the source class itself reads its own runtime's document, where anoth
 one too.
 
 **Refused by name.** What legend-engine fails: a suite that gives data, and none to the runtime's JSON or XML connection;
-a service's data by class, or by the store; a content type that is not `application/json` to the letter. Instances
-written in Pure, and XML. And what legend-engine runs:
+a service's data by class, or by the store; a content type that is not `application/json` to the letter; a second
+document for a service's connection; and data given twice, a store's in a mapping's or a function's test, a table's rows
+anywhere (lite kept the last of them). Instances written in Pure, and XML. And what legend-engine runs:
 
 - a document for a function's own test, whose `from()` reads the project's;
 - a document where the runtime has several connections of the model store, since lite does not keep which one an id is;
