@@ -1859,7 +1859,7 @@ public final class Lowerer {
         java.util.Set<String> arrayProps = new java.util.LinkedHashSet<>();
         for (TypedFuncCol leaf : g.leaves()) {
             kv.add(new SqlExpr.StringLit(leaf.name()));
-            kv.add(GraphAggDecorrelate.apply(fr, Fold.jsonDateWrap(
+            kv.add(GraphAggDecorrelate.apply(fr, Fold.jsonLeaf(
                     envelopeScalar(leaf, fr[0], "serialize leaf"),
                     Fold.leafResultType(leaf)), this::nextAlias));
         }
@@ -1915,7 +1915,7 @@ public final class Lowerer {
                 pkv.addAll(kv);
                 for (TypedFuncCol leaf : p.leaves()) {
                     pkv.add(new SqlExpr.StringLit(leaf.name()));
-                    pkv.add(Fold.jsonDateWrap(
+                    pkv.add(Fold.jsonLeaf(
                             envelopeScalar(leaf, fr[0], "subType patch leaf"),
                             Fold.leafResultType(leaf)));
                 }
@@ -2041,7 +2041,7 @@ public final class Lowerer {
             kv.add(new SqlExpr.StringLit(leaf.name()));
             switch (attempt(() -> scalar(LambdaBinding.last(leaf.fn()),
                     (v, name) -> resolveOrThrow(base, name)))) {
-                case Resolution.Resolved r -> kv.add(Fold.jsonDateWrap(
+                case Resolution.Resolved r -> kv.add(Fold.jsonLeaf(
                         r.expr(), Fold.leafResultType(leaf)));
                 case Resolution.Unfoldable u -> throw new IllegalStateException(
                         "embedded serialize leaf '" + leaf.name()
@@ -4421,34 +4421,8 @@ public final class Lowerer {
             // A property CHAIN over to(@Class) on a VARIANT (to(@Firm).boss.name):
             // every hop is a JSON field extraction; only the LEAF materializes
             // (real PCT testToClassAndAccessNestedProperty pins multi-hop).
-            case TypedPropertyAccess p when VariantShapes.variantCastBase(p) != null -> {
-                ArrayDeque<String> path = new ArrayDeque<>();
-                TypedSpec cur = p;
-                while (cur instanceof TypedPropertyAccess pa) {
-                    path.addFirst(pa.property());
-                    cur = pa.source();
-                }
-                var vc = (TypedCast) cur;
-                SqlExpr e = scalar(vc.source(), columns);
-                for (String seg : path) {
-                    e = SqlExpr.Call.of(SqlFn.VARIANT_GET, e,
-                            new SqlExpr.StringLit(seg));
-                }
-                Type leaf = p.info().type();
-                if (leaf instanceof Type.ClassType lc
-                        && !PlatformTypes.isVariant(lc)
-                        && !PlatformTypes.isAny(lc)) {
-                    // a class-typed LEAF is the unsupported-column case —
-                    // real relation runtime's verbatim rejection
-                    throw new ModelException(
-                            LegendCompileException.Phase.LOWER,
-                            com.legend.error.CompileKind.TYPE_NOT_SUPPORTED_YET, List.of(lc.fqn()));
-                }
-                yield p.info().multiplicity().isMany()
-                        ? new SqlExpr.Cast(e,
-                                new SqlType.Array(PureSql.type(leaf)), SqlExpr.Reason.DECLARED)
-                        : new SqlExpr.Cast(e, PureSql.type(leaf), SqlExpr.Reason.DECLARED);
-            }
+            case TypedPropertyAccess p when VariantShapes.variantCastBase(p) != null ->
+                    VariantShapes.read(p, n -> scalar(n, columns), classLayout, () -> "_pa" + aliasCounter++);
             case TypedPropertyAccess p when p.source()
                         instanceof TypedNewInstance ni -> {
                 TypedSpec v = ni.properties().get(p.property());

@@ -22,8 +22,7 @@ A JSON source's place column, its records' order, is left out of the statement w
 answered, none worse. The stress corpus has no two runtimes of one mapping with JSON, so no row moves.
 
 **Seen beside it, open.**
-- A to-many value in the JSON (`tags: String[*]`) is read as the list's text: a fetch answers `"tags":"[\"x\",\"y\"]"`,
-  `size()` 1. legend-engine answers the list. The next change.
+- A list in the JSON is read as text: the next change, `json-lists.md`.
 - An object nested in the JSON is read through (`$src.firm.name`), and is refused as a fetched child.
 
 **Tests.** `JsonM2MIntegrationTest`: `eachRuntimeReadsItsOwnJson`, `aMappingAndOneThatIncludesItAreEachBound`,

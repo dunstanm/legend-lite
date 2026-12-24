@@ -1472,12 +1472,17 @@ public class H2 extends AnsiSqlRenderer {
 
     @Override
     protected SqlWriter variantAwareCast(SqlWriter writer, SqlExpr.Cast c) {
-        if (c.target() instanceof com.legend.sql.SqlType.Array && c.value() instanceof SqlExpr.ArrayLit empty
-                && empty.elements().isEmpty()) {
-            // the EMPTY list given its element type: H2 carries a list as JSON, which has
-            // no element type to cast to -- the list as it is written (as listLength reads an Array-typed cast).
-            // Step 6B, slice 6: CAST(JSON_ARRAY() AS BIGINT[]) was a syntax error
+        if (c.target() instanceof com.legend.sql.SqlType.Array to && c.value() instanceof SqlExpr.ArrayLit list
+                && (list.elements().stream().allMatch(SqlExpr.NullLit.class::isInstance)
+                    || list.type() instanceof com.legend.sql.TypeFact.Typed held && held.type().equals(to))) {
+            // a written list given the element type it has, or one with no value to have one (empty, or nulls): H2
+            // carries a list as JSON, which has no element type to cast to -- the list as it is written (as listLength
+            // reads an Array-typed cast)
             return writer.expr(c.value(), 0);
+        }
+        if (c.target() instanceof com.legend.sql.SqlType.Array) {
+            // H2 has no cast to a list, and none that gives a JSON array's elements their type
+            throw new DialectCapability("a cast to a list reached a dialect without a list encoding");
         }
         if (c.target() == com.legend.sql.SqlType.Scalar.TIMESTAMP && judged(c)) {
             // a judge's instant written as its text (register S399; S181, the user's rule of 2026-11-22): read as a

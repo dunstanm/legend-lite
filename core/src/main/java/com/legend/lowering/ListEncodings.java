@@ -179,7 +179,7 @@ final class ListEncodings {
         boolean srcOptional = srcOne && srcNullable && !alreadyList;
         SqlExpr listSrc = src;
         if (srcOne && !alreadyList) {
-            SqlExpr singleton = new SqlExpr.ArrayLit(List.of(src));
+            SqlExpr singleton = ofOne(src);
             listSrc = srcOptional && !resultOne
                     ? new SqlExpr.Case(List.of(new SqlExpr.Case.When(
                             SqlExpr.Call.of(SqlFn.IS_NULL, src),
@@ -364,6 +364,11 @@ final class ListEncodings {
         return false;
     }
 
+    /** The list of one value that is there. */
+    static SqlExpr ofOne(SqlExpr value) {
+        return new SqlExpr.ArrayLit(List.of(value));
+    }
+
     /** A concatenate SIDE: scalar encodings (TO-ONE stamps, many-
      * stamped CASE optionals) wrap null-guarded — SQL NULL is pure's
      * EMPTY, so the side contributes [], never [NULL]. Many-stamped
@@ -375,7 +380,7 @@ final class ListEncodings {
             return e;
         }
         // (the empty side typed as the one-element side: Postgres spells no untyped empty list)
-        SqlExpr one = new SqlExpr.ArrayLit(List.of(e));
+        SqlExpr one = ofOne(e);
         return new SqlExpr.Case(
                 List.of(new SqlExpr.Case.When(
                         SqlExpr.Call.of(SqlFn.IS_NULL, e),
