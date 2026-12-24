@@ -174,4 +174,14 @@ class DistinctMappingIntegrationTest {
         assertEquals("[[other, 4], [staff, 1]]",
                 answer("d::Dated.all(%2024-03-15)->project(~[k: x|$x.kind, t: x|$x.total])"));
     }
+
+    @Test
+    @DisplayName("a fetch through an association is refused by name: the fetched rows do not carry its key")
+    void aFetchThroughAnAssociation() {
+        String tree = "#{d::Person{name,boss{firmName}}}#";
+        RuntimeException refused = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> answer("d::Person.all()->graphFetch(" + tree + ")->serialize(" + tree + ")"));
+        org.junit.jupiter.api.Assertions.assertTrue(String.valueOf(refused.getMessage()).contains("a ~distinct set"),
+                String.valueOf(refused.getMessage()));
+    }
 }

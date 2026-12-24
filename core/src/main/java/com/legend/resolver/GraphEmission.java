@@ -247,10 +247,39 @@ final class GraphEmission {
                 AssociationJoins.ParentSide ps = assocMaterial.associationParentSide(cs, node.property());
                 if (ps != null) {
                     pipeline = StackBuilder.demandForCondition(pipeline, ps.cond(), ps.parentParam());
+                    requireKeysOfADistinct(cs, node.property(), pipeline, ps);
                 }
             }
         }
         return pipeline;
+    }
+
+    /** A {@code ~distinct} set's rows are the values it is distinct by. An association's key that is none of them
+     *  cannot be read off a fetched object's row, so the child is refused by name. */
+    private static void requireKeysOfADistinct(ClassSource cs, String property, TypedSpec pipeline,
+            AssociationJoins.ParentSide ps) {
+        TypedSpec top = pipeline;
+        while (top instanceof TypedFilter || top instanceof TypedNavigate
+                || top instanceof com.legend.compiler.spec.typed.TypedJoinSlot) {
+            top = top.children().get(0);
+        }
+        if (!(top instanceof com.legend.compiler.spec.typed.TypedDistinct)
+                || ps.cond().parameters().size() <= ps.parentParam()) {
+            return;
+        }
+        Set<String> keys = new LinkedHashSet<>();
+        for (TypedSpec b : ps.cond().body()) {
+            Pipelines.collectVarReads(b, ps.cond().parameters().get(ps.parentParam()), keys);
+        }
+        Type.RelationType row = Type.requireRelationSchema(pipeline.info().type());
+        for (String key : keys) {
+            if (row.columns().stream().noneMatch(c -> c.name().equals(key))) {
+                throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "a graph fetch of '" + cs.classFqn()
+                        + "', a ~distinct set, with its association's property '" + property + "' is not supported"
+                        + " yet: the set's rows are the values it is distinct by, and the association's key '" + key
+                        + "' is none of them");
+            }
+        }
     }
 
     private TypedSerializeGraph buildGraphNode0(ClassSource cs, TypedSpec pipeline,

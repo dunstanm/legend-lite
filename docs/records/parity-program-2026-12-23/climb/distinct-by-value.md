@@ -15,7 +15,12 @@ enumeration counts by its code: two codes of one value are two rows.
 **What is refused more.** A set one of whose lines lite cannot compute is refused at every query of it, not only where the
 line is read: without the value, which rows are one is not known.
 
-**What is left.** Legend-engine refuses a graph fetch of such a set ("Store distinct not allowed in graph fetch flow"); lite
-answers it, as before.
+**The owner's ruling** (2026-12-24, "Yes, both (Recommended)", passed on by the coordinating session): the refusal
+above stands, and the SQL size pins of upstream's `distinct` family rise by the keys the rule adds, 6051 to 6159
+characters on DuckDB and 7516 to 7630 on H2 (`spec/src/test/resources/rcorpus/lean-sql-baseline.tsv`).
+
+**What is left.** Legend-engine refuses every graph fetch of such a set ("Store distinct not allowed in graph fetch
+flow"); lite answers one, as before, but a fetch through an association, which failed with an internal message and is
+now refused by name: the fetched rows are the distinct values, and the association's key is none of them.
 
 **Tests.** `DistinctMappingIntegrationTest`. `MappingNormalizerTest` expects the join's key beside its slot.
