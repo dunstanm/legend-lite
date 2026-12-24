@@ -105,10 +105,35 @@ class ServiceTestDocumentsTest {
             ###Service
             Service o::Same { pattern: '/c'; documentation: ''; execution: Single { query: |o::Out.all()->graphFetch(#{ o::Out { name } }#)->serialize(#{ o::Out { name } }#); mapping: o::M; runtime: o::R; } testSuites: [ s: { data: [ connections: [ j: ModelStore #{ o::In: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"50% #1+2 café"}'; }# }# ] ] tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"name":"50% #1+2 café"}'; }#; }# ] } ] } ] }
             Service o::Odd { pattern: '/d'; documentation: ''; execution: Single { query: |o::Out.all()->graphFetch(#{ o::Out { name } }#)->serialize(#{ o::Out { name } }#); mapping: o::M; runtime: o::R; } testSuites: [ s: { data: [ connections: [ j: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"50% #1+2 café"}'; }# ] ] tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"name":"50% #1+2 café"}'; }#; }# ] } ] } ] }
+            ###Pure
+            Class x::In { first: String[1]; }
+            Class x::Other { first: String[1]; }
+            Class x::Out { name: String[1]; }
+            ###Mapping
+            Mapping x::M
+            (
+              *x::Out: Pure { ~src x::In name: $src.first }
+              testSuites: [ s: { function: |x::Out.all()->graphFetch(#{ x::Out { name } }#)->serialize(#{ x::Out { name } }#); tests: [ several: { data: [ ModelStore: ModelStore #{ x::In: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"A"}'; }#, x::Other: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"B"}'; }# }# ]; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"name":"A"}'; }#; }# ]; } ]; } ]
+            )
+            ###Connection
+            JsonModelConnection x::J { class: x::In; url: 'data:application/json,{"first":"Named"}'; }
+            XmlModelConnection x::X { class: x::Other; url: 'data:application/xml,<a/>'; }
+            ###Runtime
+            Runtime x::Named { mappings: [ x::M ]; connections: [ ModelStore: [ j: x::J ] ]; }
+            Runtime x::InPlace { mappings: [ x::M ]; connections: [ ModelStore: [ j: #{ JsonModelConnection { class: x::In; url: 'data:application/json,{"first":"InPlace"}'; } }# ] ]; }
+            Runtime x::BesideXml { mappings: [ x::M ]; connections: [ ModelStore: [ j: x::J, x: x::X ] ]; }
+            ###Service
+            Service x::ToXml { pattern: '/ToXml'; documentation: ''; execution: Single { query: |x::Out.all()->graphFetch(#{ x::Out { name } }#)->serialize(#{ x::Out { name } }#); mapping: x::M; runtime: x::BesideXml; } testSuites: [ s: { data: [ connections: [ x: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Given"}'; }# ] ] tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"name":"Given"}'; }#; }# ] } ] } ] }
+            Service x::ToJsonBesideXml { pattern: '/ToJsonBesideXml'; documentation: ''; execution: Single { query: |x::Out.all()->graphFetch(#{ x::Out { name } }#)->serialize(#{ x::Out { name } }#); mapping: x::M; runtime: x::BesideXml; } testSuites: [ s: { data: [ connections: [ j: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Given"}'; }# ] ] tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"name":"Given"}'; }#; }# ] } ] } ] }
+            Service x::OtherCase { pattern: '/OtherCase'; documentation: ''; execution: Single { query: |x::Out.all()->graphFetch(#{ x::Out { name } }#)->serialize(#{ x::Out { name } }#); mapping: x::M; runtime: x::Named; } testSuites: [ s: { data: [ connections: [ j: ExternalFormat #{ contentType: 'application/JSON'; data: '{"first":"Given"}'; }# ] ] tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"name":"Given"}'; }#; }# ] } ] } ] }
+            Service x::SourceNamed { pattern: '/SourceNamed'; documentation: ''; execution: Single { query: |x::In.all()->graphFetch(#{ x::In { first } }#)->serialize(#{ x::In { first } }#); mapping: x::M; runtime: x::Named; } testSuites: [ s: { data: [ connections: [ j: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Given"}'; }# ] ] tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Given"}'; }#; }# ] } ] } ] }
+            Service x::SourceInPlace { pattern: '/SourceInPlace'; documentation: ''; execution: Single { query: |x::In.all()->graphFetch(#{ x::In { first } }#)->serialize(#{ x::In { first } }#); mapping: x::M; runtime: x::InPlace; } testSuites: [ s: { data: [ connections: [ j: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Given"}'; }# ] ] tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Given"}'; }#; }# ] } ] } ] }
             """;
 
     @Test
     void theTestsDocumentIsRead() {
+        String oneJson = ": refused by name: the suite's document is for a runtime of one JSON connection and no other of"
+                + " the model store, which x::BesideXml is not";
         for (ServiceTestRunner.Sessions sessions : ServiceTestRunner.Sessions.values()) {
             try (ServiceTestRunner runner = new ServiceTestRunner(Compiler.compileModel(MODEL),
                     () -> ServiceSessions.of(LaneFloor.backend()), sessions, LaneFloor.backend().type())) {
@@ -118,13 +143,20 @@ class ServiceTestDocumentsTest {
                         "js::M.wrong: a: $ expected array [{name=Ann Lee, age=3}, {name=Bob Ray, age=null}], got object"
                                 + " {name=Cy Dow, age=5}",
                         "js::ByName.t", "js::Within.t", "js::Referred.t",
-                        "h::OnlyRows.t: refused by name: the suite gives data, and no document to the JSON connection of"
+                        "h::OnlyRows.t: refused by name: the suite gives data, and none to the JSON or XML connection of"
                                 + " runtime 'h::R'",
                         "h::OnlyJson.t: refused by name: the suite gives data, and none to the connection 'c' of runtime"
                                 + " 'h::R'", "h::Both.t",
                         "o::Same.t: harness: NotImplementedException: a service test's data for the store ModelStore: ModelStore"
                                 + " (a model store's instances) data is not implemented yet (legend-lite loads a relational"
-                                + " store's CSV rows and a model store's JSON alone; census M17)", "o::Odd.t"),
+                                + " store's CSV rows and a model store's JSON alone; census M17)", "o::Odd.t",
+                        "x::M.several: refused by name: the test gives the model store documents of several classes, and"
+                                + " legend-engine reads the first one's alone",
+                        "x::ToXml.t" + oneJson, "x::ToJsonBesideXml.t" + oneJson, "x::OtherCase.t: harness: NotImplementedException: a service test's data for the store ModelStore:"
+                                + " ExternalFormat (a document of application/JSON) data is not implemented yet (legend-lite"
+                                + " loads a relational store's CSV rows and a model store's JSON alone; census M17)",
+                       
+                        "x::SourceNamed.t", "x::SourceInPlace.t"),
                         Own.model(MODEL).elements().stream().flatMap(e -> runner.run(e).stream())
                                 .map(r -> r.testable() + "." + r.testId() + (r.pass() ? "" : ": " + r.reason()))
                                 .toList());
