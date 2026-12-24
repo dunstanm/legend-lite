@@ -249,7 +249,11 @@ public final class PeRatchets {
                     + " legend-pure's grammar reads a negative number as a default (M3CoreParser.g4, instanceLiteral)"
                     + " and lite follows it; legend-engine's refuses one (run on the engine runner: Unexpected"
                     + " token). The generator writing each as a Java literal is what the test asserts. The file's"
-                    + " other elements match");
+                    + " other elements match",
+            "own_corpus.rejected:src/test/java/com/legend/rcorpus/MappingFeatureTests.java 0 -> 1, a new test file"
+                    + " (2026-12-24, step 5 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it"
+                    + " writes legend-engine's mapping feature tests as SemiStructuredTests writes the others; one piece is"
+                    + " in both files, and the sweep counts it in the first");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

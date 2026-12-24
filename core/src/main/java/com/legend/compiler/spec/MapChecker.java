@@ -51,6 +51,13 @@ final class MapChecker {
      * signature's that fits the function: at most one over at most one, else any number. A function that answers
      * exactly one keeps the count the signature chosen gives, as before.
      */
+    /** A relation's rows mapped by a function typed already: as many of its values as there are rows. */
+    static TypedMap ofRows(TypedSpec rows, com.legend.compiler.spec.typed.TypedLambda function) {
+        TypedSpec value = function.body().get(function.body().size() - 1);
+        return new TypedMap(rows, function, new com.legend.compiler.element.type.ExprType(value.info().type(),
+                com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY));
+    }
+
     private static com.legend.compiler.element.type.ExprType countedByItsFunction(TypedSpec source,
             com.legend.compiler.spec.typed.TypedLambda function, com.legend.compiler.element.type.ExprType out) {
         if (function.body().isEmpty() || com.legend.compiler.element.type.Type.isRelation(source.info().type())
