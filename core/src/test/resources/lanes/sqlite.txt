@@ -25,7 +25,7 @@ CypherWritePlansTest#aWriteStatementsPlanAnswersAsItsExecution	measured 2026-10-
 DynaFunctionIntegrationTest$MiscFunctions#testCurrentUserId	measured 2026-10-29: CURRENT_USER_FN reached SQLite: SQLite has no users
 ExtendCheckerTest$BivariantExtend#testMaxBy	measured 2026-10-29: a windowed ARG_MAX reached SQLite
 ExtendCheckerTest$BivariantExtend#testMinBy	measured 2026-10-29: a windowed ARG_MIN reached SQLite
-FloatToDecimalIntegrationTest#keepsTheDigits	measured 2026-12-24: SQLite holds a Decimal as a REAL: 0.07 reads 0.07000000000000001 and 0.30000000000000004 reads 0.3
+FloatToDecimalIntegrationTest#keepsTheDigits	measured 2026-12-24 (SQLite holds a Decimal as a REAL): expected: <[0.07, 0.14, -0.29, 1234.56, 10000000000, 0.30000000000000004, 0.0000001, 0, 1234567890123456800]> but was: <[0.07000000000000001, 0.14
 GraphFetchCheckedIntegrationTest#falseAndTrueArmsKeepTheirSpellings	measured 2026-10-29: clean row must report zero defects: [{"defects":[null,null],"value":{"id":1,"sString":"plain","sInt":5}},{"defects":[{"i
 GraphFetchCheckedIntegrationTest#nestedObjectConstraintsHoistWithPath	measured 2026-10-29: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#reducersOverNavigationsInConstraints	measured 2026-10-29: Empty firm: no defects: ted in the Class Firm","enforcementLevel":"Error","ruleType":"ClassConstraint","ruleDefinerPath"
