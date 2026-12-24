@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -49,24 +48,19 @@ final class BigQueryBatchLanding extends LandingInOneText {
     private static final int LISTED = 2000;
     private static final int LISTED_BYTES = 250;
 
-    /** The words, in any case, that every database here reads as true and as false. */
-    private static final List<String> TRUE = List.of("true", "t", "yes", "y", "1");
-    private static final List<String> FALSE = List.of("false", "f", "no", "n", "0");
-
-    private final Text text;
+    private final InItsText text;
 
     BigQueryBatchLanding() {
-        this(new Text());
+        this(new InItsText());
     }
 
-    private BigQueryBatchLanding(Text text) {
+    private BigQueryBatchLanding(InItsText text) {
         super(text);
         this.text = text;
-        text.converted = this::converted;
     }
 
     /** The dialect a batch's text is written in. */
-    private static final class Text extends BigQuery {
+    private static final class InItsText extends BigQuery {
 
         /** What the text works out once of its files' rows, each a member of {@link #AMONG} by its place from 1. */
         private final List<String> among = new ArrayList<>();
@@ -78,8 +72,34 @@ final class BigQueryBatchLanding extends LandingInOneText {
          *  columns. */
         private final Deque<Map.Entry<String, List<SqlDdl.Column>>> reading = new ArrayDeque<>();
 
-        /** A text as a value of a column's type ({@link BigQueryBatchLanding#converted}). */
-        private BiFunction<SqlDdl.Column, String, String> converted = (c, text) -> text;
+        /** The words, in any case, that every database here reads as true and as false. */
+        private static final List<String> TRUE = List.of("true", "t", "yes", "y", "1");
+        private static final List<String> FALSE = List.of("false", "f", "no", "n", "0");
+
+        /** {@code text} as a value of {@code c}'s type by BigQuery's own conversion, but where that reads fewer texts than
+         *  the other databases, or says less: a number is rounded to its column's scale, which a cast does not name, and
+         *  true and false are the words all of them read. */
+        String converted(SqlDdl.Column c, String text) {
+            String as = " AS " + unsized(c) + ")";
+            return switch (c.type()) {
+                case SqlDdl.ColumnType.Scaled s -> "CAST(ROUND(CAST(" + text + " AS BIGNUMERIC), " + s.scale() + ")" + as;
+                case SqlDdl.ColumnType.Plain p when p.kind() == SqlDdl.ColumnType.Kind.BIT -> "CASE WHEN " + among(text, TRUE)
+                        + " THEN TRUE WHEN " + among(text, FALSE) + " THEN FALSE ELSE CAST(" + text + as + " END";
+                case SqlDdl.ColumnType.Plain p -> "CAST(" + text + as;
+                case SqlDdl.ColumnType.Sized s -> text;
+            };
+        }
+
+        private String among(String text, List<String> words) {
+            return "LOWER(" + text + ") IN (" + words.stream().map(this::stringLit).collect(Collectors.joining(", ")) + ")";
+        }
+
+        /** {@code c}'s type without the size a column has, which a cast does not take. */
+        String unsized(SqlDdl.Column c) {
+            String type = ddlType(c.type());
+            int size = type.indexOf('(');
+            return size < 0 ? type : type.substring(0, size);
+        }
 
         /** A batch's number is a variable of its text ({@link LandingInOneText#NUMBER}). */
         @Override
@@ -110,8 +130,7 @@ final class BigQueryBatchLanding extends LandingInOneText {
 
         @Override
         protected String columnRef(SqlExpr.Column c) {
-            return super.columnRef(c.table() == null ? c : new SqlExpr.Column(own(c.table()), c.name(), c.type(),
-                    c.origin()));
+            return c.table() == null ? super.columnRef(c) : aliasIdent(own(c.table())) + "." + columnName(c);
         }
 
         @Override
@@ -162,7 +181,7 @@ final class BigQueryBatchLanding extends LandingInOneText {
                     && is.args().get(0) instanceof SqlExpr.Column of && is.args().get(1) instanceof SqlExpr.StringLit said) {
                 SqlDdl.Column column = ofAFile(of);
                 if (column != null) {
-                    return writer.append(columnRef(of) + " = " + converted.apply(column, stringLit(said.value())));
+                    return writer.append(columnRef(of) + " = " + converted(column, stringLit(said.value())));
                 }
             }
             return super.expr(writer, e, parentPrec);
@@ -278,9 +297,9 @@ final class BigQueryBatchLanding extends LandingInOneText {
             String asked = acts(batch.asked());
             String landed = acts(batch.landed());
             String answer = dialect.renderInline(batch.answer());
-            return new RenderedStatement("BEGIN DECLARE " + NUMBER + ", " + ASKED + " INT64; DECLARE " + MISSING + " BOOL; DECLARE " + SAID + " STRING; "
-                    + before
-                    + "BEGIN " + text.worked() + "BEGIN BEGIN TRANSACTION; " + dialect.render(batch.turn()) + " SET " + NUMBER
+            return new RenderedStatement("BEGIN DECLARE " + NUMBER + ", " + ASKED + " INT64; DECLARE " + MISSING
+                    + " BOOL; DECLARE " + SAID + " STRING; " + before + "BEGIN " + text.worked()
+                    + "BEGIN BEGIN TRANSACTION; " + dialect.render(batch.turn()) + " SET " + NUMBER
                     + " = (" + number + "); " + asked + "IF " + NUMBER + " IS NOT NULL THEN " + landed
                     + "COMMIT TRANSACTION; ELSE ROLLBACK TRANSACTION; END IF; EXCEPTION WHEN ERROR THEN SET " + SAID
                     + " = @@error.message; BEGIN ROLLBACK TRANSACTION; EXCEPTION WHEN ERROR THEN END; RAISE USING MESSAGE = "
@@ -398,10 +417,11 @@ final class BigQueryBatchLanding extends LandingInOneText {
         String values = columns.stream().map(c -> value(c, sent.file()) + " AS " + name(c)).collect(Collectors.joining(", "));
         return (digest != null && digest.contains(DIGITS) ? "CREATE OR REPLACE TEMP FUNCTION " + DIGITS + "(X FLOAT64) RETURNS"
                 + " STRING LANGUAGE js AS " + literal("if (X === null) return null; " + DIGITS_IN_JAVASCRIPT) + "; " : "")
-                + "BEGIN CREATE OR REPLACE TEMP TABLE " + dialect.storedName(sent.as(), false) + " (" + (compared == null ? columns.stream()
-                        : Stream.concat(columns.stream(), Stream.of(compared.column()))).map(c -> name(c) + " "
-                                + dialect.ddlType(c.type()) + (c.primaryKey() || c.notNull() ? " NOT NULL" : ""))
-                        .collect(Collectors.joining(", ")) + ") AS SELECT " + OWN + "v.*" + (digest == null ? "" : ", " + digest)
+                + "BEGIN CREATE OR REPLACE TEMP TABLE " + dialect.storedName(sent.as(), false) + " ("
+                + (compared == null ? columns.stream() : Stream.concat(columns.stream(), Stream.of(compared.column())))
+                        .map(c -> name(c) + " " + dialect.ddlType(c.type()) + (c.primaryKey() || c.notNull() ? " NOT NULL"
+                                : "")).collect(Collectors.joining(", "))
+                + ") AS SELECT " + OWN + "v.*" + (digest == null ? "" : ", " + digest)
                 + " FROM (SELECT " + values + " FROM " + named(read(sent)) + " WHERE NOT COALESCE(" + header(sent)
                 + ", FALSE)) AS " + OWN + "v; EXCEPTION WHEN ERROR THEN IF STRPOS(@@error.message, CHR(31)) > 0 THEN RAISE;"
                 + " ELSE RAISE USING MESSAGE = CONCAT(" + literal("the file '" + sent.file().name() + "': ")
@@ -418,10 +438,10 @@ final class BigQueryBatchLanding extends LandingInOneText {
         }
         return switch (c.type()) {
             case SqlDdl.ColumnType.Sized s -> text;
-            case SqlDdl.ColumnType.Scaled s -> converted(c, text);
+            case SqlDdl.ColumnType.Scaled s -> this.text.converted(c, text);
             case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
                 case VARCHAR -> text;
-                case FLOAT, DOUBLE, REAL, BIT -> converted(c, text);
+                case FLOAT, DOUBLE, REAL, BIT -> this.text.converted(c, text);
                 case BIGINT -> whole(c, text, file, Long.MIN_VALUE, Long.MAX_VALUE);
                 case INTEGER -> whole(c, text, file, Integer.MIN_VALUE, Integer.MAX_VALUE);
                 case SMALLINT -> whole(c, text, file, Short.MIN_VALUE, Short.MAX_VALUE);
@@ -431,24 +451,6 @@ final class BigQueryBatchLanding extends LandingInOneText {
                         throw new IllegalStateException("no dataset has a column of the type " + p.kind());
             };
         };
-    }
-
-    /** {@code text} as a value of {@code c}'s type by BigQuery's own conversion, but where that reads fewer texts than the
-     *  other databases, or says less: a number is rounded to its column's scale, which a cast does not name, and true and
-     *  false are the words all of them read. */
-    private String converted(SqlDdl.Column c, String text) {
-        String as = " AS " + unsized(c) + ")";
-        return switch (c.type()) {
-            case SqlDdl.ColumnType.Scaled s -> "CAST(ROUND(CAST(" + text + " AS BIGNUMERIC), " + s.scale() + ")" + as;
-            case SqlDdl.ColumnType.Plain p when p.kind() == SqlDdl.ColumnType.Kind.BIT -> "CASE WHEN " + among(text, TRUE)
-                    + " THEN TRUE WHEN " + among(text, FALSE) + " THEN FALSE ELSE CAST(" + text + as + " END";
-            case SqlDdl.ColumnType.Plain p -> "CAST(" + text + as;
-            case SqlDdl.ColumnType.Sized s -> text;
-        };
-    }
-
-    private String among(String text, List<String> words) {
-        return "LOWER(" + text + ") IN (" + words.stream().map(this::literal).collect(Collectors.joining(", ")) + ")";
     }
 
     /** Its conversion also takes a number written in hexadecimal, and every size of whole number is the same column. */
@@ -465,19 +467,12 @@ final class BigQueryBatchLanding extends LandingInOneText {
         return either(text + " IS NULL OR SAFE." + read + " IS NOT NULL", read, c, file, RaiseKind.FILE_DOCUMENT_NOT_JSON);
     }
 
-    /** {@code c}'s type without the size a column has, which a cast does not take. */
-    private String unsized(SqlDdl.Column c) {
-        String type = dialect.ddlType(c.type());
-        int size = type.indexOf('(');
-        return size < 0 ? type : type.substring(0, size);
-    }
-
     /** {@inheritDoc} By way of a text: raised where a time is wanted, it is another error than its own. No text is cast
      *  to a document. */
     @Override
     String typed(String raise, SqlDdl.Column c) {
-        String text = "CAST(" + raise + " AS STRING)";
-        return unsized(c).equals("JSON") ? "PARSE_JSON(" + text + ")" : "CAST(" + text + " AS " + unsized(c) + ")";
+        String said = "CAST(" + raise + " AS STRING)";
+        return text.unsized(c).equals("JSON") ? "PARSE_JSON(" + said + ")" : "CAST(" + said + " AS " + text.unsized(c) + ")";
     }
 
     /** {@inheritDoc} A dataset may be made to hold one table whichever way its name is spelled: the one spelled as this

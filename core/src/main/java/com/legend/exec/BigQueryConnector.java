@@ -8,7 +8,6 @@ import com.legend.executionplan.AuthenticationSpec;
 import com.legend.executionplan.ConnectionSpecification;
 import com.legend.executionplan.DatabaseType;
 
-import java.sql.SQLException;
 import java.util.Properties;
 import java.util.function.UnaryOperator;
 
@@ -89,9 +88,8 @@ final class BigQueryConnector implements DatabaseConnector {
     /** {@inheritDoc} It refuses at once the second of two transactions that change one table, and a change of a table's
      *  making that is the sixth in ten seconds. */
     @Override
-    public boolean lostItsTurn(SQLException failure) {
-        String said = String.valueOf(failure.getMessage());
-        return said.contains("due to concurrent update") || said.contains("too many table update operations");
+    public boolean lostItsTurn(String refusal) {
+        return refusal.contains("due to concurrent update") || refusal.contains("too many table update operations");
     }
 
     /** {@inheritDoc} Yes: its {@code executeQuery} refuses a text of more than one statement. */

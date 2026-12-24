@@ -158,6 +158,9 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
   FILE_TEXT_TOO_LONG: [
     { arity: 3, emptySlot: -1, template: 'the file \'%1$s\': a text in its column %2$s has more than %3$s characters', slots: [], shape: 'TEMPLATE' },
   ],
+  FILE_DOCUMENT_NOT_JSON: [
+    { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': a value in its column %2$s is not JSON', slots: [], shape: 'TEMPLATE' },
+  ],
   FILE_KEY_TWICE: [
     { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': two of its rows have the same %2$s', slots: [], shape: 'TEMPLATE' },
   ],

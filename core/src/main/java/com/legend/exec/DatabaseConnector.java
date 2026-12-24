@@ -86,10 +86,11 @@ public interface DatabaseConnector {
      *  rule 1, the orchestrator's check of 2026-11-10). Each connector answers. */
     boolean takesTransactions();
 
-    /** Whether {@code failure} refuses a statement, which has then changed nothing, only because another program changes
-     *  the same table: on a database that has such a statement wait for no other, the runner waits, and sends it again
-     *  ({@code JdbcStatements}). No, by default: the database has it wait. */
-    default boolean lostItsTurn(SQLException failure) {
+    /** Whether {@code refusal}, what the database said of a statement it refused, says that the statement, which has then
+     *  changed nothing, lost only to another program changing the same table: on a database that has such a statement wait
+     *  for no other, the runner waits, and sends it again ({@code JdbcStatements}). No, by default: the database has it
+     *  wait. */
+    default boolean lostItsTurn(String refusal) {
         return false;
     }
 

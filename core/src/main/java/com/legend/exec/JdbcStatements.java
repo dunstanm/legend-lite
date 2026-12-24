@@ -346,15 +346,15 @@ final class JdbcStatements implements Statements {
      *  clock, so that two which met do not meet again. */
     private <T, X extends Exception> T inItsTurn(Sending<T, X> statement) throws SQLException, X {
         long wait = TURN_MILLIS;
-        for (int left = TURNS;; left--, wait = Math.min(2 * wait, LONGEST_TURN_MILLIS)) {
+        for (int left = TURNS;; left--, wait = wait < LONGEST_TURN_MILLIS ? 2 * wait : wait) {
             try {
                 return statement.sent();
             } catch (SQLException e) {
-                if (left == 0 || declared == null || !declared.lostItsTurn(e)) {
+                if (left == 0 || declared == null || !declared.lostItsTurn(String.valueOf(e.getMessage()))) {
                     throw e;
                 }
             }
-            Wait.pause(java.time.Duration.ofMillis(wait + Math.floorMod(System.nanoTime(), wait)),
+            Wait.pause(java.time.Duration.ofMillis(wait + Long.remainderUnsigned(System.nanoTime(), wait)),
                     com.legend.base.RunScope.control());
         }
     }

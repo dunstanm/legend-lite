@@ -29,10 +29,12 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.ByteBuffer;
+import java.nio.channels.WritableByteChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.List;
 
 /** BigQuery's driver sends no file: the client it is built on does, as a load job of the driver's session. Its cells are
@@ -47,88 +49,98 @@ public final class BigQueryCells implements DriverCells {
     /** {@inheritDoc} The driver is given by whoever runs on BigQuery: its classes are asked for on its sessions alone. */
     @Override
     public @Nullable Copying copying(Connection c) throws SQLException {
-        return BigQueryConnector.INSTANCE.jdbcProduct().equals(c.getMetaData().getDatabaseProductName())
-                ? new Upload(c.unwrap(BigQueryConnection.class)) : null;
+        return BigQueryConnector.INSTANCE.jdbcProduct().equals(c.getMetaData().getDatabaseProductName()) ? new Upload(c)
+                : null;
     }
 
+    /** A file sent as a load job. It holds no type of the driver's: a class of this program is read without it. */
     private static final class Upload implements Copying {
 
-        private final BigQueryConnection c;
-        private final BigQuery client;
-        private volatile @Nullable JobId loading;
+        private static final Duration ASKED_EVERY = Duration.ofMillis(200);
 
-        Upload(BigQueryConnection c) {
+        private final Connection c;
+        private volatile @Nullable Runnable ending;
+
+        Upload(Connection c) {
             this.c = c;
-            this.client = BigQueryOptions.newBuilder().setProjectId(c.getCatalog()).build().getService();
         }
 
         /** {@inheritDoc} The statement is the name of a table of the session's own, whose columns are texts: a load
          *  converts none. */
         @Override
         public void send(PlannedSql statement, DataRef file, InputStream bytes) throws SQLException, IOException {
+            BigQueryConnection session = c.unwrap(BigQueryConnection.class);
+            BigQuery client = BigQueryOptions.newBuilder().setProjectId(session.getCatalog()).build().getService();
             DataRef.Csv csv = (DataRef.Csv) file.format();
             WriteChannelConfiguration into = WriteChannelConfiguration.newBuilder(TableId.of("_SESSION", statement.text()))
                     .setFormatOptions(CsvOptions.newBuilder().setFieldDelimiter(String.valueOf(csv.delimiter()))
                             .setQuote(String.valueOf(csv.quote())).setAllowQuotedNewLines(true)
                             .setPreserveAsciiControlCharacters(true).setEncoding(StandardCharsets.UTF_8).build())
-                    .setConnectionProperties(List.of(c.getSessionInfoConnectionProperty())).build();
+                    .setConnectionProperties(List.of(session.getSessionInfoConnectionProperty())).build();
             try {
-                TableDataWriteChannel job = client.writer(JobId.newBuilder().setRandomJob().setLocation(place()).build(), into);
+                TableDataWriteChannel job = client.writer(JobId.newBuilder().setRandomJob().setLocation(place(client,
+                        session)).build(), into);
                 write(bytes, job, file.name());
                 // its bytes all sent, the job begins: one that failed before leaves none
                 job.close();
                 Job load = job.getJob();
                 if (load != null) {
-                    await(load);
+                    await(client, load);
                 }
-            } catch (BigQueryException e) {
-                throw new SQLException(e.getMessage(), e);
+            } catch (RuntimeException e) {
+                // no catch names the driver's own: a class with one is not read without the driver
+                if (e instanceof BigQueryException) {
+                    throw new SQLException(e.getMessage(), e);
+                }
+                throw e;
             }
         }
 
         /** Where the session runs, which its load says too: its dataset's part of the world. */
-        private @Nullable String place() {
-            Dataset dataset = client.getDataset(DatasetId.of(c.getDefaultDataset().getDataset()));
+        private static @Nullable String place(BigQuery client, BigQueryConnection session) {
+            Dataset dataset = client.getDataset(DatasetId.of(session.getDefaultDataset().getDataset()));
             return dataset == null ? null : dataset.getLocation();
         }
 
-        private void await(Job load) throws SQLException {
-            loading = load.getJobId();
-            RunScope.control().check();
-            try {
-                Job done = load.waitFor();
-                if (done == null) {
-                    throw new SQLException("the load job is gone");
-                }
-                BigQueryError refused = done.getStatus().getError();
-                if (refused != null) {
-                    throw new SQLException(refused.getMessage());
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new SQLException("interrupted while the file was loaded", e);
+        /** The job's end, asked for five times a second: its own wait asks after a second, and a small file is loaded in
+         *  less. The run's stop ends the asking. */
+        private void await(BigQuery client, Job load) throws SQLException {
+            JobId id = load.getJobId();
+            ending = () -> client.cancel(id);
+            while (!load.isDone()) {
+                Wait.pause(ASKED_EVERY, RunScope.control());
+            }
+            Job done = load.reload();
+            if (done == null) {
+                throw new SQLException("the load job is gone");
+            }
+            BigQueryError refused = done.getStatus().getError();
+            if (refused != null) {
+                throw new SQLException(refused.getMessage());
             }
         }
 
         @Override
         public void cancel() {
-            JobId job = loading;
-            if (job != null) {
-                client.cancel(job);
+            Runnable end = ending;
+            if (end != null) {
+                end.run();
             }
         }
     }
 
     /** {@code bytes}, to their end, to {@code job}; the file {@code name} refused where they are not UTF-8: BigQuery writes
      *  another letter where it cannot read one. */
-    private static void write(InputStream bytes, TableDataWriteChannel job, String name) throws IOException {
+    private static void write(InputStream bytes, WritableByteChannel job, String name) throws IOException {
         InputStream sent = new FilterInputStream(bytes) {
             @Override
             public int read(byte[] into, int from, int length) throws IOException {
                 RunScope.control().check();
                 int read = super.read(into, from, length);
-                for (ByteBuffer b = ByteBuffer.wrap(into, from, Math.max(read, 0)); b.hasRemaining();) {
-                    job.write(b);
+                if (read > 0) {
+                    for (ByteBuffer b = ByteBuffer.wrap(into, from, read); b.hasRemaining();) {
+                        job.write(b);
+                    }
                 }
                 return read;
             }
