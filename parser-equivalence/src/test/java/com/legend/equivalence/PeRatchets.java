@@ -237,10 +237,7 @@ public final class PeRatchets {
             "own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java 28 -> 24 (2026-12-24, the"
                     + " parity program's climb): the test of one gap is deleted with the gap, a model-to-model"
                     + " property through an enumeration mapping (its one enumeration, two classes and mapping);"
-                    + " ModelToModelEnumerationTest, a new file, holds its answers",
-            "own_corpus.matched:src/test/java/com/legend/error/RefusalFeatureTest.java 16 -> 15 (2026-12-24, the same"
-                    + " climb): a model-to-model transform that calls a function is answered now, so the function its"
-                    + " refusal's case called is deleted from the test's model");
+                    + " ModelToModelEnumerationTest, a new file, holds its answers");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

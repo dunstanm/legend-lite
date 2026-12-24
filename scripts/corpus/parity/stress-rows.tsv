@@ -4324,10 +4324,10 @@ stress::MX_TradeCardTree / MX_TradeCardTree_suite / expected_rows	same	same		e2-
 stress::MX_TradeLinkDesk / MX_TradeLinkDesk_suite / expected_rows	same	refused	unnamed: execute: class 'mNm::src::BookRecord' is not mapped in mapping 'mNm::GapViews'	e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeLinkTier / MX_TradeLinkTier_suite / expected_rows	same	refused	unnamed: execute: class 'mNm::src::Party' is not mapped in mapping 'mNm::GapViews'	e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeLinkTree / MX_TradeLinkTree_suite / expected_rows	same	refused	unnamed: execute: class 'mNm::src::Party' is not mapped in mapping 'mNm::GapViews'	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeRef / MX_TradeRef_suite / expected_rows	same	same		e2-pure-m2m-src q-projection
-stress::MX_TradeRefGroups / MX_TradeRefGroups_suite / expected_rows	same	same		e2-pure-m2m-src q-groupby q-projection
-stress::MX_TradeRefLarge / MX_TradeRefLarge_suite / expected_rows	same	same		e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeRefTop / MX_TradeRefTop_suite / expected_rows	same	same		e2-pure-m2m-src q-projection
+stress::MX_TradeRef / MX_TradeRef_suite / expected_rows	same	refused	m5-m2m-derived-source-property	e2-pure-m2m-src q-projection
+stress::MX_TradeRefGroups / MX_TradeRefGroups_suite / expected_rows	same	refused	m5-m2m-derived-source-property	e2-pure-m2m-src q-groupby q-projection
+stress::MX_TradeRefLarge / MX_TradeRefLarge_suite / expected_rows	same	refused	m5-m2m-derived-source-property	e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeRefTop / MX_TradeRefTop_suite / expected_rows	same	refused	m5-m2m-derived-source-property	e2-pure-m2m-src q-projection
 stress::MX_TradeRefTree / MX_TradeRefTree_suite / expected_rows	F84	same		e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeStampJoined / MX_TradeStampJoined_suite / expected_rows	F85	refused	m5-m2m-target-instantiation	e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeStampTree / MX_TradeStampTree_suite / expected_rows	same	refused	m5-m2m-target-instantiation	e2-pure-m2m-src q-graph-fetch

@@ -13,6 +13,7 @@ public enum CatalogFeature {
     FILTER_VIA_JOIN("b3-filter-via-join"),
     GROUP_BY("b5-groupby"),
     M2M_COMPLEX_PROPERTY("m5-m2m-complex-property-passthrough"),
+    M2M_DERIVED_SOURCE_PROPERTY("m5-m2m-derived-source-property"),
     M2M_ENUMERATION("m5-m2m-enumeration-transform"),
     M2M_NESTED_SET("m5-m2m-nested-set"),
     M2M_TARGET_INSTANTIATION("m5-m2m-target-instantiation"),

@@ -1596,10 +1596,9 @@ public final class ClassSources {
                             i.elseBranch().map(e2 -> substituteSourceReads(e2,
                                     srcVar, inner, classFqn, mappingFqn, false)),
                             i.info());
-            // a derived property of the source, or a function, reads what its body reads
-            case TypedUserCall uc when uc.callee().body().isPresent() ->
-                    substituteSourceReads(overNoList(inlined(uc), srcVar), srcVar, inner, classFqn, mappingFqn,
-                            bindingPosition);
+            case TypedUserCall call -> throw notComposed(
+                    com.legend.model.DerivedPropertyNames.split(call.callee().qualifiedName()) != null
+                            ? CatalogFeature.M2M_DERIVED_SOURCE_PROPERTY : CatalogFeature.M2M_TRANSFORM, n);
             case TypedMap m -> {
                 overNoList(m, srcVar);
                 yield new TypedMap(
@@ -1642,14 +1641,14 @@ public final class ClassSources {
         };
     }
 
-    /** {@code n}, refused where it works on a list of the source's: the join that reads the list has multiplied the
-     *  rows, so {@code n} read in place would be worked out once for each value. A list read as it is stays one. */
-    private static TypedSpec overNoList(TypedSpec n, String srcVar) {
-        if (!(n instanceof TypedPropertyAccess) && n.anyNode(r -> r instanceof TypedPropertyAccess
-                && r.info().multiplicity().isMany() && readsVar(r, srcVar))) {
-            throw notComposed(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, n);
+    /** {@code map}, refused unless it makes one value of one value and reads no list of the source's: the join that
+     *  reads a list has multiplied the rows, so the map read in place would be worked out once for each value. */
+    private static void overNoList(TypedMap map, String srcVar) {
+        if (map.info().multiplicity().isMany() || map.source().info().multiplicity().isMany()
+                || map.anyNode(r -> r instanceof TypedPropertyAccess && r.info().multiplicity().isMany()
+                        && readsVar(r, srcVar))) {
+            throw notComposed(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, map);
         }
-        return n;
     }
 
     /** The refusal of a model-to-model transform that holds {@code n}, a node lite does not compose one over yet. */
