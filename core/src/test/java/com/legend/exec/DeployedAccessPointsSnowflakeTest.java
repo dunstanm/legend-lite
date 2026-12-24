@@ -125,6 +125,12 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         return "NULL::VARCHAR";
     }
 
+    /** {@inheritDoc} A session's own text of a time stops at the millisecond unless it is asked for more. */
+    @Override
+    String everyDigit(String column) {
+        return "TO_CHAR(" + column + ",'YYYY-MM-DD HH24:MI:SS.FF9')";
+    }
+
     @Override
     boolean whole() {
         return false;

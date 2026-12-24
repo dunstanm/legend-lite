@@ -376,7 +376,12 @@ class ErrorShapeGuardrailTest {
         return REFUSALS_WITHOUT_A_FEATURE;
     }
 
-    private static final int REFUSALS_WITHOUT_A_FEATURE = 602;
+    // 602 -> 603 (2026-12-24, phase 6's step 3, docs/designs/2026-12-23-access-points-as-views.md): the deploy planner's
+    // five refusals (planner/AccessPointPlanner: a database with no views so far, an access point of several statements,
+    // a parameter's type, a raise's value, what a dialect cannot write in a view's text) are of lite's own `deploy`
+    // command, which is no feature of legend-engine's and no row of the catalog, so they have no id to name; the count
+    // was 598 before them
+    private static final int REFUSALS_WITHOUT_A_FEATURE = 603;
 
     private static final Pattern REFUSAL = Pattern.compile("new (?:com\\.legend\\.error\\.)?NotImplementedException\\("
             + "(?!\\s*(?:CatalogFeature\\.[A-Z0-9_]+|(?:\\w+\\.)?feature(?:\\(\\))?),)");

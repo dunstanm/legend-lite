@@ -95,6 +95,11 @@ abstract class DeployedAccessPoints {
         return "NULL";
     }
 
+    /** A reader's own text of the time {@code column} with every digit its database keeps. */
+    String everyDigit(String column) {
+        return column;
+    }
+
     /** Whether a deploy that breaks leaves nothing. */
     boolean whole() {
         return true;
@@ -168,6 +173,8 @@ abstract class DeployedAccessPoints {
                     Ingest %1$s::Trades Snapshot<CSV> writeMode=BatchMilestoned %2$s
                     [ TRADE( ID: BigInt[1], VENUE: Varchar(8), QTY: Double, DAY: StrictDate, PX: Decimal(18,4), SEEN: Timestamp,
                         OK: Boolean ) pk=[ ID ]; ]
+                    Ingest %1$s::Ticks Snapshot<CSV> writeMode=BatchMilestoned %2$s
+                    [ TICK( TS: Timestamp[1], SYMBOL: Varchar(8)[1], DATA: Variant ) pk=[ TS, SYMBOL ]; ]
                     Deployment %1$s::On
                     { deploys: [ %1$s::Desk%5$s ]; history: %1$s::History keep [ appended: all, milestoned: versions ]; }
 
@@ -214,11 +221,16 @@ abstract class DeployedAccessPoints {
 
         /** The trades landed as the ingest's next batch. */
         void load(String trades) throws IOException {
-            Path file = Files.writeString(dir.resolve("TRADE-" + ++files + ".csv"), trades);
+            load("Trades", "TRADE", trades);
+        }
+
+        /** {@code rows} landed as the next batch of {@code ingest}, whose one dataset is {@code dataset}. */
+        void load(String ingest, String dataset, String rows) throws IOException {
+            Path file = Files.writeString(dir.resolve(dataset + "-" + ++files + ".csv"), rows);
             DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
-            ProductRun.run(HistoryPlanner.load(ctx, deployment(), database.own() + "::Trades", Map.of("TRADE", ref), Set.of(),
-                    null), DataStores.files(Map.of(ref.digest(), file)), environment(), new Output.Csv(new StringWriter()),
-                    UUID.randomUUID(), new RunControl());
+            ProductRun.run(HistoryPlanner.load(ctx, deployment(), database.own() + "::" + ingest, Map.of(dataset, ref),
+                    Set.of(), null), DataStores.files(Map.of(ref.digest(), file)), environment(), new Output.Csv(
+                            new StringWriter()), UUID.randomUUID(), new RunControl());
         }
 
         /** What the deploy says it did, a line for each access point, any name in small letters. */
@@ -381,6 +393,36 @@ abstract class DeployedAccessPoints {
         never.load(TRADES);
         assertEquals(never.lines("%1$s::desk.one,%1$s__desk.one,view", "%1$s::side.only,,left out: its target is deephaven"),
                 never.deploy());
+    }
+
+    /** A document and a time of every digit its database keeps are read through a view and a function as lite answers
+     *  them. */
+    @Test
+    void aDocumentAndATimeOfEveryDigitAreRead() throws Exception {
+        int digits = com.legend.database.Databases.dialect(type()).timestampColumnDigits();
+        String at = "2026-12-22 09:30:00." + "123456789".substring(0, digits - 1) + "1";
+        String later = "2026-12-22 09:30:00." + "123456789".substring(0, digits - 1) + "2";
+        Project p = new Project(database(), """
+                ticks: LH(|#I{%1$s::Ticks.TICK}#->latest()->select(~[TS, SYMBOL, DATA])
+                  ->extend(~[PX: t|$t.DATA->get('px')->to(@Float)])),
+                since: LH(from: DateTime[1]|#I{%1$s::Ticks.TICK}#->latest()->filter(t|$t.TS >= $from)
+                  ->select(~[TS, SYMBOL, DATA]))
+                """);
+        p.load("Ticks", "TICK", "TS,SYMBOL,DATA\n" + at + ",AB,\"{\"\"px\"\":1.5}\"\n" + later + ",CD,\"{\"\"px\"\":2.5}\"\n");
+        p.deploy();
+        List<String> lites = p.query("|#P{" + p.point("ticks") + "}#->select(~[TS, SYMBOL, PX])->sort(ascending(~TS))");
+        assertEquals(List.of(at.replace(' ', 'T') + "0".repeat(9 - digits) + "Z,AB,1.5", later.replace(' ', 'T')
+                + "0".repeat(9 - digits) + "Z,CD,2.5"), lites);
+        for (String zone : ZONES) {
+            assertEquals(List.of(at + ",AB,1.5", later + ",CD,2.5"), p.read(zone, everyDigit("TS") + ", SYMBOL, PX",
+                    p.deployed("ticks")), zone);
+        }
+        assertEquals(List.of("2"), read(p, UTC, "SELECT CAST(COUNT(*) AS VARCHAR) FROM " + p.deployed("ticks")
+                + " WHERE DATA IS NOT NULL"));
+        // a function's argument is a time of the digits its database keeps: the later tick alone is at or after it
+        assertEquals(List.of(later + ",CD"), p.read(UTC, everyDigit("TS") + ", SYMBOL", called(p.deployed("since"),
+                "TIMESTAMP '" + later + "'")));
+        assertEquals(2, p.read(UTC, "TS, SYMBOL", called(p.deployed("since"), "TIMESTAMP '" + at + "'")).size());
     }
 
     /** A view of an access point's name that lite did not deploy is somebody else's: refused by name, and as it was. */
