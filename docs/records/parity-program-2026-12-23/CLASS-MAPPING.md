@@ -21,7 +21,7 @@ One model alone, a file either engine runs:
 
     python3 scripts/corpus/classmap.py CM_Case_Distinct > one.pure
 
-**What lite does with them** (2026-12-24, DuckDB): 224 right, 3 wrong, 28 refused. Before they were committed 9,900 more
+**What lite does with them** (2026-12-24, DuckDB): 228 right, 3 wrong, 24 refused. Before they were committed 9,900 more
 were run on lite alone, and the smallest of each cause they showed is kept in `KEPT`. The one wrong answer where
 legend-engine is right: under `~distinct`, a property computed from a column is kept distinct by the column.
 
@@ -37,5 +37,5 @@ A pair is two features one test reaches. Until this change it counted 41 constru
 - The deep-stack services (`deepstack.py`, 2,562 of them) were in no scoreboard: `all_specs` left them out.
 - A construct a property is mapped with counts where a query reads that property, not wherever its class is read.
 
-    before (main):  features in scope 148: right in lite 129; pairs right in lite 358 of 381; tests 6283
-    after:          features in scope 197: right in lite 178; pairs right in lite 1868 of 1995; tests 6538
+    before (main):  features in scope 148: right in lite 131; pairs right in lite 371 of 382; tests 6319
+    after:          features in scope 197: right in lite 179; pairs right in lite 1884 of 1997; tests 6574
