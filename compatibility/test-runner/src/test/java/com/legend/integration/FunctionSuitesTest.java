@@ -21,6 +21,7 @@ class FunctionSuitesTest {
     private static final String MODEL = """
             ###Pure
             import fn::*;
+            Enum fn::Size { BIG, SMALL }
             Class fn::P { name: String[1]; age: Integer[0..1]; }
             function fn::add(a: Integer[1], b: Integer[1]): Integer[1] { $a + $b }
             { three | add(1, 2) => 3; wrong | add(1, 2) => 4; float | add(1, 2) => 3.0; }
@@ -28,6 +29,28 @@ class FunctionSuitesTest {
             { hi | greet('Ann') => 'Hello Ann'; }
             function fn::isBig(n: Integer[1]): Boolean[1] { $n > 10 }
             { no | isBig(3) => false; yes | isBig(30) => true; }
+            function fn::kind(n: Number[1]): String[1] { 'number' }
+            function fn::kind(n: Integer[1]): String[1] { 'integer' }
+            function fn::kind(n: String[0..1]): String[1] { 'may be empty' }
+            function fn::kind(n: String[1]): String[1] { 'one' }
+            function fn::byType(n: Number[1]): String[1] { kind($n) }
+            { is | byType(1) => 'number'; isNot | byType(1) => 'integer'; }
+            function fn::byMany(n: String[0..1]): String[1] { kind($n) }
+            { is | byMany('a') => 'may be empty'; isNot | byMany('a') => 'one'; }
+            function fn::three(): Integer[1] { 3 }
+            { text | three() => '3'; json | three() => (JSON) '3'; is | three() => 3; }
+            function fn::yes(): Boolean[1] { true }
+            { text | yes() => 'true'; json | yes() => (JSON) 'true'; }
+            function fn::exact(): Decimal[1] { 1.5D }
+            { float | exact() => 1.5; }
+            function fn::size(): fn::Size[1] { fn::Size.BIG }
+            { text | size() => 'BIG'; }
+            function fn::written(): String[1] { '{"a":1}' }
+            { json | written() => (JSON) '{"a":1}'; text | written() => '{"a":1}'; other | written() => (JSON) '{"a":2}'; }
+            function fn::word(): String[1] { 'abc' }
+            { quoted | word() => (JSON) '"abc"'; bare | word() => 'abc'; number | word() => 3; }
+            function fn::words(): String[*] { ['a','b'] }
+            { json | words() => (JSON) '["a","b"]'; }
             function fn::half(n: Float[1]): Float[1] { $n / 2.0 }
             { h | half(3.0) => 1.5; }
             function fn::over(n: Integer[1]): String[1] { 'integer' }
@@ -79,7 +102,22 @@ class FunctionSuitesTest {
         assertEquals(List.of("fn::add.default.three",
                 "fn::add.default.wrong: default: expected:4, Found : 3",
                 "fn::add.default.float: default: expected:3.0, Found : 3",
-                "fn::greet.default.hi", "fn::isBig.default.no", "fn::isBig.default.yes", "fn::half.default.h",
+                "fn::greet.default.hi", "fn::isBig.default.no", "fn::isBig.default.yes",
+                "fn::byType.default.is", "fn::byType.default.isNot: default: expected:integer, Found : number",
+                "fn::byMany.default.is", "fn::byMany.default.isNot: default: expected:one, Found : may be empty",
+                "fn::three.default.text: default: expected:3, Found : 3",
+                "fn::three.default.json: default: the function answers no String of JSON, but 3", "fn::three.default.is",
+                "fn::yes.default.text: default: expected:true, Found : true",
+                "fn::yes.default.json: default: the function answers no String of JSON, but true",
+                "fn::exact.default.float: default: expected:1.5, Found : 1.5",
+                "fn::size.default.text: default: expected:BIG, Found : BIG",
+                "fn::written.default.json", "fn::written.default.text",
+                "fn::written.default.other: default: $.a expected 2, got 1",
+                "fn::word.default.quoted: default: the function's String, read as JSON, does not parse: For input"
+                        + " string: \"\"",
+                "fn::word.default.bare", "fn::word.default.number: default: expected:3, Found : abc",
+                "fn::words.default.json: default: the function answers no String of JSON, but [\"a\",\"b\"]",
+                "fn::half.default.h",
                 "fn::over.default.i", "fn::over.default.s",
                 "fn::named.default.one", "fn::named.default.null", "fn::named.default.none",
                 "fn::among.named.two", "fn::among.named.swapped",
