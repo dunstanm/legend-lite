@@ -5050,14 +5050,14 @@ stress::NJ_Values_Joined_Tds / NJ_Values_Joined_Tds_suite / expected_rows	F178	r
 stress::NJ_Values_Joined_Totals / NJ_Values_Joined_Totals_suite / expected_rows	F178	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
 stress::NJ_Values_Joined_Under / NJ_Values_Joined_Under_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-under-a-chain nj-values-of-nested-lists
 stress::NJ_Values_Kept / NJ_Values_Kept_suite / expected_rows	F178	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
-stress::NJ_Values_Main / NJ_Values_Main_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
-stress::NJ_Values_Main_Cut / NJ_Values_Main_Cut_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
-stress::NJ_Values_Main_Held / NJ_Values_Main_Held_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-values-of-nested-lists
-stress::NJ_Values_Main_Kept / NJ_Values_Main_Kept_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
-stress::NJ_Values_Main_Over / NJ_Values_Main_Over_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-over-a-chain nj-values-of-nested-lists
-stress::NJ_Values_Main_Tds / NJ_Values_Main_Tds_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
-stress::NJ_Values_Main_Totals / NJ_Values_Main_Totals_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
-stress::NJ_Values_Main_Under / NJ_Values_Main_Under_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-under-a-chain nj-values-of-nested-lists
+stress::NJ_Values_Main / NJ_Values_Main_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
+stress::NJ_Values_Main_Cut / NJ_Values_Main_Cut_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
+stress::NJ_Values_Main_Held / NJ_Values_Main_Held_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-two-levels nj-values-of-nested-lists
+stress::NJ_Values_Main_Kept / NJ_Values_Main_Kept_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
+stress::NJ_Values_Main_Over / NJ_Values_Main_Over_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-over-a-chain nj-two-levels nj-values-of-nested-lists
+stress::NJ_Values_Main_Tds / NJ_Values_Main_Tds_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
+stress::NJ_Values_Main_Totals / NJ_Values_Main_Totals_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-two-levels nj-values-of-nested-lists
+stress::NJ_Values_Main_Under / NJ_Values_Main_Under_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-connection-s-json nj-two-levels nj-under-a-chain nj-values-of-nested-lists
 stress::NJ_Values_Over / NJ_Values_Over_suite / expected_rows	same	refused	m5-m2m-transform-over-a-to-many	e2-pure-m2m-src nj-a-connection-s-json nj-over-a-chain nj-values-of-nested-lists
 stress::NJ_Values_Sorted / NJ_Values_Sorted_suite / expected_rows	same	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
 stress::NJ_Values_Sorted_Cut / NJ_Values_Sorted_Cut_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-values-of-nested-lists
