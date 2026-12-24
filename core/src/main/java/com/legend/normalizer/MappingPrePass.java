@@ -71,7 +71,7 @@ final class MappingPrePass {
                             return r;
                         }));
             } catch (ModelException e) {
-                wall(e, wallSink);
+                wall(md.qualifiedName(), e, wallSink);
             }
         }
         // the record's reference and structure checks (the normalizer on demand, step 1), once EVERY mapping is
@@ -99,18 +99,22 @@ final class MappingPrePass {
                             java.util.Objects.requireNonNull(found.expansionMapping()));
                 }));
             } catch (ModelException e) {
-                wall(e, wallSink);
+                wall(name, e, wallSink);
             }
         }
         return out;
     }
 
-    /** A mapping's own error: walled under a tolerant build, thrown under a strict one. */
-    private static void wall(ModelException e, java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
+    /** The error that keeps {@code mapping} out of the build: walled under a tolerant build, thrown under a strict
+     *  one. An error of another element (a class the mapping maps) walls the mapping too: it is absent for it. */
+    private static void wall(String mapping, ModelException e,
+            java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
         if (wallSink == null || e.element() == null) {
             throw e;
         }
-        wallSink.putIfAbsent(e.element(), String.valueOf(e.getMessage()).split("\n")[0]);
+        String reason = String.valueOf(e.getMessage()).split("\n")[0];
+        wallSink.putIfAbsent(e.element(), reason);
+        wallSink.putIfAbsent(mapping, reason);
     }
 
     private static ResolvedMapping prePass(LegacyMappingDefinition authored, ModelBuilder model,

@@ -670,7 +670,9 @@ class SystemJavaEvalLedgerTest {
             // measured on the merged tree: build 3's shrink of the door's context copy, -1, under build 1's 865 (the door's size put to the user as 864, batch 2 as put, row 2, "Okay");
             // the one line build 3's side had pinned 797 -> 796 before the merge; measured by this guard on the merged head,
             // 0beacdea, 2026-12-04)
-            Map.entry("compatibility/test-harness/src/main/java/com/legend/compat/SqlTextAtTheDoor.java", 864),
+            // 864 -> 860 (2026-12-23, PR #469, a shrink): the door's own reading of a runtime argument (a let bound, a
+            // call inlined, the context read) is gone, ExecuteChainAssembly.contextOf in its place
+            Map.entry("compatibility/test-harness/src/main/java/com/legend/compat/SqlTextAtTheDoor.java", 860),
             // NEW ROW (batch 59, 2026-09-04): the lineage-tree verdict arm —
             // the scanRelations sibling of SqlTextVerdicts: both prints
             // become rows through one DATABASE query (TREE_ROWS) and the

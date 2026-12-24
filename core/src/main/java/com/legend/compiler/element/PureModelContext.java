@@ -786,6 +786,17 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public java.util.List<java.util.List<String>> modelChains(@com.legend.base.Nullable String runtimeFqn) {
+        if (runtimeFqn == null) {
+            return java.util.List.of();
+        }
+        return findRuntime(runtimeFqn).stream()
+                .flatMap(rt -> rt.connectionBindings().values().stream()).flatMap(java.util.List::stream).distinct()
+                .flatMap(c -> model.findModelChainConnection(c).stream())
+                .map(com.legend.model.ModelChainConnectionDefinition::mappings).toList();
+    }
+
+    @Override
     public java.util.stream.Stream<com.legend.model.DatabaseDefinition> databases() {
         return model.databases();
     }
@@ -866,6 +877,23 @@ public final class PureModelContext implements ModelContext {
     public Optional<TypedFunction> findViewFunction(String dbFqn, String name) {
         return model.viewLift(dbFqn, name)
                 .flatMap(lift -> findFunction(lift.fqn()).stream().findFirst());
+    }
+
+    /** {@code cd}'s supertypes checked as this phase checks them, the error about {@code cd}: for a hierarchy walk
+     *  that climbs to a supertype before this phase has checked the class. */
+    public static void checkSuperTypes(com.legend.model.ClassDefinition cd, ModelBuilder model) {
+        ModelIntegrity.withElement(cd.qualifiedName(),
+                () -> ModelIntegrity.checkSuperTypes(cd, new TypeClassifier(model)), null);
+    }
+
+    /** The type a set of the mapping {@code mappingFqn} maps checked as this phase checks it (a type, and a class),
+     *  the error about that mapping: for what reads a mapping's sets before this phase has checked the mapping. */
+    public static void checkMappedClass(String mappingFqn, String mapped, ModelBuilder model) {
+        ModelIntegrity.withElement(mappingFqn, () -> {
+            TypeClassifier classifier = new TypeClassifier(model);
+            classifier.classify(com.legend.protocol.TypeExpression.nameRef(mapped), List.of());
+            ModelIntegrity.requireMappedClass(mappingFqn, mapped, classifier);
+        }, null);
     }
 
     @Override

@@ -331,16 +331,19 @@ class DuckRoundTripTest {
             load.setDaemon(true);
             load.start();
         }
-        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection c = db.connect()) {
-            for (int k = 0; k < 200; k++) {
-                try (DuckStatement s = c.prepare("SELECT CASE WHEN range < 500000 THEN '1' ELSE 'x' END::INTEGER"
-                        + " FROM range(1000000)"); DuckResult r = s.stream()) {
-                    DuckException late = assertThrows(DuckException.class, () -> drain(r));
-                    assertTrue(late.getMessage().startsWith("Conversion Error"), late.getMessage());
-                    assertFalse(late.interrupted(), late.getMessage());
+        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection plain = db.connect();
+                DuckConnection readOnly = db.connect(true)) {
+            for (DuckConnection c : List.of(plain, readOnly)) {
+                for (int k = 0; k < 200; k++) {
+                    try (DuckStatement s = c.prepare("SELECT CASE WHEN range < 500000 THEN '1' ELSE 'x' END::INTEGER"
+                            + " FROM range(1000000)"); DuckResult r = s.stream()) {
+                        DuckException late = assertThrows(DuckException.class, () -> drain(r));
+                        assertTrue(late.getMessage().startsWith("Conversion Error"), late.getMessage());
+                        assertFalse(late.interrupted(), late.getMessage());
+                    }
                 }
+                assertTrue(c.run("SELECT 1"), "the connection is usable after the failures");
             }
-            assertTrue(c.run("SELECT 1"), "the connection is usable after the failures");
         } finally {
             busy.set(false);
         }
@@ -390,6 +393,11 @@ class DuckRoundTripTest {
                 assertEquals(unnamed, s.failureOfStreamedRun(first, interrupt).getMessage());
                 c.run("ROLLBACK");
             }
+            // on a read-only connection, the statement's own transaction is no caller's: run again
+            try (DuckConnection reads = db.connect(true); DuckStatement s = reads.prepare("SELECT v::INTEGER FROM t")) {
+                DuckException own = s.failureOfStreamedRun(s.stream(), interrupt);
+                assertTrue(own.getMessage().startsWith("Conversion Error"), own.getMessage());
+            }
             // a statement that writes is not sent again
             c.run("DELETE FROM t");
             sent.clear();
@@ -403,6 +411,50 @@ class DuckRoundTripTest {
             try (DuckStatement n = c.prepare("SELECT count(*)::BIGINT FROM t"); DuckResult r = n.execute()) {
                 assertEquals(List.of(List.of(1L)), rows(r));
             }
+        }
+    }
+
+    /** A read-only connection reads as any other, whole or streamed, each statement what was committed before it, and
+     *  is refused a change to its database, in auto-commit and in a transaction of its caller's. A temporary table is its
+     *  own to make. */
+    @Test
+    void aReadOnlyConnectionReads_andIsRefusedAChange() throws Exception {
+        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection writer = db.connect();
+                DuckConnection c = db.connect(true)) {
+            writer.run("CREATE TABLE t(v BIGINT)");
+            writer.run("INSERT INTO t SELECT range FROM range(5000)");
+            for (String change : List.of("INSERT INTO t VALUES (1)", "UPDATE t SET v = 1", "DELETE FROM t",
+                    "DROP TABLE t", "CREATE TABLE u(v BIGINT)", "SELECT 1; DELETE FROM t")) {
+                DuckException refused = assertThrows(DuckException.class, () -> c.run(change), change);
+                assertTrue(refused.getMessage().contains("launched in read-only mode"), refused.getMessage());
+            }
+            assertEquals(5000L, count(c, "t"));
+            try (DuckStatement s = c.prepare("SELECT v FROM t"); DuckResult r = s.stream()) {
+                assertEquals(5000, rows(r).size());
+            }
+            try (DuckStatement s = c.prepare("SELECT v FROM t"); DuckResult r = s.stream();
+                    DuckChunk first = r.next()) {
+                assertEquals(0L, count(writer, "t WHERE v < 0"), "let go before its end");
+            }
+            writer.run("DELETE FROM t WHERE v = 0");
+            assertEquals(4999L, count(c, "t"), "no transaction is left open between its statements");
+            c.run("CREATE TEMP TABLE mine AS SELECT 7::BIGINT AS v");
+            assertEquals(1L, count(c, "mine"));
+
+            c.setAutoCommit(false);
+            assertEquals(4999L, count(c, "t"));
+            writer.run("DELETE FROM t WHERE v = 1");
+            assertEquals(4999L, count(c, "t"), "one transaction, what it first read");
+            assertThrows(DuckException.class, () -> c.run("DELETE FROM t"));
+            c.rollback();
+            c.setAutoCommit(true);
+            assertEquals(4998L, count(c, "t"));
+        }
+    }
+
+    private static long count(DuckConnection c, String from) throws DuckException {
+        try (DuckStatement s = c.prepare("SELECT count(*)::BIGINT FROM " + from); DuckResult r = s.execute()) {
+            return (Long) rows(r).get(0).get(0);
         }
     }
 
@@ -430,6 +482,25 @@ class DuckRoundTripTest {
             stop.get(10, TimeUnit.SECONDS);
             assertEquals(1, sent.size(), "run once");
             assertTrue(c.run("SELECT 1"), "the connection is usable after an interrupt");
+        }
+    }
+
+    /** DuckDB gives every failed COMMIT, and more, the kind of a clash: its words tell them apart. */
+    @Test
+    void aClashIsToldFromAnotherFailureOfATransaction() {
+        for (String another : List.of("Conflict on update!", "Failed to commit: Transaction conflict: attempting to"
+                + " insert into table \"T\" but it has been altered by a different transaction",
+                "Failed to commit: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"9\"")) {
+            assertTrue(new DuckException(Duck.ERROR_TRANSACTION, "TransactionContext Error: " + another).clash(),
+                    another);
+            assertFalse(new DuckException(0, another).clash(), another);
+        }
+        for (String own : List.of("Failed to commit: Cannot open file \"/Conflict on /t.wal\": Permission denied",
+                "Failed to commit: Could not write file \"t.wal\": No space left on device",
+                "Attempting to write to database \"B\" in a transaction that has already modified database \"A\" - a"
+                        + " single transaction can only write to a single attached database.",
+                "Cannot write to database \"A\" - transaction is launched in read-only mode")) {
+            assertFalse(new DuckException(Duck.ERROR_TRANSACTION, "TransactionContext Error: " + own).clash(), own);
         }
     }
 

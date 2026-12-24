@@ -134,6 +134,13 @@ public final class DuckDatabase implements AutoCloseable {
 
     /** A new connection to it, the caller's to close. */
     public DuckConnection connect() throws DuckException {
+        return connect(false);
+    }
+
+    /** {@link #connect()}, where {@code readOnly} one that changes nothing: each of its transactions is begun
+     *  {@code READ ONLY}, in which DuckDB refuses a statement that would change a database. A temporary table is the
+     *  connection's own, and is still made. */
+    public DuckConnection connect(boolean readOnly) throws DuckException {
         if (closed.get()) {
             throw new DuckException(0, "the database " + name + " is closed");
         }
@@ -143,7 +150,7 @@ public final class DuckDatabase implements AutoCloseable {
             if ((int) d.connect.invokeExact(handle, out) != 0) {
                 throw new DuckException(0, "DuckDB could not connect to " + name);
             }
-            return new DuckConnection(out.get(ADDRESS, 0), name);
+            return new DuckConnection(out.get(ADDRESS, 0), name, readOnly);
         } catch (DuckException e) {
             throw e;
         } catch (Throwable t) {

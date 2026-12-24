@@ -92,13 +92,6 @@ final class Typer {
     private final ModelContext ctx;
     private final InferenceKernel kernel;
 
-    /** A class name's FQN through the model (identity when unknown) —
-     * TypedFrom's unchecked-body walk canonicalizes refs with it. */
-    String classFqnOf(String name) {
-        return ctx.findClass(name)
-                .map(c -> c.qualifiedName()).orElse(name);
-    }
-
     /** Type-annotation resolution (@T, @Pair<String,Integer>, @Relation<(…)>),
      * with the enclosing function's type-parameter frame. */
     private final TypeAnnotations annotations;

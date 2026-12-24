@@ -52,9 +52,11 @@ COMPAT_TEST_SRCS = [
     "src/test/java/com/legend/integration/EdgeLiveSourceTest.java",
     "src/test/java/com/legend/integration/EdgeRefereeLoadTest.java",
     "src/test/java/com/legend/integration/EmbeddedDataKindsServiceTest.java",
+    "src/test/java/com/legend/integration/MappingSuitesTest.java",
     "src/test/java/com/legend/integration/RelationToOneGuardEdgeTest.java",
     "src/test/java/com/legend/integration/ServiceTestParametersTest.java",
     "src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java",
+    "src/test/java/com/legend/integration/ServiceTestSubstringTest.java",
     "src/test/java/com/legend/integration/ServiceTestUnjudgedAssertionTest.java",
     # a service's test opens the database legend-engine's style declares (F09, the one-edition program's L4, 2026-12-03)
     "src/test/java/com/legend/integration/ServiceSessions.java",
@@ -235,6 +237,7 @@ GENERIC_ARCHITECTURE_RULES = [
     "rawSqlSourceIsConstructedOnlyAtTheCharteredSeam",
     "staticFieldsAreFinal",
     "textTheTabWritesDifferentlyIsWrittenPortably",
+    "theConnectionPoolAloneReachesItsLibrary",
     "theMongoDbDriverSendsAtOneChokePoint",
     "theProductBorrowsNoConnection",
     # run again over the system's jars (the audit of step 9's S11, 2026-11-30, S1: the core's run reads the core's edge
