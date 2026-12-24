@@ -331,7 +331,7 @@ final class JdbcStatements implements Statements {
     }
 
     /** How long a statement that lost its turn at a table waits before it is sent again, at first and at the most, and how
-     *  often it is: a quarter of an hour in all, after which the database's refusal is the run's. */
+     *  often it is: a quarter of an hour in all at the least, after which the database's refusal is the run's. */
     private static final long TURN_MILLIS = 1_000;
     private static final long LONGEST_TURN_MILLIS = 16_000;
     private static final int TURNS = 60;
