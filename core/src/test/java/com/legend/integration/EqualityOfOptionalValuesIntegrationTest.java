@@ -27,10 +27,15 @@ class EqualityOfOptionalValuesIntegrationTest {
             Enum e::K { P, Q }
             Class e::X
             {
-               id: Integer[1]; a: String[0..1]; b: String[0..1]; e: e::K[0..1]; f: e::K[0..1]; n: Integer[0..1]; n2: Integer[0..1];
+               id: Integer[1]; a: String[0..1]; b: String[0..1]; e: e::K[0..1]; f: e::K[0..1]; n: Integer[0..1]; n2: Integer[0..1]; j: String[0..1];
             }
             ###Relational
-            Database e::DB ( Table T (ID INTEGER PRIMARY KEY, A VARCHAR(8), B VARCHAR(8), E VARCHAR(8), F VARCHAR(8), N INTEGER, M INTEGER) )
+            Database e::DB
+            (
+               Table T (ID INTEGER PRIMARY KEY, A VARCHAR(8), B VARCHAR(8), E VARCHAR(8), F VARCHAR(8), N INTEGER, M INTEGER)
+               Table U (ID INTEGER PRIMARY KEY, NAME VARCHAR(8) NOT NULL)
+               Join J (T.N = U.ID)
+            )
             ###Mapping
             Mapping e::M (
              e::K: EnumerationMapping KM { P: ['p'], Q: ['q'] }
@@ -38,7 +43,8 @@ class EqualityOfOptionalValuesIntegrationTest {
              {
                ~mainTable [e::DB]T
                id: [e::DB]T.ID, a: toLower([e::DB]T.A), b: [e::DB]T.B, e: EnumerationMapping KM: [e::DB]T.E,
-               f: EnumerationMapping KM: [e::DB]T.F, n: abs([e::DB]T.N), n2: [e::DB]T.M }
+               f: EnumerationMapping KM: [e::DB]T.F, n: abs([e::DB]T.N), n2: [e::DB]T.M,
+               j: [e::DB]@J | [e::DB]U.NAME }
             )
             ###Connection
             RelationalDatabaseConnection e::C { store: e::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
@@ -55,8 +61,9 @@ class EqualityOfOptionalValuesIntegrationTest {
                     List.of("2", "x", "x", "p", "p", "1", "1"),
                     Arrays.asList("3", "x", null, "p", null, "1", null),
                     Arrays.asList("4", null, "x", null, "p", null, "1"),
-                    List.of("5", "x", "y", "p", "q", "1", "2"))));
-            for (String equal : List.of("$x.a == $x.b", "$x.b == $x.a", "$x.e == $x.f", "$x.n == $x.n2")) {
+                    List.of("5", "x", "y", "p", "q", "1", "2")), "U", List.of(List.of("1", "x"))));
+            for (String equal : List.of("$x.a == $x.b", "$x.b == $x.a", "$x.e == $x.f", "$x.n == $x.n2",
+                    "$x.j == $x.b")) {
                 assertEquals("[[1], [2]]", ids(equal, connection), equal);
                 assertEquals("[[3], [4], [5]]", ids("!(" + equal + ")", connection), equal);
                 assertEquals("[[1, true], [2, true], [3, false], [4, false], [5, false]]", Lean.run(MODEL,
@@ -64,7 +71,9 @@ class EqualityOfOptionalValuesIntegrationTest {
                         .rows().toString(), equal);
             }
             assertEquals("[[2], [3], [5]]", ids("$x.a == 'x'", connection));
-            assertEquals("[[1], [4]]", ids("!($x.a == 'x')", connection));
+            for (String held : List.of("$x.a == 'x'", "$x.a->startsWith('x')", "$x.n > 0", "$x.j->startsWith('x')")) {
+                assertEquals("[[1], [4]]", ids("!(" + held + ")", connection), held);
+            }
         }
     }
 

@@ -7,7 +7,8 @@ enumerations; `nullSafeEqualsOperation` in pureToSQLQuery.pure).
 **The cause.** Lite writes the null-safe equality where both sides are declared possibly empty. A property mapped to an
 expression was read as the expression's own type, and `toLower` answers exactly one value.
 
-**What changed.** A property mapped to an expression keeps the property's `[0..1]`, as a navigation does
-(`Substitution.absentWith`). A column still says for itself whether it may be empty.
+**What changed.** A property declared `[0..1]` is read as one whatever it is mapped to, as a navigation is
+(`Substitution.absentWith`): an expression, or a `NOT NULL` column read through a join that not every row makes. The
+negated comparisons (`!($x.a->startsWith('x'))`, `!($x.n > 0)`) keep their empty rows for the same reason.
 
 **Test.** `EqualityOfOptionalValuesIntegrationTest`.
