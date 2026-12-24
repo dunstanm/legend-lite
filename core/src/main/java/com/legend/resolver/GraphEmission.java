@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 package com.legend.resolver;
+import com.legend.builtin.Pure;
 import com.legend.model.AsorRef;
 
 import com.legend.compiler.element.MilestoningStrategy;
@@ -2363,9 +2364,8 @@ final class GraphEmission {
      *  without one, as Pure's raise does. */
     private @com.legend.base.Nullable TypedSpec quantified(TypedNativeCall q, SubqueryEnv env, String thisVar,
             Map<String, TypedSpec> binds, String classFqn, String prop) {
-        String name = q.callee().qualifiedName();
-        if (!(name.equals("meta::pure::functions::collection::exists")
-                    || name.equals("meta::pure::functions::collection::forAll"))
+        if (!(Pure.AT_COLLECTION_EXISTS.contains(q.callee().id())
+                    || Pure.AT_COLLECTION_FOR_ALL.contains(q.callee().id()))
                 || q.args().size() != 2 || !(q.args().get(1) instanceof TypedLambda p)
                 || p.parameters().size() != 1 || p.body().size() != 1
                 || !containsVar(q.args().get(0), thisVar)) {
@@ -2388,7 +2388,7 @@ final class GraphEmission {
             return holds;
         }
         var maybe = new ExprType(Type.Primitive.BOOLEAN, com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE);
-        TypedSpec absent = new TypedNativeCall(collectionFn("isEmpty", 1), List.of(body.withInfo(maybe)),
+        TypedSpec absent = new TypedNativeCall(nativeFn(Pure.IS_EMPTY__T_MANY), List.of(body.withInfo(maybe)),
                 new ExprType(Type.Primitive.BOOLEAN, one));
         TypedSpec someAbsent = new TypedNativeCall(existsCallee(),
                 List.of(hr.rel(), new TypedLambda(List.of(row), List.of(absent), fn)),
@@ -2430,20 +2430,21 @@ final class GraphEmission {
         if (!(n instanceof TypedNativeCall c)) {
             return false;
         }
-        return switch (c.callee().qualifiedName()) {
-            case "meta::pure::functions::boolean::and", "meta::pure::functions::boolean::or",
-                    "meta::pure::functions::boolean::not" -> c.args().stream().allMatch(GraphEmission::alwaysHasValue);
-            case "meta::pure::functions::boolean::equal", "meta::pure::functions::collection::isEmpty",
-                    "meta::pure::functions::collection::isNotEmpty", "meta::pure::functions::collection::exists",
-                    "meta::pure::functions::collection::forAll" -> true;
-            default -> false;
-        };
+        var callee = c.callee().id();
+        return CONNECTIVES.contains(callee) ? c.args().stream().allMatch(GraphEmission::alwaysHasValue)
+                : TWO_VALUED.contains(callee);
     }
 
-    private com.legend.compiler.element.TypedFunction collectionFn(String name, int arity) {
-        return ctx.findFunction("meta::pure::functions::collection::" + name).stream()
-                .filter(f -> f.parameters().size() == arity).findFirst()
-                .orElseThrow(() -> new IllegalStateException("resolver bug: no " + name + " registration"));
+    private static final List<com.legend.model.FunctionId> CONNECTIVES = com.legend.model.FunctionId.all(
+            Pure.AT_BOOLEAN_AND, Pure.AT_BOOLEAN_OR, Pure.AT_BOOLEAN_NOT);
+    private static final List<com.legend.model.FunctionId> TWO_VALUED = com.legend.model.FunctionId.all(
+            Pure.AT_COLLECTION_IS_EMPTY, Pure.AT_COLLECTION_IS_NOT_EMPTY, Pure.AT_COLLECTION_EXISTS,
+            Pure.AT_COLLECTION_FOR_ALL);
+
+    private com.legend.compiler.element.TypedFunction nativeFn(com.legend.model.NativeFunctionDefinition declared) {
+        var id = com.legend.model.FunctionId.ofAll(declared);
+        return ctx.findFunction(declared.qualifiedName()).stream().filter(f -> id.contains(f.id())).findFirst()
+                .orElseThrow(() -> new IllegalStateException("resolver bug: no " + id + " registration"));
     }
 
     /** The corr-filtered TARGET RELATION for a navigation HEAD read off
