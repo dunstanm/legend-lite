@@ -253,6 +253,7 @@ java_run(
     outs = ["stress_verdicts/stress-suites-%s.txt" % k for k in [
         "pass",
         "fail",
+        "refused",
         "skipped",
         "notrun",
     ]],
@@ -264,6 +265,31 @@ java_run(
     main_class = "com.legend.integration.StressTool",
     memory_mb = 1024,
     mnemonic = "StressVerdicts",
+    visibility = ["//scripts/corpus:__pkg__"],
+    deps = [
+        ":tests_lib",
+        "//core:drivers",
+    ],
+)
+
+# LEGEND-ENGINE'S ENGINE MODEL INTEGRATION TESTS (EMIT) THROUGH LITE on DuckDB (the parity program's floor): each of its
+# models at the pin compiled, and its tests run, a line each. //scripts/corpus:parity_test holds the rows, as the stress
+# corpus's. By hand, for one model: `bazel run :emit_tool -- <models.tsv> <out.tsv> --only <part of its name>`.
+java_run(
+    name = "emit_verdicts",
+    testonly = True,
+    srcs = [
+        "//scripts/corpus:emit_models.tsv",
+        "@legend_engine_src//:emit_models",
+    ],
+    outs = ["emit_verdicts/emit.tsv"],
+    arguments = [
+        "$(execpath //scripts/corpus:emit_models.tsv)",
+        "{OUT}",
+    ],
+    main_class = "com.legend.integration.EmitTool",
+    memory_mb = 1024,
+    mnemonic = "EmitVerdicts",
     visibility = ["//scripts/corpus:__pkg__"],
     deps = [
         ":tests_lib",

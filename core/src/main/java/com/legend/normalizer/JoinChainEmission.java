@@ -5,6 +5,7 @@ package com.legend.normalizer;
 import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
+import com.legend.error.CatalogFeature;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
@@ -957,7 +958,7 @@ final class JoinChainEmission {
         // condition today is null-rejecting; the first tolerant one must
         // be LOUD, never silently wrong. Real INNER emission is follow-up.
         if (nullTolerant(fd.condition())) {
-            throw new NotImplementedException("(INNER) mapping ~filter '"
+            throw new NotImplementedException(CatalogFeature.FILTER_VIA_JOIN, "(INNER) mapping ~filter '"
                     + jm.filter().name() + "' has a NULL-TOLERANT condition —"
                     + " the LEFT+WHERE realization would keep parents the"
                     + " engine's INNER join drops; class=" + rcm.className()
