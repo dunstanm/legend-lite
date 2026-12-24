@@ -13,6 +13,24 @@ import { JavaRandom } from '../market-sim/random.ts';
 import type { Row } from '../market-sim/tables.ts';
 import { CALENDARS, holidaysOf, isOpen, monthsAfter, openAfter, openFrom, type CalendarId } from './calendars.ts';
 
+/** The last open day of a day's month. */
+function monthEnd(calendar: CalendarId, day: number): number {
+  const d = new Date(day * 86_400_000);
+  return openFrom(calendar, Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0) / 86_400_000, -1);
+}
+
+/** Where a term rate that starts on a day ends: so many months on, moved; from its month's last open day, on that month's. */
+function rateEnd(calendar: CalendarId, from: number, months: number): number {
+  const to = monthsAfter(from, months);
+  return from === monthEnd(calendar, from) ? monthEnd(calendar, to) : movedOn(calendar, to);
+}
+
+/** A day moved to an open one, the next unless that is in another month: then the one before. */
+function movedOn(calendar: CalendarId, day: number): number {
+  const next = openFrom(calendar, day, 1);
+  return new Date(next * 86_400_000).getUTCMonth() === new Date(day * 86_400_000).getUTCMonth() ? next : openFrom(calendar, day, -1);
+}
+
 /** What the world publishes at once: each table's rows, by its name. */
 export type Published = Readonly<Record<string, readonly Row[]>>;
 
@@ -70,6 +88,20 @@ const PILLARS: Readonly<Record<string, number>> = {
   '9Y': 108, '10Y': 120, '12Y': 144, '15Y': 180, '20Y': 240, '25Y': 300, '30Y': 360,
 };
 const KEPT_PILLARS = ['1Y', '2Y', '3Y', '5Y', '7Y', '10Y', '20Y', '30Y'];
+/** The curves the market quotes swaps on, and the desk fits from those quotes (swaps.pure, the curve fit): every one, by
+ *  the name its quotes go by, the index its swaps are on, and the curves it is solved with (a term-rate swap is discounted
+ *  on its currency's overnight curve, so the euro's three are found together). */
+export const FITTED: Readonly<Record<string, { readonly name: string; readonly index: string; readonly solvedWith: string }>> = {
+  USD_SOFR: { name: 'MD~IR~USD~SOFR-SWAP', index: 'USD-SOFR', solvedWith: 'USD' },
+  EUR_OIS: { name: 'MD~IR~EUR~ESTR-SWAP', index: 'EUR-ESTR', solvedWith: 'EUR' },
+  EUR_3M: { name: 'MD~IR~EUR~EURIBOR3M-SWAP', index: 'EUR-EURIBOR-3M', solvedWith: 'EUR' },
+  EUR_6M: { name: 'MD~IR~EUR~EURIBOR6M-SWAP', index: 'EUR-EURIBOR-6M', solvedWith: 'EUR' },
+  GBP_SONIA: { name: 'MD~IR~GBP~SONIA-SWAP', index: 'GBP-SONIA', solvedWith: 'GBP' },
+};
+/** The book the quoted swaps are on file in: trades in the desk's own terms, dealt by no one, that the curves are fitted to. */
+export const FIT_BOOK = 'BK-RATES-FIT';
+/** How often a quoted swap of so many months pays, both legs: once where it is under a year, else yearly (half-yearly for 18 months). */
+const paysEvery = (months: number): number => (months < 12 ? months : months % 12 === 0 ? 12 : 6);
 
 interface Kind {
   readonly index: string;
@@ -95,6 +127,13 @@ const KINDS: readonly Kind[] = [
 ];
 const isOvernight = (k: Kind): boolean => k.months === 12;
 
+/** Where a curve has a point: where the market quotes a swap on it. A term rate's swap is no shorter than its rate, and of
+ *  whole periods of it. */
+function pointsOf(curve: string): (readonly [pillar: string, months: number])[] {
+  const kind = KINDS.find((k) => k.index === FITTED[curve]!.index)!;
+  return Object.entries(PILLARS).filter(([, months]) => isOvernight(kind) || (months >= kind.months && (months >= 12 || months % kind.months === 0)));
+}
+
 /** The desk's books, and which of them hold the swaps it quotes and has not dealt. */
 const BOOKS = [
   { id: 'BK-RATES-USD', name: 'Dollar swaps', currency: 'USD', strategy: 'client flow', type: 'TRADING' },
@@ -102,6 +141,7 @@ const BOOKS = [
   { id: 'BK-RATES-GBP', name: 'Sterling swaps', currency: 'GBP', strategy: 'client flow', type: 'TRADING' },
   { id: 'BK-RATES-HEDGE', name: 'Cleared hedges', currency: 'USD', strategy: 'hedging', type: 'TRADING' },
   { id: 'BK-RATES-QUOTES', name: 'Quoted, not dealt', currency: 'USD', strategy: 'quotes', type: 'QUOTES' },
+  { id: FIT_BOOK, name: 'The market\'s quoted swaps', currency: 'USD', strategy: 'curve fit', type: 'CALIBRATION' },
 ] as const;
 const TRADERS = [['Ines', 'Moreau', 'MD'], ['Omar', 'Haddad', 'VP'], ['Lena', 'Vogel', 'VP'], ['Tom', 'Ashworth', 'Associate']] as const;
 /** Each currency's trader, and the hedges'. */
@@ -140,6 +180,21 @@ function zero(c: Curve, bend: number, t: number): number {
 const zeroOn = (id: string, c: Curve, t: number): number => zero(c, CURVES[id]!.money.bend, t) + CURVES[id]!.over(t);
 
 /** About what a swap of whole years trades at where the currency's curve is `c`: what a dealer would have written down. */
+/** The rate the market quotes on an overnight swap of so many months: near enough what its curve makes it. It need be no
+ *  more than near: the desk's curve is fitted to these quotes, not they to a curve. */
+function quoted(kind: Kind, c: Curve, months: number): number {
+  const paid = (t: number): number => Math.exp(-zero(c, kind.money.bend, t) * t);
+  const { over } = CURVES[kind.curve]!;
+  const every = paysEvery(months);
+  let [annuity, above] = [0, 0];
+  for (let m = every; m <= months; m += every) {
+    const [from, to] = [(m - every) / 12, m / 12];
+    annuity += every / 12 * paid(to);
+    above += (over(to) * to - over(from) * from) * paid(to);
+  }
+  return rounded((1 - paid(months / 12) + above) / annuity * (kind.fixedDays === 'ACT_360' ? 360 / 365 : 1), BASIS_POINT / 1000);
+}
+
 function dealt(kind: Kind, c: Curve, years: number): number {
   const paid = (t: number): number => Math.exp(-zero(c, kind.money.bend, t) * t);
   const { over } = CURVES[kind.curve]!;
@@ -250,7 +305,11 @@ export class RatesWorld {
     const out: Record<string, Row[]> = {
       ...this.#standing(),
       MD_MARKET: [OPEN, NOW].map((MARKET_ID) => ({ MARKET_ID, MARKET_DATE: day })),
-      MD_CURVE_KNOT: this.#knots(OPEN, (m) => this.#opened(m)),
+      // a fitted curve's points are the fit's to say, and where each starts is the library's (swaps::fit::seeds): the market
+      // says its quotes, and the curve model, once, which point each sets and the contract it is the rate of
+      MD_QUOTE: this.#quotes(OPEN, (m) => this.#opened(m)),
+      MD_CURVE_NODE: this.#nodes(),
+      PR_QUOTE_RATE_PAYOUT: this.#quoteTerms(),
       MD_FIXING: this.#fixings(),
       RATE_CURVE_POINT: KEPT.flatMap((id) => this.#past.get(CURVES[id]!.money)!.flatMap((p) => this.#points(id, p.day, p.curve))),
       RSK_VALUATION: [{ VALUATION_ID: OPEN, MARKET_ID: OPEN, VALUATION_TS: late + 8.5 * HOUR }],
@@ -264,6 +323,7 @@ export class RatesWorld {
       const kind = KINDS.find((k) => k.index === index)!;
       for (const years of QUOTED) add(this.#quote(kind, years));
     }
+    for (const q of this.#quoted()) add(q.booked);
     // a few of them dealt this morning
     const morning = Math.min(8, Math.floor(this.#swaps / 10));
     for (let i = 0; i < this.#swaps - morning; i++) add(this.#held());
@@ -291,7 +351,7 @@ export class RatesWorld {
       made(id, name, { HORIZON_DAYS: 1 });
       for (const curve of Object.keys(CURVES)) {
         if (typeof moves === 'number') moved(id, curve, 'ALL', moves);
-        else for (const [pillar, months] of Object.entries(PILLARS)) moved(id, curve, pillar, moves(months / 12));
+        else for (const [pillar, months] of pointsOf(curve)) moved(id, curve, pillar, moves(months / 12));
       }
     }
     const days = new Set<number>();
@@ -299,7 +359,7 @@ export class RatesWorld {
       const past = this.#past.get(money)!;
       for (const [i, { day, curve: then }] of past.slice(0, -1).entries()) {
         days.add(day);
-        for (const [pillar, months] of Object.entries(PILLARS)) {
+        for (const [pillar, months] of pointsOf(curve)) {
           moved(isoDay(day), curve, pillar, (zeroOn(curve, then, months / 12) - zeroOn(curve, past[i + 1]!.curve, months / 12)) / BASIS_POINT);
         }
       }
@@ -335,7 +395,7 @@ export class RatesWorld {
   /** What moves: each curve's points now, today's among its days, what a currency is worth, and when the desk is valued. */
   #market(now: number): Published {
     return {
-      MD_CURVE_KNOT: this.#knots(NOW, (m) => this.#now.get(m)!),
+      MD_QUOTE: this.#quotes(NOW, (m) => this.#now.get(m)!),
       RATE_CURVE_POINT: KEPT.flatMap((id) => this.#points(id, this.day, this.#now.get(CURVES[id]!.money)!)),
       FX_RATE: MONIES.filter((m) => m !== USD).map((m) => {
         const mid = rounded(this.#dollars.get(m)!, 0.00001);
@@ -348,14 +408,75 @@ export class RatesWorld {
     };
   }
 
-  #knots(market: string, curve: (m: Money) => Curve): Row[] {
-    return Object.keys(CURVES).flatMap((id) => Object.entries(PILLARS).map(([PILLAR, months]) => {
-      const at = monthsAfter(this.day, months);
-      return {
-        MODEL_ID: MODEL, MARKET_ID: market, CURVE_ID: id, LAYER_ID: 'BASE', PILLAR, KNOT_DATE: at,
-        KNOT_VALUE: zeroOn(id, curve(CURVES[id]!.money), (at - this.day) / 365),
-      };
-    }));
+  /** The swaps the market quotes, one to each point of each fitted curve: each a trade on file in the terms the desk deals
+   *  in, from spot, struck at the rate the day opened with; and where its curve's point sits by the desk's own calendar arithmetic (the node's recipe says the same, and the library works it). */
+  #quoted(): { readonly curve: string; readonly pillar: string; readonly kind: Kind; readonly months: number; readonly id: string; readonly last: number; readonly booked: Published }[] {
+    return Object.entries(FITTED).flatMap(([curve, { index }]) => {
+      const kind = KINDS.find((k) => k.index === index)!;
+      const { calendar, spot } = kind.money;
+      const start = openAfter(calendar, this.day, spot);
+      return pointsOf(curve).map(([pillar, months]) => {
+        // the same swap booked as a trade, named as its quote is: the fit does not read it, and the pricing run checks the fit on it
+        const id = `${FITTED[curve]!.name}@${pillar}`;
+        const end = monthsAfter(start, months);
+        return {
+          curve, pillar, kind, months, id,
+          // an overnight swap's point is where it is last paid; a term swap's where its last rate ends
+          last: isOvernight(kind) ? openAfter(calendar, movedOn(calendar, end), kind.lag) : rateEnd(calendar, movedOn(calendar, monthsAfter(start, months - kind.months)), kind.months),
+          booked: this.#booked({
+            id, kind, start, end, notional: 1_000_000, rate: quoted(kind, this.#opened(kind.money), months), every: paysEvery(months),
+            pays: true, book: FIT_BOOK, faces: HOUSE, trader: TRADER_OF[kind.money.currency]!, day: this.day, at: this.day * DAY + 8 * HOUR,
+          }),
+        };
+      });
+    });
+  }
+
+  /** Where each quote's point sits, by this desk's own calendars: a check on where the library puts it from the node's recipe. */
+  knotDays(): Record<string, number> {
+    return Object.fromEntries(this.#quoted().map((q) => [q.id, q.last]));
+  }
+
+  /** The rate the market quotes on each of those swaps. */
+  #quotes(market: string, curve: (m: Money) => Curve): Row[] {
+    return this.#quoted().map((q) => ({ MARKET_ID: market, QUOTE_ID: q.id, QUOTE_VALUE: quoted(q.kind, curve(q.kind.money), q.months) }));
+  }
+
+  /** The curve model's wiring: the quote that sets each point of each fitted curve, and the recipe for where the point
+   *  sits, which reads no instrument (an overnight swap's: spot, the tenor on, moved, then its payment lag; a term swap's:
+   *  where its last rate ends). It does not change with the day. */
+  #nodes(): Row[] {
+    return Object.entries(FITTED).flatMap(([curve, { name, index, solvedWith }]) => {
+      const kind = KINDS.find((k) => k.index === index)!;
+      const { calendar, spot } = kind.money;
+      return pointsOf(curve).map(([pillar, months]) => ({
+        MODEL_ID: MODEL, CURVE_ID: curve, LAYER_ID: 'BASE', PILLAR: pillar, QUOTE_ID: `${name}@${pillar}`, CSA: 'OWN_CURRENCY', SOLVED_WITH: solvedWith,
+        KNOT_CALENDAR_ID: calendar, KNOT_SPOT_LAG_DAYS: spot, KNOT_TENOR_MONTHS: months, KNOT_CONVENTION: 'MODIFIED_FOLLOWING',
+        ...(isOvernight(kind) ? { KNOT_RULE: 'TENOR', KNOT_LAG_DAYS: kind.lag } : { KNOT_RULE: 'RATE_END', KNOT_PERIOD_MONTHS: kind.months, KNOT_INDEX_MONTHS: kind.months, KNOT_END_OF_MONTH: true, KNOT_LAG_DAYS: 0 }),
+      }));
+    });
+  }
+
+  /** The contract each quote is the rate of, stated once: a swap from spot of so many months, in the terms the desk deals
+   *  in. Its dates are no part of it: the pricing library works them from each market's day (pricing::quotes::dated). */
+  #quoteTerms(): Row[] {
+    return Object.entries(FITTED).flatMap(([curve, { name, index }]) => {
+      const kind = KINDS.find((k) => k.index === index)!;
+      const { currency, calendar, spot } = kind.money;
+      return pointsOf(curve).flatMap(([pillar, months]) => {
+        const leg = {
+          QUOTE_ID: `${name}@${pillar}`, CCY: currency, NOTIONAL: 1_000_000, SPOT_LAG_DAYS: spot, TENOR_MONTHS: months, CALENDAR_ID: calendar,
+          BUSINESS_DAY_CONVENTION: 'MODIFIED_FOLLOWING', PAYMENT_LAG_DAYS: kind.lag,
+        };
+        return [
+          { ...leg, PAYOUT_ID: 'FIXED', DIRECTION: -1, QUOTED: 'FIXED_RATE', FREQUENCY_LENGTH: paysEvery(months), DAY_COUNT: kind.fixedDays },
+          {
+            ...leg, PAYOUT_ID: 'FLOATING', DIRECTION: 1, FREQUENCY_LENGTH: isOvernight(kind) ? paysEvery(months) : kind.months, DAY_COUNT: kind.days, RATE_INDEX: kind.index, SPREAD: 0,
+            ...(isOvernight(kind) ? {} : { FIXING_OFFSET_DAYS: 2 }),
+          },
+        ];
+      });
+    });
   }
 
   /** A curve's day as the trading model keeps one: its rates in per cent. */
@@ -434,7 +555,7 @@ export class RatesWorld {
   }
 
   /** A swap as trade capture and the contract store hold it: a trade in a contract of two legs. */
-  #booked(s: { readonly id: string; readonly kind: Kind; readonly start: number; readonly end: number; readonly notional: number; readonly rate: number;
+  #booked(s: { readonly id: string; readonly kind: Kind; readonly start: number; readonly end: number; readonly notional: number; readonly rate: number; readonly every?: number;
     readonly pays: boolean; readonly book: string; readonly faces: string; readonly trader: string; readonly day: number; readonly at: number }): Published {
     const { kind } = s;
     const { currency, calendar } = kind.money;
@@ -460,9 +581,9 @@ export class RatesWorld {
       // whoever buys the contract pays its fixed rate and receives its floating one
       PR_PAYOUT: [['FIXED', -1], ['FLOATING', 1]].map(([PAYOUT_ID, DIRECTION]) => ({ INSTRUMENT_ID, TERMS_VERSION: 1, PAYOUT_ID: PAYOUT_ID!, PAYOUT_KIND: 'RATE', DIRECTION: DIRECTION! })),
       PR_RATE_PAYOUT: [
-        { ...leg, PAYOUT_ID: 'FIXED', FREQUENCY_LENGTH: 12, DAY_COUNT: kind.fixedDays, FIXED_RATE: s.rate },
+        { ...leg, PAYOUT_ID: 'FIXED', FREQUENCY_LENGTH: s.every ?? 12, DAY_COUNT: kind.fixedDays, FIXED_RATE: s.rate },
         {
-          ...leg, PAYOUT_ID: 'FLOATING', FREQUENCY_LENGTH: kind.months, DAY_COUNT: kind.days, RATE_INDEX: kind.index, SPREAD: 0,
+          ...leg, PAYOUT_ID: 'FLOATING', FREQUENCY_LENGTH: isOvernight(kind) ? s.every ?? kind.months : kind.months, DAY_COUNT: kind.days, RATE_INDEX: kind.index, SPREAD: 0,
           ...(isOvernight(kind) ? { OVERNIGHT_METHOD: 'COMPOUNDED', LOOKBACK_DAYS: 0, IS_OBSERVATION_SHIFT: false, LOCKOUT_DAYS: 0 } : { FIXING_OFFSET_DAYS: 2 }),
         },
       ],
