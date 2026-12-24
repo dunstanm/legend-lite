@@ -12,8 +12,12 @@ the names a cast to the subclass (or to a class between the two) reads them. A c
 not the subclass's root.
 
 **Several lines of one property** go to the class's root set, in whatever order they are written, as in legend-engine. A
-subclass's set, the root of its own class, was taken for the root there (`UnionSynthesis.classifyUnionRoutes`,
-`AssociationSynthesis.betweenRoots`). With no line to the root, legend-engine fails and lite refuses by name.
+subclass's set, the root of its own class, was taken for the root there. Which lines are read is decided once, before any
+stage of the set's synthesis (`UnionSynthesis.readLines`), and an association's line goes the same road
+(`AssociationSynthesis.betweenRoots`). With no line to the root, legend-engine fails and lite refuses by name.
+
+**Left, wrong as before.** Two embedded blocks of one class, `a ( o[e] ), b ( o[p] )`: they share one navigation of `o`, and
+both read the root's rows. Legend-engine gives each its own.
 
 **Left, refused as before.** `$x.owner->cast(@Employee).grade` (`subType` is answered); `->subType(@Employee)` in a fetch
 tree; and a cast below a property whose class has no set of its own.

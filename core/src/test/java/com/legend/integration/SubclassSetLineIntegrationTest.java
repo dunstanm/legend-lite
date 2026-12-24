@@ -166,4 +166,24 @@ class SubclassSetLineIntegrationTest extends AbstractDatabaseTest {
                     refused.getMessage());
         }
     }
+
+    /** A line that names no set goes to the root, no set having the default id; so it does in a set spliced by an
+     *  {@code Inline}. */
+    @Test
+    void besideALineThatNamesNoSet() {
+        String staff = "staff[e]: [t::DB]@DeskStaff";
+        String unnamed = "staff: [t::DB]@DeskPerson";
+        for (String lines : List.of(staff + ", " + unnamed, unnamed + ", " + staff)) {
+            String model = MODEL.replace(staff, lines)
+                    .replace("Class t::Desk {", "Class t::Office { id: Integer[1]; desk: t::Desk[1]; }\nClass t::Desk {")
+                    .replace("  *t::Desk[d]", "  *t::Office: Relational { ~mainTable [t::DB]DESK id: [t::DB]DESK.ID,"
+                            + " desk () Inline[d] }\n  *t::Desk[d]");
+            assertEquals("[[1, p-ten], [2, p-eleven], [3, null], [4, null]]", Lean.run(model,
+                    "t::Desk.all()->project(~[id: x|$x.id, n: x|$x.staff.name])->sort(~id->ascending())", "t::RT",
+                    connection).rows().toString(), lines);
+            assertEquals("[[1, p-ten], [2, p-eleven], [3, null], [4, null]]", Lean.run(model,
+                    "t::Office.all()->project(~[id: x|$x.id, n: x|$x.desk.staff.name])->sort(~id->ascending())", "t::RT",
+                    connection).rows().toString(), "inline, " + lines);
+        }
+    }
 }

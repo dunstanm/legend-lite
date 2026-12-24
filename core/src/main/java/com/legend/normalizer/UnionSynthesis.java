@@ -402,9 +402,15 @@ final class UnionSynthesis {
             List<PropertyMapping.Join> withoutSet = unnamed.getOrDefault(
                     ownedProperty(ownerByProp.getOrDefault(prop, rcm.className()), prop), List.of());
             String defaultId = targetClass == null ? null : com.legend.model.SetId.defaultFor(targetClass);
-            if (md.set(defaultId) != null) {
+            // beside a line to a subclass's set (in a set an Inline splices, which readLines does not see), a line that
+            // names no set goes to the root where none has the default id (toRootOf)
+            ClassMapping root = targetClass == null ? null : md.roots().get(targetClass);
+            String unnamedTo = md.set(defaultId) != null ? defaultId
+                    : root != null && lines.stream().anyMatch(j -> md.set(j.targetSetId()) instanceof ClassMapping named
+                            && !named.className().equals(targetClass)) ? ResolvedMapping.idOf(root) : null;
+            if (unnamedTo != null) {
                 for (PropertyMapping.Join j : withoutSet) {
-                    lines.add(new PropertyMapping.Join(prop, j.database(), j.joins(), defaultId));
+                    lines.add(new PropertyMapping.Join(prop, j.database(), j.joins(), unnamedTo));
                 }
             }
             // ONE line to a set of the property's class: the navigation reads that set itself (its id rides the step)
