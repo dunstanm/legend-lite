@@ -221,11 +221,21 @@ FINDINGS: list[tuple[str, dict[str, str]]] = [
     ("F108", {"source": "relation", "property": "enum", "then": "kept"}),
 ]
 
+# WHAT CAN BE WRITTEN AND TESTS NOTHING: models() looks for each, and fails where one of these has an answer or where
+# anything else has none.
+UNHELD: list[tuple[str, dict[str, str]]] = [
+    ("a case has a value for every object", {"asks": "absent", "property": "case"}),
+    ("the rows left by a filter on the property are of one value already", {"asks": "filter exists", "then": "kept"}),
+    ("the rows left have no value to keep", {"asks": "absent", "then": "kept"}),
+    ("a slice of the few objects left is one object (F29)", {
+        "asks": "absent exists", "then": "slice", "form": "graph"}),
+]
 
-def _forbidden() -> list[list[tuple[str, frozenset]]]:
-    """RULES and FINDINGS as the values each axis would have to have."""
+
+def _clauses(rules: list[tuple[str, dict[str, str]]]) -> list[list[tuple[str, frozenset]]]:
+    """Rules as the values each axis would have to have."""
     out = []
-    for _why, said in RULES + FINDINGS:
+    for _why, said in rules:
         clause = []
         for axis, values in said.items():
             named = frozenset(values.removeprefix("!").split())
@@ -236,7 +246,7 @@ def _forbidden() -> list[list[tuple[str, frozenset]]]:
     return out
 
 
-FORBIDDEN = _forbidden()
+FORBIDDEN = _clauses(RULES + FINDINGS)
 
 
 def allowed(said: dict[str, str]) -> bool:
@@ -318,6 +328,27 @@ def _answers(m: Model) -> bool:
         return False
 
 
+def _drawn(thing: frozenset) -> Model | None:
+    """A model of some choices whose answer tests something, every other choice drawn blind; None where the RULES leave
+    no model of them, or where UNHELD says why none has an answer."""
+    said = dict(sorted(thing))
+    empty = [why for (why, _said), clause in zip(UNHELD, _clauses(UNHELD))
+             if all(said.get(axis) in values for axis, values in clause)]
+    rng = random.Random(" ".join(said.values()))
+    for _try in range(4000):
+        full = _completed(said, sorted(NAMES, key=lambda _a: rng.random()),
+                          lambda _said, axis: sorted(AXES[axis], key=lambda _v: rng.random()))
+        if full is None:
+            return None
+        if _answers(Model(**full)):
+            if empty:
+                raise ValueError(f"{Model(**full).name} has an answer, and UNHELD says none does: {empty[0]}")
+            return Model(**full)
+    if not empty:
+        raise ValueError(f"no model of {said} has an answer, and UNHELD does not say why")
+    return None
+
+
 def models() -> list[Model]:
     """The fewest models found that hold every pair the rules leave possible, and every three on the CROSSED axes: for
     each thing not held yet, of some models that hold it, each filled in with the values that hold most, the best."""
@@ -326,6 +357,7 @@ def models() -> list[Model]:
                   for axes in combinations(group, n) for vs in product(*(AXES[a] for a in axes))]
     left = dict.fromkeys(t for t in everything if allowed(dict(t)))
     out: list[Model] = []
+    missed: list[frozenset] = []
 
     def pick(said: dict[str, str], axis: str) -> list[str]:
         """An axis's values, first the one that holds most of what is left with what is said."""
@@ -348,12 +380,20 @@ def models() -> list[Model]:
             if m not in found and _answers(m):
                 found[m] = len(held(said) & left.keys())
         if not found:
+            # what fills a model in by what is left to hold may be drawn, each time, to a choice that answers nothing
             left.pop(thing)
+            missed.append(thing)
             continue
         best = max(found, key=lambda m: found[m])
         out.append(best)
         for t in held(best.said):
             left.pop(t, None)
+    for thing in missed:
+        if any(thing in held(m.said) for m in out):
+            continue
+        m = _drawn(thing)
+        if m:
+            out.append(m)
     return sorted({*out, *WITNESSES, *KEPT}, key=lambda m: m.name)
 
 

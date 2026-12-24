@@ -9,10 +9,11 @@ feature against a query feature. The generator is `scripts/corpus/classmap.py`; 
   then which objects are asked for, what is done to the rows, and the answer's form (a TDS, a Relation, a graph fetch).
   The models are the fewest found that hold every pair of choices the grammar can write together, and every three of
   the number of mappings, `extends`, the place and what is asked, and of a query's own steps. What cannot be written,
-  and why, is the table `RULES`.
+  and why, is the table `RULES`; what can be written and answers nothing is `UNHELD`. The generator fails on a
+  combination it finds no model of that neither explains.
 - **The answers** come from the calculator in the same file, which computes a model's rows from its choices and the
   tables, and never reads the Pure it writes. `oracle.py` could not: it reads one mapping a class.
-- **On legend-engine** 241 of the 255 answer the same. The other 14 are one small model of each shape it fails, F96 to
+- **On legend-engine** 248 of the 262 answer the same. The other 14 are one small model of each shape it fails, F96 to
   F108 in `docs/UPSTREAM_FINDINGS.md` (`FINDINGS`), which the other models leave out.
 - **A name says what is special:** `CM_Union_Split_Chained_Absent_Cut_Graph` is a union, its parts in an included
   mapping, a column through two joins, the objects that lack it, sorted and cut, fetched as a graph.
@@ -21,7 +22,7 @@ One model alone, a file either engine runs:
 
     python3 scripts/corpus/classmap.py CM_Case_Distinct > one.pure
 
-**What lite does with them** (2026-12-24, DuckDB): 228 right, 3 wrong, 24 refused. Before they were committed 9,900 more
+**What lite does with them** (2026-12-24, DuckDB): 235 right, 3 wrong, 24 refused. Before they were committed 9,900 more
 were run on lite alone, and the smallest of each cause they showed is kept in `KEPT`. The one wrong answer where
 legend-engine is right: under `~distinct`, a property computed from a column is kept distinct by the column.
 
@@ -38,4 +39,4 @@ A pair is two features one test reaches. Until this change it counted 41 constru
 - A construct a property is mapped with counts where a query reads that property, not wherever its class is read.
 
     before (main):  features in scope 148: right in lite 131; pairs right in lite 371 of 382; tests 6319
-    after:          features in scope 197: right in lite 179; pairs right in lite 1884 of 1997; tests 6574
+    after:          features in scope 197: right in lite 179; pairs right in lite 1891 of 2004; tests 6581

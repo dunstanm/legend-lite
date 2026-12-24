@@ -1,4 +1,4 @@
-// How a class is mapped, crossed with what a query asks of it: 255 models that hold every pair of
+// How a class is mapped, crossed with what a query asks of it: 262 models that hold every pair of
 // 59 ways a class can be mapped and asked for that the grammar can write together, each a mapping, a runtime and a
 // service. A service's name says what is special of its model. Expectations come from the calculator beside the
 // generator -- see scripts/corpus/classmap.py.
@@ -1178,6 +1178,35 @@ Mapping classmap::map::CM_ExtendsSuper_Nested_Enum_Business_Grouped_Middle
 Mapping classmap::map::CM_ExtendsSuper_Nested_Enum_Business_Grouped
 (
    include classmap::map::CM_ExtendsSuper_Nested_Enum_Business_Grouped_Middle
+)
+
+Mapping classmap::map::CM_ExtendsSuper_Nested_Enum_Filter_Processing_Present_Kept_Relation_Inner
+(
+   classmap::Party[pBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_PERSON_PROCESSING
+      id: [classmap::DB]CM_PERSON_PROCESSING.ID
+   }
+   classmap::Kind: EnumerationMapping KindCodes
+   {
+      Employee: 'E',
+      Contractor: 'C'
+   }
+   classmap::processing::Person[p] extends [pBase]: Relational
+   {
+      ~filter [classmap::DB]CM_PERSON_PROCESSING_Active
+      kind: EnumerationMapping KindCodes: [classmap::DB]CM_PERSON_PROCESSING.KIND
+   }
+)
+
+Mapping classmap::map::CM_ExtendsSuper_Nested_Enum_Filter_Processing_Present_Kept_Relation_Middle
+(
+   include classmap::map::CM_ExtendsSuper_Nested_Enum_Filter_Processing_Present_Kept_Relation_Inner
+)
+
+Mapping classmap::map::CM_ExtendsSuper_Nested_Enum_Filter_Processing_Present_Kept_Relation
+(
+   include classmap::map::CM_ExtendsSuper_Nested_Enum_Filter_Processing_Present_Kept_Relation_Middle
 )
 
 Mapping classmap::map::CM_ExtendsSuper_Nested_Expression_Distinct_Absent_Ranked_Relation_Inner
@@ -3075,6 +3104,30 @@ Mapping classmap::map::CM_Two_ExtendsOwn_Chained_Key_Bitemporal_Where_Cut_Graph
    }
 )
 
+Mapping classmap::map::CM_Two_ExtendsOwn_Distinct_Kept
+(
+   classmap::none::Person[pBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_PERSON
+      id: [classmap::DB]CM_PERSON.GRP
+   }
+   classmap::none::Person[qBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_OTHER
+      id: [classmap::DB]CM_OTHER.GRP
+   }
+   *classmap::none::Person[p] extends [pBase]: Relational
+   {
+      ~distinct
+      name: [classmap::DB]CM_PERSON.LAST
+   }
+   classmap::none::Person[q] extends [qBase]: Relational
+   {
+      ~distinct
+      name: [classmap::DB]CM_OTHER.LAST
+   }
+)
+
 Mapping classmap::map::CM_Two_ExtendsOwn_Embedded_Filter_Processing_Exists
 (
    classmap::processing::Person[pBase]: Relational
@@ -3242,6 +3295,52 @@ Mapping classmap::map::CM_Two_ExtendsOwn_Included_Distinct_Bitemporal_Matched_In
 Mapping classmap::map::CM_Two_ExtendsOwn_Included_Distinct_Bitemporal_Matched
 (
    include classmap::map::CM_Two_ExtendsOwn_Included_Distinct_Bitemporal_Matched_Inner
+)
+
+Mapping classmap::map::CM_Two_ExtendsOwn_Included_Inline_Key_Reached_Kept_Inner
+(
+   classmap::none::Person[pBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_PERSON
+      id: [classmap::DB]CM_PERSON.ID
+   }
+   classmap::none::Person[qBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_OTHER
+      id: [classmap::DB]CM_OTHER.ID
+   }
+   *classmap::Firm[fi]: Relational
+   {
+      ~mainTable [classmap::DB]CM_PERSON
+      name: [classmap::DB]CM_PERSON.F_NAME
+   }
+   classmap::Firm[fiQ]: Relational
+   {
+      ~mainTable [classmap::DB]CM_OTHER
+      name: [classmap::DB]CM_OTHER.F_NAME
+   }
+   *classmap::none::Person[p] extends [pBase]: Relational
+   {
+      ~primaryKey([classmap::DB]CM_PERSON.ID)
+      firm () Inline[fi]
+   }
+   classmap::none::Person[q] extends [qBase]: Relational
+   {
+      ~primaryKey([classmap::DB]CM_OTHER.ID)
+      firm () Inline[fiQ]
+   }
+   *classmap::none::Task[t]: Relational
+   {
+      ~mainTable [classmap::DB]CM_TASK
+      id: [classmap::DB]CM_TASK.ID,
+      title: [classmap::DB]CM_TASK.TITLE,
+      person[q]: [classmap::DB]@CM_OTHER_Task
+   }
+)
+
+Mapping classmap::map::CM_Two_ExtendsOwn_Included_Inline_Key_Reached_Kept
+(
+   include classmap::map::CM_Two_ExtendsOwn_Included_Inline_Key_Reached_Kept_Inner
 )
 
 Mapping classmap::map::CM_Two_ExtendsOwn_Nested_Association_JoinFilter_Bitemporal_Present_Cut_Graph_Inner
@@ -5201,6 +5300,43 @@ Mapping classmap::map::CM_Union_ExtendsDeep_Split_ToOne_Key_Exists_Slice
    }
 )
 
+Mapping classmap::map::CM_Union_ExtendsOwn_Included_Embedded_Bitemporal_Where_Ranked_Inner
+(
+   classmap::both::Person[pBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_PERSON_BOTH
+      id: [classmap::DB]CM_PERSON_BOTH.ID
+   }
+   classmap::both::Person[qBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_OTHER_BOTH
+      id: [classmap::DB]CM_OTHER_BOTH.ID
+   }
+   *classmap::both::Person: Operation
+   {
+      meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(p, q)
+   }
+   classmap::both::Person[p] extends [pBase]: Relational
+   {
+      firm
+      (
+         name: [classmap::DB]CM_PERSON_BOTH.F_NAME
+      )
+   }
+   classmap::both::Person[q] extends [qBase]: Relational
+   {
+      firm
+      (
+         name: [classmap::DB]CM_OTHER_BOTH.F_NAME
+      )
+   }
+)
+
+Mapping classmap::map::CM_Union_ExtendsOwn_Included_Embedded_Bitemporal_Where_Ranked
+(
+   include classmap::map::CM_Union_ExtendsOwn_Included_Embedded_Bitemporal_Where_Ranked_Inner
+)
+
 Mapping classmap::map::CM_Union_ExtendsOwn_Included_Inline_Key_Bitemporal_Back_Slice_Graph_Inner
 (
    classmap::both::Person[pBase]: Relational
@@ -6347,6 +6483,34 @@ Mapping classmap::map::CM_Union_Nested_JoinFilter_Doubled
    include classmap::map::CM_Union_Nested_JoinFilter_Doubled_Middle
 )
 
+Mapping classmap::map::CM_Union_Override_Chained_Processing_Absent_Slice_Relation
+(
+   classmap::processing::Person[pBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_PERSON_PROCESSING
+      id: [classmap::DB]CM_PERSON_PROCESSING.ID,
+      name: [classmap::DB]CM_PERSON_PROCESSING.FIRST
+   }
+   classmap::processing::Person[qBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_OTHER_PROCESSING
+      id: [classmap::DB]CM_OTHER_PROCESSING.ID,
+      name: [classmap::DB]CM_OTHER_PROCESSING.FIRST
+   }
+   *classmap::processing::Person: Operation
+   {
+      meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(p, q)
+   }
+   classmap::processing::Person[p] extends [pBase]: Relational
+   {
+      name: [classmap::DB]@CM_PERSON_PROCESSING_Firm > @CM_Firm_Country | [classmap::DB]CM_COUNTRY.NAME
+   }
+   classmap::processing::Person[q] extends [qBase]: Relational
+   {
+      name: [classmap::DB]@CM_OTHER_PROCESSING_Firm > @CM_Firm_Country | [classmap::DB]CM_COUNTRY.NAME
+   }
+)
+
 Mapping classmap::map::CM_Union_Override_Embedded_Key_Processing_Reached_Unique_Relation
 (
    classmap::processing::Person[pBase]: Relational
@@ -7452,6 +7616,44 @@ Mapping classmap::map::CM_View_Two_ExtendsDeep_Split_Chained_Totals
    }
 )
 
+Mapping classmap::map::CM_View_Two_ExtendsOwn_Association_Kept_Relation
+(
+   classmap::none::Person[pBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_PERSON_V
+      id: [classmap::DB]CM_PERSON_V.ID
+   }
+   classmap::none::Person[qBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_OTHER_V
+      id: [classmap::DB]CM_OTHER_V.ID
+   }
+   *classmap::Firm[f]: Relational
+   {
+      ~mainTable [classmap::DB]CM_FIRM
+      id: [classmap::DB]CM_FIRM.ID,
+      name: [classmap::DB]CM_FIRM.NAME
+   }
+   *classmap::none::Person[p] extends [pBase]: Relational
+   {
+      name: [classmap::DB]CM_PERSON_V.LAST
+   }
+   classmap::none::Person[q] extends [qBase]: Relational
+   {
+      name: [classmap::DB]CM_OTHER_V.LAST
+   }
+   classmap::none::Employment: Relational
+   {
+      AssociationMapping
+      (
+         employer[p, f]: [classmap::DB]@CM_PERSON_V_Firm,
+         staff[f, p]: [classmap::DB]@CM_PERSON_V_Firm,
+         employer[q, f]: [classmap::DB]@CM_OTHER_V_Firm,
+         staff[f, q]: [classmap::DB]@CM_OTHER_V_Firm
+      )
+   }
+)
+
 Mapping classmap::map::CM_View_Two_ExtendsOwn_Chained_Key_Absent_Drop_Relation
 (
    classmap::none::Person[pBase]: Relational
@@ -8313,6 +8515,45 @@ Mapping classmap::map::CM_View_Union_ExtendsSuper_Expression_Back_Cut_Graph
          staff[f, q]: [classmap::DB]@CM_OTHER_V_Firm
       )
    }
+)
+
+Mapping classmap::map::CM_View_Union_ExtendsSuper_Included_Embedded_Key_Kept_Relation_Inner
+(
+   *classmap::Party[pBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_PERSON_V
+      id: [classmap::DB]CM_PERSON_V.ID
+   }
+   classmap::Party[qBase]: Relational
+   {
+      ~mainTable [classmap::DB]CM_OTHER_V
+      id: [classmap::DB]CM_OTHER_V.ID
+   }
+   *classmap::none::Person: Operation
+   {
+      meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(p, q)
+   }
+   classmap::none::Person[p] extends [pBase]: Relational
+   {
+      ~primaryKey([classmap::DB]CM_PERSON_V.ID)
+      firm
+      (
+         name: [classmap::DB]CM_PERSON_V.F_NAME
+      )
+   }
+   classmap::none::Person[q] extends [qBase]: Relational
+   {
+      ~primaryKey([classmap::DB]CM_OTHER_V.ID)
+      firm
+      (
+         name: [classmap::DB]CM_OTHER_V.F_NAME
+      )
+   }
+)
+
+Mapping classmap::map::CM_View_Union_ExtendsSuper_Included_Embedded_Key_Kept_Relation
+(
+   include classmap::map::CM_View_Union_ExtendsSuper_Included_Embedded_Key_Kept_Relation_Inner
 )
 
 Mapping classmap::map::CM_View_Union_ExtendsSuper_Included_Inline_Filter_Reached_Cut_Inner
@@ -9205,6 +9446,18 @@ Runtime classmap::run::CM_ExtendsSuper_Nested_Enum_Business_Grouped
    ];
 }
 
+Runtime classmap::run::CM_ExtendsSuper_Nested_Enum_Filter_Processing_Present_Kept_Relation
+{
+   mappings:
+   [
+      classmap::map::CM_ExtendsSuper_Nested_Enum_Filter_Processing_Present_Kept_Relation
+   ];
+   connections:
+   [
+      classmap::DB: [ classmapEnv: classmap::Conn ]
+   ];
+}
+
 Runtime classmap::run::CM_ExtendsSuper_Nested_Expression_Distinct_Absent_Ranked_Relation
 {
    mappings:
@@ -10076,6 +10329,18 @@ Runtime classmap::run::CM_Two_ExtendsOwn_Chained_Key_Bitemporal_Where_Cut_Graph
    ];
 }
 
+Runtime classmap::run::CM_Two_ExtendsOwn_Distinct_Kept
+{
+   mappings:
+   [
+      classmap::map::CM_Two_ExtendsOwn_Distinct_Kept
+   ];
+   connections:
+   [
+      classmap::DB: [ classmapEnv: classmap::Conn ]
+   ];
+}
+
 Runtime classmap::run::CM_Two_ExtendsOwn_Embedded_Filter_Processing_Exists
 {
    mappings:
@@ -10129,6 +10394,18 @@ Runtime classmap::run::CM_Two_ExtendsOwn_Included_Distinct_Bitemporal_Matched
    mappings:
    [
       classmap::map::CM_Two_ExtendsOwn_Included_Distinct_Bitemporal_Matched
+   ];
+   connections:
+   [
+      classmap::DB: [ classmapEnv: classmap::Conn ]
+   ];
+}
+
+Runtime classmap::run::CM_Two_ExtendsOwn_Included_Inline_Key_Reached_Kept
+{
+   mappings:
+   [
+      classmap::map::CM_Two_ExtendsOwn_Included_Inline_Key_Reached_Kept
    ];
    connections:
    [
@@ -10736,6 +11013,18 @@ Runtime classmap::run::CM_Union_ExtendsDeep_Split_ToOne_Key_Exists_Slice
    ];
 }
 
+Runtime classmap::run::CM_Union_ExtendsOwn_Included_Embedded_Bitemporal_Where_Ranked
+{
+   mappings:
+   [
+      classmap::map::CM_Union_ExtendsOwn_Included_Embedded_Bitemporal_Where_Ranked
+   ];
+   connections:
+   [
+      classmap::DB: [ classmapEnv: classmap::Conn ]
+   ];
+}
+
 Runtime classmap::run::CM_Union_ExtendsOwn_Included_Inline_Key_Bitemporal_Back_Slice_Graph
 {
    mappings:
@@ -11089,6 +11378,18 @@ Runtime classmap::run::CM_Union_Nested_JoinFilter_Doubled
    mappings:
    [
       classmap::map::CM_Union_Nested_JoinFilter_Doubled
+   ];
+   connections:
+   [
+      classmap::DB: [ classmapEnv: classmap::Conn ]
+   ];
+}
+
+Runtime classmap::run::CM_Union_Override_Chained_Processing_Absent_Slice_Relation
+{
+   mappings:
+   [
+      classmap::map::CM_Union_Override_Chained_Processing_Absent_Slice_Relation
    ];
    connections:
    [
@@ -11492,6 +11793,18 @@ Runtime classmap::run::CM_View_Two_ExtendsDeep_Split_Chained_Totals
    ];
 }
 
+Runtime classmap::run::CM_View_Two_ExtendsOwn_Association_Kept_Relation
+{
+   mappings:
+   [
+      classmap::map::CM_View_Two_ExtendsOwn_Association_Kept_Relation
+   ];
+   connections:
+   [
+      classmap::DB: [ classmapEnv: classmap::Conn ]
+   ];
+}
+
 Runtime classmap::run::CM_View_Two_ExtendsOwn_Chained_Key_Absent_Drop_Relation
 {
    mappings:
@@ -11773,6 +12086,18 @@ Runtime classmap::run::CM_View_Union_ExtendsSuper_Expression_Back_Cut_Graph
    mappings:
    [
       classmap::map::CM_View_Union_ExtendsSuper_Expression_Back_Cut_Graph
+   ];
+   connections:
+   [
+      classmap::DB: [ classmapEnv: classmap::Conn ]
+   ];
+}
+
+Runtime classmap::run::CM_View_Union_ExtendsSuper_Included_Embedded_Key_Kept_Relation
+{
+   mappings:
+   [
+      classmap::map::CM_View_Union_ExtendsSuper_Included_Embedded_Key_Kept_Relation
    ];
    connections:
    [
@@ -13415,6 +13740,55 @@ Service stress::CM_ExtendsSuper_Nested_Enum_Business_Grouped
                   #{
                     contentType: 'application/json';
                     data: '[{"leaf":"Employee","n":3},{"leaf":null,"n":1},{"leaf":"Contractor","n":2}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::CM_ExtendsSuper_Nested_Enum_Filter_Processing_Present_Kept_Relation
+{
+    pattern: '/stress/classmap/cm_extendssuper_nested_enum_filter_processing_present_kept_relation';
+    documentation: 'a table; one mapping of the class; extends the mapping of the superclass; all in a mapping included by one it includes; an enumeration mapping; a ~filter; processing dates; the objects that have the property; a filter on the column; a Relation.';
+    execution: Single
+    {
+        query: |classmap::processing::Person.all(%2024-06-30T12:00:00)->filter(x | $x.kind->isNotEmpty())->project(~[id: x | $x.id, leaf: x | $x.kind])->filter(r | $r.leaf == classmap::Kind.Contractor);
+        mapping: classmap::map::CM_ExtendsSuper_Nested_Enum_Filter_Processing_Present_Kept_Relation;
+        runtime: classmap::run::CM_ExtendsSuper_Nested_Enum_Filter_Processing_Present_Kept_Relation;
+    }
+  testSuites:
+  [
+    CM_ExtendsSuper_Nested_Enum_Filter_Processing_Present_Kept_Relation_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          classmapEnv:
+            Reference
+            #{
+              classmap::Data
+            }#
+        ]
+      ]
+      tests:
+      [
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"id":7,"leaf":"Contractor"},{"id":8,"leaf":"Contractor"}]';
                   }#;
               }#
           ]
@@ -16891,6 +17265,55 @@ Service stress::CM_Two_ExtendsOwn_Chained_Key_Bitemporal_Where_Cut_Graph
   ]
 }
 
+Service stress::CM_Two_ExtendsOwn_Distinct_Kept
+{
+    pattern: '/stress/classmap/cm_two_extendsown_distinct_kept';
+    documentation: 'a table; two, one of them the root; a property names the other; extends a mapping of the same class; all in the mapping of the runtime; a column; ~distinct; no dates; every object; a filter on the column; a TDS.';
+    execution: Single
+    {
+        query: |classmap::none::Person.all()->project([x | $x.id, x | $x.name], ['id', 'leaf'])->filter(r | $r.getString('leaf') == 'Ash');
+        mapping: classmap::map::CM_Two_ExtendsOwn_Distinct_Kept;
+        runtime: classmap::run::CM_Two_ExtendsOwn_Distinct_Kept;
+    }
+  testSuites:
+  [
+    CM_Two_ExtendsOwn_Distinct_Kept_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          classmapEnv:
+            Reference
+            #{
+              classmap::Data
+            }#
+        ]
+      ]
+      tests:
+      [
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"id":100,"leaf":"Ash"},{"id":300,"leaf":"Ash"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
 Service stress::CM_Two_ExtendsOwn_Embedded_Filter_Processing_Exists
 {
     pattern: '/stress/classmap/cm_two_extendsown_embedded_filter_processing_exists';
@@ -17127,6 +17550,55 @@ Service stress::CM_Two_ExtendsOwn_Included_Distinct_Bitemporal_Matched
                   #{
                     contentType: 'application/json';
                     data: '[{"id":100,"leaf":"Ash","other":100},{"id":100,"leaf":"Ash","other":100},{"id":100,"leaf":"Birch","other":100},{"id":100,"leaf":"Birch","other":100},{"id":200,"leaf":null,"other":200},{"id":200,"leaf":null,"other":200},{"id":300,"leaf":"Dale","other":300},{"id":400,"leaf":"Gray","other":400},{"id":200,"leaf":"Howe","other":200},{"id":200,"leaf":"Howe","other":200}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::CM_Two_ExtendsOwn_Included_Inline_Key_Reached_Kept
+{
+    pattern: '/stress/classmap/cm_two_extendsown_included_inline_key_reached_kept';
+    documentation: 'a table; two, one of them the root; a property names the other; extends a mapping of the same class; all in a mapping it includes; an inline embedded object; a ~primaryKey; no dates; the class reached from another, one object; a filter on the column; a TDS.';
+    execution: Single
+    {
+        query: |classmap::none::Task.all()->project([x | $x.id, x | $x.person.firm.name], ['id', 'leaf'])->filter(r | $r.getString('leaf') == 'Acme Ltd');
+        mapping: classmap::map::CM_Two_ExtendsOwn_Included_Inline_Key_Reached_Kept;
+        runtime: classmap::run::CM_Two_ExtendsOwn_Included_Inline_Key_Reached_Kept;
+    }
+  testSuites:
+  [
+    CM_Two_ExtendsOwn_Included_Inline_Key_Reached_Kept_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          classmapEnv:
+            Reference
+            #{
+              classmap::Data
+            }#
+        ]
+      ]
+      tests:
+      [
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"id":7,"leaf":"Acme Ltd"}]';
                   }#;
               }#
           ]
@@ -19576,6 +20048,55 @@ Service stress::CM_Union_ExtendsDeep_Split_ToOne_Key_Exists_Slice
   ]
 }
 
+Service stress::CM_Union_ExtendsOwn_Included_Embedded_Bitemporal_Where_Ranked
+{
+    pattern: '/stress/classmap/cm_union_extendsown_included_embedded_bitemporal_where_ranked';
+    documentation: 'a table; a union of two; extends a mapping of the same class; all in a mapping it includes; an embedded object; every row; business and processing dates; a filter on the property; a rank within the rows of one value; a TDS.';
+    execution: Single
+    {
+        query: |classmap::both::Person.all(%2024-06-30T12:00:00, %2024-06-30)->filter(x | $x.firm.name == 'Acme Inc')->project([x | $x.id, x | $x.firm.name], ['id', 'leaf'])->olapGroupBy(['leaf'], desc('id'), func(y | $y->rank()), 'place');
+        mapping: classmap::map::CM_Union_ExtendsOwn_Included_Embedded_Bitemporal_Where_Ranked;
+        runtime: classmap::run::CM_Union_ExtendsOwn_Included_Embedded_Bitemporal_Where_Ranked;
+    }
+  testSuites:
+  [
+    CM_Union_ExtendsOwn_Included_Embedded_Bitemporal_Where_Ranked_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          classmapEnv:
+            Reference
+            #{
+              classmap::Data
+            }#
+        ]
+      ]
+      tests:
+      [
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"id":6,"leaf":"Acme Inc","place":1}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
 Service stress::CM_Union_ExtendsOwn_Included_Inline_Key_Bitemporal_Back_Slice_Graph
 {
     pattern: '/stress/classmap/cm_union_extendsown_included_inline_key_bitemporal_back_slice_graph';
@@ -21031,6 +21552,55 @@ Service stress::CM_Union_Nested_JoinFilter_Doubled
                   #{
                     contentType: 'application/json';
                     data: '[{"id":1,"leaf":"Ash"},{"id":2,"leaf":"Birch"},{"id":6,"leaf":"Ash"},{"id":8,"leaf":"Howe"},{"id":11,"leaf":"Ash"},{"id":12,"leaf":"Ives"},{"id":14,"leaf":"Kerr"},{"id":1,"leaf":"Ash"},{"id":2,"leaf":"Birch"},{"id":6,"leaf":"Ash"},{"id":8,"leaf":"Howe"},{"id":11,"leaf":"Ash"},{"id":12,"leaf":"Ives"},{"id":14,"leaf":"Kerr"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::CM_Union_Override_Chained_Processing_Absent_Slice_Relation
+{
+    pattern: '/stress/classmap/cm_union_override_chained_processing_absent_slice_relation';
+    documentation: 'a table; a union of two; extends a mapping of the same class and maps the property again; all in the mapping of the runtime; a column through two joins; every row; processing dates; the objects that do not; a sort and a slice; a Relation.';
+    execution: Single
+    {
+        query: |classmap::processing::Person.all(%2024-06-30T12:00:00)->filter(x | $x.name->isEmpty())->project(~[id: x | $x.id, leaf: x | $x.name])->sort([~id->descending(), ~leaf->ascending()])->slice(1, 3);
+        mapping: classmap::map::CM_Union_Override_Chained_Processing_Absent_Slice_Relation;
+        runtime: classmap::run::CM_Union_Override_Chained_Processing_Absent_Slice_Relation;
+    }
+  testSuites:
+  [
+    CM_Union_Override_Chained_Processing_Absent_Slice_Relation_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          classmapEnv:
+            Reference
+            #{
+              classmap::Data
+            }#
+        ]
+      ]
+      tests:
+      [
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"id":13,"leaf":null},{"id":11,"leaf":null}]';
                   }#;
               }#
           ]
@@ -22652,6 +23222,55 @@ Service stress::CM_View_Two_ExtendsDeep_Split_Chained_Totals
   ]
 }
 
+Service stress::CM_View_Two_ExtendsOwn_Association_Kept_Relation
+{
+    pattern: '/stress/classmap/cm_view_two_extendsown_association_kept_relation';
+    documentation: 'a view, filtered and renaming nothing; two, one of them the root; a property names the other; extends a mapping of the same class; all in the mapping of the runtime; the end of an association; every row; no dates; every object; a filter on the column; a Relation.';
+    execution: Single
+    {
+        query: |classmap::none::Person.all()->project(~[id: x | $x.id, leaf: x | $x.employer.name])->filter(r | $r.leaf == 'Acme');
+        mapping: classmap::map::CM_View_Two_ExtendsOwn_Association_Kept_Relation;
+        runtime: classmap::run::CM_View_Two_ExtendsOwn_Association_Kept_Relation;
+    }
+  testSuites:
+  [
+    CM_View_Two_ExtendsOwn_Association_Kept_Relation_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          classmapEnv:
+            Reference
+            #{
+              classmap::Data
+            }#
+        ]
+      ]
+      tests:
+      [
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"id":1,"leaf":"Acme"},{"id":2,"leaf":"Acme"}]';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
 Service stress::CM_View_Two_ExtendsOwn_Chained_Key_Absent_Drop_Relation
 {
     pattern: '/stress/classmap/cm_view_two_extendsown_chained_key_absent_drop_relation';
@@ -23816,6 +24435,55 @@ Service stress::CM_View_Union_ExtendsSuper_Expression_Back_Cut_Graph
                   #{
                     contentType: 'application/json';
                     data: '{"builder":{"_type":"json"},"values":[{"id":1,"staff":[{"id":1,"name":"ASH"},{"id":2,"name":"BIRCH"},{"id":12,"name":"IVES"}]},{"id":2,"staff":[{"id":3,"name":null},{"id":5,"name":"ASH"}]}]}';
+                  }#;
+              }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service stress::CM_View_Union_ExtendsSuper_Included_Embedded_Key_Kept_Relation
+{
+    pattern: '/stress/classmap/cm_view_union_extendssuper_included_embedded_key_kept_relation';
+    documentation: 'a view, filtered and renaming nothing; a union of two; extends the mapping of the superclass; all in a mapping it includes; an embedded object; a ~primaryKey; no dates; every object; a filter on the column; a Relation.';
+    execution: Single
+    {
+        query: |classmap::none::Person.all()->project(~[id: x | $x.id, leaf: x | $x.firm.name])->filter(r | $r.leaf == 'Acme Ltd');
+        mapping: classmap::map::CM_View_Union_ExtendsSuper_Included_Embedded_Key_Kept_Relation;
+        runtime: classmap::run::CM_View_Union_ExtendsSuper_Included_Embedded_Key_Kept_Relation;
+    }
+  testSuites:
+  [
+    CM_View_Union_ExtendsSuper_Included_Embedded_Key_Kept_Relation_suite:
+    {
+      data:
+      [
+        connections:
+        [
+          classmapEnv:
+            Reference
+            #{
+              classmap::Data
+            }#
+        ]
+      ]
+      tests:
+      [
+        expected_rows:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            matchesOracle:
+              EqualToJson
+              #{
+                expected:
+                  ExternalFormat
+                  #{
+                    contentType: 'application/json';
+                    data: '[{"id":1,"leaf":"Acme Ltd"},{"id":2,"leaf":"Acme Ltd"},{"id":12,"leaf":"Acme Ltd"}]';
                   }#;
               }#
           ]
