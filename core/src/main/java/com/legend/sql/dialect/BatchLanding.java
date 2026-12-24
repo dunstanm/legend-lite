@@ -39,9 +39,11 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     }
 
     /** The current rows among the versions a table keeps: one for each {@code key}, whose {@code closedBy} is
-     *  {@code never}. */
-    public record OpenRows(List<SqlDdl.Column> key, SqlDdl.Column closedBy, long never) {
+     *  {@code never}. {@code partitions}: the columns whose values a batch's rows and those it looks for share, first the one
+     *  the model names first, or none. */
+    public record OpenRows(List<SqlDdl.Column> partitions, List<SqlDdl.Column> key, SqlDdl.Column closedBy, long never) {
         public OpenRows {
+            partitions = List.copyOf(partitions);
             key = List.copyOf(key);
         }
     }

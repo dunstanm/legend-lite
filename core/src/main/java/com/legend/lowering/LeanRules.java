@@ -48,6 +48,9 @@ final class LeanRules {
                 NotNullColumns::lean,
                 // A column the rules above left unread is dropped only here.
                 s -> SubselectPrune.prune(s, true),
+                // A join's side that only renames a shared relation's columns is that relation: once each star above
+                // it is the columns it is read for.
+                SharedReads::direct,
                 // Last: a value's copies are counted once each rule above has dropped those it can. It drops the
                 // columns it leaves unread itself.
                 s -> OncePerRow.of(s, alias));
