@@ -172,11 +172,11 @@ class ServiceTestDocumentsTest {
                                 + " 'h::R'", "h::Both.t",
                         "o::Same.t: harness: NotImplementedException: a service test's data for the store ModelStore: ModelStore"
                                 + " (a model store's instances) data is not implemented yet (legend-lite loads a relational"
-                                + " store's CSV rows and a model store's JSON alone; census M17)", "o::Odd.t",
+                                + " store's rows and a model store's JSON alone; census M17)", "o::Odd.t",
                         "x::M.several" + several, "x::M.entries: refused by name: the test gives the store ModelStore data twice",
                         "x::ToXml.t" + oneJson, "x::ToJsonBesideXml.t" + oneJson, "x::OtherCase.t: harness: NotImplementedException: a service test's data for the store ModelStore:"
                                 + " ExternalFormat (a document of application/JSON) data is not implemented yet (legend-lite"
-                                + " loads a relational store's CSV rows and a model store's JSON alone; census M17)",
+                                + " loads a relational store's rows and a model store's JSON alone; census M17)",
                        
                         "x::SourceNamed.t", "x::SourceInPlace.t", "x::TwoForOne.t" + several,
                         "w::M.twoTables" + twice, "w::M.sameTable" + twice, "w::M.sameTableLast" + twice, "w::TwoTables.t",
