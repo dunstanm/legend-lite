@@ -3706,8 +3706,8 @@ stress::H_Bond / H_Bond_suite / expected_rows	same	same		b2-filter q-projection
 stress::H_Instrument / H_Instrument_suite / expected_rows	same	same		b6-primarykey q-projection
 stress::H_InstrumentReach / H_InstrumentReach_suite / expected_rows	same	same		a2-join-chain a3-dynafunction a4-dyna-over-join b2-filter b3-filter-via-join q-projection
 stress::H_Issuer / H_Issuer_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
-stress::H_IssuerBinding / H_IssuerBinding_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection
-stress::H_IssuerBindingBool / H_IssuerBindingBool_suite / expected_rows	same	refused	a property lite finds no mapping for	a6-embedded a9-binding-transformer b6-primarykey q-projection
+stress::H_IssuerBinding / H_IssuerBinding_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
+stress::H_IssuerBindingBool / H_IssuerBindingBool_suite / expected_rows	same	same		a6-embedded a9-binding-transformer b6-primarykey q-projection
 stress::H_IssuerLabel / H_IssuerLabel_suite / expected_rows	same	same		a3-dynafunction b4-distinct q-projection
 stress::H_IssuerProd / H_IssuerProd_suite / expected_rows	same	refused	the query reads a store the test runtime does not bind	a6-embedded a9-binding-transformer b6-primarykey c2-store-substitution q-projection
 stress::H_Option / H_Option_suite / expected_rows	same	same		b2-filter q-projection
