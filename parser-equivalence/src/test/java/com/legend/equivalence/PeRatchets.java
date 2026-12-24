@@ -233,7 +233,12 @@ public final class PeRatchets {
                     + " and data, so the pieces in its text are no program alone; the parser reads each whole when it runs",
             "own_corpus.rejected:src/test/java/com/legend/parser/PureMappingEndTest.java 0 -> 1, a new test file"
                     + " (2026-12-24, the parity program's Pure tests): its one model, whose class mapping's lines are a %s"
-                    + " the test fills, with the spellings legend-engine's grammar refuses among them");
+                    + " the test fills, with the spellings legend-engine's grammar refuses among them",
+            "own_corpus.rejected:src/test/java/com/legend/javaclasses/GeneratedClassesRunTest.java 0 -> 1 (2026-12-24,"
+                    + " PR #482, the Java class generator): its model of what the generator refuses holds a class with a"
+                    + " property typed Relation<(x:Integer)>, which the reference parser refuses and lite reads; the"
+                    + " generator's refusal of that property by name is what the test asserts. The file's other 2"
+                    + " elements match");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
