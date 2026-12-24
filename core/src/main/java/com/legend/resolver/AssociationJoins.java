@@ -132,7 +132,7 @@ final class AssociationJoins {
                 // owner's table; the assoc join anchors there).
                 return new PassThrough(new ClassSource(cs.mappingFqn(),
                         stopCls, null, cs.pipeline(), cs.rowVar(),
-                        ni.properties(), cs.rowType(), cs.context()), hop);
+                        ni.properties(), cs.rowType(), cs.merged(), cs.context()), hop);
             }
             return new PassThrough(
                     sources.get(cs.mappingFqn(), stopCls, cs.context()), hop);
@@ -401,7 +401,7 @@ final class AssociationJoins {
             return null;
         }
         ClassSource t = new ClassSource(cs.mappingFqn(), ctor.classFqn(),
-                null, tPipe, tv, bnd, tRow, cs.context());
+                null, tPipe, tv, bnd, tRow, cs.merged(), cs.context());
         TypedSpec tPipe0 = temporal.temporalTargetPipe(cs, t, head,
                 temporal.applyJoinTemporalFilters(tPipe, t, Map.of()));
         tPipe0 = synthetics.applyToPipe(head, tPipe0, (p, pred) ->

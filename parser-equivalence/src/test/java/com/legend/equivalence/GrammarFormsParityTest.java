@@ -148,6 +148,25 @@ class GrammarFormsParityTest {
     }
 
     @Test
+    @DisplayName("an expected table's span wherever it starts, on its brace's line or the next, one line or several: in a "
+            + "service's test, a mapping's test and a data space's sample values")
+    void expectedTables() {
+        for (String table : List.of("#{ a, b; }#", "#{\n  a, b;\n}#", "#{ a, b\n  1, 2; }#", "#{\n  a, b\n  1, 2;\n}#",
+                "#{a,b\n1,2;}#", "#{ a, b\n  1, 2\n  ; }#", "#{\n\n  a, b\n\n  1, 2;\n\n}#")) {
+            read(section("Service", "Service t::S\n{\n  pattern: '/x';\n  documentation: '';\n  execution: Single { query:"
+                            + " |1; mapping: t::M; runtime: t::R; }\n  testSuites:\n  [\n    s\n    (\n      t => Relation "
+                            + table + ";\n    )\n  ]\n}"),
+                    section("Mapping", "Mapping t::M\n(\n  testSuites:\n  [\n    s:\n    {\n      function: |1;\n      tests:\n"
+                            + "      [\n        t: { data: [ t::DB: Reference #{ t::D }# ]; asserts: [ a: Relation " + table
+                            + " ]; }\n      ];\n    }\n  ]\n)"),
+                    section("DataSpace", "DataSpace t::Space\n{\n  executionContexts:\n  [\n    {\n      name: 'c';\n"
+                            + "      mapping: t::M;\n      defaultRuntime: t::R;\n    }\n  ];\n  defaultExecutionContext: 'c';\n"
+                            + "  executables:\n  [\n    {\n      id: 1;\n      title: 'x';\n      query: |1;\n"
+                            + "      executionContextKey: 'c';\n      sampleValues: Relation " + table + ";\n    }\n  ];\n}"));
+        }
+    }
+
+    @Test
     @DisplayName("a stubbed request's JSON body keeps its escapes, a plain one's are read")
     void stubbedBodies() {
         for (String pattern : List.of("EqualToJson #{ expected: '{\\\"n\\\": 1}'; }#",
