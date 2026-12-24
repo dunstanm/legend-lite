@@ -702,6 +702,19 @@ class DeploymentPlannerTest {
         assertTrue(planOn(ctx, counted, "t::OnLake").contains("COUNT(*) OVER (PARTITION BY t0.ID) AS n"));
     }
 
+    /** What an execute() records as the SQL it ran is the SQL that runs: where the key does not hold, both count. */
+    @Test
+    void anExecutesRecordedSqlCountsWhereTheStatementDoes() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT + QUERIED + """
+                ###Mapping
+                Mapping t::Mp ( )
+                """);
+        String plan = planOn(ctx, "|meta::pure::router::execute(|#I{t::Feed.TRADES}#->extend(over(~ID),"
+                + " ~n:{p,w,r|1}:y|$y->count()), t::Mp, t::OnLake.runtimeValue, [])", "t::OnLake");
+        assertTrue(plan.contains("COUNT(*) OVER (PARTITION BY t0.ID) AS n"), plan);
+        assertTrue(!plan.contains("1 AS n"), plan);
+    }
+
     /** A history target's table is the same table through any connection to its database: one that names the same
      *  file, however its path is written, or the same account and database with a warehouse of the reader's own. */
     @Test
