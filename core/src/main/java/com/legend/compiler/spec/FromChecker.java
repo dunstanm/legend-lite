@@ -1,6 +1,7 @@
 package com.legend.compiler.spec;
 
 import com.legend.error.NotImplementedException;
+import com.legend.error.CompileKind;
 import com.legend.error.TypeInferenceException;
 import com.legend.model.ServiceDefinition;
 
@@ -163,22 +164,21 @@ final class FromChecker {
                 .orElseThrow().executions();
         boolean grouped = !executions.isEmpty() && executions.get(0).masterKey() != null;
         if (grouped != (get.args().size() == 3)) {
-            throw new TypeInferenceException(grouped
-                    ? "Please provide the subkey using function ->get(masterKey,subKey)"
-                    : "Please use the function ->get(key)");
+            throw new TypeInferenceException(grouped ? CompileKind.ENVIRONMENT_SUBKEY_UNREAD
+                    : CompileKind.ENVIRONMENT_SUBKEY_UNKNOWN, List.of(named.fullPath()));
         }
         if (grouped) {
             String master = key(get.args().get(1), named, lets);
             executions = executions.stream().filter(e -> master.equals(e.masterKey())).toList();
             if (executions.isEmpty()) {
-                throw new TypeInferenceException(
-                        "The master key value provided is not present in the execution environment");
+                throw new TypeInferenceException(CompileKind.ENVIRONMENT_KEY_UNKNOWN,
+                        List.of("master key", master, named.fullPath()));
             }
         }
         String key = key(get.args().get(get.args().size() - 1), named, lets);
         ServiceDefinition.KeyedExecution execution = executions.stream().filter(e -> key.equals(e.keyValue()))
-                .findFirst().orElseThrow(() -> new TypeInferenceException("The " + (grouped ? "sub " : "")
-                        + "key value provided is not present in the execution environment"));
+                .findFirst().orElseThrow(() -> new TypeInferenceException(CompileKind.ENVIRONMENT_KEY_UNKNOWN,
+                        List.of(grouped ? "sub key" : "key", key, named.fullPath())));
         if (execution.mapping() == null || execution.runtime() == null) {
             throw new NotImplementedException("the execution environment " + named.fullPath() + " gives '" + key
                     + "' its runtime in place or by components, which is not supported yet");

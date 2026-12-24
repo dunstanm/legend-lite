@@ -110,4 +110,16 @@ class ServiceTestOwnRuntimeTest {
                     + byKey("ByKey", "UAT", "->from(ex::Env->get($env))"), edition));
         }
     }
+
+    /** legend-engine's {@code get} asserts its key when it is evaluated: its compile accepts any. */
+    @Test
+    void aKeyThatNamesNoExecutionIsAnErrorOfTheRunButToLite() {
+        for (String from : List.of("ex::Env->get('DEV')", "ex::Env->get('QA', 'one')", "ex::Grouped->get('QA')",
+                "ex::Grouped->get('DEV', 'one')", "ex::Grouped->get('QA', 'three')")) {
+            String model = MODEL + single("Wrong", "->from(" + from + ")");
+            assertEquals(List.of(), Compiler.compileFailures(model, Edition.ENGINE), from);
+            assertEquals(List.of(), Compiler.compileFailures(model, Edition.PURE), from);
+            assertEquals(1, Compiler.compileFailures(model, Edition.LITE).size(), from);
+        }
+    }
 }

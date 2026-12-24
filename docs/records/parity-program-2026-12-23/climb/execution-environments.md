@@ -13,4 +13,6 @@ legend-engine and on lite, over two mappings of one table.
 | an execution given by `runtimeComponents` | its test runner fails (no runtime) | refused | refused by name |
 
 **Not covered:** `graphFetch(...)->from(...)->serialize(...)`, which lite refuses wherever it stands (lane 1's), and a
-service whose runtime is written in place (`runtime: #{ ... }#`), whose tests are still skipped.
+service whose runtime is written in place (`runtime: #{ ... }#`), whose tests are still skipped. Refused by name, as a function's test
+already is: a runtime whose connection declares test data of its own, and a suite that gives the model store a document.
+An environment's `runtimeComponents` (SV-35) are read and refused by name, not run.
