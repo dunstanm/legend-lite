@@ -91,6 +91,20 @@ class ServiceTestDocumentsTest {
             Service h::OnlyRows { pattern: '/a'; documentation: ''; execution: Single { query: |h::P.all()->project(~[n: x|$x.name]); mapping: h::M; runtime: h::R; } testSuites: [ s: { data: [ connections: [ c: Relational #{ default.T: 'ID,NAME\\n1,Ann\\n'; }# ] ] tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"}]'; }#; }# ] } ] } ] }
             Service h::OnlyJson { pattern: '/b'; documentation: ''; execution: Single { query: |h::Out.all()->graphFetch(#{ h::Out { name } }#)->serialize(#{ h::Out { name } }#); mapping: h::M; runtime: h::R; } testSuites: [ s: { data: [ connections: [ j: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Given"}'; }# ] ] tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"name":"Given"}'; }#; }# ] } ] } ] }
             Service h::Both { pattern: '/c'; documentation: ''; execution: Single { query: |h::P.all()->project(~[n: x|$x.name]); mapping: h::M; runtime: h::R; } testSuites: [ s: { data: [ connections: [ j: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"Given"}'; }#, c: Relational #{ default.T: 'ID,NAME\\n1,Ann\\n'; }# ] ] tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"}]'; }#; }# ] } ] } ] }
+            ###Pure
+            Class o::In { first: String[1]; }
+            Class o::Else { first: String[1]; }
+            Class o::Out { name: String[1]; }
+            Class o::OutElse { name: String[1]; }
+            ###Mapping
+            Mapping o::M ( *o::Out: Pure { ~src o::In name: $src.first } *o::OutElse: Pure { ~src o::Else name: $src.first } )
+            ###Connection
+            JsonModelConnection o::J { class: o::In; url: 'data:application/json,{"first":"Own"}'; }
+            ###Runtime
+            Runtime o::R { mappings: [ o::M ]; connections: [ ModelStore: [ j: o::J ] ]; }
+            ###Service
+            Service o::Same { pattern: '/c'; documentation: ''; execution: Single { query: |o::Out.all()->graphFetch(#{ o::Out { name } }#)->serialize(#{ o::Out { name } }#); mapping: o::M; runtime: o::R; } testSuites: [ s: { data: [ connections: [ j: ModelStore #{ o::In: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"50% #1+2 café"}'; }# }# ] ] tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"name":"50% #1+2 café"}'; }#; }# ] } ] } ] }
+            Service o::Odd { pattern: '/d'; documentation: ''; execution: Single { query: |o::Out.all()->graphFetch(#{ o::Out { name } }#)->serialize(#{ o::Out { name } }#); mapping: o::M; runtime: o::R; } testSuites: [ s: { data: [ connections: [ j: ExternalFormat #{ contentType: 'application/json'; data: '{"first":"50% #1+2 café"}'; }# ] ] tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '{"name":"50% #1+2 café"}'; }#; }# ] } ] } ] }
             """;
 
     @Test
@@ -107,7 +121,10 @@ class ServiceTestDocumentsTest {
                         "h::OnlyRows.t: refused by name: the suite gives data, and no document to the JSON connection of"
                                 + " runtime 'h::R'",
                         "h::OnlyJson.t: refused by name: the suite gives data, and none to the connection 'c' of runtime"
-                                + " 'h::R'", "h::Both.t"),
+                                + " 'h::R'", "h::Both.t",
+                        "o::Same.t: harness: NotImplementedException: a service test's data for the store ModelStore: ModelStore"
+                                + " (a model store's instances) data is not implemented yet (legend-lite loads a relational"
+                                + " store's CSV rows and a model store's JSON alone; census M17)", "o::Odd.t"),
                         Own.model(MODEL).elements().stream().flatMap(e -> runner.run(e).stream())
                                 .map(r -> r.testable() + "." + r.testId() + (r.pass() ? "" : ": " + r.reason()))
                                 .toList());
