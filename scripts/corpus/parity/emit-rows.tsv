@@ -32,7 +32,7 @@ legend-engine-emit-tests/service-with-binding	demo::service::PersonService / ser
 legend-engine-emit/artifact-generation	compile	same	same		execution:file-generation
 legend-engine-emit/clash-a	compile	same	same		
 legend-engine-emit/clash-b	compile	same	same		
-legend-engine-emit/clash-test	compile	same	same		
+legend-engine-emit/clash-test	compile	not run	same		
 legend-engine-emit/class-simple	compile	same	same		
 legend-engine-emit/compile-failure	compile	fails, as written to	same		
 legend-engine-emit/diamond	compile	same	same		

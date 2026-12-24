@@ -2,7 +2,7 @@
 legend-engine's engine model integration tests (EMIT, docs/emit/emit.md in its sources), listed for lite's run of them
 (//compatibility/test-runner:emit_verdicts).
 
-  python3 emit_models.py <out.tsv> <every file of the models>
+  python3 emit_models.py <out.tsv> <a file that lists every file of the models, one a line>
 
 One line a model (`*.emit.yaml`): its name, its own Pure files, its dependencies' files, the features its authors tag
 it with. The files are resolved as EMITModelLoader does. A model's tests are its own files' alone: a dependency's are
@@ -88,7 +88,7 @@ def lines(files: list[str], load) -> list[str]:
 
 def main() -> None:
     import yaml
-    out, files = Path(sys.argv[1]), sys.argv[2:]
+    out, files = Path(sys.argv[1]), Path(sys.argv[2]).read_text(encoding="utf-8").splitlines()
     text = "\n".join(lines(files, lambda p: yaml.safe_load(Path(p).read_text(encoding="utf-8"))))
     out.write_text(text + "\n", encoding="utf-8", newline="\n")
 

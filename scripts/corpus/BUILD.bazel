@@ -6,6 +6,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//core:stress.bzl", "LINKED_PROJECTS", "STRESS_GENERATED")
 load("//tools/guards:defs.bzl", "guards_package")
+load("//tools/jars:defs.bzl", "file_list")
 
 # THE STRESS-CORPUS GENERATORS (spike S5). Twenty-four committed files in
 # core/src/test/resources/stress are their outputs (core/stress.bzl's STRESS_GENERATED);
@@ -357,14 +358,25 @@ py_binary(
     deps = ["@pypi//pyyaml"],
 )
 
+# the models' files by their paths, in a file: on a command line they pass Windows' 32,767 characters
+file_list(
+    name = "emit_files",
+    testonly = True,
+    srcs = ["@legend_engine_src//:emit_models"],
+    exec_paths = True,
+)
+
 run_binary(
     name = "emit_models_list",
     testonly = True,
-    srcs = ["@legend_engine_src//:emit_models"],
+    srcs = [
+        ":emit_files",
+        "@legend_engine_src//:emit_models",
+    ],
     outs = ["emit_models.tsv"],
     args = [
         "$(execpath emit_models.tsv)",
-        "$(execpaths @legend_engine_src//:emit_models)",
+        "$(execpath :emit_files)",
     ],
     tool = ":emit_models",
     visibility = ["//compatibility/test-runner:__pkg__"],
