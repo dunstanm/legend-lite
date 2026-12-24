@@ -5705,7 +5705,7 @@ stress::UO_InheritanceFilter / UO_InheritanceFilter_suite / expected_rows	same	s
 stress::UO_InheritanceTree / UO_InheritanceTree_suite / expected_rows	same	same		e6-operation-union q-graph-fetch
 stress::UO_JoinChain / UO_JoinChain_suite / expected_rows	same	same		a2-join-chain q-projection
 stress::UO_JoinChainExpression / UO_JoinChainExpression_suite / expected_rows	same	same		a2-join-chain a3-dynafunction q-projection
-stress::UO_LiteralListCoalesce / UO_LiteralListCoalesce_suite / expected_rows	F83	refused	a collection of optional values	a3-dynafunction q-projection
+stress::UO_LiteralListCoalesce / UO_LiteralListCoalesce_suite / expected_rows	F83	same		a3-dynafunction q-projection
 stress::UO_LiteralListIn / UO_LiteralListIn_suite / expected_rows	F83	same		a3-dynafunction q-projection
 stress::UO_Merge / UO_Merge_suite / expected_rows	same	refused	all() over a class mapped by several sets	e6-operation-union q-projection
 stress::UO_MergeTds / UO_MergeTds_suite / expected_rows	same	refused	all() over a class mapped by several sets	e6-operation-union q-projection
