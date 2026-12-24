@@ -3769,7 +3769,7 @@ stress::F37_SubstringSql / F37_SubstringSql_suite / one_based_length	same	same
 stress::F38_FirstDayTypes / F38_FirstDayTypes_suite / all_four_are_dates	F38	same		
 stress::F39_NullBoolean / F39_NullBoolean_suite / three_valued	F39	same		
 stress::F3_DeskChildCounts / F3_DeskChildCounts_suite / expected_rows	F6	same		b2-filter d6-filter q-count-over-to-many q-projection
-stress::F41_RelationFirst / F41_RelationFirst_suite / one_row	F41	same		
+stress::F41_RelationFirst / F41_RelationFirst_suite / the_table	same	same		
 stress::F4_SectorInstrumentCounts / F4_SectorInstrumentCounts_suite / expected_rows	F6	same		b2-filter d6-filter q-count-over-to-many q-projection
 stress::F5_TraderChildCounts / F5_TraderChildCounts_suite / expected_rows	F6	same		b2-filter d6-filter q-count-over-to-many q-projection
 stress::F6_PositionGreeksCounts / F6_PositionGreeksCounts_suite / expected_rows	F6	same		b2-filter d6-filter q-count-over-to-many q-projection

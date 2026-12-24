@@ -29,4 +29,26 @@ public interface StoreLookups {
 
     /** The VIEW {@code name} ({@code V} or {@code SCHEMA.V}) reached from {@code dbFqn}. */
     Optional<DatabaseDefinition.ViewDefinition> findView(String dbFqn, String name);
+
+    /** The database that declares the TABLE {@code name}, as a read of {@code dbFqn} finds it: its own table first, then
+     *  its includes' in their order; empty where none does. */
+    default Optional<String> findTableOwner(String dbFqn, String name) {
+        return Optional.ofNullable(tableOwner(dbFqn, name, new java.util.HashSet<>()));
+    }
+
+    private @com.legend.base.Nullable String tableOwner(String dbFqn, String name, java.util.Set<String> seen) {
+        if (!seen.add(dbFqn)) {
+            return null;
+        }
+        if (findOwnTableDefinition(dbFqn, name).isPresent()) {
+            return dbFqn;
+        }
+        for (String included : findDatabase(dbFqn).map(DatabaseDefinition::includes).orElse(java.util.List.of())) {
+            String owner = tableOwner(included, name, seen);
+            if (owner != null) {
+                return owner;
+            }
+        }
+        return null;
+    }
 }
