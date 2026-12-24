@@ -7,4 +7,7 @@
 
 **The answer** is the calculator's: legend-engine 4.145.0 fails on the list (finding F83).
 
+**Beside it.** A list of columns that may be absent was refused under `in`, `greatest` and `least` too, for the same reason:
+an element was not taken as one value, as every other operand of a store's function is. It is now.
+
 **Tests.** `DynaFunctionIntegrationTest` (`testCoalesceOfAList`).

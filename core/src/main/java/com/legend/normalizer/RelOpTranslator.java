@@ -642,10 +642,14 @@ final class RelOpTranslator {
             case RelationalOperation.Group g ->
                     translate(g.inner(), tableScope, targetVarOrNull,
                             rowBindOrNull, pipeline);
+            // each element a store's value, so one value, as every other operand of a store's function is
             case RelationalOperation.ArrayLiteral arr -> new PureCollection(
                     arr.elements().stream()
-                            .map(e -> translate(e, tableScope, targetVarOrNull,
-                                    rowBindOrNull, pipeline))
+                            .map(e -> {
+                                ValueSpecification value = translate(e, tableScope, targetVarOrNull,
+                                        rowBindOrNull, pipeline);
+                                return e instanceof RelationalOperation.Literal ? value : toOne(value);
+                            })
                             .toList());
             case RelationalOperation.JoinNavigation jn -> joinNavigation(jn,
                     tableScope, targetVarOrNull, rowBindOrNull, pipeline);
