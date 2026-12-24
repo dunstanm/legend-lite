@@ -179,7 +179,16 @@ def leg(p, over, projects):
         return paid(ql.FixedRateLeg(dayCount=count, couponRates=[float(p["FIXED_RATE"])], paymentAdjustment=move, **terms))
     terms.update(index=index(p["RATE_INDEX"], projects), paymentDayCounter=count, paymentConvention=move, spreads=[float(p["SPREAD"] or 0)])
     if p["FIXING_OFFSET_DAYS"] is None:
-        return paid(ql.OvernightLeg(**terms))
+        back = int(p["LOOKBACK_DAYS"]) if p["IS_OBSERVATION_SHIFT"] == "1" else 0
+        if back == 0:
+            return paid(ql.OvernightLeg(**terms))
+        # a shifted period, over the days that weigh it.  From a closed day QuantLib's own shift counts a start back from the last
+        # open day and an end from the next, so two periods share days; ISDA counts both from the day itself
+        ix = terms["index"]
+        days = ql.Schedule([ix.fixingCalendar().advance(d, -back, ql.Days) for d in boundaries(p)])
+        weighed = ql.OvernightLeg(**dict(terms, schedule=days, paymentDayCounter=ix.dayCounter(), spreads=[0.0]))
+        return [(c.date(), lambda c=c, w=w: c.nominal() * c.accrualPeriod() * (w.rate() + float(p["SPREAD"])))
+                for c, w in zip(map(ql.as_overnight_indexed_coupon, ql.OvernightLeg(**terms)), map(ql.as_overnight_indexed_coupon, weighed))]
     # the rate over the index's own period, not over the coupon's
     coupons = ql.IborLeg(fixingDays=[int(p["FIXING_OFFSET_DAYS"])], withIndexedCoupons=True, **terms)
     if p["PAYMENT_TIMING"] == "PERIOD_END":
