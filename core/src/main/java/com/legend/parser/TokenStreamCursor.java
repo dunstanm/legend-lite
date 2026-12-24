@@ -570,6 +570,23 @@ public interface TokenStreamCursor {
                 && !(peek() == TokenType.INTEGER && intLeadsIdentifier())) {
             throw error("expected type name, got " + peek());
         }
+        TokenStream ts = tokens();
+        int first = pos();
+        if (peek() != TokenType.STRING && peek() != TokenType.INTEGER) {
+            // a name written without a gap, each segment a plain one, is the source's own characters: taken whole
+            int last = first;
+            while (last + 2 < ts.count() && ts.type(last + 1) == TokenType.PATH_SEPARATOR
+                    && ts.end(last) == ts.start(last + 1) && ts.end(last + 1) == ts.start(last + 2)
+                    && isFqnSegmentToken(ts.type(last + 2)) && ts.type(last + 2) != TokenType.STRING) {
+                last += 2;
+            }
+            if (last + 1 >= ts.count() || ts.type(last + 1) != TokenType.PATH_SEPARATOR) {
+                String name = ts.source().substring(ts.start(first), ts.end(last));
+                setPos(last);
+                advance();
+                return name;
+            }
+        }
         StringBuilder sb = new StringBuilder(fqnSegmentText());
         while (peek() == TokenType.PATH_SEPARATOR) {
             advance();
