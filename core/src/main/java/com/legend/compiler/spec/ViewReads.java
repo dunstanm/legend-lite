@@ -77,7 +77,8 @@ public final class ViewReads {
         String where = "the view " + view.name();
         function.eachNode(n -> {
             if (n instanceof TypedTableReference read && read.historyOf() != null) {
-                throw new NotImplementedException(where + "'s function reads the record of a dataset's batches"
+                throw new NotImplementedException(com.legend.error.LakehouseFeature.MATERIALIZED_VIEWS, where
+                        + "'s function reads the record of a dataset's batches"
                         + " (|metadata), which a refresh does not read as of a batch yet");
             }
         });

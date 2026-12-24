@@ -5,6 +5,8 @@ package com.legend.parser;
 
 import com.legend.Compiler;
 import com.legend.exec.Sessions;
+import com.legend.error.LakehouseFeature;
+import com.legend.error.NotImplementedException;
 import com.legend.executionplan.PlanJson;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.protocol.ProtocolEmitter;
@@ -24,6 +26,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -110,6 +113,27 @@ class IngestAccessorTest {
         for (String word : words) {
             assertTrue(String.valueOf(e.getMessage()).contains(word), word + " in: " + e.getMessage());
         }
+    }
+
+    /** The part of the Lakehouse {@code query} is refused for: the first refusal's in the causes that names one. */
+    private static @com.legend.base.Nullable LakehouseFeature part(String query) {
+        for (Throwable t = assertThrows(RuntimeException.class, () -> run(query), query); t != null; t = t.getCause()) {
+            if (t instanceof NotImplementedException refusal && refusal.lakehouse() != null) {
+                return refusal.lakehouse();
+            }
+        }
+        return null;
+    }
+
+    /** What the Lakehouse does not build yet is refused under the name of its part of the Lakehouse, which the parity
+     *  catalog has no feature for; a mistake of the query's own names none. */
+    @Test
+    void aRefusalOfWhatIsNotBuiltNamesItsPartOfTheLakehouse() {
+        String at = "->forVectorJSON('{\"m__Feed\": {\"batchId\": 1}}')";
+        assertEquals(LakehouseFeature.MATERIALIZED_VIEWS, part("|#I{m::Feed.QUOTES|incoming}#"));
+        assertEquals(LakehouseFeature.READING_THE_PAST, part("|m::quotes()" + at));
+        assertEquals(LakehouseFeature.READING_THE_PAST, part("{v: String[1]|#I{m::Feed.QUOTES}#->forVectorJSON($v)}"));
+        assertNull(part("|#I{m::Feed.NOPE}#"));
     }
 
     @Test

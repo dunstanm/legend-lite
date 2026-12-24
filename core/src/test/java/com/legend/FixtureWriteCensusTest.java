@@ -158,8 +158,11 @@ class FixtureWriteCensusTest {
      *  same step, the rule its review asked for, that a view's text leans on nothing a session of lite's sets): the
      *  stranger who reads every function such a text may hold has every setting another way than lite's, which on
      *  Snowflake is the suite's one session set so, lite's own put back and its date forms taken off again
-     *  (DeployedAccessPointsSnowflakeTest, 7). */
-    private static final int CEILING = 985;
+     *  (DeployedAccessPointsSnowflakeTest, 7). 985 -> 990 (2026-12-24, at a merge of main, whose own ceiling went 975 ->
+     *  980 for history loads on BigQuery): each test's own dataset on the account, made and dropped, the one the suite's
+     *  session is in (a SET), and a dataset in another part of the world for the test of where a load runs, none of
+     *  them a row (HistoryLoadsBigQueryTest, 5). */
+    private static final int CEILING = 990;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -199,6 +202,7 @@ class FixtureWriteCensusTest {
             // 2026-12-23, history loads on Snowflake: each test's own schema there, made and dropped, and its session's
             // formats (the ceiling's note)
             // 3 -> 4 (2026-12-23): an ingest's lock held by another session (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsBigQueryTest.java", 5),
             Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsSnowflakeTest.java", 4),
             // 2026-11-12, the C checkpoint's MUST-FIX 1: the savepoint's three stand-in texts, typed by Unplanned.sql
             Map.entry("core/src/test/java/com/legend/exec/ProgramRunnerTest.java", 3),

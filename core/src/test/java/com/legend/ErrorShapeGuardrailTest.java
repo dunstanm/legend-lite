@@ -383,18 +383,18 @@ class ErrorShapeGuardrailTest {
     // was 598 before them. 603 -> 602 (2026-12-24, the same task, at a merge of main, whose own count went to 597)
     // 602 -> 599 (2026-12-24, PR #541, the parity program's corpus of a query's own runtime): the three refusals of an
     // execution environment read otherwise than by name and a written key name theirs, EXECUTION_ENVIRONMENT
-    // 599 -> 601 (2026-12-24, the two notes above met at a merge of main into phase 6's step 4): main's own count is 596
-    // and step 3's five are on this branch
-    // 601 -> 607 (2026-12-24, phase 6's step 4, the `refresh` of
-    // docs/designs/2026-12-24-materialized-views-and-availability.md, step 2; lite's own Lakehouse constructs, which have
-    // no feature of the catalog to name): six, each of what lite does not do yet. A refresh on a target that lands in
-    // one text, a view's function of several statements, one a dialect cannot write as one statement, a column of a type
-    // no table keeps, a concatenate whose column is of two types (planner/HistoryPlanner), and a view that reads the
-    // record of a dataset's batches (compiler/spec/ViewReads)
-    private static final int REFUSALS_WITHOUT_A_FEATURE = 607;
+    // 599 -> 595 (2026-12-24, the Lakehouse's refusals name a part of the Lakehouse, error.LakehouseFeature: the parity
+    // page's amendment of the same day, on the user's word): the four that do, of reads, of reading the past and of
+    // materialized views, leave the count, which was 596 and is 592
+    // 595 -> 597 (2026-12-24, at a merge of main into phase 6's step 4, the `refresh` of
+    // docs/designs/2026-12-24-materialized-views-and-availability.md, which is stacked on step 3's branch): step 3's
+    // five (planner/AccessPointPlanner, the note at the top) are on this branch and name no part of the Lakehouse yet,
+    // which is that step's to do (VIEWS_AND_FUNCTIONS); the count is 592 and their five. Step 4's own six refusals name
+    // MATERIALIZED_VIEWS and are not counted
+    private static final int REFUSALS_WITHOUT_A_FEATURE = 597;
 
     private static final Pattern REFUSAL = Pattern.compile("new (?:com\\.legend\\.error\\.)?NotImplementedException\\("
-            + "(?!\\s*(?:CatalogFeature\\.[A-Z0-9_]+|(?:\\w+\\.)?feature(?:\\(\\))?),)");
+            + "(?!\\s*(?:(?:Catalog|Lakehouse)Feature\\.[A-Z0-9_]+|(?:\\w+\\.)?feature(?:\\(\\))?),)");
 
     @Test
     void refusalsWithoutAFeatureOnlyShrink() throws IOException {
@@ -407,7 +407,7 @@ class ErrorShapeGuardrailTest {
         }
         assertTrue(n <= refusalsWithoutAFeature(), "refusals that name no feature grew to " + n + " (pinned at "
                 + refusalsWithoutAFeature() + "): a new one names its own (error.CatalogFeature, an id of"
-                + " scripts/corpus/parity/features.tsv)");
+                + " scripts/corpus/parity/features.tsv; of the Lakehouse, error.LakehouseFeature)");
     }
 
     /** Dispatching on exception MESSAGE TEXT couples control flow to

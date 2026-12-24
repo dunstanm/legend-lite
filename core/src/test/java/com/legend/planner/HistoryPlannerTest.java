@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,6 +51,11 @@ class HistoryPlannerTest {
               specification: Snowflake { name: 'LAKE'; account: 'a'; warehouse: 'w'; region: 'r'; cloudType: 'aws'; };
               auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };
             }
+            RelationalDatabaseConnection t::Billed
+            {
+              store: t::DB; type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'lake'; };
+              auth: GCPApplicationDefaultCredentials;
+            }
             RelationalDatabaseConnection t::InMemory
             {
               store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test;
@@ -68,7 +74,7 @@ class HistoryPlannerTest {
             }
             """;
 
-    private static final List<String> KEEPING = List.of("t::File", "t::Server", "t::Cloud");
+    private static final List<String> KEEPING = List.of("t::File", "t::Server", "t::Cloud", "t::Billed");
 
     private static final String TRADES = "TRADES( ID: Varchar(20)[1], QTY: BigInt ) pk=[ ID ];";
 
@@ -248,7 +254,7 @@ class HistoryPlannerTest {
         });
         for (String said : List.of("fieldDelimiter='|'", "fieldDelimiter='\\t', recordDelimiter='\\n'",
                 "fieldDelimiter='\\u001f', headerRowsToSkipCount=0, parseHeader=false, replaceInvalidCharacters=false",
-                "quoteCharacter='\\'', escapeCharacter='\\\\'", "quoteCharacter='\"', escapeCharacter='\"'",
+                "quoteCharacter='\"', escapeCharacter='\"'",
                 "parseHeader=true", "parseHeader=true, headerRowsToSkipCount=1", "headerRowsToSkipCount=1")) {
             for (String on : KEEPING) {
                 assertEquals(List.of(), problems(trades.replace("CSV", "CSV(" + said + ")"), on), said);
@@ -256,8 +262,14 @@ class HistoryPlannerTest {
         }
         String three = trades.replace("CSV", "CSV(headerRowsToSkipCount=3)");
         refused(three, "t::Server", "its headerRowsToSkipCount=3: a Postgres database's own reader leaves out 1 at most");
-        assertEquals(List.of(), problems(three, "t::File"));
-        assertEquals(List.of(), problems(three, "t::Cloud"));
+        String escaped = trades.replace("CSV", "CSV(quoteCharacter='\\'', escapeCharacter='\\\\')");
+        refused(escaped, "t::Billed", "its escapeCharacter \"\\\\\": a BigQuery database's own reader reads none");
+        for (String on : List.of("t::File", "t::Cloud")) {
+            assertEquals(List.of(), problems(three, on));
+            assertEquals(List.of(), problems(escaped, on));
+        }
+        assertEquals(List.of(), problems(three, "t::Billed"));
+        assertEquals(List.of(), problems(escaped, "t::Server"));
     }
 
     /** What a format leaves out of its layout is legend-studio's own default, a format that says nothing among them: a
@@ -286,6 +298,10 @@ class HistoryPlannerTest {
                     "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null));
             assertTrue(bars.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\"|\",\"header\":false}"), bars);
             assertEquals(bars, PlanJson.write(PlanJson.read(bars)));
+            if (on.equals("t::Billed")) {
+                // its reader reads no escape character: whatAFormatOfALayoutCannotSayIsRefusedByName
+                continue;
+            }
             String escaped = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(quoteCharacter='\\'',"
                     + " escapeCharacter='\\\\', headerRowsToSkipCount=1)"), "t::Trades", on), "t::D", "t::Trades", files, Set.of(),
                     null));
@@ -427,6 +443,70 @@ class HistoryPlannerTest {
         }
     }
 
+    /** Where a database reads no file straight into a table it keeps, and bills a statement for what it reads, every
+     *  file's rows wait in its session, and nothing a batch asks reads them back from a table. A table that keeps a key's
+     *  versions lies by its partitions and by when each row ended, and a batch says its file's own partitions as values
+     *  its text has worked out, which is what lets the database leave the others unread. A table is made only where the
+     *  catalog has none. */
+    @Test
+    void aBatchReadsItsFilesRowsInTheSessionWhereAStatementIsBilledForWhatItReads() {
+        String table = "PRICES( SERIES: Varchar(20)[1], DAY: StrictDate[1], PX: Double ) pk=[ SERIES, DAY ]";
+        String byDay = table + " ingestPartitionColumns=[ DAY ];";
+        Map<String, String> lies = Map.of(appended(table + ";"), "", snapshots(table + ";"), " CLUSTER BY `LAKE_OUT_ID`;",
+                snapshots(table + " preprocessors=[ OverwriteOnSnapshot ];"), " CLUSTER BY `LAKE_OUT_ID`;",
+                snapshots(byDay), " CLUSTER BY `DAY`, `LAKE_OUT_ID`;", deltas(byDay), " CLUSTER BY `DAY`, `LAKE_OUT_ID`;");
+        lies.forEach((ingest, by) -> {
+            ExecutionPlan plan = HistoryPlanner.load(model(ingest, "t::Trades", "t::Billed"), "t::D", "t::Trades", Map.of("PRICES",
+                    file("a.csv", "a")), Set.of(), null);
+            assertEquals(List.of("Statement", "File"), ((ExecutionPlan.Load) ((ExecutionPlan.Sequence) plan.root()).steps()
+                    .get(0)).steps().stream().map(s -> s.getClass().getSimpleName()).toList());
+            String text = text(plan);
+            assertEquals(1, text.split("BEGIN TRANSACTION;", -1).length - 1, ingest);
+            assertEquals(1, text.split("CREATE OR REPLACE TEMP TABLE `__landed_1` ", -1).length - 1, ingest);
+            assertTrue(text.contains("IF __missing THEN CREATE TABLE IF NOT EXISTS "), text);
+            assertEquals(!by.isEmpty(), text.contains(" CLUSTER BY "), text);
+            assertTrue(text.contains(")" + by), text);
+            assertFalse(text.contains("`LAKE_IN_ID` = __n"), "nothing reads back what the batch wrote: " + text);
+            boolean named = ingest.contains("ingestPartitionColumns") && !ingest.contains("Overwrite");
+            // what says that a file's values are too many to list is a value of its own: a list that is none is read
+            // back as one of no values, which no kept row is among
+            assertEquals(named ? 1 : 0, text.split(Pattern.quote("DECLARE __among DEFAULT (SELECT AS STRUCT (SELECT AS STRUCT"
+                    + " NOT (COUNT(DISTINCT `__s`.`DAY`) <= 2000 AND COUNT(DISTINCT `__s`.`DAY`) * (COALESCE(MAX(BYTE_LENGTH("
+                    + "CAST(`__s`.`DAY` AS STRING))), 0) + 64) <= 524288) AS many, IF(COUNT(DISTINCT `__s`.`DAY`) <= 2000"),
+                    -1).length - 1, text);
+            assertEquals(named, text.contains("`__t`.`LAKE_OUT_ID` = 999999999 AND (__among.a1.many OR `__t`.`DAY` IN UNNEST("
+                    + "__among.a1.few)) AND "), text);
+            assertFalse(text.contains("__among.a1 IS NULL"), text);
+        });
+        // a header that is read is told by its values, its loader keeping no order of lines: found once, and left out of
+        // the rows; a file with none has every line for a row
+        String headed = text(HistoryPlanner.load(model(appended(table + ";").replace("CSV", "CSV(parseHeader=true)"),
+                "t::Trades", "t::Billed"), "t::D", "t::Trades", Map.of("PRICES", file("a.csv", "a")), Set.of(), null));
+        String every = text(HistoryPlanner.load(model(appended(table + ";"), "t::Trades", "t::Billed"), "t::D", "t::Trades",
+                Map.of("PRICES", file("a.csv", "a")), Set.of(), null));
+        String header = "`SERIES` = 'SERIES' AND `DAY` = 'DAY' AND `PX` = 'PX'";
+        assertTrue(headed.contains("WHEN (SELECT COUNTIF(" + header + ") FROM "), headed);
+        assertTrue(headed.contains(" WHERE NOT COALESCE(" + header + ", FALSE)) AS "), headed);
+        assertFalse(every.contains("COUNTIF(") || every.contains("WHERE NOT COALESCE("), every);
+        // a time's day by the first and the last of the file's, where the table lies by the time itself
+        String ticks = text(HistoryPlanner.load(model(deltas("TICKS( TS: Timestamp[1], SYMBOL: Varchar(20)[1], PX: Double )"
+                + " pk=[ TS, SYMBOL ] storageLayoutClusterColumns=[ TS, SYMBOL ];"), "t::Trades", "t::Billed"), "t::D", "t::Trades",
+                Map.of("TICKS", file("a.csv", "a")), Set.of(), null));
+        assertTrue(ticks.contains(" CLUSTER BY `TS`, `SYMBOL`;"), ticks);
+        assertTrue(ticks.contains("`__t`.`TS` BETWEEN __among.a1 AND __among.a2 AND (__among.a3.many OR `__t`.`SYMBOL` IN"
+                + " UNNEST(__among.a3.few))"), ticks);
+        assertFalse(ticks.contains(" ORDER BY `__s`"), "the table sorts what is written to it: " + ticks);
+        // all a text's lists share the room one variable has, so that no file is refused for what is told of it
+        String two = text(HistoryPlanner.load(model(deltas("POSITIONS( DAY: StrictDate[1], BOOK: Varchar(20)[1], QTY: BigInt )"
+                + " pk=[ DAY, BOOK ] ingestPartitionColumns=[ DAY, BOOK ];"), "t::Trades", "t::Billed"), "t::D", "t::Trades",
+                Map.of("POSITIONS", file("a.csv", "a")), Set.of(), null));
+        assertEquals(2, two.split(Pattern.quote(" + 64) <= 262144) AS many"), -1).length - 1, two);
+        // a name the text would read for one of its own
+        refused(appended("TRADES( ID: Varchar(20)[1], __n: BigInt ) pk=[ ID ];"), "t::Billed", "declares the column __n, which a"
+                + " load's own statements on a BigQuery database would read for a name of theirs");
+        assertEquals(List.of(), problems(appended("TRADES( ID: Varchar(20)[1], __n: BigInt ) pk=[ ID ];"), "t::Cloud"));
+    }
+
     /** The one text that lands a batch where each statement is a trip. */
     private static String text(ExecutionPlan plan) {
         return ((ExecutionPlan.TdsResult) ((ExecutionPlan.Sequence) plan.root()).steps().get(1)).sql().statement();
@@ -456,25 +536,27 @@ class HistoryPlannerTest {
             refusedLoad(ctx, "t::Views", Map.of("BIG", file("a.csv", "a")), null,
                     "the deployment t::D lands no dataset of t::Views");
             Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
+            // where a batch is sent as one text no refresh lands a view yet, and its database is named
+            String unlanded = Map.of("t::Cloud", "Snowflake", "t::Billed", "BigQuery").get(on);
             // a view's rows, its rows as of a batch and the record of its batches, a milestoned view's and an appended one's
             for (String view : List.of("t::Trades.TOTAL", "t::Views.BIG", "t::Views.EVERY")) {
                 for (String read : List.of("|#I{" + view + "}#", "|#I{" + view + "}#" + at("{\"t__Trades\": {\"batchId\": 1},"
                         + " \"t__Views\": {\"batchId\": 1}}"), "|#I{" + view + "|metadata}#")) {
-                    if (on.equals("t::Cloud")) {
+                    if (unlanded != null) {
                         assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx, read)
                                 .executionPlan("t::D")).getMessage()).contains("the query reads the materialized view "
-                                        + view + ", which a refresh does not land on Snowflake yet: the deployment t::D"
-                                        + " does not load it"), read);
+                                        + view + ", which a refresh does not land on " + unlanded + " yet: the deployment"
+                                        + " t::D does not load it"), read);
                     } else {
                         Compiler.query(ctx, read).executionPlan("t::D");
                     }
                 }
             }
-            if (on.equals("t::Cloud")) {
+            if (unlanded != null) {
                 for (String ingest : List.of("t::Trades", "t::Views")) {
                     assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(ctx, "t::D",
-                            ingest, Set.of())).getMessage()).contains("the deployment t::D keeps its history on Snowflake,"
-                                    + " where a refresh does not land views yet"), ingest);
+                            ingest, Set.of())).getMessage()).contains("the deployment t::D keeps its history on " + unlanded
+                                    + ", where a refresh does not land views yet"), ingest);
                 }
             } else {
                 // a plan is its statements and nothing else: the same model plans the same refresh
@@ -485,7 +567,7 @@ class HistoryPlannerTest {
                         "t::D", "t::Views", Set.of())).getMessage()).contains("the view t::Views.EVERY gives a snapshot of its"
                                 + " function's rows"), on);
             }
-            if (!on.equals("t::Cloud")) {
+            if (unlanded == null) {
                 // a view reads what its deployment lands beside it
                 assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(model(mixed
                         + "\n" + views, "t::Views", on), "t::D", "t::Views", Set.of())).getMessage()).contains(
@@ -566,17 +648,33 @@ class HistoryPlannerTest {
             String trades = "|#I{t::Trades.TRADES}#";
             assertEquals("select t0.id as id, t0.qty as qty, t0.lake_digest as lake_digest, t0.lake_in_id as lake_in_id,"
                     + " 999999999 as lake_out_id\nfrom trades as t0\nwhere t0.lake_in_id <= 102 and t0.lake_out_id >= 102",
-                    sql(ctx, trades + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", ""), on);
+                    sql(ctx, trades + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "").replace("`", ""), on);
             assertEquals(sql(ctx, trades + AT), sql(ctx, "|#>{t::Trades.TRADES}#" + AT), on);
             assertEquals(sql(ctx, trades + AT), sql(ctx, "|meta::lakehouse::forVectorJSON(#I{t::Trades.TRADES}#,"
                     + " '{\"t__Trades\": {\"batchId\": 102}}')"), on);
-            String log = sql(ctx, "|#I{t::Log.LOG}#" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "");
+            String log = sql(ctx, "|#I{t::Log.LOG}#" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "").replace("`", "");
             assertEquals("select t0.id as id, t0.note as note\nfrom log as t0\nwhere t0.lake_in_id <= 7 and t0.lake_out_id"
                     + " >= 7", log, on);
             String both = sql(ctx, trades + "->join(#I{t::Log.LOG}#->rename(~ID, ~LOG), JoinKind.INNER, {a, b|$a.QTY =="
-                    + " $b.LOG})" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "");
+                    + " $b.LOG})" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "").replace("`", "");
             assertTrue(both.contains("where t0.lake_in_id <= 102 and t0.lake_out_id >= 102") && both.contains(
                     "where t2.lake_in_id <= 7 and t2.lake_out_id >= 7"), both);
+        }
+    }
+
+    /** A history target keeps an appended dataset's table with no key, since a later batch may bring one again: a count
+     *  of the rows of one key is counted there, never written as 1. A milestoned table's key, with the batch a row came
+     *  in, holds. */
+    @Test
+    void anAppendedDatasetsKeyIsNoKeyOfTheTableAHistoryTargetKeeps() {
+        for (String on : KEEPING) {
+            ModelContext ctx = model(KEPT, "t::Log, t::Trades", on);
+            String counted = "->extend(over(~%s), ~n:{p,w,r|1}:y|$y->count())";
+            assertTrue(sql(ctx, "|#I{t::Log.LOG}#" + counted.formatted("ID")).contains("COUNT(*) OVER (PARTITION BY"), on);
+            assertTrue(sql(ctx, "|#>{t::Log.LOG}#" + counted.formatted("ID")).contains("COUNT(*) OVER (PARTITION BY"), on);
+            assertTrue(sql(ctx, "|#I{t::Trades.TRADES}#" + counted.formatted("ID")).contains("COUNT(*) OVER (PARTITION BY"),
+                    on);
+            assertTrue(sql(ctx, "|#I{t::Trades.TRADES}#" + counted.formatted("[ID, LAKE_IN_ID]")).contains(" 1 AS "), on);
         }
     }
 

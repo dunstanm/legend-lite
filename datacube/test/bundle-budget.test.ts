@@ -622,7 +622,9 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  453,700 -> 453,900 (2026-12-24, phase 6's step 3, docs/designs/2026-12-23-access-points-as-views.md: the raise table
  *  this page carries says why a deploy leaves a view or a function that somebody else made, one kind more; the same
  *  word of the user's). Measured 453,767 on Linux x86-64, 453,683 before; the rest is room for Linux arm64's 13 more
- *  and for the kinds the phase's other steps add. */
+ *  and for the kinds the phase's other steps add. Main raised the same budget to the same number that day for
+ *  phase 6's loads on BigQuery (one kind more, a document in a file that its database keeps no document of; measured
+ *  453,716 there): the two kinds together fit it. */
 const BUDGET = 453_900;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its

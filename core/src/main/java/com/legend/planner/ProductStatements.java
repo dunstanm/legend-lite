@@ -175,7 +175,7 @@ public final class ProductStatements {
         // the SQL is for this runtime's session: the runtime decided first (no runtime is refused there, by name),
         // then every store the statement touches must be bound to it (C3b)
         Compiler.executesOn(ctx, runtime);
-        CrossStoreGuard.check(body, ctx, runtime);
+        body = CrossStoreGuard.check(body, ctx, runtime);
         // one session per statement: none reads the system metamodel store beside a user store (the walk's route
         // refuses it alike, SystemRoutes.of)
         Set<String> stores = SystemRoutes.stores(body);
