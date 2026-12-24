@@ -105,8 +105,7 @@ final class OccurrenceBundling {
         var nav = java.util.Objects.requireNonNull(navSteps.get(alias));
         var mat = java.util.Objects.requireNonNull(navMats.get(alias));
         CorrelatedSubselects.CompositeChain cc =
-                corrSubs.compositeChainTarget(cs, nav.predicate(),
-                        mat.pipeline(), true);
+                corrSubs.compositeStep(cs, nav.predicate(), mat.pipeline());
         if (cc == null) {
             throw new com.legend.error.NotImplementedException(
                     "per-occurrence mid-hop bundling: composite not"
@@ -143,8 +142,7 @@ final class OccurrenceBundling {
             return new ExtraComposite(tPipe, nav.predicate());
         }
         CorrelatedSubselects.CompositeChain cc =
-                corrSubs.compositeChainTarget(cs, nav.predicate(), tPipe,
-                        true);
+                corrSubs.compositeStep(cs, nav.predicate(), tPipe);
         if (cc == null) {
             throw new com.legend.error.NotImplementedException(
                     "per-occurrence mid-hop bundling: composite not"

@@ -181,7 +181,7 @@ public final class StoreResolver {
         this.assocMaterial = new AssociationJoins(ctx, sources, specs,
                 synthetics);
         this.corrSubs = new CorrelatedSubselects(sources, assocMaterial);
-        this.dottedExists = new DottedExists(sources, assocMaterial, ctx, synthetics);
+        this.dottedExists = new DottedExists(sources, assocMaterial, ctx, synthetics, corrSubs);
         this.navProvenance = new NavProvenance(sources, assocMaterial,
                 callees::coalesce);
         this.corrSubs.setOwnStepSplicer(navProvenance::spliceOwnStep);

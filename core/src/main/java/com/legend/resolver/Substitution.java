@@ -20,6 +20,7 @@ import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.compiler.spec.typed.TypedFuncCol;
 import com.legend.compiler.spec.typed.TypedIf;
+import com.legend.compiler.spec.typed.TypedJoin;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedLimit;
 import com.legend.compiler.spec.typed.TypedMap;
@@ -2135,6 +2136,8 @@ final class Substitution {
                     // rebind it to THIS scope's row var, orphaning reads)
                     f.rebuilt(rewrite(f.source()),
                             rewriteLambdaBodyOnly(f.predicate()), f.info());
+            case TypedJoin j -> j.withChildren(List.of(rewrite(j.left()), rewrite(j.right()), j.kind(),
+                    rewriteLambdaBodyOnly(j.condition())));
             // RESOLVED RELATION MATERIAL in value position (the SubQueryLift
             // scalar subquery: an uncorrelated [0..1] single-column project
             // over resolved sources) — same pass-through family as the R2

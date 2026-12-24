@@ -47,6 +47,7 @@ import com.legend.compiler.spec.typed.TypedSort;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import com.legend.model.RuntimeDefinition;
@@ -1399,8 +1400,8 @@ private static boolean referencesVar(TypedSpec n, String var) {
             // aggJoinMaterial is the nav-slot-aware entry (binding-backed
             // heads route through the navigate slot; associations fall
             // through to the assoc route)
-            AssociationJoins.AssocJoin aj2 = assocMaterial.aggJoinMaterial(
-                    temporal, th, h, context, hLeaves, hNavTails);
+            AssociationJoins.AssocJoin aj2 = reached(th, assocMaterial.aggJoinMaterial(
+                    temporal, th, h, context, hLeaves, hNavTails));
             List<Type.Column> cols = new ArrayList<>(
                     (Type.requireRelationSchema(pipe.info().type())).columns());
             for (Type.Column c : aj2.targetRow().columns()) {
@@ -1495,9 +1496,9 @@ private static boolean referencesVar(TypedSpec n, String var) {
                         continue;
                     }
                 }
-                AssociationJoins.AssocJoin aj3 = assocMaterial.aggJoinMaterial(
+                AssociationJoins.AssocJoin aj3 = reached(parent, assocMaterial.aggJoinMaterial(
                         temporal, parent, seg, context,
-                        java.util.Set.of(p3.get(hop + 1)), java.util.Set.of());
+                        java.util.Set.of(p3.get(hop + 1)), java.util.Set.of()));
                 String chainPrefix = AssociationJoins.chainedPrefix(
                         parentPrefix + seg, t, byChain);
                 TypedLambda cond3 = aj3.condition();
@@ -1571,23 +1572,46 @@ private static boolean referencesVar(TypedSpec n, String var) {
 record CompositeChain(TypedSpec pipeline,
             TypedLambda orientedCond) {}
 
-
-@com.legend.base.Nullable CompositeChain compositeChainTarget(ClassSource cs,
-        TypedLambda navCond, TypedSpec targetPipe) {
-        return compositeChainTarget(cs, navCond, targetPipe, false);
+    @com.legend.base.Nullable CompositeChain compositeChainTarget(ClassSource cs,
+            TypedLambda navCond, TypedSpec targetPipe) {
+        CompositeChain chain = compositeStep(cs, navCond, targetPipe);
+        // a chain of three joins or more: each table on the way joins in, until the condition reads the parent's own row
+        while (chain != null && readsJoinSlot(cs, chain.orientedCond())) {
+            chain = compositeStep(cs, chain.orientedCond(), chain.pipeline());
+            if (chain == null) {
+                throw new NotImplementedException(CatalogFeature.JOIN_CHAIN, "a navigation of class '" + cs.classFqn()
+                        + "' through a chain of joins that passes a navigated table is not supported yet");
+            }
+        }
+        return chain;
     }
 
-    /** {@code allowUpstreamSlotReads} (batch 5, deep chains): hop-1's
-     * condition may reference FURTHER sibling slots — those reads stay
-     * parent-level slot reads in the ORIENTED condition (the engine's
-     * testIsolationForFiltersWithoutAliasAndInnerJoins golden: each
-     * occurrence's frame bundles ITS OWN mid, and joins onto the shared
-     * upstream hop, which remains a parent join). The caller owns
-     * keeping those upstream slots demanded. Existing (sub-level)
-     * callers keep the loud guard. */
-@com.legend.base.Nullable CompositeChain compositeChainTarget(ClassSource cs,
-        TypedLambda navCond, TypedSpec targetPipe,
-        boolean allowUpstreamSlotReads) {
+    /** The target as a row of {@code cs} reaches it by the condition, the tables on the way joined in; the target
+     *  itself where the condition reads the row alone. */
+    CompositeChain reached(ClassSource cs, TypedLambda cond, TypedSpec targetPipe) {
+        CompositeChain chain = cond.parameters().size() == 2 ? compositeChainTarget(cs, cond, targetPipe) : null;
+        return chain == null ? new CompositeChain(targetPipe, cond) : chain;
+    }
+
+    /** A navigation's join, the tables on its way joined in. */
+    private AssociationJoins.AssocJoin reached(ClassSource parent, AssociationJoins.AssocJoin join) {
+        if (join.condition() == null) {
+            return join;
+        }
+        CompositeChain chain = reached(parent, join.condition(), join.targetPipeline());
+        return chain.pipeline() == join.targetPipeline() ? join
+                : join.withTargetPipeline(chain.pipeline()).withCondition(chain.orientedCond());
+    }
+
+    private static boolean readsJoinSlot(ClassSource cs, TypedLambda cond) {
+        Set<String> slots = Pipelines.slotAliases(cs.pipeline());
+        return cond.body().stream().anyMatch(b -> Pipelines.referencesAliasOn(b, cond.parameters().get(0), slots));
+    }
+
+    /** The last join of the chain alone: the table before it joins the target, and the condition returned reads what
+     *  that table's own join reads, a further table of the chain or the parent's row. */
+    @com.legend.base.Nullable CompositeChain compositeStep(ClassSource cs,
+            TypedLambda navCond, TypedSpec targetPipe) {
         Set<String> parentSlots = Pipelines.slotAliases(cs.pipeline());
         if (parentSlots.isEmpty()) {
             return null;
@@ -1691,22 +1715,6 @@ record CompositeChain(TypedSpec pipeline,
             Type.RelationType optRow =
                     Type.requireRelationSchema(slotTarget.info().type());
             TypedLambda c1 = js.condition();
-            // GUARD (loud, never silent): hop-1's own condition must not
-            // read further slots.
-            if (!allowUpstreamSlotReads) {
-                for (TypedSpec b : c1.body()) {
-                    for (String sl : parentSlots) {
-                        if (Pipelines.referencesAliasOn(b,
-                                c1.parameters().get(0), Set.of(sl))) {
-                            throw new NotImplementedException(
-                                    "chained joinslot condition reads a"
-                                            + " further sibling slot — deep"
-                                            + " composite chains are not"
-                                            + " built here");
-                        }
-                    }
-                }
-            }
             String pfx = slotRef + "_";
             boolean clash = true;
             while (clash) {

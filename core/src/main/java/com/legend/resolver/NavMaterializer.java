@@ -979,14 +979,9 @@ final class NavMaterializer {
             // (testJoinIsolationDeeperTwoIsolations: 'OrgName2' came back
             // empty). The engine copies the chain per qualifier
             // (orgtreeoptimizationtable_0 / _2).
-            com.legend.compiler.spec.typed.TypedLambda xCond = step.predicate();
-            CorrelatedSubselects.CompositeChain xcc =
-                    corrSubs.compositeChainTarget(t, step.predicate(), xPipe);
-            if (xcc != null) {
-                xPipe = xcc.pipeline();
-                xCond = xcc.orientedCond();
-            }
-            xPipe = StackBuilder.demandForCondition(xPipe, xCond, 1);
+            CorrelatedSubselects.CompositeChain way = corrSubs.reached(t, step.predicate(), xPipe);
+            com.legend.compiler.spec.typed.TypedLambda xCond = way.orientedCond();
+            xPipe = StackBuilder.demandForCondition(way.pipeline(), xCond, 1);
             // the synthetic identity's own suffix keys the join prefix
             // (synonyms#f1 -> alias_f1_) — deterministic, collision-free
             // per identity by construction

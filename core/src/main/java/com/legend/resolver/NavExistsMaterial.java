@@ -212,24 +212,11 @@ final class NavExistsMaterial {
                         .Multiplicity.Bounded bb
                         && Integer.valueOf(1).equals(bb.upper()))
                 .isPresent());
-        // #70 COMPOSITE chain-backed target: a navigate condition
-        // reading a SIBLING JOINSLOT pulls the slot table INTO the
-        // target pipeline, correlated outward by hop-1's condition
-        // (see CorrelatedSubselects.compositeChainTarget).
-        TypedSpec chainPipe = tMat.pipeline();
-        if (corrNav == null && navCond.parameters().size() == 2) {
-            CorrelatedSubselects.CompositeChain cc =
-                    corrSubs.compositeChainTarget(
-                            cs, navCond, chainPipe);
-            if (cc != null) {
-                chainPipe = cc.pipeline();
-                navCond = cc.orientedCond();
-            }
-        }
-        StoreResolver.NestedScope navNs = scopeFn.scope(t, registerKey,
-                chainPipe);
+        CorrelatedSubselects.CompositeChain way = corrNav == null ? corrSubs.reached(cs, navCond, tMat.pipeline())
+                : new CorrelatedSubselects.CompositeChain(tMat.pipeline(), navCond);
+        StoreResolver.NestedScope navNs = scopeFn.scope(t, registerKey, way.pipeline());
         existsSubs.put(registerKey, new Substitution.ExistsSub(navNs.pipeline(),
-                navCond, t.rowVar(), t.bindings(),
+                way.orientedCond(), t.rowVar(), t.bindings(),
                 navNs.row(),
                 t.classFqn(), Pipelines.slotAliases(t.pipeline()),
                 tMat0.slotPrefixes(), navToMany)

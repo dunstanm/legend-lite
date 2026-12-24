@@ -44,6 +44,7 @@ final class GraphEmission {
     private final ModelContext ctx;
     private final ClassSources sources;
     private final AssociationJoins assocMaterial;
+    private final CorrelatedSubselects corrSubs;
     private final TemporalFrame temporal;
     /** Mapping dispatch (context, classFqn) -> mappingFqn — the
      * resolver's runtime-aware routing. */
@@ -78,6 +79,7 @@ final class GraphEmission {
         this.ctx = ctx;
         this.sources = sources;
         this.assocMaterial = assocMaterial;
+        this.corrSubs = new CorrelatedSubselects(sources, assocMaterial);
         this.temporal = temporal;
         this.dispatch = dispatch;
         this.freshVar = freshVar;
@@ -721,12 +723,15 @@ final class GraphEmission {
                 return n;
             }
             ClassSource t = stepTarget(cs, st, context);
-            TypedSpec tPipe = StackBuilder.demandForCondition(Pipelines.materialize(t.pipeline(), Set.of(), t.classFqn()).pipeline(), st.predicate(), 1);
+            CorrelatedSubselects.CompositeChain way = corrSubs.reached(cs, st.predicate(),
+                    Pipelines.materialize(t.pipeline(), Set.of(), t.classFqn()).pipeline());
+            TypedLambda on = way.orientedCond();
+            TypedSpec tPipe = StackBuilder.demandForCondition(way.pipeline(), on, 1);
             Type.RelationType tRow = Type.requireRelationSchema(tPipe.info().type());
-            String pVar = st.predicate().parameters().get(0);
-            String tVar = st.predicate().parameters().get(1);
+            String pVar = on.parameters().get(0);
+            String tVar = on.parameters().get(1);
             var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
-            List<TypedSpec> corrBody = st.predicate().body().stream().map(x ->
+            List<TypedSpec> corrBody = on.body().stream().map(x ->
                     Pipelines.rewriteRowReads(x, pVar, Map.of(), Set.of(),
                             v2 -> new TypedVariable(rowVar,
                                     new ExprType(rowType, one)))).toList();
@@ -759,11 +764,11 @@ final class GraphEmission {
      * {@link #correlatedGraphChild}, aggregating the single column's raw
      * values (TypedSerializeGraph.bareValue).
      */
-    private TypedSerializeGraph.Child primitiveArrayChild(String property,
+    private TypedSerializeGraph.Child primitiveArrayChild(ClassSource cs, String property,
             TypedSpec targetPipeline, TypedLambda cond,
             TypedPropertyAccess colRead,
             String parentRowVar, Type.RelationType parentRowType) {
-        return primitiveArrayChild(property, targetPipeline, cond, colRead,
+        return primitiveArrayChild(cs, property, targetPipeline, cond, colRead,
                 parentRowVar, parentRowType,
                 java.util.function.UnaryOperator.identity());
     }
@@ -812,7 +817,7 @@ final class GraphEmission {
                                 .pipeline());
                 TypedSpec hopVar = new TypedPropertyAccess(mma.source(),
                         mma.property(), mma.info());
-                return primitiveArrayChild(keyOf(node), tPipe,
+                return primitiveArrayChild(cs, keyOf(node), tPipe,
                         mNavP.predicate(),
                         new TypedPropertyAccess(hopVar, mcp.property(),
                                 mcp.info()),
@@ -833,13 +838,13 @@ final class GraphEmission {
         var navPrim = Pipelines.outerNavSteps(cs.pipeline())
                 .get(slotPa.property());
         if (navPrim != null) {
-            return primitiveArrayChild(keyOf(node), navPrim.target(),
+            return primitiveArrayChild(cs, keyOf(node), navPrim.target(),
                     navPrim.predicate(), colPa, rowVar, rowType);
         }
         var slotPrim = Pipelines.joinSlots(cs.pipeline())
                 .get(slotPa.property());
         if (slotPrim != null) {
-            return primitiveArrayChild(keyOf(node), slotPrim.target(),
+            return primitiveArrayChild(cs, keyOf(node), slotPrim.target(),
                     slotPrim.condition(), colPa, rowVar, rowType);
         }
         return null;
@@ -847,12 +852,14 @@ final class GraphEmission {
 
     /** {@code valueWrap} rebuilds any per-element wrapper calls
      * (toString/datePart chains) over the correlated child-row read. */
-    private TypedSerializeGraph.Child primitiveArrayChild(String property,
-            TypedSpec targetPipeline, TypedLambda cond,
+    private TypedSerializeGraph.Child primitiveArrayChild(ClassSource cs, String property,
+            TypedSpec target, TypedLambda join,
             TypedPropertyAccess colRead,
             String parentRowVar, Type.RelationType parentRowType,
             java.util.function.UnaryOperator<TypedSpec> valueWrap) {
-        targetPipeline = StackBuilder.demandForCondition(targetPipeline, cond, 1);
+        CorrelatedSubselects.CompositeChain way = corrSubs.reached(cs, join, target);
+        TypedLambda cond = way.orientedCond();
+        TypedSpec targetPipeline = StackBuilder.demandForCondition(way.pipeline(), cond, 1);
         Type.RelationType targetRow = Type.requireRelationSchema(targetPipeline.info().type());
         String pVar = cond.parameters().get(0);
         String tVar = cond.parameters().get(1);
@@ -1193,15 +1200,9 @@ final class GraphEmission {
         // condition reads a SIBLING joinslot of the parent — pull the
         // bridge INTO the child pipeline, correlated outward by hop-1's
         // condition (same reorientation as the exists route, #70)
-        if (navCond.parameters().size() == 2) {
-            CorrelatedSubselects.CompositeChain cc =
-                    new CorrelatedSubselects(sources, assocMaterial)
-                            .compositeChainTarget(cs, navCond, childPipe);
-            if (cc != null) {
-                childPipe = cc.pipeline();
-                navCond = cc.orientedCond();
-            }
-        }
+        CorrelatedSubselects.CompositeChain way = corrSubs.reached(cs, navCond, childPipe);
+        childPipe = way.pipeline();
+        navCond = way.orientedCond();
         return correlatedGraphChild(child, childPipe,
                 Type.requireRelationSchema(childPipe.info().type()),
                 navCond,
@@ -2018,7 +2019,7 @@ final class GraphEmission {
                 var navE = Pipelines.outerNavSteps(cs.pipeline())
                         .get(slotPa2.property());
                 if (navE != null) {
-                    nested.add(primitiveArrayChild(keyOf(c),
+                    nested.add(primitiveArrayChild(cs, keyOf(c),
                             window3.apply(navE.target()), navE.predicate(),
                             colPa2, cs.rowVar(), rowT, rewrap));
                     continue;
@@ -2026,7 +2027,7 @@ final class GraphEmission {
                 var slotE = Pipelines.joinSlots(cs.pipeline())
                         .get(slotPa2.property());
                 if (slotE != null) {
-                    nested.add(primitiveArrayChild(keyOf(c),
+                    nested.add(primitiveArrayChild(cs, keyOf(c),
                             window3.apply(slotE.target()), slotE.condition(),
                             colPa2, cs.rowVar(), rowT, rewrap));
                     continue;
@@ -2364,8 +2365,10 @@ final class GraphEmission {
             target = stepTarget(cs, nav, context);
             Pipelines.Materialized cMat = Pipelines.materialize(
                     target.pipeline(), Set.of(), rawTarget);
-            cond = nav.pairedPredicate().orElse(nav.predicate());
-            targetPipeline = StackBuilder.demandForCondition(tf.temporalTargetPipe(cs, target, headProp, cMat.pipeline()), cond, 1);
+            CorrelatedSubselects.CompositeChain way = corrSubs.reached(cs, nav.pairedPredicate().orElse(nav.predicate()),
+                    tf.temporalTargetPipe(cs, target, headProp, cMat.pipeline()));
+            cond = way.orientedCond();
+            targetPipeline = StackBuilder.demandForCondition(way.pipeline(), cond, 1);
             targetRow = Type.requireRelationSchema(targetPipeline.info().type());
         }
         String pVar = java.util.Objects.requireNonNull(cond, "cond").parameters().get(0);
