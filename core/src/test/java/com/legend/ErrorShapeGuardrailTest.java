@@ -376,7 +376,7 @@ class ErrorShapeGuardrailTest {
         return REFUSALS_WITHOUT_A_FEATURE;
     }
 
-    private static final int REFUSALS_WITHOUT_A_FEATURE = 602;
+    private static final int REFUSALS_WITHOUT_A_FEATURE = 599;
 
     private static final Pattern REFUSAL = Pattern.compile("new (?:com\\.legend\\.error\\.)?NotImplementedException\\("
             + "(?!\\s*(?:CatalogFeature\\.[A-Z0-9_]+|(?:\\w+\\.)?feature(?:\\(\\))?),)");

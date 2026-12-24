@@ -21,7 +21,8 @@ public enum CatalogFeature {
     M2M_TRANSFORM_OVER_TO_MANY("m5-m2m-transform-over-a-to-many"),
     DERIVED_PROPERTY("q-derived-property"),
     GRAPH_FETCH("q-graph-fetch"),
-    SEVERAL_SETS("u2-router-union");
+    SEVERAL_SETS("u2-router-union"),
+    EXECUTION_ENVIRONMENT("v8-execution-environment-by-key");
 
     private final String id;
 
