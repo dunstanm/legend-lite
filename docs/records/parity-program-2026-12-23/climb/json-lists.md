@@ -11,7 +11,7 @@ lite, over a record that has everything, one with empty lists and one without th
 | | right | wrong, silently | refused |
 |---|---|---|---|
 | before | 5 | 34 | 29 |
-| after | 47 | 0 | 18 |
+| after | 49 | 0 | 16 |
 
 The other three after: two lists of date-times, which lite writes with its nine digits of a second as it writes any,
 and an `average` legend-engine cannot compile.
@@ -23,16 +23,19 @@ declares a list (`"tags":"x"`) is the list of it, as legend-engine's reader take
 `toOne()` of a list is its one element, checked. A record's inherited properties are read; they were refused. On SQLite
 a JSON list of Booleans read as nulls.
 
-**Refused by name, as before** (18 of the 68):
+Two of the refusals were not about JSON, and a change of their own answers them, for any query: an `if` with a list on
+one side and one value on the other, and the `name` of an enumeration's value inside a lambda. Both ended in the
+database's own error (24 of 32 plain queries asked).
+
+**Refused by name, as before** (16 of the 68):
 - a list of objects as a value: `$src.firms->size()`, `->map(f|...)`, `->filter(f|...)`, `->exists(f|...)`, `->first()`,
   and a derived property of a nested object. The lists of the design in pull request 486 are to answer them;
 - `filter` and `take` over a list of values;
-- an association's end read through a list of objects (`$src.firms.staff.name`), silently null before;
-- `name` of an enumeration's value inside `map`, and an `if` whose one side is a list and the other one value: the
-  database's own error, neither particular to JSON.
+- an association's end read through a list of objects (`$src.firms.staff.name`), silently null before.
 
-H2 refuses these lists as it refuses lists elsewhere: its floor file has a line for each test.
+H2 refuses these lists as it refuses lists elsewhere: `lanes/h2.txt` names the tests.
 
 **Tests.** `JsonM2MIntegrationTest`: `aListOfValuesIsAList`, `oneValueOfAListIsAListOfOne`, `aListIsAskedLikeAnyOther`,
 `aPropertyIsReadThroughAListOfObjects`, `whetherThereAreObjects`, `aQueryFiltersOnAList`,
-`aListOfObjectsAsAValueIsRefused`.
+`aListOfObjectsAsAValueIsRefused`. `ScalarFunctionIntegrationTest`: `anIfWithAListOnOneSideIsAList`,
+`anEnumerationValuesNameInsideALambda`.

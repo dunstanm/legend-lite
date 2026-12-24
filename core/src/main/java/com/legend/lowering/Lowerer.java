@@ -4390,6 +4390,10 @@ public final class Lowerer {
                 // NULL cells — TDSNull is DATA on the grid convention.
                 yield MixedEncoding.compacts(c) ? new SqlExpr.CompactList(arr) : arr;
             }
+            // an enum value's `.name` IS the value (TypedEnumValue's name string)
+            case TypedPropertyAccess pa when pa.property().equals("name")
+                    && pa.source().info().type() instanceof Type.EnumType ->
+                    scalar(pa.source(), columns);
             // $r.alias.COL — a NAVIGATE slot's struct column flattens to
             // its prefixed physical column (alias_COL).
             case TypedPropertyAccess p when p.source() instanceof TypedPropertyAccess inner
@@ -4659,10 +4663,6 @@ public final class Lowerer {
             // equality arm below — silently-true 'NYC'=='NYC' across types
             // was an audit finding.
             case TypedEnumValue e -> new SqlExpr.StringLit(e.value());
-            // an enum value's `.name` IS the value (the name string above)
-            case TypedPropertyAccess pa when pa.property().equals("name")
-                    && pa.source().info().type() instanceof Type.EnumType ->
-                    scalarStructural(pa.source(), columns);
 
             // a TYPE written as a value ([String, Integer] vs columns.type;
             // Car): type VALUES travel as their PATHS (docs/PLAN_PATH_PROGRAM_2026_10_17.md §9,
