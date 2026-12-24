@@ -260,6 +260,8 @@ class DeclaredChainRuntimeTest {
             ModelChainConnection model::Chain { mappings: [ model::Mapping, raw::Mapping ]; }
             ModelChainConnection top::Chain { mappings: [ top::Mapping ]; }
 
+            ###Connection
+            JsonModelConnection json::Conn { class: raw::Person; url: 'data:application/json,[{"first":"Ray","last":"Son","age":8}]'; }
             ###Runtime
             Runtime model::InOneRT { mappings: [ model::InOne ]; connections: [ store::DB: [ c: store::Connection ] ]; }
             Runtime model::ChainRT
@@ -282,6 +284,7 @@ class DeclaredChainRuntimeTest {
                 mappings: [ model::Mapping, raw::Mapping ];
                 connections: [ ModelStore: [ a: raw::Chain, b: top::Chain ], store::DB: [ c: store::Connection ] ];
             }
+            Runtime json::Named { mappings: [ json::Alone, json::BesideOther ]; connections: [ ModelStore: [ json: json::Conn ], store::DB: [ c: store::Connection ] ]; }
             Runtime json::RT
             {
                 mappings: [ json::Alone, json::BesideOther ];
@@ -604,6 +607,9 @@ class DeclaredChainRuntimeTest {
                 refusal(from + "json::again(1))", "model::ChainRT"));
         assertEquals("a runtime whose model connections are" + notKnown, refusal(from
                 + "^meta::core::runtime::Runtime(connectionStores = json::RT.runtimeValue.connectionStores))",
+                "model::InOneRT"));
+        assertEquals("a runtime whose model connections are" + notKnown, refusal(from
+                + "^meta::core::runtime::Runtime(connectionStores = json::Named.runtimeValue.connectionStores))",
                 "model::InOneRT"));
         assertEquals("a runtime whose model connections are" + notKnown, refusal(from + "json::stores())",
                 "model::InOneRT"));
