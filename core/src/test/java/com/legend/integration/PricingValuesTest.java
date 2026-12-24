@@ -287,6 +287,7 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A payment with no curve|FEE|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
             A price and no payment|A price and no payment|MISSING_PAYMENT|it has a price and no payment
             A quantity below zero|A quantity below zero|INVALID_TRADE|its quantity is below 0
+            A shift over no days|FLOATING|INVALID_PAYOUT|its shift leaves a period no days to read its rate over
             A side not known|A side not known|INVALID_TRADE|its side is not one trade-capture knows
             A status not known|A status not known|INVALID_TRADE|its status is not one trade-capture knows
             A term the tables do not hold|A term the tables do not hold|UNPRICED_TERMS|A term the tables do not hold has a term the tables do not hold
