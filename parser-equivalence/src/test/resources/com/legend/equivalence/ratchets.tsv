@@ -140,6 +140,8 @@ own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.ja
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/ExactIntegerFoldTest.java	1
 
+own_corpus.matched:src/test/java/com/legend/compiler/spec/ExtendedSetTest.java	9
+
 own_corpus.matched:src/test/java/com/legend/compiler/spec/InferenceKernelTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/InlinerMatchCaptureTest.java	3
