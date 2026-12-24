@@ -2032,7 +2032,11 @@ public final class ElementParser implements TokenStreamCursor {
         List<String> columns = new ArrayList<>();
         List<List<String>> rows = new ArrayList<>();
         boolean first = true;
-        for (String line : linesOf(body)) {
+        List<String> lines = new ArrayList<>(linesOf(body));
+        if (body.endsWith("\n") || body.endsWith("\r")) {
+            lines.add("");   // the line the block's end stands on, with nothing before it
+        }
+        for (String line : lines) {
             // a blank line under the columns is a row of one empty cell, as legend-engine's grammar has it
             if (first && line.strip().isEmpty()) {
                 continue;
