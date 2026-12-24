@@ -48,6 +48,8 @@ public final class EngineHandlers {
     private static final List<String> UNDECLARED_BY_EXTENSIONS;
     /** The platform's surface function ids no declaration carries (EngineHandlersTest holds this empty). */
     private static final List<String> UNMATCHED_SURFACE;
+    /** The packages the registry's functions are declared in ({@link #holdsAPackage}). */
+    private static final java.util.Set<String> PACKAGES;
     /** The overloads the platform declares nowhere (both censuses), each with its qualified name and parameters read
      *  off its id, under each way a call may write its function: the registry's bare name, and the qualified name
      *  (what {@link #undeclaredAt} answers, by the name as written: no name is cut to find them). */
@@ -82,6 +84,7 @@ public final class EngineHandlers {
         List<String> undeclared = new ArrayList<>();
         List<String> undeclaredByExtensions = new ArrayList<>();
         Map<String, List<Undeclared>> undeclaredByWritten = new LinkedHashMap<>();
+        java.util.Set<String> packages = new java.util.HashSet<>();
         for (String line : read().split("\n")) {
             if (line.strip().isEmpty() || line.startsWith("#") || line.equals("name\tid\tsource")) {
                 continue;
@@ -92,6 +95,7 @@ public final class EngineHandlers {
             }
             Function f = declared.get(c[1]);
             add(ids, fqns, c[0], c[1], f == null ? null : f.qualifiedName());
+            packages.add(packageOf(f == null ? undeclared(c[0], c[1]).fqn() : f.qualifiedName()));
             if (f == null) {
                 (c[2].equals(CORE) ? undeclared : undeclaredByExtensions).add(c[1]);
                 Undeclared u = undeclared(c[0], c[1]);
@@ -122,6 +126,18 @@ public final class EngineHandlers {
         UNMATCHED_SURFACE = List.copyOf(unmatched);
         undeclaredByWritten.replaceAll((k, v) -> List.copyOf(v));
         UNDECLARED_BY_WRITTEN = java.util.Collections.unmodifiableMap(undeclaredByWritten);
+        PACKAGES = java.util.Set.copyOf(packages);
+    }
+
+    private static String packageOf(String path) {
+        int name = path.lastIndexOf("::");
+        return name < 0 ? "" : path.substring(0, name);
+    }
+
+    /** Whether {@code path}'s package is one that legend-engine registers a platform function in, whatever the
+     *  function {@code path} names. */
+    public static boolean holdsAPackage(String path) {
+        return PACKAGES.contains(packageOf(path));
     }
 
     /** The overload {@code id} the registry holds under {@code name}, which the platform declares nowhere: its

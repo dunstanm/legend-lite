@@ -929,12 +929,27 @@ final class Typer {
         return args;
     }
 
+    /** {@code af}, or, where nothing is declared at its path and the code's edition reads such a path so, the call of
+     *  the path's last name ({@code EditionRules.aPlatformPathIsItsLastName}). */
+    private AppliedFunction byItsLastName(AppliedFunction af) {
+        if (!com.legend.compiler.ResolvedNames.full(af)
+                || !com.legend.compiler.spec.edition.EditionRules.aPlatformPathIsItsLastName(edition)
+                || !com.legend.builtin.EngineHandlers.holdsAPackage(af.function())
+                || !functionCandidates(af.function()).isEmpty()) {
+            return af;
+        }
+        AppliedFunction named = Calls.renamed(af, af.function().substring(af.function().lastIndexOf("::") + 2),
+                af.parameters());
+        return named.referents().isEmpty() ? af : named;
+    }
+
     /**
      * A function application. The name resolves to a {@link CoreFn} exactly once;
      * a core construct dispatches through the exhaustive {@code switch} in
      * {@link #applyCore}, anything else is a library call on the generic path.
      */
-    private TypedSpec applyFunction(AppliedFunction af, Env env) {
+    private TypedSpec applyFunction(AppliedFunction written, Env env) {
+        AppliedFunction af = byItsLastName(written);
         // (infix arithmetic types as the parser spells it — the engine's
         // n-ary carrier plus([a,b,c]) against upstream's plus(Number[*]) &
         // co.; the pairwise desugar and Pure.java's binary inventions are
