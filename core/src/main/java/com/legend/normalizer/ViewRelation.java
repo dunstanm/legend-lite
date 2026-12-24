@@ -11,6 +11,7 @@ import com.legend.model.FilterMapping;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
+import com.legend.protocol.spec.PureCollection;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.ColSpec;
@@ -205,6 +206,11 @@ final class ViewRelation {
                     // the bare column exactly like the golden
                     ValueSpecification wSel = RelOpTranslator.value(
                             expr, scope, null, r, vp.view());
+                    if (wSel instanceof PureCollection none && none.values().isEmpty()) {
+                        // absent in every row: one more key that parts no group
+                        keyCols.add(new ColSpec(vc.name(), new LambdaFunction(List.of(r), List.of(wSel)), null));
+                        continue;
+                    }
                     Variable wVals = new Variable("vals");
                     aggCols.add(new ColSpec(vc.name(),
                             new LambdaFunction(List.of(r), List.of(wSel)),
