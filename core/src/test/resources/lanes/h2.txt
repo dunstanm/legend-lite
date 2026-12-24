@@ -102,6 +102,9 @@ JsonM2MChainIntegrationTest$FileSource#testUnstructuredGraphFetch	measured 2026-
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredProject	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHop	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHopFilter	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
+JsonM2MIntegrationTest#testFilterOverTheElementsOfAList	measured 2026-12-24: collection membership reached a dialect without a list encoding [collection: Case]
+JsonM2MIntegrationTest#testFilterOverTheSizeOfAList	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
+JsonM2MIntegrationTest#testListOfPlainValues	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 JsonMappingIntegrationTest$AssociationWithJsonTests#testFilterOnAssociationScalarProjectJson	measured 2026-11-05 (H2 2.5.252): All should be Alice ==> expected: <true> but was: <false>
 JsonMappingIntegrationTest$AssociationWithJsonTests#testMixedScalarFilterAssociationJsonProjection	measured 2026-11-05 (H2 2.5.252): All results should be Alice ==> expected: <true> but was: <false>
 JsonMappingIntegrationTest$AssociationWithJsonTests#testProjectThroughAssociation	measured 2026-11-05 (H2 2.5.252): Alice should appear twice (has 2 items) ==> expected: <2> but was: <0>

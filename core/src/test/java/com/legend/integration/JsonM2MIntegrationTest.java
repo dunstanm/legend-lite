@@ -209,4 +209,56 @@ class JsonM2MIntegrationTest {
         assertEquals(java.util.List.of(java.util.List.of("Olga")), Lean.run(beside, query, "test::Beside", connection).rows());
         assertEquals(3, Lean.run(beside, query, "test::TestRuntime", connection).rows().size());
     }
+
+    private String listed(String query) {
+        String model = """
+                ###Pure
+                Class m::S { n: String[1]; words: String[*]; counts: Integer[*]; rates: Float[*]; days: StrictDate[*]; }
+                Class m::P { n: String[1]; words: String[*]; rates: Float[*]; days: StrictDate[*]; size: Integer[1];
+                             first: String[0..1]; joined: String[1]; total: Integer[1]; }
+                ###Mapping
+                Mapping m::M ( *m::P: Pure { ~src m::S n: $src.n, words: $src.words, rates: $src.rates, days: $src.days,
+                  size: $src.words->size(), first: $src.words->first(), joined: $src.words->joinStrings(','),
+                  total: $src.counts->sum() } )
+                ###Relational
+                Database m::DB ( )
+                ###Connection
+                RelationalDatabaseConnection m::C { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                ###Runtime
+                Runtime m::RT { mappings: [ m::M ]; connections: [ m::DB: [ env: m::C ], ModelStore: [ json: #{ JsonModelConnection { class: m::S;
+                  url: 'data:application/json,[{"n":"a","words":["x","y"],"counts":[1,2],"rates":[1.5,2.0],"days":["2020-01-02"]},{"n":"b"},{"n":"c","words":"z","counts":7,"rates":3,"days":"2020-01-03"}]'; } }# ] ]; }
+                """;
+        return Lean.run(model, query, "m::RT", connection).json().replace(" ", "");
+    }
+
+    @Test
+    @DisplayName("a source's list of plain values is read as its elements, an absent one as none, one written without its array as that one")
+    void testListOfPlainValues() {
+        String tree = "#{ m::P { n, words, rates, days, size, first, joined, total } }#";
+        assertEquals("[{\"n\":\"a\",\"words\":[\"x\",\"y\"],\"rates\":[1.5,2.0],\"days\":[\"2020-01-02\"],\"size\":2,"
+                + "\"first\":\"x\",\"joined\":\"x,y\",\"total\":3},"
+                + "{\"n\":\"b\",\"words\":[],\"rates\":[],\"days\":[],\"size\":0,\"first\":null,\"joined\":\"\",\"total\":0},"
+                + "{\"n\":\"c\",\"words\":[\"z\"],\"rates\":[3.0],\"days\":[\"2020-01-03\"],\"size\":1,\"first\":\"z\",\"joined\":\"z\",\"total\":7}]",
+                listed("m::P.all()->graphFetch(" + tree + ")->serialize(" + tree + ")"));
+    }
+
+    private void assertFilters(String where, String names) {
+        String tree = "#{ m::P { n } }#";
+        assertEquals(names, listed("m::P.all()->filter(p|" + where + ")->graphFetch(" + tree + ")->serialize(" + tree
+                + ")"), where);
+    }
+
+    @Test
+    @DisplayName("a filter reads the elements of a list of plain values")
+    void testFilterOverTheElementsOfAList() {
+        assertFilters("$p.words->contains('y')", "[{\"n\":\"a\"}]");
+        assertFilters("$p.words->exists(w|$w == 'z')", "[{\"n\":\"c\"}]");
+    }
+
+    @Test
+    @DisplayName("a filter counts a list of plain values")
+    void testFilterOverTheSizeOfAList() {
+        assertFilters("$p.words->size() > 1", "[{\"n\":\"a\"}]");
+        assertFilters("$p.words->isEmpty()", "[{\"n\":\"b\"}]");
+    }
 }

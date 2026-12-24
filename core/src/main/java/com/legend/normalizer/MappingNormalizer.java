@@ -1955,7 +1955,7 @@ public final class MappingNormalizer {
             // `to` (not `cast`) so the Variant text access (->>) strips JSON
             // string quotes before casting to the declared property type.
             ValueSpecification value = (prop.type() instanceof TypeExpression.NameRef nr)
-                    ? Calls.platform("to", List.of(get,
+                    ? listOfValues(prop, nr, model) ? valuesOf(get, nr) : Calls.platform("to", List.of(get,
                             new TypeAnnotation.Named(new TypeExpression.NameRef(nr.name()))))
                     : get;
             fields.put(prop.name(), new KeyExpression(value, false, false));
@@ -1963,6 +1963,23 @@ public final class MappingNormalizer {
         return Calls.platform("map", List.of(source,
                 new LambdaFunction(List.of(rowBind),
                         List.of(buildNewInstanceToOne(rcm.className(), fields, model)))));
+    }
+
+    /** The values a document gives a list property: an array's elements, or the one value written without its array
+     *  (legend-engine's reader takes both). */
+    private static ValueSpecification valuesOf(ValueSpecification json, TypeExpression.NameRef type) {
+        TypeAnnotation element = new TypeAnnotation.Named(new TypeExpression.NameRef(type.name()));
+        return Calls.platform("if", List.of(
+                Calls.platform("isTrue", List.of(Calls.exact(Pure.Lite.IS_KIND, List.of(json, new CString("list"))))),
+                new LambdaFunction(List.of(), List.of(Calls.platform("toMany", List.of(json, element)))),
+                new LambdaFunction(List.of(), List.of(Calls.platform("to", List.of(json, element))))));
+    }
+
+    /** Whether {@code prop} holds a list of plain values (an object's are the walls' of a class-typed read). */
+    private static boolean listOfValues(ClassDefinition.PropertyDefinition prop, TypeExpression.NameRef type,
+            ModelBuilder model) {
+        return prop.multiplicity() instanceof Multiplicity.Concrete m
+                && (m.upperBound() == null || m.upperBound() > 1) && model.findClass(type.name()).isEmpty();
     }
 
     // ====================================================================
