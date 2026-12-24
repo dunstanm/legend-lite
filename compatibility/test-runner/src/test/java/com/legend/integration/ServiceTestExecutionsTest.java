@@ -22,15 +22,22 @@ class ServiceTestExecutionsTest {
             Class ex::P { name: String[0..1]; }
             ###Relational
             Database ex::DB ( Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) )
+            Database ex::DB2 ( Table U (ID INTEGER PRIMARY KEY) )
             ###Mapping
             Mapping ex::Plain ( *ex::P: Relational { ~mainTable [ex::DB] T name: [ex::DB] T.NAME } )
             Mapping ex::Upper ( *ex::P: Relational { ~mainTable [ex::DB] T name: toUpper([ex::DB] T.NAME) } )
             ###Connection
             RelationalDatabaseConnection ex::D { store: ex::DB; type: H2; specification: LocalH2 {}; auth: DefaultH2; }
+            RelationalDatabaseConnection ex::E { store: ex::DB2; type: H2; specification: LocalH2 {}; auth: DefaultH2; }
+            RelationalDatabaseConnection ex::S { store: ex::DB; type: H2; specification: LocalH2 { testDataSetupCSV: 'default\\nT\\nID,NAME\\n1,Ann\\n2,Bob\\n'; }; auth: DefaultH2; }
             RelationalDatabaseConnection ex::C { store: ex::DB; type: H2; specification: LocalH2 {}; auth: DefaultH2; }
             ###Runtime
             Runtime ex::Both { mappings: [ ex::Plain, ex::Upper ]; connections: [ ex::DB: [ c: ex::C ] ]; }
             Runtime ex::Other { mappings: [ ex::Plain ]; connections: [ ex::DB: [ d: ex::D ] ]; }
+            Runtime ex::Two { mappings: [ ex::Plain ]; connections: [ ex::DB: [ c: ex::C ], ex::DB2: [ e: ex::E ] ]; }
+            Runtime ex::Listed { mappings: [ ex::Plain ]; connectionStores: [ ex::C: [ ex::DB ] ]; }
+            Runtime ex::Seeded { mappings: [ ex::Plain ]; connections: [ ex::DB: [ c: ex::S ] ]; }
+            Runtime ex::SeededBoth { mappings: [ ex::Plain, ex::Upper ]; connections: [ ex::DB: [ c: ex::S ] ]; }
             Runtime ex::Own { mappings: [ ex::Upper ]; connections: [ ex::DB: [ c: ex::C ] ]; }
             ###Service
             Service ex::Named
@@ -76,15 +83,61 @@ class ServiceTestExecutionsTest {
                 unknown: { data: [ connections: [ e: Relational #{ default.T: 'ID,NAME\\n1,Cy\\n'; }# ] ] tests: [ lost: { serializationFormat: PURE_TDSOBJECT; keys: [ 'one' ]; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"},{"n":"Bob"}]'; }#; }# ] } ] }
               ]
             }
+            Service ex::OwnData
+            {
+              pattern: '/OwnData'; documentation: '';
+              execution: Single { query: |ex::P.all()->project(~[n: x|$x.name])->sort(~n->ascending()); mapping: ex::Upper; runtime: ex::Seeded; }
+              testSuites: [ s: { tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"ANN"},{"n":"BOB"}]'; }#; }# ] } ] } ]
+            }
+            Service ex::OwnDataOfTwo
+            {
+              pattern: '/OwnDataOfTwo'; documentation: '';
+              execution: Single { query: |ex::P.all()->project(~[n: x|$x.name])->sort(~n->ascending()); mapping: ex::Upper; runtime: ex::SeededBoth; }
+              testSuites: [ s: { tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"ANN"},{"n":"BOB"}]'; }#; }# ] } ] } ]
+            }
+            Service ex::OwnDataByKey
+            {
+              pattern: '/ownByKey'; documentation: '';
+              execution: Multi
+              {
+                query: |ex::P.all()->project(~[n: x|$x.name])->sort(~n->ascending());
+                key: 'env';
+                executions['plain']: { mapping: ex::Plain; runtime: ex::Seeded; }
+                executions['upper']: { mapping: ex::Upper; runtime: ex::Seeded; }
+              }
+              testSuites: [ s: { tests: [
+                plain: { serializationFormat: PURE_TDSOBJECT; keys: [ 'plain' ]; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"},{"n":"Bob"}]'; }#; }# ] },
+                upper: { serializationFormat: PURE_TDSOBJECT; keys: [ 'upper' ]; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"ANN"},{"n":"BOB"}]'; }#; }# ] },
+                wrong: { serializationFormat: PURE_TDSOBJECT; keys: [ 'upper' ]; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"},{"n":"Bob"}]'; }#; }# ] } ] } ]
+            }
+            Service ex::HalfGiven
+            {
+              pattern: '/HalfGiven'; documentation: '';
+              execution: Single { query: |ex::P.all()->project(~[n: x|$x.name])->sort(~n->ascending()); mapping: ex::Plain; runtime: ex::Two; }
+              testSuites: [ s: { data: [ connections: [ c: Relational #{ default.T: 'ID,NAME\\n1,Ann\\n2,Bob\\n'; }# ] ] tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"},{"n":"Bob"}]'; }#; }# ] } ] } ]
+            }
+            Service ex::ByName
+            {
+              pattern: '/ByName'; documentation: '';
+              execution: Single { query: |ex::P.all()->project(~[n: x|$x.name])->sort(~n->ascending()); mapping: ex::Plain; runtime: ex::Other; }
+              testSuites: [ s: { data: [ connections: [ 'ex::D': Relational #{ default.T: 'ID,NAME\\n1,Ann\\n2,Bob\\n'; }# ] ] tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"},{"n":"Bob"}]'; }#; }# ] } ] } ]
+            }
+            Service ex::ByNameOfItsStores
+            {
+              pattern: '/ByNameOfItsStores'; documentation: '';
+              execution: Single { query: |ex::P.all()->project(~[n: x|$x.name])->sort(~n->ascending()); mapping: ex::Plain; runtime: ex::Listed; }
+              testSuites: [ s: { data: [ connections: [ 'ex::C': Relational #{ default.T: 'ID,NAME\\n1,Ann\\n2,Bob\\n'; }# ] ] tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"},{"n":"Bob"}]'; }#; }# ] } ] } ]
+            }
             """;
 
     @Test
     void aTestRunsEachExecutionItIsOf() {
+        String model = MODEL.replace("type: H2;", "type: " + LaneFloor.backend().type() + ";");
         List<String> verdicts;
-        try (ServiceTestRunner runner = new ServiceTestRunner(Compiler.compileModel(MODEL),
+        try (ServiceTestRunner runner = new ServiceTestRunner(Compiler.compileModel(model),
                 () -> ServiceSessions.of(LaneFloor.backend()), ServiceTestRunner.Sessions.SHARED,
                 LaneFloor.backend().type())) {
-            verdicts = Own.model(MODEL).elements().stream().flatMap(e -> runner.run(e).stream())
+            verdicts = Own.model(model).elements().stream().flatMap(e -> runner.run(e).stream())
                     .map(r -> r.testable() + "." + r.testId() + (r.pass() ? "" : ": " + r.reason())).toList();
         }
         assertEquals(List.of("ex::Named.t", "ex::Keyed.plain", "ex::Keyed.upper",
@@ -92,9 +145,16 @@ class ServiceTestExecutionsTest {
                 "ex::Keyed.every: key 'plain': " + noRow("ANN"),
                 "ex::Keyed.none: refused by name: the test's keys [other] name none of the service's executions",
                 "ex::Places.one", "ex::Places.two",
-                "ex::Places.lost: refused by name: the suite gives data to none of the connections of runtime"
-                        + " 'ex::Both'"),
+                "ex::Places.lost" + noData("c", "ex::Both"), "ex::OwnData.t", "ex::OwnDataOfTwo.t", "ex::OwnDataByKey.plain",
+                "ex::OwnDataByKey.upper", "ex::OwnDataByKey.wrong: key 'upper': " + noRow("Ann"),
+                "ex::HalfGiven.t" + noData("e", "ex::Two"), "ex::ByName.t" + noData("d", "ex::Other"),
+                "ex::ByNameOfItsStores.t"),
                 verdicts);
+    }
+
+    private static String noData(String connection, String runtime) {
+        return ": refused by name: the suite gives data, and none to the connection '" + connection + "' of runtime '"
+                + runtime + "'";
     }
 
     private static String noRow(String name) {
