@@ -65,6 +65,23 @@ class ClassOrderFunctionsIntegrationTest {
                 ids("->sortBy(x|$x.id)" + functions.replace('~', '|')));
     }
 
+    /** The objects by parity, each parity by id: 2 4 1 3. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "->reverse()                                  | 3 1 4 2",
+            "->tail()                                     | 4 1 3",
+            "->init()                                     | 2 4 1",
+            "->first()                                    | 2",
+            "->last()                                     | 3",
+            "->filter(x~$x.id != 4)->init()               | 2 1",
+            "->take(3)->last()                            | 1",
+            "->take(3)->sortBy(x~$x.id > 9)->reverse()    | 1 4 2",
+            "->tail()->init()                             | 4 1"})
+    void overTwoSortsTheFirstDecidesAmongEquals(String functions, String ids) {
+        assertEquals(List.of(ids.split(" ")),
+                ids("->sortBy(x|$x.id)->sortBy(x|$x.id == 1 || $x.id == 3)" + functions.replace('~', '|')));
+    }
+
     @Test
     void theLastOfNoOrderIsRefused() {
         assertThrows(NotImplementedException.class, () -> ids("->init()"));

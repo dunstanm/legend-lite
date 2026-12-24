@@ -31,7 +31,7 @@ import java.util.function.Function;
  *
  * <ul>
  *   <li><b>{@code last()} over a sorted chain</b> is {@code first()} over
- *   the same chain sorted the other way: the nearest {@code sortBy} below
+ *   the same chain sorted the other way: every {@code sortBy} below
  *   (through the row-preserving filter / cast wrappers) flips direction and
  *   the call becomes the first-like row-count op the pipeline already
  *   lowers ({@code LIMIT 1}). A {@code last()} with no sort beneath stays
@@ -61,7 +61,7 @@ public final class ChainNormalizer {
             Function<TypedPackageableRef, java.util.Optional<String>> trackedElementClass) {
         if (r instanceof TypedNativeCall c && c.args().size() == 1
                 && LAST_FQN.equals(c.callee().qualifiedName())) {
-            TypedSpec flipped = flipNearestSort(c.args().get(0));
+            TypedSpec flipped = reversed(c.args().get(0));
             if (flipped != null) {
                 return new TypedNativeCall(oneArgCallee(ctx,
                         "meta::pure::functions::collection::first"),
@@ -100,45 +100,71 @@ public final class ChainNormalizer {
         return new TypedDrop(chain, new TypedCInteger(1L, ExprType.one(Type.Primitive.INTEGER)), info);
     }
 
-    /** The objects of a sorted chain but the last: the first of the chain sorted the other way dropped, and the rest put
-     *  back in order. A chain in no order has no last one. */
+    /** The objects of a sorted chain but the last: the first of the chain the other way round dropped, and the rest put
+     *  back in order. */
     private static TypedSpec withoutLast(TypedSpec chain, ExprType info) {
-        TypedSortBy asSort = ClassSorts.classSortOf(chain);
-        TypedSpec sorted = asSort == null ? chain : asSort;
-        TypedSpec under = sorted;
-        while (under instanceof TypedFilter f) {
-            under = f.source();
+        TypedSpec reversed = reversed(chain);
+        List<TypedSortBy> order = order(chain);
+        if (reversed == null || order.isEmpty()) {
+            throw new com.legend.error.NotImplementedException("init() of a class's objects is supported where they are"
+                    + " sorted: in no order none of them is the last");
         }
-        TypedSpec flipped = flipNearestSort(sorted);
-        if (flipped == null || !(under instanceof TypedSortBy sb)) {
-            throw new com.legend.error.NotImplementedException("init() of a class's objects is supported straight after"
-                    + " a sort, or a filter of one: without an order none of them is the last");
-        }
-        return new TypedSortBy(withoutFirst(flipped, info), sb.key(), sb.ascending(), sb.keyAlias(), info);
+        return sorted(withoutFirst(reversed, info), order, true);
     }
 
-    /** {@code n} with its nearest sortBy (through filter / cast) reversed;
-     * null when no sort is beneath. */
-    private static @com.legend.base.Nullable TypedSpec flipNearestSort(TypedSpec n) {
+    /** {@code n} the other way round: sorted by each key of its order turned round. Beneath a cast or a navigation, which
+     *  keep their source's order, it is the source that is. Null where nothing sorts it. */
+    static @com.legend.base.Nullable TypedSpec reversed(TypedSpec n) {
+        List<TypedSortBy> order = order(n);
+        if (!order.isEmpty()) {
+            return sorted(n, order, false);
+        }
         return switch (n) {
-            case TypedSortBy sb -> new TypedSortBy(sb.source(), sb.key(),
-                    !sb.ascending(), sb.keyAlias(), sb.info());
             case TypedFilter f -> {
-                TypedSpec inner = flipNearestSort(f.source());
+                TypedSpec inner = reversed(f.source());
                 yield inner == null ? null
                         : f.rebuilt(inner, f.predicate(), f.info());
             }
             case TypedCast tc -> {
-                TypedSpec inner = flipNearestSort(tc.source());
+                TypedSpec inner = reversed(tc.source());
                 yield inner == null ? null : tc.withChildren(List.of(inner));
             }
-            // a navigation preserves its source's order (pure map/flatten)
             case TypedPropertyAccess pa -> {
-                TypedSpec inner = flipNearestSort(pa.source());
+                TypedSpec inner = reversed(pa.source());
                 yield inner == null ? null : pa.withChildren(List.of(inner));
             }
             default -> null;
         };
+    }
+
+    /** The sorts that order {@code n}'s objects, the deciding one first: Pure's sort is stable, so each beneath decides
+     *  among what those over it leave equal. */
+    private static List<TypedSortBy> order(TypedSpec n) {
+        List<TypedSortBy> order = new java.util.ArrayList<>();
+        TypedSpec at = n;
+        while (true) {
+            TypedSortBy sort = at instanceof TypedSortBy sb ? sb : ClassSorts.classSortOf(at);
+            if (sort != null) {
+                if (order.stream().noneMatch(s -> s.key().equals(sort.key()))) {
+                    order.add(sort);
+                }
+                at = sort.source();
+            } else if (at instanceof TypedFilter || at instanceof TypedDrop
+                    || at instanceof com.legend.compiler.spec.typed.TypedLimit
+                    || at instanceof com.legend.compiler.spec.typed.TypedSlice) {
+                at = at.children().get(0);
+            } else {
+                return order;
+            }
+        }
+    }
+
+    private static TypedSpec sorted(TypedSpec n, List<TypedSortBy> order, boolean asWritten) {
+        TypedSpec out = n;
+        for (TypedSortBy s : order.reversed()) {
+            out = new TypedSortBy(out, s.key(), s.ascending() == asWritten, s.keyAlias(), n.info());
+        }
+        return out;
     }
 
     /** {@code equal(<class-typed row read>, <tracked element reference>)}
