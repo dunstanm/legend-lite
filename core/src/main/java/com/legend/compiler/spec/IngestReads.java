@@ -225,26 +225,20 @@ final class IngestReads {
      * {@code LAKE_OUT_ID} reads {@code 999999999} whatever batch has closed it since, and {@code latest()} over the
      * read keeps every row of it.
      *
-     * <p>Only a read written in {@code relation} is reached. What could bring rows from elsewhere is refused by name:
-     * a function of the model, a data product's access point, a class, a relation held in a variable, a table no
-     * ingest makes, and a read that is of history already.
+     * <p>Only a read written in {@code relation} is reached. What could bring rows, or a value worked out of rows, from
+     * elsewhere is refused by name: a function of the model, a data product's access point, a class, a table no ingest
+     * makes, a read that is of history already, and every variable made outside {@code relation}, whatever it holds.
      */
     static TypedSpec asOf(ModelContext model, TypedSpec relation, BatchOf batch) {
-        Set<String> bound = new HashSet<>();
-        relation.eachNode(n -> {
-            if (n instanceof TypedLambda lambda) {
-                bound.addAll(lambda.parameters());
-            } else if (n instanceof TypedLet let) {
-                bound.add(let.name());
-            }
-        });
-        return asOf(model, relation, batch, bound);
+        return asOf(model, relation, batch, Set.of());
     }
 
-    private static TypedSpec asOf(ModelContext model, TypedSpec n, BatchOf batch, Set<String> bound) {
+    /** {@code scope}: the variables made inside the relation that {@code n} may read, a lambda's parameters within it
+     *  and a let's name after it. */
+    private static TypedSpec asOf(ModelContext model, TypedSpec n, BatchOf batch, Set<String> scope) {
         String reads = "forVectorJSON reads each dataset as it was at a batch where the read is written in its relation,"
                 + " #I{ingest.DATASET}#: ";
-        String apply = ": apply forVectorJSON to the dataset's read itself";
+        String apply = ": apply forVectorJSON to the dataset's read itself, and write the rest after it";
         return switch (n) {
             case TypedTableReference table -> asOf(model, table, batch);
             case TypedUserCall call -> throw new NotImplementedException(reads + "what the function "
@@ -253,10 +247,24 @@ final class IngestReads {
                     + point.product() + "." + point.accessPoint() + " reads is not reached" + apply);
             case TypedGetAll all -> throw new NotImplementedException(reads + "the class " + all.classFqn()
                     + " is read through its mapping, which is not reached" + apply);
-            case TypedVariable held when Type.isRelation(held.info().type()) && !bound.contains(held.name()) ->
-                    throw new NotImplementedException(reads + "the relation $" + held.name() + " was made outside it"
-                            + apply);
-            default -> n.mapChildren(child -> asOf(model, child, batch, bound));
+            case TypedVariable held when !scope.contains(held.name()) -> throw new NotImplementedException(reads
+                    + "$" + held.name() + " was made outside it, and what it holds was not read as of the batch" + apply);
+            case TypedLambda lambda -> {
+                Set<String> inside = new HashSet<>(scope);
+                inside.addAll(lambda.parameters());
+                List<TypedSpec> body = new ArrayList<>(lambda.body().size());
+                boolean same = true;
+                for (TypedSpec statement : lambda.body()) {
+                    TypedSpec read = asOf(model, statement, batch, inside);
+                    same &= read == statement;
+                    body.add(read);
+                    if (statement instanceof TypedLet let) {
+                        inside.add(let.name());
+                    }
+                }
+                yield same ? lambda : lambda.withChildren(body);
+            }
+            default -> n.mapChildren(child -> asOf(model, child, batch, scope));
         };
     }
 

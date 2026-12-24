@@ -76,6 +76,10 @@ class IngestAccessorTest {
             }
             Class m::Quote { id: Integer[1]; name: String[0..1]; }
             function m::quotes(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{m::Feed.QUOTES}#->latest() }
+            function m::at(f: meta::pure::metamodel::function::Function<{->meta::pure::metamodel::relation::Relation<Any>[1]}>[1]): Any[*]
+            {
+              $f->eval()->forVectorJSON('{"m__Feed": {"batchId": 1}}')
+            }
 
             ###Mapping
             Mapping m::M
@@ -257,6 +261,13 @@ class IngestAccessorTest {
         refused("|m::quotes()" + at, reached, "what the function m::quotes reads is not reached");
         refused("|m::Quote.all()->project(~[id: x|$x.id])" + at, reached, "the class m::Quote");
         refused("|#>{m::DB.KEPT}#" + at, "the table KEPT of m::DB, which no ingest makes", "no batches");
+        // held in a variable, each is made outside the relation: a function, a function handed in, a class's objects
+        String outside = "was made outside it, and what it holds was not read as of the batch";
+        refused("|m::quotes__Relation_1_->eval()" + at, reached);
+        refused("{|let f = m::quotes__Relation_1_; $f->eval()" + at + ";}", reached, "$f " + outside);
+        refused("|m::at({|#I{m::Feed.QUOTES}#->select(~ID)})", reached, "$f " + outside);
+        refused("{|let q = m::Quote.all(); $q->project(~[id: x|$x.id])" + at + "->from(m::M, m::RT);}", reached,
+                "$q " + outside);
         // through a store that includes the ingest, a dataset's table is the dataset's
         refused("|#>{m::DB.QUOTES}#" + at, "the table QUOTES of m::DB as it was at a batch", "runtime 'm::RT'");
     }
