@@ -21,15 +21,16 @@ import java.util.regex.Pattern;
 /**
  * The families of legend-engine's own Pure tests that the relational corpus does not hold, through lite, on DuckDB:
  * <pre>
- *   PureFamilies OUT.tsv semi-structured | model-to-model graph-fetch
+ *   PureFamilies OUT.tsv semi-structured | mapping-feature | model-to-model graph-fetch
  * </pre>
  * {@code OUT.tsv} has a line a test: its family, its name, {@code pass}, {@code fail}, {@code skipped} or {@code notrun},
- * and the reason. Every test upstream runs has a line, one in a file lite does not parse too. No verdict fails the run:
+ * the reason, and what legend-engine does ({@code same} where upstream states an answer). Every test upstream runs has a line, one in a file lite does not parse too. No verdict fails the run:
  * {@code scripts/corpus/pure_tests.py} makes them rows.
  */
 public final class PureFamilies {
 
     private static final String SEMI_STRUCTURED = "semi-structured";
+    private static final String MAPPING_FEATURE = "mapping-feature";
     /** The families that are the corpus's tests in other folders. The model-to-model tests come first: a file belongs to
      *  the first family whose folder holds it. */
     private static final Map<String, Path> FOLDERS = folders();
@@ -56,10 +57,15 @@ public final class PureFamilies {
             for (SemiStructuredTests.Outcome o : SemiStructuredTests.run()) {
                 lines.add(line(SEMI_STRUCTURED, o.fqn(), o.status(), o.reason()));
             }
+        } else if (asked.equals(List.of(MAPPING_FEATURE))) {
+            for (MappingFeatureTests.Outcome o : MappingFeatureTests.run()) {
+                lines.add(line(MAPPING_FEATURE, o.name(), o.status(), o.reason(), o.engine()));
+            }
         } else if (asked.equals(List.copyOf(FOLDERS.keySet()))) {
             lines.addAll(corpusFamilies());
         } else {
-            throw new IllegalArgumentException("the families of one run: " + SEMI_STRUCTURED + ", or " + FOLDERS.keySet()
+            throw new IllegalArgumentException("the families of one run: " + SEMI_STRUCTURED + ", "
+                    + MAPPING_FEATURE + ", or " + FOLDERS.keySet()
                     + "; asked " + asked);
         }
         Files.write(com.legend.testing.Programs.argument(args[0]), lines);
@@ -107,7 +113,11 @@ public final class PureFamilies {
     }
 
     private static String line(String family, String test, String status, String reason) {
+        return line(family, test, status, reason, "same");
+    }
+
+    private static String line(String family, String test, String status, String reason, String engine) {
         return String.join("\t", family, test, status.toLowerCase(java.util.Locale.ROOT),
-                reason.replaceAll("\\s+", " ").strip());
+                reason.replaceAll("\\s+", " ").strip(), engine);
     }
 }

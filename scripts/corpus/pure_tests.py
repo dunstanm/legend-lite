@@ -42,6 +42,16 @@ XML = "::modelToModel::test::xmlStore::"
 # lite's message -> its cause, first match; a message none matches is refused under its own words, so a new refusal
 # shows as a new cause and never joins an old one
 CAUSES: list[tuple[str, str]] = [
+    # the mapping feature tests' (the second: a union of the sets the first refuses)
+    (r"'Embedded' for property '.*' is not supported under ~groupBy|groupByUnionTestMapping' and its includes do not bind",
+     "an embedded mapping in a ~groupBy set"),
+    (r"^UnfoldableRef: u_serial_ord__", "a graph fetch of a union cut or sorted first"),
+    (r"^IsolationWall: select/distinct columns", "a union of ~distinct sets with a join"),
+    (r"^IsolationWall: filter predicate", "an exists back to the class itself, over a ~distinct set"),
+    (r"resolver bug: undemanded navigation", "an exists back to the class itself, over an embedded mapping"),
+    (r"inside an exists/isEmpty predicate is not supported yet", "a cross-store association between two unions; upstream's text gives the second set's people no firm"),
+    (r"crosses a MODEL-TO-MODEL cast binding|modelChainTestMapping.*expected String, got .*AddressType",
+     "an embedded property read through a model-to-model mapping"),
     # the second: a mapping such a file declares
     (r"does not parse: |is not a known class, mapping, runtime", "a file lite does not parse"),
     (r"unknown function 'explodeSemiStructured'", "the store function explodeSemiStructured"),
@@ -53,6 +63,7 @@ CAUSES: list[tuple[str, str]] = [
     (r"a property of source class '.*' its own mapping leaves out",
      "a model-to-model transform that reads a property the source's own mapping leaves out"),
     (r"M2M explosion", "a model-to-model explosion (property*)"),
+    (r"maps it by more than one line", "a property a model-to-model set maps on several lines"),
     (r"mapped through multiple set IDs", "all() over a class mapped by several sets"),
     (r"^MappingResolutionException: class '.*' is not mapped", "a model connection of objects as the source"),
     (r"ambiguous overload of '.*::mapping::", "a function and a mapping of one name"),
@@ -87,6 +98,21 @@ def json_difference(expected: str, actual: str) -> str:
     return "a value differs"
 
 
+def mapping_feature_difference(test: str) -> str | None:
+    """The cause of a wrong mapping feature answer that its query decides."""
+    if test.endswith("::firstTDS"):
+        return "first() of a table, which is one value, takes its first row"
+    if test.endswith("::firstGraphFetch"):
+        return "legend-engine's graph fetch passes over first()"
+    if re.search(r"::testDistinctMapping::(slice|take)TDS$", test):
+        return "which rows a cut keeps where nothing orders them"
+    if re.search(r"::modelToModel::.*::(drop|slice|sort|take)GraphFetch$", test):
+        return "legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()"
+    if test.endswith("::filter::testFilterMapping::filterGraphFetch") and "::modelToModel::" in test:
+        return "the expected text ignores the mapping's ~filter; legend-engine, run, applies it as lite does"
+    return None
+
+
 def classify(test: str, kind: str, reason: str) -> tuple[str, str]:
     if kind == "pass":
         return "same", ""
@@ -95,12 +121,14 @@ def classify(test: str, kind: str, reason: str) -> tuple[str, str]:
     if XML in test:
         return "refused", OUT_OF_SCOPE + "XML, a later family"
     m = _JSON.match(reason)
+    by_query = mapping_feature_difference(test) if re.search(r"::tests?::mft::", test) else None
     if m:
-        return "wrong", json_difference(m[1], m[2])
+        found = json_difference(m[1], m[2])
+        return "wrong", by_query if by_query and found == "a value differs" else found
     if reason in EXPLAINED:
         return "wrong", EXPLAINED[reason]
     if reason.startswith("AssertFailed: ") and "rows underivable" not in reason:
-        return "wrong", "a value differs"
+        return "wrong", by_query or "a value differs"
     if DATABASE_RAISES.search(reason):
         return "wrong", "the database raises"
     for rx, cause in _CAUSES:
@@ -113,8 +141,15 @@ def write(out: Path, verdicts: list[Path]) -> None:
     rows = []
     for path in verdicts:
         for line in path.read_text(encoding="utf-8").splitlines():
-            family, test, kind, reason = line.split("\t")
-            rows.append((family, test, "same", *classify(test, kind, reason)))
+            family, test, kind, reason, engine = line.split("\t")
+            if engine == "same":
+                rows.append((family, test, engine, *classify(test, kind, reason)))
+            elif engine == "refused" and kind == "pass":
+                rows.append((family, test, engine, "extra", "lite answers a query legend-engine refuses"))
+            else:
+                # upstream states no answer: legend-engine refuses the query, or its own tests leave it out as a defect
+                rows.append((family, test, engine, "answers" if kind == "pass" else "refused",
+                             OUT_OF_SCOPE + "no answer of legend-engine's"))
     if not rows or len({r[:2] for r in rows}) != len(rows):
         raise SystemExit("pure_tests.py: no tests, or one named twice")
     lines = ["# legend-engine's own Pure tests on legend-lite (scripts/corpus/pure_tests.py; "
@@ -136,11 +171,13 @@ def board(rows: list[dict[str, str]]) -> list[str]:
     for family in sorted({r["family"] for r in rows}):
         by = Counter(r["duckdb"] for r in scoped if r["family"] == family)
         apart = sum(r["family"] == family for r in rows) - sum(by.values())
+        extra = by.pop("extra", 0)
         out.append(f"{family}: tests {sum(by.values())}: same {by['same']}, refused {by['refused']}, wrong {by['wrong']}"
+                   + (f"; extra {extra}, answered by lite and refused by legend-engine" if extra else "")
                    + (f"; {apart} more out of scope" if apart else ""))
     causes: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
     for r in scoped:
-        if r["duckdb"] != "same":
+        if r["duckdb"] not in ("same", "extra"):
             causes[(r["duckdb"], r["cause"])][r["family"]] += 1
     out += ["", "THE WORK LIST"]
     for (verdict, cause), families in sorted(causes.items(), key=lambda kv: (-sum(kv[1].values()), kv[0])):

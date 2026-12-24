@@ -4709,9 +4709,9 @@ public final class Lowerer {
             // column types and an instance's rawType, so equality compares
             // paths and a reader resolves a namesake; a
             // printer takes the name (Scalars.pureToString)
-            case com.legend.compiler.spec.typed.TypedTypeRef tr ->
-                    new SqlExpr.StringLit(com.legend.compiler.element.type.PlatformTypes
-                            .typeValuePath(tr.target()));
+            case com.legend.compiler.spec.typed.TypedTypeRef tr when Stamps.isMany(tr) -> new SqlExpr.NullLit();   // @[m]: no value
+            case com.legend.compiler.spec.typed.TypedTypeRef tr -> new SqlExpr.StringLit(
+                    com.legend.compiler.element.type.PlatformTypes.typeValuePath(tr.target()));
             case com.legend.compiler.spec.typed.TypedPackageableRef pr
                     when pr.info().type() instanceof
                             com.legend.compiler.element.type.Type.GenericType g
