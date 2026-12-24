@@ -1,0 +1,98 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.error;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.legend.Compiler;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+/** The feature a refusal names reaches whoever asks for it by its type, however far from the throw: a class's mapping
+ *  withheld when it was normalized, a property refused where a query reads it. */
+class RefusalFeatureTest {
+
+    private static final String MODEL = """
+            ###Pure
+            Class f::Src { id: Integer[1]; name: String[0..1]; names: String[*]; first() { $this.id + 1 }: Integer[1]; times(n: Integer[1]) { $this.id * $n }: Integer[1]; }
+            Class f::Part { name: String[1]; }
+            Association f::Parts { whole: f::Src[0..1]; parts: f::Part[*]; }
+            Association f::Main { of: f::Src[0..1]; main: f::Part[0..1]; }
+            Class f::View
+            {
+              id: Integer[1]; loud: String[*]; quiet: String[0..1]; any: Boolean[1]; alone: Boolean[1];
+              routed: f::Named[0..1]; passed: f::Part[0..1];
+            }
+            Class f::Calls { derived: Integer[1]; timed: Integer[1]; called: Integer[1]; }
+            Class f::Named { name: String[1]; }
+            function f::twice(s: f::Src[1]): Integer[1] { $s.id * 2 }
+            Class f::Row { id: Integer[1]; best: Integer[0..1]; }
+            ###Relational
+            Database f::DB ( Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(20)) Table N (ID INTEGER, NAME VARCHAR(20)) Join J(T.ID = N.ID) Join K(T.ID = N.ID) )
+            ###Mapping
+            Mapping f::M
+            (
+              *f::Src: Relational { ~mainTable [f::DB] T id: [f::DB] T.ID, name: [f::DB] T.NAME, names: [f::DB] @J | N.NAME }
+              *f::Part: Relational { ~mainTable [f::DB] N name: [f::DB] N.NAME }
+              f::Parts: Relational { AssociationMapping ( parts: [f::DB] @J, whole: [f::DB] @J ) }
+              f::Main: Relational { AssociationMapping ( main: [f::DB] @K, of: [f::DB] @K ) }
+              *f::Named[named]: Pure { ~src f::Part name: $src.name }
+              *f::View: Pure
+              {
+                ~src f::Src
+                id: $src.id,
+                loud: $src.names->map(n|$n->toUpper()),
+                quiet: $src.name->map(n|$n->toUpper()),
+                any: $src.parts->isNotEmpty(),
+                alone: $src.main->isNotEmpty(),
+                routed[named]: $src.main,
+                passed: $src.main
+              }
+              *f::Row: Relational { ~mainTable [f::DB] T id: [f::DB] T.ID, best: array_max([f::DB] T.NAME) }
+            )
+            Mapping f::Chained ( *f::Calls: Pure { ~src f::Src derived: $src.first, timed: $src.times(2), called: f::twice($src) } )
+            ###Connection
+            ModelChainConnection f::Chain { mappings: [ f::M ]; }
+            RelationalDatabaseConnection f::C { store: f::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            ###Runtime
+            Runtime f::R { mappings: [ f::M ]; connections: [ f::DB: [ c: f::C ] ]; }
+            Runtime f::Over { mappings: [ f::Chained ]; connections: [ ModelStore: [ m: f::Chain ], f::DB: [ c: f::C ] ]; }
+            """;
+
+    private static @com.legend.base.Nullable CatalogFeature of(String query, String runtime) {
+        var ctx = Compiler.compileModel(MODEL);
+        RuntimeException e = assertThrows(RuntimeException.class,
+                () -> Compiler.query(ctx, query).executionPlan(runtime), query);
+        return NotImplementedException.featureOf(e);
+    }
+
+    @Test
+    void aWithheldMappingsRefusalNamesIt() {
+        assertEquals(CatalogFeature.DYNAFUNCTION, of("|f::Row.all()->project(~[id: x|$x.id])", "f::R"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"loud, M2M_TRANSFORM_OVER_TO_MANY", "quiet, M2M_TRANSFORM", "any, M2M_TRANSFORM_OVER_TO_MANY",
+            "alone, M2M_TRANSFORM", "routed.name, M2M_NESTED_SET", "passed.name, M2M_COMPLEX_PROPERTY"})
+    void aPropertyRefusedAtUseNamesIt(String read, CatalogFeature feature) {
+        assertEquals(feature, of("|f::View.all()->project(~[v: x|$x." + read + "])", "f::R"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"derived, M2M_DERIVED_SOURCE_PROPERTY", "timed, M2M_DERIVED_SOURCE_PROPERTY", "called, M2M_TRANSFORM"})
+    void aCallOverAChainedSourceNamesIt(String read, CatalogFeature feature) {
+        assertEquals(feature, of("|f::Calls.all()->project(~[v: x|$x." + read + "])", "f::Over"));
+    }
+
+    @Test
+    void aRefusalOfNoneNamesNone() {
+        assertNull(NotImplementedException.featureOf(new NotImplementedException("a gap")));
+        assertNull(of("|f::Src.all()->project(~[n: x|$x.nowhere])", "f::R"));
+        assertEquals(CatalogFeature.GROUP_BY, NotImplementedException.featureOf(new IllegalStateException("around",
+                new NotImplementedException("outer", new NotImplementedException(CatalogFeature.GROUP_BY, "inner")))));
+    }
+}
