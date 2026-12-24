@@ -254,6 +254,15 @@ final class JavaModel {
         Set<String> storedNames = new LinkedHashSet<>();
         inherited.stream().filter(p -> p.association() == null).forEach(p -> storedNames.add(p.pureName()));
         mine.stream().filter(p -> p.association() == null).forEach(p -> storedNames.add(p.pureName()));
+        if (split(path)) {
+            // an interface is also each of its supertypes, whose end's getter it inherits and cannot hide
+            mine.stream().filter(p -> p.association() != null && storedNames.contains(p.pureName())
+                    && !p.owner().equals(path)).forEach(p -> refusals.add(path + "." + p.pureName()
+                            + ": a property of that name hides the end of the association " + p.association()
+                            + " that " + p.owner() + " holds, and as an interface " + path + " is also a "
+                            + p.owner() + ", whose getter it cannot change (rename the property, exclude the class,"
+                            + " or set associations=false)"));
+        }
         mine.removeIf(p -> p.association() != null && storedNames.contains(p.pureName()));
         List<Prop> named = named(path, inherited, mine);
         List<Prop> out = new ArrayList<>(inherited);

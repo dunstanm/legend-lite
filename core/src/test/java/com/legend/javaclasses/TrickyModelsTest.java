@@ -473,6 +473,31 @@ class TrickyModelsTest {
     }
 
     @Test
+    void aPropertyNamedAsAnEndItsSupertypeHoldsIsRefused() throws Exception {
+        String model = """
+                Class h::P { id: String[1]; }
+                Class h::Q { id: String[1]; }
+                Class h::S extends h::P { q: String[1]; }
+                Association h::PQ { p: h::P[0..1]; q: h::Q[0..1]; }
+                """;
+        String asInterface = "h::S.q: a property of that name hides the end of the association h::PQ that h::P"
+                + " holds, and as an interface h::S is also a h::P, whose getter it cannot change (rename the"
+                + " property, exclude the class, or set associations=false)";
+        assertEquals(List.of(asInterface), refused(model, Map.of("style", "bean", "inheritance", "interfaces")));
+        assertEquals(List.of(asInterface), refused(model, Map.of("style", "record", "accessors", "bean",
+                "associations", "true")));
+        List<String> asClass = refused(model, Map.of("style", "bean"));
+        assertEquals(List.of("h::S.q: its Java name 'q' is another property's (set name-clash=suffix, or exclude"
+                + " the class)"), asClass);
+        // with no end written there is nothing to hide; and a class's own end is hidden as the model hides it
+        loaded(model, Map.of("style", "bean", "inheritance", "interfaces", "associations", "false"));
+        String own = model.replace("Class h::P { id: String[1]; }", "Class h::P { id: String[1]; q: String[0..1]; }")
+                .replace("Class h::S extends h::P { q: String[1]; }", "Class h::S extends h::P { r: String[1]; }");
+        loaded(own, Map.of("style", "bean", "inheritance", "interfaces"));
+        loaded(own, Map.of("style", "bean"));
+    }
+
+    @Test
     void theModelsOwnClassesUnderMetaAreWritten() {
         String model = "Class meta::acme::Thing { x: String[1]; }\nEnum meta::acme::Kind { A }\n"
                 + "Class a::Other { y: Integer[1]; }\n";
