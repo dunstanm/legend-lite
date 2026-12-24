@@ -561,6 +561,17 @@ public final class Protocol {
                                  @com.legend.base.Nullable com.legend.protocol.SourceInfo relationAccessorSourceInformation,
                                  @com.legend.base.Nullable PEmbeddedDataValue embedded,
                                  @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) {
+
+        /** The data the store is given, whichever of its forms holds it; null where none does. */
+        public @com.legend.base.Nullable PEmbeddedDataValue data() {
+            if (relationElements != null) {
+                return new PRelationData(relationElements, relationAccessorSourceInformation);
+            }
+            if (modelData != null) {
+                return new PModelStoreData(modelData, modelStoreSourceInformation);
+            }
+            return dataElement != null ? new PDataReference(dataElement, dataElement.sourceInformation()) : embedded;
+        }
     }
 
     /** Model-entry payload: ExternalFormat or a Reference (probe
