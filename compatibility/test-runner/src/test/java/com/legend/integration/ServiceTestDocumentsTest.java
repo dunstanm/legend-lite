@@ -124,7 +124,7 @@ class ServiceTestDocumentsTest {
                                 + " 'h::R'", "h::Both.t",
                         "o::Same.t: harness: NotImplementedException: a service test's data for the store ModelStore: ModelStore"
                                 + " (a model store's instances) data is not implemented yet (legend-lite loads a relational"
-                                + " store's CSV rows and a model store's JSON alone; census M17)", "o::Odd.t"),
+                                + " store's rows and a model store's JSON alone; census M17)", "o::Odd.t"),
                         Own.model(MODEL).elements().stream().flatMap(e -> runner.run(e).stream())
                                 .map(r -> r.testable() + "." + r.testId() + (r.pass() ? "" : ": " + r.reason()))
                                 .toList());

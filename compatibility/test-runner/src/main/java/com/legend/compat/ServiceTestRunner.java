@@ -817,10 +817,16 @@ public final class ServiceTestRunner implements AutoCloseable {
     private static Protocol.PRelationalCsvData csv(Protocol.PRelationData data) {
         return new Protocol.PRelationalCsvData(data.relationElements().stream().map(e -> {
             if (e.paths().size() != 2) {
-                throw new Refused("the test data's relation " + e.paths() + " is no schema and table");
+                throw new Refused("the test data's relation " + String.join(".", e.paths()) + " is no schema and table");
             }
             List<String> lines = new ArrayList<>(List.of(String.join(",", e.columns())));
-            e.rows().forEach(row -> lines.add(String.join(",", row)));
+            for (List<String> row : e.rows()) {
+                if (row.size() != e.columns().size()) {
+                    throw new Refused("the test data's relation " + String.join(".", e.paths()) + " has a row of "
+                            + row.size() + " cells under " + e.columns().size() + " columns");
+                }
+                lines.add(String.join(",", row));
+            }
             return new Protocol.PRelationalCsvTable(e.paths().get(0), e.paths().get(1), String.join("\n", lines), null);
         }).toList(), data.sourceInformation());
     }
@@ -1188,6 +1194,6 @@ public final class ServiceTestRunner implements AutoCloseable {
      *  (composed here from the product's {@code EmbeddedDataKinds.name}: the edge audit's J40 delete, 2026-11-18). */
     private static String notImplemented(Protocol.PEmbeddedDataValue value, String feature) {
         return feature + ": " + com.legend.protocol.EmbeddedDataKinds.name(value) + " data is not implemented yet"
-                + " (legend-lite loads a relational store's CSV rows and a model store's JSON alone; census M17)";
+                + " (legend-lite loads a relational store's rows and a model store's JSON alone; census M17)";
     }
 }

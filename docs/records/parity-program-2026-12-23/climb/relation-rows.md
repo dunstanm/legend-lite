@@ -9,6 +9,10 @@ where a store's data goes.
 the header, as legend-engine's `RelationalConnectionFactory` reads them. A service's, a mapping's and a function's tests
 all take it, and through a reference to a data element too.
 
-**Refused by name.** A relation whose path is not a schema and a table.
+**Refused by name.** A relation whose path is not a schema and a table, and a row of more or fewer cells than the
+relation has columns; legend-engine fails both.
+
+**What is left.** A relation's columns on the line of its path (`default.T: ID,NAME`), which legend-engine reads and lite's
+parser refuses.
 
 **Tests.** `ServiceTestRelationRowsTest`, its verdicts legend-engine's.

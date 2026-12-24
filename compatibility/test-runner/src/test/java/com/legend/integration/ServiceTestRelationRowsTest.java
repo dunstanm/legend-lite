@@ -140,6 +140,34 @@ class ServiceTestRelationRowsTest {
                       }# ] ]
                 tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"n":"Ann","on":"2024-01-02","firm":"Acme"},{"id":2,"n":"Ray, Bob","on":"2024-02-03","firm":"Acme"}]'; }#; }# ] } ] } ]
             }
+            Service rd::ShortRow
+            {
+              pattern: '/ShortRow'; documentation: '';
+              execution: Single { query: |rd::P.all()->project(~[id: x|$x.id, n: x|$x.name, on: x|$x.on, firm: x|$x.firm])->sort(~id->ascending()); mapping: rd::M; runtime: rd::R; }
+              testSuites: [ s: { data: [ connections: [ c: Relation #{ default.PERSON:
+            ID,NAME,FIRM
+            1,Ann; }# ] ]
+                tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"n":"Ann","on":"2024-01-02","firm":"Acme"},{"id":2,"n":null,"on":"2024-02-03","firm":null}]'; }#; }# ] } ] } ]
+            }
+            Service rd::NoSchema
+            {
+              pattern: '/NoSchema'; documentation: '';
+              execution: Single { query: |rd::P.all()->project(~[id: x|$x.id, n: x|$x.name, on: x|$x.on, firm: x|$x.firm])->sort(~id->ascending()); mapping: rd::M; runtime: rd::R; }
+              testSuites: [ s: { data: [ connections: [ c: Relation #{ PERSON:
+            ID,NAME
+            1,Ann; }# ] ]
+                tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"n":"Ann","on":"2024-01-02","firm":"Acme"},{"id":2,"n":null,"on":"2024-02-03","firm":null}]'; }#; }# ] } ] } ]
+            }
+            Service rd::NoRows
+            {
+              pattern: '/NoRows'; documentation: '';
+              execution: Single { query: |rd::P.all()->project(~[id: x|$x.id, n: x|$x.name, on: x|$x.on, firm: x|$x.firm])->sort(~id->ascending()); mapping: rd::M; runtime: rd::R; }
+              testSuites: [ s: { data: [ connections: [ c: Relation #{ default.PERSON:
+            ID,NAME,ON_DAY,FIRM;
+            firms.FIRM:
+            CODE,NAME; }# ] ]
+                tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[]'; }#; }# ] } ] } ]
+            }
             """;
 
     @Test
@@ -150,7 +178,11 @@ class ServiceTestRelationRowsTest {
             assertEquals(List.of("rd::names.two", "rd::M.here", "rd::M.referred", "rd::Empty.t", "rd::Quoted.t",
                     "rd::Referred.t", "rd::Wrong.t: a: $[1] expected {id=2, n=Ray, Bob, on=2024-02-03, firm=Acme} has"
                             + " no equal element in the actual array (nearest actual {id=2, n=null, on=2024-02-03,"
-                            + " firm=null} differs: $[1].firm expected 'Acme', got null)"),
+                            + " firm=null} differs: $[1].firm expected 'Acme', got null)",
+                    "rd::ShortRow.t: refused by name: the test data's relation default.PERSON has a row of 2 cells under 3"
+                            + " columns",
+                    "rd::NoSchema.t: refused by name: the test data's relation PERSON is no schema and table",
+                    "rd::NoRows.t"),
                     Own.model(MODEL).elements().stream().flatMap(e -> runner.run(e).stream())
                             .map(r -> r.testable() + "." + r.testId() + (r.pass() ? "" : ": " + r.reason())).toList());
         }
