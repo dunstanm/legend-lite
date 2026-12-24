@@ -294,7 +294,7 @@ own_corpus.matched:src/test/java/com/legend/integration/DeclaredQuotedTableH2Tes
 
 own_corpus.matched:src/test/java/com/legend/integration/DeliveryFixtures.java	4
 
-own_corpus.matched:src/test/java/com/legend/integration/DistinctMappingIntegrationTest.java	23
+own_corpus.matched:src/test/java/com/legend/integration/DistinctMappingIntegrationTest.java	25
 
 own_corpus.matched:src/test/java/com/legend/integration/DuckDBIntegrationTest.java	262
 

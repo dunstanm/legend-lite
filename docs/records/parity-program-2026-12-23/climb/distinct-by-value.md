@@ -29,10 +29,11 @@ above stands, and the SQL size pins of upstream's `distinct` family rise by the 
 characters on DuckDB and 7516 to 7630 on H2 (`spec/src/test/resources/rcorpus/lean-sql-baseline.tsv`).
 
 **What is left, as on `main`.** Legend-engine refuses every graph fetch of such a set ("Store distinct not allowed in
-graph fetch flow"); lite answers one. A line of an embedded or inlined mapping: legend-engine cannot run a query that
-reads it and leaves an embedded join out of what the set is distinct by (finding F141); lite counts it and answers. Both
-are for the owner: a register row, or legend-engine's way. A projection through a property routed to a union's members
-answers other rows than legend-engine's (9 for 15 on the test's model): that is the union's navigation, not the distinct.
+graph fetch flow"); lite answers one (register: distinct-set-graph-fetch). A line of an embedded or inlined mapping:
+legend-engine cannot run a query that reads it and leaves an embedded join out of what the set is distinct by (finding
+F141); lite counts it and answers (register: distinct-embedded-line). A projection through a property routed to a
+union's members answers other rows than legend-engine's (9 for 15 on the test's model): that is the union's navigation,
+not the distinct.
 
 **Tests.** `DistinctMappingIntegrationTest`, each answer legend-engine's but the embedded and inlined lines', which it
 cannot run. `MappingNormalizerTest` expects the join's key beside its slot.
