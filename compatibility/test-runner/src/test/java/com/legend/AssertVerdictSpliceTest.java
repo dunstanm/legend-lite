@@ -446,6 +446,8 @@ class AssertVerdictSpliceTest {
         assertEquals(Boolean.TRUE, run(chosen + swapped + "$result.values->toOne());}").one());
         assertEquals(Boolean.TRUE, run(unsorted + swapped
                 + "$result.values->toOne()->meta::json::parseJSON()->meta::json::toPrettyJSONString());}").one());
+        assertEquals(Boolean.TRUE, run(unsorted + swapped
+                + "$result.values->toOne()->meta::json::parseJSON()->meta::json::toCompactJSONString());}").one());
     }
 
     @Test

@@ -89,6 +89,7 @@ public enum OrderView {
             com.legend.builtin.Pure.PARSE_JSON__STRING_1.qualifiedName(),
             com.legend.builtin.Pure.PARSE_JSON_LENIENTLY__STRING_1.qualifiedName(),
             com.legend.builtin.Pure.TO_PRETTY_JSON_STRING.qualifiedName(),
+            com.legend.builtin.Pure.TO_COMPACT_JSON_STRING.qualifiedName(),
             // an edition's functions keep the order of the call they stand for (L4 of the one-edition program,
             // 2026-12-02): a join that writes a word for an empty cell, a Float's and a DateTime's text as the
             // database's, a toOne of an operand always empty or with no check
