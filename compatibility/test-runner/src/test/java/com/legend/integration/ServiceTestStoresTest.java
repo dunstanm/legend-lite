@@ -91,14 +91,22 @@ class ServiceTestStoresTest {
         }
     }
 
+    /** The databases find a table by its name in any case, so names that differ in case alone are one table there. */
     @Test
     void aTableTwoOfTheStoresDeclareIsRefused() {
-        String model = MODEL.replace("Table FIRM (", "Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) Table FIRM (");
-        assertEquals(List.of(
-                "local::Up: refused by name: the test data of local::People holds the table default.PERSON, which"
-                        + " local::Firms declares too: the test runtime keeps both stores in one database",
-                "local::Down: refused by name: the test data of local::People holds the table default.PERSON, which"
-                        + " local::Firms declares too: the test runtime keeps both stores in one database"),
+        String columns = " (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) ";
+        for (String shared : List.of("Table PERSON" + columns, "Table Person" + columns,
+                "Schema default ( Table person" + columns + ")")) {
+            refused(MODEL.replace("Table FIRM (", shared + "Table FIRM ("));
+        }
+        refused(MODEL.replace("Database local::Firms\n(", "Database local::Shared ( Table Person" + columns
+                + ")\n###Relational\nDatabase local::Firms\n(\n    include local::Shared"));
+    }
+
+    private static void refused(String model) {
+        String why = ": refused by name: the test data of local::People holds the table default.PERSON, which"
+                + " local::Firms declares too: the test runtime keeps both stores in one database";
+        assertEquals(List.of("local::Up" + why, "local::Down" + why),
                 verdicts(model, ServiceTestRunner.Sessions.FRESH_PER_TEST));
     }
 }
