@@ -128,8 +128,9 @@ nj-a-test-s-json	nested JSON	in	NJ a test's JSON	tested	refused	m5-m2m-transform
 nj-over-a-chain	nested JSON	in	NJ over a chain	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; q-graph-fetch; the test runner: a JSON document for a chain of mappings
 nj-the-first-of-a-list	nested JSON	in	NJ the first of a list	tested	refused	m5-m2m-transform-over-a-to-many; q-graph-fetch
 nj-two-levels	nested JSON	in	NJ two levels	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
+nj-two-mappings-that-compute	nested JSON	in	NJ two mappings that compute	tested	refused	m5-m2m-transform-over-a-to-many
 nj-under-a-chain	nested JSON	in	NJ under a chain	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many; the test runner: a JSON document for a chain of mappings
-nj-values-of-nested-lists	nested JSON	in	NJ values of nested lists	tested	refused	m5-m2m-transform-over-a-to-many
+nj-values-of-nested-lists	nested JSON	in	NJ values of nested lists	tested	refused	m5-m2m-transform; m5-m2m-transform-over-a-to-many
 o9-filter-through-an-inner-join	store	in	O9  ~filter through an INNER join	tested	refused	b3-filter-via-join
 o9-filter-through-an-outer-join	store	in	O9  ~filter through an OUTER join	tested	refused	b3-filter-via-join
 o9-filter-through-an-untyped-join	store	in	O9  ~filter through an untyped join	tested	right	

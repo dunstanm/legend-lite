@@ -14,16 +14,24 @@ import json
 from dataclasses import dataclass, field, replace
 from typing import Callable
 
-# A list of one kind of absence each: a record without the object, one that says null, an empty list, a null inside.
+# One kind of absence each: a record without the object, one that says null, an empty list, a record without the list,
+# a null inside. And what is there twice: a record (id 7), and an object in a list (id 8).
+_TWICE = {"id": 7, "main": {"name": "T", "code": "t1", "city": "Oslo", "staff": [{"who": "Ivy", "age": 29}]},
+          "firms": [{"name": "F", "code": "f3", "city": "Rome", "staff": [{"who": "Jo", "age": 44}]}]}
+_PAIR = {"name": "P", "code": "p1", "city": "Bonn", "staff": [{"who": "Kay", "age": 36}]}
 RECORDS: list[dict] = [
     {"id": 1, "main": {"name": "M", "code": "m1", "city": "Oslo", "staff": [{"who": "Ann", "age": 41}, {"who": "Bo", "age": 25}]},
      "firms": [{"name": "F", "code": "f1", "city": "Rome", "staff": [{"who": "Cy", "age": 52}, {"who": "Di", "age": 30}]},
-               {"name": "G", "code": "g1", "city": "Oslo", "staff": [{"who": "Ed", "age": 38}]}]},
+               {"name": "G", "code": "g1", "city": "Oslo", "staff": []},
+               {"name": "H", "code": "h1", "city": "Rome", "staff": [{"who": "Ed", "age": 38}]}]},
     {"id": 2, "main": {"name": "G", "code": "g2", "city": "Bonn", "staff": []}, "firms": []},
-    {"id": 3, "firms": [{"name": "H", "code": "h1", "city": "Rome", "staff": [{"who": None, "age": 61}]}]},
+    {"id": 3, "firms": [{"name": "H", "code": "h2", "city": "Rome", "staff": [{"who": None, "age": 61}]}]},
     {"id": 4, "main": None, "firms": [{"name": "F", "code": "f2", "city": "Bonn", "staff": [{"who": "Flo", "age": None}]}]},
     {"id": 5, "main": {"name": None, "code": "n1", "city": "Rome", "staff": [{"who": "Gus", "age": 33}]},
      "firms": [{"code": "n2", "city": "Oslo", "staff": []}]},
+    {"id": 6, "main": {"name": "K", "code": "k1", "city": "Bonn", "staff": [{"who": "Hal", "age": 47}]}},
+    _TWICE, _TWICE,
+    {"id": 8, "firms": [_PAIR, _PAIR]},
 ]
 
 SRC, MID, TO = "nested::src", "nested::mid", "nested::to"
@@ -78,6 +86,9 @@ class Shape:
     filters: dict[str, Line] = field(default_factory=dict)
     # a filter of the query itself
     where: Line | None = None
+    # the lines of a second mapping over this one, each read of the object this one makes; and the routes it is for
+    above: dict[str, dict[str, Line]] = field(default_factory=dict)
+    routes: tuple[str, ...] = ("direct", "held", "over", "under")
 
     def line(self, cls: str, prop: str) -> Line:
         return self.lines.get(cls, {}).get(prop) or copy(prop)
@@ -147,6 +158,19 @@ SHAPES = [
         p["who"] for f in many(g, "firms") for p in many(f, "staff") if p["who"] is not None])}}),
     Shape("Values_Joined", {"one": None}, "one", {"Group": {"one": Line(
         "$src.firms.name->joinStrings(',')", lambda g: ",".join(names(g, "firms")))}}),
+    Shape("Values_Main", {"many": None}, "many", {"Group": {"many": Line("$src.main.staff.who", lambda g: [
+        p["who"] for p in many(main(g), "staff") if p["who"] is not None])}}),
+    Shape("Values_Sorted", {"many": None}, "many", {"Group": {"many": Line(
+        "$src.firms->sortBy(f | $f.code)->reverse().name",
+        lambda g: [f["name"] for f in sorted(many(g, "firms"), key=lambda f: f["code"], reverse=True)
+                   if f.get("name") is not None])}}),
+    Shape("RootFilter_Deep", {"firms": NAME}, "firms.name",
+          filters={"Group": Line("$src.firms.staff->exists(p | $p.age > 40)", lambda g: any(
+              p["age"] is not None and p["age"] > 40 for f in many(g, "firms") for p in many(f, "staff")))}),
+    Shape("Chain_Computed", {"firms": {"code": None, "label": None}}, "firms.label",
+          {"Firm": {"label": Line("$src.code + '-' + $src.city", lambda f: f["code"] + "-" + f["city"])}},
+          above={"Group": {"id": Line("$src.id + 10", lambda g: g["id"] + 10)},
+                 "Firm": {"code": Line("$src.code + '?'", lambda f: f["code"] + "?")}}, routes=("under",)),
     Shape("First", {"main": NAME}, "main.name", {"Group": {"main": Line(
         "$src.firms->first()", lambda g: (many(g, "firms") or [None])[0])}}),
     Shape("Where", {"main": NAME}, "main.name",
@@ -178,8 +202,19 @@ def objects(shape: Shape) -> list[dict]:
                     v = made(child, v, below) if v and keeps(child, v) else None
             out[prop] = v
         return out
-    return [made("Group", g, {"id": None, **shape.tree}) for g in RECORDS
-            if keeps("Group", g) and (shape.where is None or shape.where.value(g))]
+    lower = [made("Group", g, {"id": None, **shape.tree}) for g in RECORDS
+             if keeps("Group", g) and (shape.where is None or shape.where.value(g))]
+
+    def again(cls: str, o: dict, tree: dict) -> dict:
+        out = {}
+        for prop, below in tree.items():
+            line = shape.above.get(cls, {}).get(prop)
+            v = line.value(o) if line else o[prop]
+            if below and v is not None:
+                v = [again(CHILD[prop], c, below) for c in v] if prop in MANY else again(CHILD[prop], v, below)
+            out[prop] = v
+        return out
+    return [again("Group", o, {"id": None, **shape.tree}) for o in lower] if shape.above else lower
 
 
 def leaves(o: dict, path: str) -> list:
@@ -191,9 +226,34 @@ def leaves(o: dict, path: str) -> list:
     return at
 
 
-def rows(shape: Shape) -> list[dict]:
-    """The projection of the shape's path: a row a value, and one where there is none."""
-    return [{"id": o["id"], "leaf": v} for o in objects(shape) for v in leaves(o, shape.path)]
+def rows(shape: Shape, form: str = "tds") -> tuple[str, list[dict]] | None:
+    """What follows the projection of the shape's path, and its rows: a row a value, and one where there is none;
+    then kept by a value, sorted and cut, or counted by value. None where the rows leave a form nothing to tell."""
+    out = [{"id": o["id"], "leaf": v} for o in objects(shape) for v in leaves(o, shape.path)]
+    if form in ("tds", "relation"):
+        return "", out
+    said = [r["leaf"] for r in out if r["leaf"] is not None]
+    if form == "kept":
+        wanted = next((v for v in said if said.count(v) < len(out)), None)
+        if wanted is None:
+            return None
+        literal, get = (str(wanted), "getInteger") if isinstance(wanted, int) else (f"'{wanted}'", "getString")
+        return f"->filter(r | $r.{get}('leaf') == {literal})", [r for r in out if r["leaf"] == wanted]
+    if form == "cut":
+        # an order of the rows that no engine's place for a null decides
+        ids = {r["id"] for r in out if r["leaf"] is None} & {r["id"] for r in out if r["leaf"] is not None}
+        if ids or len(out) < 5:
+            return None
+        ordered = sorted(sorted((r for r in out), key=lambda r: (r["leaf"] is not None, r["leaf"])),
+                         key=lambda r: -r["id"])
+        return "->sort([desc('id'), asc('leaf')])->limit(4)", ordered[:4]
+    groups = {v: sum(r["leaf"] == v for r in out) for v in dict.fromkeys(r["leaf"] for r in out)}
+    if len(groups) < 2 or None in groups and list(groups.values()).count(groups[None]) > 1:
+        return None
+    counted = sorted(((v, n) for v, n in groups.items() if v is not None), key=lambda g: g[0])
+    counted = sorted([*counted, *((None, groups[None]) for _ in [0] if None in groups)], key=lambda g: -g[1])
+    return ("->groupBy(['leaf'], [agg('n', r | $r.getInteger('id'), y | $y->count())])->sort([desc('n'), asc('leaf')])",
+            [{"leaf": v, "n": n} for v, n in counted])
 
 
 def classes(package: str, properties: dict[str, str]) -> str:
@@ -218,7 +278,8 @@ def route_mappings(shape: Shape, route: str) -> str:
         return mapping(name, SRC, TO, shaped, filters)
     if route == "over":
         return mapping(name, MID, TO, shaped, filters)
-    plain = {cls: {p: f"$src.{p}" for p in props} for cls, props in reads.items()}
+    plain = {cls: {p: shape.above[cls][p].pure if p in shape.above.get(cls, {}) else f"$src.{p}" for p in props}
+             for cls, props in reads.items()}
     for prop in ("code", "city"):
         if "Firm" in shaped:
             shaped["Firm"].setdefault(prop, f"$src.{prop}")
@@ -257,7 +318,7 @@ def query(shape: Shape, form: str) -> str:
         tree = f"#{{ {TO}::Group {{ {tree_text('Group', {'id': None, **shape.tree})} }} }}#"
         return f"{text}->graphFetch({tree})->serialize({tree})"
     return text + (f"->project(~[id: x | $x.id, leaf: x | $x.{shape.path}])" if form == "relation" else
-                   f"->project([x | $x.id, x | $x.{shape.path}], ['id', 'leaf'])")
+                   f"->project([x | $x.id, x | $x.{shape.path}], ['id', 'leaf'])" + rows(shape, form)[0])
 
 
 def data_text() -> str:
@@ -266,13 +327,14 @@ def data_text() -> str:
 
 ROUTE_WORDS = {"direct": "", "held": "_Held", "over": "_Over", "under": "_Under", "over_given": "_Over_Given",
                "under_given": "_Under_Given"}
-FORM_WORDS = {"graph": "", "tds": "_Tds", "relation": "_Relation"}
+FORM_WORDS = {"graph": "", "tds": "_Tds", "kept": "_Kept", "cut": "_Cut", "totals": "_Totals", "relation": "_Relation"}
 
 
 def services() -> list[tuple[str, Shape, str, str]]:
     """(name, shape, route, form) of each."""
-    out = [(f"NJ_{s.name}{ROUTE_WORDS[r]}{FORM_WORDS[f]}", s, r, f) for s in SHAPES for r in ROUTES
-           for f in (("graph", "tds") if r == "direct" else ("graph",))]
+    out = [(f"NJ_{s.name}{ROUTE_WORDS[r]}{FORM_WORDS[f]}", s, r, f) for s in SHAPES for r in s.routes
+           for f in (("graph", "tds", "kept", "cut", "totals") if r == "direct" else ("graph",))
+           if f == "graph" or rows(s, f) is not None]
     out.append((f"NJ_{SHAPES[0].name}_Relation", SHAPES[0], "direct", "relation"))
     out += [(f"NJ_{SHAPES[0].name}{ROUTE_WORDS[r]}", SHAPES[0], r, "graph") for r in GIVEN]
     for name, shape, _r, form in out:
@@ -297,7 +359,7 @@ def service(name: str, shape: Shape, route: str, form: str) -> str:
             ]
          ]
 """
-    answer = {"builder": {"_type": "json"}, "values": objects(shape)} if graph else rows(shape)
+    answer = {"builder": {"_type": "json"}, "values": objects(shape)} if graph else rows(shape, form)[1]
     return f"""Service stress::{name}
 {{
    pattern: '/stress/nested/{name.lower()}';
@@ -342,7 +404,7 @@ READS = {
     "Computed": "a nested object's computed property", "LineFilter": "a filter in a line",
     "ChildFilter": "a nested object's ~filter", "RootFilter": "a ~filter on a nested value", "Size": "a size",
     "Value": "a nested value", "Values": "values of nested lists", "First": "the first of a list",
-    "Where": "a query's filter on a nested value",
+    "Where": "a query's filter on a nested value", "Chain": "two mappings that compute",
 }
 CHAINS = {"over": "over a chain", "under": "under a chain"}
 

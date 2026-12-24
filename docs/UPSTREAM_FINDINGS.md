@@ -2724,8 +2724,9 @@ so does this one over a relational mapping. Pinned by `stress::CM_Func_Enum_Kept
 `|to::Group.all()->project([x | $x.id, x | $x.main.name], ['id', 'leaf'])`, or the same to a Relation, over a
 model-to-model mapping whose source is a `JsonModelConnection`: "Found unexpected connection type for TabularDataSet
 Query: JsonModelConnection", whatever the mapping reads. The graph fetch of the same properties runs. The calculator's
-rows are Pure's: the query's own functions over the objects the graph fetch answers. Pinned by the `_Tds` services of
-`99-nested-services.pure` and `stress::NJ_One_Relation`.
+rows are the query's own functions over the objects the graph fetch answers, a row for each value and one where there is
+none, as legend-engine answers the same projection over a relational source. Pinned by the `_Tds`, `_Kept`, `_Cut` and
+`_Totals` services of `99-nested-services.pure` and `stress::NJ_One_Relation`.
 
 ## F179 — A query's filter over a model chain above JSON fails plan generation
 
