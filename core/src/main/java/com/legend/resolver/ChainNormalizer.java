@@ -63,7 +63,7 @@ public final class ChainNormalizer {
     static TypedSpec normalize(TypedSpec stmt, ModelContext ctx,
             Function<TypedPackageableRef, java.util.Optional<String>> trackedElementClass) {
         if (stmt.anyNode(ChainNormalizer::isTailOrInit)) {
-            stmt.eachNode(ChainNormalizer::refuseACutBeforeAToManyRead);
+            stmt.eachNode(ChainNormalizer::refuseACutBeforeAJoin);
         }
         return stmt.rewriteNodes(n -> true, n -> normalized(n, ctx, trackedElementClass));
     }
@@ -82,11 +82,11 @@ public final class ChainNormalizer {
         }
         if (r instanceof TypedNativeCall c && Pure.AT_COLLECTION_TAIL.contains(c.callee().id())
                 && isAnExtentsChain(c.args().get(0))) {
-            return withoutFirst(c.args().get(0), c.info());
+            return withoutFirst(aRowAnObject(c.args().get(0)), c.info());
         }
         if (r instanceof TypedNativeCall c && Pure.AT_COLLECTION_INIT.contains(c.callee().id())
                 && isAnExtentsChain(c.args().get(0))) {
-            return withoutLast(c.args().get(0), c.info());
+            return withoutLast(aRowAnObject(c.args().get(0)), c.info());
         }
         if (r instanceof TypedNativeCall c && c.args().size() == 2
                 && Comparisons.EQUAL.contains(c.callee().id())) {
@@ -205,27 +205,59 @@ public final class ChainNormalizer {
         };
     }
 
-    /** {@code tail()} and {@code init()} cut objects, and a to-many property read of them joins a row a value beneath
-     *  the cut, which would then count those rows. Refused until a cut is made before the join. */
-    private static void refuseACutBeforeAToManyRead(TypedSpec n) {
+    /** {@code tail()} and {@code init()} cut rows, which are the objects only where each object is one row: over an
+     *  extent that is filtered, sorted and cut ({@link #aRowAnObject}), and where no function over the objects left joins
+     *  rows to them. Anything else is refused until a cut is made over objects. */
+    private static void refuseACutBeforeAJoin(TypedSpec n) {
         List<TypedSpec> parts = n.children();
-        boolean cutThenRead = parts.stream().anyMatch(source -> cutsByTailOrInit(source) && parts.stream()
-                .anyMatch(other -> other != source && other.anyNode(ChainNormalizer::readsAToMany)));
-        if (cutThenRead) {
-            CatalogFeature feature = switch (n) {
-                case TypedGroupBy g -> CatalogFeature.QUERY_GROUP_BY;
-                case TypedFilter f -> CatalogFeature.QUERY_FILTER;
-                default -> CatalogFeature.PROJECTION;
-            };
-            throw new NotImplementedException(feature, "tail() and init() of a class's objects before a read of a"
-                    + " to-many property of theirs are not supported yet: the objects would be cut by their joined"
-                    + " rows");
+        if (parts.stream().anyMatch(source -> cutsByTailOrInit(source)
+                && parts.stream().anyMatch(other -> other != source && joinsRows(other)))) {
+            throw cutOfJoinedRows(n);
         }
     }
 
-    private static boolean readsAToMany(TypedSpec n) {
-        return (n instanceof TypedPropertyAccess || n instanceof com.legend.compiler.spec.typed.TypedMilestonedAccess)
-                && n.info().multiplicity().isMany();
+    /** {@code chain}, where it is a row an object: an extent, and over it only sorts, filters and cuts that join no rows.
+     *  A navigation or a map answers rows that are no object each, so neither is such a step. */
+    private static TypedSpec aRowAnObject(TypedSpec chain) {
+        TypedSpec at = chain;
+        while (!(at instanceof com.legend.compiler.spec.typed.TypedGetAll)) {
+            TypedSpec step = ClassSorts.classSortOf(at) instanceof TypedSortBy sort ? sort : at;
+            List<TypedSpec> parts = step.children();
+            if (!(step instanceof TypedSortBy || handsItsObjectsOn(step))
+                    || parts.subList(1, parts.size()).stream().anyMatch(ChainNormalizer::joinsRows)) {
+                throw cutOfJoinedRows(step);
+            }
+            at = parts.get(0);
+        }
+        return chain;
+    }
+
+    /** Whether {@code step} answers objects of its source, each as it was and in the order they came: a filter, a cut, a
+     *  {@code toOneMany()}. The sorts beneath such a step still order what it answers. */
+    private static boolean handsItsObjectsOn(TypedSpec step) {
+        return step instanceof TypedFilter || step instanceof TypedDrop
+                || step instanceof com.legend.compiler.spec.typed.TypedLimit
+                || step instanceof com.legend.compiler.spec.typed.TypedSlice || isToOneMany(step);
+    }
+
+    private static NotImplementedException cutOfJoinedRows(TypedSpec reader) {
+        CatalogFeature feature = switch (reader) {
+            case TypedGroupBy g -> CatalogFeature.QUERY_GROUP_BY;
+            case TypedFilter f -> CatalogFeature.QUERY_FILTER;
+            default -> CatalogFeature.PROJECTION;
+        };
+        return new NotImplementedException(feature, "tail() and init() of a class's objects are supported over the"
+                + " class's objects filtered, sorted by a key and cut, where no to-many property is read beneath the"
+                + " cut or in a function over the objects left: only there is each object one row for the cut to"
+                + " count");
+    }
+
+    /** Whether {@code part} of a function over objects joins rows to them: it reads a to-many property, or answers many
+     *  values an object. */
+    private static boolean joinsRows(TypedSpec part) {
+        return part.anyNode(n -> (n instanceof TypedPropertyAccess
+                || n instanceof com.legend.compiler.spec.typed.TypedMilestonedAccess) && n.info().multiplicity().isMany())
+                || part instanceof TypedLambda value && value.body().getLast().info().multiplicity().isMany();
     }
 
     private static boolean cutsByTailOrInit(TypedSpec chain) {
@@ -295,9 +327,7 @@ public final class ChainNormalizer {
                     order.add(sort);
                 }
                 at = sort.source();
-            } else if (at instanceof TypedFilter || at instanceof TypedDrop
-                    || at instanceof com.legend.compiler.spec.typed.TypedLimit
-                    || at instanceof com.legend.compiler.spec.typed.TypedSlice) {
+            } else if (handsItsObjectsOn(at)) {
                 at = at.children().get(0);
             } else {
                 return order;

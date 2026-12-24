@@ -93,6 +93,16 @@ class ClassOrderFunctionsIntegrationTest {
                 ids("->sortBy(x|$x.id)->sortBy(x|$x.id == 1 || $x.id == 3)" + functions.replace('~', '|')));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "->init()                               | 2 4 1",
+            "->last()                               | 3",
+            "->reverse()                            | 3 1 4 2"})
+    void aToOneManyBetweenTwoSortsKeepsTheirOrder(String functions, String ids) {
+        assertEquals(List.of(ids.split(" ")),
+                ids("->sortBy(x|$x.id)->toOneMany()->sortBy(x|$x.id == 1 || $x.id == 3)" + functions));
+    }
+
     /** The first and the last object have two tasks each: a cut that counted joined rows would keep one of them. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
@@ -113,8 +123,12 @@ class ClassOrderFunctionsIntegrationTest {
             "->tail()->map(x~$x.tasks.title)                                                     | PROJECTION",
             "->tail()->filter(x~$x.tasks.title == 'a')->project([x~$x.id], ['id'])               | QUERY_FILTER",
             "->init()->filter(x~$x.tasks->isNotEmpty())->project([x~$x.id], ['id'])              | QUERY_FILTER",
-            "->init()->groupBy([x~$x.id], [agg(x~$x.tasks.title, y~$y->count())], ['id', 'c'])   | QUERY_GROUP_BY"})
-    void aToManyReadInAFunctionOverTheCutObjectsIsRefused(String functions, CatalogFeature feature) {
+            "->init()->groupBy([x~$x.id], [agg(x~$x.tasks.title, y~$y->count())], ['id', 'c'])   | QUERY_GROUP_BY",
+            "->filter(x~$x.tasks.title->isNotEmpty())->init()->project([x~$x.id], ['id'])        | QUERY_FILTER",
+            ".tasks->sortBy(k~$k.title)->init()->project([k~$k.title], ['t'])                    | PROJECTION",
+            ".tasks->sortBy(k~$k.title)->tail()->project([k~$k.title], ['t'])                    | PROJECTION",
+            "->map(x~$x.tasks)->sortBy(k~$k.title)->init()->project([k~$k.title], ['t'])         | PROJECTION"})
+    void aCutOfRowsThatAreNoObjectEachIsRefused(String functions, CatalogFeature feature) {
         assertEquals(feature, NotImplementedException.featureOf(assertThrows(NotImplementedException.class,
                 () -> firstCells("->sortBy(x|$x.id)" + functions.replace('~', '|')))));
     }
