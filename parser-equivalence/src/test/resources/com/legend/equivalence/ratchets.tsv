@@ -310,6 +310,8 @@ own_corpus.matched:src/test/java/com/legend/integration/GraphFetchCheckedIntegra
 
 own_corpus.matched:src/test/java/com/legend/integration/IncludeDataSpaceTest.java	17
 
+own_corpus.matched:src/test/java/com/legend/integration/IncludedExtendingSetTest.java	8
+
 own_corpus.matched:src/test/java/com/legend/integration/InheritanceIntegrationTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrationTest.java	6
