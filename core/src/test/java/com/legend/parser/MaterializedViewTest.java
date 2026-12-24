@@ -257,6 +257,24 @@ class MaterializedViewTest {
                 + " materialized view has not read yet"), e.getMessage());
     }
 
+    /** A view is read as a dataset is: as it was at a batch, and by the record of its batches, each under the columns
+     *  the same read of a dataset shows. And a view's function may read the record of a dataset's batches. */
+    @Test
+    void aViewsPastAndItsRecordAreReadAsADatasets() {
+        ModelContext ctx = Compiler.compileModel(MODEL);
+        String at = "->forVectorJSON('{\"m__Views\": {\"batchId\": 2}}')";
+        for (String view : List.of("m::Views.QUOTES_BY_SYMBOL", "m::Views.BUSY")) {
+            assertEquals(names(ctx, "|#I{" + view + "}#"), names(ctx, "|#I{" + view + "}#" + at), view);
+            assertEquals(names(ctx, "|#I{m::Feed.QUOTE|metadata}#"), names(ctx, "|#I{" + view + "|metadata}#"), view);
+        }
+        assertEquals(names(ctx, "|#I{m::Views.BUSY}#"), names(ctx, "|#>{m::DB.BUSY}#" + at), "through a store");
+        String model = FEED + "Ingest m::Views\n[\n  BATCHES( |#I{m::Feed.QUOTE|metadata}#->select(~[table_name,"
+                + " table_batch_id]) ) pk=[ table_batch_id ] writeMode=BatchMilestoned;\n]\n" + STORE;
+        assertEquals(List.of(), Compiler.compileErrors(model));
+        assertEquals(List.of("table_name", "table_batch_id", "LAKE_DIGEST", "LAKE_IN_ID", "LAKE_OUT_ID"),
+                names(Compiler.compileModel(model), "|#I{m::Views.BATCHES}#"));
+    }
+
     /** A name is looked up in one order, a view found where a table of its ingest would be: a store that reaches a view
      *  through one store it includes, and a table of the same name through a later one, reads the view, whoever asks; and
      *  the table where the two are the other way round. */
