@@ -1200,18 +1200,18 @@ final class AssociationJoins {
         // The predicate function: the AssociationBinding for the assoc,
         // searched across the INCLUDE CLOSURE (own mapping wins; audit V3:
         // the qualified YZ entries live in an included assoc mapping)
+        // a dropped/poisoned property route often lands here (the assoc
+        // fallback) — surface the recorded reason (the per-ASSOCIATION
+        // poison, or the class-keyed)
+        var withheld = ctx.mappingAssociationPoison(cs.mappingFqn(), assoc.qualifiedName())
+                .or(() -> ctx.mappingPoison(cs.mappingFqn(), cs.classFqn()));
         var binding = associationBindingInClosure(cs.mappingFqn(),
                 assoc.qualifiedName())
-                .orElseThrow(() -> new MappingResolutionException("association '"
+                .orElseThrow(() -> com.legend.model.Withheld.refusing(new MappingResolutionException("association '"
                         + assoc.qualifiedName() + "' is not mapped in mapping '"
                         + cs.mappingFqn() + "'"
-                        // a dropped/poisoned property route often lands here
-                        // (the assoc fallback) — surface the recorded reason
-                        // (the per-ASSOCIATION poison, or the class-keyed)
-                        + ctx.mappingAssociationPoison(cs.mappingFqn(), assoc.qualifiedName())
-                                .or(() -> ctx.mappingPoison(cs.mappingFqn(), cs.classFqn()))
-                                .map(r -> " (" + r + ")").orElse(""),
-                        assoc.qualifiedName()));
+                        + withheld.map(r -> " (" + r.reason() + ")").orElse(""),
+                        assoc.qualifiedName()), withheld.orElse(null)));
         var fns = ctx.findFunction(binding.predicateFunctionFqn());
         if (fns.size() != 1) {
             throw new IllegalStateException("resolver bug: association predicate '"

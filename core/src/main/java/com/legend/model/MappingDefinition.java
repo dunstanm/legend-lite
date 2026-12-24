@@ -64,7 +64,7 @@ public record MappingDefinition(
      * contributes (bucket &rarr; witnesses).
      */
     public record NormalizationFacts(
-            java.util.Map<PoisonKey, String> poisons,
+            java.util.Map<PoisonKey, Withheld> poisons,
             java.util.Map<String, List<String>> mixedUnions,
             java.util.Map<String, List<KeyThread>> unionKeyThreads,
             java.util.Map<String, List<String>> unionMembers,

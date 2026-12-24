@@ -80,7 +80,7 @@ class SourcelessPureMappingTest {
             throw new AssertionError("the sourceless mapping must not NPE", npe);
         }
         String reason = ctx.mappingPoison("my::M", "my::Person")
-                .orElseThrow(() -> new AssertionError("the class is refused when a query needs it (S21)"));
+                .orElseThrow(() -> new AssertionError("the class is refused when a query needs it (S21)")).reason();
         assertTrue(reason.contains("~src"), reason);
     }
 }
