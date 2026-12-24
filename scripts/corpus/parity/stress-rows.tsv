@@ -5698,6 +5698,40 @@ stress::UJ_PaymentReconItems / UJ_PaymentReconItems_suite / expected_rows	same	s
 stress::UJ_ReconItemLinks / UJ_ReconItemLinks_suite / expected_rows	same	same		a10-src-tgt-ids b6-primarykey q-projection
 stress::UJ_StructuredProductInstrument / UJ_StructuredProductInstrument_suite / expected_rows	same	same		b2-filter q-projection
 stress::UJ_SwapInstrument / UJ_SwapInstrument_suite / expected_rows	same	same		b2-filter q-projection
+stress::UO_ArmAll / UO_ArmAll_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection
+stress::UO_ArmAllTds / UO_ArmAllTds_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection
+stress::UO_ArmDayElseEmpty / UO_ArmDayElseEmpty_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmDayElseEqual / UO_ArmDayElseEqual_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmDayElseGroup / UO_ArmDayElseGroup_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-groupby q-projection
+stress::UO_ArmDayElseSort / UO_ArmDayElseSort_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmDayThenEmpty / UO_ArmDayThenEmpty_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmDayThenEqual / UO_ArmDayThenEqual_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmDayThenGroup / UO_ArmDayThenGroup_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-groupby q-projection
+stress::UO_ArmDayThenSort / UO_ArmDayThenSort_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmKindElseEmpty / UO_ArmKindElseEmpty_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmKindElseEqual / UO_ArmKindElseEqual_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmKindElseGroup / UO_ArmKindElseGroup_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-groupby q-projection
+stress::UO_ArmKindElseSort / UO_ArmKindElseSort_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmKindThenEmpty / UO_ArmKindThenEmpty_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmKindThenEqual / UO_ArmKindThenEqual_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmKindThenGroup / UO_ArmKindThenGroup_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-groupby q-projection
+stress::UO_ArmKindThenSort / UO_ArmKindThenSort_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNoteElseEmpty / UO_ArmNoteElseEmpty_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNoteElseEqual / UO_ArmNoteElseEqual_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNoteElseGroup / UO_ArmNoteElseGroup_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-groupby q-projection
+stress::UO_ArmNoteElseSort / UO_ArmNoteElseSort_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNoteThenEmpty / UO_ArmNoteThenEmpty_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNoteThenEqual / UO_ArmNoteThenEqual_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNoteThenGroup / UO_ArmNoteThenGroup_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-groupby q-projection
+stress::UO_ArmNoteThenSort / UO_ArmNoteThenSort_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNumElseEmpty / UO_ArmNumElseEmpty_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNumElseEqual / UO_ArmNumElseEqual_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNumElseGroup / UO_ArmNumElseGroup_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-groupby q-projection
+stress::UO_ArmNumElseSort / UO_ArmNumElseSort_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNumThenEmpty / UO_ArmNumThenEmpty_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNumThenEqual / UO_ArmNumThenEqual_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
+stress::UO_ArmNumThenGroup / UO_ArmNumThenGroup_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-groupby q-projection
+stress::UO_ArmNumThenSort / UO_ArmNumThenSort_suite / expected_rows	same	same		a3-dynafunction a5-enum-transformer q-projection q-query-filter
 stress::UO_Downcast / UO_Downcast_suite / expected_rows	same	same		e6-operation-union q-projection
 stress::UO_DowncastTds / UO_DowncastTds_suite / expected_rows	same	same		e6-operation-union q-projection
 stress::UO_Inheritance / UO_Inheritance_suite / expected_rows	same	same		e6-operation-union q-projection
