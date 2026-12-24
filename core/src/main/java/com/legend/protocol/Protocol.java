@@ -3291,98 +3291,25 @@ public final class Protocol {
      *  "dataspace-testref"); the plain store form emits no type key. */
     public record PTestData(String storePath,
                             @com.legend.base.Nullable com.legend.protocol.SourceInfo storeSpan,
-                            PTestPayload data,
+                            PEmbeddedDataValue data,
                             @com.legend.base.Nullable String pointerType,
                             @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) {
         /** The plain store form every pre-dataspace caller builds. */
         public PTestData(String storePath,
-                @com.legend.base.Nullable com.legend.protocol.SourceInfo storeSpan, PTestPayload data,
+                @com.legend.base.Nullable com.legend.protocol.SourceInfo storeSpan, PEmbeddedDataValue data,
                 @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) {
             this(storePath, storeSpan, data, null, sourceInformation);
         }
     }
 
-    /** A test-data payload / format-prefixed assertion payload. */
-    public sealed interface PTestPayload {
-        /** {@code (JSON) '...'} — an externalFormat blob. */
-        record ExternalFormat(String contentType, String data,
-                              @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
-                implements PTestPayload {
-        }
-
-        /** {@code some::DataElement} — a reference; {@code refType} null
-         *  spells {@code DATA} on the wire, {@code DATASPACE} for the
-         *  {@code DataspaceTestData #{...}#} island form (ZTailProbe
-         *  "dataspace-testref"). */
-        record Reference(String path, @com.legend.base.Nullable String refType,
-                         @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
-                implements PTestPayload {
-            public Reference(String path,
-                    @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) {
-                this(path, null, sourceInformation);
-            }
-        }
-
-        /** {@code Relation #{ path: cols rows }#} — a relationAccessor. */
-        record RelationElements(List<RelationElement> elements,
-                                @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
-                implements PTestPayload {
-            public RelationElements {
-                elements = List.copyOf(elements);
-            }
-        }
-
-        /** One relation block: dotted path, column names, string-valued rows. */
-        record RelationElement(List<String> columns, List<String> paths,
-                               List<List<String>> rows,
-                               @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) {
-            public RelationElement {
-                columns = List.copyOf(columns);
-                paths = List.copyOf(paths);
-                rows = rows.stream().map(List::copyOf).toList();
-            }
-        }
-
-        /** {@code ModelStore #{ FQN: ExternalFormat #{...}# }#} — modelStore data. */
-        record ModelStoreData(List<ModelEmbedded> modelData,
-                              @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
-                implements PTestPayload {
-            public ModelStoreData {
-                modelData = List.copyOf(modelData);
-            }
-        }
-
-        /** One {@code FQN: ExternalFormat #{ contentType: '...'; data: '...'; }#}. */
-        record ModelEmbedded(String model, ExternalFormat data,
-                             @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) {
-        }
-
-        /** {@code Relational #{ schema.table: 'csv'; }#} — relationalCSVData. */
-        record RelationalCsv(List<CsvTable> tables,
-                             @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
-                implements PTestPayload {
-            public RelationalCsv {
-                tables = List.copyOf(tables);
-            }
-        }
-
-        /** One CSV table: schema, table, concatenated values; span =
-         *  {@code schema.table:}..values end (the ';' excluded). */
-        record CsvTable(String schema, String table,
-                        /** as {@link PRelationalCsvTable#values} */
-                        @com.legend.base.Nullable String values,
-                        @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) {
-        }
-    }
-
     /** One {@code functionTest}: {@code id | call(args) => expected;} — span includes the
-     *  semicolon. */
+     *  semicolon; the assertion's id is always {@code "default"}, the grammar having no place for another. */
     public record PFunctionTest(String id,
                                 @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation,
                                 List<PTestParam> parameters,
                                 /** none when the JSON's assertions are empty (the engine prints {@code => ;}); the
                                  *  grammar always writes one */
-                                @com.legend.base.Nullable PAssertion assertion,
+                                @com.legend.base.Nullable PTestAssertion assertion,
                                 /** the test's documentation ({@code AtomicTest.doc}), read and printed as the
                                  *  engine does ({@code id 'doc' | ...}) */
                                 @com.legend.base.Nullable String doc) {
@@ -3392,28 +3319,8 @@ public final class Protocol {
 
         /** No documentation. */
         public PFunctionTest(String id, @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation,
-                List<PTestParam> parameters, PAssertion assertion) {
+                List<PTestParam> parameters, PTestAssertion assertion) {
             this(id, sourceInformation, parameters, assertion, null);
-        }
-    }
-
-    /** The test's single assertion, id always {@code "default"} on the wire. */
-    public sealed interface PAssertion {
-        /** {@code => expr} — equalTo spanning the expected value. */
-        record EqualTo(com.legend.protocol.spec.ValueSpecification expected,
-                       @com.legend.base.Nullable com.legend.protocol.SourceInfo span) implements PAssertion {
-        }
-
-        /** {@code => (JSON) '...'} — equalToJson with an externalFormat expected. */
-        record EqualToJson(PTestPayload.ExternalFormat expected,
-                           @com.legend.base.Nullable com.legend.protocol.SourceInfo span) implements PAssertion {
-        }
-
-        /** {@code => Relation #{...}#} — equalToRelation; the expected object is the bare
-         *  columns/paths/rows shape (no _type), spanning the island CONTENT; the
-         *  assertion spans {@code Relation}..{@code }#}. */
-        record EqualToRelation(PTestPayload.RelationElement expected,
-                               @com.legend.base.Nullable com.legend.protocol.SourceInfo span) implements PAssertion {
         }
     }
 

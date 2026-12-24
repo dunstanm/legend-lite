@@ -3196,11 +3196,8 @@ public final class MappingProtocolParser implements TokenStreamCursor {
             p = eol + 1;
             while (semiPos < 0 && p < end) {
                 int rEol = lineEnd(src, p, end);
+                // a blank line is a row of one empty cell, as legend-engine's grammar has it
                 String line = src.substring(p, rEol).strip();
-                if (line.isEmpty()) {
-                    p = rEol + 1;
-                    continue;
-                }
                 boolean last = line.endsWith(";");
                 if (last) {
                     semiPos = p + src.substring(p, rEol).lastIndexOf(';');

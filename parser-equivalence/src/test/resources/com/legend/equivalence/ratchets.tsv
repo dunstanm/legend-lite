@@ -135,6 +135,8 @@ own_corpus.matched:src/test/java/com/legend/compiler/element/PureModelContextTes
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/AmbiguousOverloadMessageTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/compiler/spec/BodyScanTest.java	10
+
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CaptureStressTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.java	45
@@ -215,6 +217,8 @@ own_corpus.matched:src/test/java/com/legend/edge/PureOnlyTextsEditionTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/equalitymeasure/EqualityMeasure.java	2
 
+own_corpus.matched:src/test/java/com/legend/error/RefusalFeatureTest.java	16
+
 own_corpus.matched:src/test/java/com/legend/exec/ContainsOverloadTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/exec/ContentBundleTest.java	4
@@ -253,6 +257,8 @@ own_corpus.matched:src/test/java/com/legend/ide/ModelIndexerTest.java	56
 
 own_corpus.matched:src/test/java/com/legend/ide/ModelOrchestratorTest.java	4
 
+own_corpus.matched:src/test/java/com/legend/integration/AbsentArgumentIntegrationTest.java	5
+
 own_corpus.matched:src/test/java/com/legend/integration/AbstractDatabaseTest.java	25
 
 own_corpus.matched:src/test/java/com/legend/integration/AssociationIntegrationTest.java	100
@@ -265,7 +271,11 @@ own_corpus.matched:src/test/java/com/legend/integration/CsvJsonColumnTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationTest.java	2
 
-own_corpus.matched:src/test/java/com/legend/integration/DeclaredChainRuntimeTest.java	64
+own_corpus.matched:src/test/java/com/legend/integration/DatePartMappingIntegrationTest.java	5
+
+own_corpus.matched:src/test/java/com/legend/integration/DayOfWeekDatesIntegrationTest.java	5
+
+own_corpus.matched:src/test/java/com/legend/integration/DeclaredChainRuntimeTest.java	66
 
 own_corpus.matched:src/test/java/com/legend/integration/DeclaredQuotedTableH2Test.java	4
 
@@ -273,7 +283,7 @@ own_corpus.matched:src/test/java/com/legend/integration/DeliveryFixtures.java	4
 
 own_corpus.matched:src/test/java/com/legend/integration/DuckDBIntegrationTest.java	262
 
-own_corpus.matched:src/test/java/com/legend/integration/DynaFunctionIntegrationTest.java	98
+own_corpus.matched:src/test/java/com/legend/integration/DynaFunctionIntegrationTest.java	101
 
 own_corpus.matched:src/test/java/com/legend/integration/EdgeCasesGoldenTest.java	1
 
@@ -283,7 +293,11 @@ own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.ja
 
 own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java	43
 
+own_corpus.matched:src/test/java/com/legend/integration/FloatToDecimalIntegrationTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/integration/FoldCheckerTest.java	1
+
+own_corpus.matched:src/test/java/com/legend/integration/FunctionSuitesTest.java	31
 
 own_corpus.matched:src/test/java/com/legend/integration/GetCheckerTest.java	3
 
@@ -295,15 +309,17 @@ own_corpus.matched:src/test/java/com/legend/integration/InheritanceIntegrationTe
 
 own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrationTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	6
+own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	8
 
-own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	38
+own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	39
 
 own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	28
 
 own_corpus.matched:src/test/java/com/legend/integration/LetSharingTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/LineSetRowsTest.java	18
+
+own_corpus.matched:src/test/java/com/legend/integration/ListWithoutEmptyIntegrationTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/M2M2RTabularTest.java	15
 
@@ -325,7 +341,11 @@ own_corpus.matched:src/test/java/com/legend/integration/MetamodelStoreSubstituti
 
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelStoreTest.java	2
 
+own_corpus.matched:src/test/java/com/legend/integration/MilestonedGroupByTest.java	6
+
 own_corpus.matched:src/test/java/com/legend/integration/ModelToModelNavigationTest.java	39
+
+own_corpus.matched:src/test/java/com/legend/integration/NullableColumnInAMappingIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/OrElseTest.java	4
 
@@ -349,9 +369,15 @@ own_corpus.matched:src/test/java/com/legend/integration/RenderCsvIntegrationTest
 
 own_corpus.matched:src/test/java/com/legend/integration/SQLiteIntegrationTest.java	2
 
-own_corpus.matched:src/test/java/com/legend/integration/ServiceTestParametersTest.java	14
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestDocumentsTest.java	54
+
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestExecutionsTest.java	35
+
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestParametersTest.java	17
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java	5
+
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestRelationRowsTest.java	21
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestStoresTest.java	12
 
@@ -359,9 +385,13 @@ own_corpus.matched:src/test/java/com/legend/integration/ServiceTestSubstringTest
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestUnjudgedAssertionTest.java	6
 
+own_corpus.matched:src/test/java/com/legend/integration/StoreNullArmIntegrationTest.java	7
+
 own_corpus.matched:src/test/java/com/legend/integration/StoreSubstitutionIntegrationTest.java	12
 
 own_corpus.matched:src/test/java/com/legend/integration/StreamingIntegrationTest.java	5
+
+own_corpus.matched:src/test/java/com/legend/integration/SubclassSetLineIntegrationTest.java	13
 
 own_corpus.matched:src/test/java/com/legend/integration/TimeseriesLibraryTest.java	17
 
@@ -469,11 +499,13 @@ own_corpus.matched:src/test/java/com/legend/normalizer/ValidationLineTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ViewsByEditionTest.java	8
 
+own_corpus.matched:src/test/java/com/legend/normalizer/WrittenNamesTest.java	18
+
 own_corpus.matched:src/test/java/com/legend/parser/CleanSheetProtocolShapeTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/parser/DocumentationTest.java	16
 
-own_corpus.matched:src/test/java/com/legend/parser/ElementParserTest.java	143
+own_corpus.matched:src/test/java/com/legend/parser/ElementParserTest.java	149
 
 own_corpus.matched:src/test/java/com/legend/parser/SectionGrammarRegistryTest.java	1
 

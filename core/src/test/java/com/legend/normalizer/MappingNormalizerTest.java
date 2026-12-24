@@ -2685,7 +2685,7 @@ class MappingNormalizerTest {
         java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
         for (var el : normalized.elements()) {
             if (el instanceof MappingDefinition md) {
-                md.facts().poisons().forEach((k, v) -> out.put(md.qualifiedName() + "::" + k, v));
+                md.facts().poisons().forEach((k, v) -> out.put(md.qualifiedName() + "::" + k, v.reason()));
             }
         }
         return out;
@@ -5094,10 +5094,10 @@ class MappingNormalizerTest {
         assertEquals("name",
                 ((com.legend.protocol.spec.CString) getCall.parameters().get(1)).value());
 
-        // Typed cast target @String.
+        // Typed cast target @String, written by its full name: nothing resolves what the normalizer wrote.
         com.legend.protocol.spec.TypeAnnotation.Named typeAnn =
                 (com.legend.protocol.spec.TypeAnnotation.Named) toCall.parameters().get(1);
-        assertEquals("String",
+        assertEquals("meta::pure::metamodel::type::String",
                 ((com.legend.protocol.TypeExpression.NameRef) typeAnn.type()).name());
     }
 
