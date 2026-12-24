@@ -41,7 +41,10 @@ public final class DuckDbSpellings {
     /** decode(blob): a CAST of the blob to VARCHAR ESCAPES quotes and non-printables (\x22), never the text itself
      *  (batch 72b). */
     public static SqlWriter decodeBase64(SqlWriter writer, List<SqlExpr> a) {
-        return writer.append("decode(from_base64(").expr(a.get(0), 0).append("))");
+        writer.append("decode(from_base64(");
+        // the text and its padding by ||, which an absent text makes absent (concat reads it as an empty one)
+        return (a.get(0) instanceof SqlExpr.Call c && c.fn() == com.legend.sql.SqlFn.CONCAT
+                ? writer.join(c.args(), " || ", (w, part) -> w.expr(part, 9)) : writer.expr(a.get(0), 0)).append("))");
     }
 
     /** make_timestamp wants DOUBLE seconds; (part, value) otherwise. */

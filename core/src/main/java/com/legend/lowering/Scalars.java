@@ -367,18 +367,15 @@ final class Scalars {
                     if (!checked(n)) {
                         return shifted;
                     }
-                    SqlExpr boundError = SqlExpr.Call.of(SqlFn.ERROR,
-                            new SqlExpr.RaiseText(com.legend.sql.RaiseKind.SHIFT_OUT_OF_RANGE, List.of()));
                     if (args.get(1) instanceof SqlExpr.IntLit sh) {
-                        return sh.value() < 0 || sh.value() > 62 ? boundError : shifted;
+                        return sh.value() < 0 || sh.value() > 62 ? SqlExpr.Call.of(SqlFn.ERROR,
+                                new SqlExpr.RaiseText(com.legend.sql.RaiseKind.SHIFT_OUT_OF_RANGE, List.of())) : shifted;
                     }
-                    // non-literal shift: bound guards AT RUNTIME in SQL
-                    // (deep-audit H4 — the laundering pct remap is deleted)
-                    return new SqlExpr.Case(List.of(new SqlExpr.Case.When(
-                            SqlExpr.Call.of(SqlFn.AND,
-                                    SqlExpr.Call.of(SqlFn.GREATER_EQUAL, args.get(1), new SqlExpr.IntLit(0)),
-                                    SqlExpr.Call.of(SqlFn.LESS_EQUAL, args.get(1), new SqlExpr.IntLit(62))),
-                            shifted)), boundError, SqlExpr.Reason.OPERATOR);
+                    // the test is of the counts it refuses, so a count that is absent shifts to nothing
+                    return guarded(SqlExpr.Call.of(SqlFn.OR,
+                            SqlExpr.Call.of(SqlFn.LESS, args.get(1), new SqlExpr.IntLit(0)),
+                            SqlExpr.Call.of(SqlFn.GREATER, args.get(1), new SqlExpr.IntLit(62))),
+                            new SqlExpr.RaiseText(com.legend.sql.RaiseKind.SHIFT_OUT_OF_RANGE, List.of()), shifted);
                 });
             }
         }
@@ -2813,6 +2810,10 @@ final class Scalars {
         }
         if (out.isEmpty()) {
             return value;
+        }
+        if (checked(n) && !(start instanceof SqlExpr.IntLit)) {
+            // the check refuses a start before the text, so no start is left to clamp
+            value = new SqlExpr.Call(SqlFn.SUBSTRING_AS_GIVEN, ((SqlExpr.Call) value).args());
         }
         SqlExpr cond = out.get(0);
         for (int i = 1; i < out.size(); i++) {

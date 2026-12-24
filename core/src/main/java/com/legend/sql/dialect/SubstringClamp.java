@@ -28,8 +28,12 @@ public final class SubstringClamp extends SqlRewriter {
             SqlExpr st = c.args().get(1);
             SqlExpr clamped = st instanceof SqlExpr.IntLit il
                     ? (il.value() < 1 ? new SqlExpr.IntLit(1) : st)
-                    : SqlExpr.Call.of(SqlFn.GREATEST, st,
-                            new SqlExpr.IntLit(1));
+                    : mayBeAbsentAlone(st, c.args().get(0))
+                    // (DuckDB's greatest skips a NULL, and a substring from no position is none)
+                    ? new SqlExpr.Case(List.of(new SqlExpr.Case.When(
+                            SqlExpr.Call.of(SqlFn.LESS, st, new SqlExpr.IntLit(1)), new SqlExpr.IntLit(1))), st,
+                            SqlExpr.Reason.DIALECT)
+                    : SqlExpr.Call.of(SqlFn.GREATEST, st, new SqlExpr.IntLit(1));
             if (clamped != st) {
                 List<SqlExpr> a2 = new ArrayList<>(c.args());
                 a2.set(1, clamped);
@@ -37,5 +41,17 @@ public final class SubstringClamp extends SqlRewriter {
             }
         }
         return super.expr(e);
+    }
+
+    /** Whether {@code start} may be NULL where {@code text} is not: it reads a column that may be, and that the text does
+     *  not read (a position found in the text itself is NULL with it). */
+    private static boolean mayBeAbsentAlone(SqlExpr start, SqlExpr text) {
+        return start instanceof SqlExpr.Column c
+                ? c.type() instanceof com.legend.sql.TypeFact.Typed t && t.nullable() && !reads(text, c)
+                : start.children().stream().anyMatch(child -> mayBeAbsentAlone(child, text));
+    }
+
+    private static boolean reads(SqlExpr e, SqlExpr.Column column) {
+        return e.equals(column) || e.children().stream().anyMatch(child -> reads(child, column));
     }
 }
