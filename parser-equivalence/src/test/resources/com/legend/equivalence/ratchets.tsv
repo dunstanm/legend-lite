@@ -339,7 +339,7 @@ own_corpus.matched:src/test/java/com/legend/integration/InheritanceSetsExpressio
 
 own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrationTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	30
+own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	44
 
 own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	44
 
@@ -519,7 +519,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/ConstraintMessageByEditio
 
 own_corpus.matched:src/test/java/com/legend/normalizer/EngineArrayRulesTest.java	5
 
-own_corpus.matched:src/test/java/com/legend/normalizer/EngineMappingRulesTest.java	43
+own_corpus.matched:src/test/java/com/legend/normalizer/EngineMappingRulesTest.java	44
 
 own_corpus.matched:src/test/java/com/legend/normalizer/EngineRelationalRulesTest.java	28
 
@@ -541,7 +541,7 @@ own_corpus.matched:src/test/java/com/legend/normalizer/MappingCheckedByEditionTe
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingClosuresTest.java	11
 
-own_corpus.matched:src/test/java/com/legend/normalizer/MappingNormalizerTest.java	392
+own_corpus.matched:src/test/java/com/legend/normalizer/MappingNormalizerTest.java	389
 
 own_corpus.matched:src/test/java/com/legend/normalizer/MappingRecordTest.java	19
 
@@ -948,6 +948,8 @@ own_corpus.rejected:src/test/java/com/legend/integration/IncludeDataSpaceTest.ja
 own_corpus.rejected:src/test/java/com/legend/integration/InheritanceIntegrationTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/integration/JsonM2MChainIntegrationTest.java	4
+
+own_corpus.rejected:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	2
 
