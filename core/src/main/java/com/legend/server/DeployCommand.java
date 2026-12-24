@@ -43,21 +43,21 @@ final class DeployCommand {
               --duckdb-library FILE  as the server's
             Each access point becomes a view, or a function where it takes parameters, in a schema named for its data
             product (trades::Desk.positions is trades__desk.positions). It answers what legend-lite answers for
-            #P{trades::Desk.positions}# on that deployment, whoever reads it, and legend-lite's own reads do not use it.
+            #P{trades::Desk.positions}# on that deployment, and legend-lite's own reads do not use it.
               SELECT * FROM trades__desk.positions
               SELECT * FROM trades__desk.trades_at('XLON')          on Snowflake: FROM TABLE(trades__desk.trades_at('XLON'))
             A function's parameter is one value or none of a String, an Integer, a Float, a Boolean, a StrictDate or a
             DateTime. On Snowflake an argument is written in its parameter's own type: 1.5::FLOAT, NULL::VARCHAR,
             '2026-12-24 09:00:00'::TIMESTAMP_NTZ.
-            A view answers the same whatever its reader's session has set: its time zone, the day its weeks begin, how
-            it writes and reads a date, which way it sorts. So a view holds only what a reader with every such setting
-            turned another way has been shown to read as legend-lite does: comparisons, arithmetic, texts, the clock,
-            a date's parts, arithmetic and text, a member of a document, counts, sums, averages, the least and the
-            most, sorts, limits, joins. An access point that holds anything else is refused by name: currentUserId(),
-            parseDate, format, convertTimeZone, a list or a document made in it, a percentile among them.
-            On DuckDB a view answers as its reader's own queries do under settings the reader's own session changed
-            (default_collation, default_order, integer_division and the like): legend-lite's answer is the answer under
-            DuckDB's defaults. On Postgres and Snowflake a view follows no setting of its reader's.
+            On Postgres and Snowflake a view answers the same whatever its reader's session has set: its time zone, the
+            day its weeks begin, how it writes and reads a date, where no value sorts. On DuckDB a view answers as its
+            reader's own queries do under settings the reader's own session changed (default_collation, default_order,
+            integer_division and the like): legend-lite's answer is the answer under DuckDB's defaults.
+            A view holds only what a reader with those settings turned another way has been shown to read as
+            legend-lite does: comparisons, arithmetic, texts, the clock, a date's parts, arithmetic and text, a member
+            of a document, counts, sums, averages, the least and the most, sorts, limits, inner joins. An access point
+            that holds anything else is refused by name: currentUserId(), parseDate, format, convertTimeZone, a list
+            or a document made in it, a percentile, a left join among them.
             Prints, as CSV, a line for each access point: its path, the name it is deployed under, and view or function.
             One whose target is another engine is left out, and says so. A view or a function of an earlier deploy whose
             access point the model no longer has, or no longer has here, stays where it is, and is listed as left over; one

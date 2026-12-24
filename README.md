@@ -341,8 +341,8 @@ SELECT * FROM trades__desk.positions;
 SELECT * FROM trades__desk.trades_at('XLON');          -- on Snowflake: FROM TABLE(trades__desk.trades_at('XLON'))
 ```
 
-A view answers what legend-lite answers for `#P{trades::Desk.positions}#` on that deployment, whoever reads it, and
-legend-lite's own reads do not use it. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again
+A view answers what legend-lite answers for `#P{trades::Desk.positions}#` on that deployment, and legend-lite's own
+reads do not use it. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again
 does, what is refused, and who may read.
 
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read

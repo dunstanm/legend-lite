@@ -88,10 +88,11 @@ class DeployedAccessPointsDuckDbTest extends DeployedAccessPoints {
         }
     }
 
-    /** {@inheritDoc} The settings by which a statement of a reader's own changes how DuckDB reads or evaluates every text
-     *  of SQL. A DuckDB file keeps no setting, and there is no account, database or profile to give a reader one: only
-     *  the reader's own program sets it, for every query it runs, a view's with them. DuckDB takes others of the kind
-     *  that it does not list ({@code error_on_division_by_zero} among them), and the same holds of those. */
+    /** {@inheritDoc} The settings by which a reader's own session changes how DuckDB reads or evaluates every text of
+     *  SQL. A DuckDB file keeps no setting, and no account, database or role gives a reader one: only the reader's own
+     *  program sets it, or the startup file of the reader's own shell, for every query it runs, a view's with them.
+     *  DuckDB takes others of the kind that it does not list ({@code error_on_division_by_zero} among them), and the
+     *  same holds of those. */
     @Override
     java.util.Map<String, String> theReadersOwn() {
         String asked = "a statement of the reader's own has DuckDB read or evaluate every text of SQL another way";
