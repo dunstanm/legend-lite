@@ -6067,7 +6067,7 @@ stress::VN_TimeBucket / VN_TimeBucket_suite / expected_rows	same	same		a5-enum-t
 stress::VN_TimesDecimal / VN_TimesDecimal_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_TimesFloat / VN_TimesFloat_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_TimesPi / VN_TimesPi_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
-stress::VN_ToDecimal / VN_ToDecimal_suite / expected_rows	same	wrong	a value differs	a5-enum-transformer b6-primarykey q-projection
+stress::VN_ToDecimal / VN_ToDecimal_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_ToDegrees / VN_ToDegrees_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_ToFloat / VN_ToFloat_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_ToLower / VN_ToLower_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
@@ -6185,7 +6185,7 @@ stress::VP_TimeBucket / VP_TimeBucket_suite / expected_rows	same	same		a5-enum-t
 stress::VP_TimesDecimal / VP_TimesDecimal_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_TimesFloat / VP_TimesFloat_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_TimesPi / VP_TimesPi_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
-stress::VP_ToDecimal / VP_ToDecimal_suite / expected_rows	same	wrong	a value differs	a5-enum-transformer b6-primarykey q-projection
+stress::VP_ToDecimal / VP_ToDecimal_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_ToDegrees / VP_ToDegrees_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_ToFloat / VP_ToFloat_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_ToLower / VP_ToLower_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
