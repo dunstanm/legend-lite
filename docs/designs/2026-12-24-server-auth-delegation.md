@@ -12,8 +12,8 @@ The user, 2026-12-24: "I mean we need currentUserId in views and udtfs that how 
 wasm and python build in on client side / Server needs to do auth delegation as the original user".
 
 `currentUserId()` is the database's own answer wherever lite writes it: `current_user` on Postgres, `CURRENT_USER()` on
-Snowflake, `SESSION_USER()` on BigQuery, `current_user()` on Databricks. So a row-level filter is right exactly when the
-database session is the caller's. Who the database sees today (read at `12cc8b50`):
+Snowflake, `SESSION_USER()` on BigQuery, `current_user()` on Databricks. So a row-level filter can be right only when
+the database session is the caller's. Who the database sees today (read at `12cc8b50`):
 
 | Who sends the SQL | Who the database sees |
 |---|---|
@@ -27,17 +27,22 @@ the server reaches a database that has users today, but for one that asks for no
 same account.
 
 **What "the session is the caller's" has to mean,** tried by hand on Postgres 16 (2026-12-24). The reader is alice. A
-view, and a function with its owner's rights as step 3 deploys one, each keep the rows whose owner is `session_user`:
+view, and a function with its owner's rights as step 3 deploys one, each keep the rows whose owner is the user, written
+either way Postgres has. Whose rows each answered:
 
-| How the session became alice's | The view answers | The function answers |
-|---|---|---|
-| Signed in as alice, with a password or with a Kerberos ticket | alice's rows | alice's rows |
-| Signed in as a shared account, then `SET ROLE alice` | the shared account's rows | the shared account's rows |
-| Signed in as a superuser, then `SET SESSION AUTHORIZATION alice` | alice's rows | alice's rows |
+| The session | View, `current_user` | View, `session_user` | Function, `current_user` | Function, `session_user` |
+|---|---|---|---|---|
+| Signed in as alice, by a password or by a Kerberos ticket | alice's | alice's | its owner's | alice's |
+| A shared account, then `SET ROLE alice` | alice's | the shared account's | its owner's | the shared account's |
+| A superuser, then `SET SESSION AUTHORIZATION alice` | alice's | alice's | its owner's | alice's |
 
-`SET SESSION AUTHORIZATION` was refused to every account but a superuser. (With `current_user` in place of
-`session_user` the view was right in all three and the function wrong in all three: inside it, that is its owner.) What
-step 3 measures of its own views governs them; this table only says which sessions can be right at all.
+`SET SESSION AUTHORIZATION` was refused to every account but a superuser. Two things follow.
+
+- **Lite's own SQL and a view are right in a session that is alice's,** with the `current_user` lite writes.
+- **A function with its owner's rights can see its reader only as `session_user`,** which `SET ROLE` does not change.
+  So a deployed function is right only where its text says `session_user`, which is step 3's to write (#562, whose
+  review found that it answers its owner today), and only in a session signed in as the reader. This page builds that
+  session and leans on step 3 for that word.
 
 **What legend-engine does** (read at the pin, 4.145.0, not recalled):
 
@@ -88,18 +93,21 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 ```
 
 1. **One door, two ways to say who is calling,** each the company's own: a token of its single sign-on
-   (`Authorization: Bearer`), or a Kerberos ticket (`Authorization: Negotiate`, which a browser in the company's domain
-   sends by itself). Never a cookie, so no other page can make a browser send either. Lite makes no sign-in page, no
-   token and no list of users.
+   (`Authorization: Bearer`), or a Kerberos ticket (`Authorization: Negotiate`). Lite makes no sign-in page, no token
+   and no list of users. A token is put in the request by the page's own code, never by the browser as a cookie is, so
+   no other page can make a browser send it. A ticket the browser does send by itself. So with tickets the server's
+   check of which pages may call it is what keeps another page out: there it allows only the pages it was started
+   with, a page on the same machine only where the server listens to that machine alone, and it lets those pages read
+   an answer asked for with a ticket.
 2. **The database decides who the caller is.** A token is handed to the database as the sign-in; lite does not check
    it. A ticket is first accepted by the server, with a key of its own in the company's Kerberos: that is how it
    receives the ticket the caller delegated to it, which then signs in to the database. The database refuses a token or
    a ticket that is forged or expired, and the caller is answered `401` in its words. The server holds no password for
    any database, so it can never read more than its caller can.
 3. **A token or a ticket goes only to a database named when the server started** (`--as-caller-on`), and a token only
-   over TLS or on the same machine. A model travels in the request, and it names its database: without the list, a
-   model could send its reader's token to a host of its author's choosing. A database not on the list is refused by
-   name before anything is sent.
+   on the same machine or over TLS that checks the database's certificate and name. A model travels in the request,
+   and it names its database: without the list, a model could send its reader's token to a host of its author's
+   choosing. A database not on the list is refused by name before anything is sent.
 4. **At the server every sign-in is the caller's.** A connection's `auth:` in the model says how its operator's
    commands sign in (`load`, `deploy`), from the operator's environment. The server never reads those secrets. A
    connection that needs no sign-in (DuckDB, a database in memory) is opened as today.
@@ -151,16 +159,18 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
    databases the Lakehouse lands on; a ticket reaches Postgres alone. Downside: the Postgres must be one that takes a
    token, and a page has to get the token and carry it. *Or Kerberos first:* a browser sends the ticket by itself, a
    Postgres of one's own takes it, and it is legend-engine's own way. Downside: Postgres only; the server needs a key
-   and the right to be delegated to; its test needs a Kerberos server in the build, a test-only jar.
+   and the right to be delegated to; because the browser sends it by itself, the server's list of pages is all that
+   keeps another page from using it; its test needs a Kerberos server in the build, a test-only jar.
 2. **A token is checked by the database alone** (recommended). Downside: a bad token costs a refused sign-in, not a
    cheap refusal at the server; routes that reach no database (compile, plan, saved queries) stay as open as they are,
    and their user stays `anonymous`. *Or lite checks it first,* against the single sign-on's keys: every route is
    guarded and a name is known. Downside: lite becomes a judge of who somebody is, with an address, keys and an
    audience to configure and to get wrong, and either a new jar in the server or a signature check of lite's own.
 3. **Become the user by signing in as them** (recommended), never by a shared account that switches to them.
-   Measured above: `SET ROLE` gives the wrong rows, and the switch that is right needs the server to hold a
-   superuser's password. Downside: each database is set up once to accept the tokens or tickets, and a sign-in costs
-   8 to 12 ms on Postgres where the switch cost 0.2 ms.
+   Measured above: after `SET ROLE` a view is right, but no function with its owner's rights can see its reader; the
+   switch that is right everywhere needs the server to hold a superuser's password; and either way the server holds an
+   account that can become anyone. Downside: each database is set up once to accept the tokens or tickets, and a
+   sign-in costs 8 to 12 ms on Postgres where the switch cost 0.2 ms.
 4. **The door says who signs in, not the model** (recommended): one connection serves the operator's `load` and the
    callers' reads. Downside: a new difference from legend-engine, whose server follows the model's `auth:` (only its
    `DelegatedKerberos` means the caller), with its register row; a model cannot ask the server for a shared account.
@@ -190,9 +200,9 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 ## The phases, each one the user can stop after
 
 1. **Postgres, nothing kept,** with the way the user's people sign in: a token as assumed, or a ticket. The header
-   (which an allowed page may then send), the list of databases, the sign-in, the refusals, and for a token the browser
-   client's `LiteServer` taking one from its page. Refused by name: every other database's sign-in, the other way in, a
-   token with no name in it, a host not listed.
+   (which an allowed page may then send), the list of databases, the sign-in, the refusals; for a token the browser
+   client's `LiteServer` taking one from its page, for a ticket the rule of item 1 for pages. Refused by name: every
+   other database's sign-in, the other way in, a token with no name in it, a host not listed.
 2. **Kept sessions,** with their limit and their measurement.
 3. **Snowflake.** It needs, once, from an administrator of the test account: one integration and a second user.
 4. **BigQuery and Databricks,** each with its own Lakehouse step: neither is opened by lite at all today.
@@ -203,8 +213,11 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 - **With every pull request, on Postgres 16 with two users:**
   - one request, sent as alice and as bob: each gets her own rows, through `currentUserId()` in the query and through a
     row policy of the database's own; the two plans are the same bytes and name neither;
+  - a view and a function that step 3's `deploy` made, read in a session opened as the server opens alice's and
+    bob's: each gets her own rows (once step 3 has landed with `session_user` in its functions);
   - no header, a wrong token or ticket, a token with no name, a database not listed: each refused by name with `401`,
-    and for the first and the last nothing reached the database;
+    and for the first and the last nothing reached the database; with tickets, a page the server was not started with
+    is refused before its ticket is read;
   - after each request no session is left in the database; once sessions are kept, bob is never lent alice's, and a
     session is closed when its token or ticket ends;
   - the token is in no plan, no line of the query log and no error.
