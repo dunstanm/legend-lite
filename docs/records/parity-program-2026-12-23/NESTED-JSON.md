@@ -32,5 +32,5 @@ are `stress::NJ_*` in `99-nested-services.pure`.
 | 2 | the test runner: a JSON document is taken for a runtime of one JSON connection, not for a chain of mappings |
 | 1 | the first of a list fetched over a chain (`q-graph-fetch`) |
 
-    before: features in scope 197: right in lite 179; pairs right in lite 1891 of 2004; tests 6581
-    after:  features in scope 214: right in lite 179; pairs right in lite 1891 of 2080; tests 6823
+    before: features in scope 197: right in lite 182; pairs right in lite 1913 of 2004; tests 6581
+    after:  features in scope 214: right in lite 182; pairs right in lite 1913 of 2080; tests 6823
