@@ -51,6 +51,7 @@ final class JavaWriter {
     private final Map<String, Set<String>> typesByPackage = new HashMap<>();
     private final Map<String, Shape> byJavaType = new HashMap<>();
     private final List<String> twice = new ArrayList<>();
+    private final Map<String, Map<String, String>> madeUp = new HashMap<>();
     private final boolean bean;
     private final boolean record;
     private final boolean fluent;
@@ -105,6 +106,56 @@ final class JavaWriter {
 
     private String impl(Shape shape) {
         return model.implementation(shape);
+    }
+
+    /** The getter of {@code p} as a bean names it. */
+    private String beanGetter(Prop p) {
+        boolean flag = o.on(Knob.PRIMITIVES) && p.required() && "boolean".equals(p.primitive());
+        String get = (flag ? "is" : "get") + Names.capitalized(p.javaName());
+        return OBJECTS_OWN.contains(get) ? get + "_" : get;
+    }
+
+    /**
+     * The name the writer makes up for a member of {@code p}: {@code add} and {@code addAll}, a builder's methods
+     * for a list, and {@code get}, a record's getter beside its components. Each is chosen once for the family of
+     * classes {@code path} is in, since those types inherit and implement each other's methods and must agree: it
+     * is no property's name among them, and no two of them are one name over the same parameter types.
+     */
+    private String madeUp(String path, String member, Prop p) {
+        List<String> family = model.family(path);
+        Map<String, String> names = madeUp.get(family.get(0));
+        if (names == null) {
+            names = new HashMap<>();
+            Set<String> properties = model.familyNames(path);
+            Set<String> signatures = new TreeSet<>();
+            for (String each : family) {
+                for (Prop q : model.all(each)) {
+                    String of = q.owner() + "." + q.pureName();
+                    String called = Names.capitalized(q.javaName());
+                    if (q.many() && !names.containsKey("add:" + of)) {
+                        names.put("add:" + of, free("add" + called, "(" + q.elementType() + ")", properties,
+                                signatures));
+                        names.put("addAll:" + of, free("addAll" + called, "(java.util.Collection)", properties,
+                                signatures));
+                    }
+                    if (record && !fluent && !names.containsKey("get:" + of)) {
+                        names.put("get:" + of, free(beanGetter(q), "()", properties, signatures));
+                    }
+                }
+            }
+            madeUp.put(family.get(0), names);
+        }
+        return java.util.Objects.requireNonNull(names.get(member + ":" + p.owner() + "." + p.pureName()));
+    }
+
+    /** {@code wanted}, with {@code _} added until it is no property's name and, over {@code parameters}, no name
+     *  made up before it. */
+    private static String free(String wanted, String parameters, Set<String> properties, Set<String> signatures) {
+        String name = wanted;
+        while (properties.contains(name) || !signatures.add(name + parameters)) {
+            name += "_";
+        }
+        return name;
     }
 
     /** {@code name}, with {@code _} added until it is none of {@code taken}, which then holds it too. */
@@ -205,6 +256,11 @@ final class JavaWriter {
             return s.ref(type);
         }
 
+        /** Notes a method this type declares, by its name and its parameters' types. */
+        private void declares(String called, String... types) {
+            s.method(called, List.of(types));
+        }
+
         private String at(String annotation) {
             return "@" + t(annotation);
         }
@@ -262,16 +318,8 @@ final class JavaWriter {
             if (fluent) {
                 return p.javaName();
             }
-            String get = ("boolean".equals(primitive(p)) ? "is" : "get") + Names.capitalized(p.javaName());
-            if (OBJECTS_OWN.contains(get)) {
-                get += "_";
-            }
             // a record's components are methods of their own names: a getter beside them takes a name none has
-            Set<String> components = record ? model.familyNames(path) : Set.of();
-            while (components.contains(get)) {
-                get += "_";
-            }
-            return get;
+            return record ? madeUp(path, "get", p) : beanGetter(p);
         }
 
         private static String setter(Prop p) {
@@ -520,10 +568,21 @@ final class JavaWriter {
                     Shape of = byJavaType.get(type);
                     Constant named = of == null ? null : of.constants().stream()
                             .filter(k -> k.pureName().equals(e.value())).findFirst().orElse(null);
-                    yield named == null ? null : t(type) + "." + named.javaName();
+                    yield named == null ? null : constant(type, named.javaName());
                 }
                 default -> null;
             };
+        }
+
+        /** The enumeration {@code type}'s value {@code constant}, where a field starts with it. Where a property
+         *  is named as the first package of the type's full name, that name would be read as the field, so the type
+         *  is named where only a type can stand. */
+        private String constant(String type, String constant) {
+            String written = t(type);
+            int dot = written.indexOf('.');
+            return dot > 0 && s.hides(written.substring(0, dot))
+                    ? t("java.lang.Enum") + ".valueOf(" + written + ".class, " + Names.literal(constant) + ")"
+                    : written + "." + constant;
         }
 
         /** The Java of the number the model writes as {@code digits}, held as {@code type}: null where that type
@@ -562,7 +621,7 @@ final class JavaWriter {
         String enumeration() {
             typeDoc("enumeration");
             typeAnnotations(false);
-            s.open("public enum " + name);
+            s.openType("public enum " + name);
             List<Constant> constants = shape.constants();
             for (int i = 0; i < constants.size(); i++) {
                 Constant c = constants.get(i);
@@ -586,16 +645,19 @@ final class JavaWriter {
             }
             String held = free("pureName", members);
             s.line("private final " + string() + " " + held + ";").blank();
+            s.constructor(List.of(string()));
             s.open(name + "(" + string() + " pureName)").line("this." + held + " = pureName;").close().blank();
             s.javadoc(o.on(Knob.JAVADOC) ? List.of("The value's name in the model.") : List.of());
             if (o.is(Knob.JSON, "jackson")) {
                 s.line(at("com.fasterxml.jackson.annotation.JsonValue"));
             }
+            declares("pureName");
             s.open("public " + string() + " pureName()").line("return this." + held + ";").close().blank();
             s.javadoc(o.on(Knob.JAVADOC) ? List.of("The value the model names {@code pureName}.") : List.of());
             if (o.is(Knob.JSON, "jackson")) {
                 s.line(at("com.fasterxml.jackson.annotation.JsonCreator"));
             }
+            declares("fromPureName", string());
             s.open("public static " + name + " fromPureName(" + string() + " pureName)");
             s.open("for (" + name + " value : values())");
             s.open("if (value." + held + ".equals(pureName))").line("return value;").close().close();
@@ -626,7 +688,7 @@ final class JavaWriter {
             if (!shape.isAbstract()) {
                 permits.add(impl(shape));
             }
-            s.open("public " + (sealed ? "sealed " : parentSealed ? "non-sealed " : "") + "interface " + name
+            s.openType("public " + (sealed ? "sealed " : parentSealed ? "non-sealed " : "") + "interface " + name
                     + (parents.isEmpty() ? "" : " extends " + String.join(", ", parents))
                     + (sealed ? " permits " + String.join(", ", permits) : ""));
             if (o.on(Knob.PURE_PATH)) {
@@ -634,19 +696,24 @@ final class JavaWriter {
             }
             for (Prop p : shape.own().stream().filter(p -> model.all(path).contains(p)).toList()) {
                 propDoc(p, "The model's");
-                s.declaration(returned(p) + " " + getter(p) + "();").blank();
+                declares(getter(p));
+                s.line(returned(p) + " " + getter(p) + "();").blank();
             }
             for (Prop p : model.all(path)) {
                 boolean mine = shape.own().contains(p);
                 if (bean && o.is(Knob.SETTERS, "void") && mine) {
-                    s.declaration("void " + setter(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
+                    declares(setter(p), type(p));
+                    s.line("void " + setter(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
                 } else if (bean && o.is(Knob.SETTERS, "fluent")) {
-                    s.declaration(name + " " + setter(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
+                    declares(setter(p), type(p));
+                    s.line(name + " " + setter(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
                 } else if (!bean && o.on(Knob.WITHERS)) {
-                    s.declaration(name + " " + wither(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
+                    declares(wither(p), type(p));
+                    s.line(name + " " + wither(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
                 }
             }
             if (o.on(Knob.BUILDER) && !shape.isAbstract()) {
+                declares("builder");
                 s.open("static " + builderOf(impl(shape)) + " builder()").line("return " + impl(shape) + ".builder();")
                         .close();
             }
@@ -686,11 +753,14 @@ final class JavaWriter {
                     components.add(String.join(" ", fieldAnnotations(p)) + (fieldAnnotations(p).isEmpty() ? "" : " ")
                             + typed(p) + " " + p.javaName());
                 }
-                s.signature("public record " + name, components, implementing + " {");
+                s.typeSignature("public record " + name, components, implementing + " {");
                 s.indent();
+                // a record declares a method of each component's name and a constructor of them all, unwritten
+                all.forEach(p -> declares(p.javaName()));
+                s.constructor(all.stream().map(this::type).toList());
                 recordBody(all, implementation);
             } else {
-                s.open("public " + modifiers(parent, isAbstract, implementation) + "class " + name
+                s.openType("public " + modifiers(parent, isAbstract, implementation) + "class " + name
                         + (parent == null ? "" : " extends " + t(model.shape(parent).javaType())) + implementing
                         + permits(implementation));
                 classBody(parent, inherited, declared, all, isAbstract, implementation);
@@ -755,12 +825,14 @@ final class JavaWriter {
             }
             String visible = isAbstract ? "protected " : "public ";
             if (bean) {
+                s.constructor(List.of());
                 s.open(visible + name + "()").close().blank();
             }
             if (!bean || o.on(Knob.ALL_ARGS) && !all.isEmpty()) {
                 constructor(visible, inherited, declared, all, parent != null);
             }
             if (bean && o.on(Knob.COPY_CONSTRUCTOR)) {
+                s.constructor(List.of(name));
                 s.open(visible + name + "(" + name + " other)");
                 if (parent != null) {
                     // named as its superclass, so that it is the superclass's copying constructor Java picks and
@@ -772,6 +844,7 @@ final class JavaWriter {
                 s.close().blank();
             }
             if (o.on(Knob.BUILDER) && !isAbstract) {
+                declares("builder");
                 s.open("public static " + builderName() + " builder()").line("return new " + builderName() + "();").close().blank();
             }
             for (Prop p : declared) {
@@ -806,6 +879,7 @@ final class JavaWriter {
                 s.close().blank();
             }
             if (o.on(Knob.BUILDER)) {
+                declares("builder");
                 s.open("public static " + builderName() + " builder()").line("return new " + builderName() + "();").close().blank();
             }
             for (Prop p : all) {
@@ -846,6 +920,7 @@ final class JavaWriter {
             } else if (!bean && o.is(Knob.JSON, "jsonb")) {
                 s.line(at("jakarta.json.bind.annotation.JsonbCreator"));
             }
+            s.constructor(all.stream().map(this::type).toList());
             s.signature(visible + name, parameters(all, !bean), " {");
             s.indent();
             if (hasParent && !inherited.isEmpty()) {
@@ -867,6 +942,7 @@ final class JavaWriter {
             if (p.deprecated()) {
                 s.line(at("java.lang.Deprecated"));
             }
+            declares(getter(p));
             s.open("public " + returned(p) + " " + getter(p) + "()");
             s.line("return " + (optional(p) ? t("java.util.Optional") + ".ofNullable(this." + p.javaName() + ")"
                     : "this." + p.javaName()) + ";");
@@ -881,6 +957,7 @@ final class JavaWriter {
             if (implementation || !mine) {
                 s.line(override());
             }
+            declares(setter(p), type(p));
             s.open("public " + (chained ? name : "void") + " " + setter(p) + "(" + typed(p) + " " + p.javaName()
                     + ")");
             boolean bounded = o.is(Knob.VALIDATE, "multiplicity") && p.many() && (p.lower() > 0 || p.upper() != null);
@@ -911,6 +988,7 @@ final class JavaWriter {
             if (implementation) {
                 s.line(override());
             }
+            declares(wither(p), type(p));
             s.open("public " + name + " " + wither(p) + "(" + typed(p) + " " + p.javaName() + ")");
             s.signature("return new " + name, all.stream().map(q -> q == p ? p.javaName() : read(q, declared))
                     .toList(), ";");
@@ -928,6 +1006,7 @@ final class JavaWriter {
                     .toList();
             if (o.on(Knob.EQUALS) && (!asksParent || !compared.isEmpty())) {
                 s.line(override());
+                declares("equals", t("java.lang.Object"));
                 s.open("public boolean equals(" + t("java.lang.Object") + " o)");
                 s.open("if (this == o)").line("return true;").close();
                 s.open(asksParent ? "if (!super.equals(o))" : "if (o == null || getClass() != o.getClass())")
@@ -954,6 +1033,7 @@ final class JavaWriter {
                 }
                 s.close().blank();
                 s.line(override());
+                declares("hashCode");
                 s.open("public int hashCode()");
                 List<String> hashed = new ArrayList<>();
                 if (asksParent) {
@@ -966,6 +1046,7 @@ final class JavaWriter {
             }
             if (o.on(Knob.TO_STRING)) {
                 s.line(override());
+                declares("toString");
                 s.open("public " + string() + " toString()");
                 Map<String, String> parts = new java.util.LinkedHashMap<>();
                 if (hasParent) {
@@ -997,6 +1078,7 @@ final class JavaWriter {
             if (overrides) {
                 s.line(override());
             }
+            declares("toBuilder");
             s.open("public " + builderName() + " toBuilder()");
             s.line("return new " + builderName() + "()" + (all.isEmpty() ? ";" : ""));
             for (int i = 0; i < all.size(); i++) {
@@ -1016,7 +1098,7 @@ final class JavaWriter {
             }
             String builder = builderName();
             Shape parent = above == null ? null : model.shape(above);
-            s.open("public static " + (leaf ? "final " : "") + "class " + builder + (parent == null ? ""
+            s.openType("public static " + (leaf ? "final " : "") + "class " + builder + (parent == null ? ""
                     : " extends " + t(parent.javaType()) + "." + (parent.javaName().equals("Builder") ? "Builder_"
                             : "Builder")));
             for (Prop p : all) {
@@ -1024,23 +1106,28 @@ final class JavaWriter {
                 s.line("private " + (p.many() ? collection(p) : element(p)) + " " + p.javaName()
                         + (starts == null ? "" : " = " + starts) + ";");
             }
-            s.blank().open((leaf ? "private " : "protected ") + builder + "()").close().blank();
+            s.blank().constructor(List.of());
+            s.open((leaf ? "private " : "protected ") + builder + "()").close().blank();
             for (Prop p : all) {
                 String field = "this." + p.javaName();
                 if (p.many()) {
                     String values = t("java.util.Collection") + "<? extends " + element(p) + ">";
                     overridden(known, p);
+                    declares(p.javaName(), values);
                     s.open("public " + builder + " " + p.javaName() + "(" + values + " " + p.javaName() + ")");
                     s.line(field + " = " + p.javaName() + " == null ? " + emptyCollection() + " : "
                             + mutableCopy(p.javaName()) + ";").line("return this;").close().blank();
                     overridden(known, p);
+                    declares(adder("add", p), element(p));
                     s.open("public " + builder + " " + adder("add", p) + "(" + element(p) + " value)");
                     s.line(field + ".add(value);").line("return this;").close().blank();
                     overridden(known, p);
+                    declares(adder("addAll", p), values);
                     s.open("public " + builder + " " + adder("addAll", p) + "(" + values + " values)");
                     s.line(field + ".addAll(values);").line("return this;").close().blank();
                 } else {
                     overridden(known, p);
+                    declares(p.javaName(), element(p));
                     s.open("public " + builder + " " + p.javaName() + "(" + element(p) + " " + p.javaName() + ")");
                     s.line(field + " = " + p.javaName() + ";").line("return this;").close().blank();
                 }
@@ -1048,6 +1135,7 @@ final class JavaWriter {
             if (above != null) {
                 s.line(override());
             }
+            declares("build");
             s.open("public " + name + " build()");
             List<String> given = new ArrayList<>();
             for (Prop p : all) {
@@ -1070,12 +1158,7 @@ final class JavaWriter {
         /** The builder's method that adds to the list {@code p}: a name no property of the class's family has, so
          *  the builders above and below, whose methods it overrides or is overridden by, name it alike. */
         private String adder(String verb, Prop p) {
-            String called = verb + Names.capitalized(p.javaName());
-            Set<String> taken = model.familyNames(path);
-            while (taken.contains(called)) {
-                called += "_";
-            }
-            return called;
+            return madeUp(path, verb, p);
         }
 
         private void overridden(List<Prop> known, Prop p) {
@@ -1088,7 +1171,7 @@ final class JavaWriter {
             if (o.on(Knob.JAVADOC)) {
                 s.javadoc(List.of("Each property's name in the model."));
             }
-            s.open("public static final class " + nested("Fields"));
+            s.openType("public static final class " + nested("Fields"));
             Set<String> taken = new TreeSet<>();
             for (Prop p : all) {
                 String constant = Names.upperSnake(p.javaName());
@@ -1097,7 +1180,8 @@ final class JavaWriter {
                 }
                 s.line("public static final " + string() + " " + constant + " = " + Names.literal(p.pureName()) + ";");
             }
-            s.blank().open("private " + nested("Fields") + "()").close().close().blank();
+            s.blank().constructor(List.of());
+            s.open("private " + nested("Fields") + "()").close().close().blank();
         }
     }
 }

@@ -136,6 +136,12 @@ final class Zoo {
             Class hard::Size { v: String[0..1]; }
             Class hard::SerializedName { v: String[0..1]; }
             Class hard::IllegalArgumentException { v: String[0..1]; }
+            Class hard::Enum { v: String[0..1]; }
+            Class hard::locals::Thing { uses: hard::Uses[0..1]; hard: String[0..1]; E: String[0..1]; state: hard::E[1] = hard::E.value; }
+            Class hard::locals::Uses { other: hard::Uses[0..1]; }
+            Class hard::Rooted { hard: String[0..1]; E: String[0..1]; Enum: String[0..1]; state: hard::E[1] = hard::E.value; }
+            Class hard::Accents { 'é': String[*]; 'é_': String[*]; 'addÉ': String[0..1]; 'naïve name': String[0..1]; }
+            Class hard::Three { x: String[0..1]; x_: String[0..1]; getX: String[0..1]; tag: String[*]; tag_: Integer[*]; addAllTag: String[0..1]; }
             Association hard::Peers { peers: hard::Locals[*]; peerOf: hard::Locals[*]; }
             """;
 

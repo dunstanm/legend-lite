@@ -86,8 +86,18 @@ class TrickyModelsTest {
         List<String> aPackage = refused("Class a::Foo { x: String[1]; }\nClass a::Foo::Bar { y: String[1]; }\n",
                 Map.of());
         assertEquals(1, aPackage.size(), aPackage.toString());
-        assertTrue(aPackage.get(0).startsWith("a::Foo: its Java type is named as the Java package a.Foo is, which"
-                + " holds a::Foo::Bar"), aPackage.get(0));
+        assertTrue(aPackage.get(0).startsWith("a::Foo: its Java type a.Foo is named as the Java package that holds"
+                + " a::Foo::Bar"), aPackage.get(0));
+        // an implementation is a type written as much as its interface is
+        String beside = "Class a::Foo { x: String[1]; }\nClass a::FooImpl::Bar { y: String[1]; }\n";
+        String named = "a::Foo: its Java type a.FooImpl is named as the Java package that holds a::FooImpl::Bar (a"
+                + " type and a package cannot share a name: give one a package of its own, or the implementations"
+                + " another impl-suffix)";
+        assertEquals(List.of(named), refused(beside, Map.of("inheritance", "interfaces")));
+        assertEquals(List.of(named), refused(beside + "Class a::Sub extends a::Foo { z: String[1]; }\n",
+                Map.of("preset", "record")));
+        assertEquals(Set.of("a/Foo.java", "a/FooImpl/Bar.java"), sources(beside, Map.of()).keySet());
+        assertEquals(4, sources(beside, Map.of("inheritance", "interfaces", "impl-suffix", "Default")).size());
         List<String> byCase = refused("Class a::Foo { x: String[1]; }\nClass a::FOO { y: String[1]; }\n", Map.of());
         assertEquals(1, byCase.size(), byCase.toString());
         assertTrue(byCase.get(0).contains("is also written for"), byCase.get(0));
@@ -149,13 +159,57 @@ class TrickyModelsTest {
     }
 
     @Test
-    void twoMembersOfOneSignatureAreRefusedByName() {
-        // the names made up for the two lists' adders meet: nothing the writer can name apart
-        String model = "Class n::T { tag: String[*]; tag_: String[*]; addTag: String[0..1]; }\n";
-        List<String> reasons = refused(model, Map.of("style", "immutable", "builder", "true"));
-        assertEquals(List.of("n::T: its Java type T would declare addTag_(String) twice, for two of its properties'"
-                + " names make one member (rename one in the model, or exclude the class)"), reasons);
-        assertEquals(Set.of("n/T.java"), sources(model, Map.of("style", "immutable")).keySet());
+    void namesMadeUpForTwoMembersNeverMeet() throws Exception {
+        // each list's adder would be addTag_ were it named alone; one name over one parameter type is given once
+        String same = "Class n::T { tag: String[*]; tag_: String[*]; addTag: String[0..1]; }\n";
+        String built = sources(same, Map.of("style", "immutable", "builder", "true")).get("n/T.java");
+        assertTrue(built.contains(" addTag_(String value)") && built.contains(" addTag__(String value)"), built);
+        loaded(same, Map.of("style", "immutable", "builder", "true"));
+        // Java compares parameters without their type arguments: a collection of text and one of numbers are one
+        loaded("Class n::T { tag: String[*]; tag_: Integer[*]; addAllTag: String[0..1]; }\n",
+                Map.of("style", "immutable", "builder", "true"));
+        // letters outside ASCII are letters
+        loaded("Class n::T { 'é': String[*]; 'é_': String[*]; 'addÉ': String[0..1]; }\n",
+                Map.of("style", "bean", "builder", "true"));
+        // a record's getters beside components named as getters
+        loaded("Class n::T { x: String[0..1]; x_: String[0..1]; getX: String[0..1]; }\n",
+                Map.of("style", "record", "accessors", "bean"));
+    }
+
+    @Test
+    void aTypeToldOfOneMemberTwiceKeepsIt() {
+        Src file = new Src("p", Set.of(), "    ");
+        file.openType("class T");
+        file.method("add", List.of("java.util.Collection<? extends String>"));
+        file.method("add", List.of("String"));
+        file.constructor(List.of("T"));
+        file.method("T", List.of("T"));
+        assertEquals(List.of(), file.twice(), "a name over other parameter types, and a method named as its type");
+        file.method("add", List.of("java.util.Collection<? extends Long>"));
+        file.constructor(List.of("T"));
+        file.openType("class Inner");
+        file.method("add", List.of("String"));
+        file.close();
+        assertEquals(List.of("add(java.util.Collection)", "a constructor (T)"), file.twice());
+        file.open("void body()");
+        assertThrows(IllegalStateException.class, () -> file.method("inside", List.of()));
+    }
+
+    @Test
+    void aPropertyNamedAsThePackageLeavesAnEnumerationsDefaultReadable() throws Exception {
+        String model = """
+                Enum trade::Status { OPEN, CLOSED }
+                Class trade::Fill { trade: String[1]; Status: String[0..1]; state: trade::Status[1] = trade::Status.CLOSED; }
+                """;
+        for (Map<String, String> settings : List.<Map<String, String>>of(Map.of("style", "bean"),
+                Map.of("style", "immutable", "builder", "true"))) {
+            ClassLoader loader = loaded(model, settings);
+            Object fill = settings.containsKey("builder")
+                    ? call(call(call(loader.loadClass("trade.Fill").getMethod("builder").invoke(null), "trade", "t"),
+                            "build"), "getState")
+                    : call(made(loader, "trade.Fill"), "getState");
+            assertEquals("CLOSED", fill.toString(), settings.toString());
+        }
     }
 
     @Test

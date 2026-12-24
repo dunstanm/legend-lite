@@ -9,15 +9,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * One Java file being written: its lines, and the imports its types need. A type is named by {@link #ref}, which
  * answers its simple name and imports it, or its full name where the simple one already means another type here: a
- * type of the file's package, a nested type, or one imported before. It also knows each method and constructor a type
- * of the file declares, by name and parameter types, and keeps every one declared a second time ({@link #twice}):
- * Java refuses such a type, so whoever writes the file refuses it first, by name.
+ * type of the file's package, a nested type, or one imported before. It is also told each method and constructor a
+ * type of the file declares, by name and parameter types, and keeps every one declared a second time
+ * ({@link #twice}): Java refuses such a type, so whoever writes the file refuses it first, by name.
  */
 final class Src {
     private final String packageName;
@@ -33,12 +31,6 @@ final class Src {
     /** A body that is open: a type's holds the members declared in it so far. */
     private record Scope(boolean type, Set<String> members) {
     }
-
-    private static final Pattern TYPE = Pattern.compile("(?:^|\\s)(?:class|interface|enum|record)\\s+\\w+");
-    private static final Pattern MEMBER = Pattern.compile("(?:.*[\\s>\\]])?(\\w+)\\((.*)\\)(?:\\s+throws\\s.*)?;?");
-    private static final Pattern MODIFIER = Pattern.compile("\\b(?:public|protected|private|static|final|abstract)\\b");
-    private static final Pattern TEXT = Pattern.compile("\"(?:\\\\.|[^\"\\\\])*\"");
-    private static final Pattern ANNOTATION = Pattern.compile("@[\\w.]+(?:\\([^()]*\\))?");
 
     Src(String packageName, Set<String> typesOfThePackage, String unit) {
         this.packageName = packageName;
@@ -90,9 +82,18 @@ final class Src {
         return line("");
     }
 
+    /** Opens the body of a method, a constructor or a statement. */
     Src open(String text) {
         line(text + " {");
-        begin(text);
+        scopes.add(new Scope(false, Set.of()));
+        depth++;
+        return this;
+    }
+
+    /** Opens the body of a class, an interface, an enumeration or a record. */
+    Src openType(String text) {
+        line(text + " {");
+        scopes.add(new Scope(true, new TreeSet<>()));
         depth++;
         return this;
     }
@@ -113,10 +114,15 @@ final class Src {
         return line(text);
     }
 
-    /** A method a type declares without a body. */
-    Src declaration(String text) {
-        declare(text);
-        return line(text);
+    /** Notes a method of the type whose body is open, by its name and its parameters' types. Whoever writes a
+     *  member says so here, since it knows what it writes; nothing is read back out of the text. */
+    void method(String name, List<String> parameterTypes) {
+        declare(name, parameterTypes);
+    }
+
+    /** Notes a constructor of the type whose body is open, by its parameters' types. */
+    void constructor(List<String> parameterTypes) {
+        declare("new", parameterTypes);
     }
 
     /** The methods and constructors declared a second time in one type, each by its name and parameter types. */
@@ -124,64 +130,42 @@ final class Src {
         return twice;
     }
 
-    /** The body {@code header} opens: a type's, or a member's or a statement's, which declares nothing. */
-    private void begin(String header) {
-        int paren = header.indexOf('(');
-        boolean type = TYPE.matcher(paren < 0 ? header : header.substring(0, paren)).find();
-        if (!type) {
-            declare(header);
-        }
-        scopes.add(new Scope(type, new TreeSet<>()));
-    }
-
-    /** Notes {@code header} where it declares a method or a constructor of the type whose body is open. */
-    private void declare(String header) {
+    private void declare(String name, List<String> parameterTypes) {
         if (scopes.isEmpty() || !scopes.get(scopes.size() - 1).type()) {
-            return;
+            throw new IllegalStateException(name + " is declared where no type's body is open");
         }
-        String bare = ANNOTATION.matcher(TEXT.matcher(header).replaceAll("\"\"")).replaceAll("");
-        Matcher member = MEMBER.matcher(bare);
-        if (!member.matches()) {
-            return;
-        }
-        // with nothing but modifiers before its name it is a constructor, which a method of that name is not
-        boolean constructor = MODIFIER.matcher(bare.substring(0, member.start(1))).replaceAll("").strip().isEmpty();
-        String key = (constructor ? "new " : "") + member.group(1) + "(" + String.join(", ", types(member.group(2)))
-                + ")";
+        // as Java compares two members: by the types without their type arguments
+        String key = name + "(" + String.join(", ", parameterTypes.stream().map(Src::erased).toList()) + ")";
         if (!scopes.get(scopes.size() - 1).members().add(key)) {
-            twice.add(key);
+            twice.add(key.startsWith("new(") ? "a constructor " + key.substring(3) : key);
         }
     }
 
-    /** The type of each parameter of {@code parameters}, which hold no annotation: its text less its name. */
-    private static List<String> types(String parameters) {
-        List<String> out = new ArrayList<>();
-        int nested = 0;
-        int from = 0;
-        for (int i = 0; i <= parameters.length(); i++) {
-            char c = i == parameters.length() ? ',' : parameters.charAt(i);
-            if (c == '<') {
-                nested++;
-            } else if (c == '>') {
-                nested--;
-            } else if (c == ',' && nested == 0) {
-                String one = parameters.substring(from, i).strip();
-                int name = one.lastIndexOf(' ');
-                if (name > 0) {
-                    out.add(one.substring(0, name).replace(" ", ""));
-                }
-                from = i + 1;
-            }
-        }
-        return out;
+    private static String erased(String type) {
+        int from = type.indexOf('<');
+        return from < 0 ? type : type.substring(0, from) + type.substring(type.lastIndexOf('>') + 1);
+    }
+
+    /** Whether a field or a parameter of the file has the name, and so hides a package of it wherever a call is
+     *  made. */
+    boolean hides(String name) {
+        return variables.contains(name);
     }
 
     /** {@code head(parameters) tail}, on one line where it fits, else a parameter a line. */
     Src signature(String head, List<String> parameters, String tail) {
+        return signature(head, parameters, tail, false);
+    }
+
+    /** A record's header, whose components stand where a signature's parameters do. */
+    Src typeSignature(String head, List<String> parameters, String tail) {
+        return signature(head, parameters, tail, true);
+    }
+
+    private Src signature(String head, List<String> parameters, String tail, boolean type) {
         String one = head + "(" + String.join(", ", parameters) + ")" + tail;
         if (tail.endsWith("{")) {
-            String header = head + "(" + String.join(", ", parameters) + ")";
-            begin(TYPE.matcher(head).find() ? head : header);
+            scopes.add(new Scope(type, type ? new TreeSet<>() : Set.of()));
         }
         if (one.length() + unit.length() * depth <= 110 || parameters.size() < 2) {
             return line(one);

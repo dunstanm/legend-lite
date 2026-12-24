@@ -85,6 +85,7 @@ final class JavaModel {
     private final Map<String, List<Prop>> all = new HashMap<>();
     private final Map<String, List<Prop>> declared = new HashMap<>();
     private final Map<String, Set<String>> familyNames = new HashMap<>();
+    private final Map<String, List<String>> families = new HashMap<>();
     private final Set<String> refusals = new TreeSet<>();
 
     private JavaModel(JavaClassOptions options) {
@@ -136,14 +137,25 @@ final class JavaModel {
         if (known != null) {
             return known;
         }
-        Set<String> family = new LinkedHashSet<>();
-        grow(path, family);
         Set<String> names = new TreeSet<>();
-        for (String each : family) {
+        for (String each : family(path)) {
             all(each).forEach(p -> names.add(p.javaName()));
         }
-        family.forEach(each -> familyNames.put(each, names));
+        family(path).forEach(each -> familyNames.put(each, names));
         return names;
+    }
+
+    /** The classes joined to {@code path} by supertypes, itself among them, in the order of their paths. */
+    List<String> family(String path) {
+        List<String> known = families.get(path);
+        if (known != null) {
+            return known;
+        }
+        Set<String> family = new TreeSet<>();
+        grow(path, family);
+        List<String> ordered = List.copyOf(family);
+        ordered.forEach(each -> families.put(each, ordered));
+        return ordered;
     }
 
     private void grow(String path, Set<String> family) {
@@ -162,32 +174,35 @@ final class JavaModel {
     /** Every file written has a name of its own, on a disk that tells names apart by case or not; and no type is
      *  named as a package is, which Java refuses. */
     private void refuseSharedNames() {
-        Map<String, String> owners = new HashMap<>();
+        // every Java type written, an implementation as much as the class it implements: the one list both checks
+        // read, since a name is shared with whatever is written, whichever way it came to be
+        Map<String, String> files = new HashMap<>();
+        Map<String, String> types = new HashMap<>();
         for (Shape shape : shapes.values()) {
             List<String> written = new ArrayList<>(List.of(shape.javaType()));
             if (!shape.enumeration() && split(shape.path()) && !shape.isAbstract()) {
                 written.add(shape.javaPackage() + "." + implementation(shape));
             }
             for (String type : written) {
-                String other = owners.put(type.toLowerCase(java.util.Locale.ROOT), shape.path());
+                String other = files.put(type.toLowerCase(java.util.Locale.ROOT), shape.path());
                 if (other != null) {
                     refusals.add(shape.path() + ": its Java type " + type + " is also written for " + other
                             + " (rename one with class-prefix, class-suffix, impl-suffix or a package of its own)");
                 }
+                types.putIfAbsent(type, shape.path());
             }
         }
         // a type and a package of one name: Java tells the two apart by case, as a file and a folder are
-        Map<String, String> types = new HashMap<>();
-        shapes.values().forEach(shape -> types.put(shape.javaType(), shape.path()));
         Set<String> told = new HashSet<>();
         for (Shape shape : shapes.values()) {
             String inside = shape.javaPackage();
             for (int dot = inside.length(); dot > 0; dot = inside.lastIndexOf('.', dot - 1)) {
-                String type = types.get(inside.substring(0, dot));
-                if (type != null && told.add(inside.substring(0, dot))) {
-                    refusals.add(type + ": its Java type is named as the Java package " + shape.javaPackage()
-                            + " is, which holds " + shape.path() + " (a type and a package cannot share a name: give"
-                            + " one a package of its own)");
+                String named = inside.substring(0, dot);
+                String type = types.get(named);
+                if (type != null && told.add(named)) {
+                    refusals.add(type + ": its Java type " + named + " is named as the Java package that holds "
+                            + shape.path() + " (a type and a package cannot share a name: give one a package of its"
+                            + " own, or the implementations another impl-suffix)");
                 }
             }
         }

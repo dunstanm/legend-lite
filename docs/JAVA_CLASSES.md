@@ -36,16 +36,16 @@ file it did not write: each of its files carries a mark, a comment line that sta
 | `doc.doc`, `<<doc.deprecated>>` | Javadoc, `@Deprecated` |
 | derived properties, constraints | named in the class's Javadoc and not written: the model computes them |
 | a relation, a measure, a class with type parameters | refused, naming the class and the property |
-| two types that would be one file | refused, naming both: two names that differ only by case, a class named as another's implementation (`Thing` and `ThingImpl` with `inheritance=interfaces`), a class named exactly as a package (`a::Foo` beside `a::Foo::Bar`; `a::Trade` beside `a::trade::Leg` is written) |
+| two types that would be one file | refused, naming both: two names that differ only by case, a class named as another's implementation (`Thing` and `ThingImpl` with `inheritance=interfaces`), a class, or an implementation, named exactly as a package (`a::Foo` beside `a::Foo::Bar`; `a::Trade` beside `a::trade::Leg` is written) |
 | two members that would be one | refused, naming the class and the member: a type that would declare a method or a constructor twice. With `all-args-constructor` and `copy-constructor`, that is a bean whose one property is of its own type |
 
 A name stays as the model has it. A name Java cannot spell (`class`, `odd name`) gets `_` (`_class`, `odd_name`), and
 JSON annotations keep the model's own name. A name the written class needs for itself moves aside the same way: a
 property named `serialVersionUID` or `java` gets `_`, and the constant `PURE_PATH` becomes `PURE_PATH_` in a type
 that has a property or a value of that name. A method the writer names itself takes `_` where a property of the
-class, or of a class above or below it, has that name: a builder's `addTag` beside a property `addTag` is
-`addTag_`, in every builder of the hierarchy, and a record's bean getter `getX` beside a component `getX` is
-`getX_`.
+class, or of a class above or below it, has that name, or where a name made up before it is the same over the
+same parameter types: a builder's `addTag` beside a property `addTag` is `addTag_`, in every builder of the
+hierarchy, and a record's bean getter `getX` beside a component `getX` is `getX_`.
 
 ## Presets
 
@@ -125,6 +125,7 @@ Each is `--name value` on the command line and `name=value` in a properties file
 - An association's back end is not written to JSON, so a graph that loops is written once: `@JsonIgnore` with
   Jackson, `@JsonbTransient` with JSON-B, and with Gson a `transient` field (which Java's own serialization skips
   too).
+- The files are UTF-8: a model's name with a letter outside ASCII is that letter in Java.
 - With `milestoning=fields`, a temporal class below a temporal class holds only the dates the classes above it do
   not, and two temporal supertypes bring one date.
 - A subclass's copying constructor copies through its superclass's, whatever else that superclass's constructors take.
