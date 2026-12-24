@@ -39,10 +39,12 @@ either way Postgres has. Whose rows each answered:
 `SET SESSION AUTHORIZATION` was refused to every account but a superuser. Two things follow.
 
 - **Lite's own SQL and a view are right in a session that is alice's,** with the `current_user` lite writes.
-- **A function with its owner's rights can see its reader only as `session_user`,** which `SET ROLE` does not change.
-  So a deployed function is right only where its text says `session_user`, which is step 3's to write (#562, whose
-  review found that it answers its owner today), and only in a session signed in as the reader. This page builds that
-  session and leans on step 3 for that word.
+- **A function with its owner's rights can see its reader only as `session_user`,** which `SET ROLE` does not change:
+  no shared account that takes a user's role can make such a function right, whatever its text says.
+
+**This page makes the session; what a deployed view or function writes for `currentUserId()` is step 3's.** Its pull
+request (#562, read at `cb444ef2`) refuses it there by name, from before the user's words above, which ask for it. A
+session signed in as the reader is one in which a view is right with either word and a function with `session_user`.
 
 **What legend-engine does** (read at the pin, 4.145.0, not recalled):
 
@@ -93,12 +95,9 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 ```
 
 1. **One door, two ways to say who is calling,** each the company's own: a token of its single sign-on
-   (`Authorization: Bearer`), or a Kerberos ticket (`Authorization: Negotiate`). Lite makes no sign-in page, no token
-   and no list of users. A token is put in the request by the page's own code, never by the browser as a cookie is, so
-   no other page can make a browser send it. A ticket the browser does send by itself. So with tickets the server's
-   check of which pages may call it is what keeps another page out: there it allows only the pages it was started
-   with, a page on the same machine only where the server listens to that machine alone, and it lets those pages read
-   an answer asked for with a ticket.
+   (`Authorization: Bearer`), which a page's own code puts in the request, or a Kerberos ticket
+   (`Authorization: Negotiate`), which a browser sends by itself. Lite makes no sign-in page, no token and no list of
+   users.
 2. **The database decides who the caller is.** A token is handed to the database as the sign-in; lite does not check
    it. A ticket is first accepted by the server, with a key of its own in the company's Kerberos: that is how it
    receives the ticket the caller delegated to it, which then signs in to the database. The database refuses a token or
@@ -108,22 +107,28 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
    on the same machine or over TLS that checks the database's certificate and name. A model travels in the request,
    and it names its database: without the list, a model could send its reader's token to a host of its author's
    choosing. A database not on the list is refused by name before anything is sent.
-4. **At the server every sign-in is the caller's.** A connection's `auth:` in the model says how its operator's
+4. **A server that signs callers in answers only the pages it was started with** (`LEGEND_LITE_ALLOWED_ORIGINS`, as
+   today). Today it also answers, without being told, any page whose address is `localhost`, which to a browser is a
+   page of the caller's own machine. Once it signs callers in it answers no page it was not told of, and lets those
+   it was send the header and read the answer. One rule for both ways in: a browser sends a ticket by itself, so this
+   list is all that keeps another site's page, or a `localhost` page, from using one. A request that comes from no
+   page is a script's, with its own token or ticket.
+5. **At the server every sign-in is the caller's.** A connection's `auth:` in the model says how its operator's
    commands sign in (`load`, `deploy`), from the operator's environment. The server never reads those secrets. A
    connection that needs no sign-in (DuckDB, a database in memory) is opened as today.
-5. **The user enters at the door, beside the plan,** as the environment enters `load`. The planner never sees a token
+6. **The user enters at the door, beside the plan,** as the environment enters `load`. The planner never sees a token
    or a name: the plan of a query is the same bytes for every caller. What the server keeps between requests is
    compiled models, which depend on no caller; it keeps no answer.
-6. **Sessions.** In the first version none is kept: sign in, run, close, and the token or ticket is gone with the
+7. **Sessions.** In the first version none is kept: sign in, run, close, and the token or ticket is gone with the
    request. Then a session is kept in the pool there is, whose key is the database, who it opened as and its setup.
    "Who" is what the caller proved: the token itself (its SHA-256), or the name of an accepted ticket. A session is
    closed after 10 idle minutes or 30 minutes, as any, and never outlives its token or ticket; a token that does not say
    when it ends is not kept. The users share the compiled model, the plan and the server's limits. They never share a
    session, a token, a ticket or an answer.
-7. **A secret is in no model, plan, log or error.** A token or a ticket lives in the request's memory and the driver's
+8. **A secret is in no model, plan, log or error.** A token or a ticket lives in the request's memory and the driver's
    sign-in, for the request's time and no longer: the query log is written from what the planner sees, which is never
    either; a pool's key holds a digest or a name; an error carries the database's words, which the proof searches.
-8. **`load`, `deploy`, `refresh`, `check` and `publish` are not delegated.** They are commands an operator runs as
+9. **`load`, `deploy`, `refresh`, `check` and `publish` are not delegated.** They are commands an operator runs as
    themselves, as the phase's page ruled for `load`.
 
 **Each database:** what its administrator sets up once, what the server sends, and what was measured by hand on
@@ -190,7 +195,7 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 ## What it will not do
 
 - **Sign in as a shared account,** or switch a shared session to a user. **Decide who may read what:** the database's
-  own grants and views do.
+  own grants and views do. **Say what a deployed view or function writes** for `currentUserId()`: step 3's page does.
 - **Check, make or renew a token, or show a sign-in page.** A page or a script brings its token.
 - **Turn a ticket into a token.** A company on Kerberos alone reaches Postgres; for Snowflake, BigQuery and Databricks
   its people bring a token.
@@ -200,9 +205,9 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 ## The phases, each one the user can stop after
 
 1. **Postgres, nothing kept,** with the way the user's people sign in: a token as assumed, or a ticket. The header
-   (which an allowed page may then send), the list of databases, the sign-in, the refusals; for a token the browser
-   client's `LiteServer` taking one from its page, for a ticket the rule of item 1 for pages. Refused by name: every
-   other database's sign-in, the other way in, a token with no name in it, a host not listed.
+   and the rule for pages (item 4), the list of databases, the sign-in, the refusals, and for a token the browser
+   client's `LiteServer` taking one from its page. Refused by name: every other database's sign-in, the other way in,
+   a token with no name in it, a host not listed.
 2. **Kept sessions,** with their limit and their measurement.
 3. **Snowflake.** It needs, once, from an administrator of the test account: one integration and a second user.
 4. **BigQuery and Databricks,** each with its own Lakehouse step: neither is opened by lite at all today.
@@ -213,11 +218,12 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 - **With every pull request, on Postgres 16 with two users:**
   - one request, sent as alice and as bob: each gets her own rows, through `currentUserId()` in the query and through a
     row policy of the database's own; the two plans are the same bytes and name neither;
-  - a view and a function that step 3's `deploy` made, read in a session opened as the server opens alice's and
-    bob's: each gets her own rows (once step 3 has landed with `session_user` in its functions);
+  - a view of the test's own that keeps `session_user`'s rows, the word a taken role would not change, read through
+    the server as a table of the model: each gets her own rows;
   - no header, a wrong token or ticket, a token with no name, a database not listed: each refused by name with `401`,
-    and for the first and the last nothing reached the database; with tickets, a page the server was not started with
-    is refused before its ticket is read;
+    and for the first and the last nothing reached the database;
+  - a page the server was not started with, one of its own machine's address among them, is refused before its token
+    or ticket is read;
   - after each request no session is left in the database; once sessions are kept, bob is never lent alice's, and a
     session is closed when its token or ticket ends;
   - the token is in no plan, no line of the query log and no error.
