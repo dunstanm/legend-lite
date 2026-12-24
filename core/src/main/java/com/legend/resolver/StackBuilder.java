@@ -429,7 +429,7 @@ final class StackBuilder {
             TypedSpec arm = new TypedProject(arms.get(i).pipe(), pcols,
                     new ExprType(Type.relation(rowType), many));
             union = union == null ? arm
-                    : new TypedConcatenate(union, arm, new ExprType(Type.relation(rowType), many));
+                    : new TypedConcatenate(union, arm, true, new ExprType(Type.relation(rowType), many));
         }
         TypedSpec pipeline = java.util.Objects.requireNonNull(union, "a stack with no arms");
         // the lifted navigations sit ABOVE the concatenate, one slot each
@@ -2014,7 +2014,7 @@ final class StackBuilder {
         }
         TypedSpec out = widened.get(0);
         for (int i = 1; i < widened.size(); i++) {
-            out = new TypedConcatenate(out, widened.get(i),
+            out = new TypedConcatenate(out, widened.get(i), cat.ofSets(),
                     TypedConcatenate.unionInfo(out, widened.get(i), Multiplicity.Bounded.ONE));
         }
         return out;

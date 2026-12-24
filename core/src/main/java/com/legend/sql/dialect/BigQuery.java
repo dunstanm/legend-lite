@@ -3222,8 +3222,7 @@ public class BigQuery extends AnsiSqlRenderer {
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
         writer.append("TO_JSON(IFNULL(ARRAY_AGG(TO_JSON(").expr(j.value(), 0).append(")");
         if (!j.orderKeys().isEmpty()) {
-            writer.append(" ORDER BY ").join(j.orderKeys(), ", ",
-                    (w, k) -> w.piece(orderKey(x -> x.expr(k.expr(), 0), !k.desc(), false)));
+            writer.append(" ORDER BY ").join(j.orderKeys(), ", ", (w, k) -> w.piece(aggregateKey(k)));
         }
         return writer.append("), ARRAY<JSON>[]))");
     }

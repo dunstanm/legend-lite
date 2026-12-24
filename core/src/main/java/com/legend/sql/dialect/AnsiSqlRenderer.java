@@ -1220,8 +1220,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         return j.orderKeys().isEmpty()
                 ? writer.append("coalesce(json_group_array(").expr(j.value(), 0).append("), '[]')")
                 : writer.append("coalesce(to_json(list(").expr(j.value(), 0).append(" ORDER BY ")
-                        .join(j.orderKeys(), ", ", (w, k) -> w.expr(k.expr(), 0)
-                                .append(k.desc() ? " DESC" : " ASC").append(" NULLS LAST"))
+                        .join(j.orderKeys(), ", ", this::aggregateOrderKey)
                         .append(")), '[]')");
     }
 

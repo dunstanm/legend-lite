@@ -68,11 +68,10 @@ final class SnapshotEnvelope {
 
     /** The ASOR objectReference wrap (Lowerer.serializeGraph): the
      * per-row pk json appends to the resolver-built static prefix and
-     * base64-encodes IN SQL (padding stripped). PK values come from the
-     * PK_ORDER_PREFIX order keys — LOAD-BEARING here (loud when absent,
-     * never a silent partial reference). */
+     * base64-encodes IN SQL (padding stripped). Loud where the row shows
+     * no primary key, never a silent partial reference. */
     static SqlExpr asorWrap(
-            com.legend.compiler.spec.typed.TypedSerializeGraph g,
+            com.legend.compiler.spec.typed.TypedSerializeGraph.ObjectReference reference,
             String connection,
             SqlExpr obj,
             java.util.function.Function<com.legend.compiler.spec.typed
@@ -80,11 +79,7 @@ final class SnapshotEnvelope {
         java.util.List<SqlExpr> parts = new java.util.ArrayList<>();
         parts.add(new SqlExpr.StringLit("{"));
         int i = 0;
-        for (var k : g.orderKeys()) {
-            if (!k.name().startsWith(com.legend.compiler.spec.typed
-                    .TypedSerializeGraph.PK_ORDER_PREFIX)) {
-                continue;
-            }
+        for (var k : reference.primaryKey()) {
             // STRING pks json-quote; numerics stay bare ({"pk$_0":"A"})
             boolean strPk = k.fn() instanceof
                     com.legend.compiler.spec.typed.TypedLambda kl
@@ -103,8 +98,8 @@ final class SnapshotEnvelope {
             i++;
         }
         if (i == 0) {
-            throw new IllegalStateException("objectReference needs pk order"
-                    + " keys — none projected on the root envelope");
+            throw new IllegalStateException("an object reference names its object by the row's primary key, and the"
+                    + " fetched rows show none");
         }
         parts.add(new SqlExpr.StringLit("}"));
         SqlExpr pkJson = new SqlExpr.Call(com.legend.sql.SqlFn.CONCAT, parts);
@@ -112,8 +107,7 @@ final class SnapshotEnvelope {
                 java.util.List.of(
                         // the head, then the connection segment, the door's connection data (the audit's J12;
                         // census C12d)
-                        new SqlExpr.StringLit(java.util.Objects
-                                .requireNonNull(g.objectRefPrefix()) + String.format(java.util.Locale.ROOT,
+                        new SqlExpr.StringLit(reference.prefix() + String.format(java.util.Locale.ROOT,
                                 "%0" + com.legend.model.AsorRef.SEG_LEN_WIDTH + "d:%s:", connection.length(),
                                 connection)),
                         SqlExpr.Call.of(com.legend.sql.SqlFn.LPAD,

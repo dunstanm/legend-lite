@@ -14,9 +14,11 @@ import java.util.List;
  *
  * @param left  the first relation
  * @param right the second relation
+ * @param ofSets whether the rows are those of a mapping's sets put together, which nothing wrote in an order; a
+ *               concatenate the program writes has the left's rows before the right's
  * @param info  the shared schema
  */
-public record TypedConcatenate(TypedSpec left, TypedSpec right, ExprType info) implements TypedSpec {
+public record TypedConcatenate(TypedSpec left, TypedSpec right, boolean ofSets, ExprType info) implements TypedSpec {
     @Override
     public List<TypedSpec> children() {
         return List.of(left, right);
@@ -25,11 +27,11 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, ExprType info) i
     @Override
     public TypedSpec withChildren(java.util.List<TypedSpec> kids) {
         TypedSpec.expectChildren(kids, 2, "TypedConcatenate");
-        return new TypedConcatenate(kids.get(0), kids.get(1), info);
+        return new TypedConcatenate(kids.get(0), kids.get(1), ofSets, info);
     }
     @Override
     public TypedSpec withInfo(ExprType info) {
-        return new TypedConcatenate(left, right, info);
+        return new TypedConcatenate(left, right, ofSets, info);
     }
 
     /**

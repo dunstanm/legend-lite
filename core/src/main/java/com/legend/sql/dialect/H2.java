@@ -1425,8 +1425,7 @@ public class H2 extends AnsiSqlRenderer {
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
         writer.append("COALESCE(JSON_ARRAYAGG(").expr(j.value(), 0);
         if (!j.orderKeys().isEmpty()) {
-            writer.append(" ORDER BY ").join(j.orderKeys(), ", ", (w, k) -> w.expr(k.expr(), 0)
-                    .append(k.desc() ? " DESC" : " ASC").append(" NULLS LAST"));
+            writer.append(" ORDER BY ").join(j.orderKeys(), ", ", this::aggregateOrderKey);
         }
         return writer.append("), JSON '[]')");
     }

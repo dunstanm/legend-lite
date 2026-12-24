@@ -546,7 +546,7 @@ public final class StoreResolver {
                                 p.info()), context),
                         resolveNode(new TypedProject(c.args().get(1), p.columns(),
                                 p.info()), context),
-                        p.info());
+                        false, p.info());
             }
             case TypedIf i -> anchoredIf(i, context);
             // size()/count() over a class extent = row count (engine
@@ -579,7 +579,7 @@ public final class StoreResolver {
                 TypedSpec b = resolveNode(new TypedMap(c.args().get(1), m.mapper(), m.info()), context);
                 // resolved sides are RELATIONS: their union is one too
                 boolean relations = Type.isRelation(a.info().type()) && Type.isRelation(b.info().type());
-                yield new TypedConcatenate(a, b, relations
+                yield new TypedConcatenate(a, b, false, relations
                         ? TypedConcatenate.unionInfo(a, b, m.info().multiplicity()) : m.info());
             }
             // executed-concatenate map distribution / whole-instance terminal (ClassConcatenates)
@@ -3394,7 +3394,7 @@ public final class StoreResolver {
                             new ExprType(g.info().type(), serializedChain(top).info().multiplicity()), checkedEnvelope);
             return serializeTypeCfg == null ? env : GraphEmission.withTypeKey(
                     env, serializeTypeCfg, GraphEmission.stringPlusCallee(ctx),
-                    serializeTypeCfg.includeObjectReference() ? GraphEmission.asorPrefix(ctx, cs) : null);
+                    serializeTypeCfg.includeObjectReference() ? GraphEmission.objectReference(ctx, cs, env) : null);
         }
 
         // 4. The relation-shaping boundary: info UNCHANGED.

@@ -196,8 +196,11 @@ public final class PlanJson {
      *  is refused by its version, as every older one is.
      *  65 since 2026-12-22 (docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day, step 2): a
      *  file's delivery may be {@code copies}, its bytes sent after a statement to a database on another machine, which a
-     *  v64 reader does not know. */
-    public static final int VERSION = 65;
+     *  v64 reader does not know.
+     *  66 since 2026-12-24 (docs/designs/2026-12-24-graph-fetch-order.md, signed by the user that day): in the typed SQL tree
+     *  a JSON array's keys are a statement's sort keys ({@code ascending}, {@code nullOrder}), no longer a {@code desc} of
+     *  their own, which a v65 reader would read as no direction. */
+    public static final int VERSION = 66;
 
     private PlanJson() {
     }

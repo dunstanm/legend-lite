@@ -21,7 +21,8 @@ import java.util.List;
  * shape guardrail's real-split rule): {@code sort(SortInfo)} resolves
  * column-name keys into the base select (isolating on an unfoldable
  * ref), {@code sortBy} lowers a per-row key LAMBDA expression, and the
- * bare single-column {@code sort()} is natural ascending order.
+ * bare single-column {@code sort()} is natural ascending order. A graph's
+ * envelope states the order asked of its rows itself ({@link #apart}).
  */
 final class Sorts {
 
@@ -83,6 +84,78 @@ final class Sorts {
             keys.add(new SqlSelect.SortKey(c, k.ascending(), k.nullOrder(), k.outputName()));
         }
         return base.withOrderBy(keys);
+    }
+
+    /** Rows, and the order asked of them apart: keys read over {@code rows}, empty where none was asked. */
+    record Apart(SqlSelect rows, List<SqlSelect.SortKey> order) {
+    }
+
+    /**
+     * {@code src} as the rows a graph's envelope is built over, the order asked of them apart. The envelope takes the
+     * projections' place and states that order itself, its statement's or its array's: an ordered subselect orders
+     * nothing outside it. Rows it cannot take the place of (a limit's, a distinct's, a group's, a window's) are
+     * isolated, each key read by the name they show it under, else carried beside them.
+     */
+    static Apart apart(Lowerer lw, SqlSelect src) {
+        SqlSelect unordered = src.withOrderBy(List.of());
+        boolean folds = Fold.groupByFolds(unordered);
+        List<SqlSelect.SortKey> order = new ArrayList<>(src.orderBy().size());
+        if (folds || src.orderBy().isEmpty()) {
+            for (SqlSelect.SortKey k : src.orderBy()) {
+                order.add(new SqlSelect.SortKey(k.expr(), k.ascending(), k.nullOrder(), null));
+            }
+            return new Apart(folds ? unordered : lw.isolate(unordered), order);
+        }
+        List<String> names = new ArrayList<>(src.orderBy().size());
+        List<SqlSelect.Projection> beside = new ArrayList<>();
+        for (SqlSelect.SortKey k : src.orderBy()) {
+            String shown = carriedName(src, k);
+            if (shown == null) {
+                shown = "_ord" + beside.size();
+                beside.add(hiddenKey(src, k, shown));
+            }
+            names.add(shown);
+        }
+        // the rows a limit keeps are its order's first: there the order stays inside too
+        SqlSelect inside = src.limit() == null && src.offset() == null ? unordered : src;
+        SqlSelect rows = lw.isolate(beside.isEmpty() ? inside : showing(inside, beside));
+        for (int i = 0; i < names.size(); i++) {
+            SqlSelect.SortKey k = src.orderBy().get(i);
+            SqlExpr.Column c = Fold.sourceColumn(rows.from(), names.get(i));
+            if (c == null) {
+                throw new Lowerer.IsolationWall("sort key '" + names.get(i) + "' cannot be resolved after isolation");
+            }
+            order.add(new SqlSelect.SortKey(c, k.ascending(), k.nullOrder(), null));
+        }
+        return new Apart(rows, order);
+    }
+
+    private static SqlSelect.Projection hiddenKey(SqlSelect src, SqlSelect.SortKey k, String name) {
+        if (src.distinct()) {
+            throw new com.legend.error.NotImplementedException("a graph fetch of distinct rows sorted by a value they do"
+                    + " not hold is not supported yet: beside them, the value would change which rows are distinct");
+        }
+        if (!(k.expr().type() instanceof com.legend.sql.TypeFact.Typed typed)) {
+            throw new com.legend.error.NotImplementedException("a graph fetch of rows sorted by a key of no known type,"
+                    + " which they do not hold, is not supported yet");
+        }
+        return new SqlSelect.Projection(k.expr(), name, new com.legend.sql.OutputCol(name, typed.type(), true));
+    }
+
+    /** {@code s} showing {@code more} beside what it shows. */
+    private static SqlSelect showing(SqlSelect s, List<SqlSelect.Projection> more) {
+        List<SqlSelect.Projection> all = new ArrayList<>(s.projections());
+        if (all.isEmpty()) {
+            all.add(new SqlSelect.Projection(new SqlExpr.Star(null), null, null));
+        }
+        all.addAll(more);
+        return s.withProjections(all);
+    }
+
+    /** {@code keys} as an array's own: each places its nulls, which a statement's bare key leaves to the dialect. */
+    static List<SqlSelect.SortKey> placingNulls(List<SqlSelect.SortKey> keys) {
+        return keys.stream().map(k -> k.nullOrder() != null ? k : new SqlSelect.SortKey(k.expr(), k.ascending(),
+                Fold.sortNulls(k.ascending()), k.outputName())).toList();
     }
 
     /** The name {@code src} shows {@code k}'s value under: the key's output

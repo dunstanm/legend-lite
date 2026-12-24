@@ -36,7 +36,7 @@ final class ClassConcatenates {
         return new TypedConcatenate(
                 resolve.apply(new TypedMap(fr0.withChildren(lk), m.mapper(), m.info())),
                 resolve.apply(new TypedMap(fr0.withChildren(rk), m.mapper(), m.info())),
-                m.info());
+                false, m.info());
     }
 
     /** The whole-instance terminal: each side resolved as its own
@@ -53,8 +53,8 @@ final class ClassConcatenates {
                 && Type.requireRelationSchema(gl.source().info().type())
                         .equals(Type.requireRelationSchema(gr.source().info().type()))) {
             return gl.withSource(
-                    new TypedConcatenate(gl.source(), gr.source(), gl.source().info()));
+                    new TypedConcatenate(gl.source(), gr.source(), false, gl.source().info()));
         }
-        return new TypedConcatenate(lhs, rhs, c.info());
+        return new TypedConcatenate(lhs, rhs, false, c.info());
     }
 }

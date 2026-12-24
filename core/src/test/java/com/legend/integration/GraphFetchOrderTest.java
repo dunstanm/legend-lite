@@ -1,0 +1,206 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.integration;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.legend.Compiler;
+import com.legend.exec.Sessions;
+import com.legend.planner.Lowered;
+import com.legend.testbackend.Fixture;
+import com.legend.testing.LaneFloor;
+import com.legend.testing.Lean;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * THE ORDER RULING ON A GRAPH FETCH (the user, 2026-09-20: product SQL carries no ordering the query did not ask for).
+ * One that asks for no order writes none, whatever its tree; one that does answers in it, objects and the arrays below
+ * them alike.
+ */
+@org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
+class GraphFetchOrderTest {
+
+    private static final String MODEL = """
+            ###Pure
+            Class t::Firm { id: Integer[1]; name: String[1]; city: String[1]; people: t::Person[*]; names: String[*]; offices: t::Office[*]; }
+            Class t::Person [ named: $this.name != '' ] { name: String[1]; age: Integer[0..1]; firm: t::Firm[0..1]; addresses: t::Address[*]; }
+            Class t::Address { street: String[1]; }
+            Class t::Office { place: String[1]; visitors: t::Person[*]; }
+            Class t::Pet { ID: Integer[1]; name: String[1]; }
+            Class t::Dog extends t::Pet { toys: t::Toy[*]; }
+            Class t::Cat extends t::Pet { lives: Integer[1]; }
+            Class t::Toy { kind: String[1]; }
+            Class t::Company { title: String[1]; staff: t::Person[*]; }
+            Class t::Ranked { name: String[1]; }
+            Association t::Ranking { of: t::Firm[0..1]; ranked: t::Ranked[*]; }
+            function t::byNameDown(): meta::pure::metamodel::relation::Relation<Any>[1]
+            {
+              #>{t::DB.PERSON}#->sort(~NAME->descending())
+            }
+            ###Relational
+            Database t::DB
+            (
+              Table FIRM (ID INTEGER PRIMARY KEY, NAME VARCHAR(20), CITY VARCHAR(20))
+              Table PERSON (ID INTEGER PRIMARY KEY, FIRM INTEGER, NAME VARCHAR(20), AGE INTEGER)
+              Table ADDRESS (ID INTEGER PRIMARY KEY, PERSON INTEGER, STREET VARCHAR(20))
+              Table DOG (ID INTEGER PRIMARY KEY, NAME VARCHAR(20))
+              Table CAT (ID INTEGER PRIMARY KEY, NAME VARCHAR(20), LIVES INTEGER)
+              Table TOY (ID INTEGER PRIMARY KEY, DOG INTEGER, KIND VARCHAR(20))
+              Join FirmPerson(FIRM.ID = PERSON.FIRM)
+              Join PersonAddress(PERSON.ID = ADDRESS.PERSON)
+              Join DogToy(DOG.ID = TOY.DOG)
+            )
+            ###Mapping
+            Mapping t::M
+            (
+              *t::Firm[f]: Relational
+              {
+                ~mainTable [t::DB]FIRM
+                id: [t::DB]FIRM.ID,
+                name: [t::DB]FIRM.NAME,
+                city: [t::DB]FIRM.CITY,
+                people[p]: [t::DB]@FirmPerson,
+                names: [t::DB]@FirmPerson | PERSON.NAME,
+                offices ( place: [t::DB]FIRM.CITY, visitors[p]: [t::DB]@FirmPerson )
+              }
+              *t::Person[p]: Relational
+              {
+                ~mainTable [t::DB]PERSON
+                name: [t::DB]PERSON.NAME,
+                age: [t::DB]PERSON.AGE,
+                firm[f]: [t::DB]@FirmPerson,
+                addresses[a]: [t::DB]@PersonAddress
+              }
+              *t::Address[a]: Relational { ~mainTable [t::DB]ADDRESS street: [t::DB]ADDRESS.STREET }
+              *t::Pet: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(dog, cat) }
+              *t::Dog[dog]: Relational { ~mainTable [t::DB]DOG ID: [t::DB]DOG.ID, name: [t::DB]DOG.NAME, toys[toy]: [t::DB]@DogToy }
+              *t::Cat[cat]: Relational { ~mainTable [t::DB]CAT ID: [t::DB]CAT.ID, name: [t::DB]CAT.NAME, lives: [t::DB]CAT.LIVES }
+              *t::Toy[toy]: Relational { ~mainTable [t::DB]TOY kind: [t::DB]TOY.KIND }
+              *t::Ranked[r]: Relation
+              {
+                ~func t::byNameDown():Relation<Any>[1]
+                name: NAME,
+                +firmId: Integer[1]: FIRM
+              }
+              t::Ranking: ModelJoin { {of: t::Firm[1], ranked: t::Ranked[1] | $of.id == $ranked.firmId} }
+            )
+            Mapping t::Companies
+            (
+              include mapping t::M
+              *t::Company: Pure { ~src t::Firm title: $src.name, staff: $src.people }
+            )
+            ###Connection
+            RelationalDatabaseConnection t::C { store: t::DB; CONNECTION }
+            ###Runtime
+            Runtime t::RT { mappings: [ t::Companies ]; connections: [ t::DB: [ c: t::C ] ]; }
+            """.replace("CONNECTION", LaneFloor.backend().connectionBody());
+
+    private Sessions.Session connection;
+
+    @BeforeEach
+    void setUp() {
+        connection = LaneFloor.backend().openSession();
+        try (Fixture tables = Fixture.on(connection)) {
+            tables.seed(Compiler.parseModel(MODEL).elements(), Map.of(
+                    "FIRM", List.of(List.of("1", "Beta", "Oslo"), List.of("2", "Acme", "Rome")),
+                    "PERSON", List.of(List.of("1", "1", "Zoe", "30"), List.of("2", "1", "Adam", "50"),
+                            Arrays.asList("3", "2", "Mia", null), List.of("4", "1", "Kim", "40")),
+                    "ADDRESS", List.of(List.of("1", "1", "Elm")),
+                    "DOG", List.of(List.of("1", "Rex")),
+                    "CAT", List.of(List.of("1", "Tom", "9")),
+                    "TOY", List.of(List.of("1", "1", "rope"))));
+        }
+    }
+
+    @AfterEach
+    void tearDown() {
+        connection.close();
+    }
+
+    private static final String NAME = "t::Person{name}";
+
+    private static String fetch(String all, String tree) {
+        return "|" + all + "->graphFetch(#{" + tree + "}#)->serialize(#{" + tree + "}#)";
+    }
+
+    /** Whether the statement lite writes for {@code query} sorts anything, streamed an object a row or answered whole. */
+    private static boolean sorts(String query, boolean streamed) {
+        return Lowered.lower(Compiler.query(Compiler.compileModel(MODEL), query), "t::RT", streamed).plan().toString()
+                .contains("SortKey[");
+    }
+
+    /** The objects of {@code query}, as it answers them. */
+    private String answer(String query) {
+        return Lean.run(MODEL, query, "t::RT", connection).text().replace("\"", "");
+    }
+
+    @Test
+    @DisplayName("a fetch that asks for no order writes none, whatever its tree")
+    void noOrderIsWrittenThatNoneAskedFor() {
+        String deep = "t::Firm{name,people{name,firm{city},addresses{street}}}";
+        String checked = "#{t::Person{name,addresses{street}}}#";
+        for (String query : List.of(
+                fetch("t::Person.all()", NAME),
+                fetch("t::Firm.all()", deep),
+                fetch("t::Firm.all()->filter(f|$f.name != 'x')->take(1)", deep),
+                fetch("t::Firm.all()", "t::Firm{names}"),
+                fetch("t::Firm.all()", "t::Firm{offices{place,visitors{name}}}"),
+                fetch("t::Pet.all()", "t::Pet{ID,name,->subType(@t::Dog){toys{kind}},->subType(@t::Cat){lives}}"),
+                fetch("t::Company.all()", "t::Company{title,staff{name,addresses{street}}}"),
+                "|t::Person.all()->graphFetchChecked(" + checked + ")->serialize(" + checked + ")",
+                "|t::Person.all()->graphFetch(#{t::Person{name}}#)->serialize(#{t::Person{name}}#,"
+                        + " meta::pure::graphFetch::execution::alloyConfig(false, false, false, false, true))")) {
+            assertFalse(sorts(query, true), query);
+            assertFalse(sorts(query, false), query);
+        }
+        assertTrue(sorts(fetch("t::Person.all()->sortBy(p|$p.name)", NAME), true));
+        assertTrue(sorts(fetch("t::Person.all()->sortBy(p|$p.name)", NAME), false));
+    }
+
+    @Test
+    @DisplayName("its objects are in the order the query asks for, an absent key the largest")
+    void theOrderAskedForIsTheAnswers() {
+        assertEquals("[{name:Adam},{name:Kim},{name:Mia},{name:Zoe}]",
+                answer(fetch("t::Person.all()->sortBy(p|$p.name)", NAME)));
+        assertEquals("[{name:Zoe},{name:Mia},{name:Kim},{name:Adam}]",
+                answer(fetch("t::Person.all()->sortByReversed(p|$p.name)", NAME)));
+        assertEquals("[{name:Zoe},{name:Kim},{name:Adam},{name:Mia}]",
+                answer(fetch("t::Person.all()->sortBy(p|$p.age)", NAME)));
+        assertEquals("[{name:Mia},{name:Adam},{name:Kim},{name:Zoe}]",
+                answer(fetch("t::Person.all()->sortByReversed(p|$p.age)", NAME)));
+    }
+
+    @Test
+    @DisplayName("the order asked for holds beside children, and picks the rows of a limit")
+    void theOrderAskedForHoldsBesideChildren() {
+        String withChildren = "t::Person{name,firm{city},addresses{street}}";
+        String adam = "{name:Adam,firm:{city:Oslo},addresses:[]}";
+        String kim = "{name:Kim,firm:{city:Oslo},addresses:[]}";
+        String mia = "{name:Mia,firm:{city:Rome},addresses:[]}";
+        String zoe = "{name:Zoe,firm:{city:Oslo},addresses:[{street:Elm}]}";
+        assertEquals("[" + String.join(",", zoe, mia, kim, adam) + "]",
+                answer(fetch("t::Person.all()->sortByReversed(p|$p.name)", withChildren)));
+        assertEquals("[" + zoe + "," + mia + "]",
+                answer(fetch("t::Person.all()->sortByReversed(p|$p.name)->take(2)", withChildren)));
+        assertEquals("[" + kim + "," + mia + "]",
+                answer(fetch("t::Person.all()->sortBy(p|$p.name)->drop(1)->take(2)", withChildren)));
+        assertEquals("[{title:Acme},{title:Beta}]",
+                answer(fetch("t::Company.all()->sortBy(c|$c.title)", "t::Company{title}")));
+    }
+
+    @Test
+    @DisplayName("an array below is in the order of the relation it is read from")
+    void aSortedRelationsRowsKeepTheirOrder() {
+        assertEquals("[{name:Acme,ranked:[{name:Mia}]},{name:Beta,ranked:[{name:Zoe},{name:Kim},{name:Adam}]}]",
+                answer(fetch("t::Firm.all()->sortBy(f|$f.name)", "t::Firm{name,ranked{name}}")));
+    }
+}

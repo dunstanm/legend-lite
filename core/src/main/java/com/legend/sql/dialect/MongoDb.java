@@ -2393,14 +2393,11 @@ public class MongoDb extends AnsiSqlRenderer {
                 if (j.orderKeys().isEmpty()) {
                     w.expr(j.value(), 0);
                 } else {
-                    pushedWithKeys(w, j.value(), j.orderKeys().stream().map(SqlExpr.JsonArrayAgg.Key::expr).toList());
+                    pushedWithKeys(w, j.value(), j.orderKeys().stream().map(com.legend.sql.SqlSelect.SortKey::expr)
+                            .toList());
                 }
                 w.append("}");
-                List<com.legend.sql.SqlSelect.SortKey> keys = new ArrayList<>();
-                for (SqlExpr.JsonArrayAgg.Key k : j.orderKeys()) {
-                    keys.add(new com.legend.sql.SqlSelect.SortKey(k.expr(), !k.desc(), null, null));
-                }
-                SqlWriter.Piece values = pushedValues(path, keys);
+                SqlWriter.Piece values = pushedValues(path, j.orderKeys());
                 return x -> x.append("{\"$ifNull\": [").piece(values).append(", []]}");
             }
             default -> throw new IllegalStateException("not an aggregate: " + node);

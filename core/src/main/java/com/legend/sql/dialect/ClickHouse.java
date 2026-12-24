@@ -3269,8 +3269,7 @@ public class ClickHouse extends AnsiSqlRenderer {
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
         SqlWriter.Piece values = j.orderKeys().isEmpty()
                 ? w -> w.append("groupArray(").piece(json(j.value())).append(")")
-                : collected(json(j.value()), j.orderKeys().stream().map(k -> new SortKey(w -> w.expr(k.expr(), 0),
-                        !k.desc(), false, typeOf(k.expr()))).toList());
+                : collected(json(j.value()), j.orderKeys().stream().map(this::sortKeyOf).toList());
         return writer.append("concat('[', arrayStringConcat(").piece(values).append(", ','), ']')");
     }
 

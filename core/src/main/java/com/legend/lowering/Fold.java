@@ -60,17 +60,19 @@ final class Fold {
      * the union and order the aggregate by it
      * ({@code string_agg(x, sep ORDER BY u_ord)}). H2 satisfies the
      * obligation by insertion order; a parallel backend must carry it
-     * explicitly. Null when not applicable. */
+     * explicitly. Null when not applicable, the unions of a mapping's sets
+     * among them ({@code setUnions}, their aliases): nothing wrote those
+     * in an order. */
     record OrderedAgg(com.legend.sql.SqlSelect base,
             com.legend.sql.SqlAgg.Reducer reducer) {
     }
 
     static @com.legend.base.Nullable OrderedAgg orderUnionAggregate(com.legend.sql.SqlSelect base,
-            com.legend.sql.SqlAgg.Reducer red) {
+            com.legend.sql.SqlAgg.Reducer red, java.util.Set<String> setUnions) {
         if (red.fn() != com.legend.sql.SqlAgg.Fn.STRING_AGG || !red.orderBy().isEmpty()) {
             return null;
         }
-        com.legend.sql.SqlSource.Subselect sub = findUnionSub(base.from());
+        com.legend.sql.SqlSource.Subselect sub = findUnionSub(base.from(), setUnions);
         if (sub == null || !readsAlias(red.args(), sub.alias())) {
             return null;
         }
@@ -121,15 +123,15 @@ final class Fold {
     }
 
     static @com.legend.base.Nullable OrderedAggExpr orderUnionAggregateExpr(
-            com.legend.sql.SqlSelect base, com.legend.sql.SqlExpr av) {
+            com.legend.sql.SqlSelect base, com.legend.sql.SqlExpr av, java.util.Set<String> setUnions) {
         if (av instanceof com.legend.sql.SqlAgg.Reducer red) {
-            OrderedAgg oa = orderUnionAggregate(base, red);
+            OrderedAgg oa = orderUnionAggregate(base, red, setUnions);
             return oa == null ? null
                     : new OrderedAggExpr(oa.base(), oa.reducer());
         }
         java.util.List<com.legend.sql.SqlExpr> kids = av.children();
         for (int i = 0; i < kids.size(); i++) {
-            OrderedAggExpr k = orderUnionAggregateExpr(base, kids.get(i));
+            OrderedAggExpr k = orderUnionAggregateExpr(base, kids.get(i), setUnions);
             if (k != null) {
                 var nk = new java.util.ArrayList<>(kids);
                 nk.set(i, k.expr());
@@ -180,17 +182,24 @@ final class Fold {
     }
 
     private static com.legend.sql.SqlSource.@com.legend.base.Nullable Subselect findUnionSub(
-            com.legend.sql.SqlSource src) {
+            com.legend.sql.SqlSource src, java.util.Set<String> setUnions) {
         return switch (src) {
             case com.legend.sql.SqlSource.Subselect s
                     when s.inner() instanceof com.legend.sql.SqlUnion u
-                            && u.all() -> s;
+                            && u.all() && !setUnions.contains(s.alias()) -> s;
             case com.legend.sql.SqlSource.Join j -> {
-                var l = findUnionSub(j.left());
-                yield l != null ? l : findUnionSub(j.right());
+                var l = findUnionSub(j.left(), setUnions);
+                yield l != null ? l : findUnionSub(j.right(), setUnions);
             }
             case null, default -> null;
         };
+    }
+
+    /** Whether {@code s} is a union's rows as they come, one whose members a text joined over it keeps in order
+     *  ({@link #orderUnionAggregate}). */
+    static boolean orderedUnion(SqlSelect s, java.util.Set<String> setUnions) {
+        return s.projections().isEmpty() && s.groupBy().isEmpty() && !s.distinct()
+                && s.from() instanceof SqlSource.Subselect && findUnionSub(s.from(), setUnions) != null;
     }
 
     private static com.legend.sql.SqlSource replaceSub(
@@ -784,37 +793,6 @@ final class Fold {
      * disjoint by Phase-G typing (duplicate columns are a type error; prefix
      * joins rename). Null when no side claims the column.
      */
-    /** {@link #sourceColumn} pinned to the DRIVING table (the join tree's
-     * leftmost leaf — where the serialized class's own columns live): pk
-     * spellings collide across joined tables, and the graph determinism
-     * keys must never bind a navigation target's same-named column. */
-    /** Whether a resolved column reference is PHYSICALLY renderable from
-     * this source tree: its alias exists, and a VALUES source actually
-     * carries the column (stamped outputs can be wider than the rendered
-     * list — the pruned-demand seed shape). Best-effort consumers (the
-     * graph pk determinism keys) drop references that fail this. */
-    static boolean physicallyRenderable(SqlSource src, SqlExpr.Column c) {
-        return switch (src) {
-            case SqlSource.Dual d -> false;
-            case SqlSource.Join j -> physicallyRenderable(j.left(), c)
-                    || physicallyRenderable(j.right(), c);
-            case SqlSource.RawSql raw -> false;
-            case SqlSource.GridReport g -> false;
-            case SqlSource.Catalog cat -> false;
-            case SqlSource.Values v -> v.alias().equals(c.table())
-                    && v.columns().contains(c.name());
-            case SqlSource.ListElements le -> le.alias().equals(c.table())
-                    && le.outputs().stream().anyMatch(o -> o.name().equals(c.name()));
-            case SqlSource.Table t -> t.alias().equals(c.table());
-            case SqlSource.Cte ct -> ct.alias().equals(c.table());
-            case SqlSource.Held h -> h.alias().equals(c.table());
-            case SqlSource.Subselect sub -> sub.alias().equals(c.table());
-            case SqlSource.SourceUrl u -> u.alias().equals(c.table());
-            case SqlSource.Pivot p -> p.alias().equals(c.table());
-            case SqlSource.Unpivot up -> up.alias().equals(c.table());
-        };
-    }
-
     /** §E3 M-N2 — JOIN-PAD FRAME AUTHORITY: a joined frame's born
      * outputs weaken the pad side's columns to nullable. The CHECKER
      * cannot do this — {@code join<T,Z>}'s result type is kind-blind
@@ -883,20 +861,6 @@ final class Fold {
     // stamped at the source — SqlSource.Join.outputs() weakens its
     // padded sides — so no frame runs a name-keyed repair pass over
     // schema-asserted outputs.
-
-    static SqlExpr.@com.legend.base.Nullable Column sourceColumnDriving(SqlSource src, String column) {
-        if (src instanceof SqlSource.Join j) {
-            SqlExpr.Column c = sourceColumnDriving(j.left(), column);
-            // §E3 M-N2: a RIGHT/FULL join pads even the driving side
-            return c != null && j.kind().padsLeft() ? c.asNullable() : c;
-        }
-        // a VALUES source renders exactly its column list — outputs can be
-        // stamped wider (the pruned-demand seed shape); trust the physical
-        if (src instanceof SqlSource.Values v && !v.columns().contains(column)) {
-            return null;
-        }
-        return sourceColumn(src, column);
-    }
 
     /** The row-wise-egress NULL-DROP (COMPILER_SHORTCUT_AUDIT §5): an
      * optional scalar cell landing NULL is a pure EMPTY and the value
