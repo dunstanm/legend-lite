@@ -34,6 +34,7 @@ public final class DynaFnArms {
     /** Every engine dynafunction with a translator arm. */
     public static final Set<DynaFn> ARMS = Collections.unmodifiableSet(EnumSet.of(
             DynaFn.ADD, DynaFn.ADJUST, DynaFn.AND, DynaFn.CASE,
+            DynaFn.COALESCE,
             DynaFn.CONCAT, DynaFn.CONVERT_DATE,
             DynaFn.CONVERT_DATE_TIME, DynaFn.CONVERT_TIME_ZONE,
             DynaFn.CONVERT_VARCHAR128, DynaFn.DAY_OF_WEEK,
