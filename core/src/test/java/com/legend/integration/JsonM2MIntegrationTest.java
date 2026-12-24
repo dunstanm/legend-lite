@@ -392,25 +392,133 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
-    @DisplayName("a transform that reads through a list of objects in the JSON is refused by name, at any depth")
-    void aReadThroughAListOfObjectsIsRefused() {
-        String model = """
-                ###Pure
-                Class m::Part { q: Integer[1]; }
-                Class m::Box { parts: m::Part[*]; }
-                Class m::Order { id: Integer[1]; box: m::Box[0..1]; parts: m::Part[*]; }
-                Class m::Line { id: Integer[1]; own: Integer[1]; deep: Integer[1]; }
-                ###Mapping
-                Mapping m::Lines ( m::Line: Pure { ~src m::Order
-                  id: $src.id, own: $src.parts.q->sum(), deep: $src.box.parts.q->sum() } )
-                """ + runtime("R", "m::Lines", "m::Order", "[{\"id\":1,\"parts\":[{\"q\":2}],\"box\":{\"parts\":[{\"q\":3}]}}]");
-        for (String property : List.of("own", "deep")) {
-            com.legend.error.NotImplementedException refused = assertThrows(com.legend.error.NotImplementedException.class,
-                    () -> Lean.run(model, "m::Line.all()->project(~[v: x|$x." + property + "])", "m::R", connection), property);
-            assertEquals(com.legend.error.CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY,
-                    com.legend.error.NotImplementedException.featureOf(refused), property);
+    @DisplayName("a list of values in the JSON is a list, an empty, absent or null one the empty list")
+    void aListOfValuesIsAList() {
+        assertEquals("[{\"p\":[\"x\",\"yy\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.tags"));
+        assertEquals("[{\"p\":[1,2]},{\"p\":[]},{\"p\":[]}]", mapped("Integer[*]", "$src.counts"));
+        assertEquals("[{\"p\":[1.0,2.5]},{\"p\":[]},{\"p\":[]}]", mapped("Float[*]", "$src.prices"));
+        assertEquals("[{\"p\":[true,false]},{\"p\":[]},{\"p\":[]}]", mapped("Boolean[*]", "$src.flags"));
+        assertEquals("[{\"p\":[\"2020-01-02\"]},{\"p\":[]},{\"p\":[]}]", mapped("StrictDate[*]", "$src.days"));
+        assertEquals("[{\"p\":[\"RED\",\"BLUE\"]},{\"p\":[]},{\"p\":[]}]", mapped("m::Color[*]", "$src.colors"));
+        assertEquals("[{\"p\":[\"m\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.main.tags"));
+    }
+
+    @Test
+    @DisplayName("a list of the JSON is asked and transformed like any other")
+    void aListIsAskedLikeAnyOther() {
+        assertEquals("[{\"p\":2},{\"p\":0},{\"p\":0}]", mapped("Integer[1]", "$src.tags->size()"));
+        assertEquals("[{\"p\":false},{\"p\":true},{\"p\":true}]", mapped("Boolean[1]", "$src.tags->isEmpty()"));
+        assertEquals("[{\"p\":true},{\"p\":false},{\"p\":false}]", mapped("Boolean[1]", "$src.tags->contains('x')"));
+        assertEquals("[{\"p\":\"x\"},{\"p\":null},{\"p\":null}]", mapped("String[0..1]", "$src.tags->first()"));
+        assertEquals("[{\"p\":2},{\"p\":null},{\"p\":null}]", mapped("Integer[0..1]", "$src.counts->max()"));
+        assertEquals("[{\"p\":[2,3]},{\"p\":[]},{\"p\":[]}]", mapped("Integer[*]", "$src.counts->map(n|$n + 1)"));
+        assertEquals("[{\"p\":[\"x\",\"yy\",\"a\"]},{\"p\":[\"b\"]},{\"p\":[\"c\"]}]",
+                mapped("String[*]", "$src.tags->concatenate($src.key)"));
+        assertEquals("[{\"p\":[2020]},{\"p\":[]},{\"p\":[]}]", mapped("Integer[*]", "$src.days->map(d|$d->year())"));
+    }
+
+    @Test
+    @DisplayName("a property read through a list of objects is every object's, one without it giving none")
+    void aPropertyIsReadThroughAListOfObjects() {
+        // inherited, optional, a list itself, and below an optional object
+        assertEquals("[{\"p\":[\"F\",\"G\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.firms.code"));
+        assertEquals("[{\"p\":[\"f\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.firms.nick"));
+        assertEquals("[{\"p\":[\"m\",\"n\",\"n\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.firms.tags"));
+        assertEquals("[{\"p\":[\"Paris\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.firms.address.city"));
+        assertEquals("[{\"p\":[\"1\",\"2\"]},{\"p\":[]},{\"p\":[]}]",
+                mapped("String[*]", "$src.firms.address.lines"));
+        assertEquals("[{\"p\":3},{\"p\":0},{\"p\":0}]", mapped("Integer[1]", "$src.firms.size->sum()"));
+        assertEquals("[{\"p\":[\"m\",\"n\"]},{\"p\":[]},{\"p\":[]}]",
+                mapped("String[*]", "$src.firms.tags->distinct()"));
+    }
+
+    @Test
+    @DisplayName("whether the JSON gives an object, or a list of them, is asked of its document")
+    void whetherThereAreObjects() {
+        assertEquals("[{\"p\":false},{\"p\":true},{\"p\":true}]", mapped("Boolean[1]", "$src.firms->isEmpty()"));
+        assertEquals("[{\"p\":true},{\"p\":false},{\"p\":false}]", mapped("Boolean[1]", "$src.firms->isNotEmpty()"));
+        assertEquals("[{\"p\":true},{\"p\":true},{\"p\":true}]", mapped("Boolean[1]", "$src.main->isNotEmpty()"));
+        assertEquals("[{\"p\":\"M\"},{\"p\":\"N\"},{\"p\":\"O\"}]", mapped("String[1]", "$src.main.code"));
+    }
+
+    @Test
+    @DisplayName("one value in the JSON where the class declares a list is the list of it")
+    void oneValueOfAListIsAListOfOne() {
+        String one = "[{\"key\":\"a\",\"tags\":\"x\",\"counts\":1,\"days\":\"2020-01-02\","
+                + "\"main\":{\"code\":\"M\",\"size\":1},\"firms\":{\"code\":\"F\",\"size\":3,\"tags\":\"m\"}}]";
+        assertEquals("[{\"p\":[\"x\"]}]", mapped("String[*]", "$src.tags", one));
+        assertEquals("[{\"p\":\"x\"}]", mapped("String[1]", "$src.tags->toOne()", one));
+        assertEquals("[{\"p\":2}]", mapped("Integer[1]", "$src.tags->concatenate('y')->size()", one));
+        assertEquals("[{\"p\":[2]}]", mapped("Integer[*]", "$src.counts->map(n|$n + 1)", one));
+        assertEquals("[{\"p\":[\"2020-01-02\"]}]", mapped("StrictDate[*]", "$src.days", one));
+        assertEquals("[{\"p\":false}]", mapped("Boolean[1]", "$src.firms->isEmpty()", one));
+        assertEquals("[{\"p\":[\"F\"]}]", mapped("String[*]", "$src.firms.code", one));
+        assertEquals("[{\"p\":[\"m\"]}]", mapped("String[*]", "$src.firms.tags", one));
+    }
+
+    @Test
+    @DisplayName("a query filters on a list of the JSON")
+    void aQueryFiltersOnAList() {
+        String model = orders("String[*]", "$src.tags", ORDERS);
+        for (String kept : List.of("$x.p->size() == 2", "$x.p->isNotEmpty()", "$x.p->contains('yy')",
+                "$x.p->exists(t|$t == 'x')")) {
+            assertEquals("[{\"p\":[\"x\",\"yy\"]}]", Lean.run(model, "m::Out.all()->filter(x|" + kept
+                    + ")->graphFetch(#{m::Out{p}}#)->serialize(#{m::Out{p}}#)", "m::R", connection).json(), kept);
         }
-        assertEquals(List.of(List.of(1L)), Lean.run(model, "m::Line.all()->project(~[v: x|$x.id])", "m::R", connection).rows());
+    }
+
+    @Test
+    @DisplayName("a list of objects as a value, and an association's end read through one, are refused by name")
+    void aListOfObjectsAsAValueIsRefused() {
+        com.legend.error.NotImplementedException whole = assertThrows(com.legend.error.NotImplementedException.class,
+                () -> mapped("Integer[1]", "$src.firms->size()"));
+        assertEquals("a list of 'm::Firm' objects of a JSON document, used whole, is not supported yet", whole.getMessage());
+        assertEquals(com.legend.error.CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY,
+                com.legend.error.NotImplementedException.featureOf(whole));
+        assertEquals("'staff' of 'm::Firm', an association's end, read through a list of a JSON document is not"
+                + " supported yet", assertThrows(com.legend.error.NotImplementedException.class,
+                () -> mapped("String[*]", "$src.firms.staff.name")).getMessage());
+    }
+
+    private static final String ORDERS = """
+            [{"key":"a","tags":["x","yy"],"counts":[1,2],"prices":[1,2.5],"flags":[true,false],"days":["2020-01-02"],
+            "colors":["RED","BLUE"],"main":{"code":"M","size":1,"tags":["m"]},
+            "firms":[{"code":"F","nick":"f","size":1,"tags":["m","n"],"address":{"city":"Paris","lines":["1","2"]}},
+            {"code":"G","size":2,"tags":["n"]}]},
+            {"key":"b","tags":[],"counts":[],"prices":[],"flags":[],"days":[],"colors":[],
+            "main":{"code":"N","size":1,"tags":[]},"firms":[]},
+            {"key":"c","tags":null,"main":{"code":"O","size":1}}]""".replace("\n", "");
+
+    /** What a fetch of every {@code m::Out} answers, its property {@code p} of {@code type} mapped to
+     *  {@code transform} over each of the runtime's three orders. */
+    private String mapped(String type, String transform) {
+        return mapped(type, transform, ORDERS);
+    }
+
+    private String mapped(String type, String transform, String json) {
+        return Lean.run(orders(type, transform, json), "m::Out.all()->graphFetch(#{m::Out{p}}#)->serialize(#{m::Out{p}}#)",
+                "m::R", connection).json();
+    }
+
+    private static String orders(String type, String transform, String json) {
+        return """
+                ###Pure
+                Enum m::Color { RED, BLUE }
+                Class m::Keyed { key: String[1]; }
+                Class m::Coded { code: String[1]; }
+                Class m::Address { city: String[1]; lines: String[*]; }
+                Class m::Firm extends m::Coded
+                { nick: String[0..1]; size: Integer[1]; tags: String[*]; address: m::Address[0..1]; }
+                Class m::Staff { name: String[1]; }
+                Association m::FirmStaff { firm: m::Firm[0..1]; staff: m::Staff[*]; }
+                Class m::Order extends m::Keyed
+                { tags: String[*]; counts: Integer[*]; prices: Float[*]; flags: Boolean[*]; days: StrictDate[*];
+                  colors: m::Color[*]; firms: m::Firm[*]; main: m::Firm[1]; }
+                Class m::Out { p: String[1]; }
+                ###Mapping
+                Mapping m::Outs ( m::Out: Pure { ~src m::Order p: $src.key } )
+                """.replace("m::Out { p: String[1]; }", "m::Out { p: " + type + "; }").replace("$src.key", transform)
+                + runtime("R", "m::Outs", "m::Order", json);
     }
 
     private static final String CLASSES = """

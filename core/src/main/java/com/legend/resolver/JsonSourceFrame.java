@@ -126,16 +126,12 @@ final class JsonSourceFrame {
                 com.legend.builtin.Pure.Lite.TRUST_ONE, 1);
         Map<String, TypedSpec> bindings = new LinkedHashMap<>();
         for (Property.Stored p : ctx.storedProperties(classFqn)) {
-            // a list of objects has no reader yet: with no binding, a read through it is refused by name
-            if (p.multiplicity().isMany() && Type.asClassType(p.type()) instanceof Type.ClassType ct
-                    && !PlatformTypes.isVariant(ct)) {
-                continue;
-            }
             TypedSpec v = new TypedNativeCall(getFn, List.of(data,
                     new TypedCString(p.name(),
                             new ExprType(Type.Primitive.STRING, one))),
                     new ExprType(variant, zeroOne));
-            if (p.multiplicity().isMany()) {
+            boolean object = Type.asClassType(p.type()) instanceof Type.ClassType ct && !PlatformTypes.isVariant(ct);
+            if (p.multiplicity().isMany() && !object) {
                 Type any = new Type.ClassType(PlatformTypes.ANY);
                 bindings.put(p.name(), new TypedNativeCall(fn(ctx, com.legend.builtin.Pure.Lite.VALUES_IN, 3),
                         List.of(v, new TypedTypeRef(p.type(), ExprType.one(p.type())),
@@ -146,9 +142,9 @@ final class JsonSourceFrame {
             if (!PlatformTypes.isVariant(p.type())) {
                 // the platform's own to(@T) seam: -> becomes ->> + CAST
                 v = new TypedCast(v, p.type(),
-                        new ExprType(p.type(), zeroOne), TypedCast.PURE_CAST);
+                        new ExprType(p.type(), object ? p.multiplicity() : zeroOne), TypedCast.PURE_CAST);
             }
-            if (one.equals(p.multiplicity())) {
+            if (one.equals(p.multiplicity()) && !object) {
                 // conform to the declared [1] BY EMISSION (toOne erases
                 // value-wise in SQL — an absent key stays a NULL cell)
                 v = new TypedNativeCall(toOneFn, List.of(v),

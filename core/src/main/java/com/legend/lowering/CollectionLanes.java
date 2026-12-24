@@ -560,7 +560,7 @@ final class CollectionLanes {
 
     /** A variant-lane element whose value is the json null slot reads as
      * SQL NULL (the coalesce sees the cell as empty). */
-    private static SqlExpr nullifyJsonNull(SqlExpr el) {
+    static SqlExpr nullifyJsonNull(SqlExpr el) {
         return new SqlExpr.Case(java.util.List.of(new SqlExpr.Case.When(
                 new SqlExpr.Call(SqlFn.EQUAL, java.util.List.of(
                         SqlExpr.Call.of(SqlFn.JSON_TYPE, el), new SqlExpr.JsonKindLit(com.legend.sql.JsonKind.NULL))),

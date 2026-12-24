@@ -121,6 +121,12 @@ final class CastPolicy {
                 && PlatformTypes.isVariant(jt)) {
             return value;
         }
+        if (many && c.target() instanceof Type.ClassType objects && !PlatformTypes.isVariant(objects)
+                && TypedCast.PURE_CAST.equals(c.function())) {
+            throw new com.legend.error.NotImplementedException(
+                    com.legend.error.CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "a list of '" + objects.fqn()
+                    + "' objects of a JSON document, used whole, is not supported yet");
+        }
         if (many) {
             boolean variantTarget = c.target() instanceof Type.ClassType t
                     && PlatformTypes.isVariant(t);

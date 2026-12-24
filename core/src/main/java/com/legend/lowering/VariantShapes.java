@@ -3,6 +3,8 @@
 
 package com.legend.lowering;
 
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedCast;
@@ -10,11 +12,19 @@ import com.legend.compiler.spec.typed.TypedCollection;
 import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.CatalogFeature;
+import com.legend.error.LegendCompileException;
+import com.legend.error.ModelException;
+import com.legend.error.NotImplementedException;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
+import com.legend.sql.SqlType;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Variant/instance-literal SHAPE recognition for the {@link Lowerer} —
@@ -77,8 +87,13 @@ final class VariantShapes {
     static SqlExpr emptiness(com.legend.compiler.spec.typed.TypedNativeCall n,
             java.util.function.Function<TypedSpec, SqlExpr> scalar) {
         TypedCast vc = (TypedCast) n.args().get(0);
-        return SqlExpr.Call.of(Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY) ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL,
-                scalar.apply(vc.source()));
+        boolean none = Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY);
+        SqlExpr held = scalar.apply(vc.source());
+        if (Stamps.isMany(vc)) {
+            SqlExpr empty = Scalars.noElements(elements(held));
+            return none ? empty : SqlExpr.Call.of(SqlFn.NOT, empty);
+        }
+        return SqlExpr.Call.of(none ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL, held);
     }
 
     static @com.legend.base.Nullable TypedCast variantCastBase(TypedSpec spec) {
@@ -94,6 +109,79 @@ final class VariantShapes {
             return vc;
         }
         return null;
+    }
+
+    /** {@code p} read out of the document its base casts to a class ({@link #variantCastBase}): a field at each
+     *  property, the same field of every element where a list is read through, the last one at its own type. */
+    static SqlExpr read(TypedPropertyAccess p, Function<TypedSpec, SqlExpr> scalar,
+            Function<Type, Optional<List<Type.Column>>> layout, Supplier<String> element) {
+        Type leaf = p.info().type();
+        if (leaf instanceof Type.ClassType lc && !PlatformTypes.isVariant(lc) && !PlatformTypes.isAny(lc)) {
+            // a class-typed LEAF is the unsupported-column case: real relation runtime's verbatim rejection
+            throw new ModelException(LegendCompileException.Phase.LOWER,
+                    com.legend.error.CompileKind.TYPE_NOT_SUPPORTED_YET, List.of(lc.fqn()));
+        }
+        SqlType held = PureSql.type(leaf);
+        java.util.ArrayDeque<TypedPropertyAccess> path = new java.util.ArrayDeque<>();
+        TypedSpec base = p;
+        while (base instanceof TypedPropertyAccess step) {
+            path.addFirst(step);
+            base = step.source();
+        }
+        TypedCast vc = (TypedCast) base;
+        SqlExpr value = scalar.apply(vc.source());
+        SqlExpr list = null;
+        String x = "";
+        boolean absent = false;
+        if (Stamps.isMany(base)) {
+            list = elements(value);
+            x = element.get();
+            value = SqlExpr.Column.derived(null, x);
+        }
+        for (TypedPropertyAccess step : path) {
+            // over a list, a read's own multiplicity is the list's: the class says the property's
+            Multiplicity own = list == null ? step.info().multiplicity() : declared(step, layout);
+            value = SqlExpr.Call.of(SqlFn.VARIANT_GET, value, new SqlExpr.StringLit(step.property()));
+            if (!own.isMany()) {
+                absent |= !Multiplicity.Bounded.ONE.equals(own);
+                continue;
+            }
+            SqlExpr inner = step == p ? ListEncodings.valuesIn(vc.source(), new ExprType(leaf, own), value) : elements(value);
+            list = list == null ? inner : each(list, x, inner, true);
+            if (step == p) {
+                return list;
+            }
+            x = element.get();
+            value = SqlExpr.Column.derived(null, x);
+            absent = false;
+        }
+        SqlExpr one = new SqlExpr.Cast(value, held, SqlExpr.Reason.DECLARED);
+        if (list == null) {
+            return one;
+        }
+        // an element without the property has no value of it
+        return absent ? new SqlExpr.CompactList(each(list, x, one, false)) : each(list, x, one, false);
+    }
+
+    private static Multiplicity declared(TypedPropertyAccess read, Function<Type, Optional<List<Type.Column>>> layout) {
+        Type owner = read.source().info().type();
+        return layout.apply(owner).orElse(List.of()).stream()
+                .filter(c -> c.name().equals(read.property())).findFirst().map(Type.Column::multiplicity)
+                .orElseThrow(() -> new NotImplementedException(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY,
+                        "'" + read.property() + "' of '" + owner.typeName() + "', an association's end, read through a list of a JSON document is not supported yet"));
+    }
+
+    /** The objects {@code document} holds where a list of them is declared: an array's elements, the one object it is,
+     *  or none. */
+    private static SqlExpr elements(SqlExpr document) {
+        return new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(document, com.legend.sql.JsonKind.ARRAY),
+                SqlExpr.Call.of(SqlFn.VARIANT_ELEMENTS, document))),
+                new SqlExpr.CompactList(PureSql.asList(CollectionLanes.nullifyJsonNull(document), false)),
+                SqlExpr.Reason.CARRIER);
+    }
+
+    private static SqlExpr each(SqlExpr list, String x, SqlExpr value, boolean lists) {
+        return ListEncodings.map(list, new SqlExpr.Lambda(List.of(x), value), false, false, false, lists);
     }
 
     /** Rebuild a pair struct with fields COERCED to the LUB's slots (Any -> variant). */
