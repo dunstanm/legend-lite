@@ -200,6 +200,21 @@ final class RelOpTranslator {
                 .toList();
     }
 
+    /** A Boolean a mapping's {@code and}, {@code or}, {@code case} or {@code if} asks: one that may be NULL stands there
+     *  as it is, as SQL reads it. */
+    private static ValueSpecification condition(RelationalOperation operand, Map<String, ValueSpecification> tableScope,
+            @com.legend.base.Nullable ValueSpecification targetVarOrNull,
+            @com.legend.base.Nullable Variable rowBindOrNull, PipelineView pipeline) {
+        if (operand instanceof RelationalOperation.Group g) {
+            return condition(g.inner(), tableScope, targetVarOrNull, rowBindOrNull, pipeline);
+        }
+        ValueSpecification read = translate(operand, tableScope, targetVarOrNull, rowBindOrNull, pipeline);
+        // (a comparison is a Boolean already, and a join's readers split its condition by them)
+        return operand instanceof RelationalOperation.Comparison || operand instanceof RelationalOperation.BooleanOp
+                || operand instanceof RelationalOperation.IsNull || operand instanceof RelationalOperation.IsNotNull
+                ? read : toOne(read);
+    }
+
     /** {@code cast(v, @String)} — the SQL VARCHAR coercion emission. */
     private static ValueSpecification strCast(ValueSpecification v) {
         return Calls.platform("cast", List.of(v,
@@ -426,7 +441,7 @@ final class RelOpTranslator {
                             call.args().get(call.args().size() - 1),
                             tableScope, targetVarOrNull, rowBindOrNull, pipeline);
                     for (int i = call.args().size() - 3; i >= 0; i -= 2) {
-                        ValueSpecification cond = translate(call.args().get(i),
+                        ValueSpecification cond = condition(call.args().get(i),
                                 tableScope, targetVarOrNull, rowBindOrNull, pipeline);
                         ValueSpecification then = value(call.args().get(i + 1),
                                 tableScope, targetVarOrNull, rowBindOrNull, pipeline);
@@ -507,11 +522,8 @@ final class RelOpTranslator {
             // database's STRPOS verbatim), so Pure's indexOf can take Pure's 0-based meaning
             case RelationalOperation.FunctionCall call
                     when dyna(call) == DynaFn.INDEX_OF && call.args().size() == 2 ->
-                    Calls.exact(com.legend.builtin.Pure.Lite.SQL_POSITION, List.of(
-                            translate(call.args().get(0), tableScope,
-                                    targetVarOrNull, rowBindOrNull, pipeline),
-                            translate(call.args().get(1), tableScope,
-                                    targetVarOrNull, rowBindOrNull, pipeline)));
+                    Calls.exact(com.legend.builtin.Pure.Lite.SQL_POSITION, toOneAll(
+                            translateArgs(call, tableScope, targetVarOrNull, rowBindOrNull, pipeline)));
             // dyna 'substring' is SQL SUBSTRING (1-based start, LENGTH
             // third arg) and the RELATIONAL substring rule is now a
             // VERBATIM passthrough with the H2 sub-1-start clamp — args
@@ -578,7 +590,7 @@ final class RelOpTranslator {
             case RelationalOperation.FunctionCall call
                     when dyna(call) == DynaFn.IF && call.args().size() == 3 ->
                     Calls.platform("if", List.of(
-                            translate(call.args().get(0), tableScope, targetVarOrNull,
+                            condition(call.args().get(0), tableScope, targetVarOrNull,
                                     rowBindOrNull, pipeline),
                             new LambdaFunction(List.of(), List.of(
                                     value(call.args().get(1), tableScope, targetVarOrNull,
@@ -592,11 +604,11 @@ final class RelOpTranslator {
                 // The or/and DYNAs are VARIADIC (corpus testMerge.pure:121
                 // or(4 disjuncts)); real pure boolean::or/and are binary —
                 // conform by emission: fold left into nested binary calls.
-                ValueSpecification acc = translate(call.args().get(0),
+                ValueSpecification acc = condition(call.args().get(0),
                         tableScope, targetVarOrNull, rowBindOrNull, pipeline);
                 for (int i = 1; i < call.args().size(); i++) {
                     acc = Calls.platform(call.name(), List.of(acc,
-                            translate(call.args().get(i), tableScope,
+                            condition(call.args().get(i), tableScope,
                                     targetVarOrNull, rowBindOrNull, pipeline)));
                 }
                 yield acc;
@@ -636,10 +648,8 @@ final class RelOpTranslator {
             }
             case RelationalOperation.BooleanOp bo -> Calls.platform(
                     bo.op() == LogicalOp.AND ? "and" : "or",
-                    List.of(translate(bo.left(),  tableScope, targetVarOrNull,
-                                    rowBindOrNull, pipeline),
-                            translate(bo.right(), tableScope, targetVarOrNull,
-                                    rowBindOrNull, pipeline)));
+                    List.of(condition(bo.left(), tableScope, targetVarOrNull, rowBindOrNull, pipeline),
+                            condition(bo.right(), tableScope, targetVarOrNull, rowBindOrNull, pipeline)));
             // Relational 'is (not) null' translates to REAL pure's
             // isEmpty/isNotEmpty — identical semantics on [0..1] values
             // (the lite isNull/isNotNull natives are gone).
