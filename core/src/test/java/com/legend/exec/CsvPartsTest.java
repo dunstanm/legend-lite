@@ -76,6 +76,9 @@ class CsvPartsTest {
         // a line left out ends where its line does, whatever it holds: the database counts lines there
         assertEquals(List.of("it's\nID,N\na,1\n", "it's\nID,N\nb,2\n"), cut("it's\nID,N\na,1\nb,2\n",
                 new DataRef.Csv(',', '\'', null, false, 2), 2, 4));
+        // a byte-order mark at the file's start is no text of the first cell, whose quote opens it
+        assertEquals(List.of("\uFEFF\"a,\",1\n", "b,2\n\"x\ny\",3\n"), cut("\uFEFF\"a,\",1\nb,2\n\"x\ny\",3\n",
+                new DataRef.Csv(',', '"', null, false, 0), 0, 9));
         // with no quote, one opens no cell
         assertEquals(List.of("\"a,1\n", "b\",2\n"), cut("\"a,1\nb\",2\n", new DataRef.Csv(',', null, null, false, 0), 0,
                 2));

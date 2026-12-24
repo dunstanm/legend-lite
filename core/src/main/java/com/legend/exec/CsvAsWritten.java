@@ -13,8 +13,9 @@ import java.io.InputStream;
 /**
  * A CSV FILE'S BYTES, UNCHANGED, refused at what one database's reader takes, without an error, for other rows than
  * another's. A byte-order mark at the file's start, which one reader reads past and another takes for text of the first
- * value: refused for that one where the first line is a row, and no part of that line to the rest. In a line at the
- * file's top that is left out: a line's end but its own, or a quote that does not open a value
+ * value: refused for that one where the first line is a row, and no part of that line to the rest; in a line left out,
+ * where one of the rest takes it for text too, the first value's quotes hold nothing that reader would end the value at.
+ * In a line at the file's top that is left out: a line's end but its own, or a quote that does not open a value
  * at the value's start and close it at its end, since each reader ends such a line, and so begins the rows, at a byte of
  * its own. In a file whose format names an escape character: one written before a character that is neither the quote nor
  * itself, which one reader keeps and another drops, and a quote written twice inside a value, which each reads its own
@@ -56,7 +57,7 @@ final class CsvAsWritten extends FilterInputStream {
     private final boolean headed;
     /** How many of the file's first bytes are a byte-order mark's so far; -1 once they are known to be one or not. */
     private int mark;
-    /** Whether the byte before this one ended a byte-order mark, in a line left out. */
+    /** Whether this byte is of the first value after a byte-order mark, in a line left out, and that value in quotes. */
     private boolean marked;
 
     private CsvAsWritten(String name, DataRef.Csv csv, InputStream bytes, boolean strict, int noQuote) {
@@ -157,10 +158,16 @@ final class CsvAsWritten extends FilterInputStream {
      *  and one that reads values then all end it at its end, whatever else it holds. */
     private void leftOut(byte b) {
         if (marked) {
-            marked = false;
-            if (b == quote && !never) {
-                throw refused("is left out, and has a quote right after the file's byte-order mark: one database then"
-                        + " reads no row of the file");
+            // the first value after a byte-order mark: one reader takes the mark for text of the value, and the value's
+            // quotes for text with it, so what parts values ends the value there, whatever its quotes hold
+            if (in == In.START) {
+                marked = b == quote && !never;
+            } else if (in == In.QUOTES ? b == delimiter || b == escape : b == quote) {
+                throw refused("is left out, and its first value, after the file's byte-order mark, holds between its"
+                        + " quotes the character that parts values, an escape character or a quote: one database takes"
+                        + " the mark for text of that value, and its quotes for text with it");
+            } else if (in == In.CLOSED) {
+                marked = false;
             }
         }
         if (returned && b != '\n') {

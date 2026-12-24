@@ -13,6 +13,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -101,7 +102,8 @@ class CsvAsWrittenTest {
 
     /** A byte-order mark at the file's start: a strict reader takes it for text, so it is refused where the first line is
      *  a row, left to that reader's own check of a header it reads, and of no account in a line left out; to the other
-     *  readers it is no part of the first value. A quote right after it, in a line left out, loses one reader its rows. */
+     *  readers it is no part of the first value. In a line left out one of those takes it for text too, and the first
+     *  value's quotes with it: between them that value holds nothing the reader would end it at. */
     @Test
     void aByteOrderMarkIsTextToOneReaderAndNoneToAnother() throws IOException {
         String starts = "the file 'f.csv': line 1 starts with a byte-order mark, which its database's reader takes for text"
@@ -115,9 +117,19 @@ class CsvAsWrittenTest {
         for (boolean strict : new boolean[] {false, true}) {
             assertEquals("", read(one, strict, "\uFEFFany, title\n\"x\",1\n"));
             assertEquals("", read(one, strict, "\uFEFF\n\"x\",1\n"));
-            assertEquals("the file 'f.csv': line 1 is left out, and has a quote right after the file's byte-order mark: one"
-                    + " database then reads no row of the file", read(one, strict, "\uFEFF\"A\",\"B\"\nx,1\n"));
+            assertEquals("", read(one, strict, "\uFEFF\"A\",\"B, C\"\nx,1\n"));
+            assertEquals("", read(one, strict, "\uFEFF\"\"\r\n\"x\",1\n"));
+            for (String first : List.of("\",\"", "\"a,\",b", "\"a,b\"", "\"a\"\"b\"")) {
+                assertEquals("the file 'f.csv': line 1 is left out, and its first value, after the file's byte-order mark,"
+                        + " holds between its quotes the character that parts values, an escape character or a quote: one"
+                        + " database takes the mark for text of that value, and its quotes for text with it",
+                        read(one, strict, "\uFEFF" + first + "\nx,1\n"), first);
+            }
         }
+        assertEquals("the file 'f.csv': line 1 is left out, and its first value, after the file's byte-order mark, holds"
+                + " between its quotes the character that parts values, an escape character or a quote: one database takes"
+                + " the mark for text of that value, and its quotes for text with it",
+                read(new DataRef.Csv(',', '"', '\\', false, 1), false, "\uFEFF\"a\\\"b\"\nx,1\n"));
         // to a reader that reads past it, the first value begins after it: its quote opens it, and its escapes are checked
         assertEquals("", read(ESCAPED, false, "\uFEFF\"a\\\"b\",1\n"));
         assertEquals("the file 'f.csv': line 1 has its escape character before a character that is neither a quote nor"

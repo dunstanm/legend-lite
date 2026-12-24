@@ -745,13 +745,15 @@ abstract class HistoryLoads {
             String said = refused(top.getKey(), () -> titled.load(null, "TITLED", top.getKey() + "1,a\n2,b\n"));
             assertTrue(said.contains("the file 'TITLED-") && said.contains(top.getValue()), said);
         }
-        // nor does one database read a row after a quote that follows a byte-order mark
-        String marked = refused("a mark", () -> titled.load(null, "TITLED", "\uFEFF\"NAME\",\"N\"\n1,a\n"));
-        assertTrue(marked.contains("line 1 is left out, and has a quote right after the file's byte-order mark"), marked);
+        // one database takes a byte-order mark for text of such a line's first value, and that value's quotes with it
+        String marked = refused("a mark", () -> titled.load(null, "TITLED", "\uFEFF\"NAME,\",\"N\"\n1,a\n"));
+        assertTrue(marked.contains("line 1 is left out, and its first value, after the file's byte-order mark, holds between"
+                + " its quotes the character that parts values"), marked);
         // what else the line holds is its own, a byte-order mark before its text too: it is not read
         titled.load(null, "TITLED", "\"C:\\temp\",\"made \\\"by\\\"\",and whatever else\n1,a\n2,b\n");
         titled.load(null, "TITLED", "\uFEFFNAME,N\n3,c\n");
-        assertEquals(List.of("1,a", "2,b", "3,c"), titled.rows("SELECT id, name FROM titled ORDER BY id"));
+        titled.load(null, "TITLED", "\uFEFF\"NAME\",\"N, in full\"\n4,d\n");
+        assertEquals(List.of("1,a", "2,b", "3,c", "4,d"), titled.rows("SELECT id, name FROM titled ORDER BY id"));
         // a header that is read is its database's to read, in quotes or not
         Project quoted = new Project(database, "t::Quoted", "CSV(quoteCharacter='\"', parseHeader=true)",
                 "[ QUOTED( ID: BigInt, NAME: String ); ]");

@@ -115,6 +115,11 @@ final class CsvParts implements AutoCloseable {
         try (InputStream in = Files.newInputStream(file)) {
             for (int n = in.read(read); n > 0; n = in.read(read)) {
                 int i = 0;
+                // a byte-order mark at the file's start is no text of the first value: its database reads past it
+                if (at == 0 && n >= 3 && read[0] == (byte) 0xef && read[1] == (byte) 0xbb && read[2] == (byte) 0xbf) {
+                    i = 3;
+                    at = 3;
+                }
                 // a line left out ends where its line does, as the database counts them
                 for (; i < n && headerLines < leftOut; i++) {
                     at++;
