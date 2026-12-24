@@ -816,10 +816,10 @@ final class ModelIntegrity {
             return;
         }
         List<List<String>> paths = new java.util.ArrayList<>();
-        if (data.data() instanceof com.legend.protocol.Protocol.PTestPayload.RelationElements re) {
-            re.elements().forEach(e -> paths.add(e.paths()));
-        } else if (data.data() instanceof com.legend.protocol.Protocol.PTestPayload.Reference ref) {
-            model.findData(ref.path()).ifPresent(dd -> {
+        if (data.data() instanceof com.legend.protocol.Protocol.PRelationData re) {
+            re.relationElements().forEach(e -> paths.add(e.paths()));
+        } else if (data.data() instanceof com.legend.protocol.Protocol.PDataReference ref) {
+            model.findData(ref.dataElement().path()).ifPresent(dd -> {
                 if (dd.body().value() instanceof com.legend.protocol.Protocol.PRelationData rd) {
                     rd.relationElements().forEach(e -> paths.add(e.paths()));
                 }
