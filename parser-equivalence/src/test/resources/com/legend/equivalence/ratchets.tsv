@@ -359,6 +359,8 @@ own_corpus.matched:src/test/java/com/legend/integration/ServiceTestSubstringTest
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestUnjudgedAssertionTest.java	6
 
+own_corpus.matched:src/test/java/com/legend/integration/StoreSubstitutionIntegrationTest.java	12
+
 own_corpus.matched:src/test/java/com/legend/integration/StreamingIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/TimeseriesLibraryTest.java	17
@@ -487,7 +489,7 @@ own_corpus.matched:src/test/java/com/legend/planner/DataSourcesDeliveryTest.java
 
 own_corpus.matched:src/test/java/com/legend/planner/DateTimeFractionTest.java	4
 
-own_corpus.matched:src/test/java/com/legend/planner/DeploymentPlannerTest.java	6
+own_corpus.matched:src/test/java/com/legend/planner/DeploymentPlannerTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/planner/DuckDbHostFileLoadTest.java	1
 
