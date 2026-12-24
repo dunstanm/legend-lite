@@ -849,7 +849,7 @@ public final class ClassSources {
                         c.name(), new ExprType(c.type(), c.multiplicity()));
             }
         }
-        throw new NotImplementedException("a whole-source child route needs the frame"
+        throw new NotImplementedException(CatalogFeature.M2M_NESTED_SET, "a whole-source child route needs the frame"
                 + " ordinal, which this row does not carry (columns "
                 + row.columns().stream().map(Type.Column::name).toList()
                 + ") — only JSON-frame-backed Pure members carry per-member children yet");
@@ -1306,7 +1306,7 @@ public final class ClassSources {
                 cur = f.source();
                 continue;
             }
-            throw new NotImplementedException("model-to-model pipeline of '"
+            throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM, "model-to-model pipeline of '"
                     + classFqn + "' in '" + mappingFqn + "' carries a "
                     + cur.getClass().getSimpleName() + " between the source"
                     + " extent and the constructor — not supported yet (H5c)");
@@ -1320,7 +1320,7 @@ public final class ClassSources {
         String jsonUrl = jsonConnection(srcType.fqn(), context);
         if (value != null) {
             if (!ctx.isSubtype(value.classFqn(), srcType.fqn())) {
-                throw new NotImplementedException("a value of '" + value.classFqn() + "' handed on to a set of '"
+                throw new NotImplementedException(CatalogFeature.M2M_COMPLEX_PROPERTY, "a value of '" + value.classFqn() + "' handed on to a set of '"
                         + classFqn + "' that maps from '" + srcType.fqn() + "' in '" + mappingFqn
                         + "' — cross-source children are not supported yet");
             }
