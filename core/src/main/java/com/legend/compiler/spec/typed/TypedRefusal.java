@@ -23,8 +23,8 @@ import java.util.List;
  *
  * <p>The typer writes one for a relational set function's constructor alone ({@code compiler.spec.NewChecker} under
  * {@code Env#setFunction}); a body the user wrote as Pure, an M2M set's included, it refuses whole. The resolver writes
- * one for an M2M set's property whose transform types and it cannot compose over the source's rows
- * ({@code resolver.ClassSources}): refused at use too, as not supported.
+ * one for an M2M set's property whose transform types and it cannot compose over the source's rows, or that the set maps
+ * by more than one line ({@code resolver.ClassSources}): refused at use too, as not supported.
  *
  * @param property the property
  * @param owner    the class the constructor builds

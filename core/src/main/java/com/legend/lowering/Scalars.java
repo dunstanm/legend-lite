@@ -2275,24 +2275,16 @@ final class Scalars {
             // legend-engine's own form per database is its edition's isNumericAsTheDatabase (L4; its table's row from 2026-11-26)
             RULES.put(f, (n, args) -> SqlExpr.Call.of(SqlFn.IS_NUMERIC, args.get(0)));
         }
-        // convertTimeZone(dt, tz, fmt): the input is UTC, printed in the
-        // target zone (engine H2 UDF: utcTime.withZoneSameInstant(target)).
-        // DuckDB's timezone(tz, naive_ts) goes the OTHER way (interprets
-        // the naive value as tz-local), so pin the instant first:
-        // timezone('UTC', dt) tags the naive value AS UTC, then
-        // timezone(tz, ...) renders that instant in the target zone.
-        for (com.legend.model.FunctionId f : Pure.AT_LEGEND_LITE_CONVERT_TIME_ZONE_FORMAT) {
+        // convertTimeZone(time, zone, format) is upstream's format('%t{[zone]format}', time): the one zoned text; an
+        // unquoted T, which legend-engine takes and %t does not, is text
+        for (com.legend.model.FunctionId f : com.legend.model.FunctionId.all(Pure.AT_DATE_CONVERT_TIME_ZONE,
+                Pure.AT_LEGEND_LITE_CONVERT_TIME_ZONE_FORMAT)) {
             RULES.put(f, (n, args) -> {
                 if (!(args.get(2) instanceof SqlExpr.StringLit fmt)) {
                     throw new NotImplementedException(
                             "convertTimeZone needs a LITERAL format string");
                 }
-                SqlExpr asUtc = new SqlExpr.Call(SqlFn.TIMEZONE,
-                        List.of(new SqlExpr.StringLit("UTC"), args.get(0)));
-                SqlExpr shifted = new SqlExpr.Call(SqlFn.TIMEZONE,
-                        List.of(args.get(1), asUtc));
-                return new SqlExpr.Call(SqlFn.STRFTIME, List.of(shifted,
-                        new SqlExpr.FormatLit(DateFormats.pureToParts(fmt.value()))));
+                return zonedText(args.get(1), DateFormats.quotingT(fmt.value()), args.get(0), fmt.value());
             });
         }
         // sqlNull() — the relational store's NULL literal dynafunction
@@ -3432,20 +3424,24 @@ final class Scalars {
                     new SqlExpr.FormatLit(DateFormats.javaDateToParts(pattern)));
         }
         int zb = pattern.indexOf(']');
-        String zone = pattern.substring(1, zb);
-        String pat = pattern.substring(zb + 1);
+        return zonedText(new SqlExpr.StringLit(pattern.substring(1, zb)), pattern.substring(zb + 1), arg, pattern);
+    }
+
+    /** {@code arg}, an instant in UTC, as {@code pat} writes its wall time in {@code zone}; {@code written}: the pattern
+     *  as the query writes it, for a refusal. */
+    private static SqlExpr zonedText(SqlExpr zone, String pat, SqlExpr arg, String written) {
         // the offset is an UNQUOTED Z: a quoted one is text, as in pure (C5-J item 5, 2026-11-15)
         boolean offsetSuffix = pat.endsWith("Z") && DateFormats.unquoted(pat, 'Z').contains(pat.length() - 1);
         if (offsetSuffix) {
             pat = pat.substring(0, pat.length() - 1);
         }
-        if (!DateFormats.unquoted(pat, 'Z').isEmpty()) {
+        if (!DateFormats.unquoted(pat, 'Z').isEmpty() || !DateFormats.unquoted(pat, 'X').isEmpty()) {
             // a construct not implemented, refused by name as DateFormats refuses an unsupported token (the C4 final fix
             // round's B4, 2026-11-14: until then a bare IllegalStateException, which the server answered 500 as a bug)
             throw new NotImplementedException(
-                    "a zone-shifted date pattern supports Z only as a suffix: " + pattern);
+                    "a zone-shifted date pattern supports Z only as a suffix: " + written + " (and no X)");
         }
-        SqlExpr wall = SqlExpr.Call.of(SqlFn.TIMEZONE, new SqlExpr.StringLit(zone),
+        SqlExpr wall = SqlExpr.Call.of(SqlFn.TIMEZONE, zone,
                 SqlExpr.Call.of(SqlFn.TIMEZONE, new SqlExpr.StringLit("UTC"), arg));
         SqlExpr shifted = SqlExpr.Call.of(SqlFn.STRFTIME, wall,
                 new SqlExpr.FormatLit(DateFormats.javaDateToParts(pat)));
@@ -3464,7 +3460,15 @@ final class Scalars {
         SqlExpr sign = new SqlExpr.Case(List.of(new SqlExpr.Case.When(
                 SqlExpr.Call.of(SqlFn.LESS, off, new SqlExpr.IntLit(0)),
                 new SqlExpr.StringLit("-"))), new SqlExpr.StringLit("+"), SqlExpr.Reason.PRINT);
-        return cat(shifted, sign, hh, mm);
+        SqlExpr text = cat(shifted, sign, hh, mm);
+        // (no time or no zone, no text: the join of texts reads a NULL as an empty one, and would answer the sign
+        // alone; the text reads nothing else that may be absent)
+        List<SqlExpr> there = java.util.stream.Stream.of(arg, zone)
+                .filter(read -> !(read.type() instanceof com.legend.sql.TypeFact.Typed held && !held.nullable()))
+                .<SqlExpr>map(read -> SqlExpr.Call.of(SqlFn.IS_NOT_NULL, read)).toList();
+        return there.isEmpty() ? text : new SqlExpr.Case(List.of(new SqlExpr.Case.When(
+                there.size() == 1 ? there.get(0) : new SqlExpr.Call(SqlFn.AND, there), text)), null,
+                SqlExpr.Reason.OPERATOR);
     }
 
 
