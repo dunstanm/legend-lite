@@ -10,22 +10,29 @@ import com.legend.compiler.element.TypedFunction;
 import com.legend.model.FunctionDefinition;
 import com.legend.model.ImportScope;
 import com.legend.model.ParsedModel;
+import com.legend.model.SynthHat;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * The resolver run AGAIN over what phase E wrote or lifted, each function under its owner's imports: the test of
- * "born resolved". Nothing resolves a body after phase E, so a name the resolver would still change (a bare type, a
- * call without its names) is one the model would carry unresolved.
+ * The resolver run AGAIN over what phase E wrote (a mapping's realizing functions, a view's relation), each function
+ * under its owner's imports: the test of "born resolved". Nothing resolves a body after phase E, so a name the
+ * resolver would still change (a bare type, a call without its names) is one the model would carry unresolved. A body
+ * phase E only lifted (a derived property, a constraint, a service's query) is the user's text, which phase D
+ * resolved under the scope it was written in, and is not asked.
  */
 public final class ResolvedAgain {
 
     private ResolvedAgain() {
     }
 
-    /** {@code written}: the functions phase E wrote or lifted; {@code changed}: those of them the resolver changes. */
+    private static final Set<SynthHat> WRITTEN = EnumSet.of(SynthHat.CLASS, SynthHat.ASSOC, SynthHat.VIEW);
+
+    /** {@code written}: the functions phase E wrote; {@code changed}: those of them the resolver changes. */
     public record Found(int written, List<String> changed) {
     }
 
@@ -36,7 +43,8 @@ public final class ResolvedAgain {
         int written = 0;
         for (String fqn : ctx.functionFqns()) {
             for (TypedFunction function : ctx.findFunction(fqn)) {
-                if (!(function.definition() instanceof FunctionDefinition fd) || fd.synthesizedFrom() == null) {
+                if (!(function.definition() instanceof FunctionDefinition fd) || fd.synthesizedFrom() == null
+                        || !WRITTEN.contains(fd.synthesizedFrom().hat())) {
                     continue;
                 }
                 written++;

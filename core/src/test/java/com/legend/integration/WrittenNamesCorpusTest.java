@@ -25,6 +25,6 @@ class WrittenNamesCorpusTest {
         ResolvedAgain.Found found = ResolvedAgain.over(parsed, Compiler.buildModel(parsed));
 
         assertEquals(List.of(), found.changed());
-        assertTrue(found.written() >= 5000, () -> "the corpus's functions phase E wrote or lifted: " + found.written());
+        assertTrue(found.written() >= 2500, () -> "the corpus's functions phase E wrote: " + found.written());
     }
 }
