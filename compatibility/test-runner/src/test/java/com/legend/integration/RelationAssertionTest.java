@@ -206,12 +206,22 @@ class RelationAssertionTest {
         }
     }
 
+    private static final String CELL = """
+            ###Pure
+            function rb::json(): String[1] { '[{"a":"x"}]' }
+            { s
+              (
+                t | json() => Relation #{ a
+                  THE_CELL; }#;
+              )
+            }
+            """;
+
     /** Refused by name: legend-engine's CSV reader looks past such a cell. */
     @Test
     void aBackslashOrAnOpenQuoteIsRefused() {
         for (String cell : List.of("a\\b", "\"a\"b")) {
-            String model = "###Pure\nfunction rb::json(): String[1] { '[{\"a\":\"x\"}]' } { s ( t | json() => Relation #{ a\n" + cell
-                    + "; }#; ) }";
+            String model = CELL.replace("THE_CELL", cell);
             try (ServiceTestRunner runner = new ServiceTestRunner(Compiler.compileModel(model),
                     () -> ServiceSessions.of(LaneFloor.backend()), ServiceTestRunner.Sessions.SHARED,
                     LaneFloor.backend().type())) {

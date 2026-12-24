@@ -8,7 +8,9 @@ is, as legend-engine's `RelationResultHelper` does: rows in any order, each cell
 empty cell null. A legacy TDS states no types, so its cells are read by what they look like, and the text `007` expected
 of a String column is the number 7, which is not equal to it. Legend-engine answers so, and lite with it. A blank line is a row of nulls, but the one the closing `;` stands on.
 
-**What is left.** The corpus has no Relation assertion, so nothing there holds this but its test.
+**What is left.** The corpus has no Relation assertion, so nothing there holds this but its test. A service's test that sets
+one beside another kind, in the default format, is skipped by name as any table in that format is. A cell the CSV reader
+looks past is refused.
 
 **Tests.** `RelationAssertionTest`, its verdicts legend-engine's.
 

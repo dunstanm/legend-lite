@@ -353,7 +353,7 @@ own_corpus.matched:src/test/java/com/legend/integration/ProfileBuildCost.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/QuotedNamesAndNestedLinesTest.java	8
 
-own_corpus.matched:src/test/java/com/legend/integration/RelationAssertionTest.java	11
+own_corpus.matched:src/test/java/com/legend/integration/RelationAssertionTest.java	12
 
 own_corpus.matched:src/test/java/com/legend/integration/RelationCellsSortTest.java	5
 
@@ -906,8 +906,6 @@ own_corpus.rejected:src/test/java/com/legend/integration/PricingValuesTest.java	
 own_corpus.rejected:src/test/java/com/legend/integration/ProfileBuildCost.java	2
 
 own_corpus.rejected:src/test/java/com/legend/integration/RelationApiIntegrationTest.java	2
-
-own_corpus.rejected:src/test/java/com/legend/integration/RelationAssertionTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/integration/RelationalMappingIntegrationTest.java	12
 
