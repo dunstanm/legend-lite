@@ -82,8 +82,8 @@ final class BoundDocument {
                                 MappingNormalizer.buildNewInstanceToOne(type.name(), inner, model), false, false));
                     }
                 } else if (READ.contains(primitive)) {
-                    keys.put(p.name(), new KeyExpression(Calls.platform("to", List.of(at,
-                            new TypeAnnotation.Named(new TypeExpression.NameRef(primitive)))), false, false));
+                    keys.put(p.name(), new KeyExpression(Calls.platform("to", List.of(at, Calls.type(primitive))),
+                            false, false));
                 }
             }
         }

@@ -18,6 +18,5 @@ enumeration, a class inside itself, `Date` and `Number`, a set with a `~groupBy`
 
 **What is left.** `SD_Flatten` and `SD_FlattenLegs`: a Binding's to-many, one row an element. A set reads a row of its own
 table or a joined one's; an element is a row of neither, so it needs a lateral join in the resolver, with its own design.
-On SQLite a key's JSON null, read as text, is the text `null`.
 
 **Tests.** `BindingMappingIntegrationTest`, `MappingCheckedAsPureTest`.
