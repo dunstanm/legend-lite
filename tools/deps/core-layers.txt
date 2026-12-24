@@ -106,7 +106,7 @@ database	base error model sql sql_dialect
 # sit in `protocol`, which cannot ask (invariant 7b). `compiler` reached `door` through `builtin` already.
 compiler	base builtin compiler_element_type door error model platform protocol sql values
 normalizer	base builtin compiler compiler_element_type error model platform protocol
-javaclasses	base compiler compiler_element_type model protocol
+javaclasses	base builtin compiler compiler_element_type model protocol values
 lineage	base builtin compiler compiler_element_type error model platform protocol sql
 validation	base builtin compiler compiler_element_type error model protocol
 lowering	base builtin compiler compiler_element_type error model platform protocol sql values

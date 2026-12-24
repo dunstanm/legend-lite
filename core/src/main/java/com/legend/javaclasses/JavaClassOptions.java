@@ -93,6 +93,10 @@ public final class JavaClassOptions {
             throw new IllegalArgumentException("optional=getters cannot be had with style=record: a record's accessor"
                     + " answers its component");
         }
+        if (get(Knob.IMPL_SUFFIX).isEmpty()) {
+            throw new IllegalArgumentException("impl-suffix cannot be empty: an implementation needs a name of its"
+                    + " own");
+        }
         if (is(Knob.NULLABILITY, "custom") && get(Knob.NULLABLE_ANNOTATION).isEmpty()) {
             throw new IllegalArgumentException("nullability=custom needs nullable-annotation");
         }

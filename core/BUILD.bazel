@@ -224,7 +224,7 @@ legend_java_library(
     name = "javaclasses",
     visibility = [":test_machinery"],
     srcs = glob(["src/main/java/com/legend/javaclasses/*.java"]),
-    deps = ["//base", ":compiler", ":compiler_element_type", ":model", ":protocol"],
+    deps = ["//base", ":builtin", ":compiler", ":compiler_element_type", ":model", ":protocol", ":values"],
 )
 legend_java_library(
     name = "validation",

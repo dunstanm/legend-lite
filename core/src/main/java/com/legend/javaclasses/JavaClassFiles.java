@@ -62,21 +62,27 @@ public final class JavaClassFiles {
                     }
                 }
             }
+            // on a disk that does not tell names apart by case, a file whose name changed only in case is the
+            // old one: it is removed, then written under its new name
+            for (String path : removed) {
+                unchanged.removeIf(kept -> kept.equalsIgnoreCase(path) && written.add(kept));
+            }
         }
         if (!check) {
+            // removed first, so that a name that differs from an old one by case alone is not removed once written
+            for (String path : removed) {
+                Files.delete(folder.resolve(path));
+            }
             for (String path : written) {
                 Path at = folder.resolve(path);
                 Files.createDirectories(java.util.Objects.requireNonNull(at.getParent()));
                 Files.writeString(at, java.util.Objects.requireNonNull(files.get(path)), StandardCharsets.UTF_8);
-            }
-            for (String path : removed) {
-                Files.delete(folder.resolve(path));
             }
         }
         return new Outcome(written, unchanged, removed);
     }
 
     private static boolean marked(String text) {
-        return text.lines().limit(200).anyMatch(line -> line.startsWith(JavaWriter.MARKER));
+        return text.lines().anyMatch(line -> line.startsWith(JavaWriter.MARKER));
     }
 }

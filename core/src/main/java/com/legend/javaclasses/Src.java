@@ -19,6 +19,7 @@ final class Src {
     private final String unit;
     private final Map<String, String> bound = new HashMap<>();
     private final Set<String> imports = new TreeSet<>();
+    private final Set<String> variables = new TreeSet<>();
     private final StringBuilder body = new StringBuilder();
     private int depth;
 
@@ -26,6 +27,12 @@ final class Src {
         this.packageName = packageName;
         this.unit = unit;
         typesOfThePackage.forEach(name -> bound.put(name, packageName + "." + name));
+    }
+
+    /** The fields' and parameters' names: where one is also a type's simple name, the type is written in full, since
+     *  the variable would be read in its place wherever a call is made on the type. */
+    void variables(java.util.Collection<String> names) {
+        variables.addAll(names);
     }
 
     /** A nested type's name, which hides every other type of that name inside the file. */
@@ -39,6 +46,9 @@ final class Src {
             return type;
         }
         String simple = type.substring(dot + 1);
+        if (variables.contains(simple)) {
+            return type;
+        }
         String known = bound.get(simple);
         if (known != null) {
             return known.equals(type) ? simple : type;

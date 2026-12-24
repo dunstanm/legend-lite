@@ -18,6 +18,7 @@ import com.legend.model.TaggedValue;
 import com.legend.protocol.spec.ValueSpecification;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -102,7 +103,44 @@ final class JavaModel {
                 model.all(shape.path());
             }
         }
+        model.refuseSharedNames();
         return model;
+    }
+
+    /** The name of the class's implementation, where it is written as an interface and one. */
+    String implementation(Shape shape) {
+        return shape.javaName() + options.get(Knob.IMPL_SUFFIX);
+    }
+
+    /** Every file written has a name of its own, on a disk that tells names apart by case or not; and no type is
+     *  named as a package is, which Java refuses. */
+    private void refuseSharedNames() {
+        Map<String, String> owners = new HashMap<>();
+        for (Shape shape : shapes.values()) {
+            List<String> written = new ArrayList<>(List.of(shape.javaType()));
+            if (!shape.enumeration() && split(shape.path()) && !shape.isAbstract()) {
+                written.add(shape.javaPackage() + "." + implementation(shape));
+            }
+            for (String type : written) {
+                String other = owners.put(type.toLowerCase(java.util.Locale.ROOT), shape.path());
+                if (other != null) {
+                    refusals.add(shape.path() + ": its Java type " + type + " is also written for " + other
+                            + " (rename one with class-prefix, class-suffix, impl-suffix or a package of its own)");
+                }
+            }
+        }
+        Set<String> told = new HashSet<>();
+        for (Shape shape : shapes.values()) {
+            String inside = shape.javaPackage().toLowerCase(java.util.Locale.ROOT);
+            for (int dot = inside.length(); dot > 0; dot = inside.lastIndexOf('.', dot - 1)) {
+                String type = owners.get(inside.substring(0, dot));
+                if (type != null && told.add(inside.substring(0, dot))) {
+                    refusals.add(type + ": its Java type is named as the Java package " + shape.javaPackage()
+                            + " is, which holds " + shape.path() + " (a type and a package cannot share a name: give"
+                            + " one a package of its own)");
+                }
+            }
+        }
     }
 
     Map<String, Shape> shapes() {
@@ -210,6 +248,9 @@ final class JavaModel {
                 "businesstemporal", List.of("businessDate"), "processingtemporal", List.of("processingDate"),
                 "bitemporal", List.of("processingDate", "businessDate"));
 
+        /** Names a field cannot take: the serialization's own, and the root of the packages the source names in full. */
+        private static final Set<String> KEPT_NAMES = Set.of("serialVersionUID", "java");
+
         private static final Set<String> OBJECT_METHODS = Set.of("hashCode", "toString", "getClass", "clone",
                 "finalize", "notify", "notifyAll", "wait", "equals", "builder", "toBuilder");
 
@@ -237,31 +278,27 @@ final class JavaModel {
             for (String path : enums) {
                 javaTypes.put(path, javaPackage(path) + "." + javaName(path));
             }
-            Map<String, List<Prop>> ends = associationEnds();
+            Map<String, List<String>> unwritten = new HashMap<>();
+            Map<String, List<Prop>> ends = associationEnds(unwritten);
             for (String path : classes) {
-                model.shapes.put(path, classShape(path, ends.getOrDefault(path, List.of())));
+                model.shapes.put(path, classShape(path, ends.getOrDefault(path, List.of()),
+                        unwritten.getOrDefault(path, List.of())));
             }
             for (String path : enums) {
                 model.shapes.put(path, enumShape(path));
             }
-            Map<String, String> byJavaType = new HashMap<>();
-            javaTypes.forEach((path, written) -> {
-                String other = byJavaType.put(written.toLowerCase(java.util.Locale.ROOT), path);
-                if (other != null) {
-                    model.refusals.add(path + ": its Java type " + written + " is also " + other + "'s (files' names"
-                            + " differ by more than case on every system)");
-                }
-            });
         }
 
         /** The classes and enumerations to write: the model's own, less the excluded and those given a Java type;
          *  with {@code only}, those it names and every type they name. */
         private void select() {
-            Set<String> platform = com.legend.compiler.NameResolver.platformFqns();
+            // the platform's own elements are in every model: they are no part of the one being written
+            Set<String> platform = new java.util.HashSet<>(com.legend.compiler.NameResolver.platformFqns());
+            platform.addAll(com.legend.builtin.SystemMetamodel.elementFqns());
+            platform.addAll(com.legend.builtin.Prelude.elementFqns());
             List<String> excluded = listed(Knob.EXCLUDE);
             for (String path : new TreeSet<>(ctx.elementFqns())) {
-                if (platform.contains(path) || path.startsWith("meta::") || matches(path, excluded)
-                        || options.types().containsKey(path)) {
+                if (platform.contains(path) || matches(path, excluded) || options.types().containsKey(path)) {
                     continue;
                 }
                 if (ctx.findClassDefinition(path).isPresent()) {
@@ -367,7 +404,7 @@ final class JavaModel {
                     + options.get(Knob.CLASS_SUFFIX);
         }
 
-        private Shape classShape(String path, List<Prop> ends) {
+        private Shape classShape(String path, List<Prop> ends, List<String> unwrittenEnds) {
             ClassDefinition written = ctx.findClassDefinition(path).orElseThrow();
             TypedClass typed = ctx.findClass(path).orElseThrow();
             if (!typed.typeParameters().isEmpty() || !typed.multiplicityParameters().isEmpty()) {
@@ -409,9 +446,10 @@ final class JavaModel {
                 }
             }
             if (options.is(Knob.MILESTONING, "fields")) {
-                own.addAll(milestoningDates(path, written, own));
+                own.addAll(milestoningDates(path, own));
             }
             own.addAll(ends);
+            notes.addAll(unwrittenEnds);
             written.constraints().forEach(c -> notes.add("Constraint " + (c.name().isEmpty() ? "(unnamed)" : c.name())
                     + " is checked by the model and is not written here."));
             for (StereotypeApplication s : written.stereotypes()) {
@@ -428,13 +466,33 @@ final class JavaModel {
                     docOf(written.taggedValues()), notes, deprecated(written.stereotypes()), List.of());
         }
 
-        private List<Prop> milestoningDates(String path, ClassDefinition written, List<Prop> own) {
+        /** The dates {@code path}'s temporal stereotypes name. */
+        private List<String> temporalDates(String path) {
             List<String> names = new ArrayList<>();
-            for (StereotypeApplication s : written.stereotypes()) {
+            for (StereotypeApplication s : ctx.findClassDefinition(path).map(ClassDefinition::stereotypes)
+                    .orElse(List.of())) {
                 if (Names.simple(s.profileName()).equals("temporal")) {
                     names.addAll(TEMPORAL_DATES.getOrDefault(s.stereotypeName(), List.of()));
                 }
             }
+            return names;
+        }
+
+        /** The dates the classes above {@code path} hold already. */
+        private void datesAbove(String path, Set<String> held, Set<String> seen) {
+            for (String parent : ctx.findClass(path).map(TypedClass::superClassFqns).orElse(List.of())) {
+                if (seen.add(parent)) {
+                    held.addAll(temporalDates(parent));
+                    datesAbove(parent, held, seen);
+                }
+            }
+        }
+
+        private List<Prop> milestoningDates(String path, List<Prop> own) {
+            List<String> names = temporalDates(path);
+            Set<String> above = new LinkedHashSet<>();
+            datesAbove(path, above, new LinkedHashSet<>());
+            names.removeAll(above);
             List<Prop> out = new ArrayList<>();
             String[] date = javaType(Type.Primitive.DATE);
             for (String name : names) {
@@ -466,11 +524,13 @@ final class JavaModel {
         private String fieldName(String name) {
             String java = Names.identifier(name);
             boolean asMethod = options.is(Knob.ACCESSORS, "fluent") || options.is(Knob.STYLE, "record");
-            return asMethod && OBJECT_METHODS.contains(java) ? java + "_" : java;
+            return KEPT_NAMES.contains(java) || asMethod && OBJECT_METHODS.contains(java) ? java + "_" : java;
         }
 
-        /** Each association's two ends, by the class each leads from; none where associations are not written. */
-        private Map<String, List<Prop>> associationEnds() {
+        /** Each association's two ends, by the class each leads from; none where associations are not written. An
+         *  end that leads to a class not written is not written either, and {@code unwritten} says so of the class
+         *  it leads from. */
+        private Map<String, List<Prop>> associationEnds(Map<String, List<String>> unwritten) {
             Map<String, List<Prop>> out = new HashMap<>();
             if (options.is(Knob.ASSOCIATIONS, "false")
                     || options.is(Knob.ASSOCIATIONS, "auto") && !options.is(Knob.STYLE, "bean")) {
@@ -483,25 +543,31 @@ final class JavaModel {
                 }
                 String first = a.property1().targetClassFqn();
                 String second = a.property2().targetClassFqn();
-                if (!classes.contains(first) || !classes.contains(second)) {
-                    continue;
-                }
                 boolean secondIsBack = a.property1().isToOne() == a.property2().isToOne() || a.property2().isToOne();
-                out.computeIfAbsent(second, c -> new ArrayList<>())
-                        .add(end(second, path, a.property1(), first, !secondIsBack));
-                out.computeIfAbsent(first, c -> new ArrayList<>())
-                        .add(end(first, path, a.property2(), second, secondIsBack));
+                if (classes.contains(second)) {
+                    endOf(second, path, a.property1(), first, !secondIsBack, out, unwritten);
+                }
+                if (classes.contains(first)) {
+                    endOf(first, path, a.property2(), second, secondIsBack, out, unwritten);
+                }
             }
             return out;
         }
 
-        private Prop end(String holder, String association, AssociationDefinition.AssociationEndDefinition end,
-                String target, boolean back) {
+        private void endOf(String holder, String association, AssociationDefinition.AssociationEndDefinition end,
+                String target, boolean back, Map<String, List<Prop>> ends, Map<String, List<String>> unwritten) {
+            String java = javaTypes.getOrDefault(target, options.types().get(target));
+            if (java == null) {
+                unwritten.computeIfAbsent(holder, c -> new ArrayList<>()).add("The association " + association
+                        + "'s end " + end.propertyName() + " leads to " + target + ", which is not written, so it is"
+                        + " not written here.");
+                return;
+            }
             com.legend.protocol.Multiplicity.Concrete m = (com.legend.protocol.Multiplicity.Concrete) end.multiplicity();
-            return new Prop(holder, end.propertyName(), fieldName(end.propertyName()),
-                    java.util.Objects.requireNonNull(javaTypes.get(target)), null, m.lowerBound(), m.upperBound(),
-                    association, back, false, null, docOf(end.taggedValues()), deprecated(end.stereotypes()), target,
-                    true);
+            ends.computeIfAbsent(holder, c -> new ArrayList<>()).add(new Prop(holder, end.propertyName(),
+                    fieldName(end.propertyName()), java, null, m.lowerBound(), m.upperBound(), association, back,
+                    false, null, docOf(end.taggedValues()), deprecated(end.stereotypes()), target,
+                    classes.contains(target)));
         }
 
         private Shape enumShape(String path) {

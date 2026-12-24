@@ -34,6 +34,9 @@ final class JavaWriter {
 
     private static final Set<String> FLOATING = Set.of("double", "float");
 
+    /** The model's negation, by which it writes a negative number. */
+    private static final Set<String> NEGATIONS = Set.of(com.legend.compiler.element.type.PlatformTypes.MINUS);
+
     /** A getter's name that Object already has a method of. */
     private static final Set<String> OBJECTS_OWN = Set.of("getClass");
 
@@ -70,17 +73,23 @@ final class JavaWriter {
         Map<String, String> files = new TreeMap<>();
         for (Shape shape : model.shapes().values()) {
             if (shape.enumeration()) {
-                files.put(file(shape, shape.javaName()), new Unit(shape, shape.javaName()).enumeration());
+                put(files, file(shape, shape.javaName()), new Unit(shape, shape.javaName()).enumeration());
             } else if (model.split(shape.path())) {
-                files.put(file(shape, shape.javaName()), new Unit(shape, shape.javaName()).contract());
+                put(files, file(shape, shape.javaName()), new Unit(shape, shape.javaName()).contract());
                 if (!shape.isAbstract()) {
-                    files.put(file(shape, impl(shape)), new Unit(shape, impl(shape)).type(true));
+                    put(files, file(shape, impl(shape)), new Unit(shape, impl(shape)).type(true));
                 }
             } else {
-                files.put(file(shape, shape.javaName()), new Unit(shape, shape.javaName()).type(false));
+                put(files, file(shape, shape.javaName()), new Unit(shape, shape.javaName()).type(false));
             }
         }
         return files;
+    }
+
+    private static void put(Map<String, String> files, String path, String source) {
+        if (files.put(path, source) != null) {
+            throw new IllegalStateException("two types were written to " + path + ": the model's reader refuses that");
+        }
     }
 
     private static String file(Shape shape, String name) {
@@ -88,7 +97,16 @@ final class JavaWriter {
     }
 
     private String impl(Shape shape) {
-        return shape.javaName() + o.get(Knob.IMPL_SUFFIX);
+        return model.implementation(shape);
+    }
+
+    /** {@code name}, with {@code _} added until it is none of {@code taken}, which then holds it too. */
+    private static String free(String name, Set<String> taken) {
+        String out = name;
+        while (!taken.add(out)) {
+            out += "_";
+        }
+        return out;
     }
 
     /** Whether the type of {@code path} is sealed: asked for, and every type extending it is written beside it. */
@@ -132,12 +150,23 @@ final class JavaWriter {
         private final String name;
         private final Src s;
         private final String path;
+        private final String purePath;
+        private final Set<String> members;
 
         Unit(Shape shape, String name) {
             this.shape = shape;
             this.name = name;
             this.path = shape.path();
             this.s = new Src(shape.javaPackage(), typesByPackage.getOrDefault(shape.javaPackage(), Set.of()), unit);
+            Set<String> members = new TreeSet<>();
+            if (shape.enumeration()) {
+                shape.constants().forEach(c -> members.add(c.javaName()));
+            } else {
+                model.all(path).forEach(p -> members.add(p.javaName()));
+                s.variables(members);
+            }
+            this.purePath = free("PURE_PATH", members);
+            this.members = members;
         }
 
         /** A nested type's name: {@code base}, or with {@code _} where the type itself is named so. */
@@ -271,6 +300,9 @@ final class JavaWriter {
             lines.add(says + " {@code " + Names.comment(p.pureName() + ": " + p.pureType() + p.multiplicity()) + "}"
                     + (p.association() == null ? "" : ", an end of {@code " + Names.comment(p.association()) + "}")
                     + ".");
+            if (p.defaultValue() != null && initial(p) == null) {
+                lines.add("The model gives it a default that is not a literal Java can hold here: it is not written.");
+            }
             if (p.deprecated()) {
                 lines.add("@deprecated the model marks it deprecated");
             }
@@ -320,7 +352,7 @@ final class JavaWriter {
             }
             boolean split = model.split(path);
             if (!inHierarchy) {
-                if (contract) {
+                if (contract && !shape.isAbstract()) {
                     s.line(at("com.fasterxml.jackson.databind.annotation.JsonDeserialize") + "(as = " + impl(shape)
                             + ".class)");
                 }
@@ -355,7 +387,7 @@ final class JavaWriter {
             if (o.is(Knob.JSON, "jackson")) {
                 out.add(p.backEnd() ? at("com.fasterxml.jackson.annotation.JsonIgnore")
                         : at("com.fasterxml.jackson.annotation.JsonProperty") + named);
-            } else if (o.is(Knob.JSON, "gson")) {
+            } else if (o.is(Knob.JSON, "gson") && !p.backEnd()) {
                 out.add(at("com.google.gson.annotations.SerializedName") + named);
             } else if (o.is(Knob.JSON, "jsonb")) {
                 out.add(p.backEnd() ? at("jakarta.json.bind.annotation.JsonbTransient")
@@ -439,14 +471,31 @@ final class JavaWriter {
                 return null;
             }
             String type = p.elementType();
-            return switch (p.defaultValue()) {
+            com.legend.protocol.spec.ValueSpecification value = p.defaultValue();
+            String sign = "";
+            if (value instanceof com.legend.protocol.spec.AppliedFunction minus && minus.parameters().size() == 1
+                    && NEGATIONS.contains(minus.function())) {
+                // a negative number is written as the negation of a literal
+                sign = "-";
+                value = minus.parameters().get(0);
+            }
+            if (!sign.isEmpty() && !(value instanceof com.legend.protocol.spec.CInteger
+                    || value instanceof com.legend.protocol.spec.CFloat
+                    || value instanceof com.legend.protocol.spec.CDecimal)) {
+                return null;
+            }
+            return switch (value) {
                 case com.legend.protocol.spec.CString c when type.equals("java.lang.String") ->
                         Names.literal(c.value());
                 case com.legend.protocol.spec.CBoolean c when type.equals("java.lang.Boolean") ->
                         String.valueOf(c.value());
-                case com.legend.protocol.spec.CInteger c -> number(type, c.value().toString(), true);
-                case com.legend.protocol.spec.CFloat c -> number(type, Double.toString(c.value()), false);
-                case com.legend.protocol.spec.CDecimal c -> number(type, c.value().toPlainString(), false);
+                case com.legend.protocol.spec.CInteger c -> number(type, sign + c.value(), true);
+                case com.legend.protocol.spec.CFloat c -> Double.isFinite(c.value())
+                        ? number(type, sign + c.value(), false) : null;
+                case com.legend.protocol.spec.CDecimal c -> number(type, sign + c.value().toPlainString(), false);
+                case com.legend.protocol.spec.CDate c when type.equals("java.time.LocalDate")
+                        && c.value() instanceof com.legend.values.PureDateLiteral.StrictDate day ->
+                        t(type) + ".of(" + day.year() + ", " + day.month() + ", " + day.day() + ")";
                 case com.legend.protocol.spec.EnumValue e -> {
                     Shape of = byJavaType.get(type);
                     Constant named = of == null ? null : of.constants().stream()
@@ -458,15 +507,24 @@ final class JavaWriter {
         }
 
         private @Nullable String number(String type, String digits, boolean whole) {
+            int bits = whole ? new java.math.BigInteger(digits).bitLength() : Integer.MAX_VALUE;
             return switch (type) {
-                case "java.lang.Long" -> whole ? digits + "L" : null;
-                case "java.lang.Integer" -> whole ? digits : null;
-                case "java.lang.Double" -> whole ? digits + "d" : digits;
-                case "java.lang.Float" -> digits + "f";
+                case "java.lang.Long" -> bits < 64 ? digits + "L" : null;
+                case "java.lang.Integer" -> bits < 32 ? digits : null;
+                case "java.lang.Double" -> Double.isFinite(Double.parseDouble(digits)) ? digits + "d" : null;
+                case "java.lang.Float" -> inFloat(digits) ? digits + "f" : null;
+                case "java.lang.Number" -> bits < 64 ? digits + "L" : whole ? null : digits + "d";
                 case "java.math.BigInteger" -> whole ? "new " + t(type) + "(\"" + digits + "\")" : null;
                 case "java.math.BigDecimal" -> "new " + t(type) + "(\"" + digits + "\")";
                 default -> null;
             };
+        }
+
+        /** Whether a {@code float} literal can say {@code digits}: Java refuses one too large, or too small to
+         *  be other than zero. */
+        private static boolean inFloat(String digits) {
+            float said = Float.parseFloat(digits);
+            return Float.isFinite(said) && (said != 0 || Double.parseDouble(digits) == 0);
         }
 
         // ---- an enumeration --------------------------------------------------------------------------------
@@ -494,22 +552,23 @@ final class JavaWriter {
             }
             s.blank();
             if (o.on(Knob.PURE_PATH)) {
-                s.line("public static final " + string() + " PURE_PATH = " + Names.literal(path) + ";").blank();
+                s.line("public static final " + string() + " " + purePath + " = " + Names.literal(path) + ";").blank();
             }
-            s.line("private final " + string() + " pureName;").blank();
-            s.open(name + "(" + string() + " pureName)").line("this.pureName = pureName;").close().blank();
+            String held = free("pureName", members);
+            s.line("private final " + string() + " " + held + ";").blank();
+            s.open(name + "(" + string() + " pureName)").line("this." + held + " = pureName;").close().blank();
             s.javadoc(o.on(Knob.JAVADOC) ? List.of("The value's name in the model.") : List.of());
             if (o.is(Knob.JSON, "jackson")) {
                 s.line(at("com.fasterxml.jackson.annotation.JsonValue"));
             }
-            s.open("public " + string() + " pureName()").line("return this.pureName;").close().blank();
+            s.open("public " + string() + " pureName()").line("return this." + held + ";").close().blank();
             s.javadoc(o.on(Knob.JAVADOC) ? List.of("The value the model names {@code pureName}.") : List.of());
             if (o.is(Knob.JSON, "jackson")) {
                 s.line(at("com.fasterxml.jackson.annotation.JsonCreator"));
             }
             s.open("public static " + name + " fromPureName(" + string() + " pureName)");
             s.open("for (" + name + " value : values())");
-            s.open("if (value.pureName.equals(pureName))").line("return value;").close().close();
+            s.open("if (value." + held + ".equals(pureName))").line("return value;").close().close();
             s.line("throw new " + t("java.lang.IllegalArgumentException") + "(" + Names.literal(path
                     + " has no value named ") + " + pureName);");
             s.close().close();
@@ -541,7 +600,7 @@ final class JavaWriter {
                     + (parents.isEmpty() ? "" : " extends " + String.join(", ", parents))
                     + (sealed ? " permits " + String.join(", ", permits) : ""));
             if (o.on(Knob.PURE_PATH)) {
-                s.line(string() + " PURE_PATH = " + Names.literal(path) + ";").blank();
+                s.line(string() + " " + purePath + " = " + Names.literal(path) + ";").blank();
             }
             for (Prop p : shape.own().stream().filter(p -> model.all(path).contains(p)).toList()) {
                 propDoc(p, "The model's");
@@ -646,7 +705,7 @@ final class JavaWriter {
                 s.line("private static final long serialVersionUID = 1L;").blank();
             }
             if (o.on(Knob.PURE_PATH) && !implementation) {
-                s.line("public static final " + string() + " PURE_PATH = " + Names.literal(path) + ";").blank();
+                s.line("public static final " + string() + " " + purePath + " = " + Names.literal(path) + ";").blank();
             }
         }
 
@@ -656,7 +715,9 @@ final class JavaWriter {
             for (Prop p : declared) {
                 fieldAnnotations(p).forEach(s::line);
                 String starts = !bean ? null : p.many() ? emptyCollection() : initial(p);
-                s.line("private " + (bean ? "" : "final ") + typed(p) + " " + p.javaName()
+                boolean unwritten = p.backEnd() && o.is(Knob.JSON, "gson");
+                s.line("private " + (unwritten ? "transient " : "") + (bean ? "" : "final ") + typed(p) + " "
+                        + p.javaName()
                         + (starts == null ? "" : " = " + starts) + ";");
             }
             if (!declared.isEmpty()) {
@@ -669,7 +730,10 @@ final class JavaWriter {
             if (!bean || o.on(Knob.ALL_ARGS) && !all.isEmpty()) {
                 constructor(visible, inherited, declared, all, parent != null);
             }
-            if (bean && o.on(Knob.COPY_CONSTRUCTOR)) {
+            // a class whose one property is of its own type: the constructor taking it is the one taking all
+            boolean sameAsAllArgs = o.on(Knob.ALL_ARGS) && all.size() == 1 && !all.get(0).many()
+                    && all.get(0).elementType().equals(shape.javaPackage() + "." + name);
+            if (bean && o.on(Knob.COPY_CONSTRUCTOR) && !sameAsAllArgs) {
                 s.open(visible + name + "(" + name + " other)");
                 if (parent != null) {
                     s.line("super(other);");
@@ -695,7 +759,7 @@ final class JavaWriter {
             if (o.on(Knob.BUILDER) && !isAbstract) {
                 toBuilder(declared, all, !implementation && concreteAncestor(path) != null);
             }
-            equality(declared, all, parent != null);
+            equality(declared, all, parent);
         }
 
         private void recordBody(List<Prop> all, boolean implementation) {
@@ -729,7 +793,7 @@ final class JavaWriter {
             boolean ownEquality = all.stream().anyMatch(p -> p.association() != null)
                     || o.is(Knob.EQUALITY, "keys") && all.stream().anyMatch(Prop::key);
             if (ownEquality) {
-                equality(all, all, false);
+                equality(all, all, null);
             }
         }
 
@@ -790,9 +854,15 @@ final class JavaWriter {
             }
             s.open("public " + (chained ? name : "void") + " " + setter(p) + "(" + typed(p) + " " + p.javaName()
                     + ")");
-            if (mine) {
+            boolean bounded = o.is(Knob.VALIDATE, "multiplicity") && p.many() && (p.lower() > 0 || p.upper() != null);
+            if (mine && bounded) {
+                // a list the multiplicity refuses is never held: the field keeps what it had
+                String given = p.javaName() + "_";
+                s.line(collection(p) + " " + given + " = " + held(p, p.javaName()) + ";");
+                bounds(p, given);
+                s.line("this." + p.javaName() + " = " + given + ";");
+            } else if (mine) {
                 s.line("this." + p.javaName() + " = " + held(p, p.javaName()) + ";");
-                bounds(p, "this." + p.javaName());
             } else {
                 s.line("super." + setter(p) + "(" + p.javaName() + ");");
             }
@@ -818,15 +888,20 @@ final class JavaWriter {
             s.close().blank();
         }
 
-        private void equality(List<Prop> declared, List<Prop> all, boolean hasParent) {
+        /** {@code equals}, {@code hashCode} and {@code toString}. Where the class has keys and its superclass has
+         *  none, the keys alone decide, so the superclass's comparison of all its properties is not asked. */
+        private void equality(List<Prop> declared, List<Prop> all, @Nullable String parent) {
             boolean byKeys = o.is(Knob.EQUALITY, "keys") && all.stream().anyMatch(Prop::key);
+            boolean parentByKeys = parent != null && model.all(parent).stream().anyMatch(Prop::key);
+            boolean hasParent = parent != null;
+            boolean asksParent = hasParent && (!byKeys || parentByKeys);
             List<Prop> compared = declared.stream().filter(p -> p.association() == null && (!byKeys || p.key()))
                     .toList();
-            if (o.on(Knob.EQUALS) && (!hasParent || !compared.isEmpty())) {
+            if (o.on(Knob.EQUALS) && (!asksParent || !compared.isEmpty())) {
                 s.line(override());
                 s.open("public boolean equals(" + t("java.lang.Object") + " o)");
                 s.open("if (this == o)").line("return true;").close();
-                s.open(hasParent ? "if (!super.equals(o))" : "if (o == null || getClass() != o.getClass())")
+                s.open(asksParent ? "if (!super.equals(o))" : "if (o == null || getClass() != o.getClass())")
                         .line("return false;").close();
                 if (compared.isEmpty()) {
                     s.line("return true;");
@@ -852,7 +927,7 @@ final class JavaWriter {
                 s.line(override());
                 s.open("public int hashCode()");
                 List<String> hashed = new ArrayList<>();
-                if (hasParent) {
+                if (asksParent) {
                     hashed.add("super.hashCode()");
                 }
                 compared.forEach(p -> hashed.add("this." + p.javaName()));
@@ -921,6 +996,8 @@ final class JavaWriter {
                         + (starts == null ? "" : " = " + starts) + ";");
             }
             s.blank().open((leaf ? "private " : "protected ") + builder + "()").close().blank();
+            Set<String> methods = new TreeSet<>();
+            all.forEach(p -> methods.add(p.javaName()));
             for (Prop p : all) {
                 String field = "this." + p.javaName();
                 if (p.many()) {
@@ -930,10 +1007,12 @@ final class JavaWriter {
                     s.line(field + " = " + p.javaName() + " == null ? " + emptyCollection() + " : "
                             + mutableCopy(p.javaName()) + ";").line("return this;").close().blank();
                     overridden(known, p);
-                    s.open("public " + builder + " add" + Names.capitalized(p.javaName()) + "(" + element(p) + " value)");
+                    s.open("public " + builder + " " + free("add" + Names.capitalized(p.javaName()), methods) + "("
+                            + element(p) + " value)");
                     s.line(field + ".add(value);").line("return this;").close().blank();
                     overridden(known, p);
-                    s.open("public " + builder + " addAll" + Names.capitalized(p.javaName()) + "(" + values + " values)");
+                    s.open("public " + builder + " " + free("addAll" + Names.capitalized(p.javaName()), methods)
+                            + "(" + values + " values)");
                     s.line(field + ".addAll(values);").line("return this;").close().blank();
                 } else {
                     overridden(known, p);

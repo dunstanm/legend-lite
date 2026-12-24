@@ -94,7 +94,8 @@ public enum Knob {
             "an enumeration value's Java name: as the model has it, or DARK_BLUE"),
     NAME_CLASH("name-clash", "refuse", "refuse|suffix",
             "two properties that become one Java name: refuse the class, or add _ to the later one"),
-    ONLY("only", "", "", "the classes or packages to write, comma separated, with every type their classes name"),
+    ONLY("only", "", "", "the classes or packages to write, comma separated, with every type their supertypes and"
+            + " properties name. An association's end to a class left out is named in Javadoc, not written"),
     EXCLUDE("exclude", "", "", "classes or packages left out, comma separated");
 
     private final String key;

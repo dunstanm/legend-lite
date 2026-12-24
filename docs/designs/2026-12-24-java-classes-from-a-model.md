@@ -125,9 +125,12 @@ its superclass's), withers, `Optional` getters, primitives, null and multiplicit
 not written; a relation-typed property is refused by name.
 
 **The proof, as run:** every value of every option, in each style and each way of writing supertypes, compiled at its
-Java release (over 400 combinations); the generated classes loaded and used; Jackson reading and writing them; all six
-presets over the stress corpus (2,418 types each), compiled. `//core:javaclasses_test`, on every pull request.
+Java release (over 400 combinations); the generated classes of the tests' own models loaded and used, those with
+clashing names, defaults, keys and associations that loop among them; Jackson reading and writing them; all six
+presets over the stress corpus, compiled. `//core:javaclasses_test`, on every pull request. The page's measure above
+asked for more than this of the corpus: its classes are compiled, not loaded or checked member by member against the
+model.
 
 **Not built:** upstream's 8 tests as a floor by shape; the register row of the differences from legend-engine's
-generator; Lombok output; `module-info.java`. Annotations of libraries other than Jackson are compiled against
+generator; the corpus's classes loaded and checked against the model; Lombok output; `module-info.java`. Annotations of libraries other than Jackson are compiled against
 declarations that mirror each library's own, not its jar.
