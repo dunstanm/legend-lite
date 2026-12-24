@@ -2086,8 +2086,7 @@ public final class MappingNormalizer {
         // the table a string — the same shapes #>{db.TABLE}# produces, so
         // TableReferenceChecker serves both surfaces.
         Pipeline p = new Pipeline(sourceOverride != null ? sourceOverride
-                : Calls.platform("tableReference",
-                        List.of(new PackageableElementPtr(mainDb), new CString(mainTable))),
+                : Calls.tableRead(mainDb, mainTable),
                 ledger, md.views());
         UnionSynthesis.classifyUnionRoutes(md, rcm, model, p);
 
@@ -2832,7 +2831,7 @@ public final class MappingNormalizer {
             // type. Names are FQNs here (NameResolver runs before the
             // normalizer). Two mappings for the SAME enum need the id
             // spelled — loud, never arbitrary.
-            ClassDefinition owner = model.knowledge().hierarchyClass(ownerClassFqn).orElseThrow(() -> new IllegalStateException("F7.8: class unresolved at MappingNormalizer#8 (this default NEVER fired on the corpus census; a miss here is a real model gap): " + ownerClassFqn));
+            ClassDefinition owner = model.knowledge().mappedClass(md.qualifiedName(), ownerClassFqn);
             TypeExpression propType = owner == null ? null
                     : model.knowledge().propertyType(owner, propertyName);
             String enumFqn = propType instanceof TypeExpression.NameRef nr ? nr.name() : null;
@@ -3198,7 +3197,7 @@ public final class MappingNormalizer {
         List<com.legend.protocol.spec.NewInstance.KeyBinding> bindings = new ArrayList<>(fields.size() + again.size());
         fields.forEach((name, key) -> bindings.add(new com.legend.protocol.spec.NewInstance.KeyBinding(name, key)));
         again.forEach((name, key) -> bindings.add(new com.legend.protocol.spec.NewInstance.KeyBinding(name, key)));
-        return Calls.platform("new", List.of(
+        return Calls.carrier(AppliedFunction.NEW, List.of(
                 new PackageableElementPtr(fqnNN),
                 new NewInstance(fqnNN, List.of(), bindings)));
     }

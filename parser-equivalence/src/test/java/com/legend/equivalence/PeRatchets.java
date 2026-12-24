@@ -227,6 +227,10 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/CompilerModuleTest.java 0 -> 1 (2026-12-22, the load command,"
                     + " whose model is several files): a class no parser reads, for the test that its refusal names the"
                     + " file it is in",
+            "own_corpus.rejected:src/test/java/com/legend/rcorpus/SemiStructuredTests.java 0 -> 1, a new test file"
+                    + " (2026-12-24, step 6 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it"
+                    + " writes each of legend-engine's semi-structured tests as a Pure function round the test's own names"
+                    + " and data, so the pieces in its text are no program alone; the parser reads each whole when it runs",
             "own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java 28 -> 24 (2026-12-24, the"
                     + " parity program's climb): the test of one gap is deleted with the gap, a model-to-model"
                     + " property through an enumeration mapping (its one enumeration, two classes and mapping);"

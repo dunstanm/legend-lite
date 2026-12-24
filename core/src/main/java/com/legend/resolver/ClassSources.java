@@ -1066,6 +1066,8 @@ public final class ClassSources {
                     + pipeline.info().type().typeName() + ", expected a relation row");
         }
 
+        pipeline = onSubstitutedStores(pipeline, mapping.resolvedStores());
+
         // Binding-table conformance: every ^Class key is a declared property.
         // (Full type/multiplicity conformance is G's guarantee — the body
         // compiled through NewChecker's strict subsumption. This assert
@@ -1201,6 +1203,18 @@ public final class ClassSources {
 
         return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
                 pipeline, mapper.parameters().get(0), bindings, rowType, context);
+    }
+
+    /** {@code n}, a set's own rows, each table read on the connection of the store the mapping substitutes for its
+     *  own ({@code include m[A->B]}): the table is still the one the included mapping names. */
+    private static TypedSpec onSubstitutedStores(TypedSpec n, Map<String, String> substitutes) {
+        if (substitutes.isEmpty()) {
+            return n;
+        }
+        if (n instanceof com.legend.compiler.spec.typed.TypedTableReference t) {
+            return t.onConnectionOf(substitutes.getOrDefault(t.store(), t.store()));
+        }
+        return n.mapChildren(c -> onSubstitutedStores(c, substitutes));
     }
 
     private static boolean anchoredInFlow(TypedSpec n) {

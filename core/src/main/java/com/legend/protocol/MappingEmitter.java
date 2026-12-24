@@ -968,29 +968,7 @@ final class MappingEmitter {
                 if (j > 0) {
                     b.append(',');
                 }
-                Protocol.PTestAssertion a = t.assertions().get(j);
-                switch (a.expected()) {
-                    case Protocol.PExternalFormatData ef -> {
-                        b.append("{\"_type\":\"equalToJson\","
-                                + "\"expected\":");
-                        externalFormatData(b, ef);
-                    }
-                    case Protocol.PRelationElement re -> {
-                        b.append("{\"_type\":\"equalToRelation\","
-                                + "\"expected\":");
-                        relationElement(b, re);
-                    }
-                    case Protocol.PEqualToValue ev -> {
-                        b.append("{\"_type\":\"equalTo\","
-                                + "\"expected\":");
-                        valueSpec(b, ev.value());
-                    }
-                }
-                b.append(",\"id\":");
-                str(b, a.id());
-                b.append(",\"sourceInformation\":");
-                srcInfo(b, a.sourceInformation());
-                b.append('}');
+                assertion(b, t.assertions().get(j));
             }
             b.append(']');
             if (t.doc() != null) {
@@ -1195,6 +1173,29 @@ final class MappingEmitter {
             srcInfo(b, pm.exprLambdaSourceInformation());
             b.append('}');
         }
+        b.append('}');
+    }
+
+    /** A test's assertion, a mapping's, a service's or a function's alike. */
+    static void assertion(StringBuilder b, Protocol.PTestAssertion a) {
+        switch (a.expected()) {
+            case Protocol.PExternalFormatData ef -> {
+                b.append("{\"_type\":\"equalToJson\",\"expected\":");
+                externalFormatData(b, ef);
+            }
+            case Protocol.PRelationElement re -> {
+                b.append("{\"_type\":\"equalToRelation\",\"expected\":");
+                relationElement(b, re);
+            }
+            case Protocol.PEqualToValue ev -> {
+                b.append("{\"_type\":\"equalTo\",\"expected\":");
+                valueSpec(b, ev.value());
+            }
+        }
+        b.append(",\"id\":");
+        str(b, a.id());
+        b.append(",\"sourceInformation\":");
+        srcInfo(b, a.sourceInformation());
         b.append('}');
     }
 

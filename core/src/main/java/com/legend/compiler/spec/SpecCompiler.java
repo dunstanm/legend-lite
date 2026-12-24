@@ -50,6 +50,13 @@ public final class SpecCompiler {
     /** The functions whose body holds a property the typer refused ({@link #refusals}). */
     private final java.util.Set<TypedFunction> refusing =
             java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    /** Of each function whose body holds a node for a rule the compile check walks a body for, which
+     *  ({@link BodyScan}). */
+    private final Map<TypedFunction, Integer> walkedRules = new IdentityHashMap<>();
+    /** The set functions whose typing raised when a set that extends theirs asked for it ({@link #checkSet}): asked
+     *  once, however many sets extend one. */
+    private final java.util.Set<TypedFunction> raised =
+            java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
     private final ModelContext ctx;
 
@@ -117,8 +124,18 @@ public final class SpecCompiler {
      * variant built on top of it.
      */
     public CompiledFunction compile(TypedFunction fn) {
+        return compile(fn, true);
+    }
+
+    /** {@link #compile(TypedFunction)} with every part of {@code fn} typed from its own code: what a set that extends
+     *  another must type the same as ({@link #checkSet}; the comparison is {@code ExtendedSetTest}'s). */
+    CompiledFunction compileWhole(TypedFunction fn) {
+        return compile(fn, false);
+    }
+
+    private CompiledFunction compile(TypedFunction fn, boolean fromParent) {
         com.legend.base.RunScope.planning("type a spec");
-        CompiledFunction cached = memo.get(fn);
+        CompiledFunction cached = fromParent ? memo.get(fn) : null;
         if (cached != null) {
             return cached;
         }
@@ -133,7 +150,8 @@ public final class SpecCompiler {
         // each added here as it is written
         List<TypedRefusal> refused = relationalSetFunction(fn) ? new java.util.ArrayList<>() : null;
         try {
-            cf = check(fn, refused);   // flat: check() never re-enters compile()
+            // flat: check() never re-enters compile(); a set that extends another asks for its parent's first
+            cf = refused != null && fromParent ? checkSet(fn, refused) : check(fn, refused);
         } catch (TypeInferenceException e) {
             // Positions stopgap: name the ENCLOSING FUNCTION (synth FQNs
             // encode owner+property, e.g. test::Person$prop$age) — the
@@ -163,7 +181,10 @@ public final class SpecCompiler {
         // a comparison across types the door's setting left as its marker in this body (lite's: the one equality
         // inside a function's and a mapping's code, the edition program's step 4, 2026-11-26): the function's compile
         // error, raised here, once its body is typed whole -- never where the comparison is typed
-        CrossTypeComparisons.refuse(cf.body());
+        int held = BodyScan.scan(cf.body());
+        if (held != 0) {
+            walkedRules.put(fn, held);
+        }
         // a set function's refused properties (typed.TypedRefusal, left where they are, at use): each error in the
         // function's frame, the words its whole body's error had. A body is walked for them only where the typer
         // refused one while it was typed (every function's was walked, on every route, until the timings of
@@ -176,8 +197,42 @@ public final class SpecCompiler {
                 refusing.add(fn);
             }
         }
-        memo.put(fn, cf);
+        if (fromParent) {
+            memo.put(fn, cf);
+        }
         return cf;
+    }
+
+    /**
+     * A relational set's function typed. Where its set extends another of its mapping, the parts of its function that
+     * are its parent's stand as the parent's function typed them ({@link ExtendedSet}), and the rest is typed as any
+     * function's is. It is typed whole, from its own code, where there is no such parent or no such part; where the
+     * parent's function raises (a parent's error is no error of a set that extends it); and where it maps rows of
+     * another type than its parent's, so that a value typed for the parent's rows is not its own.
+     */
+    private CompiledFunction checkSet(TypedFunction fn, List<TypedRefusal> refused) {
+        TypedFunction parent = ExtendedSet.parentOf(fn, ctx);
+        if (parent == null || raised.contains(parent)) {
+            return check(fn, refused);
+        }
+        CompiledFunction typedParent;
+        try {
+            typedParent = compile(parent);
+        } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
+            raised.add(parent);
+            return check(fn, refused);
+        }
+        Map<ValueSpecification, TypedSpec> shared = ExtendedSet.shared(fn, parent, typedParent);
+        if (shared.isEmpty()) {
+            return check(fn, refused);
+        }
+        List<TypedRefusal> met = new ArrayList<>();
+        CompiledFunction typed = typer.withPretyped(shared, () -> check(fn, met));
+        if (!ExtendedSet.sameRows(typed, typedParent)) {
+            return check(fn, refused);
+        }
+        refused.addAll(met);
+        return typed;
     }
 
     /** Whether {@code fn} is a relational set's function: the one body the typer leaves a refused property in
@@ -650,12 +705,17 @@ public final class SpecCompiler {
                         refusedAny = true;
                     } else {
                         typedAny = true;
-                        if (engineOnlyToo) {
+                        int held = engineOnlyToo ? walkedRules.getOrDefault(tf, 0) : 0;
+                        if (held != 0) {
                             // legend-engine's rule of in() and the quantified comparisons over a relation, and of a
                             // milestoned association end read with no date
                             refusalOf(tf.id().qualified(), walls, everyFunction, () -> {
-                                RelationQuantifierChecks.check(compiled.body(), this);
-                                ends.check(compiled.body());
+                                if ((held & BodyScan.QUANTIFIED) != 0) {
+                                    RelationQuantifierChecks.check(compiled.body(), this);
+                                }
+                                if ((held & BodyScan.CLASS_READ) != 0) {
+                                    ends.check(compiled.body());
+                                }
                             });
                         }
                     }
