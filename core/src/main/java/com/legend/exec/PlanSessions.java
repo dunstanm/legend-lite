@@ -91,14 +91,17 @@ public final class PlanSessions {
     }
 
     /** The sessions kept by a target's content: a platform database or a held in-memory one, set up once, kept by the
-     *  one keeper ({@link Keeper}: closed when idle and made again, the serving path's step 6). */
-    private static final Keeper.Databases<Sessions.Session> SHARED = new Keeper.Databases<>(Sessions::closed,
-            Sessions.Session::close);
+     *  process's pool ({@link ConnectionPool}), closed when idle and made again. */
+    private static final ConnectionPool.Kind<Sessions.Session> SHARED = Sessions.keptDatabases(
+            "a plan's kept database");
 
     /** The named in-memory databases kept alive by a keeper session (the session that opened them): closing it lets
-     *  the database go once no session joined to it is open. */
-    private static final Keeper.Databases<Named> NAMED = new Keeper.Databases<>(held -> Sessions.closed(held.keeper()),
-            held -> held.keeper().close());
+     *  the database go once no session joined to it is open. Kept in the process's pool, one a key,
+     *  borrowed only to make or join it: each request's session is a connection of its own joined to it by its name, so
+     *  requests on it run at once. One the pool closes stays alive while a joined session is open, and the next request
+     *  makes another, under a name of its own ({@link #ATTEMPTS}). */
+    private static final ConnectionPool.Kind<Named> NAMED = new ConnectionPool.Kind<>("named in-memory database",
+            ConnectionPool.Shape.DATABASE, held -> !Sessions.closed(held.keeper()), held -> held.keeper().close());
 
     private record Named(Sessions.Session keeper, String name) {
     }
@@ -360,8 +363,8 @@ public final class PlanSessions {
             // it reaches the runner through a caller's source with a system opener (M10a), never the shared one
             case ExecutionPlan.Database.System s -> throw new IllegalStateException("a target naming the graph's system"
                     + " database on " + s.type() + " opens through its holder's sessions source, not the shared one");
-            case ExecutionPlan.Database.Platform p -> Sessions.lent(SHARED.lend(key,
-                            () -> setUpOpened(Sessions.openPrivate(p.type(), target.settings()), target)));
+            case ExecutionPlan.Database.Platform p -> Sessions.lent(SHARED, key,
+                            () -> setUpOpened(Sessions.openPrivate(p.type(), target.settings()), target));
             case ExecutionPlan.Database.Declared d -> {
                 DatabaseConnector connector = Connectors.of(d.connection().databaseType());
                 if (connector.ownSessions()) {
@@ -369,31 +372,29 @@ public final class PlanSessions {
                     yield connector.open(d.connection());
                 }
                 yield switch (Sessions.openingFor(d.connection())) {
-                    case Sessions.Opening.Held h -> Sessions.lent(SHARED.lend(key,
-                                    () -> setUpOpened(Sessions.openHeld(h, target.settings()), target)));
+                    case Sessions.Opening.Held h -> Sessions.lent(SHARED, key,
+                                    () -> setUpOpened(Sessions.openHeld(h, target.settings()), target));
                     case Sessions.Opening.Named n -> {
                         String usersName = n.name();
                         if (usersName != null) {
                             refuseLoads(target, d, "an in-memory database the user named ('" + usersName + "')");
                             yield Sessions.openNamed(n, usersName, target.settings());
                         }
-                        Keeper.Loan<Named> named = NAMED.lend(key, () -> {
-                            String name = "plan_" + key.hex().substring(0, 16) + "_" + ATTEMPTS.incrementAndGet();
-                            return new Named(setUpOpened(Sessions.openKept(n, name, target.settings()), target), name);
-                        });
-                        boolean joined = false;
+                        ConnectionPool.Lent<Named> named = ConnectionPool.inUse().borrow(NAMED,
+                                new ConnectionPool.Key(java.util.List.of(key.hex())), () -> {
+                                    String name = "plan_" + key.hex().substring(0, 16) + "_"
+                                            + ATTEMPTS.incrementAndGet();
+                                    return new Named(setUpOpened(Sessions.openKept(n, name, target.settings()),
+                                            target), name);
+                                }, com.legend.base.RunScope.waitControl());
                         try {
-                            Sessions.Session session = Sessions.returning(Sessions.joinKept(n, named.held().name(),
-                                    target.settings()), named);
-                            joined = true;
-                            yield session;
+                            // joined, then given back at once: the joined session keeps the database alive
+                            yield Sessions.joinKept(n, named.held().name(), target.settings());
                         } finally {
-                            if (!joined) {
-                                named.close();
-                            }
+                            named.giveBack(true);
                         }
                     }
-                    // a kept file (D27) read-only: no load reaches it here, and a plan that writes opens to change
+                    // a kept file (D27): no load reaches it here, and a read makes no file
                     case Sessions.Opening.Url u -> {
                         refuseLoads(target, d, "a database reached by a URL");
                         yield Sessions.open(u, connector, target.settings(), false, target.plannedSession());
@@ -419,7 +420,8 @@ public final class PlanSessions {
                     String name = "plan_own_" + ATTEMPTS.incrementAndGet();
                     yield setUpOpened(Sessions.openKept(n, name, target.settings()), target);
                 }
-                // the database the URL reaches, taken to write: a kept file read-write (the serving path's D27)
+                // the database the URL reaches, taken to write (made where it is not there): a kept file (the serving
+                // path's D27), read-write as every kept file is
                 case Sessions.Opening.Url u -> {
                     refuseLoads(target, d, "a database reached by a URL");
                     yield Sessions.open(u, Connectors.of(d.connection().databaseType()), target.settings(), true,
@@ -437,9 +439,9 @@ public final class PlanSessions {
     }
 
     /** The projects' own databases (C5), kept by their identity: made once, then reused, closed when idle and made
-     *  again by the one keeper ({@link Keeper}; the serving path's step 6). */
-    private static final Keeper.Databases<Sessions.Session> PROJECTS = new Keeper.Databases<>(Sessions::closed,
-            Sessions.Session::close);
+     *  again by the process's pool ({@link ConnectionPool}). */
+    private static final ConnectionPool.Kind<Sessions.Session> PROJECTS = Sessions.keptDatabases(
+            "a project's database");
 
     /** The server's session source: each plan's target opened as a project's own database ({@link #projectDatabase})
      *  -- a declared connection by {@code Sessions}' opening, the platform's engine for a runtime binding only model
@@ -475,8 +477,8 @@ public final class PlanSessions {
             case ExecutionPlan.Database.System s -> throw new IllegalStateException("a target naming the graph's system"
                     + " database on " + s.type() + " opens through its holder's sessions source, not a project's");
             // a kept session serves one request at a time (§3 rule 4, A4): the view holds its lock until closed
-            case ExecutionPlan.Database.Platform p -> Sessions.lent(PROJECTS.lend(key,
-                    () -> made(Sessions.openPrivate(p.type(), target.settings()), target)));
+            case ExecutionPlan.Database.Platform p -> Sessions.lent(PROJECTS, key,
+                    () -> made(Sessions.openPrivate(p.type(), target.settings()), target));
             case ExecutionPlan.Database.Declared d -> {
                 DatabaseConnector connector = Connectors.of(d.connection().databaseType());
                 if (connector.ownSessions()) {
@@ -484,8 +486,8 @@ public final class PlanSessions {
                     yield connector.open(d.connection());
                 }
                 yield switch (Sessions.openingFor(d.connection())) {
-                    // a kept file (D27): read-only for a plan that only reads, read-write where the target's
-                    // acquisition loads write it (a connection's declared test data, run on each query)
+                    // a kept file (D27), read-write as every kept file is: the target's acquisition loads may
+                    // write it (a connection's declared test data, run on each query)
                     case Sessions.Opening.Url u -> {
                         refuseFill(target, d, "a database reached by a URL");
                         yield Sessions.open(u, connector, target.settings(), !target.loads().isEmpty(),
@@ -504,12 +506,12 @@ public final class PlanSessions {
                         // made with openKept, so closing it lets the database go (PR #217's ask 5: with openNamed
                         // it outlived its session, so a keeper that closed it freed nothing), and a name of its own
                         // each make, so one made again starts empty
-                        yield Sessions.lent(PROJECTS.lend(key, () -> made(Sessions.openKept(n, "c_"
+                        yield Sessions.lent(PROJECTS, key, () -> made(Sessions.openKept(n, "c_"
                                 + key.hex().substring(0, 16) + "_" + ATTEMPTS.incrementAndGet(), target.settings()),
-                                target)));
+                                target));
                     }
-                    case Sessions.Opening.Held h -> Sessions.lent(PROJECTS.lend(key,
-                            () -> made(Sessions.openHeld(h, target.settings()), target)));
+                    case Sessions.Opening.Held h -> Sessions.lent(PROJECTS, key,
+                            () -> made(Sessions.openHeld(h, target.settings()), target));
                 };
             }
         };

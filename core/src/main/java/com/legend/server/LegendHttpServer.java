@@ -159,9 +159,9 @@ public class LegendHttpServer {
         this.transport = transport.bind(new Entry(), List.copyOf(runs), ALWAYS);
     }
 
-    /** The wait before busy where the settings name none: a second (the serving path's D13; a setting since the
-     *  user's ruling of 2026-12-15). */
-    public static final java.time.Duration BUSY_WAIT = java.time.Duration.ofSeconds(1);
+    /** The wait before busy where the settings name none: 30 seconds, as long as legend-engine waits
+     *  for a connection. */
+    public static final java.time.Duration BUSY_WAIT = java.time.Duration.ofSeconds(30);
 
     /** No wait before busy is longer than this. */
     static final java.time.Duration LONGEST_BUSY_WAIT = java.time.Duration.ofHours(1);
@@ -882,8 +882,8 @@ public class LegendHttpServer {
                                   run's start, for the whole run). (600 by default; 1 to 86400)
               --busy-wait SECONDS how long a request of lite's own API waits for a database kept open that other
                                   requests hold (an in-memory database, or every connection of a server's pool)
-                                  before it is refused: a 503, kind busy, with Retry-After (1 by default; 0 to
-                                  3600, 0 refusing at once). A request at legend-engine's door is never refused so:
+                                  before it is refused: a 503, kind busy, with Retry-After: 1 (30 by default; 0
+                                  to 3600, 0 refusing at once). A request at legend-engine's door is never refused so:
                                   it waits its turn, until its run is stopped
               --duckdb-library FILE
                                   DuckDB's C library, through which the server reads every DuckDB database: the
@@ -893,12 +893,13 @@ public class LegendHttpServer {
                                   DuckDB is refused by name
             legend-lite load --help says how to land a delivery's files on a deployment's history target, which starts
             no server.
-            A DuckDB database file a connection names is kept open between requests, read-only while the server only
-            reads it, until no request has used it for 10 minutes, more than 64 databases are kept (the one unused
-            longest is let go first) or the process ends: while it is kept no other program can write it (one may
-            read it, except while the server writes it or a read it began during a write is open), and a file
-            replaced on disk is read as it was until it is let go. A file kept open has DuckDB's own memory limit,
-            not the share an in-memory database is given.
+            A DuckDB database file a connection names is kept open between requests, to read and write, until no
+            request has used it for 10 minutes, more than 64 databases are kept (the one unused longest is let go
+            first) or the process ends: while it is kept no other program can open it, and a file replaced on disk
+            is read as it was until it is let go. Requests use the file at the same time; a write that another's
+            clashed with (both changed one row) is run again, 6 times at the most, and refused after that. A file the
+            server may not write is opened to read only, and other programs may read it too. A file kept open has
+            DuckDB's own memory limit, not the share an in-memory database is given.
             Environment: LEGEND_LITE_BIND (the listen address, loopback by default), LEGEND_LITE_ALLOWED_ORIGINS (the
             pages beside loopback that may call it), LEGEND_LITE_SOURCE_DIRS (as
             --sources).""";

@@ -435,6 +435,12 @@ public final class PlanRunner {
         Held(int capacity) {
             this.capacity = capacity;
         }
+
+        /** Nothing held: the steps it held an answer of are run again. */
+        void clear() {
+            columns = List.of();
+            batches.clear();
+        }
     }
 
     /** Where a keyed plan's answer goes: its columns once the keys are read, then what a session hands of its body's

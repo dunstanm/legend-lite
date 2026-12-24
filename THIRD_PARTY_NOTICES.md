@@ -26,6 +26,7 @@ See [NOTICE](NOTICE) for the files and their notice.
 | [sqlite-jdbc](https://github.com/xerial/sqlite-jdbc) | 3.47.1.0 | Apache-2.0; includes code under the Zentus BSD-style licence; SQLite itself is public domain | core server |
 | [Eclipse Jetty](https://jetty.org) (`jetty-server`, `jetty-http`, `jetty-io`, `jetty-util`) | 12.1.16 | EPL-2.0 or Apache-2.0, used under Apache-2.0; Copyright (c) 1995 Mort Bay Consulting Pty Ltd and others | core server |
 | [SLF4J](https://www.slf4j.org) API (`slf4j-api`), which Jetty logs through | 2.0.20 | MIT | core server |
+| [Apache Commons Pool](https://commons.apache.org/proper/commons-pool/) (`commons-pool2`), exec's pool | 2.13.1 | Apache-2.0 (NOTICE below) | core server |
 | [GraalVM Community Edition](https://www.graalvm.org) (Substrate VM and the JDK class library compiled into native images) | 25.0.2 | GPL-2.0 with the Classpath Exception; GraalVM's third-party licences | warehouse native server; DataCube app; `libcompiler`; Python wheel (licence files ship in its `.dist-info`) |
 | [zlib](https://zlib.net) | 1.3.2 | Zlib | native images (Linux) |
 | [TeaVM](https://teavm.org) class library, JSO and runtime | 0.15.0 | Apache-2.0 | WebAssembly planner and the SDLC page (`classes.wasm`, `wasm-gc-module-runtime.js`) |
@@ -346,4 +347,14 @@ its NOTICE file:
 
   This product includes software developed by Hewlett-Packard:
   (c) Copyright [2014-2015] Hewlett-Packard Development Company, L.P
+```
+
+## Apache Commons Pool NOTICE
+
+```
+Apache Commons Pool
+Copyright 2001-2025 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
 ```

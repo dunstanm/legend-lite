@@ -5,8 +5,6 @@ package com.legend.integration;
 
 import com.legend.Compiler;
 import com.legend.exec.Sessions;
-import com.legend.model.DatabaseDefinition;
-import com.legend.setup.Ddl;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
@@ -261,11 +259,7 @@ class LineSetRowsTest {
     void setUp() {
         conn = LaneFloor.backend().openSession();
         try (Fixture s = Fixture.on(conn)) {
-            for (DatabaseDefinition.TableDefinition table : ((DatabaseDefinition) Compiler.parseModel(STORE).elements()
-                    .get(0)).tables()) {
-                s.execute(LaneFloor.backend().dialect().render(Ddl.createTable(table, null)));
-                s.load(table, java.util.Objects.requireNonNull(ROWS.get(table.name())));
-            }
+            s.seed(Compiler.parseModel(STORE).elements(), ROWS);
         }
     }
 
@@ -401,6 +395,26 @@ class LineSetRowsTest {
                 "t::T.all()->project(~[k: x|$x.k, id: x|$x.e.id])->sort(~k->ascending())");
         answers("[[{\"e\":{\"id\":\"" + f + "\"}}]]", model,
                 "t::T.all()->filter(x|$x.k == 2)->graphFetch(#{t::T{e{id}}}#)->serialize(#{t::T{e{id}}}#)");
+    }
+
+    @Test
+    @DisplayName("a value is read from its own row: the source itself, handed to a set of its superclass")
+    void theSourceItselfIsItsOwnRow() {
+        String model = CLASSES + """
+                Class t::Up { name: String[1]; }
+                Class t::Down extends t::Up { k: Integer[1]; }
+                """ + STORE + "###Mapping\n" + mapping("M", "", """
+                *t::Up: Relational { ~mainTable [t::DB]P name: [t::DB]P.NAME }
+                *t::Down: Relational { ~mainTable [t::DB]Q k: [t::DB]Q.ID, name: [t::DB]Q.TITLE }
+                *t::T: Pure { ~src t::Down k: $src.k, e: $src }
+                *t::E: Pure { ~src t::Up id: 'own:' + $src.name }
+                """);
+        String ids = "t::T.all()->project(~[k: x|$x.k, id: x|$x.e.id])->sort(~k->ascending())";
+        answers("[[1, own:b], [2, own:f]]", model, ids);
+        answers("[[2]]", model, "t::T.all()->filter(x|$x.e.id == 'own:f')->project(~[k: x|$x.k])");
+        // a set with a filter of its own has not every row
+        refuses("navigation '$x.e.id' crosses a MODEL-TO-MODEL cast binding",
+                model.replace("~src t::Up id", "~src t::Up ~filter $src.name == 'b' id"), ids);
     }
 
     @Test

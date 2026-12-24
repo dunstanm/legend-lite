@@ -14,6 +14,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * A TEST'S OWN STATEMENTS ON ITS SESSION (the serving path's tests' contract, T:
@@ -78,6 +80,20 @@ public final class Fixture implements AutoCloseable {
      *  the text its value is written as ({@link #cells}), which the load writes as its column's typed literal. */
     public void load(com.legend.model.DatabaseDefinition.TableDefinition table, List<List<String>> rows) {
         load(com.legend.setup.Ddl.metamodelRows(table, null, rows));
+    }
+
+    /** The tables of the databases among {@code elements}, a model's, each made as it is declared and loaded with
+     *  {@code rows}'s rows of its name ({@link #cells}). */
+    public void seed(List<? extends com.legend.model.PackageableElement> elements,
+            Map<String, List<List<String>>> rows) {
+        for (com.legend.model.PackageableElement element : elements) {
+            if (element instanceof com.legend.model.DatabaseDefinition database) {
+                for (com.legend.model.DatabaseDefinition.TableDefinition table : database.tables()) {
+                    execute(TestBackends.of(type).dialect().render(com.legend.setup.Ddl.createTable(table, null)));
+                    load(table, Objects.requireNonNull(rows.get(table.name()), table.name()));
+                }
+            }
+        }
     }
 
     /** A row's cells: each value the text it is written as (a number's digits, {@code true} or {@code false}, a
