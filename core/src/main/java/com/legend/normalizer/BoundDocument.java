@@ -3,17 +3,14 @@
 
 package com.legend.normalizer;
 
+import com.legend.model.SetNode;
+import com.legend.compiler.spec.SetNodes;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.element.type.PlatformTypes;
-import com.legend.compiler.spec.Calls;
 import com.legend.model.ClassDefinition;
 import com.legend.protocol.Multiplicity;
 import com.legend.protocol.TypeExpression;
-import com.legend.protocol.spec.CString;
-import com.legend.protocol.spec.KeyExpression;
-import com.legend.protocol.spec.TypeAnnotation;
-import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -48,42 +45,42 @@ final class BoundDocument {
                 model.knowledge().lineage(owner).get(0), property);
         return p != null && toOne(p) && p.type() instanceof TypeExpression.NameRef type
                 && model.findClass(type.name()).isPresent()
-                && !keys(type.name(), new CString(""), new HashSet<>(), model).isEmpty() ? type.name() : null;
+                && !keys(type.name(), new SetNode.Text(""), new HashSet<>(), model).isEmpty() ? type.name() : null;
     }
 
     /** The instance of {@code classFqn} in {@code value}, a column's text or its semi-structured value. */
-    static ValueSpecification instance(String classFqn, ValueSpecification value, ModelBuilder model) {
-        ValueSpecification document = Calls.exact(Pure.Lite.CAST_AS_DECLARED, List.of(value,
-                new TypeAnnotation.Named(new TypeExpression.NameRef(PlatformTypes.VARIANT))));
+    static SetNode instance(String classFqn, SetNode value, ModelBuilder model) {
+        SetNode document = SetNodes.exact(Pure.Lite.CAST_AS_DECLARED, List.of(value,
+                new SetNode.TypeOf(PlatformTypes.VARIANT)));
         return MappingNormalizer.buildNewInstanceToOne(classFqn, keys(classFqn, document, new HashSet<>(), model),
                 model);
     }
 
     /** The properties of {@code classFqn} read here, each at its key of {@code document}; {@code within}: the classes
      *  the walk is inside. */
-    private static Map<String, KeyExpression> keys(String classFqn, ValueSpecification document, Set<String> within,
+    private static Map<String, SetNode.Bound> keys(String classFqn, SetNode document, Set<String> within,
             ModelBuilder model) {
         within.add(classFqn);
-        Map<String, KeyExpression> keys = new LinkedHashMap<>();
+        Map<String, SetNode.Bound> keys = new LinkedHashMap<>();
         Set<String> declared = new HashSet<>();   // a subclass's property hides its superclass's, read here or not
         for (ClassDefinition declaring : model.knowledge().lineage(classFqn)) {
             for (ClassDefinition.PropertyDefinition p : declaring.properties()) {
                 if (!declared.add(p.name()) || !toOne(p) || !(p.type() instanceof TypeExpression.NameRef type)) {
                     continue;
                 }
-                ValueSpecification at = Calls.platform("get", List.of(document, new CString(p.name())));
+                SetNode at = SetNodes.platform("get", List.of(document, new SetNode.Text(p.name())));
                 String primitive = type.name().startsWith(PLATFORM) ? type.name().substring(PLATFORM.length())
                         : type.name();
                 if (model.findClass(type.name()).isPresent()) {
-                    Map<String, KeyExpression> inner = within.contains(type.name()) ? Map.of()
+                    Map<String, SetNode.Bound> inner = within.contains(type.name()) ? Map.of()
                             : keys(type.name(), at, within, model);
                     if (!inner.isEmpty()) {
-                        keys.put(p.name(), new KeyExpression(
-                                MappingNormalizer.buildNewInstanceToOne(type.name(), inner, model), false, false));
+                        keys.put(p.name(), new SetNode.Bound(p.name(),
+                                MappingNormalizer.buildNewInstanceToOne(type.name(), inner, model), false));
                     }
                 } else if (READ.contains(primitive)) {
-                    keys.put(p.name(), new KeyExpression(Calls.platform("to", List.of(at, Calls.type(primitive))),
-                            false, false));
+                    keys.put(p.name(), new SetNode.Bound(p.name(),
+                            SetNodes.platform("to", List.of(at, SetNodes.type(primitive))), false));
                 }
             }
         }

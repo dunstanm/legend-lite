@@ -5,8 +5,10 @@ package com.legend.model;
 import com.legend.base.Nullable;
 import com.legend.protocol.spec.ValueSpecification;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.UnaryOperator;
 
 /**
  * What a mapping's generated function computes, as the normalizer says it: a closed tree the normalizer builds and the
@@ -14,6 +16,99 @@ import java.util.Objects;
  * so no reader works a name out of a spelling.
  */
 public sealed interface SetNode {
+
+    /** The nodes directly under this one, in order. Pure a person wrote has none: nothing here reads into it. */
+    default List<SetNode> children() {
+        return switch (this) {
+            case Pure ignored -> List.of();
+            case Call call -> call.parameters();
+            case Read read -> List.of(read.receiver());
+            case Row ignored -> List.of();
+            case Lambda lambda -> lambda.body();
+            case Text ignored -> List.of();
+            case Whole ignored -> List.of();
+            case Truth ignored -> List.of();
+            case Real ignored -> List.of();
+            case EnumOf ignored -> List.of();
+            case Many many -> many.values();
+            case Element ignored -> List.of();
+            case TypeOf ignored -> List.of();
+            case Col col -> {
+                List<SetNode> functions = new ArrayList<>(2);
+                if (col.function1() != null) {
+                    functions.add(col.function1());
+                }
+                if (col.function2() != null) {
+                    functions.add(col.function2());
+                }
+                yield functions;
+            }
+            case Cols cols -> List.copyOf(cols.colSpecs());
+            case Made made -> {
+                List<SetNode> values = new ArrayList<>(made.properties().size());
+                for (Bound bound : made.properties()) {
+                    values.add(bound.value());
+                }
+                yield values;
+            }
+        };
+    }
+
+    /** This node over {@code children}, as many and in the order {@link #children} gives them. */
+    default SetNode withChildren(List<SetNode> children) {
+        return switch (this) {
+            case Pure ignored -> this;
+            case Call call -> call.withParameters(children);
+            case Read read -> new Read(children.get(0), read.property());
+            case Row ignored -> this;
+            case Lambda lambda -> new Lambda(lambda.parameters(), children);
+            case Text ignored -> this;
+            case Whole ignored -> this;
+            case Truth ignored -> this;
+            case Real ignored -> this;
+            case EnumOf ignored -> this;
+            case Many ignored -> new Many(children);
+            case Element ignored -> this;
+            case TypeOf ignored -> this;
+            case Col col -> {
+                int i = 0;
+                Lambda function1 = col.function1() == null ? null : (Lambda) children.get(i++);
+                Lambda function2 = col.function2() == null ? null : (Lambda) children.get(i);
+                yield new Col(col.name(), function1, function2, col.alias());
+            }
+            case Cols ignored -> {
+                List<Col> cols = new ArrayList<>(children.size());
+                for (SetNode child : children) {
+                    cols.add((Col) child);
+                }
+                yield new Cols(cols);
+            }
+            case Made made -> {
+                List<Bound> bounds = new ArrayList<>(children.size());
+                int i = 0;
+                for (Bound bound : made.properties()) {
+                    bounds.add(new Bound(bound.name(), children.get(i++), bound.isLocal()));
+                }
+                yield new Made(made.className(), bounds);
+            }
+        };
+    }
+
+    /** This node with each node directly under it replaced by {@code f}'s answer: this node where none changed. */
+    default SetNode mapChildren(UnaryOperator<SetNode> f) {
+        List<SetNode> children = children();
+        if (children.isEmpty()) {
+            return this;
+        }
+        List<SetNode> mapped = new ArrayList<>(children.size());
+        boolean same = true;
+        for (SetNode child : children) {
+            SetNode answer = f.apply(child);
+            same = same && answer == child;
+            mapped.add(answer);
+        }
+        return same ? this : withChildren(mapped);
+    }
 
     /** Pure a person wrote (a mapping's own expression or transform), carried as it was written. */
     record Pure(ValueSpecification written) implements SetNode {
@@ -37,6 +132,11 @@ public sealed interface SetNode {
         /** A call of the function {@code function} names in full. */
         public Call(String function, List<SetNode> parameters) {
             this(function, parameters, List.of(), false);
+        }
+
+        /** This call over {@code parameters}. */
+        public Call withParameters(List<SetNode> parameters) {
+            return new Call(function, parameters, referents, infix);
         }
     }
 
@@ -114,10 +214,16 @@ public sealed interface SetNode {
         }
     }
 
-    /** A column a relation step makes: its name and the functions that compute it. */
-    record Col(String name, @Nullable Lambda function1, @Nullable Lambda function2) implements SetNode {
+    /** A column a relation step makes: its name and the functions that compute it. {@code alias}: the frame a
+     *  view's rows carry, where the column is a join's slot over a view. */
+    record Col(String name, @Nullable Lambda function1, @Nullable Lambda function2, @Nullable String alias)
+            implements SetNode {
         public Col {
             Objects.requireNonNull(name, "name");
+        }
+
+        public Col(String name, @Nullable Lambda function1, @Nullable Lambda function2) {
+            this(name, function1, function2, null);
         }
     }
 
@@ -138,7 +244,7 @@ public sealed interface SetNode {
 
     /** One binding of an instance: a property and its value. {@code isLocal}: a property of the mapping, not the
      *  class. */
-    record Bound(String name, SetNode value, boolean isAdd, boolean isLocal) {
+    record Bound(String name, SetNode value, boolean isLocal) {
         public Bound {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(value, "value");

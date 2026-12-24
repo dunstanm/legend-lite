@@ -2,20 +2,14 @@
 
 package com.legend.normalizer;
 
-import com.legend.compiler.spec.Calls;
+import com.legend.model.SetNode;
+import com.legend.compiler.spec.SetNodes;
 import com.legend.builtin.Pure;
 import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
-import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.AppliedProperty;
-import com.legend.protocol.spec.ColSpec;
-import com.legend.protocol.spec.ColSpecArray;
-import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.ValueSpecification;
-import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -98,33 +92,33 @@ final class GroupBySynthesis {
      * ({@code $s.<physicalCol>}) become the grouped output columns. A
      * source read outside the key map is LOUD — never a silent miss.
      */
-    static ValueSpecification renameGroupedNavCond(
-            ValueSpecification expr, Map<String, String> groupedNames,
+    static SetNode renameGroupedNavCond(
+            SetNode expr, Map<String, String> groupedNames,
             String propName, ResolvedMapping md) {
-        if (!(expr instanceof AppliedFunction nav
+        if (!(expr instanceof SetNode.Call nav
                 && nav.function().equals(Pure.Lite.LEGACY_NAVIGATE)
                 && nav.parameters().size() >= 4
-                && nav.parameters().get(3) instanceof LambdaFunction cond
+                && nav.parameters().get(3) instanceof SetNode.Lambda cond
                 && cond.parameters().size() == 2)) {
             throw new NotImplementedException("~groupBy Join PM '" + propName
                     + "' did not emit a single navigate step; mapping="
                     + md.qualifiedName());
         }
         String srcVar = cond.parameters().get(0).name();
-        List<ValueSpecification> newBody = new ArrayList<>();
-        for (ValueSpecification b : cond.body()) {
+        List<SetNode> newBody = new ArrayList<>();
+        for (SetNode b : cond.body()) {
             newBody.add(renameSourceReads(b, srcVar, groupedNames, propName, md));
         }
-        List<ValueSpecification> ps = new ArrayList<>(nav.parameters());
-        ps.set(3, new LambdaFunction(cond.parameters(), newBody));
+        List<SetNode> ps = new ArrayList<>(nav.parameters());
+        ps.set(3, new SetNode.Lambda(cond.parameters(), newBody));
         return nav.withParameters(ps);
     }
 
-    private static ValueSpecification renameSourceReads(ValueSpecification v,
+    private static SetNode renameSourceReads(SetNode v,
             String srcVar, Map<String, String> groupedNames, String propName,
             ResolvedMapping md) {
-        if (v instanceof AppliedProperty ap
-                && ap.receiver() instanceof Variable rv
+        if (v instanceof SetNode.Read ap
+                && ap.receiver() instanceof SetNode.Row rv
                 && rv.name().equals(srcVar)) {
             String renamed = groupedNames.get(ap.property());
             if (renamed == null) {
@@ -134,12 +128,12 @@ final class GroupBySynthesis {
                         + " cannot be navigated on a non-key; mapping="
                         + md.qualifiedName());
             }
-            return new AppliedProperty(rv, renamed);
+            return new SetNode.Read(rv, renamed);
         }
         return switch (v) {
-            case AppliedFunction af -> af.withParameters(af.parameters().stream().map(x -> renameSourceReads(
+            case SetNode.Call af -> af.withParameters(af.parameters().stream().map(x -> renameSourceReads(
                             x, srcVar, groupedNames, propName, md)).toList());
-            case AppliedProperty ap2 -> new AppliedProperty(
+            case SetNode.Read ap2 -> new SetNode.Read(
                     renameSourceReads(ap2.receiver(), srcVar, groupedNames,
                             propName, md), ap2.property());
             default -> v.mapChildren(x -> renameSourceReads(x, srcVar,
@@ -147,11 +141,11 @@ final class GroupBySynthesis {
         };
     }
 
-    static ValueSpecification applyGroupBy(ValueSpecification source,
+    static SetNode applyGroupBy(SetNode source,
                                                   ClassMapping.Relational rcm,
-                                                  Variable rowBind, String mainTable,
+                                                  SetNode.Row rowBind, String mainTable,
                                                   Pipeline p, ResolvedMapping md) {
-        Map<String, ValueSpecification> scope = new LinkedHashMap<>();
+        Map<String, SetNode> scope = new LinkedHashMap<>();
         scope.put(mainTable, rowBind);
         MappingNormalizer.seedAliasScope(scope, p, rowBind, mainTable);
 
@@ -173,15 +167,15 @@ final class GroupBySynthesis {
             }
         }
         // Build key ColSpecs.
-        List<ColSpec> keyCols = new ArrayList<>(keyOps.size());
+        List<SetNode.Col> keyCols = new ArrayList<>(keyOps.size());
         for (int i = 0; i < keyOps.size(); i++) {
-            ValueSpecification keyValue = RelOpTranslator.translate(keyOps.get(i), scope, null,
+            SetNode keyValue = RelOpTranslator.translate(keyOps.get(i), scope, null,
                     rowBind, p.view());
-            keyCols.add(new ColSpec(columns.keys().get(i),
-                    new LambdaFunction(List.of(rowBind), List.of(keyValue)), null));
+            keyCols.add(new SetNode.Col(columns.keys().get(i),
+                    new SetNode.Lambda(List.of(rowBind), List.of(keyValue)), null));
         }
         // Build aggregate ColSpecs with fn1 (selector) + fn2 (aggregate).
-        List<ColSpec> aggCols = new ArrayList<>(aggPms.size());
+        List<SetNode.Col> aggCols = new ArrayList<>(aggPms.size());
         for (PropertyMapping pm : aggPms) {
             RelationalOperation.FunctionCall fc = (RelationalOperation.FunctionCall)
                     Objects.requireNonNull(pmAsRelationalOp(pm));
@@ -192,21 +186,21 @@ final class GroupBySynthesis {
                       + "aggregates lift to the two-stage AggColSpec form. Mapping="
                       + md.qualifiedName());
             }
-            ValueSpecification selector = RelOpTranslator.translate(fc.args().get(0), scope, null,
+            SetNode selector = RelOpTranslator.translate(fc.args().get(0), scope, null,
                     rowBind, p.view());
-            Variable vals = new Variable("vals");
+            SetNode.Row vals = new SetNode.Row("vals");
             // the reducer is the engine dynafunction's pure passthrough
-            ValueSpecification aggBody = Calls.platform(
+            SetNode aggBody = SetNodes.platform(
                     RelOpTranslator.dynaFnName(fc), List.of(vals));
-            aggCols.add(new ColSpec(pm.propertyName(),
-                    new LambdaFunction(List.of(rowBind), List.of(selector)),
-                    new LambdaFunction(List.of(vals), List.of(aggBody))));
+            aggCols.add(new SetNode.Col(pm.propertyName(),
+                    new SetNode.Lambda(List.of(rowBind), List.of(selector)),
+                    new SetNode.Lambda(List.of(vals), List.of(aggBody))));
         }
         // the mapped TABLE's rows are grouped by key EXPRESSIONS: the
         // internal-desugar identity (Pure.Lite.GROUP_BY_COMPUTED_KEYS —
         // upstream's relation groupBy takes bare column names; batch 5 leg 5d)
-        return Calls.exact(Pure.Lite.GROUP_BY_COMPUTED_KEYS, List.of(source,
-                new ColSpecArray(keyCols), new ColSpecArray(aggCols)));
+        return SetNodes.exact(Pure.Lite.GROUP_BY_COMPUTED_KEYS, List.of(source,
+                new SetNode.Cols(keyCols), new SetNode.Cols(aggCols)));
     }
 
     /**

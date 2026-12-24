@@ -1,7 +1,8 @@
 package com.legend.normalizer;
 
-import com.legend.compiler.spec.Calls;
 
+import com.legend.model.SetNode;
+import com.legend.compiler.spec.SetNodes;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.NotImplementedException;
@@ -11,14 +12,6 @@ import com.legend.model.FilterMapping;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
-import com.legend.protocol.spec.PureCollection;
-import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.AppliedProperty;
-import com.legend.protocol.spec.ColSpec;
-import com.legend.protocol.spec.ColSpecArray;
-import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.ValueSpecification;
-import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -41,7 +34,7 @@ final class ViewRelation {
      * tableReference, or — when the ~mainTable is a VIEW — the view's
      * RELATION expression (the identity-carrying frame; a bare
      * tableReference would name an unknown physical table). */
-    static ValueSpecification mainSourceRef(ResolvedMapping md,
+    static SetNode mainSourceRef(ResolvedMapping md,
             String classFqn, ModelBuilder model) {
         return sourceRefFor(MappingNormalizer.mainTableDefOf(md, classFqn, model),
                 model, md);
@@ -50,7 +43,7 @@ final class ViewRelation {
     /** The relation expression for an already-resolved table reference —
      * the tail of {@link #mainSourceRef} for callers that anchor a class
      * on a table other than its own ~mainTable (embedded-owner anchors). */
-    static ValueSpecification sourceRefFor(
+    static SetNode sourceRefFor(
             LegacyMappingDefinition.TableReference ref, ModelBuilder model,
             ResolvedMapping md) {
         String table = MappingNormalizer.canonicalTable(ref.table());
@@ -58,7 +51,7 @@ final class ViewRelation {
                 model.findView(ref.database(), table).orElseGet(MissProbe::miss);
         return view != null
                 ? md.views().body(view)
-                : Calls.tableRead(ref.database(), table);
+                : SetNodes.tableRead(ref.database(), table);
     }
 
     /**
@@ -79,7 +72,7 @@ final class ViewRelation {
      *  view (the lift): a view whose root or hop is another view reads that
      *  view's body from the same owner. {@code record} is what the view's record resolved (its root table, its
      *  filter): the view's own errors were the record's to find, so what cannot be written here is a gap. */
-    static ValueSpecification viewRelationExpr(
+    static SetNode viewRelationExpr(
             DatabaseDefinition.ViewDefinition view, String viewName, String db,
             ModelBuilder model, @com.legend.base.Nullable ResolvedMapping md, LiftedViews views,
             com.legend.compiler.element.type.Type.RelationType signature,
@@ -94,7 +87,7 @@ final class ViewRelation {
                 ones.add(c.name());
             }
         }
-        Variable r = new Variable("vr");
+        SetNode.Row r = new SetNode.Row("vr");
         // VIEW-ON-VIEW: the inferred root is itself a view — expand it
         // recursively as the SOURCE relation (engine lineage model:
         // orderPnlViewOnView → root → (v) orderPnlView → (t) orderPnlTable;
@@ -103,9 +96,9 @@ final class ViewRelation {
         // relation's output row, so the scope key stays `phys`.
         DatabaseDefinition.ViewDefinition innerView =
                 model.findView(db, phys).orElseGet(MissProbe::miss);
-        ValueSpecification source = innerView != null
+        SetNode source = innerView != null
                 ? views.body(innerView)
-                : Calls.tableRead(db, phys);
+                : SetNodes.tableRead(db, phys);
         // JOIN-NAVIGATING view columns (orderPnl: @Join | T.COL) hoist as
         // slots on a real Pipeline — the same pass-2 machinery PM bodies
         // use; the JoinNavigation arm of RelOpTranslator then resolves
@@ -156,36 +149,36 @@ final class ViewRelation {
                         /*classTypedTerminus*/ false);
             }
         }
-        ValueSpecification src = vp.expr;
-        Map<String, ValueSpecification> scope = new LinkedHashMap<>();
+        SetNode src = vp.expr;
+        Map<String, SetNode> scope = new LinkedHashMap<>();
         scope.put(phys, r);
         MappingNormalizer.seedAliasScope(scope, vp, r, phys);
         if (viewFilter != null) {
             // a table the filter reads that the view does not join is the record's to find, before this ran
             // (ViewRecord.Checked#raisedAtRun): a table two of the view's joins reach, and a joined table the filter
             // spells otherwise than its join does, are the translator's to answer
-            ValueSpecification cond = RelOpTranslator.translate(
+            SetNode cond = RelOpTranslator.translate(
                     viewFilter, scope, null, r, vp.view());
-            src = Calls.platform("filter", List.of(src,
-                    new LambdaFunction(List.of(r), List.of(cond))));
+            src = SetNodes.platform("filter", List.of(src,
+                    new SetNode.Lambda(List.of(r), List.of(cond))));
         }
         boolean syntheticKeyCols = false;
         if (!view.groupByColumns().isEmpty()) {
             List<RelationalOperation> keyOps = view.groupByColumns();
             boolean[] claimed = new boolean[keyOps.size()];
-            List<ColSpec> keyCols = new ArrayList<>();
-            List<ColSpec> aggCols = new ArrayList<>();
+            List<SetNode.Col> keyCols = new ArrayList<>();
+            List<SetNode.Col> aggCols = new ArrayList<>();
             for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
                 RelationalOperation expr = vc.expression();
                 if (expr instanceof RelationalOperation.FunctionCall fc
                         && GroupBySynthesis.isGroupReducer(fc)) {
-                    ValueSpecification selector = RelOpTranslator.translate(
+                    SetNode selector = RelOpTranslator.translate(
                             fc.args().get(0), scope, null, r, vp.view());
-                    Variable vals = new Variable("vals");
-                    aggCols.add(new ColSpec(vc.name(),
-                            new LambdaFunction(List.of(r), List.of(selector)),
-                            new LambdaFunction(List.of(vals),
-                                    List.of(declaredOne(ones, vc.name(), Calls.platform(
+                    SetNode.Row vals = new SetNode.Row("vals");
+                    aggCols.add(new SetNode.Col(vc.name(),
+                            new SetNode.Lambda(List.of(r), List.of(selector)),
+                            new SetNode.Lambda(List.of(vals),
+                                    List.of(declaredOne(ones, vc.name(), SetNodes.platform(
                                             RelOpTranslator.dynaFnName(fc),
                                             List.of(vals)))))));
                     continue;
@@ -204,52 +197,52 @@ final class ViewRelation {
                     // witness): an implicit first()-reduced aggregate —
                     // DB-side (ANY_VALUE), the engine-style text spells
                     // the bare column exactly like the golden
-                    ValueSpecification wSel = RelOpTranslator.value(
+                    SetNode wSel = RelOpTranslator.value(
                             expr, scope, null, r, vp.view());
-                    if (wSel instanceof PureCollection none && none.values().isEmpty()) {
+                    if (wSel instanceof SetNode.Many none && none.values().isEmpty()) {
                         // absent in every row: one more key that parts no group
-                        keyCols.add(new ColSpec(vc.name(), new LambdaFunction(List.of(r), List.of(wSel)), null));
+                        keyCols.add(new SetNode.Col(vc.name(), new SetNode.Lambda(List.of(r), List.of(wSel)), null));
                         continue;
                     }
-                    Variable wVals = new Variable("vals");
-                    aggCols.add(new ColSpec(vc.name(),
-                            new LambdaFunction(List.of(r), List.of(wSel)),
-                            new LambdaFunction(List.of(wVals),
+                    SetNode.Row wVals = new SetNode.Row("vals");
+                    aggCols.add(new SetNode.Col(vc.name(),
+                            new SetNode.Lambda(List.of(r), List.of(wSel)),
+                            new SetNode.Lambda(List.of(wVals),
                                     List.of(declaredOne(ones, vc.name(),
-                                            Calls.platform("first", List.of(wVals)))))));
+                                            SetNodes.platform("first", List.of(wVals)))))));
                     continue;
                 }
                 claimed[match] = true;
-                ValueSpecification keyValue = RelOpTranslator.value(expr, scope,
+                SetNode keyValue = RelOpTranslator.value(expr, scope,
                         null, r, vp.view());
-                keyCols.add(new ColSpec(vc.name(),
-                        new LambdaFunction(List.of(r), List.of(declaredOne(ones, vc.name(), keyValue))),
+                keyCols.add(new SetNode.Col(vc.name(),
+                        new SetNode.Lambda(List.of(r), List.of(declaredOne(ones, vc.name(), keyValue))),
                         null));
             }
             for (int i = 0; i < keyOps.size(); i++) {
                 if (!claimed[i]) {
                     // grouped-but-unprojected key: keep the grouping exact
-                    ValueSpecification keyValue = RelOpTranslator.translate(keyOps.get(i),
+                    SetNode keyValue = RelOpTranslator.translate(keyOps.get(i),
                             scope, null, r, vp.view());
-                    keyCols.add(new ColSpec("k" + i,
-                            new LambdaFunction(List.of(r), List.of(keyValue)), null));
+                    keyCols.add(new SetNode.Col("k" + i,
+                            new SetNode.Lambda(List.of(r), List.of(keyValue)), null));
                     syntheticKeyCols = true;
                 }
             }
             // the view's rows grouped by key EXPRESSIONS: the internal-desugar
             // identity (Pure.Lite.GROUP_BY_COMPUTED_KEYS, batch 5 leg 5d)
-            src = Calls.exact(com.legend.builtin.Pure.Lite.GROUP_BY_COMPUTED_KEYS, List.of(src,
-                    new ColSpecArray(keyCols), new ColSpecArray(aggCols)));
+            src = SetNodes.exact(com.legend.builtin.Pure.Lite.GROUP_BY_COMPUTED_KEYS, List.of(src,
+                    new SetNode.Cols(keyCols), new SetNode.Cols(aggCols)));
         } else {
-            List<ColSpec> cols = new ArrayList<>(view.columnMappings().size());
+            List<SetNode.Col> cols = new ArrayList<>(view.columnMappings().size());
             for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-                ValueSpecification val = RelOpTranslator.value(vc.expression(), scope,
+                SetNode val = RelOpTranslator.value(vc.expression(), scope,
                         null, r, vp.view());
-                cols.add(new ColSpec(vc.name(),
-                        new LambdaFunction(List.of(r), List.of(declaredOne(ones, vc.name(), val))),
+                cols.add(new SetNode.Col(vc.name(),
+                        new SetNode.Lambda(List.of(r), List.of(declaredOne(ones, vc.name(), val))),
                         null));
             }
-            src = Calls.platform("project", List.of(src, new ColSpecArray(cols)));
+            src = SetNodes.platform("project", List.of(src, new SetNode.Cols(cols)));
         }
         if (view.distinct()) {
             // ~distinct is over the view's DECLARED columns (the engine
@@ -260,18 +253,18 @@ final class ViewRelation {
             // so groups agreeing on declared columns collapse (audit 18
             // finding 4).
             if (syntheticKeyCols) {
-                Variable vd = new Variable("vd");
-                List<ColSpec> declared = new ArrayList<>(view.columnMappings().size());
+                SetNode.Row vd = new SetNode.Row("vd");
+                List<SetNode.Col> declared = new ArrayList<>(view.columnMappings().size());
                 for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc
                         : view.columnMappings()) {
-                    declared.add(new ColSpec(vc.name(),
-                            new LambdaFunction(List.of(vd),
-                                    List.of(new AppliedProperty(vd, vc.name()))), null));
+                    declared.add(new SetNode.Col(vc.name(),
+                            new SetNode.Lambda(List.of(vd),
+                                    List.of(new SetNode.Read(vd, vc.name()))), null));
                 }
-                src = Calls.platform("project",
-                        List.of(src, new ColSpecArray(declared)));
+                src = SetNodes.platform("project",
+                        List.of(src, new SetNode.Cols(declared)));
             }
-            src = Calls.platform("distinct", List.of(src));
+            src = SetNodes.platform("distinct", List.of(src));
         }
         return src;
     }
@@ -279,10 +272,10 @@ final class ViewRelation {
     /** A column value the signature declares {@code [1]}, trusted to one
      *  (the store's contract: a view's PRIMARY KEY, a NOT NULL column);
      *  any other column as emitted. */
-    private static ValueSpecification declaredOne(java.util.Set<String> ones, String column,
-            ValueSpecification value) {
+    private static SetNode declaredOne(java.util.Set<String> ones, String column,
+            SetNode value) {
         return ones.contains(column)
-                ? Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(value))
+                ? SetNodes.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(value))
                 : value;
     }
 

@@ -3,9 +3,11 @@
 package com.legend.compiler.spec;
 
 import com.legend.compiler.NameResolver;
+import com.legend.compiler.ResolvedNames;
 import com.legend.model.SetNode;
 import com.legend.platform.CoreFn;
 import com.legend.protocol.TypeExpression;
+import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.CBoolean;
 import com.legend.protocol.spec.CFloat;
@@ -25,6 +27,7 @@ import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The set nodes ({@link SetNode}) a generated function is built of: each call born with the functions it can mean,
@@ -82,6 +85,31 @@ public final class SetNodes {
         return new SetNode.Call(op, List.of(new SetNode.Many(operands)), referents, true);
     }
 
+    /** An instance of {@code classFqn} built from {@code bounds}. */
+    public static SetNode.Call made(String classFqn, List<SetNode.Bound> bounds) {
+        return carrier(AppliedFunction.NEW, List.of(new SetNode.Element(classFqn), new SetNode.Made(classFqn, bounds)));
+    }
+
+    /** Whether {@code call} builds an instance ({@link #made}). */
+    public static boolean isNew(SetNode.Call call) {
+        return call.function().equals(AppliedFunction.NEW);
+    }
+
+    /** The language form {@code call} names, where it names one ({@link ResolvedNames#form}). */
+    public static Optional<CoreFn> form(SetNode.Call call) {
+        return ResolvedNames.form(call.function(), call.referents());
+    }
+
+    /** Whether {@code call} can mean the function {@code fqn} ({@link ResolvedNames#names}). */
+    public static boolean names(SetNode.Call call, String fqn) {
+        return ResolvedNames.names(call.function(), call.referents(), fqn);
+    }
+
+    /** A binding written as Pure, as a binding of nodes: its value carried as it was written. */
+    public static SetNode.Bound bound(String name, KeyExpression key) {
+        return new SetNode.Bound(name, new SetNode.Pure(key.value()), key.isLocal());
+    }
+
     /** {@code node} written as Pure. */
     public static ValueSpecification pure(SetNode node) {
         return switch (node) {
@@ -127,10 +155,11 @@ public final class SetNodes {
 
     /** A binding's value written as Pure, with what the binding says of it. */
     public static KeyExpression key(SetNode.Bound bound) {
-        return new KeyExpression(pure(bound.value()), bound.isAdd(), bound.isLocal());
+        return new KeyExpression(pure(bound.value()), false, bound.isLocal());
     }
 
-    private static Variable variable(SetNode.Row row) {
+    /** {@code row} written as Pure. */
+    public static Variable variable(SetNode.Row row) {
         return new Variable(row.name());
     }
 
@@ -144,6 +173,6 @@ public final class SetNodes {
 
     private static ColSpec col(SetNode.Col col) {
         return new ColSpec(col.name(), col.function1() == null ? null : lambda(col.function1()),
-                col.function2() == null ? null : lambda(col.function2()));
+                col.function2() == null ? null : lambda(col.function2()), col.alias());
     }
 }

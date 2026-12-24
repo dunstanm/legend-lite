@@ -15,6 +15,8 @@ import com.legend.model.ParsedModel;
 import com.legend.model.SynthHat;
 import com.legend.protocol.Multiplicity;
 import com.legend.protocol.TypeExpression;
+import com.legend.compiler.spec.SetNodes;
+import com.legend.model.SetNode;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.ArrayList;
@@ -65,6 +67,8 @@ final class LiftedViews {
     private final List<DatabaseDefinition.ViewDefinition> order = new ArrayList<>();
     private final Map<DatabaseDefinition.ViewDefinition, FunctionDefinition> functions =
             new IdentityHashMap<>();
+    private final Map<DatabaseDefinition.ViewDefinition, SetNode> bodies =
+            new IdentityHashMap<>();
     private final Map<DatabaseDefinition.ViewDefinition, RuntimeException> walls =
             new IdentityHashMap<>();
     private final Set<DatabaseDefinition.ViewDefinition> expanding =
@@ -93,14 +97,14 @@ final class LiftedViews {
     /** The view's relation body — the lifted function's one body expression,
      *  computed once. Throws the view's own wall when it cannot be expanded
      *  (the same exception at every site, the lift's or a mapping's). */
-    ValueSpecification body(DatabaseDefinition.ViewDefinition view) {
+    SetNode body(DatabaseDefinition.ViewDefinition view) {
         RuntimeException wall = walls.get(view);
         if (wall != null) {
             throw wall;
         }
-        FunctionDefinition fn = functions.get(view);
-        if (fn != null) {
-            return fn.body().get(0);
+        SetNode made = bodies.get(view);
+        if (made != null) {
+            return made;
         }
         ModelBuilder.ViewLift owner = owners.get(view);
         if (owner == null) {
@@ -132,9 +136,10 @@ final class LiftedViews {
                 throw atRun;
             }
             try {
-                ValueSpecification body = ViewRelation.viewRelationExpr(
+                SetNode body = ViewRelation.viewRelationExpr(
                         view, owner.spelling(), owner.ownerDb(), model, null, this, signature, record);
-                functions.put(view, function(owner, view, signature, List.of(body), null));
+                bodies.put(view, body);
+                functions.put(view, function(owner, view, signature, List.of(SetNodes.pure(body)), null));
                 return body;
             } catch (NotImplementedException gap) {
                 // a shape lite cannot write yet: the view keeps its function, its signature alone, which carries the

@@ -324,7 +324,7 @@ final class M2mTypings {
         }
         for (ClassMapping.AggregateValue value : values) {
             out.add(new LambdaFunction(self, body(value.mapFn())));
-            ValueSpecification mapped = MappingNormalizer.mapOver(new Variable("agg_rows"),
+            ValueSpecification mapped = mapOver(new Variable("agg_rows"),
                     new LambdaFunction(List.of(new Variable("this")), body(value.mapFn())));
             out.add(new LambdaFunction(List.of(new Variable("agg_rows", new TypeExpression.NameRef(className), MANY)),
                     body(value.aggregateFn()).stream().map(vs -> replacing(vs, "mapped", mapped)).toList()));
@@ -370,6 +370,11 @@ final class M2mTypings {
     /** The relation a relation-function set reads: its inline source, or its function's one expression, where the
      *  model holds the function as one of no parameter; null otherwise (the record's and the type-checker's own
      *  refusals say why). */
+    /** {@code source->map(f)}. */
+    private static ValueSpecification mapOver(ValueSpecification source, LambdaFunction f) {
+        return com.legend.compiler.spec.Calls.platform("map", List.of(source, f));
+    }
+
     private static @com.legend.base.Nullable ValueSpecification pipeline(ClassMapping.RelationFunction rf,
             ModelBuilder model) {
         if (rf.funcRef() == null) {
@@ -414,7 +419,7 @@ final class M2mTypings {
                     : c.column() == null ? null : new com.legend.protocol.spec.AppliedProperty(row, c.column());
             if (read != null) {
                 out.add(new com.legend.model.MappingExpansion.RelationTyping(c.property(), declared,
-                        MappingNormalizer.mapOver(pipeline, new LambdaFunction(List.of(row), List.of(read))), ownRead));
+                        mapOver(pipeline, new LambdaFunction(List.of(row), List.of(read))), ownRead));
             }
         }
     }

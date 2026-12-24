@@ -3,7 +3,7 @@
 
 package com.legend.normalizer;
 
-import com.legend.compiler.spec.Calls;
+import com.legend.compiler.spec.SetNodes;
 import com.legend.compiler.RelationalKinds;
 
 import com.legend.builtin.Pure;
@@ -12,9 +12,8 @@ import com.legend.model.ClassDefinition;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
+import com.legend.model.SetNode;
 import com.legend.protocol.TypeExpression;
-import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.List;
 import java.util.Set;
@@ -49,7 +48,7 @@ final class DeclaredCoercions {
      * loud beats silently-different, and the corpus only ever feeds
      * 'true'/'false' (where the two agree).
      */
-    static ValueSpecification coerceToDeclaredNumeric(ValueSpecification value,
+    static SetNode coerceToDeclaredNumeric(SetNode value,
             String propName, @com.legend.base.Nullable String ownerClassFqn, ModelBuilder model) {
         String simple = declaredPlatformKind(propName, ownerClassFqn, model);
         if (simple == null || !Set.of("Float", "Integer", "Decimal",
@@ -60,8 +59,8 @@ final class DeclaredCoercions {
         // a WIRE coercion (the engine runtime converts on the wire and
         // its SQL/plan text never spells it) — castAsDeclared casts at
         // execution, reads bare in the engine-text funnel
-        return Calls.exact(Pure.Lite.CAST_AS_DECLARED, List.of(value,
-                Calls.type(simple)));
+        return SetNodes.exact(Pure.Lite.CAST_AS_DECLARED, List.of(value,
+                SetNodes.type(simple)));
     }
 
     /**
@@ -117,7 +116,7 @@ final class DeclaredCoercions {
      * whose own SQL reads the column bare there (testUnionForSQLQueryMerging's
      * golden; the confirming audit's S4, RULINGS item 17). The normalizer
      * reads no edition. */
-    static ValueSpecification declaredAssertion(ValueSpecification read,
+    static SetNode declaredAssertion(SetNode read,
             PropertyMapping.JoinTerminalColumn jtc, String ownerClassFqn,
             ModelBuilder model, MappingLedger ledger) {
         String declared = declaredPlatformKind(jtc.propertyName(),
@@ -140,10 +139,10 @@ final class DeclaredCoercions {
         if ("String".equals(declared)) {
             // a String property over a join's column of another kind: typeAsDeclared(read), its String target, which
             // the code's edition gives its function (the confirming audit's S4; RULINGS item 17)
-            return Calls.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read));
+            return SetNodes.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read));
         }
-        return Calls.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read,
-                Calls.type(declared)));
+        return SetNodes.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read,
+                SetNodes.type(declared)));
     }
 
     /**
@@ -154,8 +153,8 @@ final class DeclaredCoercions {
      * value as the database delivers it in legend-engine's (its TDS column is the declared String, its cell whatever
      * the database holds).
      */
-    private static ValueSpecification asDeclaredText(ValueSpecification read) {
-        return Calls.exact(Pure.Lite.CAST_AS_DECLARED, List.of(read));
+    private static SetNode asDeclaredText(SetNode read) {
+        return SetNodes.exact(Pure.Lite.CAST_AS_DECLARED, List.of(read));
     }
 
     /**
@@ -167,7 +166,7 @@ final class DeclaredCoercions {
      * emit NO cast; unknown columns and non-primitive declarations pass
      * through (the type checker stays the loud arbiter).
      */
-    static ValueSpecification coerceColumnToDeclared(ValueSpecification read,
+    static SetNode coerceColumnToDeclared(SetNode read,
             PropertyMapping.Column col,
             String ownerClassFqn, ModelBuilder model, MappingLedger ledger) {
         String declared = declaredPlatformKind(col.propertyName(), ownerClassFqn, model);
@@ -204,16 +203,16 @@ final class DeclaredCoercions {
             return asDeclaredText(read);
         }
         if ("Boolean".equals(declared)) {
-            return Calls.exact(Pure.Lite.CAST_AS_DECLARED, List.of(read,
-                    Calls.type(declared)));
+            return SetNodes.exact(Pure.Lite.CAST_AS_DECLARED, List.of(read,
+                    SetNodes.type(declared)));
         }
         boolean cast = switch (declared) {
             case "DateTime" -> "StrictDate".equals(colKind);
             default -> false;
         };
         if (cast) {
-            return Calls.platform("cast", List.of(read,
-                    Calls.type(declared)));
+            return SetNodes.platform("cast", List.of(read,
+                    SetNodes.type(declared)));
         }
         Set<String> numeric = Set.of("Float", "Decimal", "Integer", "Number");
         if (numeric.contains(declared) && numeric.contains(colKind)) {
@@ -243,8 +242,8 @@ final class DeclaredCoercions {
             // select (Rule 2). (Retired: castAsDeclared → DOUBLE at the read,
             // fc2fe6bd3 — double arithmetic over the column:
             // 0.8499999999999943 for 0.85.)
-            return Calls.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read,
-                    Calls.type(declared)));
+            return SetNodes.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read,
+                    SetNodes.type(declared)));
         }
         // a NUMERIC property over a VARCHAR column parses by EMISSION —
         // the engine's H2 reader converts numeric strings at read
@@ -259,8 +258,8 @@ final class DeclaredCoercions {
             if (parseFn != null) {
                 // parse natives are strict String[1]; the column read is
                 // SQL-lane [0..1] — the toOne trust wrap (audit slice 2)
-                return Calls.platform(parseFn, List.of(
-                        Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(read))));
+                return SetNodes.platform(parseFn, List.of(
+                        SetNodes.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(read))));
             }
         }
         return read;

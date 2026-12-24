@@ -2,7 +2,8 @@
 
 package com.legend.normalizer;
 
-import com.legend.compiler.spec.Calls;
+import com.legend.model.SetNode;
+import com.legend.compiler.spec.SetNodes;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.SynthFqn;
@@ -18,12 +19,6 @@ import com.legend.model.JoinChainElement;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
-import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.AppliedProperty;
-import com.legend.protocol.spec.ColSpec;
-import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.ValueSpecification;
-import com.legend.protocol.spec.Variable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -141,13 +136,13 @@ final class UnionSynthesis {
      * {@code m1() -> concatenate(m2()) -> …} in member order, nothing else.
      * The query side builds the union from the arms (ClassSources' stack
      * builder); the normalizer publishes nothing about them. */
-    static ValueSpecification stackBody(ResolvedMapping md, ClassMapping operation,
+    static SetNode stackBody(ResolvedMapping md, ClassMapping operation,
             List<? extends ClassMapping> members, MappingLedger ledger) {
-        ValueSpecification out = null;
+        SetNode out = null;
         List<String> ids = new ArrayList<>(members.size());
         for (ClassMapping m : members) {
-            ValueSpecification call = Calls.exact(memberFunction(md, m), List.of());
-            out = out == null ? call : Calls.platform("concatenate", List.of(out, call));
+            SetNode call = SetNodes.exact(memberFunction(md, m), List.of());
+            out = out == null ? call : SetNodes.platform("concatenate", List.of(out, call));
             ids.add(ResolvedMapping.idOf(m));
         }
         // the arms as a FACT beside the body (the binding's memberSetIds)
@@ -511,7 +506,7 @@ final class UnionSynthesis {
      * terminal reads the aligned row. Properties outside the shared set are
      * absent from the binding table — demanding one is loud downstream.
      */
-    static ValueSpecification synthUnion(ResolvedMapping md,
+    static SetNode synthUnion(ResolvedMapping md,
                                                 ClassMapping.Union u,
                                                 ModelBuilder model,
                                                 MappingLedger ledger) {
@@ -622,7 +617,7 @@ final class UnionSynthesis {
      * so the shared-property projection over the base owner is exactly the
      * engine's router semantics.
      */
-    static List<ValueSpecification> synthInheritance(ResolvedMapping md,
+    static List<com.legend.protocol.spec.ValueSpecification> synthInheritance(ResolvedMapping md,
             ClassMapping.Inheritance ih, ModelBuilder model, MappingLedger ledger) {
         // ENGINE ALGORITHM (router_operations.pure getMappedLeafTypes) —
         // the ordered member enumeration is SHARED with route
@@ -651,7 +646,7 @@ final class UnionSynthesis {
         // the Car member — engine dispatches inheritance navigation per
         // member pair; testGetAllFilterWithAssociation)
         recordKeyThreadsOf(md, ih.className(), members, model, ledger);
-        return List.of(stackBody(md, ih, members, ledger));
+        return List.of(SetNodes.pure(stackBody(md, ih, members, ledger)));
     }
 
     /** The primary-key threads fact of an operation's row ({@code
@@ -806,17 +801,17 @@ final class UnionSynthesis {
      * this synthesis does. */
     private static final String FILTER_FORM = "filter";
 
-    record Thread(ValueSpecification pipe, List<ColSpec> cols) {
+    record Thread(SetNode pipe, List<SetNode.Col> cols) {
     }
 
     /** A member's scan source split into its innermost TABLE and the
      * navigation-slot wrappers ({@code legacyNavigate(source, slot, …)})
      * around it, innermost first. */
-    record ScanSource(ValueSpecification table, List<AppliedFunction> wrappers) {
-        static ScanSource of(ValueSpecification source) {
-            ArrayDeque<AppliedFunction> ws = new ArrayDeque<>();
-            ValueSpecification cur = source;
-            while (cur instanceof AppliedFunction af
+    record ScanSource(SetNode table, List<SetNode.Call> wrappers) {
+        static ScanSource of(SetNode source) {
+            ArrayDeque<SetNode.Call> ws = new ArrayDeque<>();
+            SetNode cur = source;
+            while (cur instanceof SetNode.Call af
                     && af.function().equals(Pure.Lite.LEGACY_NAVIGATE)
                     && af.parameters().size() >= 2) {
                 ws.push(af);
@@ -825,24 +820,24 @@ final class UnionSynthesis {
             return new ScanSource(cur, new ArrayList<>(ws));
         }
 
-        static String slotName(AppliedFunction w) {
-            return w.parameters().get(1) instanceof ColSpec cs ? cs.name()
+        static String slotName(SetNode.Call w) {
+            return w.parameters().get(1) instanceof SetNode.Col cs ? cs.name()
                     : w.parameters().get(1).toString();
         }
 
         /** The table wrapped in the deduped union of {@code sources}'
          * slots, in first-seen order. */
-        static ValueSpecification merged(List<ValueSpecification> sources) {
-            ValueSpecification out = null;
+        static SetNode merged(List<SetNode> sources) {
+            SetNode out = null;
             Set<String> seen = new LinkedHashSet<>();
-            for (ValueSpecification src : sources) {
+            for (SetNode src : sources) {
                 ScanSource ss = of(src);
                 if (out == null) {
                     out = ss.table();
                 }
-                for (AppliedFunction w : ss.wrappers()) {
+                for (SetNode.Call w : ss.wrappers()) {
                     if (seen.add(slotName(w))) {
-                        List<ValueSpecification> ps = new ArrayList<>(w.parameters());
+                        List<SetNode> ps = new ArrayList<>(w.parameters());
                         ps.set(0, out);
                         out = w.withParameters(ps);
                     }
@@ -957,20 +952,20 @@ final class UnionSynthesis {
             String midTgt = MappingNormalizer.determineTargetTable(mjd.operation(),
                     prevTable, midHop.joinName(), prop, h,
                     md.qualifiedName());
-            Variable ms = new Variable("s");
-            Variable mt = new Variable("t");
-            Map<String, ValueSpecification> midScope = new LinkedHashMap<>();
+            SetNode.Row ms = new SetNode.Row("s");
+            SetNode.Row mt = new SetNode.Row("t");
+            Map<String, SetNode> midScope = new LinkedHashMap<>();
             midScope.put(prevTable, prevAlias == null ? ms
-                    : new AppliedProperty(ms, prevAlias));
+                    : new SetNode.Read(ms, prevAlias));
             if (!midTgt.equals(prevTable)) {
                 midScope.put(midTgt, mt);
             }
-            ValueSpecification midCond = RelOpTranslator.translate(
+            SetNode midCond = RelOpTranslator.translate(
                     mjd.operation(), midScope, mt, null,
                     RelOpTranslator.PipelineView.outside(true, md.names()));
             String midAlias = "nl__" + prop + "__inb__" + midHop.joinName();
             steps.add(new LiftMidStep(midAlias, midDb, midTgt,
-                    new LambdaFunction(List.of(ms, mt),
+                    new SetNode.Lambda(List.of(ms, mt),
                             List.of(midCond))));
             prevTable = midTgt;
             prevAlias = midAlias;
@@ -983,7 +978,7 @@ final class UnionSynthesis {
      * tableReference, cond)} — engine: mid tables join INSIDE the member
      * thread, 3-sets golden). */
     record LiftMidStep(String alias, String db, String table,
-            LambdaFunction cond) {
+            SetNode.Lambda cond) {
     }
 
 

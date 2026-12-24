@@ -90,7 +90,7 @@ final class XStorePureEnds {
                     }
                 }
                 return new XEnd(
-                        MappingNormalizer.relationFunctionPipeline(rf, model),
+                        com.legend.compiler.spec.SetNodes.pure(MappingNormalizer.relationFunctionPipeline(rf, model)),
                         rf, ResolvedMapping.idOf(rf), false, locals);
             }
         }
@@ -135,7 +135,7 @@ final class XStorePureEnds {
                 // (the engine compiles each end's property mapping into the
                 // condition — relationalModelJoins.pure; batch 110)
                 return new XEnd(
-                        ViewRelation.mainSourceRef(md, classFqn, model),
+                        com.legend.compiler.spec.SetNodes.pure(ViewRelation.mainSourceRef(md, classFqn, model)),
                         new ClassMapping.RelationFunction(classFqn,
                                 ResolvedMapping.idOf(rcm), null, rcm.root(),
                                 "<relational>", cols),

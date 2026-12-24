@@ -2,7 +2,8 @@
 
 package com.legend.normalizer;
 
-import com.legend.compiler.spec.Calls;
+import com.legend.model.SetNode;
+import com.legend.compiler.spec.SetNodes;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.SynthFqn;
@@ -22,10 +23,6 @@ import com.legend.model.MappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 import com.legend.model.SynthHat;
-import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.ValueSpecification;
-import com.legend.protocol.spec.Variable;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -582,8 +579,8 @@ final class AssociationSynthesis {
             return null;
         }
 
-        Variable srcRow = new Variable("srcRow");
-        Variable tgtRow = new Variable("tgtRow");
+        SetNode.Row srcRow = new SetNode.Row("srcRow");
+        SetNode.Row tgtRow = new SetNode.Row("tgtRow");
         // A SELF-JOIN between two DIFFERENT classes over ONE table (the
         // store's single-table hierarchy: TableAlias -> Table, both rows of
         // relational_elements): the join's table-named side is the first
@@ -596,7 +593,7 @@ final class AssociationSynthesis {
             ClassMapping srcSet = md.set(firstAm.sourceSetId());
             targetIsA = srcSet != null && srcSet.className().equals(classB);
         }
-        ValueSpecification predicateBody = buildAssocPredicateBody(firstJoin, classA,
+        SetNode predicateBody = buildAssocPredicateBody(firstJoin, classA,
                 classB, srcRow, tgtRow, am.associationName(), md, model, targetIsA,
                 anchors.a().table(), anchors.b().table());
         // predicateBody's tgtRow reads the JOIN's landing table; the call
@@ -604,19 +601,19 @@ final class AssociationSynthesis {
         // the SAME table or the lambda would silently mistype (checked
         // inside buildAssocPredicateBody, which knows the landing table).
 
-        Variable a = new Variable("a");
-        Variable b = new Variable("b");
+        SetNode.Row a = new SetNode.Row("a");
+        SetNode.Row b = new SetNode.Row("b");
         // The adapter lambda speaks ROW scope; its row types are knowable
         // right here (the two ends' ~mainTable), so say them: the src/tgt
         // Relation args bind the signature's S,T and the lambda's columns
         // type through the ordinary kernel — no Any punt, no bespoke
         // checker. The resolver reads the tables from the CALL instead of
         // re-deriving them from the classes' mappings.
-        ValueSpecification body = Calls.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
+        SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
                 a, b,
                 ViewRelation.sourceRefFor(anchors.a(), model, md),
                 ViewRelation.sourceRefFor(anchors.b(), model, md),
-                new LambdaFunction(List.of(srcRow, tgtRow),
+                new SetNode.Lambda(List.of(srcRow, tgtRow),
                                          List.of(predicateBody))));
 
         FunctionDefinition.ParameterDefinition pA = new FunctionDefinition.ParameterDefinition(
@@ -628,7 +625,7 @@ final class AssociationSynthesis {
                 List.of(), List.of(), List.of(pA, pB),
                 new TypeExpression.NameRef("meta::pure::metamodel::type::Boolean"),
                 Multiplicity.Concrete.PURE_ONE,
-                List.of(body),
+                List.of(SetNodes.pure(body)),
                 List.of(), List.of())
                 .withSynthesizedFrom(new FunctionDefinition.Synthesized(
                         SynthHat.ASSOC, md.qualifiedName(), am.associationName(),
@@ -643,9 +640,9 @@ final class AssociationSynthesis {
      * via {@code and(...)}, with intermediate rows resolved by named
      * binding through the chain alias scope.
      */
-    static ValueSpecification buildAssocPredicateBody(PropertyMapping.Join join,
+    static SetNode buildAssocPredicateBody(PropertyMapping.Join join,
                                                              String classA, String classB,
-                                                             Variable srcRow, Variable tgtRow,
+                                                             SetNode.Row srcRow, SetNode.Row tgtRow,
                                                              String associationName,
                                                              ResolvedMapping md,
                                                              ModelBuilder model) {
@@ -726,9 +723,9 @@ final class AssociationSynthesis {
 
     /** {@code targetIsA}: on a self-join, {@code {target}} is classA's row
      * (the table-named side classB's) — see synthesizeAssociationMapping. */
-    static ValueSpecification buildAssocPredicateBody(PropertyMapping.Join join,
+    static SetNode buildAssocPredicateBody(PropertyMapping.Join join,
                                                              String classA, String classB,
-                                                             Variable srcRow, Variable tgtRow,
+                                                             SetNode.Row srcRow, SetNode.Row tgtRow,
                                                              String associationName,
                                                              ResolvedMapping md,
                                                              ModelBuilder model,
@@ -776,9 +773,9 @@ final class AssociationSynthesis {
                       + md.qualifiedName());
             }
             boolean swap = targetIsA && MappingNormalizer.containsTargetColumnRef(cond2);
-            Variable tableSide = swap ? tgtRow : srcRow;
-            Variable targetSide = swap ? srcRow : tgtRow;
-            Map<String, ValueSpecification> condScope = new LinkedHashMap<>();
+            SetNode.Row tableSide = swap ? tgtRow : srcRow;
+            SetNode.Row targetSide = swap ? srcRow : tgtRow;
+            Map<String, SetNode> condScope = new LinkedHashMap<>();
             condScope.put(sourceTable, tableSide);
             if (!targetTable.equals(sourceTable)) condScope.put(targetTable, targetSide);
             // translate the SAME view-resolved tree the target was picked
