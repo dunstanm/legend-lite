@@ -229,7 +229,7 @@ class CoreContractLedgerTest {
     // test runner runs a function's own tests too. Its suites, their tests and data (FunctionDefinition#testSuites; a
     // suite's id, tests and data; a test's id, values and assertion; a datum's store and value; a value's name and
     // value; 11); its body with the values bound, by the edge's one binding (ExecuteInputs#boundParameters, 1); whether
-    // a connection of its runtime declares data of its own (2); and an EqualTo's number or boolean (3).
+    // a connection of its runtime declares data of its own (6); and an EqualTo's number or boolean (3).
     // Before the function's records became the ones every test has, 45
     static final int CONTRACT_MEMBERS = 1434;
 
