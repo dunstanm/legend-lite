@@ -81,6 +81,22 @@ public final class ChainNormalizer {
         return r;
     }
 
+    /**
+     * A query over stored objects without the {@code toOneMany()} calls on them and on what it reads off them: inside a
+     * store query the call says how many values are expected and checks nothing, as {@code toOne()} does. One over
+     * values the query itself wrote keeps its check.
+     */
+    static TypedSpec withoutToOneMany(TypedSpec query) {
+        return query.rewriteNodes(n -> true, n -> n instanceof TypedNativeCall c
+                && Pure.AT_MULTIPLICITY_TO_ONE_MANY.contains(c.callee().id())
+                && readsAnObject(c.args().get(0)) ? c.args().get(0) : n);
+    }
+
+    private static boolean readsAnObject(TypedSpec n) {
+        return n.anyNode(k -> k instanceof com.legend.compiler.spec.typed.TypedGetAll
+                || k instanceof TypedPropertyAccess pa && Type.asClassType(pa.source().info().type()) != null);
+    }
+
     /** {@code n} with its nearest sortBy (through filter / cast) reversed;
      * null when no sort is beneath. */
     private static @com.legend.base.Nullable TypedSpec flipNearestSort(TypedSpec n) {
