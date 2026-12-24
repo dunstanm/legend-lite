@@ -15,6 +15,7 @@ import com.legend.model.AuthenticationSpec;
 import com.legend.model.ConnectionDefinition;
 import com.legend.model.ConnectionSpecification;
 import com.legend.model.DataDefinition;
+import com.legend.model.DatabaseDefinition;
 import com.legend.model.FunctionDefinition;
 import com.legend.model.ImportScope;
 import com.legend.model.JsonModelConnection;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * THE TEST-SUITE RUNNER — runs a {@code Service}'s, a {@code Mapping}'s or a function's {@code testSuites}
@@ -838,26 +840,37 @@ public final class ServiceTestRunner implements AutoCloseable {
     /** Refuses {@code table}, given data as {@code store}'s, where another of {@code stores} declares one of its name:
      *  legend-engine gives each store a database of its own, and here one database holds them all, where a schema's
      *  {@code PERSON} and another's {@code Person} may be one table (names have no case there, and the default schema
-     *  has a name of its own). Two tables of different names never are. */
+     *  has a name of its own). Two tables of different names never are. Stores of one connection share its database in
+     *  both, and declare one table alike. */
     private void apart(List<String> stores, List<String> own, String table) {
+        Set<List<DatabaseDefinition.ColumnDefinition>> first = Set.of();
+        for (String store : own) {
+            Set<List<DatabaseDefinition.ColumnDefinition>> here = declared(store, table, new HashSet<>());
+            if (!first.isEmpty() && !here.isEmpty() && !first.equals(here)) {
+                throw new Refused("the test data of " + String.join(", ", own) + " holds the table " + table
+                        + ", which they declare with different columns");
+            }
+            first = first.isEmpty() ? here : first;
+        }
         for (String other : stores) {
-            if (!own.contains(other) && declares(other, table, new java.util.HashSet<>())) {
-                throw new Refused("the test data of " + String.join(", ", own) + " holds the table " + table + ", and " + other
-                        + " declares one of that name: the test runtime keeps both stores in one database");
+            if (!own.contains(other) && !declared(other, table, new HashSet<>()).isEmpty()) {
+                throw new Refused("the test data of " + String.join(", ", own) + " holds the table " + table + ", and "
+                        + other + " declares one of that name: the test runtime keeps both stores in one database");
             }
         }
     }
 
-    /** Whether {@code store}, or one it includes, declares a table of the name {@code table}, in any schema and case. */
-    private boolean declares(String store, String table, java.util.Set<String> seen) {
-        com.legend.model.DatabaseDefinition db = seen.add(store) ? ctx.findDatabase(store).orElse(null) : null;
-        return db != null && (holds(db.tables(), table)
-                || db.schemas().stream().anyMatch(s -> holds(s.tables(), table))
-                || db.includes().stream().anyMatch(i -> declares(i, table, seen)));
-    }
-
-    private static boolean holds(List<com.legend.model.DatabaseDefinition.TableDefinition> tables, String table) {
-        return tables.stream().anyMatch(t -> t.name().equalsIgnoreCase(table));
+    /** The columns of each table of the name {@code table}, in any schema and case, that {@code store} or one it includes
+     *  declares. */
+    private Set<List<DatabaseDefinition.ColumnDefinition>> declared(String store, String table, Set<String> seen) {
+        Set<List<DatabaseDefinition.ColumnDefinition>> out = new HashSet<>();
+        DatabaseDefinition db = seen.add(store) ? ctx.findDatabase(store).orElse(null) : null;
+        if (db != null) {
+            Stream.concat(db.tables().stream(), db.schemas().stream().flatMap(s -> s.tables().stream()))
+                    .filter(t -> t.name().equalsIgnoreCase(table)).forEach(t -> out.add(t.columns()));
+            db.includes().forEach(i -> out.addAll(declared(i, table, seen)));
+        }
+        return out;
     }
 
     /** The suite's TEST RUNTIME: the service runtime's mappings, its
