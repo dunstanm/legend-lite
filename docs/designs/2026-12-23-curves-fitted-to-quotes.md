@@ -78,7 +78,8 @@ The solver takes equations of one form. Each is a sum of terms that must come to
 - **(review) One coefficient reads the curve:** an overnight period that starts or ends on a closed day is split by a
   share that reads its rate. Measured on the desk's 96 swaps: making the equations again at the fit found, and fitting
   again, moved the check below by nothing (2.5e-8 on a million both times, which is rounding).
-- **(review) The quote is the rate of one named payout of the contract** (`QUOTED` in the quote's terms; `QUOTED_PAYOUT` in the prototype): its fixed leg's rate, or a
+- **(review) The quote is the rate of one named payout of the contract** (`QUOTED` in the quote's terms;
+  `QUOTED_PAYOUT` in the prototype): its fixed leg's rate, or a
   floating leg's spread for a basis swap. There the quote stands in for the rate on file (`C1`); every other payout is
   worth what it is on file (`C0`), an amount paid (`PR_AMOUNT_PAYOUT`) among them. The prototype's quoted swaps all
   name their fixed leg.
@@ -103,9 +104,14 @@ The solver takes equations of one form. Each is a sum of terms that must come to
    contract a quote a day. It needs the expansion to take terms as rows, with no trade: the library change in
    question 2. **(review)** The prototype instead books each quoted swap as a trade in a book of its own, made
    outside the database each day, and every reader of `TC_TRADE` must leave that book out.
+   - **Its cost is version 1's static half, no more.** Version 1 works what depends on dates once for each valuation
+     date and market, and only what depends on rates again for each scenario. A quote's dates from the market's day
+     are date work: done once for a market's day, shared by every scenario and every round of a fit, and done again
+     for the next day, as a trade's schedule is. So a start that moves with the day costs a fit nothing a round.
 3. **`pricing::fit::equations`:** each contract asked, as terms of the form above. What it cannot take is one row that
    says `WHY`: a trade or leg the library refuses, with the library's own reason; `UNSUPPORTED_QUOTE` for an FRA
-   period settled at its start, or a quote with no payout marked as the quoted one, or two; `UNSUPPORTED_CURVE` as above.
+   period settled at its start, or a quote with no payout marked as the quoted one, or two;
+   `UNSUPPORTED_CURVE` as above.
    **(review)** A block needs one equation a point. A point with two quotes (`DUPLICATE_QUOTE`) or none
    (`UNQUOTED_POINT`) is named, and its block is refused, never fitted round it.
 4. **`market_model::solver`:**
@@ -203,6 +209,13 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
 - **Quote risk by bumping each quote and fitting again.** It agrees (below) and costs a fit and a pricing run a quote.
 - **The fitter in `market-model`.** The cycle above.
 - **Quotes and nodes in one table,** as the prototype has. A model's wiring would be written again in every market.
+- **A quote's contract booked in `PR_TERMS`, under an `INSTRUMENT_ID` of its own like a trade's.** The terms tables
+  could hold it: a quote's contract differs from a trade's only in dates that move with the day. Not chosen, for
+  three reasons. `PR_TERMS` states dates as they stand, so either a contract is booked a quote a day, or every
+  reader of it must learn dates that move. A table keyed by `QUOTE_ID` is a few hundred rows a model, and is kept by
+  whoever keeps the curve model, apart from the book's contracts. And the two can then be held to different rules:
+  contracts no trade refers to can be archived without asking whether a curve reads them, and "no contract in
+  `PR_TERMS` has a date that moves" stays true and can be asserted.
 
 ## The proof
 
