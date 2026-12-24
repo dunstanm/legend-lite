@@ -410,6 +410,9 @@ public final class ServiceTestRunner implements AutoCloseable {
      *  of it, over the execution's mapping and runtime. */
     private List<Test> tests(ServiceDefinition svc, Protocol.PServiceTestSuite suite,
             Protocol.PServiceTestSuite.PSuiteTest test) {
+        if (svc.multiExecution() == null ? svc.runtimeRef() == null : svc.multiExecution().executions() == null) {
+            return List.of(overItsOwnRuntime(svc, suite, test));
+        }
         List<Test> out = new ArrayList<>();
         for (Execution e : executions(svc, test)) {
             RuntimeDefinition named = ctx.findRuntime(e.runtime()).orElseThrow(
@@ -424,6 +427,21 @@ public final class ServiceTestRunner implements AutoCloseable {
         return out;
     }
 
+    /** A test of a service that leaves its runtime to its query ({@code ->from(mapping, runtime)}, or an execution
+     *  environment's by key): the suite's data in place of that runtime's connections. */
+    private Test overItsOwnRuntime(ServiceDefinition svc, Protocol.PServiceTestSuite suite,
+            Protocol.PServiceTestSuite.PSuiteTest test) {
+        List<ValueSpecification> statements = bound(svc.functionBody(), test);
+        String named = runtimeNamed(statements);
+        if (named == null) {
+            throw new Skip("service names no runtime");
+        }
+        RuntimeDefinition runtime = ctx.findRuntime(named).orElseThrow(
+                () -> new Skip("runtime '" + named + "' is not in the model"));
+        return new Test(dataInPlace(runtime, provisions(suite, runtime), "service"), statements,
+                test.serializationFormat(), test.assertions(), true, null);
+    }
+
     /** One of a service's executions: its key, where the service has several, its mapping and its runtime. */
     private record Execution(@com.legend.base.Nullable String key, @com.legend.base.Nullable String mapping,
             String runtime) {
@@ -434,15 +452,10 @@ public final class ServiceTestRunner implements AutoCloseable {
     private static List<Execution> executions(ServiceDefinition svc, Protocol.PServiceTestSuite.PSuiteTest test) {
         ServiceDefinition.MultiExecution multi = svc.multiExecution();
         if (multi == null) {
-            if (svc.runtimeRef() == null) {
-                throw new Skip("service names no runtime");
-            }
-            return List.of(new Execution(null, svc.mappingRef(), svc.runtimeRef()));
+            return List.of(new Execution(null, svc.mappingRef(),
+                    java.util.Objects.requireNonNull(svc.runtimeRef())));
         }
-        List<ServiceDefinition.KeyedExecution> keyed = multi.executions();
-        if (keyed == null) {
-            throw new Refused("the service's executions are an execution environment's, which this runner does not read");
-        }
+        List<ServiceDefinition.KeyedExecution> keyed = java.util.Objects.requireNonNull(multi.executions());
         List<Execution> out = new ArrayList<>();
         for (ServiceDefinition.KeyedExecution e : keyed) {
             if (test.keys().isEmpty() || test.keys().contains(e.keyValue())) {
@@ -495,11 +508,15 @@ public final class ServiceTestRunner implements AutoCloseable {
             values.put(java.util.Objects.requireNonNull(p.name()), p.value());   // the model's checks refuse one unnamed
         }
         List<ValueSpecification> statements = statements(com.legend.edge.ExecuteInputs.lambda(function), values);
-        String named = admit(DOOR, ctx,
-                Compiler.resolveQuery(statements, new ImportScope(List.of()), ctx)).runtime(null);
+        String named = runtimeNamed(statements);
         Protocol.PTestAssertion assertion = java.util.Objects.requireNonNull(test.assertion());   // and a test with none
         return new Test(functionRuntime(function.qualifiedName(), named, suite), statements, "RAW", List.of(assertion),
                 named != null, null);
+    }
+
+    /** The one runtime {@code statements} name themselves, or null. */
+    private @com.legend.base.Nullable String runtimeNamed(List<ValueSpecification> statements) {
+        return admit(DOOR, ctx, Compiler.resolveQuery(statements, new ImportScope(List.of()), ctx)).runtime(null);
     }
 
     /** The runtime a function's tests run on: the one it names, {@code named}, with the suite's data; where it names
@@ -522,16 +539,21 @@ public final class ServiceTestRunner implements AutoCloseable {
             }
             addProvision(provisions, List.of(d.storePath()), d.data());
         }
-        if (!provisions.document.isEmpty()) {
-            // the function's own from() names the runtime whose documents its classes are read from
-            throw new Refused("the suite gives the model store a document, and the function reads its runtime " + named
-                    + "'s own");
+        return dataInPlace(runtime, provisions, "function");
+    }
+
+    /** {@code runtime}, the one a {@code testable}'s own query names, with {@code given} in place of its data. */
+    private TestRuntime dataInPlace(RuntimeDefinition runtime, Given given, String testable) {
+        if (!given.document.isEmpty()) {
+            // the query's own from() names the runtime whose documents its classes are read from
+            throw new Refused("the suite gives the model store a document, and the " + testable + " reads its runtime "
+                    + runtime.qualifiedName() + "'s own");
         }
-        if (!provisions.isEmpty() && declaresData(runtime)) {
-            throw new Refused("the suite gives data, and a connection of the function's runtime " + named
-                    + " declares test data of its own, which would be loaded beside it");
+        if (!given.isEmpty() && declaresData(runtime)) {
+            throw new Refused("the suite gives data, and a connection of the " + testable + "'s runtime "
+                    + runtime.qualifiedName() + " declares test data of its own, which would be loaded beside it");
         }
-        return testRuntime(runtime, provisions);
+        return testRuntime(runtime, given);
     }
 
     private boolean declaresData(RuntimeDefinition runtime) {

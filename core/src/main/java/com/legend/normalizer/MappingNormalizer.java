@@ -1039,19 +1039,19 @@ public final class MappingNormalizer {
         // cannot distinguish same-named duplicates (audit 11: textual PM
         // order silently decided the outcome), so no map-driven pre-rewrite
         // happens here.
-        ValueSpecification body = switch (cm) {
-            case ClassMapping.Pure pcm       -> synthM2M(md, pcm, model);
+        List<ValueSpecification> body = switch (cm) {
+            case ClassMapping.Pure pcm       -> List.of(synthM2M(md, pcm, model));
             case ClassMapping.Relational rcm -> synthRelational(md, rcm, model, ledger);
-            case ClassMapping.Union u        -> UnionSynthesis.synthUnion(md, u, model, ledger);
+            case ClassMapping.Union u        -> List.of(UnionSynthesis.synthUnion(md, u, model, ledger));
             case ClassMapping.Inheritance ih -> UnionSynthesis.synthInheritance(md, ih, model, ledger);
-            case ClassMapping.RelationFunction rf -> synthRelationFunction(md, rf, model);
+            case ClassMapping.RelationFunction rf -> List.of(synthRelationFunction(md, rf, model));
         };
         return new FunctionDefinition(
                 classFunctionFqn(md.qualifiedName(), cm, setDiscriminated),
                 List.of(), List.of(), List.of(),
                 new TypeExpression.NameRef(cm.className()),
                 Multiplicity.Concrete.ZERO_MANY,
-                List.of(body),
+                body,
                 List.of(), List.of())
                 .withSynthesizedFrom(provenance(cm, new FunctionDefinition.Synthesized(
                         SynthHat.CLASS, md.qualifiedName(), cm.className())));
@@ -1578,7 +1578,9 @@ public final class MappingNormalizer {
 
     /** The declared multiplicity of {@code prop} on {@code owner} (chain walk). */
 
-    static ValueSpecification synthRelational(ResolvedMapping md,
+    /** The body of the function {@code rcm} is written as: a table's or a view's set as its record
+     *  ({@link com.legend.model.SetBody}). */
+    static List<ValueSpecification> synthRelational(ResolvedMapping md,
                                                      ClassMapping.Relational rcm,
                                                      ModelBuilder model,
                                                      MappingLedger ledger) {
@@ -1586,7 +1588,7 @@ public final class MappingNormalizer {
         // RuntimeDefinition's JsonModelConnection. mainTable is null;
         // sourceUrl carries the inline VARIANT subquery source.
         if (rcm.sourceUrl() != null) {
-            return synthJsonSourceMapping(md, rcm, model);
+            return List.of(synthJsonSourceMapping(md, rcm, model));
         }
         if (rcm.mainTable() == null) {
             // the model told, so one table's name under two databases is told one table from two (exact, as upstream);
@@ -2007,7 +2009,7 @@ public final class MappingNormalizer {
      *       sequences first).</li>
      * </ol>
      */
-    private static ValueSpecification synthViewBackedMapping(ResolvedMapping md,
+    private static com.legend.model.SetBody synthViewBackedMapping(ResolvedMapping md,
                                                             ClassMapping.Relational rcm,
                                                             DatabaseDefinition.ViewDefinition view,
                                                             ModelBuilder model,
@@ -2042,16 +2044,24 @@ public final class MappingNormalizer {
                            Map<String, KeyExpression> fields, Map<String, KeyExpression> again) {
     }
 
-    private static ValueSpecification synthTableBackedMapping(ResolvedMapping md,
+    private static com.legend.model.SetBody synthTableBackedMapping(ResolvedMapping md,
                                                               ClassMapping.Relational rcm,
                                                               ModelBuilder model,
                                                               MappingLedger ledger,
                                                               @com.legend.base.Nullable ValueSpecification sourceOverride) {
         RelationalParts parts = synthTableBackedParts(md, rcm, model, ledger, sourceOverride);
-        return Calls.platform("map", List.of(parts.pipeline(),
-                new LambdaFunction(List.of(parts.rowBind()),
-                        List.of(buildNewInstanceToOne(rcm.className(), parts.fields(), parts.again(), model)))));
+        String classFqn = rcm.className();
+        Map<String, KeyExpression> declared = declaredValues(classFqn, parts.fields(), model);
+        Map<String, KeyExpression> again = parts.again();
+        List<com.legend.model.SetBody.Line> lines = new ArrayList<>(declared.size() + again.size());
+        declared.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, key)));
+        again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, key)));
+        return new com.legend.model.SetBody(classFqn, parts.pipeline(), parts.rowBind(), lines,
+                () -> Calls.platform("map", List.of(parts.pipeline(),
+                        new LambdaFunction(List.of(parts.rowBind()),
+                                List.of(buildNewInstance(classFqn, declared, again))))));
     }
+
 
     /**
      * {@code sourceOverride}: a NON-TABLE source relation (a grouped view's
@@ -3345,6 +3355,14 @@ public final class MappingNormalizer {
                                                             Map<String, KeyExpression> fields,
                                                             Map<String, KeyExpression> again,
                                                             ModelBuilder model) {
+        return buildNewInstance(classFqn, declaredValues(classFqn, fields, model), again);
+    }
+
+    /** {@code fields} as a store-backed construction binds them: each value converted and trusted to be one where
+     *  its property's declaration asks. */
+    private static Map<String, KeyExpression> declaredValues(@com.legend.base.Nullable String classFqn,
+                                                             Map<String, KeyExpression> fields,
+                                                             ModelBuilder model) {
         ClassDefinition cd = MissProbe.knownMiss(model.knowledge().hierarchyClass(classFqn));
         Map<String, KeyExpression> wrapped = new LinkedHashMap<>();
         fields.forEach((name, key) -> {
@@ -3387,7 +3405,7 @@ public final class MappingNormalizer {
                             key.isAdd(), key.isLocal())
                     : new KeyExpression(v, key.isAdd(), key.isLocal()));
         });
-        return buildNewInstance(classFqn, wrapped, again);
+        return wrapped;
     }
 
     /** {@code case(cond,'true','false')} bound to a Boolean property

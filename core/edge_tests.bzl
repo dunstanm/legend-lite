@@ -119,6 +119,7 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/integration/PrintTailParityTest.java",
     # a DateTime's text inside a store query at legend-engine's door, run on every lane (step 8, 2026-11-26)
     "src/test/java/com/legend/integration/EngineDateTimeTextTest.java",
+    "src/test/java/com/legend/integration/EngineShiftTest.java",
     # the net under the harness's H2 sessions (the audit's J22, 2026-11-17)
     "src/test/java/com/legend/edge/EdgeH2SessionTest.java",
     # a value as written at legend-pure's door (piece 2A's audit, the orchestrator, 2026-12-06)

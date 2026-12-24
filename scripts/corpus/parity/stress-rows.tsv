@@ -6287,7 +6287,7 @@ stress::VF_Between / VF_Between_suite / expected_rows	same	same		b6-primarykey q
 stress::VF_BitAnd / VF_BitAnd_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
 stress::VF_BitNot / VF_BitNot_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
 stress::VF_BitOr / VF_BitOr_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
-stress::VF_BitShiftLeft / VF_BitShiftLeft_suite / expected_rows	F78	wrong	the database raises	b6-primarykey q-projection q-query-filter q4-function-in-a-filter
+stress::VF_BitShiftLeft / VF_BitShiftLeft_suite / expected_rows	F78	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
 stress::VF_BitShiftRight / VF_BitShiftRight_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
 stress::VF_BitXor / VF_BitXor_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
 stress::VF_Cbrt / VF_Cbrt_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
@@ -6472,7 +6472,7 @@ stress::VG_VariancePopulationQuantity / VG_VariancePopulationQuantity_suite / ex
 stress::VG_VariancePopulationRate / VG_VariancePopulationRate_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-then-a-function
 stress::VG_VarianceSampleQuantity / VG_VarianceSampleQuantity_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-then-a-function
 stress::VG_VarianceSampleRate / VG_VarianceSampleRate_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-then-a-function
-stress::VG_WavgRate / VG_WavgRate_suite / expected_rows	same	refused	a function lite does not have	b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-over-pairs q4-aggregate-then-a-function
+stress::VG_WavgRate / VG_WavgRate_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-over-pairs q4-aggregate-then-a-function
 stress::VN_AbsDecimal / VN_AbsDecimal_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_AbsFloat / VN_AbsFloat_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_AbsInteger / VN_AbsInteger_suite / expected_rows	F71	wrong	the database raises	b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
@@ -6487,7 +6487,7 @@ stress::VN_Between / VN_Between_suite / expected_rows	F68	same		b6-primarykey q-
 stress::VN_BitAnd / VN_BitAnd_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_BitNot / VN_BitNot_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_BitOr / VN_BitOr_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
-stress::VN_BitShiftLeft / VN_BitShiftLeft_suite / expected_rows	F78	wrong	the database raises	b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
+stress::VN_BitShiftLeft / VN_BitShiftLeft_suite / expected_rows	F78	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_BitShiftRight / VN_BitShiftRight_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_BitXor / VN_BitXor_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_Cbrt / VN_Cbrt_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-chain q4-function-in-a-projection q4-function-through-map
@@ -6605,7 +6605,7 @@ stress::VP_Between / VP_Between_suite / expected_rows	same	same		b6-primarykey q
 stress::VP_BitAnd / VP_BitAnd_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_BitNot / VP_BitNot_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_BitOr / VP_BitOr_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
-stress::VP_BitShiftLeft / VP_BitShiftLeft_suite / expected_rows	F78	wrong	the database raises	b6-primarykey q-projection q4-function-in-a-projection
+stress::VP_BitShiftLeft / VP_BitShiftLeft_suite / expected_rows	F78	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_BitShiftRight / VP_BitShiftRight_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_BitXor / VP_BitXor_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_Cbrt / VP_Cbrt_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-chain q4-function-in-a-projection
