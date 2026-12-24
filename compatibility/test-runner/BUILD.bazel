@@ -253,6 +253,7 @@ java_run(
     outs = ["stress_verdicts/stress-suites-%s.txt" % k for k in [
         "pass",
         "fail",
+        "refused",
         "skipped",
         "notrun",
     ]],

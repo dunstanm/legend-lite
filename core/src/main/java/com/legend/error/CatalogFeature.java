@@ -1,0 +1,35 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.error;
+
+/**
+ * A feature of legend-engine's that lite refuses somewhere, by its id in the parity catalog
+ * ({@code scripts/corpus/parity/features.tsv}): what a refusal says it is of, beside its words. A feature is here when a
+ * refusal names it ({@link NotImplementedException}); {@code //scripts/corpus:refusals_test} holds each id to the catalog.
+ */
+public enum CatalogFeature {
+    DYNAFUNCTION("a3-dynafunction"),
+    FILTER_VIA_JOIN("b3-filter-via-join"),
+    GROUP_BY("b5-groupby"),
+    M2M_COMPLEX_PROPERTY("m5-m2m-complex-property-passthrough"),
+    M2M_DERIVED_SOURCE_PROPERTY("m5-m2m-derived-source-property"),
+    M2M_ENUMERATION("m5-m2m-enumeration-transform"),
+    M2M_NESTED_SET("m5-m2m-nested-set"),
+    M2M_TARGET_INSTANTIATION("m5-m2m-target-instantiation"),
+    M2M_TRANSFORM("m5-m2m-transform"),
+    M2M_TRANSFORM_OVER_TO_MANY("m5-m2m-transform-over-a-to-many"),
+    DERIVED_PROPERTY("q-derived-property"),
+    GRAPH_FETCH("q-graph-fetch"),
+    SEVERAL_SETS("u2-router-union");
+
+    private final String id;
+
+    CatalogFeature(String id) {
+        this.id = id;
+    }
+
+    public String id() {
+        return id;
+    }
+}

@@ -115,9 +115,11 @@ public final class ServiceTestRunner implements AutoCloseable {
     }
 
     /** One atomic test's outcome, of the service or mapping {@code testable}. {@code reason} names the first failed
-     *  assertion's difference, the skip's cause, or the phase that raised. */
+     *  assertion's difference, the skip's cause, or the phase that raised; {@code feature}, what lite does not have where
+     *  the product refused the test and names it. */
     public record Result(String testable, String suiteId, String testId, Status status,
-                         String reason, long millis) {
+                         String reason, long millis,
+                         com.legend.error.@com.legend.base.Nullable CatalogFeature feature) {
         public boolean pass() {
             return status == Status.PASS;
         }
@@ -354,7 +356,8 @@ public final class ServiceTestRunner implements AutoCloseable {
             for (Test test : tests.get()) {
                 r = runOne(id, test);
                 if (!r.pass()) {
-                    r = test.key() == null ? r : id.result(r.status(), "key '" + test.key() + "': " + r.reason());
+                    r = test.key() == null ? r : new Result(r.testable(), r.suiteId(), r.testId(), r.status(),
+                            "key '" + test.key() + "': " + r.reason(), r.millis(), r.feature());
                     break;
                 }
             }
@@ -364,17 +367,23 @@ public final class ServiceTestRunner implements AutoCloseable {
         } catch (Refused refused) {
             r = id.result(Status.FAIL, "refused by name: " + refused.getMessage());
         } catch (RuntimeException e) {
-            r = id.result(Status.FAIL, "harness: " + e.getClass().getSimpleName() + ": "
-                    + PureTestRunner.whole(PureMessages.compile(e)));
+            r = id.raised("harness: " + e.getClass().getSimpleName(), e);
         }
         return new Result(r.testable(), r.suiteId(), r.testId(), r.status(), r.reason(),
-                (System.nanoTime() - t0) / 1_000_000L);
+                (System.nanoTime() - t0) / 1_000_000L, r.feature());
     }
 
     /** Which test it is. */
     private record Id(String testable, String suiteId, String testId) {
         Result result(Status status, String reason) {
-            return new Result(testable, suiteId, testId, status, reason, 0);
+            return new Result(testable, suiteId, testId, status, reason, 0, null);
+        }
+
+        /** The test failed in {@code phase} by {@code raised}. */
+        Result raised(String phase, RuntimeException raised) {
+            return new Result(testable, suiteId, testId, Status.FAIL,
+                    phase + ": " + PureTestRunner.whole(PureMessages.compile(raised)), 0,
+                    com.legend.error.NotImplementedException.featureOf(raised));
         }
 
         Result fail(String reason) {
@@ -632,7 +641,7 @@ public final class ServiceTestRunner implements AutoCloseable {
         try {
             resolved = Compiler.resolveQuery(test.statements(), new ImportScope(List.of()), rt.ctx());
         } catch (RuntimeException e) {
-            return id.fail("resolve: " + PureTestRunner.whole(PureMessages.compile(e)));
+            return id.raised("resolve", e);
         }
         // a legend-engine project's code means what legend-engine says (defect F09 of the one-edition program's census,
         // fixed in its L4, 2026-12-03; meaning follows the code, the plan of record's item 22 (5)): the service's query
@@ -669,7 +678,7 @@ public final class ServiceTestRunner implements AutoCloseable {
                 if (System.getenv("LEGEND_LITE_STACKS") != null) {
                     e.printStackTrace();   // the same diagnostic switch the resolver walls honor
                 }
-                return id.fail("execute: " + PureTestRunner.whole(PureMessages.compile(e)));
+                return id.raised("execute", e);
             }
             if (out.getBuffer().length() == 0) {
                 return id.fail("execute: the platform produced no result");
