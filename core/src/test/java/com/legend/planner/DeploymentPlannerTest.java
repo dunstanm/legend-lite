@@ -623,6 +623,7 @@ class DeploymentPlannerTest {
 
             ###Runtime
             Runtime t::OnTab { mappings: [ ]; connections: [ t::DB: [ live: t::InTab ] ]; }
+            Runtime t::OnLake { mappings: [ ]; connections: [ t::DB: [ kept: t::Lake ] ]; }
             """;
 
     private static String planOn(com.legend.compiler.element.ModelContext ctx, String query, String on) {
@@ -697,6 +698,8 @@ class DeploymentPlannerTest {
             String plan = planOn(ctx, counted, on);
             assertTrue(plan.contains("aggregations") && plan.contains("groupByColumns"), on + ": " + plan);
         }
+        // a runtime on the connection a deployment names as its history target reads the table that target keeps
+        assertTrue(planOn(ctx, counted, "t::OnLake").contains("COUNT(*) OVER (PARTITION BY t0.ID) AS n"));
     }
 
     /** A mapping whose store is substituted by the deployment's reads the datasets the deployment loads. */
