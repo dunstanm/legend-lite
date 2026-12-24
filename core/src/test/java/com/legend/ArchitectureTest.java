@@ -1142,9 +1142,10 @@ final class ArchitectureTest {
             // load to HistoryPlanner and a deploy to AccessPointPlanner inside the planner)
             "planner.DeploymentCommand#plan(com.legend.compiler.element.ModelContext, java.lang.String, "
                     + "com.legend.planner.DeploymentCommand)", "com.legend.Execution",
-            // the two commands as data, each made by the server program's reader of its command line (the same step)
+            // 2026-12-24, the same step: a load as data, made by the server program's reader of its command line
             "planner.DeploymentCommand$Load#<init>(java.lang.String, java.util.Map, java.util.Set, java.lang.String)",
             "com.legend.server.LoadCommand",
+            // 2026-12-24, the same step: a deploy as data, made by the server program's reader of its command line
             "planner.DeploymentCommand$Deploy#<init>()", "com.legend.server.DeployCommand",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
