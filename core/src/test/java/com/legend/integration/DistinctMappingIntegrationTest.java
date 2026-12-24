@@ -46,7 +46,7 @@ class DistinctMappingIntegrationTest {
             ###Mapping
             Mapping d::M
             (
-              *d::Person: Relational { FILTER ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
+              *d::Person: Relational { ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
                 name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') }
               *d::Coded: Relational { ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
                 kind: EnumerationMapping K: [d::DB]PERSON.KIND }
@@ -80,7 +80,7 @@ class DistinctMappingIntegrationTest {
     void setUp() {
         connection = LaneFloor.backend().openSession();
         try (Fixture s = Fixture.on(connection)) {
-            s.seed(com.legend.Compiler.parseModel(MODEL.replace("FILTER", "")).elements(), ROWS);
+            s.seed(com.legend.Compiler.parseModel(MODEL).elements(), ROWS);
         }
     }
 
@@ -93,7 +93,7 @@ class DistinctMappingIntegrationTest {
 
     /** The rows {@code query} answers, in no order. */
     private String answer(String filter, String query) {
-        return Lean.run(MODEL.replace("FILTER", filter), query, "d::RT", connection).rows().stream()
+        return Lean.run(MODEL.replace("*d::Person: Relational {", "*d::Person: Relational { " + filter), query, "d::RT", connection).rows().stream()
                 .map(String::valueOf).sorted().toList().toString();
     }
 
@@ -137,7 +137,7 @@ class DistinctMappingIntegrationTest {
     @Test
     @DisplayName("a grouped set is distinct by its groups' values")
     void byAGroupsValues() {
-        String grouped = MODEL.replace("FILTER", "").replace("*d::Person: Relational {  ~distinct ~mainTable [d::DB]PERSON"
+        String grouped = MODEL.replace("*d::Person: Relational { ~distinct ~mainTable [d::DB]PERSON"
                 + " id: [d::DB]PERSON.GRP,\n    name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') }",
                 "*d::Person: Relational { ~distinct ~groupBy([d::DB]PERSON.KIND) ~mainTable [d::DB]PERSON"
                 + " id: count([d::DB]PERSON.ID), name: max([d::DB]PERSON.KIND) }");
