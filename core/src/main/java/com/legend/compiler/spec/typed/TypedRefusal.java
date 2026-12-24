@@ -21,12 +21,15 @@ import java.util.List;
  * ({@code SpecCompiler.checkEveryBody}: the compile check by edition, the design's amendment of 2026-12-18). A call lite
  * does not know ({@link #unsupported}) is refused as not supported, since it may be a function lite lacks.
  *
- * <p>Only the typer writes one, for a relational set function's constructor ({@code compiler.spec.NewChecker} under
- * {@code Env#setFunction}); a body the user wrote as Pure, an M2M set's included, is refused whole, as before.
+ * <p>The typer writes one for a relational set function's constructor alone ({@code compiler.spec.NewChecker} under
+ * {@code Env#setFunction}); a body the user wrote as Pure, an M2M set's included, it refuses whole. The resolver writes
+ * one for an M2M set's property whose transform types and it cannot compose over the source's rows
+ * ({@code resolver.ClassSources}): refused at use too, as not supported.
  *
  * @param property the property
  * @param owner    the class the constructor builds
- * @param error    the typer's refusal of the value, in its function's frame once its function is typed
+ * @param error    the refusal of the value: the typer's, in its function's frame once its function is typed, or the
+ *                 resolver's
  * @param info     the property's declared type and multiplicity
  */
 public record TypedRefusal(String property, String owner, RuntimeException error, ExprType info)

@@ -786,6 +786,17 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public java.util.List<java.util.List<String>> modelChains(@com.legend.base.Nullable String runtimeFqn) {
+        if (runtimeFqn == null) {
+            return java.util.List.of();
+        }
+        return findRuntime(runtimeFqn).stream()
+                .flatMap(rt -> rt.connectionBindings().values().stream()).flatMap(java.util.List::stream).distinct()
+                .flatMap(c -> model.findModelChainConnection(c).stream())
+                .map(com.legend.model.ModelChainConnectionDefinition::mappings).toList();
+    }
+
+    @Override
     public java.util.stream.Stream<com.legend.model.DatabaseDefinition> databases() {
         return model.databases();
     }

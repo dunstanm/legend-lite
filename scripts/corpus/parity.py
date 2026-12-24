@@ -66,6 +66,18 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"closing quote and the next comma", "refused", "test data: a quoted CSV cell"),
     (r"^execute: derived graph leaf", "refused", "a graph fetch leaf that is a derived property over another class"),
     (r"is mapped through multiple set IDs", "refused", "all() over a class mapped by several sets"),
+    # a model-to-model transform lite cannot compose yet, by what the transform does
+    (r"model-to-model binding node TypedMap is not substitutable", "refused",
+     "a model-to-model transform that maps over a value"),
+    (r"model-to-model binding node TypedUserCall is not substitutable", "refused",
+     "a model-to-model transform that reads a derived property or calls a function"),
+    (r"model-to-model binding node TypedNewInstance is not substitutable", "refused",
+     "a model-to-model transform that builds an object"),
+    (r"an association of source class '[^']*' read inside an expression"
+     r"|a model-to-model transform reads it through a navigation, inside an expression", "refused",
+     "a model-to-model transform that navigates inside an expression"),
+    (r"crosses a MODEL-TO-MODEL cast binding", "refused",
+     "a projection through a model-to-model property over an association of its source"),
     (r"^execute: property '[^']*' of class '[^']*' is not mapped in mapping", "refused",
      "a property lite finds no mapping for"),
     (r"expected StrictTime, got String", "refused", "a StrictTime property over a column lite reads as text"),

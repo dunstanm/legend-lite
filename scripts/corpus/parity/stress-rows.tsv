@@ -4055,8 +4055,8 @@ stress::LITX_RegulatoryUndertaking / LITX_RegulatoryUndertaking_suite / expected
 stress::LITX_SettlementAgreement / LITX_SettlementAgreement_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::LITX_SkilledPersonReview / LITX_SkilledPersonReview_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::M0_TradeRelational / M0_TradeRelational_suite / expected_rows	same	same		a5-enum-transformer q-derived-property q-projection
-stress::M1_TradeCanonical / M1_TradeCanonical_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-projection
-stress::M2_CanonicalWithEnum / M2_CanonicalWithEnum_suite / expected_rows	F12	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-projection
+stress::M1_TradeCanonical / M1_TradeCanonical_suite / expected_rows	same	same		e2-pure-m2m-src q-projection
+stress::M2_CanonicalWithEnum / M2_CanonicalWithEnum_suite / expected_rows	F12	same		e2-pure-m2m-src q-projection
 stress::MD0_SeriesCatalogue / MD0_SeriesCatalogue_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection q-qualified-property
 stress::MD0_SeriesCatalogue / MD0_SeriesCatalogue_suite / in_order	same	refused	the test runner: an assertion kind it does not judge	b6-primarykey q-derived-property q-projection q-qualified-property
 stress::MD1_ObservationHistory / MD1_ObservationHistory_suite / expected_rows	same	wrong	a value differs	b6-primarykey q-derived-property q-projection
@@ -4297,8 +4297,8 @@ stress::MXR_TradeViewVenue / MXR_TradeViewVenue_suite / expected_rows	same	same	
 stress::MXR_UsdDeskCount / MXR_UsdDeskCount_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-groupby q-projection q-query-filter
 stress::MXR_UsdDeskTrade / MXR_UsdDeskTrade_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-projection q-query-filter
 stress::MXR_UsdDeskTradeTop / MXR_UsdDeskTradeTop_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-projection q-query-filter
-stress::MX_DealActivity / MX_DealActivity_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-projection
-stress::MX_DealActivityTree / MX_DealActivityTree_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-graph-fetch
+stress::MX_DealActivity / MX_DealActivity_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	e2-pure-m2m-src q-projection
+stress::MX_DealActivityTree / MX_DealActivityTree_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	e2-pure-m2m-src q-graph-fetch
 stress::MX_DealSide / MX_DealSide_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer b2-filter e2-pure-m2m-src q-projection
 stress::MX_DealSideBuys / MX_DealSideBuys_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer b2-filter e2-pure-m2m-src q-projection q-query-filter
 stress::MX_DealSideTree / MX_DealSideTree_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer b2-filter e2-pure-m2m-src q-graph-fetch
@@ -4307,45 +4307,45 @@ stress::MX_DeskLoadIdle / MX_DeskLoadIdle_suite / expected_rows	same	refused	a f
 stress::MX_DeskLoadTree / MX_DeskLoadTree_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-graph-fetch
 stress::MX_LocalProperty / MX_LocalProperty_suite / expected_rows	same	refused	a file lite leaves out	c5-local-property e2-pure-m2m-src q-projection
 stress::MX_LocalPropertyTree / MX_LocalPropertyTree_suite / expected_rows	same	refused	a file lite leaves out	c5-local-property e2-pure-m2m-src q-graph-fetch
-stress::MX_OpenTrade / MX_OpenTrade_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	b2-filter e2-pure-m2m-src q-projection
-stress::MX_OpenTradeTop / MX_OpenTradeTop_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	b2-filter e2-pure-m2m-src q-projection
-stress::MX_OpenTradeTree / MX_OpenTradeTree_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	b2-filter e2-pure-m2m-src q-graph-fetch
+stress::MX_OpenTrade / MX_OpenTrade_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src q-projection
+stress::MX_OpenTradeTop / MX_OpenTradeTop_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src q-projection
+stress::MX_OpenTradeTree / MX_OpenTradeTree_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src q-graph-fetch
 stress::MX_PartyGrade / MX_PartyGrade_suite / expected_rows	F87	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection
 stress::MX_PartyGradeTree / MX_PartyGradeTree_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-graph-fetch
 stress::MX_PartyProfileTree / MX_PartyProfileTree_suite / expected_rows	F86	refused	all() over a class mapped by several sets	e2-pure-m2m-src e6-operation-union q-graph-fetch
 stress::MX_PartyTier / MX_PartyTier_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection
 stress::MX_PartyTierPrime / MX_PartyTierPrime_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TicketTree / MX_TicketTree_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	b2-filter e2-pure-m2m-src e6-operation-union q-graph-fetch
-stress::MX_TradeCard / MX_TradeCard_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-projection
-stress::MX_TradeCardEconomics / MX_TradeCardEconomics_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeCardGb / MX_TradeCardGb_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeCardTop / MX_TradeCardTop_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-projection
-stress::MX_TradeCardTree / MX_TradeCardTree_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-graph-fetch
+stress::MX_TicketTree / MX_TicketTree_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src e6-operation-union q-graph-fetch
+stress::MX_TradeCard / MX_TradeCard_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	e2-pure-m2m-src q-projection
+stress::MX_TradeCardEconomics / MX_TradeCardEconomics_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeCardGb / MX_TradeCardGb_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeCardTop / MX_TradeCardTop_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	e2-pure-m2m-src q-projection
+stress::MX_TradeCardTree / MX_TradeCardTree_suite / expected_rows	same	same		e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeLinkDesk / MX_TradeLinkDesk_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeLinkTier / MX_TradeLinkTier_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeLinkTree / MX_TradeLinkTree_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeRef / MX_TradeRef_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-projection
-stress::MX_TradeRefGroups / MX_TradeRefGroups_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-groupby q-projection
-stress::MX_TradeRefLarge / MX_TradeRefLarge_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeRefTop / MX_TradeRefTop_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-projection
-stress::MX_TradeRefTree / MX_TradeRefTree_suite / expected_rows	F84	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeStampJoined / MX_TradeStampJoined_suite / expected_rows	F85	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeStampTree / MX_TradeStampTree_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeView / MX_TradeView_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	a3-dynafunction e2-pure-m2m-src q-projection
-stress::MX_TradeViewBands / MX_TradeViewBands_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	a3-dynafunction e2-pure-m2m-src q-groupby q-projection
-stress::MX_TradeViewDay / MX_TradeViewDay_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeViewExecuted / MX_TradeViewExecuted_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeViewFiltered / MX_TradeViewFiltered_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeViewLarge / MX_TradeViewLarge_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeViewLargeBand / MX_TradeViewLargeBand_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeViewNoFees / MX_TradeViewNoFees_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeViewTop / MX_TradeViewTop_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	a3-dynafunction e2-pure-m2m-src q-projection
-stress::MX_TradeViewTree / MX_TradeViewTree_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	a3-dynafunction e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeViewVenue / MX_TradeViewVenue_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
-stress::MX_UsdDeskCount / MX_UsdDeskCount_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	b2-filter e2-pure-m2m-src q-groupby q-projection
-stress::MX_UsdDeskTrade / MX_UsdDeskTrade_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	b2-filter e2-pure-m2m-src q-projection
-stress::MX_UsdDeskTradeTop / MX_UsdDeskTradeTop_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	b2-filter e2-pure-m2m-src q-projection
-stress::MX_UsdDeskTradeTree / MX_UsdDeskTradeTree_suite / expected_rows	same	refused	no mapping of the test runtime binds the class	b2-filter e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeRef / MX_TradeRef_suite / expected_rows	same	refused	a model-to-model transform that reads a derived property or calls a function	e2-pure-m2m-src q-projection
+stress::MX_TradeRefGroups / MX_TradeRefGroups_suite / expected_rows	same	refused	a model-to-model transform that reads a derived property or calls a function	e2-pure-m2m-src q-groupby q-projection
+stress::MX_TradeRefLarge / MX_TradeRefLarge_suite / expected_rows	same	refused	a model-to-model transform that reads a derived property or calls a function	e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeRefTop / MX_TradeRefTop_suite / expected_rows	same	refused	a model-to-model transform that reads a derived property or calls a function	e2-pure-m2m-src q-projection
+stress::MX_TradeRefTree / MX_TradeRefTree_suite / expected_rows	F84	same		e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeStampJoined / MX_TradeStampJoined_suite / expected_rows	F85	refused	a model-to-model transform that builds an object	e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeStampTree / MX_TradeStampTree_suite / expected_rows	same	refused	a model-to-model transform that builds an object	e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeView / MX_TradeView_suite / expected_rows	same	refused	a model-to-model transform that maps over a value	a3-dynafunction e2-pure-m2m-src q-projection
+stress::MX_TradeViewBands / MX_TradeViewBands_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-groupby q-projection
+stress::MX_TradeViewDay / MX_TradeViewDay_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeViewExecuted / MX_TradeViewExecuted_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeViewFiltered / MX_TradeViewFiltered_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeViewLarge / MX_TradeViewLarge_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeViewLargeBand / MX_TradeViewLargeBand_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeViewNoFees / MX_TradeViewNoFees_suite / expected_rows	same	refused	a model-to-model transform that maps over a value	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeViewTop / MX_TradeViewTop_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection
+stress::MX_TradeViewTree / MX_TradeViewTree_suite / expected_rows	same	refused	a model-to-model transform that maps over a value	a3-dynafunction e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeViewVenue / MX_TradeViewVenue_suite / expected_rows	same	refused	a model-to-model transform that maps over a value	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
+stress::MX_UsdDeskCount / MX_UsdDeskCount_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	b2-filter e2-pure-m2m-src q-groupby q-projection
+stress::MX_UsdDeskTrade / MX_UsdDeskTrade_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	b2-filter e2-pure-m2m-src q-projection
+stress::MX_UsdDeskTradeTop / MX_UsdDeskTradeTop_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	b2-filter e2-pure-m2m-src q-projection
+stress::MX_UsdDeskTradeTree / MX_UsdDeskTradeTree_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	b2-filter e2-pure-m2m-src q-graph-fetch
 stress::N0_TradeCanonical / N0_TradeCanonical_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-derived-property q-projection
 stress::N1_TradeFlat / N1_TradeFlat_suite / expected_rows	same	same		a5-enum-transformer q-derived-property q-projection
 stress::N2_TradeEmbeddedFlat / N2_TradeEmbeddedFlat_suite / expected_rows	same	same		a5-enum-transformer a6-embedded b6-primarykey q-derived-property q-projection

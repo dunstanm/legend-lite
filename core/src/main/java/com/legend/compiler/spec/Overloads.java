@@ -253,18 +253,9 @@ final class Overloads {
      *  (FromChecker): a let-bound variable through its alias, typed; a helper's body read raw. Null when it cannot be
      *  read. */
     private @com.legend.base.Nullable String declaredDatabase(TypedSpec connection, Env env) {
-        java.util.function.UnaryOperator<TypedSpec> bind = v -> {
-            if (v instanceof com.legend.compiler.spec.typed.TypedVariable tv) {
-                com.legend.protocol.spec.ValueSpecification raw = env.aliasOf(tv.name());
-                if (raw != null && !(raw instanceof com.legend.protocol.spec.Variable)) {
-                    return t.synth(raw, env);
-                }
-            }
-            return v;
-        };
         return com.legend.compiler.spec.typed.ExecutionContext.declaredDatabase(connection,
                 com.legend.compiler.spec.typed.ExecutionContext.reader()
-                        .overloads(ctx::findFunction).bind(bind));
+                        .overloads(ctx::findFunction).bind(LetChecker.values(t, env)));
     }
 
     /**
