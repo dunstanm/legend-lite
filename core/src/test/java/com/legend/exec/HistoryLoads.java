@@ -24,6 +24,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -58,6 +60,9 @@ abstract class HistoryLoads {
     Path dir;
 
     private int files;
+
+    /** How the files a test delivers are written. */
+    Charset encoding = StandardCharsets.UTF_8;
 
     abstract DatabaseType type();
 
@@ -151,7 +156,7 @@ abstract class HistoryLoads {
             Map<String, DataRef> named = new HashMap<>();
             Map<String, Path> delivered = new HashMap<>();
             for (int i = 0; i < delivery.length; i += 2) {
-                Path file = Files.writeString(dir.resolve(delivery[i] + "-" + ++files + ".csv"), delivery[i + 1]);
+                Path file = Files.writeString(dir.resolve(delivery[i] + "-" + ++files + ".csv"), delivery[i + 1], encoding);
                 DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
                 named.put(delivery[i], ref);
                 delivered.put(ref.digest(), file);
@@ -195,25 +200,25 @@ abstract class HistoryLoads {
         /** {@code sql}'s rows as the database writes them. */
         private List<List<String>> texts(String sql) {
             try (Sessions.Session session = session(this, false)) {
-                return Fixture.on(session, type()).texts(sql);
+                return HistoryLoads.this.texts(session, asked(sql));
             }
         }
 
         /** The database changed by hand. */
         void change(String sql) {
             try (Sessions.Session session = session(this, true)) {
-                Fixture.on(session, type()).execute(sql);
+                Fixture.on(session, type()).execute(asked(sql));
             }
         }
 
         /** Every table the database holds, with its every row. */
         List<String> everything() {
             List<String> all = new ArrayList<>();
-            for (List<String> table : texts("SELECT '\"' || table_schema || '\".\"' || table_name || '\"' FROM"
-                    + " information_schema.tables WHERE " + (database.own() == null
-                            ? "table_schema NOT IN ('information_schema', 'pg_catalog')"
-                            : "table_schema LIKE '" + database.own() + "%'") + " ORDER BY 1")) {
-                all.addAll(held(table.getFirst(), rows("SELECT * FROM " + table.getFirst()).stream().sorted().toList()));
+            for (List<String> table : texts("SELECT table_schema, table_name FROM information_schema.tables WHERE "
+                    + (database.own() == null ? "table_schema NOT IN ('information_schema', 'pg_catalog')"
+                            : "table_schema LIKE '" + database.own() + "%'") + " ORDER BY 1, 2")) {
+                String named = "\"" + String.join("\".\"", table) + "\"";
+                all.addAll(held(named, rows("SELECT * FROM " + named).stream().sorted().toList()));
             }
             return all;
         }
@@ -234,6 +239,16 @@ abstract class HistoryLoads {
     /** A session on {@code p}'s database, to ask it or {@code toChange} it by hand. */
     Sessions.Session session(Project p, boolean toChange) {
         return toChange ? PlanSessions.shared().openToChange(p.target) : PlanSessions.shared().open(p.target);
+    }
+
+    /** The rows {@code sql} answers on {@code session}, each cell as the database writes it. */
+    List<List<String>> texts(Sessions.Session session, String sql) {
+        return Fixture.on(session, type()).texts(sql);
+    }
+
+    /** {@code sql}, a statement of these tests' own, as the database takes it. */
+    String asked(String sql) {
+        return sql;
     }
 
     /** The member {@code name} of {@code column}, which holds an object, as a text. */
@@ -776,7 +791,7 @@ abstract class HistoryLoads {
      *  than it is written (the register's history-target). */
     static final Map<String, List<String>> READERS_OWN = Map.of("\uFEFFID,N\na,1\n", List.of("a,1"),
             "ID,N\n\na,1\n", List.of("a,1"), "ID,N\na,1,\n", List.of("a,1"), "ID,N\na,1.0\n", List.of("a,1"),
-            "ID\na\n\\.\nb\n", List.of("a", "\\.", "b"),
+            "ID\na\n\\.\nb\n", List.of("\\.", "a", "b"),
             "ID\r\n\\.\r\nb\r\n", List.of("\\.", "b"), "ID,N\n5\",1\n6\",2\n", List.of("5\",1", "6\",2"),
             "ID,N\n\"a\" ,1\n", List.of("a,1"));
 
@@ -784,7 +799,7 @@ abstract class HistoryLoads {
         boolean two = file.contains(",");
         Project p = new Project(database(), "t::One", two ? "[ T( ID: Varchar(3), N: BigInt ); ]" : "[ T( ID: Varchar(3) ); ]");
         p.load(null, "T", file);
-        return p.rows(two ? "SELECT id, n FROM t" : "SELECT id FROM t");
+        return p.rows(two ? "SELECT id, n FROM t" : "SELECT id FROM t").stream().sorted().toList();
     }
 
     /** Several loads at once, the first ever among them: each lands whole under a number of its own or is refused and

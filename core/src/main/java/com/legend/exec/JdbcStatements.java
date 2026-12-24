@@ -330,11 +330,40 @@ final class JdbcStatements implements Statements {
         return out;
     }
 
+    /** How long a statement that lost its turn at a table waits before it is sent again, at first and at the most, and how
+     *  often it is: a quarter of an hour in all, after which the database's refusal is the run's. */
+    private static final long TURN_MILLIS = 1_000;
+    private static final long LONGEST_TURN_MILLIS = 16_000;
+    private static final int TURNS = 60;
+
+    /** A statement's sending. */
+    private interface Sending<T, X extends Exception> {
+        T sent() throws SQLException, X;
+    }
+
+    /** {@code statement}'s answer, the statement sent again while its database refuses it only because another program
+     *  changes the same table ({@link DatabaseConnector#lostItsTurn}): each time after a longer wait, part of it by the
+     *  clock, so that two which met do not meet again. */
+    private <T, X extends Exception> T inItsTurn(Sending<T, X> statement) throws SQLException, X {
+        long wait = TURN_MILLIS;
+        for (int left = TURNS;; left--, wait = Math.min(2 * wait, LONGEST_TURN_MILLIS)) {
+            try {
+                return statement.sent();
+            } catch (SQLException e) {
+                if (left == 0 || declared == null || !declared.lostItsTurn(e)) {
+                    throw e;
+                }
+            }
+            Wait.pause(java.time.Duration.ofMillis(wait + Math.floorMod(System.nanoTime(), wait)),
+                    com.legend.base.RunScope.control());
+        }
+    }
+
     @Override
     public boolean execute(PlannedSql statement) {
         act();   // THE WALL's rule 3, per act (2026-11-06)
         try {
-            return send(c, statement, Send.TEXT_EXECUTE, Bind.NOTHING, JdbcStatements::executedOf);
+            return inItsTurn(() -> send(c, statement, Send.TEXT_EXECUTE, Bind.NOTHING, JdbcStatements::executedOf));
         } catch (SQLException e) {
             throw failed(e, statement);
         }
@@ -345,7 +374,8 @@ final class JdbcStatements implements Statements {
             throws IOException {
         act();   // THE WALL's rule 3, per act (2026-11-06)
         try {
-            return send(c, statement, Send.UPDATE, st -> bindAll(st, slots, values), JdbcStatements::countOf);
+            return inItsTurn(() -> send(c, statement, Send.UPDATE, st -> bindAll(st, slots, values),
+                    JdbcStatements::countOf));
         } catch (SQLException e) {
             throw naming(e, failed(e, statement), slots);
         }
@@ -549,7 +579,8 @@ final class JdbcStatements implements Statements {
         }
         cursorRead(connector, () -> {
             try {
-                send(c, statement, Send.QUERY, read(connector.fetchRows(), st -> bindAll(st, slots, values)), a -> {
+                Send how = connector.answersRowsAfterCounts() ? Send.ROWS_AFTER_COUNTS : Send.QUERY;
+                inItsTurn(() -> send(c, statement, how, read(connector.fetchRows(), st -> bindAll(st, slots, values)), a -> {
                     ResultSet rs = rowsOf(a);
                     java.sql.ResultSetMetaData md = rs.getMetaData();
                     if (md.getColumnCount() == 0 && driver.failedWithoutColumns()) {
@@ -578,7 +609,7 @@ final class JdbcStatements implements Statements {
                         batches.batch(b.build());
                     }
                     return Boolean.TRUE;   // the rows went to the act's sink
-                });
+                }));
             } catch (SQLException e) {
                 throw naming(e, failed(e, statement), slots);
             }
@@ -672,8 +703,10 @@ final class JdbcStatements implements Statements {
 
     /** How {@link #send} sends a statement: PREPARED, its slots bound -- a query's rows, an update's count, an
      *  execution, a description -- or as its TEXT alone, unprepared -- a statement binding nothing that each act sent so
-     *  before the choke point (an effect's, which may hold several; a column read's; a read-back's; a settings check's). */
-    private enum Send { QUERY, UPDATE, EXECUTE, DESCRIBE, TEXT_QUERY, TEXT_EXECUTE }
+     *  before the choke point (an effect's, which may hold several; a column read's; a read-back's; a settings check's).
+     *  A query's rows come after the counts of its changes where its driver answers a text of several statements so
+     *  ({@link DatabaseConnector#answersRowsAfterCounts}). */
+    private enum Send { QUERY, ROWS_AFTER_COUNTS, UPDATE, EXECUTE, DESCRIBE, TEXT_QUERY, TEXT_EXECUTE }
 
     /** What a send answered, handed to its answer while the result is open. */
     private sealed interface Answered permits Answered.Rows, Answered.Count, Answered.Executed, Answered.Described {
@@ -777,6 +810,16 @@ final class JdbcStatements implements Statements {
             switch (how) {
                 case QUERY -> {
                     try (ResultSet rs = st.executeQuery()) {
+                        return answer.of(new Answered.Rows(rs));
+                    }
+                }
+                case ROWS_AFTER_COUNTS -> {
+                    for (boolean rows = st.execute(); !rows; rows = st.getMoreResults()) {
+                        if (st.getUpdateCount() == -1) {
+                            throw new SQLException("the statement answered no rows");
+                        }
+                    }
+                    try (ResultSet rs = st.getResultSet()) {
                         return answer.of(new Answered.Rows(rs));
                     }
                 }

@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,6 +51,11 @@ class HistoryPlannerTest {
               specification: Snowflake { name: 'LAKE'; account: 'a'; warehouse: 'w'; region: 'r'; cloudType: 'aws'; };
               auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };
             }
+            RelationalDatabaseConnection t::Billed
+            {
+              store: t::DB; type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'lake'; };
+              auth: GCPApplicationDefaultCredentials;
+            }
             RelationalDatabaseConnection t::InMemory
             {
               store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test;
@@ -68,7 +74,7 @@ class HistoryPlannerTest {
             }
             """;
 
-    private static final List<String> KEEPING = List.of("t::File", "t::Server", "t::Cloud");
+    private static final List<String> KEEPING = List.of("t::File", "t::Server", "t::Cloud", "t::Billed");
 
     private static final String TRADES = "TRADES( ID: Varchar(20)[1], QTY: BigInt ) pk=[ ID ];";
 
@@ -348,6 +354,50 @@ class HistoryPlannerTest {
                             " storageLayoutClusterColumns=[ TS, SYMBOL ]", "") + ";"), "t::Trades", on), "t::D", "t::Trades",
                     Map.of("TICKS", file("a.csv", "a")), Set.of(), null));
         }
+    }
+
+    /** Where a database reads no file straight into a table it keeps, and bills a statement for what it reads, every
+     *  file's rows wait in its session, and nothing a batch asks reads them back from a table. A table that keeps a key's
+     *  versions lies by its partitions and by when each row ended, and a batch says its file's own partitions as values
+     *  its text has worked out, which is what lets the database leave the others unread. A table is made only where the
+     *  catalog has none. */
+    @Test
+    void aBatchReadsItsFilesRowsInTheSessionWhereAStatementIsBilledForWhatItReads() {
+        String table = "PRICES( SERIES: Varchar(20)[1], DAY: StrictDate[1], PX: Double ) pk=[ SERIES, DAY ]";
+        String byDay = table + " ingestPartitionColumns=[ DAY ];";
+        Map<String, String> lies = Map.of(appended(table + ";"), "", snapshots(table + ";"), " CLUSTER BY `LAKE_OUT_ID`;",
+                snapshots(table + " preprocessors=[ OverwriteOnSnapshot ];"), " CLUSTER BY `LAKE_OUT_ID`;",
+                snapshots(byDay), " CLUSTER BY `DAY`, `LAKE_OUT_ID`;", deltas(byDay), " CLUSTER BY `DAY`, `LAKE_OUT_ID`;");
+        lies.forEach((ingest, by) -> {
+            ExecutionPlan plan = HistoryPlanner.load(model(ingest, "t::Trades", "t::Billed"), "t::D", "t::Trades", Map.of("PRICES",
+                    file("a.csv", "a")), Set.of(), null);
+            assertEquals(List.of("Statement", "File"), ((ExecutionPlan.Load) ((ExecutionPlan.Sequence) plan.root()).steps()
+                    .get(0)).steps().stream().map(s -> s.getClass().getSimpleName()).toList());
+            String text = text(plan);
+            assertEquals(1, text.split("BEGIN TRANSACTION;", -1).length - 1, ingest);
+            assertEquals(1, text.split("CREATE OR REPLACE TEMP TABLE `__landed_1` ", -1).length - 1, ingest);
+            assertTrue(text.contains("IF __missing THEN CREATE TABLE IF NOT EXISTS "), text);
+            assertEquals(!by.isEmpty(), text.contains(" CLUSTER BY "), text);
+            assertTrue(text.contains(")" + by), text);
+            assertFalse(text.contains("`LAKE_IN_ID` = __n"), "nothing reads back what the batch wrote: " + text);
+            boolean named = ingest.contains("ingestPartitionColumns") && !ingest.contains("Overwrite");
+            assertEquals(named ? 1 : 0, text.split(Pattern.quote("DECLARE __among DEFAULT (SELECT AS STRUCT (SELECT IF(COUNT("
+                    + "DISTINCT `__s`.`DAY`) <= 2000"), -1).length - 1, text);
+            assertEquals(named, text.contains("`__t`.`LAKE_OUT_ID` = 999999999 AND (__among.a1 IS NULL OR `__t`.`DAY` IN UNNEST("
+                    + "__among.a1)) AND "), text);
+        });
+        // a time's day by the first and the last of the file's, where the table lies by the time itself
+        String ticks = text(HistoryPlanner.load(model(deltas("TICKS( TS: Timestamp[1], SYMBOL: Varchar(20)[1], PX: Double )"
+                + " pk=[ TS, SYMBOL ] storageLayoutClusterColumns=[ TS, SYMBOL ];"), "t::Trades", "t::Billed"), "t::D", "t::Trades",
+                Map.of("TICKS", file("a.csv", "a")), Set.of(), null));
+        assertTrue(ticks.contains(" CLUSTER BY `TS`, `SYMBOL`;"), ticks);
+        assertTrue(ticks.contains("`__t`.`TS` BETWEEN __among.a1 AND __among.a2 AND (__among.a3 IS NULL OR `__t`.`SYMBOL` IN"
+                + " UNNEST(__among.a3))"), ticks);
+        assertFalse(ticks.contains(" ORDER BY `__s`"), "the table sorts what is written to it: " + ticks);
+        // a name the text would read for one of its own
+        refused(appended("TRADES( ID: Varchar(20)[1], __n: BigInt ) pk=[ ID ];"), "t::Billed", "declares the column __n, which a"
+                + " load's own statements on a BigQuery database would read for a name of theirs");
+        assertEquals(List.of(), problems(appended("TRADES( ID: Varchar(20)[1], __n: BigInt ) pk=[ ID ];"), "t::Cloud"));
     }
 
     /** The one text that lands a batch where each statement is a trip. */

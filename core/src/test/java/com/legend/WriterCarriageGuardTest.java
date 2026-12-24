@@ -56,7 +56,8 @@ class WriterCarriageGuardTest {
      *  repair and kind-from-text stood unseen). */
     private static final List<String> EXEC = List.of("core/src/main/java/com/legend/exec",
             "core/src/main/mongodb/com/legend/exec", "core/src/main/duckdb/com/legend/exec",
-            "core/src/main/postgres/com/legend/exec", "core/src/main/snowflake/com/legend/exec");
+            "core/src/main/postgres/com/legend/exec", "core/src/main/bigquery/com/legend/exec",
+            "core/src/main/snowflake/com/legend/exec");
 
     /** The vocabulary, each match named by its method ({@code group 1}: a number's or a date's instance method --
      *  arithmetic, comparison, scale, a clock's fields, a kind conversion, a precision read), {@code Math.}, a number

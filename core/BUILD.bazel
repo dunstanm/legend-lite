@@ -441,6 +441,7 @@ legend_java_library(
         ":mongodb_connector",
         # Postgres's JSON cells (jsonb as JSON text) behind the DriverCells seam (step 9, 2026-10-19)
         ":postgres_cells",
+        ":bigquery_cells",
         ":snowflake_cells",
         "@h2//jar",
         "@postgresql//jar",
@@ -463,8 +464,28 @@ legend_java_library(
     visibility = ["//compatibility/test-runner:__pkg__"],
 )
 
-# Snowflake's upload of a file behind the same seam. Its driver is no part of the product: whoever loads into Snowflake
-# brings it, and this library is compiled against it alone.
+# The cloud databases' uploads of a file behind the same seam. Their drivers are no part of the product: whoever loads into
+# one brings its own, and each library is compiled against it alone.
+legend_java_library(
+    name = "bigquery_cells",
+    srcs = glob(["src/main/bigquery/**/*.java"]),
+    resources = glob(["src/main/bigquery/META-INF/**"]),
+    resource_strip_prefix = "core/src/main/bigquery",
+    deps = [
+        ":bigquery_driver",
+        ":core",
+        "//base",
+    ],
+    visibility = ["//compatibility/test-runner:__pkg__"],
+)
+
+legend_java_library(
+    name = "bigquery_driver",
+    neverlink = True,
+    nullaway = False,  # no sources: only exports
+    exports = ["@bigquery_jdbc//jar"],
+)
+
 legend_java_library(
     name = "snowflake_cells",
     srcs = glob(["src/main/snowflake/**/*.java"]),
@@ -1944,22 +1965,22 @@ junit_test(
     visibility = ["//gates:__pkg__"],
 )
 
-# The same cases on a Snowflake account, each database a test asks for a schema of its own there, dropped after it. Manual,
-# in //gates:heavy: a run needs the account and costs money. A small load takes some seconds, so each case is a shard of its
+# The same cases on a cloud account, each database a test asks for a schema of its own there, dropped after it. Manual, in
+# //gates:heavy: a run needs the account and costs money. A small load takes some seconds, so each case is a shard of its
 # own, a Bazel test has 50 of them at most, and the milestoned cases are a test apart.
 [junit_test(
-    name = name,
+    name = "history_%sloads_%s_test" % (which, database.lower()),
     memory_mb = 192,
     shard_count = shards,
     size = "enormous",
     srcs = [
         "src/test/java/com/legend/exec/HistoryIncrementals.java",
         "src/test/java/com/legend/exec/HistoryLoads.java",
-        "src/test/java/com/legend/exec/HistoryLoadsSnowflakeTest.java",
+        "src/test/java/com/legend/exec/HistoryLoads%sTest.java" % database,
         "src/test/java/com/legend/exec/HistorySnapshots.java",
     ],
     data = _HISTORY_LOADS_DATA,
-    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"] + env,
     # most of a case is a program starting, for a minute of waiting: compiled quickly, not well
     jvm_flags = [
         "-XX:TieredStopAtLevel=1",
@@ -1969,12 +1990,12 @@ junit_test(
         "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
     ],
     select = [
-        "--select-class=com.legend.exec.HistoryLoadsSnowflakeTest",
+        "--select-class=com.legend.exec.HistoryLoads%sTest" % database,
         its,
     ],
     runtime_deps = [
         ":drivers",
-        "@snowflake_jdbc//jar",
+        "@%s_jdbc//jar" % database.lower(),
     ],
     tags = [
         "manual",
@@ -1990,9 +2011,13 @@ junit_test(
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
     visibility = ["//gates:__pkg__"],
-) for name, its, shards in [
-    ("history_loads_snowflake_test", "--exclude-tag=milestoned", 30),
-    ("history_milestoned_loads_snowflake_test", "--include-tag=milestoned", 40),
+) for database, env in [
+    # a load there signs in as every client of Google's does; the test's own session by the account's properties
+    ("BigQuery", ["GOOGLE_APPLICATION_CREDENTIALS"]),
+    ("Snowflake", []),
+] for which, its, shards in [
+    ("", "--exclude-tag=milestoned", 30),
+    ("milestoned_", "--include-tag=milestoned", 40),
 ]]
 
 # (THE DATA DELIVERY MATRIX ON POSTGRES, :data_delivery_matrix_postgres_test (A1, 2026-11-10): the matrix runs every door,
@@ -3362,6 +3387,7 @@ junit_test(
         ":jetty_transport",
         ":mongodb_connector",
         ":postgres_cells",
+        ":bigquery_cells",
         ":snowflake_cells",
     ],
     visibility = ["//gates:__pkg__"],
@@ -3454,6 +3480,7 @@ junit_test(
         # the MongoDB choke rule's planted violator, compiled against the driver (the C final audit's J3, 2026-11-12)
         ":mongodb_planted",
         ":postgres_cells",
+        ":bigquery_cells",
         ":snowflake_cells",
     ],
     visibility = ["//gates:__pkg__"],
@@ -3487,7 +3514,7 @@ java_jars(
     # the product's -- the test runner's are //test-runner:jars, judged by the test runner's own guard target)
     # :jetty_transport (the serving path's step 2, 2026-12-12): the server's transport is product code, judged by
     # every rule that judges the product's classes (Jetty's own jars are not: transitive = False)
-    deps = _CORE_TARGETS + ["//arrow_ipc", ":duckdb_cells", ":jetty_transport", ":mongodb_connector", ":postgres_cells", ":snowflake_cells"],
+    deps = _CORE_TARGETS + ["//arrow_ipc", ":bigquery_cells", ":duckdb_cells", ":jetty_transport", ":mongodb_connector", ":postgres_cells", ":snowflake_cells"],
 )
 
 # THE CORE'S OWN JARS (step 9's S6, 2026-11-30): the product's jars less the test runner's -- what the core is, which
@@ -3500,7 +3527,7 @@ java_jars(
     rlocation_paths = True,
     transitive = False,
     # (:jetty_transport: as :product_jars above, the serving path's step 2, 2026-12-12)
-    deps = _CORE_TARGETS + ["//arrow_ipc", ":duckdb_cells", ":jetty_transport", ":mongodb_connector", ":postgres_cells", ":snowflake_cells"],
+    deps = _CORE_TARGETS + ["//arrow_ipc", ":bigquery_cells", ":duckdb_cells", ":jetty_transport", ":mongodb_connector", ":postgres_cells", ":snowflake_cells"],
     # the test runner's and compatibility's guard targets read the core's classes beside their own (step 9's S6, count
     # 8, 2026-11-30): a reachability rule follows a call into the core
     visibility = ["//compatibility/test-runner:__pkg__", "//test-runner:__pkg__"],
@@ -4395,6 +4422,8 @@ core_layer_queries(not_layers = {
     "query_capture": "the lean-SQL sets' capture listener (E-1), a test harness's, not product code",
     "postgres_cells": "Postgres's JSON cells behind the DriverCells seam, beside the drivers (the plan path program's step 9, 2026-10-19)",
     "scale_lib": "the scale benchmark's launcher (//core:scale), not product code",
+    "bigquery_cells": "BigQuery's upload of a file behind the DriverCells seam, beside the drivers",
+    "bigquery_driver": "BigQuery's driver on that library's compile-time path alone",
     "snowflake_cells": "Snowflake's upload of a file behind the DriverCells seam, beside the drivers",
     "snowflake_driver": "Snowflake's driver on that library's compile-time path alone",
     "test_backends": "each database as the tests run on it (pct and spec share it), not product code",

@@ -496,9 +496,9 @@ public final class DeploymentPlanner {
                 }
             }
             if (history != null) {
-                ConnectionDefinition.DatabaseType type = historyTarget(history);
-                if (type != null) {
-                    history(history, type, ingests);
+                ConnectionDefinition connection = historyTarget(history);
+                if (connection != null) {
+                    history(history, connection, ingests);
                 }
             }
             return problems;
@@ -570,8 +570,7 @@ public final class DeploymentPlanner {
 
         /** What the history target is: a database lite lands batches on, whose tables outlast the program that lands
          *  them; null, a problem named, when it is none. */
-        private ConnectionDefinition.@com.legend.base.Nullable DatabaseType historyTarget(
-                Protocol.PDeploymentTarget history) {
+        private @com.legend.base.Nullable ConnectionDefinition historyTarget(Protocol.PDeploymentTarget history) {
             String target = "history target " + history.connection();
             Optional<ConnectionDefinition> c = ctx.findConnection(history.connection());
             if (c.isEmpty()) {
@@ -591,7 +590,7 @@ public final class DeploymentPlanner {
                         + " when it ends: name the file it is kept in (path: '...')");
                 return null;
             }
-            return d.live() != null || queried("history target") ? c.get().databaseType() : null;
+            return d.live() != null || queried("history target") ? c.get() : null;
         }
 
         /** Whether {@code on} is a database in the memory of the program that opens it: one that names no file, or a
@@ -604,10 +603,10 @@ public final class DeploymentPlanner {
                     && (file.path().strip().isEmpty() || path != null && file.path().startsWith(path));
         }
 
-        /** What the history target, a database of {@code type}, keeps: every row and every version, each dataset one it
+        /** What the history target, {@code connection}'s database, keeps: every row and every version, each dataset one it
          *  lands, in a table of its own. */
-        private void history(Protocol.PDeploymentTarget history, ConnectionDefinition.DatabaseType type,
-                List<Deployed> ingests) {
+        private void history(Protocol.PDeploymentTarget history, ConnectionDefinition connection, List<Deployed> ingests) {
+            ConnectionDefinition.DatabaseType type = connection.databaseType();
             for (Protocol.PKeep k : history.keep()) {
                 if (!(k.scope().equals(APPENDED) && k.rule() instanceof Protocol.PKeepAll)
                         && !(k.scope().equals(MILESTONED) && k.rule() instanceof Protocol.PKeepVersions)) {
@@ -633,7 +632,7 @@ public final class DeploymentPlanner {
                     if (unkept != null) {
                         problems.add(where + "'s dataset " + of + " " + unkept);
                     }
-                    String other = tables.putIfAbsent(HistoryPlanner.tableOf(ingest, dataset, type), of);
+                    String other = tables.putIfAbsent(HistoryPlanner.tableOf(ingest, dataset, connection), of);
                     if (other != null) {
                         problems.add(where + " keeps the datasets " + other + " and " + of + " in one table: put one in a"
                                 + " dataset group of its own (datasetGroup=...)");

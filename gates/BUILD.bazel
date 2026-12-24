@@ -854,8 +854,10 @@ test_suite(
         # 2026-12-09, on P0's pull request: "First byte, run-ahead, speed and concurrency move to a target of their own
         # that the nightly runs, gated on Linux x86_64, and that PR shards don't"): nightly_reports
         "//core:arrow_scorecard_timing_test",
-        # an ingest's files landed as history on a Snowflake account: its credentials and its cost
+        # an ingest's files landed as history on a cloud account: its credentials and its cost
+        "//core:history_loads_bigquery_test",
         "//core:history_loads_snowflake_test",
+        "//core:history_milestoned_loads_bigquery_test",
         "//core:history_milestoned_loads_snowflake_test",
         # the identifier escaping measured on a live cloud (core/BUILD.bazel's identifier_escaping_cloud_probe, the
         # orchestrator's item 4, 2026-11-13): manual, external and local, a measurement run by hand -- an account's
@@ -1232,7 +1234,16 @@ test_suite(
     ],
 )
 
-# an ingest's files landed as history on Snowflake, its cases at once
+# an ingest's files landed as history on a cloud database, its cases at once
+test_suite(
+    name = "cloud_bigquery_history",
+    tags = ["manual"],
+    tests = [
+        "//core:history_loads_bigquery_test",
+        "//core:history_milestoned_loads_bigquery_test",
+    ],
+)
+
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],

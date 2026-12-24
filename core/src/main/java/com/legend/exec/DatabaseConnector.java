@@ -86,6 +86,20 @@ public interface DatabaseConnector {
      *  rule 1, the orchestrator's check of 2026-11-10). Each connector answers. */
     boolean takesTransactions();
 
+    /** Whether {@code failure} refuses a statement, which has then changed nothing, only because another program changes
+     *  the same table: on a database that has such a statement wait for no other, the runner waits, and sends it again
+     *  ({@code JdbcStatements}). No, by default: the database has it wait. */
+    default boolean lostItsTurn(SQLException failure) {
+        return false;
+    }
+
+    /** Whether its driver answers the rows of a statement that is a text of several, made after the changes the others
+     *  make, only to JDBC's {@code execute}, after their counts: a read of typed rows is then sent so, and reads the first
+     *  answer of rows. No, by default: its {@code executeQuery} answers them. */
+    default boolean answersRowsAfterCounts() {
+        return false;
+    }
+
     /** The rows a read of typed rows asks this database's driver to hold at a time ({@code Statement.setFetchSize}),
      *  where asking is what makes the driver read an answer as a cursor, row by row, rather than whole into memory
      *  before its first row; 0 where it is not asked: its driver reads as a cursor already, asking changes nothing, or

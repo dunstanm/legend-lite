@@ -44,6 +44,24 @@ public sealed interface ConnectionSpecification
         return platformMakes(spec) || spec instanceof EmbeddedH2;
     }
 
+    /** The schema {@code spec} puts a table in whose name says none; null where it names none, and its database's own
+     *  default is that. */
+    static @com.legend.base.Nullable String defaultSchema(ConnectionSpecification spec) {
+        return switch (spec) {
+            case BigQuery b -> b.defaultDataset();
+            case Trino t -> t.schema();
+            case InMemory m -> null;
+            case LocalFile f -> null;
+            case LocalH2 h -> null;
+            case EmbeddedH2 h -> null;
+            case StaticDatasource s -> null;
+            case Snowflake s -> null;
+            case Spanner s -> null;
+            case Databricks d -> null;
+            case Deephaven d -> null;
+        };
+    }
+
     /**
      * In-memory database connection (DuckDB / SQLite / H2). No configuration.
      * Pure: {@code specification: InMemory {};}.

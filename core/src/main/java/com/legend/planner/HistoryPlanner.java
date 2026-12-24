@@ -9,6 +9,7 @@ import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
 import com.legend.database.Databases;
+import com.legend.executionplan.ConnectionSpecification;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.json.Json;
@@ -112,15 +113,16 @@ public final class HistoryPlanner {
         }
         IngestDefinition declared = ctx.findIngest(ingest).orElseThrow();
         SqlDialect dialect = Databases.dialect(connection.databaseType());
+        boolean straight = !(landingOn(connection.databaseType()) instanceof LandingInOneText text) || text.readsIntoATable();
         String group = declared.ingest().datasetGroup();
         List<Landing> landings = new ArrayList<>();
         for (Protocol.PIngestDataset d : declared.ingest().datasets()) {
             if (datasets.contains(d.name())) {
                 SqlDdl.CreateTable table = Ddl.createTable(ctx.findOwnTableDefinition(ingest, d.name()).orElseThrow(), group);
-                landings.add(new Landing(table, tableOf(declared, d, connection.databaseType()), STAGED + (landings.size() + 1),
+                landings.add(new Landing(table, tableOf(declared, d, connection), STAGED + (landings.size() + 1),
                         WrittenTimes.of(declared, table, dialect.timestampColumnDigits()), Objects.requireNonNull(files.get(
                                 d.name())), change(declared, d, mayBeEmpty.contains(d.name())),
-                        d.storageLayoutClusterColumns()));
+                        d.storageLayoutClusterColumns(), straight));
             }
         }
         // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
@@ -138,9 +140,10 @@ public final class HistoryPlanner {
 
     /** A dataset's table as the model declares it, the name {@link #METADATA} records it by ({@link #tableOf}), the name of
      *  what its file is read into, how its files write each date and time, the file its rows of this batch are in, what
-     *  they do to the rows it keeps, and the columns the model has it sorted by. */
+     *  they do to the rows it keeps, the columns the model has it sorted by, and whether its database reads a file
+     *  {@code straight} into a table it keeps. */
     private record Landing(SqlDdl.CreateTable table, String name, String staged, Map<String, BatchLanding.Written> dates,
-            DataRef file, Change change, List<String> order) {
+            DataRef file, Change change, List<String> order, boolean straight) {
 
         /** The dataset's own columns. */
         List<SqlDdl.Column> own() {
@@ -183,9 +186,10 @@ public final class HistoryPlanner {
             return change.compares() ? new BatchLanding.Digest(column(IngestWords.LAKE_DIGEST), own()) : null;
         }
 
-        /** Its file's rows wait in the session, to be compared with those its table keeps or to be put in order. */
+        /** Its file's rows wait in the session, to be compared with those its table keeps or to be put in order, or since
+         *  its database reads none straight into a table it keeps. */
         boolean waits() {
-            return change.compares() || !order.isEmpty();
+            return change.compares() || !order.isEmpty() || !straight;
         }
 
         /** What its table is kept sorted by: what the model says, a time by its day; or else, where its rows are compared, its
@@ -275,13 +279,13 @@ public final class HistoryPlanner {
     /** The one name of the table {@code d} of {@code ingest} is kept in on a database of {@code type}, which
      *  {@link #METADATA} records it by: after its dataset group's, unless that is the schema a bare name is in anyway;
      *  in lower case, since a database reads a bare name in any. */
-    static String tableOf(IngestDefinition ingest, Protocol.PIngestDataset d, ConnectionDefinition.DatabaseType type) {
-        return tableOf(ingest.ingest().datasetGroup(), d.name(), type);
-    }
-
-    private static String tableOf(@Nullable String group, String name, ConnectionDefinition.DatabaseType type) {
-        return (group == null || group.equalsIgnoreCase(landingOn(type).defaultSchema()) ? name : group + "." + name)
-                .toLowerCase(Locale.ROOT);
+    static String tableOf(IngestDefinition ingest, Protocol.PIngestDataset d, ConnectionDefinition connection) {
+        String group = ingest.ingest().datasetGroup();
+        String bare = landingOn(connection.databaseType()).defaultSchema();
+        if (bare == null) {
+            bare = ConnectionSpecification.defaultSchema(ConnectionPlans.of(connection).specification());
+        }
+        return (group == null || group.equalsIgnoreCase(bare) ? d.name() : group + "." + d.name()).toLowerCase(Locale.ROOT);
     }
 
     private static BatchLanding landingOn(ConnectionDefinition.DatabaseType type) {
@@ -316,6 +320,14 @@ public final class HistoryPlanner {
         for (String name : names) {
             if (added.stream().anyMatch(name::equalsIgnoreCase)) {
                 return "declares the column " + name + ", which its history adds";
+            }
+        }
+        if (landingOn(type) instanceof LandingInOneText text) {
+            for (String name : names) {
+                if (text.namesItsOwn(name)) {
+                    return "declares the column " + name + ", which a load's own statements on a " + type
+                            + " database would read for a name of theirs";
+                }
             }
         }
         int longest = landingOn(type).longestName();
@@ -591,6 +603,33 @@ public final class HistoryPlanner {
          *  row whose key it holds again is updated, unless it is just as it was; any other it ends is terminated; the rest of
          *  what it holds is inserted. Each reads the one row of {@code from}. */
         record Counts(SqlSource from, SqlExpr brought, SqlExpr inserted, SqlExpr updated, SqlExpr terminated) {
+        }
+
+        /** What this batch will do to {@code l}'s table, counted before the change, from the open rows in its scope and the
+         *  staged ones, so a long history costs nothing. */
+        final Counts before(Landing l) {
+            List<SqlSelect.Projection> brought = new ArrayList<>(List.of(counted("n")));
+            SqlExpr n = inner("c", "n");
+            if (!(l.change() instanceof Change.Milestoned m)) {
+                return new Counts(tally("c", staged(l), null, brought), n, n, none(), none());
+            }
+            SqlExpr again = inner("k", "again");
+            SqlExpr updated = again;
+            SqlExpr held = n;
+            List<SqlSelect.Projection> kept = new ArrayList<>(List.of(counted("kept"), counted("again", staged(
+                    l.key().getFirst().name()))));
+            if (m.compares()) {
+                kept.add(counted("same", oneWhere(same(List.of(l.column(IngestWords.LAKE_DIGEST))))));
+                updated = minus(again, inner("k", "same"));
+            }
+            if (m.deletes() != null) {
+                brought.add(counted("held", oneWhere(not(marked(m.deletes())))));
+                held = inner("c", "held");
+            }
+            SqlSource changes = tally("k", new SqlSource.Join(read(kept(l), "t"), staged(l), SqlSource.Join.Kind.LEFT,
+                    held(m, same(l.key()))), inScope(l, m, open()), kept);
+            return new Counts(cross(tally("c", staged(l), null, brought), changes), n, minus(held, again), updated,
+                    minus(inner("k", "kept"), again));
         }
 
         /** The dataset's row of this batch. */
@@ -919,32 +958,9 @@ public final class HistoryPlanner {
             return new SqlExpr.Exists(select(batch(), null, List.of(one())));
         }
 
-        /** {@inheritDoc} Counted before the change, from the open rows in its scope and the staged ones, so a long history
-         *  costs nothing. */
         @Override
         Counts counts(Landing l) {
-            List<SqlSelect.Projection> brought = new ArrayList<>(List.of(counted("n")));
-            SqlExpr n = inner("c", "n");
-            if (!(l.change() instanceof Change.Milestoned m)) {
-                return new Counts(tally("c", staged(l), null, brought), n, n, none(), none());
-            }
-            SqlExpr again = inner("k", "again");
-            SqlExpr updated = again;
-            SqlExpr held = n;
-            List<SqlSelect.Projection> kept = new ArrayList<>(List.of(counted("kept"), counted("again", staged(
-                    l.key().getFirst().name()))));
-            if (m.compares()) {
-                kept.add(counted("same", oneWhere(same(List.of(l.column(IngestWords.LAKE_DIGEST))))));
-                updated = minus(again, inner("k", "same"));
-            }
-            if (m.deletes() != null) {
-                brought.add(counted("held", oneWhere(not(marked(m.deletes())))));
-                held = inner("c", "held");
-            }
-            SqlSource changes = tally("k", new SqlSource.Join(read(kept(l), "t"), staged(l), SqlSource.Join.Kind.LEFT,
-                    held(m, same(l.key()))), inScope(l, m, open()), kept);
-            return new Counts(cross(tally("c", staged(l), null, brought), changes), n, minus(held, again), updated,
-                    minus(inner("k", "kept"), again));
+            return before(l);
         }
 
         private void ddl(SqlDdl statement) {
@@ -984,8 +1000,8 @@ public final class HistoryPlanner {
 
         @Override
         List<ExecutionPlan.Node> steps() {
-            LoadSteps.Builder files = new LoadSteps.Builder().statement(landing.enters(schema(), landings.stream().map(
-                    InOneText::sent).toList()));
+            LoadSteps.Builder files = new LoadSteps.Builder();
+            landing.enters(schema(), landings.stream().map(InOneText::sent).toList()).forEach(files::statement);
             landings.forEach(l -> files.add(LoadSteps.sent(l.file(), landing.place(sent(l)))));
 
             if (!zones.isEmpty()) {
@@ -993,7 +1009,8 @@ public final class HistoryPlanner {
             }
             landings.forEach(this::read);
             acts.add(new LandingInOneText.Act.Own(metadata));
-            landings.forEach(l -> acts.add(new LandingInOneText.Act.Kept(kept(l), l.laid())));
+            landings.forEach(l -> acts.add(new LandingInOneText.Act.Kept(kept(l), l.laid(),
+                    l.change() instanceof Change.Append ? null : l.open())));
             List<LandingInOneText.Act> before = gathered();
             landings.forEach(l -> refuse(Stream.concat(l.waits() ? empty(l) : Stream.of(), again(l)).toList()));
             List<LandingInOneText.Act> asked = gathered();
@@ -1031,6 +1048,11 @@ public final class HistoryPlanner {
         }
 
         private void land(Landing l) {
+            if (!landing.readsIntoATable()) {
+                record(l);
+                merge(l);
+                return;
+            }
             if (l.waits()) {
                 merge(l);
             } else {
@@ -1136,9 +1158,13 @@ public final class HistoryPlanner {
         }
 
         /** {@inheritDoc} Counted after the change, by what this batch wrote: its number on each row it added, and the one before
-         *  on each it ended. */
+         *  on each it ended. Where every file's rows wait in the session, before it, from them: to look for what it wrote the
+         *  database may read all its table keeps. */
         @Override
         Counts counts(Landing l) {
+            if (!landing.readsIntoATable()) {
+                return before(l);
+            }
             SqlSource brought = tally("c", staged(l), null, List.of(counted("n")));
             SqlExpr n = inner("c", "n");
             if (l.change() instanceof Change.Append) {

@@ -562,6 +562,7 @@ legend_java_library(
         "//core:mongodb_connector",
         "//core:mongodb_planted",
         "//core:postgres_cells",
+        "//core:bigquery_cells",
         "//core:snowflake_cells",
         "//test-runner:test_runner",
     ],
