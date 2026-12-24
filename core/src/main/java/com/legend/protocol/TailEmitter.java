@@ -333,7 +333,7 @@ final class TailEmitter {
                     }
                     b.append(']');
                 }
-                times(b, format.times());
+                layout(b, format.layout(), format.times());
                 b.append('}');
             }
             b.append('}');
@@ -487,7 +487,35 @@ final class TailEmitter {
         b.append("]}");
     }
 
-    /** What a format says of its dates and times, each field where it is said. */
+    /** What a CSV format says of its layout and, for every column, of its dates and times: each field where it is said,
+     *  in the wire's order. */
+    private static void layout(StringBuilder b, Protocol.PIngestLayout l, Protocol.PIngestTimes t) {
+        said(b, "dateFormat", t.dateFormat());
+        said(b, "escapeCharacter", l.escapeCharacter());
+        said(b, "fieldDelimiter", l.fieldDelimiter());
+        if (l.headerRowsToSkipCount() != null) {
+            b.append(",\"headerRowsToSkipCount\":").append(l.headerRowsToSkipCount());
+        }
+        if (l.parseHeader() != null) {
+            b.append(",\"parseHeader\":").append(l.parseHeader());
+        }
+        said(b, "quoteCharacter", l.quoteCharacter());
+        said(b, "recordDelimiter", l.recordDelimiter());
+        if (l.replaceInvalidCharacters() != null) {
+            b.append(",\"replaceInvalidCharacters\":").append(l.replaceInvalidCharacters());
+        }
+        said(b, "timeZone", t.timeZone());
+        said(b, "timestampFormat", t.timestampFormat());
+    }
+
+    private static void said(StringBuilder b, String field, @com.legend.base.Nullable String value) {
+        if (value != null) {
+            b.append(",\"").append(field).append("\":");
+            ProtocolEmitter.str(b, value);
+        }
+    }
+
+    /** What a column's override says of its dates and times, each field where it is said. */
     private static void times(StringBuilder b, Protocol.PIngestTimes t) {
         if (t.dateFormat() != null) {
             b.append(",\"dateFormat\":");

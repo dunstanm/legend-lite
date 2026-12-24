@@ -166,8 +166,8 @@ def family(name: str) -> str:
     table = {"A": "mapping", "B": "mapping", "C2": "mapping", "C5": "mapping", "D": "store", "E2": "model-to-model",
              "E3": "cross-store", "E4": "mapping", "E5": "relation mapping", "E6": "mapping", "U": "mapping",
              "O9": "store", "S9": "semi-structured", "Q": "query", "Q4": "query", "M3": "milestoning",
-             "M5": "model-to-model", "R6": "relation mapping", "C8": "constraints", "T8": "tests", "CM": "class mapping",
-             "NJ": "nested JSON"}
+             "M5": "model-to-model", "R6": "relation mapping", "C8": "constraints", "T8": "tests", "V8": "service",
+             "CM": "class mapping", "NJ": "nested JSON"}
     for key in (code, code[0]):
         if key in table:
             return table[key]

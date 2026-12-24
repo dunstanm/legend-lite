@@ -1,6 +1,7 @@
 package com.legend.compiler.spec;
 
 import com.legend.error.NotImplementedException;
+import com.legend.error.CatalogFeature;
 import com.legend.error.CompileKind;
 import com.legend.error.TypeInferenceException;
 import com.legend.model.ServiceDefinition;
@@ -157,7 +158,8 @@ final class FromChecker {
      *  {@code meta::legend::service::get}, in its words where the key names none). */
     private static List<TypedPackageableRef> ofEnvironment(Typer t, TypedNativeCall get, UnaryOperator<TypedSpec> lets) {
         if (!(lets.apply(get.args().get(0)) instanceof TypedPackageableRef named)) {
-            throw new NotImplementedException("an execution environment that is not named where it is read is not"
+            throw new NotImplementedException(CatalogFeature.EXECUTION_ENVIRONMENT,
+                    "an execution environment that is not named where it is read is not"
                     + " supported yet");
         }
         List<ServiceDefinition.KeyedExecution> executions = t.model().findExecutionEnvironment(named.fullPath())
@@ -180,7 +182,8 @@ final class FromChecker {
                 .findFirst().orElseThrow(() -> new TypeInferenceException(CompileKind.ENVIRONMENT_KEY_UNKNOWN,
                         List.of(grouped ? "sub key" : "key", key, named.fullPath())));
         if (execution.mapping() == null || execution.runtime() == null) {
-            throw new NotImplementedException("the execution environment " + named.fullPath() + " gives '" + key
+            throw new NotImplementedException(CatalogFeature.EXECUTION_ENVIRONMENT,
+                    "the execution environment " + named.fullPath() + " gives '" + key
                     + "' its runtime in place or by components, which is not supported yet");
         }
         return List.of(
@@ -201,7 +204,8 @@ final class FromChecker {
         if (value instanceof TypedCString key) {
             return key.value();
         }
-        throw new NotImplementedException("the execution environment " + environment.fullPath()
+        throw new NotImplementedException(CatalogFeature.EXECUTION_ENVIRONMENT,
+                    "the execution environment " + environment.fullPath()
                 + " is read by a key that is not a written String, which is not supported yet");
     }
 

@@ -121,24 +121,46 @@ public record DataRef(Namespace namespace, String name, String digest, long size
     }
 
     /**
-     * Comma-separated text, UTF-8, its first record a header (the user's ruling, 2026-11-09, decision 6): the cells by
-     * upstream's rule (legend-pure's {@code loadCsvToDbTable}: Commons CSV 1.5's {@code EXCEL}, an empty cell NULL),
-     * read by the database's own reader (A3; the SQL-text replay's too since B2b). A record whose width is not the header's is refused, never
-     * padded or cut. Its options are a small closed set, each added when a real file needs one with the default's
-     * value as its default (decision 6); today the delimiter and the quote, each the default's.
+     * Delimited text, UTF-8 (the user's ruling, 2026-11-09, decision 6): the cells by upstream's rule (legend-pure's
+     * {@code loadCsvToDbTable}: Commons CSV 1.5's {@code EXCEL}, an empty cell NULL), read by the database's own reader
+     * (A3; the SQL-text replay's too since B2b). A record whose width is not its table's is refused, never padded or cut.
+     * Its options are a small closed set, each added when a real file needs one with the default's value as its default
+     * (decision 6).
      *
      * @param delimiter the cell separator
-     * @param quote     the quote that opens and closes a quoted cell, doubled inside one
+     * @param quote     the character that opens and closes a quoted cell, or null where no cell is quoted
+     * @param escape    the character a quoted cell writes before a quote, and before itself; null where it writes the
+     *                  quote twice
+     * @param header    whether the file's first record is a header, which the database's own reader reads: it is no row
+     * @param skipped   how many lines at the file's top are left out before anything is read; none where it has a header
      */
-    public record Csv(char delimiter, char quote) implements Format {
+    public record Csv(char delimiter, @com.legend.base.Nullable Character quote,
+                      @com.legend.base.Nullable Character escape, boolean header, int skipped) implements Format {
 
-        /** The default, upstream's: a comma, a double quote. */
+        /** The default, upstream's: a comma, a double quote written twice inside a cell, a header. */
         public static final Csv DEFAULT = new Csv(',', '"');
 
+        /** A header, and a quote written twice inside a cell. */
+        public Csv(char delimiter, char quote) {
+            this(delimiter, quote, null, true, 0);
+        }
+
         public Csv {
-            if (delimiter == quote || delimiter == '\n' || delimiter == '\r' || quote == '\n' || quote == '\r') {
-                throw new IllegalArgumentException("a CSV format's delimiter and quote are two characters, neither a"
-                        + " line break: '" + delimiter + "', '" + quote + "'");
+            for (Character c : java.util.Arrays.asList(delimiter, quote, escape)) {
+                if (c != null && (c == '\n' || c == '\r')) {
+                    throw new IllegalArgumentException("a CSV format's delimiter, quote and escape are no line break");
+                }
+            }
+            if (quote != null && quote == delimiter || escape != null && (escape == delimiter || quote == null)) {
+                throw new IllegalArgumentException("a CSV format's delimiter is neither its quote nor its escape, and one"
+                        + " with an escape has a quote: '" + delimiter + "', " + quote + ", " + escape);
+            }
+            if (skipped < 0 || header && skipped > 0) {
+                throw new IllegalArgumentException("a CSV format leaves out no fewer than 0 lines, and none where it has"
+                        + " a header: " + skipped);
+            }
+            if (escape != null && escape.equals(quote)) {
+                escape = null;
             }
         }
     }
