@@ -61,7 +61,9 @@ class DriverTimeoutsTest {
             DatabaseType.Trino, "its requests: its driver asks for a query's state again and again, each request with a"
                     + " timeout of its own",
             DatabaseType.MongoDB, "its driver's own keepalive: asked after 2 minutes, 9 times, 10 seconds apart",
-            DatabaseType.Snowflake, "its requests, once HTTP_CLIENT_SOCKET_TIMEOUT is set (WAITS)");
+            DatabaseType.Snowflake, "its requests, once HTTP_CLIENT_SOCKET_TIMEOUT is set (WAITS)",
+            DatabaseType.BigQuery, "its requests: its driver asks for a job's state again and again, each request with a"
+                    + " timeout of its own, 20 seconds as the driver comes");
 
     /** A session on {@code type}'s server at {@code port} of this machine, or null where no connector opens one over a
      *  network. */
@@ -76,11 +78,15 @@ class DriverTimeoutsTest {
                     + "/?ssl=off&user=u&password=p"));
             case MongoDB -> () -> connector(type).open(ConnectionPlans.of(new ConnectionDefinition("t::C", null, type,
                     here, new AuthenticationSpec.UsernamePassword("u", "systemproperties:user.name"))));
+            // its specification names a project, never a host: its driver's own setting says where its requests go
+            case BigQuery -> opened(type, new Sessions.Opening.Url(((Sessions.Opening.Url) opening(type,
+                    new ConnectionSpecification.BigQuery("p", "d"))).url() + "OAuthType=2;OAuthAccessToken=t;"
+                    + "EndpointOverrides=BIGQUERY=http://127.0.0.1:" + port + ";"));
             // in this process
             case DuckDB, SQLite -> null;
             // no connector opens one
-            case DB2, MemSQL, Sybase, SybaseIQ, Composite, SqlServer, Hive, Presto, BigQuery, Redshift, Databricks,
-                    Spanner, Athena, Oracle, ClickHouse, Aurora, Deephaven, Kafka, Files, Simulated -> null;
+            case DB2, MemSQL, Sybase, SybaseIQ, Composite, SqlServer, Hive, Presto, Redshift, Databricks, Spanner,
+                    Athena, Oracle, ClickHouse, Aurora, Deephaven, Kafka, Files, Simulated -> null;
         };
     }
 
