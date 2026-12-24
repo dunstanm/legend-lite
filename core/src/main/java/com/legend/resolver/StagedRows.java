@@ -110,7 +110,7 @@ public final class StagedRows {
         while (!work.isEmpty()) {
             com.legend.compiler.spec.typed.TypedSpec n = work.poll();
             if (n instanceof TypedTableReference tr) {
-                stores.add(tr.store());
+                stores.add(tr.connectedStore());
             }
             work.addAll(n.children());
         }

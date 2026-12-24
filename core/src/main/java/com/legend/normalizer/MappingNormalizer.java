@@ -4,6 +4,7 @@ import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.SynthFqn;
+import com.legend.error.CatalogFeature;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
@@ -32,6 +33,7 @@ import com.legend.model.PropertyMapping;
 import com.legend.protocol.Realization;
 import com.legend.model.RelationalOperation;
 import com.legend.model.SynthHat;
+import com.legend.model.Withheld;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.CBoolean;
@@ -448,10 +450,10 @@ public final class MappingNormalizer {
                         // undefined (poisoned); the SET itself still
                         // realizes (H5) via the set-discriminated binding.
                         ledger.poison(new PoisonKey.ForClass(cm.className()),
-                                "class is mapped through multiple set IDs;"
+                                new Withheld("class is mapped through multiple set IDs;"
                                         + " .all() over multi-set mappings"
                                         + " (implicit union) is a roadmap"
-                                        + " feature");
+                                        + " feature", CatalogFeature.SEVERAL_SETS));
                     }
                     String invalidSet = pp.invalidReason(cm);
                     if (invalidSet != null) {
@@ -493,7 +495,7 @@ public final class MappingNormalizer {
                             ledger.strictErrors.add(e);
                         }
                         ledger.poison(new PoisonKey.ForSet(cm.className(),
-                                ResolvedMapping.idOf(cm)), String.valueOf(e.getMessage()));
+                                ResolvedMapping.idOf(cm)), Withheld.by(e));
                     }
                 }
                 continue;
@@ -525,7 +527,7 @@ public final class MappingNormalizer {
                 // recorded reason (loud at use, never silent).
                 // The full message rides on the poison and surfaces via
                 // StoreResolver's 0-binder error.
-                ledger.poison(new PoisonKey.ForClass(cm.className()), String.valueOf(e.getMessage()));
+                ledger.poison(new PoisonKey.ForClass(cm.className()), Withheld.by(e));
                 continue;
             }
             lifted.add(fn);
@@ -606,7 +608,7 @@ public final class MappingNormalizer {
                         AssociationSynthesis.resolveAssociation(model, md, am)
                                 .map(a -> a.qualifiedName())
                                 .orElse(am.associationName())),
-                        String.valueOf(e.getMessage()));
+                        Withheld.by(e));
                 continue;
             }
             if (fn != null) {
@@ -1436,7 +1438,7 @@ public final class MappingNormalizer {
             if (pb.explode()) {
                 // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
                 throw new NotImplementedException(
-                        "M2M explosion '" + pb.propertyName() + "*' is a"
+                        CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "M2M explosion '" + pb.propertyName() + "*' is a"
                       + " roadmap feature (index-aligned zip fan-out — one"
                       + " target instance per source element); mapping="
                       + md.qualifiedName());
@@ -1447,7 +1449,7 @@ public final class MappingNormalizer {
                 // source values as enum names, silently wrong; a gap of lite's,
                 // refused when a query needs it (the normalizer on demand, 2026-12-16)
                 throw new NotImplementedException(
-                        "M2M enum transformer 'EnumerationMapping "
+                        CatalogFeature.M2M_ENUMERATION, "M2M enum transformer 'EnumerationMapping "
                       + pb.enumMappingId() + "' on '" + pb.propertyName()
                       + "' is a roadmap feature (source-value decode on"
                       + " the M2M read); mapping=" + md.qualifiedName());
@@ -2079,8 +2081,7 @@ public final class MappingNormalizer {
         // the table a string — the same shapes #>{db.TABLE}# produces, so
         // TableReferenceChecker serves both surfaces.
         Pipeline p = new Pipeline(sourceOverride != null ? sourceOverride
-                : Calls.platform("tableReference",
-                        List.of(new PackageableElementPtr(mainDb), new CString(mainTable))),
+                : Calls.tableRead(mainDb, mainTable),
                 ledger, md.views());
         UnionSynthesis.classifyUnionRoutes(md, rcm, model, p);
 
@@ -3198,7 +3199,7 @@ public final class MappingNormalizer {
         List<com.legend.protocol.spec.NewInstance.KeyBinding> bindings = new ArrayList<>(fields.size() + again.size());
         fields.forEach((name, key) -> bindings.add(new com.legend.protocol.spec.NewInstance.KeyBinding(name, key)));
         again.forEach((name, key) -> bindings.add(new com.legend.protocol.spec.NewInstance.KeyBinding(name, key)));
-        return Calls.platform("new", List.of(
+        return Calls.carrier(AppliedFunction.NEW, List.of(
                 new PackageableElementPtr(fqnNN),
                 new NewInstance(fqnNN, List.of(), bindings)));
     }

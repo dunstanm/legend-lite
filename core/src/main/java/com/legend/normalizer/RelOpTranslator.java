@@ -3,6 +3,7 @@ package com.legend.normalizer;
 import com.legend.compiler.spec.Calls;
 import com.legend.builtin.DynaFn;
 import com.legend.builtin.Pure;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.protocol.TypeExpression;
 import com.legend.model.ComparisonOp;
@@ -784,7 +785,7 @@ final class RelOpTranslator {
             case TRANSLATED -> throw new IllegalStateException("dynafunction '" + call.name()
                     + "' is declared TRANSLATED but no translator arm rewrote it");
             case UNSUPPORTED -> throw new com.legend.error.NotImplementedException(
-                    "engine dynafunction '" + call.name() + "' is not supported by this platform yet (DynaFn."
+                    CatalogFeature.DYNAFUNCTION, "engine dynafunction '" + call.name() + "' is not supported by this platform yet (DynaFn."
                     + d.name() + "; the engine's dialects that register it: docs/engine-dynafunctions.tsv)");
         };
     }

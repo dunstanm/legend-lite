@@ -59,6 +59,7 @@ RelationApiIntegrationTest$SelectProjectTests#testProjectStructArrayWithEmptyArr
 RelationalMappingIntegrationTest$GapFeatures#testSchemaTable	measured 2026-10-29: [SQLITE_ERROR] SQL error or missing database (near "SCHEMA": syntax error)
 StagedRowsTest#aDeleteOfTheRowsAnotherRelationNames	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 StagedRowsTest#aStagedLetHoldsItsRowsAcrossTheWritesAfterIt	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
+StoreSubstitutionIntegrationTest#aWriteAndAStagedLetGoThereToo	measured 2026-12-24: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post
 StoreWritesExecutionTest#aLetTheWritesWouldChangeIsRefusedByName	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 TypeConversionCheckerTest$SqlGeneration#testPivotCastFilterSql	measured 2026-10-29: Should contain PIVOT keyword: SELECT t1.city AS city, t1."2011__|__total" AS "2011__|__total", t1."2012__|__total" AS "2
 # 2026-11-15 (the D part 1 audit's S4): the next two re-measured -- a product raise carries its where after its kind's

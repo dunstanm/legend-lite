@@ -40,8 +40,7 @@ final class StressSuites {
             Path rowsDir, Path outDir) {}
 
     /** The verdicts, one line per test ({@code service / suite / test :: reason}); {@code notRun} holds the tests of
-     *  the corpus no runner here takes: a mapping's legacy ones, a function's, and those of the files lite
-     *  leaves out. */
+     *  the corpus no runner here takes: a mapping's legacy ones, and those of the files lite leaves out. */
     record Result(List<String> pass, List<String> fail, List<String> skipped, List<String> notRun) {}
 
     static Result run(Config c) throws Exception {
@@ -65,11 +64,12 @@ final class StressSuites {
                 .filter(el -> el.qualifiedName().startsWith("stress::")
                         && (el instanceof com.legend.model.ServiceDefinition svc && svc.testSuites() != null
                                 || el instanceof com.legend.model.LegacyMappingDefinition m
-                                        && !m.tests().suites().isEmpty()))
+                                        && !m.tests().suites().isEmpty()
+                                || el instanceof com.legend.model.FunctionDefinition f && !f.testSuites().isEmpty()))
                 .sorted(Comparator.comparing(com.legend.model.PackageableElement::qualifiedName))
                 .toList();
         if (testables.isEmpty()) {
-            throw new IllegalStateException("no stress:: services or mappings with test suites");
+            throw new IllegalStateException("no stress:: services, mappings or functions with test suites");
         }
 
         String only = c.only();
@@ -93,6 +93,8 @@ final class StressSuites {
         String suffix = backend == TestBackends.platform() ? "" : "-" + backend.name();
         System.out.println("[suites] sessions: " + policy + " on " + sessionType);
         List<String> pass = new ArrayList<>(), fail = new ArrayList<>(), skipped = new ArrayList<>();
+        // a failed test the product refused for a feature it names: the test, a tab, the feature's id
+        List<String> refused = new ArrayList<>();
         Map<String, Integer> failBuckets = new TreeMap<>();
         long execNs = 0;
         List<ServiceTestRunner.Result> slow = new ArrayList<>();
@@ -136,6 +138,10 @@ final class StressSuites {
                         case PASS -> pass.add(line);
                         case FAIL -> {
                             fail.add(line);
+                            if (r.feature() != null) {
+                                refused.add(r.testable() + " / " + r.suiteId() + " / " + r.testId() + "\t"
+                                        + r.feature().id());
+                            }
                             failBuckets.merge(bucket(r.reason()), 1, Integer::sum);
                         }
                         case SKIPPED -> skipped.add(line);
@@ -148,6 +154,7 @@ final class StressSuites {
         }
         Files.write(c.outDir().resolve("stress-suites-pass" + suffix + ".txt"), pass);
         Files.write(c.outDir().resolve("stress-suites-fail" + suffix + ".txt"), fail);
+        Files.write(c.outDir().resolve("stress-suites-refused" + suffix + ".txt"), refused);
         Files.write(c.outDir().resolve("stress-suites-skipped" + suffix + ".txt"), skipped);
         List<String> notRun = notRun(module.model(), only);
         Files.write(c.outDir().resolve("stress-suites-notrun" + suffix + ".txt"), notRun);
@@ -171,7 +178,7 @@ final class StressSuites {
     }
 
     /** The corpus's tests this run never starts, one line each as a verdict's: the {@code stress::} mappings' legacy
-     *  ones and the functions' in the model, and every test of the files left out, each parsed alone. */
+     *  ones in the model, and every test of the files left out, each parsed alone. */
     private static List<String> notRun(com.legend.model.ParsedModel model, String only) throws Exception {
         List<String> out = new ArrayList<>();
         tests(model.elements(), true, "", out);
@@ -209,7 +216,7 @@ final class StressSuites {
                 for (var test : m.tests().legacy()) {
                     out.add(m.qualifiedName() + " / legacy / " + test.name() + " :: a mapping's legacy test" + where);
                 }
-            } else if (el instanceof com.legend.model.FunctionDefinition f) {
+            } else if (el instanceof com.legend.model.FunctionDefinition f && !suitesRan) {
                 for (var suite : f.testSuites()) {
                     for (var test : suite.tests()) {
                         out.add(f.qualifiedName() + " / " + (suite.id() == null ? "default" : suite.id()) + " / "
