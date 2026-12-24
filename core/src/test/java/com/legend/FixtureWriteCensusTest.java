@@ -149,8 +149,17 @@ class FixtureWriteCensusTest {
      *  rebuilt with a lock for each ingest): the test that a load waits for its own ingest's alone holds that ingest's
      *  lock in a session of its own, by an UPDATE that changes nothing and is rolled back. 977 -> 975 (2026-12-23,
      *  the parity climb): NullSemanticsTest's table and rows are its model's, loaded by the product's own row load
-     *  (testbackend.Fixture.seed), for the two tables its navigations read beside it. */
-    private static final int CEILING = 975;
+     *  (testbackend.Fixture.seed), for the two tables its navigations read beside it. 975 -> 982 (2026-12-24, access
+     *  points deployed as views: docs/designs/2026-12-23-access-points-as-views.md): what the readers of a deployed view
+     *  need that no model's data says -- on DuckDB a schema of the reader's own with a table named as the view's
+     *  (DeployedAccessPointsDuckDbTest, 2), on Postgres the readers' roles dropped (DeployedAccessPointsPostgresTest, 1),
+     *  on Snowflake each test's schemas dropped and the suite's session sent its rows' format, a reader's time zone and
+     *  first day of the week, and lite's own again (DeployedAccessPointsSnowflakeTest, 4). 982 -> 985 (2026-12-24, the
+     *  same step, the rule its review asked for, that a view's text leans on nothing a session of lite's sets): the
+     *  stranger who reads every function such a text may hold has every setting another way than lite's, which on
+     *  Snowflake is the suite's one session set so, lite's own put back and its date forms taken off again
+     *  (DeployedAccessPointsSnowflakeTest, 7). */
+    private static final int CEILING = 985;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -180,6 +189,12 @@ class FixtureWriteCensusTest {
             // 2026-12-13, the serving path's step 6 (PR #276, a budget per engine): a load past an engine's share of
             // memory shown spilling to its folder needs some 400 MB generated in the engine itself (one CREATE ... AS
             // SELECT from range), which no model's data says
+            // 2026-12-24, access points deployed as views: a reader's own schema, roles and session (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/DeployedAccessPointsDuckDbTest.java", 2),
+            Map.entry("core/src/test/java/com/legend/exec/DeployedAccessPointsPostgresTest.java", 1),
+            // 2026-12-24, the same step: 7 with the stranger's session, which sets what a session of lite's sets another
+            // way, puts lite's own back and takes its date forms off again (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/DeployedAccessPointsSnowflakeTest.java", 7),
             Map.entry("core/src/test/java/com/legend/exec/DuckDbEngineBudgetTest.java", 1),
             // 2026-12-23, history loads on Snowflake: each test's own schema there, made and dropped, and its session's
             // formats (the ceiling's note)

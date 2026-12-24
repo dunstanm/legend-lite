@@ -284,6 +284,18 @@ public enum SqlFn {
         RAISING_WITHIN_CAPACITY = java.util.Collections.unmodifiableSet(within);
     }
 
+    /** The functions whose answer can follow the session that runs them, on some database: its clock, its user, its time
+     *  zone, the day its weeks begin, how it writes a date, a time or a Float as text and how it reads one. Every other
+     *  function answers the same in every session by what it is. A text a database keeps (a view's, a function's) is read
+     *  by any session, so a dialect writes one of these there only where its own writing of it follows no session
+     *  ({@code AnsiSqlRenderer#keptAsWritten}); {@code KeptTextSessionsTest} holds every function to this list or to
+     *  its own of those that follow none. */
+    public static final java.util.Set<SqlFn> MAY_FOLLOW_A_SESSION = java.util.Collections.unmodifiableSet(
+            java.util.EnumSet.of(TODAY, NOW, CURRENT_USER_FN, EXTRACT, DATE_TRUNC_DAY, MAKE_DATE, MAKE_TIMESTAMP, DATE_TRUNC,
+                    ADD_INTERVAL, ADD_INTERVAL_TEMPORAL, DATE_DIFF, TIME_BUCKET, TIMEZONE, DATE_AT_TIME, EPOCH_NS, FROM_EPOCH_NS,
+                    EPOCH_SECONDS, EPOCH_MS, FROM_EPOCH_SECONDS, FROM_EPOCH_MS, DAYNAME, MONTHNAME, STRFTIME, STRPTIME,
+                    PARSE_DATE, FORMAT, DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, FLOAT_FULL_TEXT));
+
     /** The functions that may leave an argument unevaluated on SOME dialect: AND, OR and COALESCE (SQL promises no
      *  order of evaluation), and every function a dialect renders with a branch -- a CASE, ClickHouse's
      *  {@code if}/{@code multiIf} (its short_circuit_function_evaluation), an IIF, an IF or a DECODE -- read from each

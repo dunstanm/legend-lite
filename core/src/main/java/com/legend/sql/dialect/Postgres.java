@@ -255,6 +255,60 @@ public class Postgres extends AnsiSqlRenderer {
         return new PostgresBatchLanding(new Postgres());
     }
 
+    @Override
+    public DeployedViews deployedViews() {
+        return new PostgresDeployedViews(new Postgres());
+    }
+
+    /** {@inheritDoc} A session sets its time zone and how it writes a date: each of these is written over a date or a
+     *  time that holds no zone ({@link #naive}) with its format in its text, and today by its own form. */
+    @Override
+    protected java.util.Set<SqlFn> keptAsWritten() {
+        return KEPT_AS_WRITTEN;
+    }
+
+    private static final java.util.Set<SqlFn> KEPT_AS_WRITTEN = java.util.Collections.unmodifiableSet(java.util.EnumSet.of(
+            SqlFn.TODAY, SqlFn.NOW, SqlFn.EXTRACT, SqlFn.DATE_TRUNC_DAY, SqlFn.DATE_TRUNC, SqlFn.ADD_INTERVAL,
+            SqlFn.ADD_INTERVAL_TEMPORAL, SqlFn.DATE_DIFF, SqlFn.TIME_BUCKET, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP,
+            SqlFn.STRFTIME, SqlFn.EPOCH_MS));
+
+    /** {@inheritDoc} A date's and a date-time's text are their digits as a session of lite's writes them, whatever
+     *  DateStyle the reader's has; a text read as a date is not written so far. */
+    @Override
+    protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c, @com.legend.base.Nullable SqlType from) {
+        if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.DATE) {
+            return writer.append("to_char(").piece(naive(c.value())).append(", 'YYYY-MM-DD')");
+        }
+        if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.TIMESTAMP) {
+            // the fraction to its last digit that is not zero, and none of a whole second
+            return writer.append("rtrim(rtrim(to_char(").expr(c.value(), 0).append(", 'YYYY-MM-DD HH24:MI:SS.US'), '0'), '.')");
+        }
+        return super.keptTextCast(writer, c, from);
+    }
+
+    @Override
+    protected String createView(com.legend.sql.SqlDdl.CreateView v) {
+        return "CREATE OR REPLACE VIEW " + keptName(v.schema(), v.name()) + " " + keptNames(v.columns()) + " AS "
+                + keptText(v.body(), List.of(), v.raises());
+    }
+
+    /** {@inheritDoc} Its body is read once, as it is made, so its tables are those found then; it runs with its
+     *  owner's rights, as a view does, so that a reader needs none on the tables behind it. */
+    @Override
+    protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
+        return "CREATE OR REPLACE FUNCTION " + keptName(f.schema(), f.name()) + "(" + f.parameters().stream().map(p ->
+                storedName(p.name(), false) + " " + castTypeName(p.type())).collect(java.util.stream.Collectors.joining(", "))
+                + ") RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
+                        + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
+                + ") LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC " + keptText(f.body(), f.parameters(), f.raises())
+                + "; END";
+    }
+
+    @Override
+    protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
+        return "$" + position;
+    }
+
     /** {@inheritDoc} The payload bound as one parameter, split by the database (the JSON pass, 2026-11-11: until then
      *  a session table in {@code pg_temp} its load made and its release dropped). */
     @Override
@@ -851,7 +905,7 @@ public class Postgres extends AnsiSqlRenderer {
             case UC_FIRST -> firstCharCased(writer, "upper", c.args(), parentPrec);
             case LC_FIRST -> firstCharCased(writer, "lower", c.args(), parentPrec);
             case BINARY_COLLATE -> writer.append("(").expr(c.args().get(0), 0).append(" COLLATE \"C\")");
-            case TODAY -> writer.append("current_date");
+            case TODAY -> writer.append(keptText() ? "CAST((now() AT TIME ZONE 'UTC') AS DATE)" : "current_date");
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DECIMAL_TO_TEXT -> writer.expr(varcharCast(c.args().get(0)), parentPrec);
             case BOOL_TO_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");
