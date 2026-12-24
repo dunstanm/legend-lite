@@ -702,6 +702,30 @@ class DeploymentPlannerTest {
         assertTrue(planOn(ctx, counted, "t::OnLake").contains("COUNT(*) OVER (PARTITION BY t0.ID) AS n"));
     }
 
+    /** A history target's table is the same table through any connection to its database: one that names the same
+     *  file, however its path is written, or the same account and database with a warehouse of the reader's own. */
+    @Test
+    void anAppendedDatasetsKeyIsNoKeyOnAnyConnectionToAHistoryTargetsDatabase() {
+        String lake = "type: DuckDB; specification: DuckDB { path: 'lake.duckdb'; }; auth: Test;";
+        assertTrue(QUERIED.contains(lake), "the history target's connection is written so");
+        String cloud = "type: Snowflake; specification: Snowflake { name: 'LAKE'; account: 'a'; warehouse: '%s';"
+                + " region: 'r'; cloudType: 'aws'; }; auth: SnowflakePublic { publicUserName: 'u';"
+                + " privateKeyVaultReference: 'k'; passPhraseVaultReference: 'p'; };";
+        String reader = """
+                ###Runtime
+                Runtime t::OnReader { mappings: [ ]; connections: [ t::DB: [ kept: t::Reader ] ]; }
+                """;
+        String[][] kept = {{lake, lake}, {lake, lake.replace("'lake", "'./lake")},
+                {cloud.formatted("w"), cloud.formatted("w")}, {cloud.formatted("w"), cloud.formatted("query_wh")}};
+        for (String[] k : kept) {
+            com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT
+                    + QUERIED.replace(lake, k[0]) + reader
+                    + "###Connection\nRelationalDatabaseConnection t::Reader { store: t::DB; " + k[1] + " }\n");
+            assertTrue(planOn(ctx, "|#I{t::Feed.TRADES}#->extend(over(~ID), ~n:{p,w,r|1}:y|$y->count())", "t::OnReader")
+                    .contains("COUNT(*) OVER (PARTITION BY"), k[1]);
+        }
+    }
+
     /** A mapping whose store is substituted by the deployment's reads the datasets the deployment loads. */
     @Test
     void aSubstitutedStoresTablesAreTheDeploymentsDatasets() {

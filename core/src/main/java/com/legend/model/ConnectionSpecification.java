@@ -41,6 +41,13 @@ public sealed interface ConnectionSpecification
         return null;
     }
 
+    /** What of the specification names its database, whoever opens it and with whatever settings of their own: two
+     *  connections of one type that agree on it read one database's tables. All of it, but for a kind that says
+     *  which of its parts are the reader's. */
+    default Object databaseIdentity() {
+        return this;
+    }
+
     /** A specification's test data: CSV blocks to seed, and SQL statements written in the database its connection
      *  declares; either may be absent. */
     record TestData(@com.legend.base.Nullable String csv, java.util.@com.legend.base.Nullable List<String> sqls) {
@@ -68,7 +75,19 @@ public sealed interface ConnectionSpecification
      * Local file-based database connection (e.g. DuckDB pointed at a file path).
      * Pure: {@code specification: LocalFile { path: '/tmp/db.duckdb'; };}.
      */
-    record LocalFile(String path) implements ConnectionSpecification {}
+    record LocalFile(String path) implements ConnectionSpecification {
+        /** The path, a step that goes nowhere passed over: {@code ./lake.duckdb} is {@code lake.duckdb}. */
+        @Override
+        public Object databaseIdentity() {
+            java.util.List<String> steps = new java.util.ArrayList<>();
+            for (String step : path.split("/")) {
+                if (!step.isEmpty() && !step.equals(".")) {
+                    steps.add(step);
+                }
+            }
+            return (path.startsWith("/") ? "/" : "") + String.join("/", steps);
+        }
+    }
 
     /** Local H2-style test datasource ({@code LocalH2 {}} or
      *  {@code LocalH2 { url: '...' }}). The engine's
@@ -127,7 +146,14 @@ public sealed interface ConnectionSpecification
             @com.legend.base.Nullable Boolean enableQueryTags,
             @com.legend.base.Nullable String organization,
             @com.legend.base.Nullable String role)
-            implements ConnectionSpecification {}
+            implements ConnectionSpecification {
+        /** The account, by the parts its address is made of, and the database's name: a warehouse, a role and query
+         *  tags are the reader's own. */
+        @Override
+        public Object databaseIdentity() {
+            return java.util.Arrays.asList(accountName, region, accountType, cloudType, organization, databaseName);
+        }
+    }
 
     /** Engine's GCP Spanner datasource; carried for parse coverage. */
     record Spanner(String projectId, String instanceId, String databaseId)
