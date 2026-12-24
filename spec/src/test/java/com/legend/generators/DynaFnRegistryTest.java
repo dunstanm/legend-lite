@@ -119,8 +119,9 @@ class DynaFnRegistryTest {
      *  Handlers.java's. 45 when the extensions' handlers joined the registry lite reads (2026-12-20: legend-engine's
      *  compiler adds them to Handlers.java's when it loads; the relational extension's columnValueDifference and the
      *  external format's internalize were missing from lite's bare-name surface): the data quality extension's 19,
-     *  the service and data space extensions' execution-environment getters, the JSON schema helpers, ... */
-    static final int UNDECLARED_EXTENSION_IDS_MAX = 45;
+     *  the service and data space extensions' execution-environment getters, the JSON schema helpers, ...
+     *  45 -> 42 (2026-12-24, #532): the service extension's get, by key and by master key, and its from. */
+    static final int UNDECLARED_EXTENSION_IDS_MAX = 42;
 
     @Test
     @DisplayName("the engine handler ids the platform declares nowhere only shrink; the residue is still needed")

@@ -10,7 +10,7 @@ The parity rows: the stress corpus on legend-lite, a row a test, and the feature
 
 parity/stress-rows.tsv holds one line a test: what legend-engine does with it (quarantine.py), what lite does with it
 on DuckDB and why, and the features it reaches: every one of executed.py's and stacking.py's, or the class mapping's
-choices (classmap.py). Two features one test reaches are a pair. parity/features.tsv holds one line a feature of executed.py, stacking.py and classmap.py: whether a test that
+choices (classmap.py). Two features one test reaches are a pair. parity/features.tsv holds one line a feature of executed.py, stacking.py, classmap.py and nested.py: whether a test that
 passes on legend-engine reaches it, and whether one that lite also gets right does. Both are written by a run of the
 corpus (//compatibility/test-runner:stress_verdicts) and pinned: a pull request that moves a row shows the row in its
 diff.
@@ -65,6 +65,8 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"^refused by name: assertion .* is not judged by this runner", "refused",
      "the test runner: an assertion kind it does not judge"),
     (r"^provisioning spans several stores", "refused", "the test runner: test data for several stores"),
+    (r"the suite's document is for a runtime of one JSON connection and no other", "refused",
+     "the test runner: a JSON document for a chain of mappings"),
     (r"^multi-execution service", "refused", "the test runner: a multi-execution service"),
     (r"^a mapping's (legacy )?test$", "refused", "the test runner: a mapping's tests"),
     (r"^a function's test$", "refused", "the test runner: a function's tests"),
@@ -91,6 +93,10 @@ CAUSES: list[tuple[str, str, str | None]] = [
      "a property lite finds no mapping for"),
     (r"^execute: class '[^']*' is not mapped in mapping", "refused", "a class lite finds no mapping for"),
     (r"^execute: u_serial_ord__", "refused", "a union cut and fetched as a graph"),
+    (r"multi-hop navigation \S+ through an embedded/slot head", "refused",
+     "a property two steps past a nested or embedded object"),
+    (r"class-typed property '[^']*' used as a whole value is graph output", "refused",
+     "a model-to-model object used as a whole value"),
     (r"routed to a non-root mapping set", "refused", "a property lite looks for in another mapping of the class"),
     (r"milestone filter pushdown through TypedGroupBy", "refused", "a mapping's ~groupBy over a milestoned table"),
     (r"union key thread '[^']*' reads column", "refused", "a union of mappings with ~groupBy or ~distinct"),
@@ -161,7 +167,8 @@ def family(name: str) -> str:
     table = {"A": "mapping", "B": "mapping", "C2": "mapping", "C5": "mapping", "D": "store", "E2": "model-to-model",
              "E3": "cross-store", "E4": "mapping", "E5": "relation mapping", "E6": "mapping", "U": "mapping",
              "O9": "store", "S9": "semi-structured", "Q": "query", "Q4": "query", "M3": "milestoning",
-             "M5": "model-to-model", "R6": "relation mapping", "C8": "constraints", "T8": "tests", "CM": "class mapping"}
+             "M5": "model-to-model", "R6": "relation mapping", "C8": "constraints", "T8": "tests", "CM": "class mapping",
+             "NJ": "nested JSON"}
     for key in (code, code[0]):
         if key in table:
             return table[key]
@@ -182,6 +189,7 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
     import classmap
     import executed
     import model
+    import nested
     import quarantine
     import stacking
 
@@ -191,7 +199,7 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
     constructs = stacking.profile(c, specs, set())
     for name, feats in executed.by_service(c, specs).items():
         constructs[name] |= feats
-    mapped = {f"stress::{m.name}": set(classmap.feature_names(m)) for m in classmap.models()}
+    mapped = {f"stress::{m.name}": set(classmap.feature_names(m)) for m in classmap.models()} | nested.features()
     constructs.update(mapped)
 
     refused = read_refused(directory)
@@ -223,7 +231,7 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
 
     def reached(bad: set[str]) -> set[str]:
         """The features a testable outside `bad` reaches: executed.py's, stacking.py's constructs, and
-        classmap.py's choices."""
+        classmap.py's choices and nested.py's shapes."""
         out = {n for n, ok, _w in executed.report(c, specs, bad) if ok}
         out |= {f for name, feats in mapped.items() if name not in bad for f in feats}
         return out | {f for feats in stacking.profile(c, specs, bad).values() for f in feats}

@@ -334,7 +334,10 @@ class OwnCorpusConformanceTest {
                 // bumps are always okay"): ComparisonProvenanceTest's model of functions generic over relations
                 // (x::twos<T>, x::keep<T>), where a generic body's comparison and a body's lambda typed into one must
                 // name the function they were written in
-                Map.entry("PURE-DIALECT-generics", 18),
+                // 18 -> 19 (2026-12-24, PR #525's review; the user's standing word of 2026-11-24, "parser bumps are
+                // always okay"): TableIsOneValueTest's nd::pick<T>, a generic function in which a table's first() must
+                // still be the table
+                Map.entry("PURE-DIALECT-generics", 19),
                 Map.entry("DIALECT-milestoning-range", 1),
                 Map.entry("ENGINE-TEST-SCOPED-section", 1),
                 Map.entry("LITE-DESIGN-inline-association", 2),

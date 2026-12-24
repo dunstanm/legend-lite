@@ -1452,6 +1452,15 @@ about a GROUP BY they never wrote.
 
 ## F41 — `first()` on a relation returns every row
 
+**WITHDRAWN 2026-12-24: not a defect.** Pure declares `first<T>(set:T[*]):T[0..1]`, and a table is one value (a
+`TabularDataSet` or a `Relation`, as `project` returns it), so its first is the table: legend-engine's four rows are
+Pure's answer, and the reasoning below, that `first` "means" one row, is where it went wrong. It read a table as its
+rows, which are `$tds.rows`, many values of another type. legend-engine's own mapping feature tests expect the whole
+table eleven times (`relational/tests/mft`, run 2026-12-24 on a legacy table and on a relation). Lite answers the
+same since PR #525, for `first()`, `head()`, `last()` and `at(0)`; `stress::F41_RelationFirst` left quarantine and
+asserts the four rows, in order. A caller who wants the first row writes `take(1)` or `limit(1)`. The original entry
+follows.
+
     ->project(~[g, v])->sort([~v->ascending(), ~g->ascending()])->first()
 
 over four rows returns four rows. The operation is not applied, and nothing says so.
@@ -1520,7 +1529,8 @@ merely unhelpful but self-contradictory. `distinct`, `removeDuplicates`, `take`,
 no function, no property and no mapping, and its single concrete assertion is a contradiction.
 An author who writes `$x.kids->take(2)` — an entirely ordinary thing to write — gets this.
 
-`first`, `last`, `sort`, `sortBy` and `reverse` are silently not applied (F41). `contains` is
+`first`, `last`, `sort`, `sortBy` and `reverse` are silently not applied (not F41's case, which is withdrawn: there
+the receiver is one table, here it is a property's many values). `contains` is
 rejected with *"Parameter to IN operation isn't a literal!"* and `concatenate` with *"Cannot
 cast a collection of size 2 to multiplicity [1]"* — diagnosable, at least.
 
@@ -2765,6 +2775,22 @@ them bare, so `project([x|$x.id, x|$x.i->in([7])], ...)`, `$x.i == 7` and `today
 whose `i` or `day` is absent, a group by them makes a group of nothing, and `!($x.i->in([7]) || $x.id == 1)` in a filter
 drops the row (F64). A filter by the comparison alone, or by its negation, keeps the rows Pure keeps. Lite answers false.
 
+## F178 — A projection over a JSON model connection is refused
+
+`|to::Group.all()->project([x | $x.id, x | $x.main.name], ['id', 'leaf'])`, or the same to a Relation, over a
+model-to-model mapping whose source is a `JsonModelConnection`: "Found unexpected connection type for TabularDataSet
+Query: JsonModelConnection", whatever the mapping reads. The graph fetch of the same properties runs. The calculator's
+rows are the query's own functions over the objects the graph fetch answers, a row for each value and one where there is
+none, as legend-engine answers the same projection over a relational source. Pinned by the `_Tds`, `_Kept`, `_Cut` and
+`_Totals` services of `99-nested-services.pure` and `stress::NJ_One_Relation`.
+
+## F179 — A query's filter over a model chain above JSON fails plan generation
+
+`|to::Group.all()->filter(x | $x.main.name == 'M' || $x.main.name == 'G')->graphFetch(...)` over a mapping whose source
+is another model-to-model mapping (`ModelChainConnection`), itself over JSON: "eval_Function_1__T_n__V_m_ is
+prohibited!" (`expressionGeneration.pure` line 305). Over the JSON itself the same query runs, and a chain without the
+filter does. Pinned by `stress::NJ_Where_Over`, `NJ_Where_Under`, `NJ_Where_Many_Over` and `NJ_Where_Many_Under`.
+
 ## F130 — A mapping test that gives the model store several classes' documents has the first one's alone
 
 `ModelStoreTestConnectionFactory.buildModelStoreConnectionsForStore` walks a `ModelStore #{ ... }#`'s classes and returns
@@ -2806,6 +2832,17 @@ keys of its joins, and its joins are made outside it. A line inside an embedded 
 it is distinct by less than the mapping says: two rows that differ by the embedded join's key are one. Lite counts the
 line and answers both. Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the model of
 `DistinctMappingIntegrationTest` (`d::Host`, `d::Inlined`) and two more with a join inside the embedded mapping.
+
+## F142 — In a union, a set reads the line it replaced of the set it extends
+
+**A wrong answer, silently.** A set that `extends` another and maps a property its parent maps replaces the parent's
+line (legend-pure's `allPropertyMappings`), and legend-engine 4.145.0 answers so for the set on its own. In a union that
+also holds the parent, or another set that inherits the parent's line, the set reads both lines. With `[xBase]` mapping
+`site[site1]: @Person_Firm2`, `[x1] extends [xBase]` mapping `site[site2]: @Person_Firm` and the class's root
+`union(x1, xBase)`, the rows of `x1` are 1 London, 2 Paris, 4 London (its own line) and 1 Bond, 2 Acme, 3 Bond (its
+parent's). In a union beside an unrelated set its own line stands alone. Run on 2026-12-24 by
+`//tools/engine-runner:testable` at the pin, on the model of `ExtendedSetOverridesTest`. Lite's own line stands alone in
+each (register: childs-line-in-a-union).
 
 ## F160 — A nested Pure set's `~filter` is applied to its parent, or not at all
 

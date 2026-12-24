@@ -639,13 +639,12 @@ public final class FromProtocol {
             case Protocol.PService s -> toServiceDefinition(s);
             case Protocol.PExecutionEnvironment ee ->
                     new ExecutionEnvironmentDefinition(ee.qualifiedName(),
-                            keyedExecutions(ee.qualifiedName(), ee.executions().stream()
-                                    .flatMap(p -> switch (p) {
-                                        case Protocol.PKeyedExecution k ->
-                                                java.util.stream.Stream.of(k);
-                                        case Protocol.PMultiKeyedExecution m ->
-                                                m.singles().stream();
-                                    }).toList()));
+                            ee.executions().stream().flatMap(p -> (switch (p) {
+                                case Protocol.PKeyedExecution k ->
+                                        keyedExecutions(ee.qualifiedName(), null, java.util.List.of(k));
+                                case Protocol.PMultiKeyedExecution m ->
+                                        keyedExecutions(ee.qualifiedName(), m.masterKey(), m.singles());
+                            }).stream()).toList());
             default -> throw new IllegalStateException(
                     "not a service-section element: " + e.getClass());
         };
@@ -678,7 +677,7 @@ public final class FromProtocol {
                             multi.executionKey() == null ? ""
                                     : multi.executionKey(),
                             multi.executions() == null ? null
-                                    : keyedExecutions(s.qualifiedName(), multi.executions())),
+                                    : keyedExecutions(s.qualifiedName(), null, multi.executions())),
                     s.test(), checked);
         };
     }
@@ -704,12 +703,13 @@ public final class FromProtocol {
     }
 
     private static java.util.List<ServiceDefinition.KeyedExecution>
-            keyedExecutions(String owner, java.util.List<Protocol.PKeyedExecution> ks) {
+            keyedExecutions(String owner, @com.legend.base.Nullable String masterKey,
+                    java.util.List<Protocol.PKeyedExecution> ks) {
         java.util.List<ServiceDefinition.KeyedExecution> out =
                 new ArrayList<>(ks.size());
         for (Protocol.PKeyedExecution k : ks) {
             Protocol.PRuntimeComponents c = k.runtimeComponents();
-            out.add(new ServiceDefinition.KeyedExecution(k.keyValue(),
+            out.add(new ServiceDefinition.KeyedExecution(masterKey, k.keyValue(),
                     k.mapping(), k.runtime(),
                     k.embeddedRuntime() == null ? null
                             : embeddedRuntime(owner + "$runtime$" + k.keyValue(), k.embeddedRuntime()),
