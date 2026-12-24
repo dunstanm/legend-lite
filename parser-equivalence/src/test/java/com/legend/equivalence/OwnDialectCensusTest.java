@@ -102,6 +102,11 @@ class OwnDialectCensusTest {
                     // the load command, 2026-12-22 (step 2 of the same page): its model, an ingest and the Deployments
                     // that land it, the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
                     "LoadCommandTest.java",
+                    // materialized views typed by their functions, 2026-12-24 (the first pull request of
+                    // docs/designs/2026-12-24-materialized-views.md, signed by the user that day): its stores, a
+                    // database that includes three ingests, the declared extension LITE-DESIGN-lakehouse
+                    // (OWN_CORPUS_DECISIONS §16)
+                    "MaterializedViewTest.java",
                     // the deployment program, 2026-11-15 (REVIEWED, found by the gate's parser_parity run): the planner
                     // tests' models over the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16) --
                     // ingests landing from topics and files, a Deployment and lite's own Kafka, Files and Simulated
@@ -272,6 +277,9 @@ class OwnDialectCensusTest {
                     // 0 -> 1 (2026-12-22, with the host's declaration above): its model's ingest and deployments
                     // (OwnCorpusConformanceTest's lakehouse 14 -> 15)
                     java.util.Map.entry("LoadCommandTest.java", 1),
+                    // 0 -> 1 (2026-12-24, with the host's declaration above): its stores, a database that includes
+                    // the ingests its views are in and read (OwnCorpusConformanceTest's lakehouse 15 -> 16)
+                    java.util.Map.entry("MaterializedViewTest.java", 1),
                     // the deployment program, 2026-11-15 (REVIEWED on claude/deephaven-3-browser; on main 2026-12-18,
                     // phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): DeploymentPlannerTest's two models as the
                     // tab's cut has them (the branch's four: its Deephaven targets' two stay there); IngestTopicsTest's

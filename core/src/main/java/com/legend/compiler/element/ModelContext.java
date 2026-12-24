@@ -164,6 +164,42 @@ public interface ModelContext extends StoreLookups {
         return Optional.empty();
     }
 
+    /** Whether {@code dataset}, an ingest's, is a materialized view ({@code IngestDefinition.isView}): a store's name
+     *  is an ingest's where this model declares one by it. */
+    default boolean isView(com.legend.protocol.Protocol.PIngestDataset dataset) {
+        return com.legend.model.IngestDefinition.isView(dataset, name -> findIngest(name).isPresent());
+    }
+
+    /** The materialized view a read of {@code table} ({@code VIEW}, or {@code SCHEMA.VIEW}) of {@code database} finds:
+     *  the database's own where it is an ingest, else one of the stores it includes, in order. The model keeps no table
+     *  for a view, whose columns are its function's. */
+    default Optional<com.legend.model.IngestDefinition.View> findIngestView(String database, String table) {
+        return Optional.ofNullable(ingestView(database, table, new java.util.HashSet<>()));
+    }
+
+    private com.legend.model.IngestDefinition.@com.legend.base.Nullable View ingestView(String database, String table,
+            java.util.Set<String> seen) {
+        if (!seen.add(database)) {
+            return null;
+        }
+        com.legend.model.IngestDefinition ingest = findIngest(database).orElse(null);
+        if (ingest != null) {
+            for (com.legend.protocol.Protocol.PIngestDataset d : ingest.ingest().datasets()) {
+                com.legend.model.IngestDefinition.View view = new com.legend.model.IngestDefinition.View(ingest, d);
+                if (isView(d) && view.named(table)) {
+                    return view;
+                }
+            }
+        }
+        for (String included : findDatabase(database).map(d -> d.includes()).orElse(java.util.List.of())) {
+            com.legend.model.IngestDefinition.View view = ingestView(included, table, seen);
+            if (view != null) {
+                return view;
+            }
+        }
+        return null;
+    }
+
     /** The {@code ###Lakehouse} deployment for {@code fqn}, if present &mdash; what an environment lands, from where,
      *  on what ({@code planner.DeploymentPlanner}). */
     default Optional<com.legend.model.DeploymentDefinition> findDeployment(String fqn) {

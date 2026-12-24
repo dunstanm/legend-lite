@@ -4,6 +4,7 @@
 package com.legend.compiler.spec;
 
 import com.legend.builtin.Pure;
+import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
@@ -35,11 +36,12 @@ final class IngestReads {
     private IngestReads() {
     }
 
-    /** {@code read} typed as a read of its dataset's table, in the schema the ingest's dataset group names; an ingest
-     *  or a dataset the model does not have, and what lite does not read of a dataset yet, refused by name. */
-    static TypedSpec read(Typer t, IngestAccessor read, Env env) {
+    /** {@code read} as the read of its dataset's table that it is typed as, in the schema the ingest's dataset group
+     *  names; an ingest or a dataset the model does not have, and what lite does not read of a dataset yet, refused by
+     *  name. */
+    static AppliedFunction table(ModelContext model, IngestAccessor read) {
         String written = PureComposer.valueSpecification(read, PureComposer.Style.STANDARD);
-        IngestDefinition ingest = t.model().findIngest(read.ingest()).orElseThrow(() -> new TypeInferenceException(
+        IngestDefinition ingest = model.findIngest(read.ingest()).orElseThrow(() -> new TypeInferenceException(
                 written + " reads the ingest " + read.ingest() + ", which the model does not declare"));
         List<String> datasets = ingest.ingest().datasets().stream().map(d -> d.name()).toList();
         if (!datasets.contains(read.dataset())) {
@@ -49,14 +51,14 @@ final class IngestReads {
         if (read.qualifier() != null) {
             throw new NotImplementedException(written + " " + switch (read.qualifier()) {
                 case METADATA -> "reads the record of the dataset's batches, which lite does not keep yet";
-                case INCOMING, INCOMING_MILESTONED -> "reads the rows a batch brings to a materialized view, and lite"
-                        + " makes none yet";
+                case INCOMING, INCOMING_MILESTONED -> "reads the batches an incremental materialized view has not"
+                        + " read yet, and lite lands no view yet";
                 case MILESTONED -> "is legend-studio's, and what it reads is not public";
             } + ": the dataset's rows are read without '|" + read.qualifier().word() + "'");
         }
         String group = ingest.ingest().datasetGroup();
-        return TableReferenceChecker.check(t, Calls.tableReference(read.ingest(),
-                group == null ? read.dataset() : group + "." + read.dataset(), read.pos()), env);
+        return Calls.tableReference(read.ingest(), group == null ? read.dataset() : group + "." + read.dataset(),
+                read.pos());
     }
 
     /** {@code relation->latest()}: the filter {@code LAKE_OUT_ID == 999999999}. A relation whose columns are not known,

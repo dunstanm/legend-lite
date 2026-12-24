@@ -373,7 +373,12 @@ class OwnCorpusConformanceTest {
                 // 14 -> 15 (2026-12-22, step 2 of the same page, the load
                 // command): LoadCommandTest's model
                 // (OWN_CORPUS_DECISIONS §16)
-                Map.entry("LITE-DESIGN-lakehouse", 15),
+                // 15 -> 16 (2026-12-24, the first pull request of
+                // docs/designs/2026-12-24-materialized-views.md, signed by
+                // the user that day): MaterializedViewTest's stores, a
+                // database that includes the ingests its views are in and
+                // read (OWN_CORPUS_DECISIONS §16)
+                Map.entry("LITE-DESIGN-lakehouse", 16),
                 // 0 -> 1 (2026-12-18, phase 2 of
                 // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
                 // REVIEWED on claude/deephaven-3-browser 2026-10-29):

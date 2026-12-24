@@ -417,13 +417,20 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         // Phase 2b: each ingest's database, made from its datasets once the stores they read are indexed above (a
         // dataset made by a read of another store's table takes that table's columns). An ingest that cannot make
         // one is recorded and registers no database; the integrity pass throws its reason.
+        java.util.Set<String> freshIngests = new java.util.HashSet<>();
+        for (PackageableElement el : fresh) {
+            if (el instanceof com.legend.model.IngestDefinition) {
+                freshIngests.add(el.qualifiedName());
+            }
+        }
         for (PackageableElement el : fresh) {
             if (el instanceof com.legend.model.IngestDefinition ing) {
                 int id = intern(ing.qualifiedName());
                 putAtId(ingests, id, ing);
                 try {
                     ingestDatabase(ing.database((db, schema, table) -> findTablePart(db, schema, table,
-                            new java.util.HashSet<>())));
+                            new java.util.HashSet<>()), name -> freshIngests.contains(name)
+                                    || findIngest(name).isPresent()));
                 } catch (IllegalArgumentException e) {
                     ingestErrors.put(ing.qualifiedName(), e.getMessage());
                 }

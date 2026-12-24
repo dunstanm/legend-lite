@@ -8,6 +8,7 @@ import com.legend.protocol.TypeExpression;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -20,8 +21,9 @@ import java.util.Optional;
  * names, else the default one. A store's {@code include Ingest x::Y} includes that database, so a mapping reads a
  * dataset as any table. A dataset whose columns are written out takes them as written; one made by a plain read of
  * another store's table ({@code |#>{db::Topics."tp.trades"}#}, every stream and pull of the desk) takes that table's
- * columns, so nothing is written twice. Every other function makes a materialized view, whose columns need its body
- * typed: refused by name until that lands (docs/DESK_DATA_ROADMAP_2026_10_29.md stage F).
+ * columns, so nothing is written twice. Every other function makes a materialized view ({@link #isView}), whose
+ * columns are its function's: they are typed when something first reads the view, never here, so a view has no table
+ * in this database (docs/designs/2026-12-24-materialized-views.md).
  *
  * <p>The checks the design's §7 asks of an ingest run here, where its tables are made: a dataset's key and its
  * partitions are among its columns, a batch milestoned dataset has a key, a {@code retention} is only on appended data,
@@ -52,6 +54,43 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
     public record TableRead(String database, @com.legend.base.Nullable String schema, String table) {
     }
 
+    /** Whether {@code d} is a materialized view: made by a function other than a plain read of a table no ingest makes.
+     *  {@code ingest}: whether a store's name is an ingest's. A plain read of an ingest's own table is a view, of every
+     *  row. */
+    public static boolean isView(Protocol.PIngestDataset d, java.util.function.Predicate<String> ingest) {
+        if (!(d.source() instanceof Protocol.PIngestFunction)) {
+            return false;
+        }
+        TableRead read = tableRead(d);
+        return read == null || ingest.test(read.database());
+    }
+
+    /** A materialized view: its ingest and its dataset. */
+    public record View(IngestDefinition ingest, Protocol.PIngestDataset dataset) {
+
+        /** Its name as a refusal says it: {@code ingest.VIEW}. */
+        public String name() {
+            return ingest.qualifiedName() + "." + dataset.name();
+        }
+
+        public com.legend.protocol.spec.LambdaFunction function() {
+            return ((Protocol.PIngestFunction) dataset.source()).function();
+        }
+
+        /** Its table as a reference carries it: after its ingest's dataset group, where it names one. */
+        public String table() {
+            String group = ingest.ingest().datasetGroup();
+            return group == null ? dataset.name() : group + "." + dataset.name();
+        }
+
+        /** Whether a read of {@code table} ({@code VIEW}, or {@code SCHEMA.VIEW}) of its ingest names it. */
+        public boolean named(String table) {
+            String group = ingest.ingest().datasetGroup();
+            return table.equals(dataset.name()) || table.equals((group == null ? "default" : group) + "."
+                    + dataset.name());
+        }
+    }
+
     /** The table a dataset made by a plain read reads, or null for any other source. */
     public static @com.legend.base.Nullable TableRead tableRead(Protocol.PIngestDataset d) {
         if (!(d.source() instanceof Protocol.PIngestFunction f) || !f.function().parameters().isEmpty()
@@ -79,8 +118,9 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
 
     /** The database this ingest makes, its tables' columns and keys; refused by name where the design's checks fail. A
      *  dataset that reads another store's table takes its key as it takes its columns, the table's, unless it writes
-     *  its own ({@code pk=}; docs/DEPLOYMENT_DESIGN_2026_11_14.md §4). */
-    public DatabaseDefinition database(TableLookup tables) {
+     *  its own ({@code pk=}; docs/DEPLOYMENT_DESIGN_2026_11_14.md §4). A view ({@link #isView}, by {@code isIngest}) has no
+     *  table here: what can be said of one without its columns is checked, the rest where its function is typed. */
+    public DatabaseDefinition database(TableLookup tables, java.util.function.Predicate<String> isIngest) {
         boolean pull = ingest.schedule() != null;
         Protocol.PIngestDeleteIndicator delete = ingest.readMode() == null ? null : ingest.readMode().deleteIndicator();
         List<DatabaseDefinition.TableDefinition> made = new ArrayList<>();
@@ -114,11 +154,18 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                     }
                 }
                 case Protocol.PIngestFunction f -> {
-                    TableRead source = tableRead(d);
-                    if (source == null) {
-                        throw new IllegalArgumentException(where + " is made by a function other than a read of a"
-                                + " table (|#>{db.table}#): a materialized view, which is not typed yet");
+                    if (isView(d, isIngest)) {
+                        if (!f.function().parameters().isEmpty()) {
+                            throw new IllegalArgumentException(where + " is a materialized view whose function takes"
+                                    + " parameters: a view is computed with none");
+                        }
+                        if (milestoned && key.isEmpty()) {
+                            throw new IllegalArgumentException(where + " is batch milestoned and names no key (pk=["
+                                    + " ... ]): its versions are each key's");
+                        }
+                        continue;
                     }
+                    TableRead source = Objects.requireNonNull(tableRead(d));
                     DatabaseDefinition.TableDefinition table = tables.find(source.database(), source.schema(),
                                     source.table())
                             .orElseThrow(() -> new IllegalArgumentException(where + " reads the table '"

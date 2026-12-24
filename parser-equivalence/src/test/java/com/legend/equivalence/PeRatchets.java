@@ -237,7 +237,12 @@ public final class PeRatchets {
             "own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java 28 -> 24 (2026-12-24, the"
                     + " parity program's climb): the test of one gap is deleted with the gap, a model-to-model"
                     + " property through an enumeration mapping (its one enumeration, two classes and mapping);"
-                    + " ModelToModelEnumerationTest, a new file, holds its answers");
+                    + " ModelToModelEnumerationTest, a new file, holds its answers",
+            "own_corpus.rejected:src/test/java/com/legend/parser/MaterializedViewTest.java 0 -> 1, a new test file"
+                    + " (2026-12-24, the first pull request of docs/designs/2026-12-24-materialized-views.md, signed by"
+                    + " the user that day): its stores, a database that includes the ###Lakehouse ingests its views are"
+                    + " in and read, lite's own declared grammar, which legend-engine refuses"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

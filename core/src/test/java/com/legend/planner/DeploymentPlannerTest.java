@@ -127,6 +127,39 @@ class DeploymentPlannerTest {
                 "t::InTabDeployment")).getMessage().contains("lands by its ingests' plans"));
     }
 
+    /** A materialized view beside a topic's datasets is passed by where the ingest lands on a live target: the others
+     *  land as they did, nothing lands the view yet, and a page lists it with why it opens nowhere. An ingest of views
+     *  alone lands nothing there, and says so. */
+    @Test
+    void aLiveTargetPassesAViewBy() {
+        String views = """
+                Ingest t::Seen Delta<JSON>
+                [
+                  TRADES( |#>{t::Topics."tp.trades.v1"}# ) pk=[ ID ] writeMode=AppendOnly;
+                  DEAR( |#I{t::Seen.TRADES}#->filter(r|$r.PX > 100.0) ) writeMode=AppendOnly;
+                ]
+                Ingest t::Views
+                [
+                  CHEAP( |#I{t::Seen.TRADES}#->filter(r|$r.PX < 1.0) ) writeMode=AppendOnly;
+                ]
+                """;
+        String deploys = "sources: [ t::World: [ t::Topics ] ]; live: t::InTab keep [ appended: LastRows(500) ];";
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + "###Lakehouse\n" + views
+                + "Deployment t::InTabDeployment { deploys: [ t::Seen ]; " + deploys + " }\n"
+                + "Deployment t::OfViews { deploys: [ t::Views ]; " + deploys + " }\n");
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::InTabDeployment"));
+        assertEquals(500L, DeploymentPlanner.keptRows(ctx, "t::InTabDeployment", ctx.findIngest("t::Seen").orElseThrow(),
+                "TRADES"));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.keptRows(ctx,
+                "t::InTabDeployment", ctx.findIngest("t::Seen").orElseThrow(), "DEAR")).getMessage()
+                .contains("lands no dataset DEAR of t::Seen"));
+        assertEquals("no deployment loads it", DeploymentPlanner.tables(ctx).stream().filter(t -> t.name().equals("DEAR"))
+                .findFirst().orElseThrow().why());
+        List<String> ofViews = DeploymentPlanner.validate(ctx, "t::OfViews");
+        assertTrue(ofViews.stream().anyMatch(p -> p.contains("the deployment t::OfViews's ingest t::Views lands views"
+                + " alone, which a live target does not land yet")), ofViews.toString());
+    }
+
     /** A data product over the stores: its model group's mapping maps classes onto QUOTES and NEWS; its access point
      *  reads TRADES. Deployed, it lands exactly those three datasets -- upstream's dependencyDatasets. */
     private static final String PRODUCT = """

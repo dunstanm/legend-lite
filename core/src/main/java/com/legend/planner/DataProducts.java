@@ -110,7 +110,12 @@ public final class DataProducts {
      *  table. */
     static @com.legend.base.Nullable Dataset datasetOf(ModelContext ctx, String database, String table) {
         String owner = ownerOf(ctx, database, table, new HashSet<>());
-        return owner == null || ctx.findIngest(owner).isEmpty() ? null
+        if (owner == null) {
+            // a materialized view is a dataset with no table in the model: its columns are its function's
+            return ctx.findIngestView(database, table).map(v -> new Dataset(v.ingest().qualifiedName(),
+                    v.dataset().name())).orElse(null);
+        }
+        return ctx.findIngest(owner).isEmpty() ? null
                 : new Dataset(owner, ctx.findOwnTableDefinition(owner, table).orElseThrow().name());
     }
 

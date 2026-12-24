@@ -1,0 +1,244 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.parser;
+
+import com.legend.Compiler;
+import com.legend.compiler.element.ModelContext;
+import com.legend.exec.Sessions;
+import com.legend.executionplan.ExecutionPlan;
+import com.legend.model.ConnectionDefinition.DatabaseType;
+import com.legend.testbackend.TestBackend;
+import com.legend.testbackend.TestBackends;
+import com.legend.testing.Lean;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * An ingest's materialized view, a dataset made by a function of other datasets
+ * (docs/designs/2026-12-24-materialized-views.md; register: ingest-function-dataset): the model is built without
+ * typing one; a read of it is a read of its table, typed by its function when the read is typed, with the columns its
+ * write mode adds; a view reads datasets, views and what a store includes of them; what a view cannot be is refused by
+ * name. Nothing lands a view's rows yet: here its table is one the test's own store declares, filled by its test data.
+ */
+class MaterializedViewTest {
+
+    private static final TestBackend DUCKDB = TestBackends.of(DatabaseType.DuckDB);
+
+    private static final String FEED = """
+            ###Lakehouse
+            Ingest m::Feed Delta<CSV> writeMode=AppendOnly
+            [
+              QUOTE( SYMBOL: Varchar(12)[1], AT: Timestamp[1], BID: Decimal(18,4) );
+            ]
+            Ingest m::Ref Snapshot<CSV> datasetGroup=REF
+            [
+              INSTRUMENT( SYMBOL: Varchar(12)[1], SECTOR: Varchar(20) ) pk=[ SYMBOL ] writeMode=BatchMilestoned;
+            ]
+            """;
+
+    private static final String VIEWS = """
+            Ingest m::Views datasetGroup=DESK
+            [
+              QUOTES_BY_SYMBOL( |#I{m::Feed.QUOTE}#->groupBy(~[SYMBOL], ~[QUOTES: x | $x.AT : y | $y->count()]) )
+                pk=[ SYMBOL ] writeMode=BatchMilestoned;
+              BUSY( |#I{m::Views.QUOTES_BY_SYMBOL}#->latest()->filter(r|$r.QUOTES > 1)->select(~[SYMBOL, QUOTES]) )
+                writeMode=AppendOnly;
+              BY_SECTOR( |#>{m::DB.QUOTE}#->join(#I{m::Ref.INSTRUMENT}#->latest()->select(~[SYMBOL, SECTOR])
+                    ->rename(~SYMBOL, ~S), meta::pure::functions::relation::JoinKind.INNER, {q, i | $q.SYMBOL == $i.S})
+                  ->groupBy(~[SECTOR], ~[BEST: x | $x.BID : y | $y->max()]) )
+                pk=[ SECTOR ] writeMode=BatchMilestoned;
+              EVERY_QUOTE( |#>{m::Feed.QUOTE}# ) writeMode=AppendOnly;
+            ]
+            """;
+
+    private static final String STORE = """
+
+            ###Relational
+            Database m::DB
+            (
+              include Ingest m::Feed
+              include Ingest m::Ref
+              include Ingest m::Views
+            )
+            Database m::Landed
+            (
+              Schema DESK
+              (
+                Table QUOTES_BY_SYMBOL (SYMBOL VARCHAR(12) PRIMARY KEY, QUOTES BIGINT, LAKE_DIGEST VARCHAR(64),
+                    LAKE_IN_ID BIGINT PRIMARY KEY, LAKE_OUT_ID BIGINT)
+                Table BUSY (SYMBOL VARCHAR(12), QUOTES BIGINT)
+              )
+              Table ELSEWHERE (ID INTEGER PRIMARY KEY)
+            )
+
+            ###Connection
+            RelationalDatabaseConnection m::Conn
+            {
+              store: m::DB; type: DuckDB;
+              specification: LocalH2 { testDataSetupCSV: 'DESK\\nQUOTES_BY_SYMBOL\\nSYMBOL,QUOTES,LAKE_DIGEST,LAKE_IN_ID,LAKE_OUT_ID\\nAAPL,2,d1,1,1\\nAAPL,3,d2,2,999999999\\nMSFT,1,d3,1,999999999\\n-\\nDESK\\nBUSY\\nSYMBOL,QUOTES\\nAAPL,2\\nAAPL,3\\n'; };
+              auth: DefaultH2;
+            }
+
+            ###Runtime
+            Runtime m::RT { mappings: []; connections: [ m::DB: [ c: m::Conn ], m::Landed: [ c: m::Conn ] ]; }
+            """;
+
+    private static final String MODEL = FEED + VIEWS + STORE;
+
+    /** {@code query} run on DuckDB, the rows {@code m::Conn} declares landed first. */
+    private static List<List<Object>> run(String query) {
+        try (Sessions.Session session = DUCKDB.openSession()) {
+            return Lean.established(MODEL, query, "m::RT", session).rows();
+        }
+    }
+
+    /** The SQL {@code query} is sent as. */
+    private static String sql(String query) {
+        return ((ExecutionPlan.TdsResult) Compiler.query(Compiler.compileModel(MODEL), query).executionPlan("m::RT")
+                .root()).sql().statement();
+    }
+
+    /** The columns {@code query} answers, each with its type and how many values it holds. */
+    private static List<String> columns(String model, String query) {
+        return Compiler.query(Compiler.compileModel(model), query).plan("m::RT").columns().stream().map(c -> c.name()
+                + ": " + c.type() + "[" + (c.multiplicity().lower() == 1 ? "1" : "0..1") + "]").toList();
+    }
+
+    /** {@code views}, an ingest's datasets, compiled with the feed they read: its one error says each of
+     *  {@code words}. */
+    private static void refused(String views, String... words) {
+        List<String> errors = Compiler.compileErrors(FEED + "Ingest m::Views\n[\n" + views + "\n]\n" + STORE);
+        assertEquals(1, errors.size(), errors.toString());
+        for (String word : words) {
+            assertTrue(errors.get(0).contains(word), word + " in: " + errors.get(0));
+        }
+    }
+
+    @Test
+    void aModelWithViewsIsBuiltAndCompiles() {
+        assertEquals(List.of(), Compiler.compileErrors(MODEL));
+    }
+
+    /** A view has no table in the model: its columns need its function typed, which building a model never does. */
+    @Test
+    void aViewHasNoTableInTheModel() {
+        ModelContext ctx = Compiler.compileModel(MODEL);
+        assertTrue(ctx.findOwnTableDefinition("m::Feed", "QUOTE").isPresent());
+        assertFalse(ctx.findOwnTableDefinition("m::Views", "QUOTES_BY_SYMBOL").isPresent());
+        assertEquals("m::Views.QUOTES_BY_SYMBOL", ctx.findIngestView("m::Views", "QUOTES_BY_SYMBOL").orElseThrow().name());
+        assertEquals("m::Views.BUSY", ctx.findIngestView("m::DB", "DESK.BUSY").orElseThrow().name());
+        assertFalse(ctx.findIngestView("m::Feed", "QUOTE").isPresent());
+    }
+
+    /** A read's columns are the function's, a key's column always one value, then those the write mode adds; an
+     *  appended view shows none, as an appended dataset. */
+    @Test
+    void aViewIsTypedByItsFunction() {
+        assertEquals(List.of("SYMBOL: String[1]", "QUOTES: Integer[1]", "LAKE_DIGEST: String[1]", "LAKE_IN_ID: Integer[1]",
+                "LAKE_OUT_ID: Integer[1]"), columns(MODEL, "|#I{m::Views.QUOTES_BY_SYMBOL}#"));
+        assertEquals(List.of("SYMBOL: String[1]", "QUOTES: Integer[1]"), columns(MODEL, "|#I{m::Views.BUSY}#"));
+        assertEquals(List.of("SECTOR: String[1]", "BEST: Number[0..1]", "LAKE_DIGEST: String[1]", "LAKE_IN_ID: Integer[1]",
+                "LAKE_OUT_ID: Integer[1]"), columns(MODEL, "|#I{m::Views.BY_SECTOR}#"));
+        assertEquals(List.of("SYMBOL: String[1]", "AT: DateTime[1]", "BID: Decimal[0..1]"),
+                columns(MODEL, "|#I{m::Views.EVERY_QUOTE}#"));
+    }
+
+    /** A read of a view is a read of its table, in the schema its ingest's dataset group names, however it is written:
+     *  by the ingest, as a table of the ingest's database, or as one of a store that includes the ingest. */
+    @Test
+    void aViewsRowsAreItsTables() {
+        assertEquals(List.of(List.of("AAPL", 2L, "d1", 1L, 1L), List.of("AAPL", 3L, "d2", 2L, 999999999L),
+                List.of("MSFT", 1L, "d3", 1L, 999999999L)),
+                run("|#I{m::Views.QUOTES_BY_SYMBOL}#->sort([~SYMBOL->ascending(), ~LAKE_IN_ID->ascending()])"));
+        assertEquals(List.of(List.of("AAPL", 3L), List.of("MSFT", 1L)),
+                run("|#I{m::Views.QUOTES_BY_SYMBOL}#->latest()->select(~[SYMBOL, QUOTES])->sort(~SYMBOL->ascending())"));
+        assertEquals(List.of(List.of("AAPL", 2L), List.of("AAPL", 3L)),
+                run("|#I{m::Views.BUSY}#->sort(~QUOTES->ascending())"));
+        assertEquals("SELECT t0.SYMBOL AS SYMBOL\nFROM \"DESK\".\"QUOTES_BY_SYMBOL\" AS t0\nWHERE t0.QUOTES > 1",
+                sql("|#I{m::Views.QUOTES_BY_SYMBOL}#->filter(r|$r.QUOTES > 1)->select(~[SYMBOL])"));
+        for (String written : List.of("#>{m::Views.BUSY}#", "#>{m::Views.DESK.BUSY}#", "#>{m::DB.BUSY}#",
+                "#>{m::DB.DESK.BUSY}#")) {
+            assertEquals(sql("|#I{m::Views.BUSY}#"), sql("|" + written), written);
+            assertEquals(run("|#I{m::Views.BUSY}#->sort(~QUOTES->ascending())"),
+                    run("|" + written + "->sort(~QUOTES->ascending())"), written);
+        }
+    }
+
+    /** Each view of a loop is refused, with the way round from it. */
+    @Test
+    void aViewThatReadsItselfIsRefusedWithTheWayRound() {
+        List<String> errors = Compiler.compileErrors(FEED + """
+                Ingest m::Views
+                [
+                  A( |#I{m::Views.B}#->select(~[SYMBOL]) ) writeMode=AppendOnly;
+                  B( |#I{m::Views.C}#->select(~[SYMBOL]) ) writeMode=AppendOnly;
+                  C( |#I{m::Views.A}#->select(~[SYMBOL]) ) writeMode=AppendOnly;
+                ]
+                """ + STORE);
+        assertEquals(3, errors.size(), errors.toString());
+        assertTrue(errors.get(0).contains("the view m::Views.A reads itself (m::Views.A -> m::Views.B -> m::Views.C ->"
+                + " m::Views.A): a view's function cannot read its own view"), errors.get(0));
+        assertTrue(errors.get(1).contains("m::Views.B -> m::Views.C -> m::Views.A -> m::Views.B"), errors.get(1));
+    }
+
+    @Test
+    void whatAViewCannotBeIsRefusedByName() {
+        refused("V( |#I{m::Feed.QUOTE}#->select(~[SYMBOL]) ) writeMode=BatchMilestoned;", "'V'", "names no key");
+        refused("V( |#I{m::Feed.QUOTE}#->size() ) writeMode=AppendOnly;",
+                "in the view 'm::Views.V': its function returns Integer, not a relation");
+        refused("V( |#I{m::Feed.QUOTE}#->select(~[AT]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned;",
+                "the view m::Views.V's key 'SYMBOL'", "[AT]");
+        refused("V( |#I{m::Feed.QUOTE}#->select(~[SYMBOL]) ) pk=[ SYMBOL ] writeMode=BatchMilestoned"
+                + " ingestPartitionColumns=[ DAY ];", "the view m::Views.V's partition 'DAY'", "[SYMBOL]");
+        refused("V( |#I{m::Ref.INSTRUMENT}#->latest() ) pk=[ SYMBOL ] writeMode=BatchMilestoned;",
+                "the view m::Views.V's function gives the column 'LAKE_DIGEST'", "its batch milestoning adds");
+        refused("V( |#>{m::Landed.ELSEWHERE}#->filter(r|$r.ID > 0) ) writeMode=AppendOnly;",
+                "the view m::Views.V's function reads the table 'ELSEWHERE' of m::Landed", "no ingest makes");
+        refused("V( |#I{m::Feed.NOPE}#->select(~[SYMBOL]) ) writeMode=AppendOnly;", "in the view 'm::Views.V'",
+                "has no dataset 'NOPE'");
+    }
+
+    /** What lite has not built fails no compile, and is refused where a query reaches it: an incremental view. */
+    @Test
+    void anIncrementalViewIsRefusedWhereItIsRead() {
+        String model = FEED + "Ingest m::Views\n[\n  V( |#I{m::Feed.QUOTE|incoming}#->select(~[SYMBOL]) )"
+                + " writeMode=AppendOnly;\n]\n" + STORE;
+        assertEquals(List.of(), Compiler.compileErrors(model));
+        RuntimeException e = assertThrows(RuntimeException.class, () -> Compiler.query(Compiler.compileModel(model),
+                "|#I{m::Views.V}#").resultType());
+        assertTrue(String.valueOf(e.getMessage()).contains("#I{m::Feed.QUOTE|incoming}# reads the batches an incremental"
+                + " materialized view has not read yet"), e.getMessage());
+    }
+
+    /** A dataset made by a plain read of a store's own table is what it was: a pull or a stream, its columns the
+     *  table's, and no view. */
+    @Test
+    void aPlainReadOfAStoresTableIsNoView() {
+        ModelContext ctx = Compiler.compileModel("""
+                ###Lakehouse
+                Ingest m::Pulled Snapshot<CSV> schedule=Daily('06:00', 'UTC')
+                [
+                  ELSEWHERE( |#>{m::Landed.ELSEWHERE}# );
+                ]
+
+                ###Relational
+                Database m::Landed ( Table ELSEWHERE (ID INTEGER PRIMARY KEY) )
+                """);
+        assertTrue(ctx.findOwnTableDefinition("m::Pulled", "ELSEWHERE").isPresent());
+        assertFalse(ctx.findIngestView("m::Pulled", "ELSEWHERE").isPresent());
+    }
+
+    /** A query that reads a view where no table of its is: the model's refusal, never a table of another name. */
+    @Test
+    void aViewNoStoreOffersIsNotRead() {
+        RuntimeException e = assertThrows(RuntimeException.class, () -> sql("|#>{m::Landed.BY_SECTOR}#"));
+        assertTrue(String.valueOf(e.getMessage()).contains("unknown table 'BY_SECTOR'"), e.getMessage());
+    }
+}
