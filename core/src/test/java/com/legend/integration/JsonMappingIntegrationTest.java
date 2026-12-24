@@ -472,7 +472,7 @@ class JsonMappingIntegrationTest {
                         java.util.List.of("2", "{\"legs\": [], \"nums\": [], \"words\": [], \"days\": []}"),
                         java.util.List.of("3", "{}"),
                         java.util.Arrays.asList("4", null),
-                        java.util.List.of("5", "{\"legs\": [null, {\"hop\": \"HP-1\"}]}")),
+                        java.util.List.of("5", "{\"legs\": [null, {\"hop\": \"HP-1\", \"tags\": [null, \"x\"]}]}")),
                 "T_ORDER_ITEMS", java.util.List.of(
                         java.util.Arrays.asList("10", "1", null, null, null),
                         java.util.Arrays.asList("11", "2", null, null, null)));
@@ -556,14 +556,41 @@ class JsonMappingIntegrationTest {
                     mapped("array_size(" + array("legs[*]", "SEMISTRUCTURED") + ")", "Integer"));
             assertEquals(java.util.Arrays.asList("HP-2,HP-1", null, null, null, "HP-1"),
                     mapped("array_to_string(" + array("legs[*].hop", "VARCHAR") + ", ',')", "String"));
-            // the null stays a document through what thins, reorders or joins the array (the fifth order's legs)
+            // the null stays a document through what thins, reorders, joins or flattens the array (the fifth order's
+            // legs, and the tags of its one leg that has some)
             String legs = array("legs", "SEMISTRUCTURED");
+            String tags = "array_flatten(array_transform(" + legs
+                    + ", d | extractFromSemiStructured($d, 'tags', 'SEMISTRUCTURED[]')))";
             for (var counted : java.util.Map.of(
                     "array_filter(" + legs + ", d | isNull(extractFromSemiStructured($d, 'hop', 'VARCHAR')))", 1L,
                     "array_reverse(" + legs + ")", 2L,
-                    "array_concatenate(" + legs + ", " + legs + ")", 4L).entrySet()) {
+                    "array_concatenate(" + legs + ", " + legs + ")", 4L,
+                    tags, 2L,
+                    "array_reverse(" + tags + ")", 2L,
+                    array("legs[*].tags[*]", "SEMISTRUCTURED"), 2L).entrySet()) {
                 assertEquals(counted.getValue(), mapped("array_size(" + counted.getKey() + ")", "Integer").get(4),
                         counted.getKey());
+            }
+        }
+
+        @Test
+        @DisplayName("counts a null among a document's elements through what derives a list from them")
+        void aNullAmongElements() {
+            String elements = "fromJson('[null,{\"a\":1},null]')->toMany(@Variant)";
+            String model = com.legend.testbackend.StorelessRuntime.with("", LaneFloor.backend().type());
+            for (var counted : java.util.List.of(
+                    java.util.Map.entry("", 3L),
+                    java.util.Map.entry("->tail()", 2L),
+                    java.util.Map.entry("->init()", 2L),
+                    java.util.Map.entry("->reverse()", 3L),
+                    java.util.Map.entry("->map(y | $y)", 3L),
+                    java.util.Map.entry("->map(y | [$y, $y])", 6L),
+                    java.util.Map.entry("->filter(y | $y->get('a')->isEmpty())", 2L),
+                    // a function that may answer nothing leaves no element for it
+                    java.util.Map.entry("->map(y | $y->get('a'))", 1L))) {
+                assertEquals(java.util.List.of(counted.getValue()), Lean.run(model, "|#TDS\n  id\n  1\n#->extend(~v: x | "
+                        + elements + counted.getKey() + "->size())", com.legend.testbackend.StorelessRuntime.RUNTIME,
+                        connection).rows().stream().map(r -> r.get(1)).toList(), counted.getKey());
             }
         }
 

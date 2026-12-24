@@ -23,5 +23,11 @@ with no element, where Pure's `sum` answers 0 and its `joinStrings` the empty st
   the same null, which lite's own `last`, `init` and `fold` over a mapped list still count.
 - An array mapped as it is, which legend-engine answers as one text (its issue 5099).
 - H2: lite writes no aggregate of a list there yet.
+- SQLite: a null among a document's elements is counted through what derives a list from them (a filter, a
+  reverse, a tail, a `map`, a flattening), and lost where they are joined with a list whose function may answer
+  nothing (`$docs->concatenate($docs->map(d | $d->get('a')))`), joined with a value that may be absent, or chosen by an
+  `if` beside such a list. SQLite's lists are JSON, where the place of an absent answer is a JSON null too, and the
+  filter that drops the one drops the other; a list is read without it only where its text shows it holds no such
+  place (`CollectionLanes.holdsNoEmptySlot`). DuckDB answers all of these.
 
 **Tests.** `JsonMappingIntegrationTest.ArrayTests`; legend-engine was asked each of its answers.
