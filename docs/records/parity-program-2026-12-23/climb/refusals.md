@@ -8,15 +8,15 @@ beside the reason a mapping's binding is withheld for (`Withheld`), and as the c
 a property. The test runner's result carries it, the run writes it in a file of its own (`stress-suites-refused.txt`), and
 the row's cause is the id. No message is parsed for it.
 
-**The sites that name one:** those the corpus reaches, 50 of its refused rows, by 9 features (13 are named in
-all). Nine of `parity.py`'s message patterns went with them, and no row's verdict moved.
+**The sites that name one:** those the corpus reaches, 50 of its refused rows, by 9 features (13 were named
+in all). Nine of `parity.py`'s message patterns went with them, and no row's verdict moved.
 
 **What holds it.** `ErrorShapeGuardrailTest` counts the refusals that name no feature, which only shrink (602 in the core,
 664 with the test runner and compatibility); `//scripts/corpus:refusals_test` holds each id to the catalog.
 
 **Found on the way.** A model-to-model transform that calls a function, a derived property of the source or a plain one,
-plans when both classes are mapped in one mapping, and is refused when the source is reached through a
-`ModelChainConnection` (`RefusalFeatureTest.aCallOverAChainedSourceNamesIt`; the four `MX_TradeRef` rows).
+planned when both classes are mapped in one mapping, and was refused when the source is reached through a
+`ModelChainConnection` (the four `MX_TradeRef` rows). `model-to-model-transforms.md` answers it on both roads.
 
 **What is left.**
 

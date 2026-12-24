@@ -1559,14 +1559,17 @@ public final class ClassSources {
                             i.info());
             // a derived property of the source, or a function, reads what its body reads
             case TypedUserCall uc when uc.callee().body().isPresent() ->
-                    substituteSourceReads(inlined(uc), srcVar, inner, classFqn, mappingFqn, bindingPosition);
-            case TypedMap m ->
-                    new TypedMap(
-                            substituteSourceReads(m.source(), srcVar, inner,
-                                    classFqn, mappingFqn, false),
-                            (TypedLambda) substituteSourceReads(m.mapper(), srcVar, inner,
-                                    classFqn, mappingFqn, false),
-                            m.info());
+                    substituteSourceReads(overNoList(inlined(uc), srcVar), srcVar, inner, classFqn, mappingFqn,
+                            bindingPosition);
+            case TypedMap m -> {
+                overNoList(m, srcVar);
+                yield new TypedMap(
+                        substituteSourceReads(m.source(), srcVar, inner,
+                                classFqn, mappingFqn, false),
+                        (TypedLambda) substituteSourceReads(m.mapper(), srcVar, inner,
+                                classFqn, mappingFqn, false),
+                        m.info());
+            }
             case TypedLambda l -> {
                 if (l.parameters().contains(srcVar)) {
                     yield l;   // shadowing: substitution stops (capture rule)
@@ -1598,6 +1601,16 @@ public final class ClassSources {
             case TypedNewInstance ignored -> throw notComposed(CatalogFeature.M2M_TARGET_INSTANTIATION, n);
             default -> throw notComposed(CatalogFeature.M2M_TRANSFORM, n);
         };
+    }
+
+    /** {@code n}, refused where it works on a list of the source's: the join that reads the list has multiplied the
+     *  rows, so {@code n} read in place would be worked out once for each value. A list read as it is stays one. */
+    private static TypedSpec overNoList(TypedSpec n, String srcVar) {
+        if (!(n instanceof TypedPropertyAccess) && n.anyNode(r -> r instanceof TypedPropertyAccess
+                && r.info().multiplicity().isMany() && readsVar(r, srcVar))) {
+            throw notComposed(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, n);
+        }
+        return n;
     }
 
     /** The refusal of a model-to-model transform that holds {@code n}, a node lite does not compose one over yet. */
