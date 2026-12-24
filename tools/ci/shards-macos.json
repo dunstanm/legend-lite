@@ -651,6 +651,7 @@
     "//pct:pct_duckdb_unclassified",
     "//pct:pct_edge_net_planted_test",
     "//pct:pct_postgres_standard",
+    "//scripts/corpus:refusals_test",
     "//scripts/corpus:update_parity_0_test",
     "//scripts/corpus:update_parity_1_test",
     "//scripts/corpus:update_parity_2_test",
@@ -1882,6 +1883,7 @@
   ],
   "stress": [
    "//compatibility/test-runner:stress_suites_h2",
+   "//scripts/corpus:refusals_test",
    "//scripts/corpus:update_parity_0_test",
    "//scripts/corpus:update_parity_1_test",
    "//scripts/corpus:update_parity_2_test",
