@@ -4,8 +4,9 @@ How a class is mapped, crossed with how a query reaches it: the services of 99-c
 
 A person is mapped one way on each AXIS below: how many mappings the class has, what its mapping extends, which
 mapping it is written in, how the property a query reads is mapped, the mapping's own filter and grouping, its dates,
-what is asked and through which projection. The models are the fewest found that hold every pair of values the grammar
-can write together (`models`), a mapping, a runtime and a service each, over one store and one set of rows.
+which objects are asked for, what is done to the rows, and the form of the answer. The models are the fewest found
+that hold every pair of values the grammar can write together (`models`), a mapping, a runtime and a service each,
+over one store and one set of rows.
 
 THE CALCULATOR is here too, `Answer`: scripts/corpus/oracle.py reads one mapping a class off the corpus's text, and
 these are many mappings of one class. A model is a record of choices; `Text` writes it in Pure and `Answer` computes
@@ -18,9 +19,10 @@ from __future__ import annotations
 
 import datetime
 import json
+import random
 import sys
 from dataclasses import dataclass
-from itertools import combinations
+from itertools import combinations, product
 
 DB, CONN, DATA, KEY = "classmap::DB", "classmap::Conn", "classmap::Data", "classmapEnv"
 
@@ -78,21 +80,37 @@ AXES: dict[str, dict[str, str]] = {
         "both": "business and processing dates",
     },
     "asks": {
-        "project": "a projection",
+        "project": "every object",
         "filter": "a filter on the property",
-        "present": "whether the property is there",
-        "group": "a grouping by the property",
-        "cut": "a sort and a limit",
+        "present": "the objects that have the property",
+        "absent": "the objects that do not",
+        "exists": "the objects whose property has an object that matches",
+        "group": "a grouping of the objects by the property",
         "reached": "the class reached from another, one object",
         "back": "the class reached back through an association, many objects",
-        "graph": "a graph fetch",
+    },
+    "then": {
+        "asis": "as they are",
+        "unique": "the values of the property, distinct",
+        "cut": "a sort and a limit",
+        "drop": "a sort and a drop",
+        "slice": "a sort and a slice",
+        "totals": "grouped, and counted",
+        "extended": "a computed column",
+        "kept": "a filter on the column",
+        "ranked": "a rank within the rows of one value",
+        "doubled": "concatenated with themselves",
+        "matched": "joined with the ids of the same objects",
     },
     "form": {
         "tds": "a TDS",
         "relation": "a Relation",
+        "graph": "a graph fetch",
     },
 }
 NAMES = list(AXES)
+if any("'" in words for values in AXES.values() for words in values.values()):
+    raise ValueError("an axis's words are a service's documentation, a Pure string: no apostrophe")
 
 
 @dataclass(frozen=True)
@@ -105,6 +123,7 @@ class Model:
     rows: str
     dates: str
     asks: str
+    then: str
     form: str
 
     @property
@@ -130,78 +149,99 @@ class Model:
         return "CM_" + ("_".join(out) or "Plain")
 
     @property
-    def pairs(self) -> frozenset:
-        return frozenset(combinations([(a, getattr(self, a)) for a in NAMES], 2))
+    def said(self) -> dict[str, str]:
+        return {a: getattr(self, a) for a in NAMES}
 
 
-OBJECT = {"toone", "tomany", "embedded", "inline", "association"}
+class Hollow(ValueError):
+    """An answer that tests nothing: no rows, or no value in any."""
+
+
 REACHED = {"reached", "back"}
-OWN_ROW = {"column", "expression", "case", "enum"}
 
 
-def why_not(m: Model) -> str | None:
-    """What stops a model: the grammar, legend-engine's compiler, or an answer no rule decides."""
-    if m.asks == "graph" and m.form != "tds":
-        return "a graph fetch answers no projection: one form"
-    if m.source == "relation":
-        if m.property not in ("column", "expression", "enum", "embedded", "inline", "association"):
-            return "a relation mapping reaches another class by a cross-store association alone"
-        if m.asks in REACHED:
-            return "a relational property's join lands on no relation mapping"
-        if m.property == "inline" and m.place == "split":
-            return "a relation mapping's inline set is written in its own mapping"
-        if m.asks == "graph":
-            return "a graph fetch over a relation mapping: legend-engine casts its set to a relational one"
-        if m.extends != "none" or m.dates != "none" or m.rows not in ("all", "filter"):
-            return "a relation mapping has no such clause; its filter is its function's"
-    if m.source == "m2m":
-        if m.property not in ("column", "expression", "case", "toone", "tomany"):
-            return "a model-to-model mapping has no store's forms, and an enumeration's is F12's"
-        if m.extends != "none" or m.dates != "none" or m.rows not in ("all", "filter"):
-            return "a model-to-model mapping has ~src and ~filter alone"
-        if m.form != "tds":
-            return "F11: a Relation projection is refused over a model chain"
-        if m.asks in REACHED:
-            return "the class that reaches it would be mapped over the same chain: m2m.py's nested sets"
-    if m.extends == "override" and m.property == "association":
-        return "an association is mapped once, by its ends' mappings"
-    if m.source == "view" and m.dates != "none":
-        return "a view has no milestoning"
-    if m.rows == "groupby":
-        if m.property not in ("column", "enum"):
-            return "a grouped mapping's properties are its keys and its aggregates"
-        if m.extends != "none":
-            return "the aggregate and the ~groupBy are written in one mapping"
-    if m.rows in ("groupby", "distinct"):
-        if m.asks == "graph":
-            return "legend-engine refuses it by name: not allowed in graph fetch flow"
-        if m.asks in REACHED:
-            return "no key of a grouped mapping's is a join's column"
-        if m.property not in OWN_ROW:
-            return "the rows a join adds are not the mapping's own"
-    if m.asks == "graph" and m.place == "split" and m.property in OBJECT - {"embedded"}:
-        return "F55: a graph fetch from a mapping into one it includes dies at the suite's start"
-    return None
+# WHAT NO MODEL HOLDS, each a reason and the values it is true of together, `!` before the values it is not true of.
+# The grammar's, legend-engine's compiler's, or an answer no rule decides:
+RULES: list[tuple[str, dict[str, str]]] = [
+    ("a graph fetch answers objects: it is cut before it, and has no columns", {
+        "form": "graph", "then": "!asis cut drop slice"}),
+    ("a class's own groupBy is the legacy TDS's, and ends the query", {"asks": "group", "form": "!tds"}),
+    ("a class's own groupBy is the legacy TDS's, and ends the query", {"asks": "group", "then": "!asis"}),
+    ("one value has no objects to match", {"asks": "exists", "property": "!toone tomany embedded inline association"}),
+    ("a relation mapping reaches another class by a cross-store association alone", {
+        "source": "relation", "property": "case joined chained toone tomany"}),
+    ("a relational property's join lands on no relation mapping", {"source": "relation", "asks": "reached back"}),
+    ("a relation mapping's inline set is written in its own mapping", {
+        "source": "relation", "property": "inline", "place": "split"}),
+    ("a graph fetch over a relation mapping: legend-engine casts its set to a relational one", {
+        "source": "relation", "form": "graph"}),
+    ("a relation mapping's filter is its function's, and it has no other such clause", {
+        "source": "relation", "extends": "!none"}),
+    ("a relation mapping's filter is its function's, and it has no other such clause", {
+        "source": "relation", "dates": "!none"}),
+    ("a relation mapping's filter is its function's, and it has no other such clause", {
+        "source": "relation", "rows": "!all filter"}),
+    ("a model-to-model mapping has no store's forms, and an enumeration's is F12's", {
+        "source": "m2m", "property": "!column expression case toone tomany"}),
+    ("a model-to-model mapping has ~src and ~filter alone", {"source": "m2m", "extends": "!none"}),
+    ("a model-to-model mapping has ~src and ~filter alone", {"source": "m2m", "dates": "!none"}),
+    ("a model-to-model mapping has ~src and ~filter alone", {"source": "m2m", "rows": "!all filter"}),
+    ("F11: a Relation projection is refused over a model chain", {"source": "m2m", "form": "relation"}),
+    ("the class that reaches it would be mapped over the same chain: m2m.py's nested sets", {
+        "source": "m2m", "asks": "reached back"}),
+    ("an association is mapped once, by its ends' mappings", {"extends": "override", "property": "association"}),
+    ("a view has no milestoning", {"source": "view", "dates": "!none"}),
+    ("a grouped mapping's properties are its keys and its aggregates", {"rows": "groupby", "property": "!column enum"}),
+    ("the aggregate and the ~groupBy are written in one mapping", {"rows": "groupby", "extends": "!none"}),
+    ("legend-engine refuses it by name: not allowed in graph fetch flow", {"rows": "groupby distinct", "form": "graph"}),
+    ("no key of a grouped mapping's is a join's column", {"rows": "groupby distinct", "asks": "reached back"}),
+    ("the rows a join adds are not the mapping's own", {
+        "rows": "groupby distinct", "property": "!column expression case enum"}),
+    ("F55: a graph fetch from a mapping into one it includes dies at the suite's start", {
+        "form": "graph", "place": "split", "property": "toone tomany inline association"}),
+]
+
+# THE UPSTREAM FINDINGS (docs/UPSTREAM_FINDINGS.md) a model meets: legend-engine cannot say whether the rest of it is
+# right, so it holds nothing here, and WITNESSES keeps one model of each.
+FINDINGS: list[tuple[str, dict[str, str]]] = [
+    ("F96", {"rows": "distinct groupby", "asks": "group"}),
+    ("F97", {"property": "case", "asks": "reached back"}),
+    ("F98", {"source": "view", "rows": "distinct"}),
+    ("F99", {"source": "m2m", "sets": "union", "form": "!graph"}),
+    ("F100", {"source": "relation", "property": "association", "sets": "!one"}),
+    ("F101", {"sets": "union", "rows": "distinct"}),
+    ("F101", {"sets": "union", "rows": "groupby", "dates": "!none"}),
+    ("F102", {"source": "relation", "sets": "union", "property": "inline"}),
+    ("F103", {"sets": "union", "form": "graph", "then": "!asis", "asks": "!reached back"}),
+    ("F104", {"source": "relation", "property": "embedded inline", "asks": "exists"}),
+    ("F105", {"source": "m2m", "form": "tds", "then": "extended"}),
+    ("F106", {"rows": "joinfilter", "dates": "both", "asks": "reached back"}),
+    ("F107", {"sets": "union", "form": "graph", "property": "association", "asks": "reached back"}),
+    ("F107", {"sets": "union", "form": "graph", "property": "toone", "asks": "back"}),
+    ("F108", {"source": "relation", "property": "enum", "then": "kept"}),
+]
 
 
-def finding(m: Model) -> str | None:
-    """The upstream finding (docs/UPSTREAM_FINDINGS.md) a model meets: legend-engine cannot say whether the rest of it
-    is right, so it holds no pair, and WITNESSES keeps one model of each."""
-    if m.rows in ("distinct", "groupby") and m.asks == "group" and m.form == "tds":
-        return "F96"
-    if m.property == "case" and m.asks in REACHED:
-        return "F97"
-    if m.source == "view" and m.rows == "distinct":
-        return "F98"
-    if m.source == "m2m" and m.sets == "union" and m.asks != "graph":
-        return "F99"
-    if m.source == "relation" and m.property == "association" and m.sets != "one":
-        return "F100"
-    if m.sets == "union" and (m.rows == "distinct" or m.rows == "groupby" and m.dates != "none"):
-        return "F101"
-    if m.source == "relation" and m.sets == "union" and m.property == "inline":
-        return "F102"
-    return None
+def _forbidden() -> list[list[tuple[str, frozenset]]]:
+    """RULES and FINDINGS as the values each axis would have to have."""
+    out = []
+    for _why, said in RULES + FINDINGS:
+        clause = []
+        for axis, values in said.items():
+            named = frozenset(values.removeprefix("!").split())
+            if named - set(AXES[axis]):
+                raise ValueError(f"{axis} has no {sorted(named - set(AXES[axis]))}")
+            clause.append((axis, frozenset(AXES[axis]) - named if values.startswith("!") else named))
+        out.append(clause)
+    return out
+
+
+FORBIDDEN = _forbidden()
+
+
+def allowed(said: dict[str, str]) -> bool:
+    """Whether no rule is true of these choices, some of them not made yet."""
+    return not any(all(said.get(axis) in values for axis, values in clause) for clause in FORBIDDEN)
 
 
 def plain(**said: str) -> Model:
@@ -217,59 +257,103 @@ WITNESSES = [
     plain(source="relation", sets="union", property="inline"),
     plain(sets="union", rows="distinct"),
     plain(sets="union", rows="groupby", dates="business"),
+    plain(sets="union", then="cut", form="graph"),
+    plain(source="relation", property="embedded", asks="exists"),
+    plain(source="m2m", then="extended"),
+    plain(rows="joinfilter", dates="both", asks="reached"),
+    plain(sets="union", property="toone", asks="back", form="graph"),
+    plain(source="relation", property="enum", then="kept"),
 ]
 
 
-# the axes the corpus did not cross before this file: every three of them are held together, not only every two
-CROSSED = ("sets", "extends", "place", "asks")
+# the axes whose values are held three together, not only two: what the corpus did not cross before this file, and a
+# query's own steps
+CROSSED = (("sets", "extends", "place", "asks"), ("asks", "then", "form"))
 
 
-def held(m: Model) -> frozenset:
-    """What a model holds: each pair of its values, and each three on the CROSSED axes."""
-    return m.pairs | frozenset(combinations([(a, getattr(m, a)) for a in CROSSED], 3))
+def held(said: dict[str, str]) -> set[frozenset]:
+    """What some choices hold: each pair, and each three on the CROSSED axes."""
+    out = {frozenset(p) for p in combinations(said.items(), 2)}
+    for axes in CROSSED:
+        out |= {frozenset(p) for p in combinations([(a, said[a]) for a in axes if a in said], 3)}
+    return out
 
 
 # the smallest models that showed something wrong or refused in lite and that the pairs do not hold as small
 KEPT = [
     plain(property="case", rows="distinct"),
-    plain(property="case", rows="distinct", asks="group", form="relation"),
+    plain(property="case", rows="distinct", then="totals", form="relation"),
     plain(property="enum", rows="groupby"),
     plain(rows="groupby", dates="business"),
     plain(sets="union", rows="groupby", asks="filter", form="relation"),
     plain(sets="union", place="included", property="enum", rows="groupby"),
     plain(sets="two", extends="own", place="included", property="association"),
-    plain(sets="two", extends="super", place="included", property="association", asks="graph"),
+    plain(sets="two", extends="super", place="included", property="association", form="graph"),
     plain(source="view", sets="union", property="chained", asks="reached", form="relation"),
     plain(source="m2m", property="expression"),
+    plain(source="m2m", sets="union", place="included", form="graph"),
+    plain(source="m2m", sets="union", property="toone", form="graph"),
 ]
 
 
+def _completed(said: dict[str, str], order: list[str], pick) -> dict[str, str] | None:
+    """`said` with a value of every axis, `pick`'s first choice of each that the rules leave possible."""
+    if not allowed(said):
+        return None
+    rest = [a for a in order if a not in said]
+    if not rest:
+        return said
+    for v in pick(said, rest[0]):
+        found = _completed({**said, rest[0]: v}, order, pick)
+        if found is not None:
+            return found
+    return None
+
+
+def _answers(m: Model) -> bool:
+    try:
+        service_text(m)
+        return True
+    except Hollow:
+        return False
+
+
 def models() -> list[Model]:
-    """The fewest models found that hold all that some model may hold: at each step, of the models holding the first
-    thing not held yet, the one that holds the most others."""
-    every: list[Model] = []
-    def grow(done: list[str]) -> None:
-        if len(done) == len(NAMES):
-            m = Model(*done)
-            if why_not(m) is None and finding(m) is None:
-                every.append(m)
-            return
-        for v in AXES[NAMES[len(done)]]:
-            grow(done + [v])
-    grow([])
-    holding: dict = {}
-    for i, m in enumerate(every):
-        for p in held(m):
-            holding.setdefault(p, []).append(i)
-    left = dict.fromkeys(sorted(holding, key=lambda p: (len(holding[p]), p)))
-    out = []
-    while left:
-        of = holding[next(iter(left))]
-        some = of[::max(1, len(of) // 150)]
-        best = max(some, key=lambda i: (len(held(every[i]) & left.keys()), -i))
-        out.append(every[best])
-        for p in held(every[best]):
-            left.pop(p, None)
+    """The fewest models found that hold every pair the rules leave possible, and every three on the CROSSED axes: for
+    each thing not held yet, of some models that hold it, each filled in with the values that hold most, the best."""
+    rng = random.Random("classmap")
+    everything = [frozenset(zip(axes, vs)) for n, axes_of in ((2, [NAMES]), (3, CROSSED)) for group in axes_of
+                  for axes in combinations(group, n) for vs in product(*(AXES[a] for a in axes))]
+    left = dict.fromkeys(t for t in everything if allowed(dict(t)))
+    out: list[Model] = []
+
+    def pick(said: dict[str, str], axis: str) -> list[str]:
+        """An axis's values, first the one that holds most of what is left with what is said."""
+        values = sorted(AXES[axis], key=lambda _v: rng.random())
+        return sorted(values, key=lambda v: -sum(frozenset([(axis, v), x]) in left for x in said.items()))
+
+    for thing in list(left):
+        if thing not in left:
+            continue
+        found = {}
+        for tries in range(60):
+            # a model whose answer would be empty or no test at all is none: a few more are asked for
+            if tries >= 8 and found:
+                break
+            order = sorted(NAMES, key=lambda _a: rng.random())
+            said = _completed({a: v for a, v in sorted(thing)}, order, pick)
+            if said is None:
+                break
+            m = Model(**said)
+            if m not in found and _answers(m):
+                found[m] = len(held(said) & left.keys())
+        if not found:
+            left.pop(thing)
+            continue
+        best = max(found, key=lambda m: found[m])
+        out.append(best)
+        for t in held(best.said):
+            left.pop(t, None)
     return sorted({*out, *WITNESSES, *KEPT}, key=lambda m: m.name)
 
 
@@ -315,6 +399,10 @@ _DATED = {
     "processing": (["IN_Z", "OUT_Z"], [(_T(2020, 1, 1), FOREVER_T)]),
     "both": (["FROM_D", "THRU_D", "IN_Z", "OUT_Z"], [(_D(2020, 1, 1), FOREVER, _T(2020, 1, 1), FOREVER_T)]),
 }
+
+
+# a dated row's key is its id and the start of its version
+KEYS = {"none": ["ID"], "business": ["ID", "FROM_D"], "processing": ["ID", "IN_Z"], "both": ["ID", "FROM_D", "IN_Z"]}
 
 
 def _versions(row: tuple, dates: str) -> list[tuple]:
@@ -503,7 +591,7 @@ class Text:
         return {"all": [], "filter": [f"~filter [{DB}]{table}_Active"],
                 "joinfilter": [f"~filter [{DB}](INNER) @{table}_Firm | [{DB}]CM_InLondon"], "distinct": ["~distinct"],
                 "groupby": [f"~groupBy({_col(table, grouped)})"],
-                "key": [f"~primaryKey({_col(table, 'ID')})"]}[rows]
+                "key": ["~primaryKey(" + ", ".join(_col(table, c) for c in KEYS[self.m.dates]) + ")"]}[rows]
 
     def relational(self, name: str, table: str, head: list[str], lines: list[str], root: bool, parent: str = "",
                    cls: str = "") -> str:
@@ -663,36 +751,76 @@ class Text:
                 "both": [AT_PROCESSING, AT_BUSINESS]}[self.m.dates]
         return ", ".join("%" + d.isoformat() for d in said)
 
-    def query(self, wanted: str | None, limit: int | None) -> str:
+    def query(self, answer: Answer) -> str:
         m, leaf = self.m, LEAF[self.m.property]
-        tds = m.form == "tds"
-        root, var = f"{self.person}.all({self.dates()})", f"$x.{leaf}"
+        first, _, second = leaf.partition(".")
+        at = f"({self.dates()})" if m.dates != "none" else ""
+        root, var, steps = f"{self.person}.all({self.dates()})", f"$x.{leaf}", [self.person]
         if m.asks == "reached":
-            root = f"{self.pkg}::Task.all()"
-            var = f"$x.person{f'({self.dates()})' if m.dates != 'none' else ''}.{leaf}"
+            root, var, steps = f"{self.pkg}::Task.all()", f"$x.person{at}.{leaf}", [f"{self.pkg}::Task", f"person{at}"]
         if m.asks == "back":
-            root = "classmap::Firm.all()"
-            var = f"$x.{staff(m.dates)}{f'({self.dates()})' if m.dates != 'none' else ''}.{leaf}"
-        if m.asks == "graph":
-            first, _, second = leaf.partition(".")
-            tree = f"#{{{self.person}{{id, {first}{f'{{{second}}}' if second else ''}}}}}#"
-            return f"{root}->graphFetch({tree})->serialize({tree})"
+            root, steps = "classmap::Firm.all()", ["classmap::Firm", f"{staff(m.dates)}{at}"]
+            var = f"$x.{steps[1]}.{leaf}"
         if m.asks == "filter":
-            literal = f"classmap::Kind.{wanted}" if m.property == "enum" else f"'{wanted}'"
-            root += "->filter(x | " + (f"$x.tasks->exists(t | $t.title == {literal})" if m.property == "tomany"
-                                       else f"{var} == {literal}") + ")"
-        if m.asks == "present":
-            root += f"->filter(x | {'$x.tasks' if m.property == 'tomany' else var}->isNotEmpty())"
-        if m.asks == "group" and tds:
-            return f"{root}->groupBy([x | {var}], [agg(x | $x.id, y | $y->count())], ['leaf', 'n'])"
-        root += (f"->project([x | $x.id, x | {var}], ['id', 'leaf'])" if tds
-                 else f"->project(~[id: x | $x.id, leaf: x | {var}])")
+            root += "->filter(x | " + (
+                f"$x.tasks->filter(t | $t.title == {self.literal(answer.wanted())})->isNotEmpty()"
+                if m.property == "tomany" else f"{var} == {self.literal(answer.wanted())}") + ")"
+        if m.asks in ("present", "absent"):
+            root += (f"->filter(x | {'$x.tasks' if m.property == 'tomany' else var}->"
+                     f"{'isNotEmpty' if m.asks == 'present' else 'isEmpty'}())")
+        if m.asks == "exists":
+            root += (f"->filter(x | $x.{first}->" + f"exists(o | $o.{second} == {self.literal(answer.wanted())}))")
         if m.asks == "group":
-            return root + "->groupBy(~[leaf], ~[n: x | $x.id : y | $y->count()])"
-        if m.asks == "cut":
-            return root + ("->sort([desc('id'), asc('leaf')])" if tds
-                           else "->sort([~id->descending(), ~leaf->ascending()])") + f"->limit({limit})"
-        return root
+            return f"{root}->groupBy([x | {var}], [agg(x | $x.id, y | $y->count())], ['leaf', 'n'])"
+        if m.form == "graph":
+            inner = f"id, {first}{f'{{{second}}}' if second else ''}"
+            tree = f"#{{{steps[0]}{{{inner if len(steps) == 1 else f'id, {steps[1]}{{{inner}}}'}}}}}#"
+            sort = "" if m.then == "asis" else "->sortBy(x | $x.id->toOne())"
+            return f"{root}{sort}{self.step(answer)}->graphFetch({tree})->serialize({tree})"
+        tds = m.form == "tds"
+
+        def columns(**said: str) -> str:
+            if tds:
+                return ("->project([" + ", ".join(f"x | {v}" for v in said.values()) + "], ["
+                        + ", ".join(f"'{n}'" for n in said) + "])")
+            return "->project(~[" + ", ".join(f"{n}: x | {v}" for n, v in said.items()) + "])"
+
+        if m.then == "unique":
+            return root + columns(leaf=var) + "->distinct()"
+        rows = root + columns(id="$x.id", leaf=var)
+        get = "getEnum" if m.property == "enum" else "getString"
+        if m.then in ("cut", "drop", "slice"):
+            return rows + ("->sort([desc('id'), asc('leaf')])" if tds
+                           else "->sort([~id->descending(), ~leaf->ascending()])") + self.step(answer)
+        if m.then == "totals":
+            return rows + ("->groupBy(['leaf'], [agg('n', r | $r.getInteger('id'), y | $y->count())])" if tds
+                           else "->groupBy(~[leaf], ~[n: x | $x.id : y | $y->count()])")
+        if m.then == "extended":
+            return rows + ("->extend([col(r | $r.getInteger('id') + 1000, 'more')])" if tds
+                           else "->extend(~[more: r | $r.id->toOne() + 1000])")
+        if m.then == "kept":
+            return rows + f"->filter(r | {f'$r.{get}({chr(39)}leaf{chr(39)})' if tds else '$r.leaf'} == " \
+                          f"{self.literal(answer.kept())})"
+        if m.then == "ranked":
+            return rows + ("->olapGroupBy(['leaf'], desc('id'), func(y | $y->rank()), 'place')" if tds
+                           else "->extend(over(~[leaf], [~id->descending()]), ~[place: {p, w, r | $p->rank($w, $r)}])")
+        if m.then == "doubled":
+            return f"{rows}->concatenate({rows})"
+        if m.then == "matched":
+            other = root + columns(other="$x.id")
+            return rows + (f"->join({other}, meta::relational::metamodel::join::JoinType.INNER, "
+                           "{a, b | $a.getInteger('id') == $b.getInteger('other')})" if tds
+                           else f"->join({other}, JoinKind.INNER, {{a, b | $a.id == $b.other}})")
+        return rows
+
+    def literal(self, value: str) -> str:
+        return f"classmap::Kind.{value}" if self.m.property == "enum" else f"'{value}'"
+
+    def step(self, answer: Answer) -> str:
+        if self.m.then == "asis":
+            return ""
+        start, stop = answer.window()
+        return {"cut": f"->limit({stop})", "drop": f"->drop({start})", "slice": f"->slice({start}, {stop})"}[self.m.then]
 
 
 # ---- a model's rows
@@ -758,64 +886,125 @@ class Answer:
         bases = ["CM_PERSON", "CM_OTHER"] if self.m.sets == "union" else ["CM_PERSON"]
         return [o for b in bases for _r, o in self.leg(b)]
 
-    def flat(self, objects: list[dict]) -> list[dict]:
+    @staticmethod
+    def flat(objects: list[dict]) -> list[dict]:
         """A projection's rows: one a value of a to-many end, or one with none."""
         return [{"id": o["id"], "leaf": v} for o in objects for v in o["leaf"] or [None]]
 
-    def wanted(self) -> str:
-        """The value a filter asks for: one that keeps some objects and not all."""
-        objects = self.objects()
-        for v in sorted({v for o in objects for v in o["leaf"] if v is not None}):
-            if 0 < sum(v in o["leaf"] for o in objects) < len(objects):
+    def matching(self, o: dict) -> list:
+        """The values of the objects the property reaches: an embedded object is on its owner's row, so it is there
+        whatever its values are, and one a join does not find is not."""
+        return o["leaf"] if self.m.property in ("tomany", "embedded", "inline") else \
+            [v for v in o["leaf"] if v is not None]
+
+    @staticmethod
+    def telling(rows: list[list], what: str) -> str:
+        """The first value some of the rows have and some do not."""
+        for v in sorted({v for r in rows for v in r if v is not None}):
+            if 0 < sum(v in r for r in rows) < len(rows):
                 return v
-        raise ValueError(f"{self.m.name}: no value of the property tells its objects apart")
+        raise Hollow(f"{what}: no value tells its rows apart")
 
-    def limit(self) -> int:
-        """A cut that no tie, and no order of the absent values, can move."""
-        rows = sorted(self.flat(self.objects()), key=lambda r: -r["id"])
-        for n in range(2, len(rows)):
-            if rows[n - 1]["id"] != rows[n]["id"] and any(r["leaf"] is not None for r in rows[:n]):
-                return n
-        raise ValueError(f"{self.m.name}: no cut its order decides")
+    def wanted(self) -> str:
+        return self.telling([o["leaf"] for o in self.objects()], self.m.name)
 
-    def rows(self) -> list[dict]:
-        m, objects = self.m, self.objects()
+    def kept(self) -> str:
+        return self.telling([[r["leaf"]] for r in self.asked()], self.m.name)
+
+    def roots(self) -> list[dict]:
+        """The objects the query answers of, with what each reaches: {id, leaf: values}, or for a class reached from
+        another {id, of: the objects reached}."""
+        m = self.m
         if m.asks in REACHED:
             bases = {"one": ["CM_PERSON"], "two": ["CM_OTHER"], "union": ["CM_PERSON", "CM_OTHER"]}[m.sets]
             people = [x for b in bases for x in self.leg(b)]
             origin, key, end = ("CM_TASK", "ID", "PERSON_ID") if m.asks == "reached" else ("CM_FIRM", "FIRM_ID", "ID")
-            out = []
-            for t in self.table(origin):
-                found = [o for r, o in people if t[end] is not None and r[key] == t[end]]
-                # one row an object reached, or one with nothing
-                out += self.flat([{"id": t["ID"], "leaf": o["leaf"]} for o in found or [{"leaf": []}]])
-            return out
+            return [{"id": t["ID"], "of": [o for r, o in people if t[end] is not None and r[key] == t[end]]}
+                    for t in self.table(origin)]
+        objects = self.objects()
         if m.asks == "filter":
-            objects = [o for o in objects if self.wanted() in o["leaf"]]
-        if m.asks == "present":
-            objects = [o for o in objects if any(v is not None for v in o["leaf"])]
-        if m.asks == "graph":
-            return [self.fetched(o) for o in objects]
-        rows = self.flat(objects)
-        if m.asks == "group":
+            return [o for o in objects if self.wanted() in o["leaf"]]
+        if m.asks in ("present", "absent"):
+            return [o for o in objects if any(v is not None for v in o["leaf"]) == (m.asks == "present")]
+        if m.asks == "exists":
+            return [o for o in objects if self.wanted() in self.matching(o)]
+        return objects
+
+    def asked(self) -> list[dict]:
+        """The projection's rows, before what is done to them."""
+        # one row an object reached, or one with nothing
+        return self.flat([{"id": o["id"], "leaf": x["leaf"]} for o in self.roots()
+                          for x in ((o["of"] or [{"leaf": []}]) if "of" in o else [o])])
+
+    def window(self) -> tuple[int, int]:
+        """The (start, stop) of a cut, drop or slice that no tie, and no order of the absent values, can move."""
+        graph = self.m.form == "graph"
+        rows = sorted(self.roots() if graph else self.asked(), key=lambda r: r["id"] if graph else -r["id"])
+        clean = [n for n in range(1, len(rows)) if rows[n - 1]["id"] != rows[n]["id"]]
+        for start in clean:
+            for stop in [n for n in clean if n > start]:
+                taken = {"cut": rows[:stop], "drop": rows[start:], "slice": rows[start:stop]}[self.m.then]
+                if len(taken) > 1 and (graph or any(r["leaf"] is not None for r in taken) or self.m.asks == "absent"):
+                    return start, stop
+        raise Hollow(f"{self.m.name}: no cut its order decides")
+
+    def windowed(self, rows: list) -> list:
+        start, stop = self.window()
+        return {"cut": rows[:stop], "drop": rows[start:], "slice": rows[start:stop]}[self.m.then]
+
+    def rows(self) -> list[dict]:
+        m = self.m
+        if m.form == "graph":
+            roots = self.roots()
+            if m.then != "asis":
+                roots = self.windowed(sorted(roots, key=lambda o: o["id"]))
+            return [self.fetched(o) for o in roots]
+        rows = self.asked()
+        if m.then in ("cut", "drop", "slice"):
+            return self.windowed(sorted(rows, key=lambda r: -r["id"]))
+        if m.then == "unique":
+            return [{"leaf": v} for v in dict.fromkeys(r["leaf"] for r in rows)]
+        if m.then == "totals" or m.asks == "group":
             return [{"leaf": v, "n": sum(r["leaf"] == v for r in rows)} for v in dict.fromkeys(r["leaf"] for r in rows)]
-        if m.asks == "cut":
-            return sorted(rows, key=lambda r: -r["id"])[:self.limit()]
+        if m.then == "extended":
+            return [{**r, "more": r["id"] + 1000} for r in rows]
+        if m.then == "kept":
+            return [r for r in rows if r["leaf"] == self.kept()]
+        if m.then == "ranked":
+            return [{**r, "place": 1 + sum(x["leaf"] == r["leaf"] and x["id"] > r["id"] for x in rows)} for r in rows]
+        if m.then == "doubled":
+            return rows + rows
+        if m.then == "matched":
+            return [{**r, "other": o["id"]} for r in rows for o in self.roots() if o["id"] == r["id"]]
         return rows
 
     def fetched(self, o: dict) -> dict:
+        """An object as the fetched tree has it."""
+        m = self.m
+        if m.asks in REACHED:
+            of = [self.object(x) for x in o["of"]]
+            # a milestoned property is fetched under its name and its dates, as legend-engine writes them
+            said = {"none": [], "business": [AT_BUSINESS], "processing": [AT_PROCESSING],
+                    "both": [AT_PROCESSING, AT_BUSINESS]}[m.dates]
+            at = f"({', '.join(d.isoformat() + ('+0000' if isinstance(d, _T) else '') for d in said)})" if said else ""
+            if m.asks == "reached":
+                return {"id": o["id"], "person" + at: of[0] if of else None}
+            return {"id": o["id"], staff(m.dates) + at: of}
+        return self.object(o)
+
+    def object(self, o: dict) -> dict:
         first, _, second = LEAF[self.m.property].partition(".")
         if self.m.property == "tomany":
             return {"id": o["id"], first: [{second: v} for v in o["leaf"]]}
         [v] = o["leaf"]
-        # an embedded object is on its owner's row, so it is there whatever its values are
-        there = v is not None or self.m.property in ("embedded", "inline")
-        return {"id": o["id"], first: ({second: v} if there else None) if second else v}
+        if second:
+            v = {second: v} if self.matching(o) else None
+        return {"id": o["id"], first: v}
 
 
 # ---- the file
 
-HEADER = """// How a class is mapped, crossed with how a query reaches it: {models} models that hold every pair of
+HEADER = """// How a class is mapped, crossed with what a query asks of it: {models} models that hold every pair of
 // {values} ways a class can be mapped and asked for that the grammar can write together, each a mapping, a runtime and a
 // service. A service's name says what is special of its model. Expectations come from the calculator beside the
 // generator -- see scripts/corpus/classmap.py.
@@ -831,11 +1020,14 @@ def describe(m: Model) -> str:
 def service_text(m: Model) -> str:
     text, answer = Text(m), Answer(m)
     rows = answer.rows()
-    if not rows or not any(v not in (None, []) for r in rows for k, v in r.items() if k not in ("id", "n")):
-        raise ValueError(f"{m.name}: an empty or hollow answer tests nothing")
-    graph = m.asks == "graph"
+    graph = m.form == "graph"
+    if not rows or m.asks != "absent" and not any(
+            v is not None for r in rows for k, v in (r.items() if "leaf" in r else [("", r)]) if k in ("leaf", "")):
+        raise Hollow(f"{m.name}: an answer with nothing in it")
+    if graph and len(rows) == 1:
+        raise Hollow(f"{m.name}: one object, which legend-engine serializes with no array around it (F29)")
     payload = json.dumps({"builder": {"_type": "json"}, "values": rows} if graph else rows, separators=(",", ":"))
-    query = text.query(answer.wanted() if m.asks == "filter" else None, answer.limit() if m.asks == "cut" else None)
+    query = text.query(answer)
     return f"""Service stress::{m.name}
 {{
     pattern: '/stress/classmap/{m.name.lower()}';

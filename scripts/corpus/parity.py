@@ -106,6 +106,8 @@ CAUSES: list[tuple[str, str, str | None]] = [
      "a projection through a model-to-model property over an association of its source"),
     (r"^execute: property '[^']*' of class '[^']*' is not mapped in mapping", "refused",
      "a property lite finds no mapping for"),
+    (r"^execute: class '[^']*' is not mapped in mapping", "refused", "a class lite finds no mapping for"),
+    (r"^execute: u_serial_ord__", "refused", "a union cut and fetched as a graph"),
     (r"routed to a non-root mapping set", "refused", "a property lite looks for in another mapping of the class"),
     (r"milestone filter pushdown through TypedGroupBy", "refused", "a mapping's ~groupBy over a milestoned table"),
     (r"union key thread '[^']*' reads column", "refused", "a union of mappings with ~groupBy or ~distinct"),

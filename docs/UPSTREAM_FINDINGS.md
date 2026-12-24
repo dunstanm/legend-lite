@@ -2624,10 +2624,11 @@ The statements, as DuckDB's errors quote them: `select "root".SYM as "sym", MIN_
 '1970-01-01 00:00:00...` (`MinByEpoch`; `MaxByEpoch` the same with `MAX_BY`) and `select "root".SYM as "sym",
 MIN_BY(("root".PX * 2.0)) as "first" from T as "root" group...` (`MinByDoubledValue`).
 
-## F96 to F102 — how a class is mapped, where legend-engine 4.145.0 fails it
+## F96 to F108 — how a class is mapped, where legend-engine 4.145.0 fails it
 
-Found 2026-12-24 by the generator of class mappings (`scripts/corpus/classmap.py`): 174 small models that cross how a
-class is mapped with how a query reaches it answer as the calculator does, and the shapes below do not. Each is
+Found 2026-12-24 by the generator of class mappings (`scripts/corpus/classmap.py`): small models that cross how a class
+is mapped with what a query asks of it answer as the calculator does (the committed ones, and 891 of 900 more drawn at
+random, whose other 9 are F106 to F108), and the shapes below do not. Each is
 minimized to one model, a quarantined service; the generator leaves the shape out of its other models. To write a
 model alone, for `//tools/engine-runner:testable`:
 
@@ -2679,3 +2680,41 @@ it runs. Pinned by `stress::CM_Union_Distinct` and `stress::CM_Union_GroupBy_Bus
 "Cannot find a mapping for property 'name' in an embedded mapping for class classmap::Firm". The same property embedded
 in place runs, and so does the union of relational mappings with an inline one. Pinned by
 `stress::CM_Func_Union_Inline`.
+
+### F103 — A union fetched as a graph is cut set by set
+
+**A wrong answer with no error.** `Person.all()->sortBy(x | $x.id->toOne())->limit(2)->graphFetch(...)` over a union of
+two sets answers four objects, two of each set; `drop` and `slice` go wrong the same way. The same cut after a
+projection is right. Pinned by `stress::CM_Union_Cut_Graph`.
+
+### F104 — `exists` over an embedded object of a relation mapping fails plan generation
+
+`$x.firm->exists(o | $o.name == 'Acme Ltd')`, `firm` embedded in a relation (`~func`) mapping: "The system is trying to
+get an element at offset 0 where the collection is of size 0" (`pureToSQLQuery.pure` line 5738). `$x.firm.name ==` runs,
+and so does `exists` over an embedded object of a relational mapping. Pinned by `stress::CM_Func_Embedded_Exists`.
+
+### F105 — A TDS `extend` after a projection over a model chain fails plan generation
+
+"Match failure: BasicColumnSpecificationObject instanceOf BasicColumnSpecification" (`core/store/m2m/chain.pure` line
+245). Pinned by `stress::CM_M2M_Extended`.
+
+### F106 — A bitemporal class whose mapping filters through a join cannot be reached from another class
+
+`Task.all()->project([x | $x.person(<processing>, <business>).name], ...)` where Person's mapping has `~filter (INNER)
+@Person_Firm | InLondon`. On H2 plan generation fails ("trying to get an element at offset 0", `toPostgresModel.pure`
+line 517); on DuckDB the SQL does not parse ("syntax error at or near ")""). With one kind of dates it runs, and so does
+`Person.all(...)`. Pinned by `stress::CM_JoinFilter_Bitemporal_Reached`.
+
+### F107 — A graph fetch through a union to an object fails when that object's class is reached a second time
+
+`Firm.all()->graphFetch(#{Firm{id, staff{id, firm{name}}}}#)`, `staff` landing on a union of two sets that each reach
+Firm: "Cannot cast a collection of size 2 to multiplicity [1]" (`relationalGraphFetch.pure` line 482). Through an
+association's end it fails from any class above the union. Objects reached one to many, or embedded, run. Pinned by
+`stress::CM_Union_ToOne_Back_Graph`.
+
+### F108 — A filter on an enumeration column of a relation mapping fails plan generation
+
+`->project([x | $x.id, x | $x.kind], ['id', 'leaf'])->filter(r | $r.getEnum('leaf') == Kind.Contractor)`, or the same on
+a Relation, over a relation (`~func`) mapping: "Missing an EnumerationMapping for the enum property 'kind'"
+(`pureToSQLQuery.pure` line 8607), though the property has one. A filter on the property before the projection runs, and
+so does this one over a relational mapping. Pinned by `stress::CM_Func_Enum_Kept`.
