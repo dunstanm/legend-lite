@@ -18,3 +18,9 @@ looks past is refused.
 too. A `String` a function answers is read as JSON. A test of Relation assertions alone reads its answer raw, whatever format
 it names or none. One on a graph fetch fails. A cell with a backslash, or a quote that does not close with it, is refused by
 name: the CSV reader there looks past the cell.
+
+**The parser, found by the test's own models.** A service's or a mapping's expected table that starts on the line of its
+`#{` was given a span one line short of legend-engine's: lite took the line before the `;`, which is right only where the
+table starts on the next line. Both now take the rule a function's test already had, the span of the table read again from
+the brace (`MappingProtocolParser.assertionSpan`), and a data space's sample values with them.
+
