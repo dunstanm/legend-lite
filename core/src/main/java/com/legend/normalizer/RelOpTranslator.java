@@ -173,15 +173,18 @@ final class RelOpTranslator {
                 .map(a -> {
                     ValueSpecification t = translate(a, tableScope,
                             targetVarOrNull, rowBindOrNull, pipeline);
-                    // JOIN CONDITIONS (a target var is bound) stay VERBATIM
-                    // — the engine preserves them and join-key extraction
-                    // reads bare column shapes; only PROPERTY expressions
-                    // get the scalar conform.
-                    return targetVarOrNull == null
-                            && a instanceof RelationalOperation.ColumnRef
+                    return isScalar(a, targetVarOrNull, rowBindOrNull)
                             ? Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(t)) : t;
                 })
                 .toList();
+    }
+
+    /** Whether {@code op} is a column read as an SQL scalar, whose null is SQL's to answer for. A join's own condition,
+     *  the one with a target and no row, stays as written: join-key extraction reads its bare columns. */
+    private static boolean isScalar(RelationalOperation op, @com.legend.base.Nullable ValueSpecification targetVarOrNull,
+            @com.legend.base.Nullable Variable rowBindOrNull) {
+        return (targetVarOrNull == null || rowBindOrNull != null)
+                && (op instanceof RelationalOperation.ColumnRef || op instanceof RelationalOperation.TargetColumnRef);
     }
 
     /** The dyna lane's to-one trust wrap (SQL null-propagates; the
@@ -322,6 +325,16 @@ final class RelOpTranslator {
                     // dayOfWeek returns the enum — toString is the name
                     Calls.platform("toString", List.of(Calls.platform("dayOfWeek", translateArgs(call, tableScope,
                                     targetVarOrNull, rowBindOrNull, pipeline))));
+            // the DYNAs month and quarter are the NUMBERS, where Pure's of those names are enumerations; monthName is the
+            // name, as dayOfWeek's is
+            case RelationalOperation.FunctionCall call
+                    when (dyna(call) == DynaFn.MONTH || dyna(call) == DynaFn.QUARTER) && call.args().size() == 1 ->
+                    Calls.platform(dyna(call) == DynaFn.MONTH ? "monthNumber" : "quarterNumber", toOneAll(
+                            translateArgs(call, tableScope, targetVarOrNull, rowBindOrNull, pipeline)));
+            case RelationalOperation.FunctionCall call
+                    when dyna(call) == DynaFn.MONTH_NAME && call.args().size() == 1 ->
+                    Calls.platform("toString", List.of(Calls.platform("month", toOneAll(translateArgs(call, tableScope,
+                                    targetVarOrNull, rowBindOrNull, pipeline)))));
             case RelationalOperation.FunctionCall call
                     when dyna(call) == DynaFn.DAY_OF_WEEK_NUMBER
                     && (call.args().size() == 1 || call.args().size() == 2) -> {
@@ -586,6 +599,9 @@ final class RelOpTranslator {
                     when dyna(call) == DynaFn.IS_NOT_NULL && call.args().size() == 1 ->
                     Calls.platform("isNotEmpty", List.of(translate(call.args().get(0),
                             tableScope, targetVarOrNull, rowBindOrNull, pipeline)));
+            case RelationalOperation.FunctionCall call when dyna(call) == DynaFn.NULL_SAFE_EQUAL ->
+                    Calls.platform("not", List.of(Calls.exact(com.legend.builtin.Pure.Lite.IS_DISTINCT_FROM,
+                            toOneAll(translateArgs(call, tableScope, targetVarOrNull, rowBindOrNull, pipeline)))));
             case RelationalOperation.FunctionCall call
                     when dyna(call) == DynaFn.GROUP && call.args().size() == 1 ->
                     translate(call.args().get(0), tableScope, targetVarOrNull,
@@ -640,13 +656,12 @@ final class RelOpTranslator {
                 // erasure at lowering) so the [1] overload applies and no
                 // [0..1] guard conjunct spells (engine mapping-~filter /
                 // view-filter SQL is bare; the guards belong to USER pure
-                // filters only). Join conditions stay verbatim.
+                // filters only).
                 java.util.function.Function<RelationalOperation,
                         ValueSpecification> side = o -> {
                     ValueSpecification t = translate(o, tableScope,
                             targetVarOrNull, rowBindOrNull, pipeline);
-                    return targetVarOrNull == null
-                            && o instanceof RelationalOperation.ColumnRef
+                    return isScalar(o, targetVarOrNull, rowBindOrNull)
                             ? Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(t)) : t;
                 };
                 yield Calls.platform(comparisonFn(cmp.op()),

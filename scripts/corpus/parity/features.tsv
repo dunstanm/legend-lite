@@ -54,19 +54,19 @@ m3-milestoning-date-parameter	milestoning	in	M3  milestoning date parameter	test
 m3-navigation-allversions	milestoning	in	M3  navigation AllVersions	tested	right	
 m3-processing-temporal-root	milestoning	in	M3  processing-temporal root	tested	right	
 m5-m2m-chained-relational	model-to-model	in	M5  M2M chained relational	tested	right	
-m5-m2m-complex-property-passthrough	model-to-model	in	M5  M2M complex property passthrough	tested	refused	a file lite leaves out
+m5-m2m-complex-property-passthrough	model-to-model	in	M5  M2M complex property passthrough	tested	refused	unnamed: execute: class 'mNm::src::BookRecord' is not mapped in mapping 'mNm::GapViews'; unnamed: execute: class 'mNm::src::Party' is not mapped in mapping 'mNm::GapViews'
 m5-m2m-derived-source-property	model-to-model	in	M5  M2M derived source property	tested	refused	m5-m2m-derived-source-property
-m5-m2m-enumeration-transform	model-to-model	in	M5  M2M enumeration transform	tested	refused	a file lite leaves out
+m5-m2m-enumeration-transform	model-to-model	in	M5  M2M enumeration transform	tested	right	
 m5-m2m-filter	model-to-model	in	M5  M2M ~filter	tested	right	
-m5-m2m-local-property	model-to-model	in	M5  M2M local property	tested	refused	a file lite leaves out
+m5-m2m-local-property	model-to-model	in	M5  M2M local property	tested	refused	unnamed: MNM local mapping property '+localTag' collides with a declared property of 'sur
 m5-m2m-nested-set	model-to-model	in	M5  M2M nested set	tested	right	
 m5-m2m-target-instantiation	model-to-model	in	M5  M2M target instantiation	tested	refused	m5-m2m-target-instantiation
 m5-m2m-transform	model-to-model	in	M5  M2M transform	tested	right	
 m5-m2m-transform-over-a-to-many	model-to-model	in	M5  M2M transform over a to-many	tested	refused	m5-m2m-transform-over-a-to-many
 m5-m2m-union	model-to-model	in	M5  M2M union	tested	right	
 milestoning	milestoning	in	--  milestoning	tested	right	
-o9-filter-through-an-inner-join	store	in	O9  ~filter through an INNER join	tested	refused	b3-filter-via-join
-o9-filter-through-an-outer-join	store	in	O9  ~filter through an OUTER join	tested	refused	b3-filter-via-join
+o9-filter-through-an-inner-join	store	in	O9  ~filter through an INNER join	tested	right	
+o9-filter-through-an-outer-join	store	in	O9  ~filter through an OUTER join	tested	right	
 o9-filter-through-an-untyped-join	store	in	O9  ~filter through an untyped join	tested	right	
 o9-typed-hop-in-a-property-chain	store	in	O9  typed hop in a property chain	tested	right	
 q-count-over-to-many	query	in	Q   count over to-many	tested	right	

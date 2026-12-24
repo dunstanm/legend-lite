@@ -1596,6 +1596,18 @@ public final class ClassSources {
                             i.elseBranch().map(e2 -> DocumentInstance.usedIn(i, substituteSourceReads(e2,
                                     srcVar, inner, classFqn, mappingFqn, false))),
                             i.info());
+            case TypedUserCall call -> throw notComposed(
+                    com.legend.model.DerivedPropertyNames.split(call.callee().qualifiedName()) != null
+                            ? CatalogFeature.M2M_DERIVED_SOURCE_PROPERTY : CatalogFeature.M2M_TRANSFORM, n);
+            case TypedMap m -> {
+                overNoList(m, srcVar);
+                yield new TypedMap(
+                        substituteSourceReads(m.source(), srcVar, inner,
+                                classFqn, mappingFqn, false),
+                        (TypedLambda) substituteSourceReads(m.mapper(), srcVar, inner,
+                                classFqn, mappingFqn, false),
+                        m.info());
+            }
             case TypedLambda l -> {
                 if (l.parameters().contains(srcVar)) {
                     yield l;   // shadowing: substitution stops (capture rule)
@@ -1624,13 +1636,19 @@ public final class ClassSources {
             case TypedCDate ignored -> n;
             case com.legend.compiler.spec.typed.TypedCTime ignored -> n;
             case TypedEnumValue ignored -> n;
-            case TypedMap m -> throw notComposed(transformOver(m.source()), n);
-            case com.legend.compiler.spec.typed.TypedUserCall call -> throw notComposed(
-                    com.legend.model.DerivedPropertyNames.split(call.callee().qualifiedName()) != null
-                            ? CatalogFeature.M2M_DERIVED_SOURCE_PROPERTY : CatalogFeature.M2M_TRANSFORM, n);
             case TypedNewInstance ignored -> throw notComposed(CatalogFeature.M2M_TARGET_INSTANTIATION, n);
             default -> throw notComposed(CatalogFeature.M2M_TRANSFORM, n);
         };
+    }
+
+    /** {@code map}, refused unless it makes one value of one value and reads no list of the source's: the join that
+     *  reads a list has multiplied the rows, so the map read in place would be worked out once for each value. */
+    private static void overNoList(TypedMap map, String srcVar) {
+        if (map.info().multiplicity().isMany() || map.source().info().multiplicity().isMany()
+                || map.anyNode(r -> r instanceof TypedPropertyAccess && r.info().multiplicity().isMany()
+                        && readsVar(r, srcVar))) {
+            throw notComposed(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, map);
+        }
     }
 
     /** The refusal of a model-to-model transform that holds {@code n}, a node lite does not compose one over yet. */
