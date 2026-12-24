@@ -32,7 +32,7 @@ Ingest md::Views
     pk=[ SYMBOL ] writeMode=BatchMilestoned;
 
   // incremental: it reads only the batches of QUOTE it has not read yet, and keeps the newest row of each symbol
-  // (the higher bid where two have one time, so that the order leaves nothing open)
+  // (of the rows it reads, the higher bid where two have one time, so that the order leaves nothing open)
   LAST_QUOTE( |#I{md::Ticks.QUOTE|incoming}#
                 ->extend(over(~SYMBOL, [~AT->descending(), ~BID->descending()]), ~N:{p,w,r|$p->rowNumber($r)})
                 ->filter(r|$r.N == 1)->select(~[SYMBOL, AT, BID]) )
@@ -116,26 +116,27 @@ Its row of `batch_metadata` says what it was computed from: `{"function": "5f1câ
 | A snapshot, overwritten | `OverwriteOnSnapshot`: closes every open row and adds every row | the same |
 | Incremental by key | `Delta` into `BatchMilestoned`: matched by key, no other key touched | the same, of a function that reads `\|incoming` |
 | Partitions | a snapshot is all there is within the partitions its rows hold; an incremental's key holds its partitions | the same, so a partition its function gives no row of stays as it was (choice 9) |
-| A delete mark | the ingest's `deleteIndicator`: a row it marks closes its key and adds none | the same, the field a column of an incremental view's rows |
+| A delete mark | the ingest's `deleteIndicator`: a row it marks closes its key and adds none; its field is a column of the table, or the file's last column, read only to mark | the same for the ingest's incremental views, the field always a column of the function's rows and of the table; a view that gives a snapshot has no use for it |
 | A snapshot into `AppendOnly` | refused by name (answer 5 of the phase's page) | the same |
 | An empty snapshot | refused unless the command says it is meant (`--may-be-empty`) | the same |
 | One key twice in a delivery | refused | the same; a view's delivery can hold several batches (5), and its function keeps one row of each key over them (choice 3) |
 | The cleaning settings | step 2f's; refused by name until then | the same: they work on the staged rows, whoever staged them |
 | Its table | made by its first batch; one whose columns differ from the model's is refused | the same, its columns the function's, in the types lite's plan gives them |
 | Reading it | every version it keeps, as of a batch, `\|metadata` | the same |
-| Lock, number, record, counts, whole or not at all | step 2's | the same |
+| Lock, number, record, counts, whole or not at all | step 2's | the same, the lock taken first (1) |
 | The databases | DuckDB, Postgres, Snowflake; BigQuery being built | the same three; BigQuery when its loads land |
 | **What it reads** | a file, read by the ingest's format and dates | **datasets, each ingest as of a batch** (4 and 5 below); nothing is parsed |
 | **The same delivery twice** | lands once, by its request id: the caller's, or its files' SHA-256 | **lands once, by its function and the batches it read** (7); a caller's id has nothing to add |
 | **An old delivery sent again** | refused once its rows have changed | **cannot be:** a function over the same batches gives the same rows, where its order leaves nothing open ("What it will not do") |
 | **When it runs** | `load`, by hand or from a scheduler | `refresh`, the same; **a later phase runs it when a dependency is loaded** |
 
-The last four rows are the differences, and each is one the source forces, but the last, which is a phase.
+The last four rows are the differences. Each is one the source forces, but the last, which is a phase; the rows above
+them say where a view's delivery, which can hold several batches and is always a function's rows, bends a file's rule.
 
-4. **A view reads each other ingest as of a batch:** the last one that ingest had landed when the refresh began, read
-   once and held for the whole refresh. Its own ingest it reads as it stands, which nothing can change while it holds
-   the lock. So a refresh never sees half a batch; a load of its own ingest takes its turn, and one of another never
-   waits.
+4. **A view reads each other ingest as of a batch:** the last one that ingest had landed when the refresh took its lock,
+   read once and held for the whole refresh. Its own ingest it reads as it stands, which nothing can change while it
+   holds the lock. So a refresh never sees half a batch; a load of its own ingest takes its turn, and one of another
+   never waits.
 5. **`|incoming` is the rows of the batches the view has not read:** those after the batch its last record names, up to
    the one this refresh reads, and every batch the first time. They have the dataset's columns, its digest where it
    keeps one, then `LAKE_BATCH_ID` and `LAKE_APPEND_TIME`. `|incomingMilestoned` is the same rows, with the columns a
@@ -147,10 +148,11 @@ The last four rows are the differences, and each is one the source forces, but t
    sources has had a batch since, is left as it is, and the answer says which batch that was. So a scheduler may run
    `refresh` as often as it likes. It ends as `load` does: with 0 where its views are current, 1 where it is refused or
    fails, 2 where its command line is wrong.
-8. **What each batch of a view landed can be worked out again:** it is the function, as a query, read as of the
-   batches its record names (`forVectorJSON`). A view that gives a snapshot and has no partitions holds, at each of its
-   batches, exactly those rows; one with partitions holds them within the partitions they are in, and every other
-   partition as it was. And the view itself is read as of any of its batches, as any dataset is.
+8. **What each batch of a view landed can be worked out again:** it is the function, as a query, read as of the batches
+   its record names (`forVectorJSON`), `|incoming` being the batches after those its record before names. A view that
+   gives a snapshot and has no partitions holds, at each of its batches, exactly those rows; one with partitions holds
+   them within the partitions they are in, and every other partition as it was. And the view itself is read as of any of
+   its batches, as any dataset is.
 
 **What a view may read:** datasets and views that its deployment lands on the same target, `|metadata`, access points
 over those (`#P{}`), and the model's functions. Its function is typed when something first reads the view, never as the
@@ -192,8 +194,8 @@ without `|incoming`, as one query today, on DuckDB and on Postgres.
 
 This page put eight choices, each as recommended here, and the lead session put a summary of the main ones to the user
 on 2026-12-24. Their words at the top settle the design and the first choice; three follow from "almost identically to
-ingest"; four they did not speak to. The page's review then found a ninth. The choices keep the numbers they were put
-with.
+ingest"; four they did not speak to. The page's review then found a ninth, which has not been put to them yet. The
+choices keep the numbers they were put with.
 
 **Settled by their words:**
 
@@ -240,20 +242,24 @@ it has asked again about 6. These are the places where a view cannot be the same
   one is refused by name there. Downside: a model with such a view does not deploy to them.
 - **Choice 8: a view reads the last batch each ingest has landed, whether or not a watermark has it.** So a view can be
   recomputed, and judged by a rule, before its watermark is published, and this step does not wait for step 6.
-  Downside: a batch that a rule then holds back from readers is already in the view. A snapshot drops it when the
-  corrected batch lands; an incremental view keeps what it took, but for the keys that batch brings again.
+  Downside: a batch that a rule then holds back from readers is already in the view. A view that gives a snapshot
+  drops it when the corrected batch lands, but for a partition that only the held batch brought (choice 9); an
+  incremental view keeps what it took, but for the keys the corrected batch brings again.
   *The other way:* `refresh` reads at a watermark. A held batch then never reaches a view, and a view is never newer
   than the last watermark: the order becomes load, publish, refresh, and a reader who wants datasets and views in one
   picture needs a second watermark, over the views. It changes one thing in this design, which batch is named for
   each ingest, so it can be added later as an option of `refresh`. Either way, a watermark that names a view's ingest
   beside the ingests it reads is one picture only where the view's batch read the batches that watermark names. The
   view's record says which, for `publish` to check.
-- **Choice 9, found by the page's review: a view with partitions is all there is only within the partitions its rows
-  hold,** as a partitioned snapshot is. So a view over a billion rows can be written to give its last days alone, and
-  is compared within them. Downside: a partition the function stops giving, its source's rows being gone, stays in the
-  view as it was, and the view then holds more than its function answers; a view that must follow such a change has no
-  partitions. *The other way:* a function that does not read `|incoming` is always all there is, and what it no longer
-  gives is closed. A view could then never give its last days alone: every other day would be closed.
+**Not yet put to the user.** Found by the page's review after their words, and put to them with the ask to land this
+page:
+
+- **Choice 9: a view with partitions is all there is only within the partitions its rows hold,** as a partitioned
+  snapshot is. So a view over a billion rows can be written to give its last days alone, and is compared within them.
+  Downside: a partition the function stops giving, its source's rows being gone, stays in the view as it was, and the
+  view then holds more than its function answers; a view that must follow such a change has no partitions. *The other
+  way:* a function that does not read `|incoming` is always all there is, and what it no longer gives is closed. A view
+  could then never give its last days alone: every other day would be closed.
 
 ## What it will not do
 
@@ -284,9 +290,9 @@ On DuckDB and Postgres with every pull request, on Snowflake every night and bef
   query, and read as of each of its batches, what the function answers as of the batches that batch's record names; one
   with partitions holds that within the partitions its function gives, and a partition it stops giving as it was;
 - `LAST_QUOTE`, incremental, and the same view as a snapshot hold the same current rows after every batch, over a
-  series with ties within a batch and times that never go back from one batch to the next; a row that comes late is
-  kept by the incremental one and not by the snapshot, as choice 3 says; an append-only incremental view holds each
-  incoming row once;
+  series with ties within a batch, each batch's times later than every earlier time of the same symbol; a row that
+  comes in a later batch with a time no later than the one kept is kept by the incremental one and not by the
+  snapshot, as choice 3 says; an append-only incremental view holds each incoming row once;
 - two loads between two refreshes: a function that keeps one row of each key lands, and one that passes its incoming
   rows on is refused in words that say why, with the view's place where it was;
 - a load landed in the middle of a refresh, by a second session on Postgres, is not in the view, and is in the next one;
