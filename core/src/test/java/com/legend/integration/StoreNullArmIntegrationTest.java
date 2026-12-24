@@ -20,7 +20,8 @@ class StoreNullArmIntegrationTest extends AbstractDatabaseTest {
             Enum t::Kind { X, Y }
             Class t::R { id: Integer[1]; n: Integer[0..1]; nThen: Integer[0..1]; s: String[0..1]; sThen: String[0..1];
               d: StrictDate[0..1]; f: Float[0..1]; nested: Integer[0..1]; many: Integer[0..1]; iff: Integer[0..1];
-              first: Integer[0..1]; none: String[0..1]; kind: t::Kind[0..1]; }
+              first: Integer[0..1]; none: String[0..1]; k: String[0..1];
+              kind: t::Kind[0..1]; }
             ###Relational
             Database t::DB ( Table T ( ID INTEGER PRIMARY KEY, K VARCHAR(20), N INTEGER, D DATE ) )
             ###Mapping
@@ -38,6 +39,7 @@ class StoreNullArmIntegrationTest extends AbstractDatabaseTest {
                 iff: if(equal([t::DB]T.K, 'A'), 1, sqlNull()),
                 first: coalesce(case(equal([t::DB]T.K, 'A'), 1, sqlNull()), 9),
                 none: sqlNull(),
+                k: [t::DB]T.K,
                 kind: EnumerationMapping KM: case(equal([t::DB]T.K, 'A'), 'a', sqlNull()) }
               t::Kind: EnumerationMapping KM { X: ['a'], Y: ['b'] }
             )
@@ -118,5 +120,9 @@ class StoreNullArmIntegrationTest extends AbstractDatabaseTest {
         assertEquals("[[1]]", rows("t::R.all()->filter(x|$x.s == 'yes')->project(~[id: x|$x.id])"));
         assertEquals("[]", rows("t::R.all()->filter(x|$x.s == 'A')->project(~[id: x|$x.id])"));
         assertEquals("[[1]]", rows("t::R.all()->filter(x|$x.kind == t::Kind.X)->project(~[id: x|$x.id])"));
+        for (String[] each : new String[][] {{"yes", "[[1]]"}, {"A", "[]"}}) {
+            assertEquals(each[1], rows("t::R.all()->filter(x|if($x.k == 'A', |'yes', |[]) == '" + each[0]
+                    + "')->project(~[id: x|$x.id])"), each[0]);
+        }
     }
 }

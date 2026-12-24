@@ -10,9 +10,10 @@ which is held as a JSON document, and its null as the document `null`, which is 
 **What changed.** Where a mapping's `case`, `if` or property chooses `sqlNull()`, it is Pure's `[]`: no value, of the
 other arm's type.
 
-**A second wrong answer, on the same road.** A String mapped to `case(K = 'A', 'yes', null)` has the shape of an
-enumeration's decode, and a comparison of it with a String was written over the column the CASE reads: `s == 'A'` kept
-the row whose value is `'yes'`, and `s == 'yes'` kept none. That rewriting is now only an enumeration's.
+**A second wrong answer, on the same road.** A String chosen by a column, `if($x.k == 'A', |'yes', |[])`, has the shape
+of an enumeration's decode, and a comparison of it with a String was written over the column it tests: `== 'yes'` kept
+no row, and `== 'A'` kept the row whose value is `'yes'`. That rewriting is now only an enumeration's. A mapped text met
+it too, once it was no longer refused.
 
 **Tests.** `StoreNullArmIntegrationTest`; 34 new corpus services (`UO_Arm*`): the last arm and the first, over a number,
 a text, a date and an enumeration, projected, tested for absence, compared, sorted and grouped.
