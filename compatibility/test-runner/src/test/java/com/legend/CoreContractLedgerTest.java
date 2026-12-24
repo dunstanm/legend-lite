@@ -228,7 +228,11 @@ class CoreContractLedgerTest {
     // value; 11); its body with the values bound, by the edge's one binding (ExecuteInputs#boundParameters, 1); whether
     // its runtime declares data of its own (QueryDoor#declaresTestData, 1); and an EqualTo's number or boolean (3).
     // Before the function's records became the ones every test has, 45
-    static final int CONTRACT_MEMBERS = 1424;
+    // 1,424 -> 1,432 (2026-12-24, the parity program's climb, climb/service-executions.md beside that record): a
+    // service's test runs over the mapping its execution names, and over each of several executions by key: the
+    // service's mapping and executions, an execution's key, mapping and runtime, the keys a test names (6), and the
+    // runtime's model connections, kept where its mapping is chosen (2)
+    static final int CONTRACT_MEMBERS = 1432;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and

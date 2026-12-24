@@ -164,8 +164,8 @@ public final class ServiceTestRunner implements AutoCloseable {
     private record ProvisionKey(String store, List<CsvTableKey> tables) {
     }
 
-    /** A test runtime's identity: the service runtime and every provisioning. */
-    private record RuntimeKey(String runtimeFqn, List<ProvisionKey> provisions) {
+    /** A test runtime's identity: the service runtime, the mappings queried on it and every provisioning. */
+    private record RuntimeKey(String runtimeFqn, List<String> mappings, List<ProvisionKey> provisions) {
     }
 
     /** A suite's test runtime: the overlay context that resolves it, by name, and the data it is seeded with (the
@@ -296,14 +296,14 @@ public final class ServiceTestRunner implements AutoCloseable {
         if (testable instanceof ServiceDefinition svc && svc.testSuites() != null) {
             for (Protocol.PServiceTestSuite suite : svc.testSuites()) {
                 for (Protocol.PServiceTestSuite.PSuiteTest test : suite.tests()) {
-                    out.add(run(new Id(svc.qualifiedName(), suite.id(), test.id()), () -> test(svc, suite, test)));
+                    out.add(run(new Id(svc.qualifiedName(), suite.id(), test.id()), () -> tests(svc, suite, test)));
                 }
             }
         } else if (testable instanceof LegacyMappingDefinition mapping) {
             for (Protocol.PMappingTestSuite suite : mapping.tests().suites()) {
                 for (Protocol.PMappingTest test : suite.tests()) {
                     out.add(run(new Id(testable.qualifiedName(), suite.id(), test.id()),
-                            () -> test(testable.qualifiedName(), suite, test)));
+                            () -> List.of(test(testable.qualifiedName(), suite, test))));
                 }
             }
         } else if (testable instanceof FunctionDefinition function) {
@@ -311,18 +311,27 @@ public final class ServiceTestRunner implements AutoCloseable {
                 String suiteId = suite.id() == null ? "default" : suite.id();
                 for (Protocol.PFunctionTest test : suite.tests()) {
                     out.add(run(new Id(function.qualifiedName(), suiteId, test.id()),
-                            () -> test(function, suite, test)));
+                            () -> List.of(test(function, suite, test))));
                 }
             }
         }
         return out;
     }
 
-    private Result run(Id id, Supplier<Test> test) {
+    /** The test's one result: {@code tests}, a run each, the first that does not pass its outcome. */
+    private Result run(Id id, Supplier<List<Test>> tests) {
         long t0 = System.nanoTime();
         Result r;
         try {
-            r = runOne(id, test.get());
+            r = null;
+            for (Test test : tests.get()) {
+                r = runOne(id, test);
+                if (!r.pass()) {
+                    r = test.key() == null ? r : id.result(r.status(), "key '" + test.key() + "': " + r.reason());
+                    break;
+                }
+            }
+            java.util.Objects.requireNonNull(r, "a test runs at least once");
         } catch (Skip s) {
             r = id.result(Status.SKIPPED, String.valueOf(s.getMessage()));
         } catch (Refused refused) {
@@ -347,23 +356,65 @@ public final class ServiceTestRunner implements AutoCloseable {
     }
 
     /** One test, ready to run: the runtime its data is on, the program it runs, the format its answer is written in and
-     *  what it expects of it. */
+     *  what it expects of it; {@code key}, which of the service's executions it runs, where they have keys. */
     private record Test(TestRuntime rt, List<ValueSpecification> statements, @com.legend.base.Nullable String format,
-            List<Protocol.PTestAssertion> assertions, boolean readsStore) {
+            List<Protocol.PTestAssertion> assertions, boolean readsStore, @com.legend.base.Nullable String key) {
         Test(TestRuntime rt, List<ValueSpecification> statements, @com.legend.base.Nullable String format,
                 List<Protocol.PTestAssertion> assertions) {
-            this(rt, statements, format, assertions, true);
+            this(rt, statements, format, assertions, true, null);
         }
     }
 
-    /** A service's test: the service's body, the parameters let-bound variables ahead of it, on the service's runtime. */
-    private Test test(ServiceDefinition svc, Protocol.PServiceTestSuite suite,
+    /** A service's test, a run for each execution it is of: the service's body, the parameters let-bound variables ahead
+     *  of it, over the execution's mapping and runtime. */
+    private List<Test> tests(ServiceDefinition svc, Protocol.PServiceTestSuite suite,
             Protocol.PServiceTestSuite.PSuiteTest test) {
-        String runtimeFqn = runtimeOf(svc);
-        RuntimeDefinition runtime = ctx.findRuntime(runtimeFqn).orElseThrow(
-                () -> new Skip("runtime '" + runtimeFqn + "' is not in the model"));
-        return new Test(testRuntime(runtime, provisions(suite, runtime)), bound(svc.functionBody(), test),
-                test.serializationFormat(), test.assertions());
+        List<Test> out = new ArrayList<>();
+        for (Execution e : executions(svc, test)) {
+            RuntimeDefinition named = ctx.findRuntime(e.runtime()).orElseThrow(
+                    () -> new Skip("runtime '" + e.runtime() + "' is not in the model"));
+            // the query is over the mapping the service names, whichever others its runtime lists
+            RuntimeDefinition runtime = e.mapping() == null ? named
+                    : new RuntimeDefinition(named.qualifiedName(), List.of(e.mapping()), named.connectionBindings(),
+                            named.jsonConnections(), named.inlineConnections(), named.connectionIds());
+            out.add(new Test(testRuntime(runtime, provisions(suite, runtime)), bound(svc.functionBody(), test),
+                    test.serializationFormat(), test.assertions(), true, e.key()));
+        }
+        return out;
+    }
+
+    /** One of a service's executions: its key, where the service has several, its mapping and its runtime. */
+    private record Execution(@com.legend.base.Nullable String key, @com.legend.base.Nullable String mapping,
+            String runtime) {
+    }
+
+    /** The executions {@code test} is of: a single service's one; of several by key, those whose keys the test names, and
+     *  every one where it names none (legend-engine's {@code MultiExecutionParametersTestSuiteSession}). */
+    private static List<Execution> executions(ServiceDefinition svc, Protocol.PServiceTestSuite.PSuiteTest test) {
+        ServiceDefinition.MultiExecution multi = svc.multiExecution();
+        if (multi == null) {
+            if (svc.runtimeRef() == null) {
+                throw new Skip("service names no runtime");
+            }
+            return List.of(new Execution(null, svc.mappingRef(), svc.runtimeRef()));
+        }
+        List<ServiceDefinition.KeyedExecution> keyed = multi.executions();
+        if (keyed == null) {
+            throw new Refused("the service's executions are an execution environment's, which this runner does not read");
+        }
+        List<Execution> out = new ArrayList<>();
+        for (ServiceDefinition.KeyedExecution e : keyed) {
+            if (test.keys().isEmpty() || test.keys().contains(e.keyValue())) {
+                if (e.runtime() == null) {
+                    throw new Skip("the service's execution '" + e.keyValue() + "' names no runtime");
+                }
+                out.add(new Execution(e.keyValue(), e.mapping(), e.runtime()));
+            }
+        }
+        if (out.isEmpty()) {
+            throw new Refused("the test's keys " + test.keys() + " name none of the service's executions");
+        }
+        return out;
     }
 
     /** A mapping's test: the suite's query over the mapping and the stores the test gives data, answered {@code RAW}
@@ -398,7 +449,7 @@ public final class ServiceTestRunner implements AutoCloseable {
                 Compiler.resolveQuery(statements, new ImportScope(List.of()), ctx)).runtime(null);
         Protocol.PTestAssertion assertion = java.util.Objects.requireNonNull(test.assertion());   // and a test with none
         return new Test(functionRuntime(function.qualifiedName(), named, suite), statements, "RAW", List.of(assertion),
-                named != null);
+                named != null, null);
     }
 
     /** The runtime a function's tests run on: the one it names, {@code named}, with the suite's data; where it names
@@ -426,7 +477,7 @@ public final class ServiceTestRunner implements AutoCloseable {
     }
 
     private TestRuntime storeless(String function) {
-        return runtimes.computeIfAbsent(new RuntimeKey(function, List.of()), key -> {
+        return runtimes.computeIfAbsent(new RuntimeKey(function, List.of(), List.of()), key -> {
             String name = function + "$test$" + runtimes.size();
             String conn = name + "$conn";
             return new TestRuntime(ctx.withExecutionOverlay(
@@ -484,7 +535,7 @@ public final class ServiceTestRunner implements AutoCloseable {
         for (Protocol.PServiceTestSuite suite : java.util.Objects.requireNonNull(svc.testSuites())) {
             for (Protocol.PServiceTestSuite.PSuiteTest test : suite.tests()) {
                 if (suite.id().equals(suiteId) && test.id().equals(testId)) {
-                    Test p = test(svc, suite, test);
+                    Test p = tests(svc, suite, test).get(0);
                     PureModelContext ctx = fixture ? p.rt().seedCtx() : p.rt().ctx();
                     String runtimeFqn = fixture ? p.rt().seedRuntimeFqn() : p.rt().runtimeFqn();
                     if (ctx == null || runtimeFqn == null) {
@@ -565,17 +616,6 @@ public final class ServiceTestRunner implements AutoCloseable {
                 conn.close();
             }
         }
-    }
-
-    private static String runtimeOf(ServiceDefinition svc) {
-        if (svc.runtimeRef() != null) {
-            return svc.runtimeRef();
-        }
-        if (svc.multiExecution() != null) {
-            throw new Skip("multi-execution service: the test's keys select an environment,"
-                    + " which this runner does not bind yet");
-        }
-        throw new Skip("service names no runtime");
     }
 
     // ---- PROVISIONING → THE TEST RUNTIME -----------------------------------------
@@ -688,7 +728,7 @@ public final class ServiceTestRunner implements AutoCloseable {
      *  the fixture's). One per distinct provisioning; overlays are
      *  allocation-cheap views of the compiled model. */
     private TestRuntime testRuntime(RuntimeDefinition runtime, List<Provision> provisions) {
-        RuntimeKey key = new RuntimeKey(runtime.qualifiedName(),
+        RuntimeKey key = new RuntimeKey(runtime.qualifiedName(), runtime.mappings(),
                 provisions.stream().map(Provision::key).toList());
         TestRuntime cached = runtimes.get(key);
         if (cached != null) {
