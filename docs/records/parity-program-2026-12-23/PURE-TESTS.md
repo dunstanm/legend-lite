@@ -40,3 +40,7 @@ relational tests. These are three families it does not run. They are a floor lit
 - **Two files do not parse** in lite, `simpleObject.pure` and `testOnSourceRoot.pure`. Their own tests have rows, and so
   do the tests elsewhere that use a mapping they declare.
 - **One more relational `paramTest.Test`**, the write test `testNonRelationalToRelational`, has no row yet.
+- **No `wrong` row names a register row yet,** and nothing fails a pull request for it, though the design's part 6 asks
+  for both. It is so for the stress rows too (`STEP-1.md`).
+- **The design's table counts these families otherwise:** 267 and 123, by package and with the marked tests. The rows are
+  by folder. Some of the graph fetch package's tests are in the relational tree, where the corpus runs them already.
