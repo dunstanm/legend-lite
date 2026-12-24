@@ -18,19 +18,25 @@ duplicate ids are deleted: nothing else used them.
 
 A JSON source's place column, its records' order, is left out of the statement where nothing reads it.
 
-**Checked.** 188 shapes no test asks, on `main` and with the change: JSON given in place, in a file and by a connection
+**Checked.** 196 shapes no test asks, on `main` and with the change: JSON given in place, in a file and by a connection
 element; tables beside it, with and without test data of their own; two runtimes over one mapping; included mappings,
-a diamond of them too; chains; services, mapping suites and function tests with their own data. None gives other rows,
-but where a runtime with no JSON read another runtime's: it is refused now, as in legend-engine. The rest that moved
-were refused: they answer now, but four, refused in other words. Of 27 fetches asked of legend-engine too, no value differs.
+a diamond of them too; chains; services, mapping suites and function tests with their own data. Refused now: a runtime
+with no JSON, which read another runtime's (legend-engine refuses it too); a value read through a list of objects,
+which was computed over nothing (a sum answered 0); and whether such a list is empty, which was right but for `[]`.
+Nothing else is lost, and most of what was refused answers. Of 27 fetches asked of legend-engine too, no value differs.
+
+In the stress corpus 14 refused tests answer the same: a value of an object nested in a test's JSON. The reader of a
+test's JSON left nested objects out; it reads them now, but a list of them, which it still refuses by name.
 
 **Seen beside it, open.**
-- A value read through a list of objects in the JSON (`$src.parts.q->sum()`) is computed over nothing, so a sum answers
-  0. The next change.
-- An object nested in the JSON is read through in a transform (`$src.firm.name`), and is refused as a fetched child and
-  in a query of the class itself.
+- A list of objects in the JSON, read through or asked whether it is empty. The next change.
+- `$src.firm->isEmpty()` over `{"firm": null}` answers false; legend-engine answers true (an absent `firm` is right).
+  Its fix reads the object's text, which makes every test of a Variant's class conversion longer, so the SQL size pins
+  of ten databases rise.
+- `$src.firm->map(f|$f.name)` is refused with a raw message ("The type ... is not supported yet!").
+- An object nested in the JSON is refused as a fetched child and in a query of the class itself.
 - A query of a class no mapping maps answers from the runtime's JSON; legend-engine refuses it.
 
 **Tests.** `JsonM2MIntegrationTest`: `eachRuntimeReadsItsOwnJson`, `aMappingAndOneThatIncludesItAreEachBound`,
-`aSetOfTheSourceClassIsReadOnlyWhereItIsAskedFor`, `aTransformReadsThroughANestedObject`. `EngineMappingRulesTest`:
+`aSetOfTheSourceClassIsReadOnlyWhereItIsAskedFor`, `aTransformReadsThroughANestedObject`, `aReadThroughAListOfObjectsIsRefused`. `EngineMappingRulesTest`:
 `aRuntimesJsonConnectionIsNoSetOfTheMapping`.
