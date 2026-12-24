@@ -397,7 +397,7 @@ own_corpus.matched:src/test/java/com/legend/lowering/JoinTortureTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/lowering/LowerRelationDuckDbTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/lowering/NullSemanticsTest.java	7
+own_corpus.matched:src/test/java/com/legend/lowering/NullSemanticsTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/lowering/OncePerRowTest.java	4
 

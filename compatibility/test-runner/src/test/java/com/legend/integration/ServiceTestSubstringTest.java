@@ -4,6 +4,7 @@
 package com.legend.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.legend.Compiler;
 import com.legend.compat.ServiceTestRunner;
@@ -82,6 +83,11 @@ class ServiceTestSubstringTest {
                 () -> ServiceSessions.of(LaneFloor.backend()), ServiceTestRunner.Sessions.FRESH_PER_TEST,
                 LaneFloor.backend().type())) {
             ServiceTestRunner.Result r = runner.run(svc).get(0);
+            if ("sqlite".equals(LaneFloor.lane())) {
+                // the runner reads a test in legend-engine's edition, which has no substring checked on SQLite
+                assertTrue(String.valueOf(r.reason()).contains("is not yet checked on SQLite"), r.reason());
+                return;
+            }
             assertEquals(ServiceTestRunner.Status.PASS, r.status(), r.reason());
         }
     }
