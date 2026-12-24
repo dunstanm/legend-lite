@@ -283,6 +283,78 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
                         + " FROM t ORDER BY 1, 2, 4"));
     }
 
+    /** A file with more values of the column its table lies by than a statement is told, or with one too long to tell,
+     *  is compared with all its table keeps: it closes what it changed and adds nothing twice. */
+    @Test
+    void aFileOfMoreValuesThanAStatementIsToldIsComparedWithAllItsTableKeeps() throws Exception {
+        Db database = database();
+        Project p = new Project(database, "t::Many", "Delta<CSV> writeMode=BatchMilestoned", "[ T( ID: BigInt[1], N: BigInt )"
+                + " pk=[ ID ] storageLayoutClusterColumns=[ ID ]; ]", "");
+        StringBuilder first = new StringBuilder("ID,N\n");
+        StringBuilder second = new StringBuilder("ID,N\n");
+        for (int id = 1; id <= 2500; id++) {
+            first.append(id).append(",1\n");
+            second.append(id).append(id <= 3 ? ",2\n" : ",1\n");
+        }
+        assertEquals(List.of("T,1,false,2500,2500,0,0"), p.load(null, "T", first.toString()));
+        assertEquals(List.of("T,2,false,2500,0,3,0"), p.load(null, "T", second.toString()));
+        assertEquals(List.of("2503,2500,2500"), p.rows("SELECT count(*), count(DISTINCT id), sum(CASE WHEN lake_out_id ="
+                + " 999999999 THEN 1 ELSE 0 END) FROM t"));
+        Project q = new Project(database, "t::Long", "Delta<CSV> writeMode=BatchMilestoned", "[ U( ID: Varchar(300)[1], N:"
+                + " BigInt ) pk=[ ID ] storageLayoutClusterColumns=[ ID ]; ]", "");
+        String longer = "k".repeat(260);
+        assertEquals(List.of("U,1,false,2,2,0,0"), q.load(null, "U", "ID,N\n" + longer + ",1\nb,1\n"));
+        assertEquals(List.of("U,2,false,2,0,1,0"), q.load(null, "U", "ID,N\n" + longer + ",2\nb,1\n"));
+        assertEquals(List.of("3,2,2"), q.rows("SELECT count(*), count(DISTINCT id), sum(CASE WHEN lake_out_id = 999999999"
+                + " THEN 1 ELSE 0 END) FROM u"));
+    }
+
+    /** A run stopped while its batch's text runs: BigQuery is not told to stop it, since a text stopped inside its
+     *  transaction keeps its tables. The batch lands whole, and the next load is not kept waiting. */
+    @Test
+    void aLoadStoppedWhileItsBatchRunsLandsAndHoldsNothing() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( ID: BigInt ); ]");
+        Planned load = p.planned(null, "T", "ID\n1\n2\n");
+        RunControl control = new RunControl();
+        CompletableFuture<List<String>> running = CompletableFuture.supplyAsync(() -> {
+            try {
+                return load.run(control);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        while (!running.isDone() && !at("com.legend.exec.BigQueryCells", null)) {
+            Thread.onSpinWait();
+        }
+        while (!running.isDone() && (at("com.legend.exec.BigQueryCells", null) || !at("com.legend.exec.JdbcStatements",
+                "send"))) {
+            Thread.onSpinWait();
+        }
+        // its text takes some nine seconds: its transaction is open about now
+        Thread.sleep(5000);
+        control.stop(RunControl.Reason.GONE);
+        try {
+            running.get(120, TimeUnit.SECONDS);
+        } catch (ExecutionException stopped) {
+            assertInstanceOf(RunControl.Stopped.class, stopped.getCause());
+        }
+        assertEquals(List.of("2"), p.rows("SELECT count(*) FROM t WHERE lake_in_id = 1"));
+        CompletableFuture<List<String>> next = CompletableFuture.supplyAsync(() -> {
+            try {
+                return p.load(null, "T", "ID\n3\n");
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        assertEquals(List.of("T,2,false,1,1,0,0"), next.get(90, TimeUnit.SECONDS));
+    }
+
+    /** Whether a thread is in a method of {@code type}, {@code method} where one is named. */
+    private static boolean at(String type, String method) {
+        return Thread.getAllStackTraces().values().stream().flatMap(Arrays::stream).anyMatch(at -> at.getClassName()
+                .startsWith(type) && (method == null || at.getMethodName().equals(method)));
+    }
+
     /** A run stopped while its file is sent: the sending ends, nothing is left, and the next load lands. */
     @Test
     void aLoadStoppedWhileItsFileIsSentLeavesNothing() throws Exception {

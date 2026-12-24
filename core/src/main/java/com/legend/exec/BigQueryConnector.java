@@ -79,7 +79,7 @@ final class BigQueryConnector implements DatabaseConnector {
 
     /** {@inheritDoc} No: its driver takes one, but one whose program dies, or is told to stop, holds the tables it changed
      *  against every other program until its session ends, hours later. A text that begins a transaction ends it too,
-     *  whatever becomes of its program. */
+     *  whatever becomes of its program, so long as it is not told to stop ({@link #stopsAStatement}). */
     @Override
     public boolean takesTransactions() {
         return false;
@@ -92,6 +92,14 @@ final class BigQueryConnector implements DatabaseConnector {
     public boolean lostItsTurn(String refusal) {
         return refusal.contains("due to concurrent update") || refusal.contains("too many table update operations")
                 || refusal.contains("too many api requests per user per method for this user_method (JobService.query)");
+    }
+
+    /** {@inheritDoc} No: a text stopped after it began a transaction does not run its own undoing, and the tables it
+     *  changed are then held against every other program. Neither a rollback, which finds no transaction, nor the end of
+     *  its session lets go of them. */
+    @Override
+    public boolean stopsAStatement() {
+        return false;
     }
 
     /** {@inheritDoc} Yes: its {@code executeQuery} refuses a text of more than one statement. */

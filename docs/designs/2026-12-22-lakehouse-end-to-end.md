@@ -290,7 +290,10 @@ the program as shipped.)
   whatever becomes of the program. A transaction that a program holds open itself outlives the program there and holds
   its tables for hours, so lite opens none on BigQuery: every program it runs there sends its statements one by one, as
   on ClickHouse. A load killed in its last step was finished by BigQuery, both rows and their record, and the next load
-  took 19 seconds.
+  took 19 seconds. Lite never tells BigQuery to stop a statement it has sent: a script stopped inside its transaction
+  does not undo it, and the tables it changed stay held against every other load. A run that is stopped reads its stop
+  once the statement has ended. (Tried by hand: a quarter of an hour after a script was stopped its table was still
+  held, and neither a rollback, which found no transaction, nor ending its session had freed it.)
 - *A script takes as long as its statements:* a third of a second between two, over a second for each change of a table,
   up to half a second for a question. So a batch asks all it checks before its transaction in one question, counts its
   rows before it changes them, and makes a table only where the catalog has none. That last is also a limit: BigQuery
@@ -309,13 +312,14 @@ the program as shipped.)
 - *What a load costs is what it reads.* BigQuery bills a statement for the columns it reads, and leaves part of a table
   unread only for values it knows as the statement begins: a list worked out inside the statement does not count. So a
   batch first works out its file's own values of the columns its table lies by (a list of up to 2,000; of a time, the
-  first and the last day) and names them to every statement. By hand, with the load's own two statements, on 100 million
-  rows of 1,000 days clustered by day: a million rows of ten recent days closed and added in 9 seconds reading 0.3 GB,
-  where naming the days by a subquery read 10.2 GB, nearly all the table; ten new days took 8 seconds and 0.13 GB; a
-  million rows spread over all 1,000 days took 13 seconds and 11.7 GB, and 10,000 so spread 9 seconds and 11.6 GB. So a
-  scattered batch is not slow there, as it is on Snowflake: it is billed for the table. Partitioned by day as well, the
-  ten recent days read 0.2 GB. With the program as shipped, 100,000 rows of two days into five million of fifty read, to
-  close its rows, 81 MB of the 296 MB the columns it compares hold: a small table has few blocks to leave out.
+  first and the last day) and names them to every statement. Where a file has more than 2,000 of them, or one longer
+  than 250 bytes, its statements name none and read the table whole. By hand, with the load's own two statements, on 100
+  million rows of 1,000 days clustered by day: a million rows of ten recent days closed and added in 9 seconds reading
+  0.3 GB, where naming the days by a subquery read 10.2 GB, nearly all the table; ten new days took 8 seconds and 0.13
+  GB; a million rows spread over all 1,000 days took 13 seconds and 11.7 GB, and 10,000 so spread 9 seconds and 11.6 GB.
+  So a scattered batch is not slow there, as it is on Snowflake: it is billed for the table. Partitioned by day as well,
+  the ten recent days read 0.2 GB. With the program as shipped, 100,000 rows of two days into five million of fifty
+  read, to close its rows, 81 MB of the 296 MB the columns it compares hold: a small table has few blocks to leave out.
 - *A model's delete values* are read as a file's would be: BigQuery compares a text with nothing but a text. And it
   reads only `true` and `false` as a Boolean, so lite reads there the words every database here takes: `true`, `t`,
   `yes`, `y`, `1` and `false`, `f`, `no`, `n`, `0`, in any case.

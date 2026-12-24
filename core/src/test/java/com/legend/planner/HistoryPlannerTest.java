@@ -381,18 +381,22 @@ class HistoryPlannerTest {
             assertTrue(text.contains(")" + by), text);
             assertFalse(text.contains("`LAKE_IN_ID` = __n"), "nothing reads back what the batch wrote: " + text);
             boolean named = ingest.contains("ingestPartitionColumns") && !ingest.contains("Overwrite");
-            assertEquals(named ? 1 : 0, text.split(Pattern.quote("DECLARE __among DEFAULT (SELECT AS STRUCT (SELECT IF(COUNT("
-                    + "DISTINCT `__s`.`DAY`) <= 2000"), -1).length - 1, text);
-            assertEquals(named, text.contains("`__t`.`LAKE_OUT_ID` = 999999999 AND (__among.a1 IS NULL OR `__t`.`DAY` IN UNNEST("
-                    + "__among.a1)) AND "), text);
+            // what says that a file's values are too many to list is a value of its own: a list that is none is read
+            // back as one of no values, which no kept row is among
+            assertEquals(named ? 1 : 0, text.split(Pattern.quote("DECLARE __among DEFAULT (SELECT AS STRUCT (SELECT AS STRUCT"
+                    + " NOT (COUNT(DISTINCT `__s`.`DAY`) <= 2000 AND COALESCE(MAX(BYTE_LENGTH(CAST(`__s`.`DAY` AS STRING))),"
+                    + " 0) <= 250) AS many, IF(COUNT(DISTINCT `__s`.`DAY`) <= 2000"), -1).length - 1, text);
+            assertEquals(named, text.contains("`__t`.`LAKE_OUT_ID` = 999999999 AND (__among.a1.many OR `__t`.`DAY` IN UNNEST("
+                    + "__among.a1.few)) AND "), text);
+            assertFalse(text.contains("__among.a1 IS NULL"), text);
         });
         // a time's day by the first and the last of the file's, where the table lies by the time itself
         String ticks = text(HistoryPlanner.load(model(deltas("TICKS( TS: Timestamp[1], SYMBOL: Varchar(20)[1], PX: Double )"
                 + " pk=[ TS, SYMBOL ] storageLayoutClusterColumns=[ TS, SYMBOL ];"), "t::Trades", "t::Billed"), "t::D", "t::Trades",
                 Map.of("TICKS", file("a.csv", "a")), Set.of(), null));
         assertTrue(ticks.contains(" CLUSTER BY `TS`, `SYMBOL`;"), ticks);
-        assertTrue(ticks.contains("`__t`.`TS` BETWEEN __among.a1 AND __among.a2 AND (__among.a3 IS NULL OR `__t`.`SYMBOL` IN"
-                + " UNNEST(__among.a3))"), ticks);
+        assertTrue(ticks.contains("`__t`.`TS` BETWEEN __among.a1 AND __among.a2 AND (__among.a3.many OR `__t`.`SYMBOL` IN"
+                + " UNNEST(__among.a3.few))"), ticks);
         assertFalse(ticks.contains(" ORDER BY `__s`"), "the table sorts what is written to it: " + ticks);
         // a name the text would read for one of its own
         refused(appended("TRADES( ID: Varchar(20)[1], __n: BigInt ) pk=[ ID ];"), "t::Billed", "declares the column __n, which a"

@@ -94,6 +94,13 @@ public interface DatabaseConnector {
         return false;
     }
 
+    /** Whether a statement this database has been sent may be told to stop (JDBC's {@code cancel}), as a run's stop
+     *  tells it. No where a stopped statement leaves a transaction of its own open, which nothing then ends: the run
+     *  then reads its stop once the statement has ended. Yes, by default. */
+    default boolean stopsAStatement() {
+        return true;
+    }
+
     /** Whether its driver answers the rows of a statement that is a text of several, made after the changes the others
      *  make, only to JDBC's {@code execute}, after their counts: a read of typed rows is then sent so, and reads the first
      *  answer of rows. No, by default: its {@code executeQuery} answers them. */

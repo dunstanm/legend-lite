@@ -202,7 +202,8 @@ final class BigQueryBatchLanding extends LandingInOneText {
         /** A kept row's value is among those a file has of it, which another condition beside this one says already: here
          *  by what the text has worked out before, since BigQuery leaves the rest of a table unread only for a value it
          *  knows as the statement begins. A time's day by the first and the last of them, where a table lies by the time;
-         *  any other by their list, or by nothing where they are too many to list. */
+         *  any other by their list, or by nothing where they are too many to list: which is said apart, since a list
+         *  that is none is read back as one of no values. */
         private SqlWriter among(SqlWriter writer, SqlExpr.InSubquery in) {
             SqlSelect rows = (SqlSelect) in.subquery();
             String from = source(newWriter(), rows.from(), 0).text();
@@ -214,10 +215,12 @@ final class BigQueryBatchLanding extends LandingInOneText {
                 return writer.expr(day.value(), 5).append(" BETWEEN " + first + " AND " + last);
             }
             String value = newWriter().expr(theirs, 0).text();
-            String listed = member("(SELECT IF(COUNT(DISTINCT " + value + ") <= " + LISTED + " AND MAX(BYTE_LENGTH(CAST("
-                    + value + " AS STRING))) <= " + LISTED_BYTES + ", ARRAY_AGG(DISTINCT " + value + " IGNORE NULLS), NULL)"
-                    + " FROM " + from + ")");
-            return writer.append("(" + listed + " IS NULL OR ").expr(in.value(), 5).append(" IN UNNEST(" + listed + "))");
+            String few = "COUNT(DISTINCT " + value + ") <= " + LISTED + " AND COALESCE(MAX(BYTE_LENGTH(CAST(" + value
+                    + " AS STRING))), 0) <= " + LISTED_BYTES;
+            String theirOwn = member("(SELECT AS STRUCT NOT (" + few + ") AS many, IF(" + few + ", ARRAY_AGG(DISTINCT "
+                    + value + " IGNORE NULLS), NULL) AS few FROM " + from + ")");
+            return writer.append("(" + theirOwn + ".many OR ").expr(in.value(), 5).append(" IN UNNEST(" + theirOwn
+                    + ".few))");
         }
 
         /** The member of {@link #AMONG} that {@code worked} works out. */

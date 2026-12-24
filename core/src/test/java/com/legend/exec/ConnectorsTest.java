@@ -243,6 +243,32 @@ class ConnectorsTest {
         }
     }
 
+    /** A run stopped while BigQuery runs a statement of its tells BigQuery nothing: stopped, a text that began a
+     *  transaction would keep its tables. A session whose database no plan named is told, as every other is. */
+    @Test
+    void aStatementBigQueryHasBeenSentIsNotToldToStop() throws Exception {
+        for (boolean declared : List.of(true, false)) {
+            com.legend.base.RunControl control = new com.legend.base.RunControl();
+            java.util.concurrent.atomic.AtomicInteger told = new java.util.concurrent.atomic.AtomicInteger();
+            java.sql.PreparedStatement sent = standIn(java.sql.PreparedStatement.class, Map.of("execute", () -> {
+                control.stop(com.legend.base.RunControl.Reason.GONE);
+                return false;
+            }, "cancel", told::incrementAndGet));
+            Connection c = standIn(Connection.class, Map.of("createStatement", () -> sent, "getMetaData", () -> standIn(
+                    java.sql.DatabaseMetaData.class, Map.of("getDatabaseProductName", () -> "Google BigQuery"))));
+            try (var run = com.legend.base.RunScope.enter(java.util.UUID.randomUUID(), control)) {
+                JdbcStatements session = new JdbcStatements(c, new SessionState());
+                if (declared) {
+                    session.check(new ExecutionPlan.Target(new ExecutionPlan.Database.Platform(
+                            com.legend.planner.ConnectionPlans.type(DatabaseType.BigQuery), null), List.of(), List.of(), null,
+                            null, null));
+                }
+                assertEquals(false, session.execute(com.legend.testbackend.Unplanned.sql("SELECT 1")));
+            }
+            assertEquals(declared ? 0 : 1, told.get());
+        }
+    }
+
     /** One that answers the methods named, and nothing to any other. */
     private static <T> T standIn(Class<T> type, Map<String, java.util.concurrent.Callable<?>> answers) {
         return type.cast(java.lang.reflect.Proxy.newProxyInstance(ConnectorsTest.class.getClassLoader(), new Class<?>[] {type},

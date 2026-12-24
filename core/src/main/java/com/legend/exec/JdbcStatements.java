@@ -220,7 +220,7 @@ final class JdbcStatements implements Statements {
     private static void setUpNow(Connection c, List<PlannedSql> opening) throws SQLException {
         for (PlannedSql statement : opening) {
             StatementOrigin.sent(StatementOrigin.SESSION, statement.text());
-            send(c, statement, Send.TEXT_EXECUTE, Bind.NOTHING, JdbcStatements::executedOf);
+            send(c, statement, Send.TEXT_EXECUTE, Bind.NOTHING, JdbcStatements::executedOf, true);
         }
     }
 
@@ -245,12 +245,12 @@ final class JdbcStatements implements Statements {
         String held;
         try {
             StatementOrigin.sent(StatementOrigin.SESSION, read.text());
-            List<String> texts = send(c, read, Send.TEXT_QUERY, Bind.NOTHING, a -> texts(rowsOf(a)));
+            List<String> texts = send(c, read, Send.TEXT_QUERY, Bind.NOTHING, a -> texts(rowsOf(a)), true);
             held = texts.isEmpty() ? null : texts.get(0);
         } catch (SQLException unread) {
             try {
                 StatementOrigin.sent(StatementOrigin.SESSION, reset.text());
-                send(c, reset, Send.TEXT_EXECUTE, Bind.NOTHING, JdbcStatements::executedOf);
+                send(c, reset, Send.TEXT_EXECUTE, Bind.NOTHING, JdbcStatements::executedOf, true);
             } catch (SQLException unreset) {
                 unread.addSuppressed(unreset);
                 state.raiseUnreset(String.valueOf(unreset.getMessage()));
@@ -259,7 +259,7 @@ final class JdbcStatements implements Statements {
         }
         StatementOrigin.sent(StatementOrigin.SESSION, reset.text());
         try {
-            send(c, reset, Send.TEXT_EXECUTE, Bind.NOTHING, JdbcStatements::executedOf);
+            send(c, reset, Send.TEXT_EXECUTE, Bind.NOTHING, JdbcStatements::executedOf, true);
         } catch (SQLException unreset) {
             failure.addSuppressed(unreset);
             state.raiseUnreset(String.valueOf(unreset.getMessage()));
@@ -306,7 +306,7 @@ final class JdbcStatements implements Statements {
         List<String> otherwise;
         StatementOrigin.sent(StatementOrigin.SESSION, read.text());
         try {
-            otherwise = send(c, read, Send.TEXT_QUERY, Bind.NOTHING, a -> texts(rowsOf(a)));
+            otherwise = send(c, read, Send.TEXT_QUERY, Bind.NOTHING, a -> texts(rowsOf(a)), true);
         } catch (SQLException e) {
             throw RaisedErrors.dataError(e);
         }
@@ -363,7 +363,8 @@ final class JdbcStatements implements Statements {
     public boolean execute(PlannedSql statement) {
         act();   // THE WALL's rule 3, per act (2026-11-06)
         try {
-            return inItsTurn(() -> send(c, statement, Send.TEXT_EXECUTE, Bind.NOTHING, JdbcStatements::executedOf));
+            return inItsTurn(() -> send(c, statement, Send.TEXT_EXECUTE, Bind.NOTHING, JdbcStatements::executedOf,
+                    stops()));
         } catch (SQLException e) {
             throw failed(e, statement);
         }
@@ -375,7 +376,7 @@ final class JdbcStatements implements Statements {
         act();   // THE WALL's rule 3, per act (2026-11-06)
         try {
             return inItsTurn(() -> send(c, statement, Send.UPDATE, st -> bindAll(st, slots, values),
-                    JdbcStatements::countOf));
+                    JdbcStatements::countOf, stops()));
         } catch (SQLException e) {
             throw naming(e, failed(e, statement), slots);
         }
@@ -385,7 +386,7 @@ final class JdbcStatements implements Statements {
     public List<Reported> columns(PlannedSql statement) {
         act();   // THE WALL's rule 3, per act (2026-11-06)
         try {
-            return send(c, statement, Send.TEXT_QUERY, Bind.NOTHING, a -> reported(rowsOf(a).getMetaData()));
+            return send(c, statement, Send.TEXT_QUERY, Bind.NOTHING, a -> reported(rowsOf(a).getMetaData()), stops());
         } catch (SQLException e) {
             throw failed(e, statement);
         }
@@ -398,7 +399,7 @@ final class JdbcStatements implements Statements {
             return send(c, statement, Send.DESCRIBE, Bind.NOTHING, a -> {
                 java.sql.ResultSetMetaData md = describedOf(a);
                 return md == null ? List.<Reported>of() : reported(md);
-            });
+            }, stops());
         } catch (SQLException e) {
             throw failed(e, statement);
         }
@@ -423,7 +424,7 @@ final class JdbcStatements implements Statements {
                 if (st.getParameterMetaData().getParameterCount() == 1) {
                     st.setString(1, path);
                 }
-            }, JdbcStatements::executedOf);
+            }, JdbcStatements::executedOf, stops());
         } catch (SQLException e) {
             throw failed(e, statement);
         }
@@ -503,7 +504,7 @@ final class JdbcStatements implements Statements {
                     rows.row(JdbcDecode.text(rs, 1));
                 }
                 return Boolean.TRUE;   // the rows went to the act's sink
-            });
+            }, stops());
         } catch (SQLException e) {
             throw naming(e, failed(e, statement), slots);
         }
@@ -609,7 +610,7 @@ final class JdbcStatements implements Statements {
                         batches.batch(b.build());
                     }
                     return Boolean.TRUE;   // the rows went to the act's sink
-                }));
+                }, stops()));
             } catch (SQLException e) {
                 throw naming(e, failed(e, statement), slots);
             }
@@ -790,11 +791,17 @@ final class JdbcStatements implements Statements {
      * should-fix b; the transport sends the cancel again while the statement stays open). What undoes the run's own
      * work is sent inside {@code RunControl.undoing}: neither refused nor watched.
      */
+    /** Whether a run's stop tells a statement of this session's that it has sent to stop: not where its database would
+     *  then keep what the statement began ({@link DatabaseConnector#stopsAStatement}). */
+    private boolean stops() {
+        return declared == null || declared.stopsAStatement();
+    }
+
     private static <T, X extends Exception> T send(Connection c, PlannedSql statement, Send how, Bind bind,
-            Answer<T, X> answer) throws SQLException, X {
+            Answer<T, X> answer, boolean stops) throws SQLException, X {
         com.legend.base.RunControl control = com.legend.base.RunScope.control();
         if (how == Send.TEXT_QUERY || how == Send.TEXT_EXECUTE) {
-            try (Statement st = c.createStatement(); var watched = control.watch(st::cancel)) {
+            try (Statement st = c.createStatement(); var watched = stops ? control.watch(st::cancel) : null) {
                 control.check();   // a stop that came while the statement was made: it is not sent
                 if (how == Send.TEXT_EXECUTE) {
                     return answer.of(new Answered.Executed(st.execute(statement.text())));
@@ -804,7 +811,8 @@ final class JdbcStatements implements Statements {
                 }
             }
         }
-        try (PreparedStatement st = c.prepareStatement(statement.text()); var watched = control.watch(st::cancel)) {
+        try (PreparedStatement st = c.prepareStatement(statement.text());
+                var watched = stops ? control.watch(st::cancel) : null) {
             bind.bind(st);
             control.check();   // a stop that came while the statement was prepared and bound: it is not sent
             switch (how) {
