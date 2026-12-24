@@ -432,10 +432,11 @@ class HistoryPlannerTest {
         return ((ExecutionPlan.TdsResult) ((ExecutionPlan.Sequence) plan.root()).steps().get(1)).sql().statement();
     }
 
-    /** A materialized view is no delivery: a deployment's checks and a load pass it by, the ingest's other datasets land
-     *  as they did, and a query that reads the view is refused by name, since nothing lands one yet. */
+    /** A materialized view is no delivery: a deployment's checks and a load pass it by, and the ingest's other datasets
+     *  land as they did. A refresh lands it where a batch is sent a statement at a time, and a query reads it there; where
+     *  no refresh lands one yet, both are refused by name. */
     @Test
-    void aViewIsPassedByUntilItsOwnCommandLandsIt() {
+    void aLoadPassesAViewByAndARefreshLandsIt() {
         String views = "Ingest t::Views [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) ) pk=[ ID ]"
                 + " writeMode=BatchMilestoned; EVERY( |#I{t::Trades.TRADES}# ) writeMode=AppendOnly; ]";
         String mixed = "Ingest t::Trades Delta<CSV> writeMode=AppendOnly [ " + TRADES
@@ -459,11 +460,41 @@ class HistoryPlannerTest {
             for (String view : List.of("t::Trades.TOTAL", "t::Views.BIG", "t::Views.EVERY")) {
                 for (String read : List.of("|#I{" + view + "}#", "|#I{" + view + "}#" + at("{\"t__Trades\": {\"batchId\": 1},"
                         + " \"t__Views\": {\"batchId\": 1}}"), "|#I{" + view + "|metadata}#")) {
-                    assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx, read)
-                            .executionPlan("t::D")).getMessage()).contains("the query reads the materialized view " + view
-                                    + ", which no deployment lands yet: the deployment t::D does not load it"), read);
+                    if (on.equals("t::Cloud")) {
+                        assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx, read)
+                                .executionPlan("t::D")).getMessage()).contains("the query reads the materialized view "
+                                        + view + ", which a refresh does not land on Snowflake yet: the deployment t::D"
+                                        + " does not load it"), read);
+                    } else {
+                        Compiler.query(ctx, read).executionPlan("t::D");
+                    }
                 }
             }
+            if (on.equals("t::Cloud")) {
+                for (String ingest : List.of("t::Trades", "t::Views")) {
+                    assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(ctx, "t::D",
+                            ingest, Set.of())).getMessage()).contains("the deployment t::D keeps its history on Snowflake,"
+                                    + " where a refresh does not land views yet"), ingest);
+                }
+            } else {
+                // a plan is its statements and nothing else: the same model plans the same refresh
+                assertEquals(HistoryPlanner.refresh(ctx, "t::D", "t::Trades", Set.of()), HistoryPlanner.refresh(ctx, "t::D",
+                        "t::Trades", Set.of()), on);
+                // a snapshot kept append only is refused for a view as it is for a file
+                assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(ctx,
+                        "t::D", "t::Views", Set.of())).getMessage()).contains("the view t::Views.EVERY gives a snapshot of its"
+                                + " function's rows"), on);
+            }
+            if (!on.equals("t::Cloud")) {
+                // a view reads what its deployment lands beside it
+                assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> HistoryPlanner.refresh(model(mixed
+                        + "\n" + views, "t::Views", on), "t::D", "t::Views", Set.of())).getMessage()).contains(
+                                "reads the dataset t::Trades.TRADES: the deployment t::D does not load it"), on);
+            }
+            // a view's rows are its function's, and a file's are a load's
+            assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
+                    appended(TRADES), "t::Trades", on), "t::D", "t::Trades", Set.of())).getMessage()).contains(
+                            "the deployment t::D lands no materialized view of t::Trades"), on);
         }
     }
 

@@ -155,6 +155,10 @@ class DeploymentPlannerTest {
                 .contains("lands no dataset DEAR of t::Seen"));
         assertEquals("no deployment loads it", DeploymentPlanner.tables(ctx).stream().filter(t -> t.name().equals("DEAR"))
                 .findFirst().orElseThrow().why());
+        assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> Compiler.query(ctx, "|#I{t::Seen.DEAR}#")
+                .executionPlan("t::InTabDeployment")).getMessage()).contains("the query reads the materialized view"
+                        + " t::Seen.DEAR, which a live target does not land yet: the deployment t::InTabDeployment does not"
+                        + " load it"));
         List<String> ofViews = DeploymentPlanner.validate(ctx, "t::OfViews");
         assertTrue(ofViews.stream().anyMatch(p -> p.contains("the deployment t::OfViews's ingest t::Views lands views"
                 + " alone, which a live target does not land yet")), ofViews.toString());

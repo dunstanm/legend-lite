@@ -74,7 +74,8 @@ final class IngestReads {
         IngestAccessor.Qualifier of = read.qualifier();
         if (of == IngestAccessor.Qualifier.INCOMING || of == IngestAccessor.Qualifier.INCOMING_MILESTONED) {
             throw new NotImplementedException(written + " reads the batches an incremental materialized view has not"
-                    + " read yet, and lite lands no view yet: the dataset's rows are read without '|" + of.word() + "'");
+                    + " read yet, and a refresh lands no incremental view yet: the dataset's rows are read without '|"
+                    + of.word() + "'");
         }
         String group = ingest.ingest().datasetGroup();
         return Calls.tableReference(read.ingest(), group == null ? read.dataset() : group + "." + read.dataset(),

@@ -242,6 +242,10 @@ class SqlFnSortedTest {
                     "com.legend.lowering.PureTexts",   // 2026-12-03, L4 (census C08): legend-pure's texts as the core's functions, moved from the edge's EdgePureOnlyTexts as they stood
                     "com.legend.testplan.CanonWrapSql",   // 2026-11-30, step 9's S10: the canon wrap (wrapWithCanon and its kin) moved from lowering.CanonicalRenderSql to the test planner, a path move
                     "com.legend.lowering.Equalities",   // 2026-11-27, step 6: see COALESCE above
+                    // 2026-12-24, phase 6's step 4 (docs/designs/2026-12-24-materialized-views-and-availability.md, step
+                    // 2): a refresh's answer says the batch each view read of each ingest as one text, "md::Ticks 3",
+                    // the names lite's own and each batch a number its record holds, joined by the database
+                    "com.legend.planner.HistoryPlanner",
                     "com.legend.lowering.SideEqualities",   // 2026-11-27, the edition program's step 6: the judge's comparison of two sides is the product's equality, moved from VerdictSql as it stood
                     "com.legend.lowering.AsorReaders", "com.legend.lowering.CanonicalRenderSql",
                     "com.legend.lowering.DateCtorRule", "com.legend.lowering.DateShifts", "com.legend.lowering.LiteralSpelling",

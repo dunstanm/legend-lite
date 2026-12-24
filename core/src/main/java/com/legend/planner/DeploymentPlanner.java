@@ -120,17 +120,22 @@ public final class DeploymentPlanner {
         return rule instanceof Protocol.PKeepRows r ? r.rows() : null;
     }
 
-    /** What a deployment lands, and every reason it cannot ({@link #validate}). */
-    record Landed(java.util.Set<DataProducts.Dataset> datasets, List<String> problems) {
+    /** What a deployment lands, and every reason it cannot ({@link #validate}): the {@code datasets} it is delivered
+     *  or reads from a source, and the materialized {@code views} of the ingests it deploys, which a refresh lands
+     *  where its history is kept ({@link HistoryPlanner#refresh}). */
+    record Landed(java.util.Set<DataProducts.Dataset> datasets, java.util.Set<DataProducts.Dataset> views,
+            List<String> problems) {
     }
 
     /** What {@code deployment} lands. */
     static Landed landed(ModelContext ctx, String deployment) {
         java.util.Set<DataProducts.Dataset> datasets = new java.util.LinkedHashSet<>();
+        java.util.Set<DataProducts.Dataset> views = new java.util.LinkedHashSet<>();
         for (Deployed d : deployed(ctx, find(ctx, deployment).deployment(), new ArrayList<>())) {
             d.datasetNames(ctx).forEach(n -> datasets.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
+            d.viewNames(ctx).forEach(n -> views.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
         }
-        return new Landed(datasets, validate(ctx, deployment));
+        return new Landed(datasets, views, validate(ctx, deployment));
     }
 
     /**
@@ -349,6 +354,12 @@ public final class DeploymentPlanner {
          *  command lands one, from the datasets it reads. */
         List<String> datasetNames(ModelContext ctx) {
             return ingest.ingest().datasets().stream().filter(d -> !ctx.isView(d)).map(Protocol.PIngestDataset::name)
+                    .filter(n -> datasets == null || datasets.contains(n)).toList();
+        }
+
+        /** Its materialized views. */
+        List<String> viewNames(ModelContext ctx) {
+            return ingest.ingest().datasets().stream().filter(ctx::isView).map(Protocol.PIngestDataset::name)
                     .filter(n -> datasets == null || datasets.contains(n)).toList();
         }
     }

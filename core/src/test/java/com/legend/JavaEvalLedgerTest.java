@@ -1491,6 +1491,11 @@ class JavaEvalLedgerTest {
                             // its command line read and handed to Execution.command, and the answer printed -- no
                             // session, no JDBC, no value computed
                             "DeployCommand.java",
+                            // 2026-12-24, the server program's `refresh`
+                            // (docs/designs/2026-12-24-materialized-views-and-availability.md, step 2): its command line
+                            // read and handed to Execution.command, and the answer printed -- no session, no JDBC, no
+                            // value computed
+                            "RefreshCommand.java",
                             // 2026-12-24, the server program's `generate-java` (the Java class generator, PR #482,
                             // docs/designs/2026-12-24-java-classes-from-a-model.md): its command line read, the model
                             // compiled, and the generator's source written under a folder -- it reads the model's

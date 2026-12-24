@@ -246,26 +246,15 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
             if (delete != null && read.stream().anyMatch(c -> c.name().equals(delete.deleteField()))) {
                 tellsRows(read, delete.deleteField(), where + "'s delete field '" + delete.deleteField() + "'");
             }
-            List<DatabaseDefinition.ColumnDefinition> columns = new ArrayList<>();
-            for (DatabaseDefinition.ColumnDefinition c : read) {
-                columns.add(new DatabaseDefinition.ColumnDefinition(c.name(), c.dataType(), keyOf.contains(c.name()),
-                        c.notNull(), c.quoted()));
-            }
             if (milestoned) {
                 for (String lake : com.legend.protocol.IngestWords.MILESTONES) {
-                    if (columns.stream().anyMatch(c -> c.name().equals(lake))) {
+                    if (read.stream().anyMatch(c -> c.name().equals(lake))) {
                         throw new IllegalArgumentException(where + " declares the column '" + lake + "', which its"
                                 + " batch milestoning adds");
                     }
                 }
-                columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_DIGEST,
-                        new RelationalDataType.Varchar(64), false, true));
-                columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_IN_ID,
-                        new RelationalDataType.BigInt(), true, true));
-                columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_OUT_ID,
-                        new RelationalDataType.BigInt(), false, true));
             }
-            made.add(new DatabaseDefinition.TableDefinition(d.name(), columns));
+            made.add(table(d.name(), read, keyOf, milestoned));
         }
         // the model's layout (FromProtocol.toDatabaseDefinition): a schema is recorded only when named -- the dataset
         // group -- and the flat list holds every table, the bare-name lookup's mirror
@@ -273,6 +262,26 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 : List.of(new DatabaseDefinition.SchemaDefinition(ingest.datasetGroup(), made, List.of(), List.of()));
         return new DatabaseDefinition(qualifiedName, List.of(), schemas, made, List.of(), List.of(), List.of(),
                 List.of(), List.of());
+    }
+
+    /** The table of the dataset {@code name}: {@code own}, its own columns, those of {@code key} its key's, then the
+     *  three its batch milestoning adds. A view's is made so where it is landed, of its function's columns. */
+    public static DatabaseDefinition.TableDefinition table(String name, List<DatabaseDefinition.ColumnDefinition> own,
+            List<String> key, boolean milestoned) {
+        List<DatabaseDefinition.ColumnDefinition> columns = new ArrayList<>();
+        for (DatabaseDefinition.ColumnDefinition c : own) {
+            columns.add(new DatabaseDefinition.ColumnDefinition(c.name(), c.dataType(), key.contains(c.name()),
+                    c.notNull(), c.quoted()));
+        }
+        if (milestoned) {
+            columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_DIGEST,
+                    new RelationalDataType.Varchar(64), false, true));
+            columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_IN_ID,
+                    new RelationalDataType.BigInt(), true, true));
+            columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_OUT_ID,
+                    new RelationalDataType.BigInt(), false, true));
+        }
+        return new DatabaseDefinition.TableDefinition(name, columns);
     }
 
     private static boolean notNull(String where, TypeExpression.Column c) {

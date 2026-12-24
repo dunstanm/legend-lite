@@ -312,7 +312,7 @@ abstract class HistorySnapshots {
     }
 
     /** Some keys of some partitions, each with a {@link #row}. */
-    private static Map<String, String> snapshot(Random random) {
+    static Map<String, String> snapshot(Random random) {
         Map<String, String> rows = new TreeMap<>();
         for (int partition = 1; partition <= 3; partition++) {
             boolean delivered = random.nextInt(4) > 0;
@@ -336,7 +336,7 @@ abstract class HistorySnapshots {
         return row.toString();
     }
 
-    private static String csv(Map<String, String> snapshot) {
+    static String csv(Map<String, String> snapshot) {
         return csv("", snapshot);
     }
 

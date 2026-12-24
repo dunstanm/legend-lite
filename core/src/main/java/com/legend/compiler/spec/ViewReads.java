@@ -3,20 +3,25 @@
 
 package com.legend.compiler.spec;
 
+import com.legend.builtin.Pure;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedGetAll;
+import com.legend.compiler.spec.typed.TypedNativeCall;
+import com.legend.compiler.spec.typed.TypedPlannedValue;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.compiler.spec.typed.TypedViewRelation;
+import com.legend.error.NotImplementedException;
 import com.legend.error.TypeInferenceException;
 import com.legend.model.IngestDefinition;
 import com.legend.protocol.IngestWords;
 import com.legend.sql.SqlDdl;
+import com.legend.sql.SqlQuery;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -32,7 +37,7 @@ import java.util.Set;
  * schema its ingest's dataset group names: the function's columns, then those its write mode adds. What lands the
  * table's rows is the planner's.
  */
-final class ViewReads {
+public final class ViewReads {
 
     private ViewReads() {
     }
@@ -41,6 +46,61 @@ final class ViewReads {
      *  typed: what it reads and what it gives held to what a view's table can be, each refusal by name. */
     static TypedSpec read(ModelContext model, IngestDefinition.View view, TypedSpec body, String store,
             boolean accessor, Multiplicity one) {
+        Type.RelationType function = given(model, view, body);
+        List<String> key = view.dataset().primaryKey();
+        List<Type.Column> rows = new ArrayList<>();
+        Map<String, SqlDdl.ColumnType> stored = new LinkedHashMap<>();
+        for (Type.Column c : function.columns()) {
+            rows.add(key.contains(c.name()) ? new Type.Column(c.name(), c.type(), Multiplicity.Bounded.ONE) : c);
+            if (PlatformTypes.isVariant(c.type())) {
+                stored.put(c.name(), new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.JSON));
+            }
+        }
+        if (milestoned(view)) {
+            rows.add(new Type.Column(IngestWords.LAKE_DIGEST, Type.Primitive.STRING, Multiplicity.Bounded.ONE));
+            rows.add(new Type.Column(IngestWords.LAKE_IN_ID, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
+            rows.add(new Type.Column(IngestWords.LAKE_OUT_ID, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
+        }
+        return new TypedTableReference(store, view.table(), new ExprType(new Type.GenericType(
+                PlatformTypes.RELATION_STORE_ACCESSOR, List.of(new Type.RelationType(rows, List.of()))), one), accessor,
+                null, Set.of(), false, stored, false, false, key, store);
+    }
+
+    /**
+     * What a refresh lands of {@code view}: {@code function}, its function's body as typed with every call in it
+     * inlined, each dataset it reads as it was at the batch that the statement {@code batch} gives for the dataset's
+     * ingest answers ({@link IngestReads#asOf}). Held to what {@link #read} holds a view to, and to what rows computed
+     * once and kept can mean: a function that reads the clock, which run again would give other rows, or asks who is
+     * querying, who is whoever ran the refresh, is refused by name; and so, for now, is one that reads the record of a
+     * dataset's batches.
+     */
+    public static TypedSpec landed(ModelContext model, IngestDefinition.View view, TypedSpec function,
+            java.util.function.Function<String, SqlQuery> batch) {
+        given(model, view, function);
+        String where = "the view " + view.name();
+        function.eachNode(n -> {
+            if (n instanceof TypedNativeCall call && (Pure.AT_DATE_NOW.contains(call.callee().id())
+                    || Pure.AT_DATE_TODAY.contains(call.callee().id()))) {
+                throw new TypeInferenceException(where + "'s function reads the clock (" + call.callee().qualifiedName()
+                        + "): run again it would give other rows, so no batch of it could be worked out again");
+            }
+            if (n instanceof TypedNativeCall call && (Pure.AT_RUNTIME_CURRENT_USER_ID.contains(call.callee().id())
+                    || Pure.AT_CORE_RUNTIME_CURRENT_USER_ID.contains(call.callee().id()))) {
+                throw new TypeInferenceException(where + "'s function asks who is querying (" + call.callee()
+                        .qualifiedName() + "): a view's rows are computed once and kept, and cannot mean their reader");
+            }
+            if (n instanceof TypedTableReference read && read.historyOf() != null) {
+                throw new NotImplementedException(where + "'s function reads the record of a dataset's batches"
+                        + " (|metadata), which a refresh does not read as of a batch yet");
+            }
+        });
+        return IngestReads.asOf(model, function, of -> new TypedPlannedValue(batch.apply(of), ExprType.one(
+                Type.Primitive.INTEGER)));
+    }
+
+    /** The columns {@code body}, {@code view}'s function as typed, gives: a relation's, known and fixed, its key and
+     *  its partitions among them and none one its batch milestoning adds; and what it reads, datasets alone. */
+    private static Type.RelationType given(ModelContext model, IngestDefinition.View view, TypedSpec body) {
         String where = "the view " + view.name();
         Type.RelationType function = Type.relationSchema(body.info().type());
         if (function == null) {
@@ -52,22 +112,16 @@ final class ViewReads {
                     + " whose columns are fixed");
         }
         reads(model, where, body);
-        List<String> key = view.dataset().primaryKey();
-        boolean milestoned = "batch_milestoned".equals(view.ingest().writeModeOf(view.dataset()));
-        List<Type.Column> rows = new ArrayList<>();
-        Map<String, SqlDdl.ColumnType> stored = new LinkedHashMap<>();
-        for (Type.Column c : function.columns()) {
-            if (milestoned && IngestWords.MILESTONES.contains(c.name())) {
-                throw new TypeInferenceException(where + "'s function gives the column '" + c.name()
-                        + "', which its batch milestoning adds");
-            }
-            rows.add(key.contains(c.name()) ? new Type.Column(c.name(), c.type(), Multiplicity.Bounded.ONE) : c);
-            if (PlatformTypes.isVariant(c.type())) {
-                stored.put(c.name(), new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.JSON));
+        List<String> given = function.columns().stream().map(Type.Column::name).toList();
+        if (milestoned(view)) {
+            for (String added : IngestWords.MILESTONES) {
+                if (given.contains(added)) {
+                    throw new TypeInferenceException(where + "'s function gives the column '" + added
+                            + "', which its batch milestoning adds");
+                }
             }
         }
-        List<String> given = function.columns().stream().map(Type.Column::name).toList();
-        for (String k : key) {
+        for (String k : view.dataset().primaryKey()) {
             if (!given.contains(k)) {
                 throw new TypeInferenceException(where + "'s key '" + k + "' is not one of its function's columns, "
                         + given);
@@ -88,7 +142,7 @@ final class ViewReads {
         // a document is written in many ways, and one database compares it by its text where another compares what it says
         for (Type.Column c : function.columns()) {
             if (PlatformTypes.isVariant(c.type())) {
-                String as = key.contains(c.name()) ? "'s key '" + c.name() + "'"
+                String as = view.dataset().primaryKey().contains(c.name()) ? "'s key '" + c.name() + "'"
                         : view.dataset().ingestPartitionColumns().contains(c.name()) ? "'s partition '" + c.name() + "'"
                         : view.dataset().storageLayoutClusterColumns().contains(c.name()) ? " is sorted by '" + c.name()
                                 + "' (storageLayoutClusterColumns), which" : null;
@@ -98,14 +152,11 @@ final class ViewReads {
                 }
             }
         }
-        if (milestoned) {
-            rows.add(new Type.Column(IngestWords.LAKE_DIGEST, Type.Primitive.STRING, Multiplicity.Bounded.ONE));
-            rows.add(new Type.Column(IngestWords.LAKE_IN_ID, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
-            rows.add(new Type.Column(IngestWords.LAKE_OUT_ID, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
-        }
-        return new TypedTableReference(store, view.table(), new ExprType(new Type.GenericType(
-                PlatformTypes.RELATION_STORE_ACCESSOR, List.of(new Type.RelationType(rows, List.of()))), one), accessor,
-                null, Set.of(), false, stored, false, false, key, store);
+        return function;
+    }
+
+    private static boolean milestoned(IngestDefinition.View view) {
+        return "batch_milestoned".equals(view.ingest().writeModeOf(view.dataset()));
     }
 
     /** What {@code body}, a view's function, reads itself: a class, a table no ingest makes, or a store's own view,

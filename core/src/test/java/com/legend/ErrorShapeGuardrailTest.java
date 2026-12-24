@@ -385,7 +385,13 @@ class ErrorShapeGuardrailTest {
     // execution environment read otherwise than by name and a written key name theirs, EXECUTION_ENVIRONMENT
     // 599 -> 601 (2026-12-24, the two notes above met at a merge of main into phase 6's step 4): main's own count is 596
     // and step 3's five are on this branch
-    private static final int REFUSALS_WITHOUT_A_FEATURE = 601;
+    // 601 -> 606 (2026-12-24, phase 6's step 4, the `refresh` of
+    // docs/designs/2026-12-24-materialized-views-and-availability.md, step 2; lite's own Lakehouse constructs, which have
+    // no feature of the catalog to name): five, each of what lite does not do yet. A refresh on a target that lands in
+    // one text, a view's function of several statements, one a dialect cannot write as one statement, a column of a type
+    // no table keeps (planner/HistoryPlanner), and a view that reads the record of a dataset's batches
+    // (compiler/spec/ViewReads)
+    private static final int REFUSALS_WITHOUT_A_FEATURE = 606;
 
     private static final Pattern REFUSAL = Pattern.compile("new (?:com\\.legend\\.error\\.)?NotImplementedException\\("
             + "(?!\\s*(?:CatalogFeature\\.[A-Z0-9_]+|(?:\\w+\\.)?feature(?:\\(\\))?),)");
