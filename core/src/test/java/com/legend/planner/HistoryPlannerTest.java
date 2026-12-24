@@ -207,6 +207,15 @@ class HistoryPlannerTest {
                 "columnOverrides=[ColumnOverride(column='ID'), ColumnOverride(column='AT', timeZone='Asia/Tokyo')]")) {
             assertEquals(List.of(), problems(trades.replace("CSV", "CSV(" + said + ")"), "t::Server"), said);
         }
+        // a time of nine digits lands where a column keeps them all, and is never cut
+        for (String said : List.of("timestampFormat='yyyy-MM-dd HH:mm:ss.SSSSSSSSS'",
+                "columnOverrides=[ColumnOverride(column='AT', timestampFormat='yyyy-MM-dd HH:mm:ss.SSSSSSSSS')]")) {
+            String nine = trades.replace("CSV", "CSV(" + said + ")");
+            assertEquals(List.of(), problems(nine, "t::Cloud"), said);
+            for (String on : List.of("t::File", "t::Server")) {
+                refused(nine, on, "says nine digits of a second, and its history target keeps six");
+            }
+        }
     }
 
     private static DataRef file(String name, String digest) {
@@ -299,9 +308,8 @@ class HistoryPlannerTest {
         for (List<String> by : List.of(List.<String>of(), List.of("DAY"), List.of("DESK", "DAY"))) {
             String partitioned = by.isEmpty() ? table + ";" : table + " ingestPartitionColumns=[ " + String.join(", ", by) + " ];";
             for (String ingest : List.of(deltas(partitioned), snapshots(partitioned))) {
-                ExecutionPlan plan = HistoryPlanner.load(model(ingest, "t::Trades", "t::Cloud"), "t::D", "t::Trades", Map.of(
-                        "PRICES", file("a.csv", "a")), Set.of(), null);
-                String text = ((ExecutionPlan.TdsResult) ((ExecutionPlan.Sequence) plan.root()).steps().get(1)).sql().statement();
+                String text = text(HistoryPlanner.load(model(ingest, "t::Trades", "t::Cloud"), "t::D", "t::Trades", Map.of(
+                        "PRICES", file("a.csv", "a")), Set.of(), null));
                 assertTrue(text.contains(" CLUSTER BY (" + Stream.concat(by.stream(), Stream.of("LAKE_OUT_ID")).map(c -> "\"" + c
                         + "\"").collect(Collectors.joining(", ")) + ");"), text);
                 String own = by.stream().map(c -> " AND \"t\".\"" + c + "\" IN (SELECT \"s\".\"" + c + "\" AS \"" + c
@@ -309,6 +317,42 @@ class HistoryPlannerTest {
                 assertEquals(3, text.split(Pattern.quote("\"t\".\"LAKE_OUT_ID\" = 999999999" + own + " AND "), -1).length, text);
             }
         }
+    }
+
+    /** A table is kept sorted as its dataset says, a time by its day: its rows arrive in that order, and a batch looks through
+     *  its file's own values of what it is sorted by, where every row it could change or be like has them. */
+    @Test
+    void aTableIsKeptSortedAsItsDatasetSays() {
+        String table = "TICKS( TS: Timestamp[1], SYMBOL: Varchar(20)[1], DESK: Varchar(9)[1], PX: Double ) pk=[ TS, SYMBOL,"
+                + " DESK ] storageLayoutClusterColumns=[ TS, SYMBOL ]";
+        String day = " AND CAST(\"t\".\"TS\" AS DATE) IN (SELECT CAST(\"s\".\"TS\" AS DATE)";
+        String symbol = " AND \"t\".\"SYMBOL\" IN (SELECT \"s\".\"SYMBOL\"";
+        String desks = " ingestPartitionColumns=[ DESK ];";
+        for (Map.Entry<String, List<Integer>> of : Map.of(
+                // how often a batch names its file's days and its file's symbols
+                appended(table + ";"), List.of(0, 0),
+                snapshots(table + " preprocessors=[ OverwriteOnSnapshot ];"), List.of(0, 0),
+                deltas(table + ";"), List.of(3, 3),
+                // a key its file no longer has may be of any day, in its partition
+                snapshots(table + desks), List.of(1, 1)).entrySet()) {
+            String text = text(HistoryPlanner.load(model(of.getKey(), "t::Trades", "t::Cloud"), "t::D", "t::Trades", Map.of("TICKS",
+                    file("a.csv", "a")), Set.of(), null));
+            assertTrue(text.contains(" CLUSTER BY (CAST(\"TS\" AS DATE), \"SYMBOL\");"), text);
+            assertTrue(text.contains("ORDER BY CAST(\"s\".\"TS\" AS DATE) NULLS LAST, \"s\".\"SYMBOL\" NULLS LAST, \"s\".\"TS\""
+                    + " NULLS LAST;"), text);
+            assertEquals(of.getValue(), Stream.of(day, symbol).map(n -> text.split(Pattern.quote(n), -1).length - 1).toList(), text);
+        }
+        for (String on : List.of("t::File", "t::Server")) {
+            assertEquals(HistoryPlanner.load(model(deltas(table + ";"), "t::Trades", on), "t::D", "t::Trades", Map.of("TICKS",
+                    file("a.csv", "a")), Set.of(), null), HistoryPlanner.load(model(deltas(table.replace(
+                            " storageLayoutClusterColumns=[ TS, SYMBOL ]", "") + ";"), "t::Trades", on), "t::D", "t::Trades",
+                    Map.of("TICKS", file("a.csv", "a")), Set.of(), null));
+        }
+    }
+
+    /** The one text that lands a batch where each statement is a trip. */
+    private static String text(ExecutionPlan plan) {
+        return ((ExecutionPlan.TdsResult) ((ExecutionPlan.Sequence) plan.root()).steps().get(1)).sql().statement();
     }
 
     private static ExecutionPlan load(ModelContext ctx, String digest, Set<String> mayBeEmpty) {

@@ -194,7 +194,7 @@ class ViewsByEditionTest {
     // ---- a view lite cannot lift yet
 
     /** A function with no lowering yet; legend-engine and legend-pure compile the view. */
-    private static final String GAP = "      x: array_size(T.DOC)";
+    private static final String GAP = "      x: array_first(T.DOC)";
 
     @Test
     @DisplayName("a view lite cannot lift yet fails no build, on any edition, read by a mapping or by nothing")
@@ -226,12 +226,12 @@ class ViewsByEditionTest {
     void theQueryThatReadsItMeetsTheGap() {
         MappingResolutionException byClass =
                 assertThrows(MappingResolutionException.class, () -> sql(view(GAP), THE_CLASS));
-        assertTrue(byClass.getMessage().contains("'array_size' is not supported by this platform yet"),
+        assertTrue(byClass.getMessage().contains("'array_first' is not supported by this platform yet"),
                 byClass.getMessage());
         NotImplementedException byName = assertThrows(NotImplementedException.class, () -> sql(view(GAP), THE_VIEW));
         assertTrue(byName.getMessage().startsWith("the view 'V' of model::DB is not supported: "),
                 byName.getMessage());
-        assertTrue(byName.getMessage().contains("'array_size' is not supported by this platform yet"),
+        assertTrue(byName.getMessage().contains("'array_first' is not supported by this platform yet"),
                 byName.getMessage());
         // a view the mapping does not read leaves its queries alone
         assertTrue(sql(unreadView(GAP), THE_CLASS).contains("NAME"));
@@ -399,7 +399,7 @@ class ViewsByEditionTest {
     @DisplayName("no shape lite cannot write hides the view's own error: the record reads the view as written, "
             + "before anything is translated (until 2026-12-20 the first gap ended the lift, and the view compiled)")
     void aGapHidesNoError() {
-        String gap = ID + ",\n      g: array_size(T.DOC),\n";
+        String gap = ID + ",\n      g: array_first(T.DOC),\n";
         refused(unread(gap + "      y: T.NOPE"), "an unknown column", CompileKind.MISSING_STORE_COLUMN,
                 List.of("NOPE", "T"));
         refused(unread(gap + "      y: @NoJoin | T2.LABEL"), "an unknown join", CompileKind.VIEW_JOIN_MISSING,
@@ -599,7 +599,7 @@ class ViewsByEditionTest {
         assertTrue(model.contains(join) && model.contains(firstView), "the model has no " + join + " or " + firstView);
         return model.replace(join, join + "   Join T_G(T.OTHER_ID = G.id)\n")
                 .replace(firstView, "   View G\n   (\n      id: T.ID PRIMARY KEY,\n      gname: T.NAME,\n"
-                        + "      g: array_size(T.DOC)\n   )\n" + firstView);
+                        + "      g: array_first(T.DOC)\n   )\n" + firstView);
     }
 
     @Test
@@ -766,7 +766,7 @@ class ViewsByEditionTest {
         }
         for (Probe probe : List.of(
                 new Probe(ID + ",\n      x: {target}.NAME", "null"),
-                new Probe(ID + ",\n      g: array_size(T.DOC),\n      x: {target}.NAME", "null"),
+                new Probe(ID + ",\n      g: array_first(T.DOC),\n      x: {target}.NAME", "null"),
                 new Probe("      x: [model::Other]OT.ID", "OT"),
                 new Probe(ID + ",\n      x: @T_T2 | concat(T2.LABEL, T2.LABEL)", "null"),
                 new Probe(ID + ",\n      x: @T_T2", "null"))) {

@@ -201,7 +201,15 @@ and data only; exec opens the session and runs it.
 - *Dates and times in a file* are written as the ingest says, in Legend's own settings, for the whole file or for one
   column: `Delta<CSV(dateFormat='dd/MM/yyyy', timestampFormat='dd/MM/yyyy HH:mm', timeZone='America/New_York')>`. Where
   it says nothing they are ISO 8601's, in UTC. A value written any other way is refused, so a file means the same on
-  every database. (Added 2026-12-22; the user: "Why not do it properly right now".)
+  every database. (Added 2026-12-22; the user: "Why not do it properly right now".) A time keeps nine digits of a second
+  on Snowflake, and six on DuckDB and Postgres; one with more is refused, never cut. (Added 2026-12-23.)
+- *A document in a file* is JSON, in a column the model types `Variant`: a `VARIANT` on Snowflake, a `jsonb` on
+  Postgres, a `JSON` on DuckDB. One that is not JSON is refused, but for what a database's own reader takes (a comma
+  after a list's last element, `NaN` and `Infinity`, on DuckDB and Snowflake). Where rows are compared a document is
+  compared as its database keeps it. Snowflake and Postgres keep what it says, so its spaces and the order of its
+  members are no change. DuckDB keeps its text, and has no function that orders a document's members without rounding
+  its numbers, so there a document written another way is a new version. A document is never a key, a partition or what
+  a table is sorted by. (Added 2026-12-23; the user's time series has its "data as variant".)
 
 **On Snowflake** the same deliveries leave the same rows, sent in the way Snowflake is fast at. (Added 2026-12-23. A
 first version sent Postgres's steps there, some 30 statements, with one lock for all of a schema: two rows took 16
@@ -237,6 +245,27 @@ by ingest spec".)
   file that holds a row a load closes. A new day with 31,000 corrections to 13 older days took 24 seconds. 101,000
   corrections spread over all 1,010 days of a billion rows took over two and a half minutes, and nearly all of the table
   was written again. (Added 2026-12-23; measured on a Small warehouse, with the program as shipped.)
+- *What a table is sorted by* is the model's to say, in Legend's own setting. With
+  `storageLayoutClusterColumns=[ TS, SYMBOL ]` a table is made `CLUSTER BY` the day of `TS`, then `SYMBOL`, in place of
+  the key above. The rows of every batch then arrive in that order, an append-only table's too, which takes them through
+  the private table. A load names its file's own values of those columns wherever each row it looks for shares them.
+  What the setting means to Legend's own lakehouse is not public. It changes nothing on DuckDB and Postgres, and
+  `storageLayoutPartitionColumns` changes nothing anywhere. Downsides: Snowflake bills for keeping an append-only table
+  in order too, and a table made before the model said so keeps its own order until its owner changes it. (Added
+  2026-12-23.)
+- *A time series's corrections* cost the files they fall in, not the rows they change: to change one row Snowflake
+  writes its whole file again, some 600,000 rows. (Added 2026-12-23, from a trial the user asked for: files of three
+  million rows, "the worst case you can think of where we know nothing about the incoming data at all".) A file whose
+  corrections fell in the last seven days took 59 seconds into one billion rows, with one million of them as with three,
+  and 82 into ten billion. A million corrections of random days and symbols took 8 minutes and 71: nearly every file of
+  the table was written again; a thousand of them still took 4 and 7. So a series whose corrections fall in a few days
+  is an incremental dataset, sorted by day and symbol. One whose corrections fall on hundreds of days at once is best
+  only added to: an append-only dataset, where a correction is one more row of its key with a later update time, and an
+  access point of its data product that shows each key's newest row. The same random file then took 25 seconds into one
+  billion rows and 24 into ten. One symbol's rows of one day were read in under a second either way. Downsides of only
+  adding: a read of the whole table has to find the newest rows first (98 seconds at one billion rows, 3 where they were
+  corrected in place); everyone reads through the access point; a correction needs a later update time, and a row taken
+  back comes as one marked so.
 - *A refusal* by Snowflake's own conversion is in its words, with the file, the line and the column. The name of a file's
   later part says which line of the file it begins after.
 - *An old file* of a partitioned snapshot rewritten in full is judged before it is read, by the partitions of the rows

@@ -52,6 +52,16 @@ how the spike got past it. Evidence is in this folder's README and scripts. Fixe
       ("reference names unresolvable even after isolation"), and a window's column compared in there is refused.
     - *Fix:* a row's column is looked for in that row alone, and a group or a window that is read from inside becomes a
       level of its own. Found by the random programs of 35.
+42. **A comparison with a column that a left join left empty is empty, not false.** `l->join(r, JoinKind.LEFT,
+    ..)->extend(~x: t | $t.F == false)` answers nothing for a row of `l` that found no row of `r`, where Pure answers
+    false. So `if(($t.F == false) == false, |1, |0)` answers 0 there, where 1 is right. A filter on `$t.F == false` is
+    right, and so is `$t.F != false`.
+    - *Measured:* DuckDB; lite's SQL lacks the guard, so on every database.
+    - *When:* `F` is never empty in its own table. Where it can be, lite guards the comparison (`COALESCE(.., FALSE)`).
+    - *Why:* lite asks whether a side may be empty of its declaration (`Equalities.mayHoldNoValue`), and in Pure a left join
+      leaves its columns declared as they were.
+    - *Fix:* ask the join too: its SQL tree already knows which side it can leave empty (`SqlSource.Join.Kind.padsRight`).
+      Found while pricing a leg that has no index.
 
 ## Correct programs refused
 

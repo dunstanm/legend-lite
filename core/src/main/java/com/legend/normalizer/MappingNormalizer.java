@@ -2239,7 +2239,7 @@ public final class MappingNormalizer {
                 continue;   // left out of the instance, so a query that reads it is refused
             }
             CtorField cf = translatePmToField(pm, rowBind, tableScope, mainTable, p,
-                    rcm.className(), md, model, !rcm.groupBy().isEmpty());
+                    rcm.className(), md, model, grouped);
             again = putField(fields, again, rcm.propertyMappings(), pm, cf, rcm.className(), model);
         }
         return new RelationalParts(p.expr, rowBind, fields, again);
@@ -2440,11 +2440,22 @@ public final class MappingNormalizer {
                                                ModelBuilder model,
                                                boolean underGroupBy) {
         // Under ~groupBy, every PM (key-matching or aggregate) reads
-        // from the post-groupBy row by its own property name (the
-        // groupBy/agg ColSpec was named after the PM).
+        // from the post-groupBy row by its grouped column (a navigation
+        // by its slot); an enumeration's holds its code, decoded here. A
+        // line that is neither a key nor an aggregate has no column: it
+        // reads one of its own name, which the typer refuses on it.
         if (underGroupBy) {
-            return new CtorField(pm.propertyName(),
-                    new AppliedProperty(rowBind, pm.propertyName()), false);
+            ValueSpecification read = new AppliedProperty(rowBind,
+                    pipeline.groupedColumns.getOrDefault(pm.propertyName(), pm.propertyName()));
+            return new CtorField(pm.propertyName(), switch (pm) {
+                case PropertyMapping.EnumeratedColumn ec -> translateEnumeratedSource(
+                        ec.propertyName(), ec.enumMappingId(), read, md, ownerClassFqn, model);
+                case PropertyMapping.EnumeratedExpression ee -> translateEnumeratedSource(
+                        ee.propertyName(), ee.enumMappingId(), read, md, ownerClassFqn, model);
+                case PropertyMapping.JoinTerminalColumn jtc when jtc.enumMapped() -> translateEnumeratedSource(
+                        jtc.propertyName(), jtc.enumMappingId(), read, md, ownerClassFqn, model);
+                default -> read;
+            }, false);
         }
         return switch (pm) {
             case PropertyMapping.EnumeratedExpression ee -> new CtorField(ee.propertyName(),

@@ -631,7 +631,7 @@ public final class DeploymentPlanner {
             for (Deployed deployed : ingests) {
                 IngestDefinition ingest = deployed.ingest();
                 try {
-                    WrittenTimes.check(ctx, ingest);
+                    WrittenTimes.check(ctx, ingest, com.legend.database.Databases.dialect(type).timestampColumnDigits());
                 } catch (IllegalArgumentException e) {
                     problems.add(where + "'s ingest " + ingest.qualifiedName() + ": " + e.getMessage());
                 }
