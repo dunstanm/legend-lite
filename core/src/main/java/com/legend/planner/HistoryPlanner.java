@@ -183,7 +183,9 @@ public final class HistoryPlanner {
         }
 
         BatchLanding.OpenRows open() {
-            return new BatchLanding.OpenRows(key(), milestone(IngestWords.LAKE_OUT_ID), IngestWords.OPEN_BATCH_ID);
+            List<SqlDdl.Column> partitions = change instanceof Change.Milestoned m ? m.partitions().stream().map(p ->
+                    own().stream().filter(c -> c.name().equals(p)).findFirst().orElseThrow()).toList() : List.of();
+            return new BatchLanding.OpenRows(partitions, key(), milestone(IngestWords.LAKE_OUT_ID), IngestWords.OPEN_BATCH_ID);
         }
 
         /** How the model has its file read, as one text: within which columns the file is all there is, what marks a row of
@@ -222,9 +224,9 @@ public final class HistoryPlanner {
          *  table where it has none; a delta's, each key it has a row of. The open rows there that it does not hold just as
          *  they are are closed, and what it holds beside the others is added. {@code overwrite}: every open row there is
          *  closed and every one of its own added, none compared. {@code deletes}: what marks a row as one it does not
-         *  hold, or null. */
-        record Milestoned(List<String> scope, boolean overwrite, Protocol.@Nullable PIngestDeleteIndicator deletes,
-                boolean mayBeEmpty) implements Change {
+         *  hold, or null. {@code partitions}: the columns its dataset is partitioned by. */
+        record Milestoned(List<String> partitions, List<String> scope, boolean overwrite,
+                Protocol.@Nullable PIngestDeleteIndicator deletes, boolean mayBeEmpty) implements Change {
             @Override
             public boolean compares() {
                 return !overwrite;
@@ -237,9 +239,9 @@ public final class HistoryPlanner {
             return new Change.Append();
         }
         Protocol.PIngestReadMode read = Objects.requireNonNull(ingest.ingest().readMode());
-        return snapshot(read) ? new Change.Milestoned(d.ingestPartitionColumns(), d.preprocessors().stream().anyMatch(
-                Protocol.PIngestOverwriteOnSnapshot.class::isInstance), null, mayBeEmpty)
-                : new Change.Milestoned(d.primaryKey(), false, read.deleteIndicator(), true);
+        return snapshot(read) ? new Change.Milestoned(d.ingestPartitionColumns(), d.ingestPartitionColumns(),
+                d.preprocessors().stream().anyMatch(Protocol.PIngestOverwriteOnSnapshot.class::isInstance), null, mayBeEmpty)
+                : new Change.Milestoned(d.ingestPartitionColumns(), d.primaryKey(), false, read.deleteIndicator(), true);
     }
 
     private static boolean appended(IngestDefinition ingest, Protocol.PIngestDataset d) {
@@ -450,8 +452,8 @@ public final class HistoryPlanner {
                 case Change.Append a -> add(l, null);
                 case Change.Milestoned m -> {
                     close(l, m, open());
-                    add(l, !m.compares() ? null : held(m, not(new SqlExpr.Exists(select(read(kept(l), "t"), and(open(),
-                            same(l.key())), List.of(one()))))));
+                    add(l, !m.compares() ? null : held(m, not(new SqlExpr.Exists(select(read(kept(l), "t"), and(
+                            inPartitions(l, open()), same(l.key())), List.of(one()))))));
                 }
             }
         }
@@ -493,7 +495,13 @@ public final class HistoryPlanner {
 
         /** {@code row} is true of the kept row {@code t}, which is in the batch's scope. */
         final SqlExpr inScope(Landing l, Change.Milestoned m, SqlExpr row) {
-            return m.scope().isEmpty() ? row : and(row, isStaged(l, same(l.scope(m))));
+            return m.scope().isEmpty() ? row : and(inPartitions(l, row), isStaged(l, same(l.scope(m))));
+        }
+
+        /** {@code row} is true of the kept row {@code t}, which is in a partition {@code l}'s file has a row in: said beside
+         *  what says it already where the database looks through all the others otherwise. */
+        SqlExpr inPartitions(Landing l, SqlExpr row) {
+            return row;
         }
 
         /** {@code row} is true of the staged row {@code s}, which is not marked deleted. */
@@ -1054,6 +1062,14 @@ public final class HistoryPlanner {
             return Stream.of(select(cross(last(l), read(kept(l), "t")), and(since, wrote), List.of(one())),
                     select(cross(last, read(kept(l), "t")), and(since, SqlExpr.Call.of(SqlFn.GREATER, inner("f", "left"),
                             none())), List.of(one())));
+        }
+
+        /** {@inheritDoc} Each column by itself, which tells the database what files of its own to leave alone. */
+        @Override
+        SqlExpr inPartitions(Landing l, SqlExpr row) {
+            return l.open().partitions().stream().map(c -> EqSame.ofThePlansOwn(SqlExpr.Column.physical("t", c.name(),
+                    c.declaredQuoted()), select(staged(l), null, List.of(new SqlSelect.Projection(staged(c.name()), c.name(),
+                            null))))).reduce(row, Batch::and);
         }
 
         @Override

@@ -218,9 +218,20 @@ by ingest spec".)
 - *Each ingest has a lock of its own,* a table `batch_lock_` and its path, with its last batch's number, since an update
   there locks its whole table. Loads of one ingest take turns for the last step. Loads of different ones wait for each
   other only as they commit, since all of them write a row to `batch_metadata`: a second or two, with eight at once.
-- *A cluster key:* a table whose rows are compared is made `CLUSTER BY (LAKE_OUT_ID)`, which keeps its current rows
-  together. Closing and adding 10,000 rows among 27 million took 4 seconds with it and 8 without. Downside: Snowflake
-  sorts the table again after loads, and bills for that.
+- *A cluster key:* a table whose rows are compared is made `CLUSTER BY` its partition columns, then `LAKE_OUT_ID`, so
+  that each partition's rows lie together, and among them its current ones. Closing and adding 10,000 rows among 27
+  million took 4 seconds with a key and 8 without. Downside: Snowflake sorts the table again after loads, and bills for
+  that. (Amended 2026-12-23; this said `LAKE_OUT_ID` alone, and that sorting then mixed the days of a time series. After
+  a month of daily loads into a billion rows, one day was spread over 124 to 347 of Snowflake's files; sorted by day
+  first, over 4 to 8.)
+- *A large table partitioned by day* (the user: "that one we want to try at massive scale because that is how our time
+  series gets into lakehouse"). A load names its file's days to Snowflake beside its keys. A key that is new is in none
+  of the table's files, and Snowflake would read them all to find that out; with the days named it reads only theirs. So
+  a load costs what its own days cost, not what the table holds: a new day of a million rows took 16 seconds in a table
+  of ten billion rows, as in one of a billion (30 seconds with the days not named). Downside: Snowflake rewrites every
+  file that holds a row a load closes. A new day with 31,000 corrections to 13 older days took 24 seconds. 101,000
+  corrections spread over all 1,010 days of a billion rows took over two and a half minutes, and nearly all of the table
+  was written again. (Added 2026-12-23; measured on a Small warehouse, with the program as shipped.)
 - *A refusal* by Snowflake's own conversion is in its words, with the file, the line and the column. The name of a file's
   later part says which line of the file it begins after.
 - *An old file* of a partitioned snapshot rewritten in full is judged before it is read, by the partitions of the rows
