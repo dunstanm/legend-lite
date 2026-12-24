@@ -486,11 +486,12 @@ genrule(
 
 junit_test(
     name = "guardrails",
-    # 1536 -> 2048 (2026-12-24, phase 6's step 3, docs/designs/2026-12-23-access-points-as-views.md): the guards read
-    # every module's jars, and what they keep of them had grown past the heap -- 1,383 MB left after a full collection
-    # of the 1,536, so the first shard ended in the collector's "GC Overhead Limit exceeded"; with 2,048 the most it
-    # keeps after one is 1,516 MB (both measured with -Xlog:gc on that step merged with main f5d93bf0)
-    memory_mb = 2048,
+    # the rule's size (tools/junit/defs.bzl: the live peak plus half again, rounded up to 256), measured 2026-12-24.
+    # The first shard's live peak reads higher the less heap it has, since a smaller heap is collected, and so
+    # measured, more often: 1,150 MB of 4,096, 1,500 MB of 2,304, 1,482 MB of 1,792, and 1,534 MB of the 1,536 it
+    # had, where it ran out of heap in CI on the Java class generator's branch (PR #482), twice. The peak is
+    # about 1,536 MB, for which the rule gives 2,304
+    memory_mb = 2304,
     # two shards (the CI clean sheet, 2026-12-08: 261 s by wall time; 328 methods, the longest 56 s, and no class
     # checks anything after all its methods ran)
     shard_count = 2,

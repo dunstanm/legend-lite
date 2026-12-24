@@ -50,6 +50,9 @@ class CodeShapeGuardrailTest {
      * memo cache. Everything else must be final or become part of an
      * explicit frame object. */
     private static final Set<String> MUTABLE_FIELD_ALLOWLIST = Set.of(
+            // 2026-12-24 (the Java class generator, PR #482): the indentation of the line being written, one Src a
+            // generated file, which nothing reads once the file's text is answered
+            "Src.depth",
             // 2026-12-20 (the function tables answered when asked, docs/records/compiler-perf-2026-12-19): LAZY, as
             // PureModelContext.declarations below: a model's table answered when asked (each table's Asked kind) builds
             // its whole table from its own inputs the first time a whole view is asked of it (ids, size, duplicates;

@@ -246,7 +246,19 @@ public final class PeRatchets {
                     + " declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
             "own_corpus.rejected:src/test/java/com/legend/planner/AccessPointPlannerTest.java 0 -> 1, a new test file"
                     + " (2026-12-24, the same step and design): its one model template, whose deployment, access points and"
-                    + " history connection are each a %s a test fills; the same grammar of lite's own");
+                    + " history connection are each a %s a test fills; the same grammar of lite's own",
+            "own_corpus.rejected:src/test/java/com/legend/javaclasses/GeneratedClassesRunTest.java 0 -> 1 (2026-12-24,"
+                    + " PR #482, the Java class generator): its model of what the generator refuses holds a class with a"
+                    + " property typed Relation<(x:Integer)>, which the reference parser refuses and lite reads; the"
+                    + " generator's refusal of that property by name is what the test asserts. The file's other 2"
+                    + " elements match",
+            "own_corpus.rejected:src/test/java/com/legend/javaclasses/TrickyModelsTest.java 0 -> 1 (2026-12-24, PR"
+                    + " #482, the Java class generator's review fixes): its model of defaults is a text whose two"
+                    + " negative defaults (= -1, = -2.5) the test fills into a %s, so the piece alone is no program."
+                    + " legend-pure's grammar reads a negative number as a default (M3CoreParser.g4, instanceLiteral)"
+                    + " and lite follows it; legend-engine's refuses one (run on the engine runner: Unexpected"
+                    + " token). The generator writing each as a Java literal is what the test asserts. The file's"
+                    + " other elements match");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
