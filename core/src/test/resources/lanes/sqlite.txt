@@ -16,7 +16,6 @@
 # "cannot be cast to", the BE audit 2's S2).
 # 2026-12-23 (LookedUpValuesTest and LookedUpRowsTest, new): 2 lines -- SQLite answers a subquery of two rows with the first
 # of them, where DuckDB, H2 and the warehouses refuse it (docs/records/pricing-2026-12-20/spikes/BUGS.md 36).
-CalendarColumnIntegrationTest#inAColumn	measured 2026-12-24 (a calendar table stands in a schema, which SQLite has none of): [SQLITE_ERROR] SQL error or missing database (near "SCHEMA": syntax error)
 ClassWritesExecutionTest#anEmbeddedPropertysSubPropertiesAreItsColumns	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 ClassWritesExecutionTest#whatIsNotDirectIsRefusedByName	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 CypherDomainWritesTest#writesOnThePlatform	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'

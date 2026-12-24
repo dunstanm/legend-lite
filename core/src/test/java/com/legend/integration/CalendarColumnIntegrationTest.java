@@ -12,6 +12,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,6 +31,10 @@ class CalendarColumnIntegrationTest {
             ###Relational
             Database c::DB
             (
+               Schema LegendCalendarSchema
+               (
+                  Table NY_Calendar ( date DATE, fiscalDay INTEGER, currentYear INTEGER, previousFiscalYear INTEGER )
+               )
                Table HIRE ( ID INTEGER PRIMARY KEY, SEG VARCHAR(8), DAY_ DATE, FTE DOUBLE, BEFORE_ID INTEGER )
                Join Before(HIRE.BEFORE_ID = {target}.ID)
             )
@@ -85,16 +93,12 @@ class CalendarColumnIntegrationTest {
     }
 
     private static void seed(Fixture tables) {
-        tables.execute("CREATE TABLE HIRE (ID INTEGER, SEG VARCHAR(8), DAY_ DATE, FTE DOUBLE PRECISION, BEFORE_ID INTEGER)");
-        tables.execute("INSERT INTO HIRE VALUES (1, 'A', '2022-01-03', 0.25, NULL), (2, 'B', '2022-11-16', 0.5, 1),"
-                + " (3, 'A', '2021-06-01', 1.0, 2), (4, 'B', '2022-12-01', 2.0, 3),"
-                + " (5, 'A', '1999-01-01', 4.0, 4), (6, 'B', NULL, 8.0, NULL)");
-        tables.execute("CREATE SCHEMA LegendCalendarSchema");
-        tables.execute("CREATE TABLE LegendCalendarSchema.NY_Calendar (date DATE, fiscalDay INTEGER, currentYear INTEGER,"
-                + " previousFiscalYear INTEGER)");
-        tables.execute("INSERT INTO LegendCalendarSchema.NY_Calendar VALUES ('2022-01-03', 1, 2022, 2021),"
-                + " ('2022-11-16', 221, 2022, 2021), ('2021-06-01', 104, 2021, 2020),"
-                + " ('2022-12-01', 231, 2022, 2021)");
+        tables.seed(com.legend.Compiler.parseModel(MODEL).elements(), Map.of("HIRE", List.of(
+                Arrays.asList("1", "A", "2022-01-03", "0.25", null), List.of("2", "B", "2022-11-16", "0.5", "1"),
+                List.of("3", "A", "2021-06-01", "1.0", "2"), List.of("4", "B", "2022-12-01", "2.0", "3"),
+                List.of("5", "A", "1999-01-01", "4.0", "4"), Arrays.asList("6", "B", null, "8.0", null)),
+                "NY_Calendar", List.of(List.of("2022-01-03", "1", "2022", "2021"), List.of("2022-11-16", "221", "2022", "2021"),
+                        List.of("2021-06-01", "104", "2021", "2020"), List.of("2022-12-01", "231", "2022", "2021"))));
     }
 
     private static void assertRows(String expected, String query, Sessions.Session connection) {
