@@ -77,8 +77,8 @@ public record FunctionDefinition(
          *  a predicate the body phase types (ModelNormalizer.liftFunctionConstraints) */
         List<com.legend.protocol.ConstraintDefinition> preConstraints,
         List<com.legend.protocol.ConstraintDefinition> postConstraints,
-        /** its test suites, which lite runs none of: what the model's checks read (legend-engine's rules of them, each
-         *  test's parameter values resolved, phase D) */
+        /** its test suites, each test's parameter values resolved (phase D): the model's checks read them, and the
+         *  runner of a project's tests runs them */
         List<com.legend.protocol.Protocol.PTestSuite> testSuites) implements PackageableElement, Function {
 
     /** A function with no test suite. */

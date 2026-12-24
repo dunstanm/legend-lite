@@ -1479,7 +1479,7 @@ public final class ProtocolEmitter {
             }
             Protocol.PTestData d = s.testData().get(i);
             b.append("{\"data\":");
-            testPayload(b, d.data());
+            MappingEmitter.embeddedDataValue(b, d.data());
             b.append(",\"packageableElementPointer\":{\"path\":");
             str(b, d.storePath());
             b.append(",\"sourceInformation\":");
@@ -1502,7 +1502,7 @@ public final class ProtocolEmitter {
             Protocol.PFunctionTest t = s.tests().get(i);
             b.append("{\"_type\":\"functionTest\",\"assertions\":[");
             if (t.assertion() != null) {
-                assertion(b, t.assertion());
+                MappingEmitter.assertion(b, t.assertion());
             }
             b.append(']');
             if (t.doc() != null) {
@@ -1539,152 +1539,6 @@ public final class ProtocolEmitter {
             b.append('}');
         }
         b.append("]}");
-    }
-
-    /** The three assertion spellings (probes "fn tests wire", "pf fmt expected and
-     *  data", "pf relation expected"); assertion id is always {@code "default"}. */
-    private static void assertion(StringBuilder b, Protocol.PAssertion a) {
-        switch (a) {
-            case Protocol.PAssertion.EqualTo eq -> {
-                b.append("{\"_type\":\"equalTo\",\"expected\":");
-                valueSpec(b, eq.expected());
-                b.append(",\"id\":\"default\",\"sourceInformation\":");
-                srcInfo(b, eq.span());
-                b.append('}');
-            }
-            case Protocol.PAssertion.EqualToJson ej -> {
-                b.append("{\"_type\":\"equalToJson\",\"expected\":");
-                testPayload(b, ej.expected());
-                b.append(",\"id\":\"default\",\"sourceInformation\":");
-                srcInfo(b, ej.span());
-                b.append('}');
-            }
-            case Protocol.PAssertion.EqualToRelation er -> {
-                b.append("{\"_type\":\"equalToRelation\",\"expected\":");
-                relationElement(b, er.expected());
-                b.append(",\"id\":\"default\",\"sourceInformation\":");
-                srcInfo(b, er.span());
-                b.append('}');
-            }
-        }
-    }
-
-    private static void testPayload(StringBuilder b, Protocol.PTestPayload p) {
-        switch (p) {
-            case Protocol.PTestPayload.ExternalFormat ef -> {
-                b.append("{\"_type\":\"externalFormat\",\"contentType\":");
-                str(b, ef.contentType());
-                b.append(",\"data\":");
-                str(b, ef.data());
-                b.append(",\"sourceInformation\":");
-                srcInfo(b, ef.sourceInformation());
-                b.append('}');
-            }
-            case Protocol.PTestPayload.Reference r -> {
-                b.append("{\"_type\":\"reference\",\"dataElement\":{\"path\":");
-                str(b, r.path());
-                b.append(",\"sourceInformation\":");
-                srcInfo(b, r.sourceInformation());
-                b.append(",\"type\":");
-                str(b, r.refType() != null ? r.refType() : "DATA");
-                b.append("},\"sourceInformation\":");
-                srcInfo(b, r.sourceInformation());
-                b.append('}');
-            }
-            case Protocol.PTestPayload.RelationElements re -> {
-                b.append("{\"_type\":\"relationAccessor\",\"relationElements\":[");
-                for (int i = 0; i < re.elements().size(); i++) {
-                    if (i > 0) {
-                        b.append(',');
-                    }
-                    relationElement(b, re.elements().get(i));
-                }
-                b.append("],\"sourceInformation\":");
-                srcInfo(b, re.sourceInformation());
-                b.append('}');
-            }
-            case Protocol.PTestPayload.ModelStoreData ms -> {
-                // probe "pf modelstore island"
-                b.append("{\"_type\":\"modelStore\",\"modelData\":[");
-                for (int i = 0; i < ms.modelData().size(); i++) {
-                    if (i > 0) {
-                        b.append(',');
-                    }
-                    Protocol.PTestPayload.ModelEmbedded me = ms.modelData().get(i);
-                    b.append("{\"_type\":\"modelEmbeddedData\",\"data\":");
-                    testPayload(b, me.data());
-                    b.append(",\"model\":");
-                    str(b, me.model());
-                    b.append(",\"sourceInformation\":");
-                    srcInfo(b, me.sourceInformation());
-                    b.append('}');
-                }
-                b.append("],\"sourceInformation\":");
-                srcInfo(b, ms.sourceInformation());
-                b.append('}');
-            }
-            case Protocol.PTestPayload.RelationalCsv rc -> {
-                // probe "pf relational island"
-                b.append("{\"_type\":\"relationalCSVData\",\"sourceInformation\":");
-                srcInfo(b, rc.sourceInformation());
-                b.append(",\"tables\":[");
-                for (int i = 0; i < rc.tables().size(); i++) {
-                    if (i > 0) {
-                        b.append(',');
-                    }
-                    Protocol.PTestPayload.CsvTable t = rc.tables().get(i);
-                    b.append("{\"schema\":");
-                    str(b, t.schema());
-                    b.append(",\"sourceInformation\":");
-                    srcInfo(b, t.sourceInformation());
-                    b.append(",\"table\":");
-                    str(b, t.table());
-                    if (t.values() != null) {
-                        b.append(",\"values\":");
-                        str(b, t.values());
-                    }
-                    b.append('}');
-                }
-                b.append("]}");
-            }
-        }
-    }
-
-    /** The bare columns/paths/rows shape — every cell a STRING. */
-    private static void relationElement(StringBuilder b,
-            Protocol.PTestPayload.RelationElement el) {
-        b.append("{\"columns\":[");
-        for (int i = 0; i < el.columns().size(); i++) {
-            if (i > 0) {
-                b.append(',');
-            }
-            str(b, el.columns().get(i));
-        }
-        b.append("],\"paths\":[");
-        for (int i = 0; i < el.paths().size(); i++) {
-            if (i > 0) {
-                b.append(',');
-            }
-            str(b, el.paths().get(i));
-        }
-        b.append("],\"rows\":[");
-        for (int i = 0; i < el.rows().size(); i++) {
-            if (i > 0) {
-                b.append(',');
-            }
-            b.append("{\"values\":[");
-            List<String> row = el.rows().get(i);
-            for (int k = 0; k < row.size(); k++) {
-                if (k > 0) {
-                    b.append(',');
-                }
-                str(b, row.get(k));
-            }
-            b.append("]}");
-        }
-        b.append("],\"sourceInformation\":");
-        srcInfo(b, el.sourceInformation());
-        b.append('}');
     }
 
     /** {@code _type:"association"} — ends emit as ordinary wire properties; qualified

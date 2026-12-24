@@ -81,6 +81,16 @@ public final class Calls {
         return renamed(read, read.function(), read.parameters());
     }
 
+    /** A read of {@code store}'s {@code table} as the normalizer writes one: the two arguments of the island's
+     *  desugar, without its marker. The language has no {@code tableReference} of two arguments, so the record is
+     *  empty, as {@link #platform} leaves it; said here, a set's every table and join target asks the resolver
+     *  nothing. */
+    public static AppliedFunction tableRead(String store, String table) {
+        return new AppliedFunction("tableReference", List.of(
+                new com.legend.protocol.spec.PackageableElementPtr(store),
+                new com.legend.protocol.spec.CString(table)));
+    }
+
     /** A call whose names a REGISTRY ROW gives (the engine's dynafunction table names the Pure declarations a
      *  dynafunction is: {@code RelOpTranslator}): recorded as the resolver records an import-resolved call. An
      *  EMPTY row is deliberate: a dynafunction with no declarations of its own passes through bare, and the
