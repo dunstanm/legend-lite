@@ -2688,7 +2688,7 @@ class MappingNormalizerTest {
         java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
         for (var el : normalized.elements()) {
             if (el instanceof MappingDefinition md) {
-                md.facts().poisons().forEach((k, v) -> out.put(md.qualifiedName() + "::" + k, v));
+                md.facts().poisons().forEach((k, v) -> out.put(md.qualifiedName() + "::" + k, v.reason()));
             }
         }
         return out;

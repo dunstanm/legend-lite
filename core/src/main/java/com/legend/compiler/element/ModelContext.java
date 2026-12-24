@@ -196,20 +196,20 @@ public interface ModelContext extends StoreLookups {
 
     /** Normalization-failure reason for {@code mapping::class}, when its
      * class mapping (the ROOT binding) was poisoned. */
-    default Optional<String> mappingPoison(String mappingFqn, String classFqn) {
+    default Optional<com.legend.model.Withheld> mappingPoison(String mappingFqn, String classFqn) {
         return Optional.empty();
     }
 
     /** Normalization-failure reason for ONE non-root set of {@code class}
      * in {@code mapping} — the per-set fault isolation arm's recorded
      * reason (audit 2026-09-15 P1-1: written and never readable before). */
-    default Optional<String> mappingSetPoison(String mappingFqn, String classFqn, String setId) {
+    default Optional<com.legend.model.Withheld> mappingSetPoison(String mappingFqn, String classFqn, String setId) {
         return Optional.empty();
     }
 
     /** Normalization-failure reason for an association's join synthesis
      * in {@code mapping}. */
-    default Optional<String> mappingAssociationPoison(String mappingFqn, String associationFqn) {
+    default Optional<com.legend.model.Withheld> mappingAssociationPoison(String mappingFqn, String associationFqn) {
         return Optional.empty();
     }
 
@@ -264,6 +264,10 @@ public interface ModelContext extends StoreLookups {
      *  cannot answer would read every model connection as undefined
      *  (C3b, docs/PLAN_EXECUTION_SPLIT_AND_DATABASE_OWNER_2026_10_03.md). */
     boolean isModelConnection(String fqn);
+
+    /** The JSON connections the runtime {@code runtimeFqn} binds, those it writes in place first, then those it names;
+     *  none for no runtime. */
+    java.util.List<com.legend.model.JsonModelConnection> jsonConnections(@com.legend.base.Nullable String runtimeFqn);
 
     /** The {@code ModelChainConnection}s the declared runtime {@code runtimeFqn} binds, each as its mappings in their
      *  order: a mapping's model-to-model sets read their sources in the next. None for a runtime that binds no chain,

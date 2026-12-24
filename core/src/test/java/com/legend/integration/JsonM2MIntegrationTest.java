@@ -177,4 +177,36 @@ class JsonM2MIntegrationTest {
                 """);
         assertEquals(2, result.rows().size(), "Should have 2 persons with age > 26");
     }
+
+    @Test
+    @DisplayName("a runtime that names its JSON connection reads it as one it writes in place")
+    void testNamedJsonConnection() {
+        int at = PURE_MODEL.indexOf("json: #{");
+        int end = PURE_MODEL.indexOf("}#", at);
+        String island = PURE_MODEL.substring(at + "json: #{".length(), end);
+        String named = PURE_MODEL.substring(0, at) + "json: test::Json" + PURE_MODEL.substring(end + "}#".length())
+                + "\n###Connection\n" + island.replace("JsonModelConnection", "JsonModelConnection test::Json");
+        String query = "model::Person.all()->filter(x|$x.age > 26)->project(~[fullName:x|$x.fullName])"
+                + "->sort(~fullName->ascending())";
+        assertEquals(java.util.List.of(java.util.List.of("Bob Jones"), java.util.List.of("John Smith")),
+                Lean.run(named, query, "test::TestRuntime", connection).rows());
+    }
+
+    @Test
+    @DisplayName("a query of the source class reads its own runtime's document, not another's over the same mapping")
+    void testSourceClassReadsItsRuntimesDocument() {
+        String beside = PURE_MODEL + """
+                ###Connection
+                JsonModelConnection test::Other { class: model::RawPerson; url: 'data:application/json,[{"firstName":"Olga","lastName":"Other","age":5}]'; }
+                ###Runtime
+                Runtime test::Beside
+                {
+                    mappings: [ model::PersonM2MMapping ];
+                    connections: [ store::TestDb: [ env: store::TestConnection ], ModelStore: [ json: test::Other ] ];
+                }
+                """;
+        String query = "model::RawPerson.all()->project(~[n:x|$x.firstName])->sort(~n->ascending())";
+        assertEquals(java.util.List.of(java.util.List.of("Olga")), Lean.run(beside, query, "test::Beside", connection).rows());
+        assertEquals(3, Lean.run(beside, query, "test::TestRuntime", connection).rows().size());
+    }
 }

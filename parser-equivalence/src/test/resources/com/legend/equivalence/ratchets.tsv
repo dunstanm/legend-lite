@@ -39,6 +39,7 @@
 # own_corpus.rejected:src/test/java/com/legend/CompilerModuleTest.java 0 -> 1 (2026-12-22, the load command, whose model is several files): a class no parser reads, for the test that its refusal names the file it is in
 # own_corpus.rejected:src/test/java/com/legend/rcorpus/SemiStructuredTests.java 0 -> 1, a new test file (2026-12-24, step 6 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it writes each of legend-engine's semi-structured tests as a Pure function round the test's own names and data, so the pieces in its text are no program alone; the parser reads each whole when it runs
 # own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java 28 -> 24 (2026-12-24, the parity program's climb): the test of one gap is deleted with the gap, a model-to-model property through an enumeration mapping (its one enumeration, two classes and mapping); ModelToModelEnumerationTest, a new file, holds its answers
+# own_corpus.matched:src/test/java/com/legend/error/RefusalFeatureTest.java 16 -> 15 (2026-12-24, the same climb): a model-to-model transform that calls a function is answered now, so the function its refusal's case called is deleted from the test's model
 mutation.deck	950
 
 own_corpus.matched:src/test/java/com/legend/AssertVerdictSpliceTest.java	17
@@ -217,6 +218,8 @@ own_corpus.matched:src/test/java/com/legend/edge/PureOnlyTextsEditionTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/equalitymeasure/EqualityMeasure.java	2
 
+own_corpus.matched:src/test/java/com/legend/error/RefusalFeatureTest.java	15
+
 own_corpus.matched:src/test/java/com/legend/exec/ContainsOverloadTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/exec/ContentBundleTest.java	4
@@ -267,7 +270,7 @@ own_corpus.matched:src/test/java/com/legend/integration/CsvJsonColumnTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationTest.java	2
 
-own_corpus.matched:src/test/java/com/legend/integration/DeclaredChainRuntimeTest.java	64
+own_corpus.matched:src/test/java/com/legend/integration/DeclaredChainRuntimeTest.java	66
 
 own_corpus.matched:src/test/java/com/legend/integration/DeclaredQuotedTableH2Test.java	4
 
@@ -303,7 +306,7 @@ own_corpus.matched:src/test/java/com/legend/integration/InheritanceIntegrationTe
 
 own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrationTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	6
+own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	8
 
 own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	38
 
@@ -359,11 +362,15 @@ own_corpus.matched:src/test/java/com/legend/integration/RenderCsvIntegrationTest
 
 own_corpus.matched:src/test/java/com/legend/integration/SQLiteIntegrationTest.java	2
 
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestDocumentsTest.java	54
+
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestExecutionsTest.java	35
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestParametersTest.java	17
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java	5
+
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestRelationRowsTest.java	21
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestStoresTest.java	12
 

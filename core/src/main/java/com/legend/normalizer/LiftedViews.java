@@ -135,7 +135,7 @@ final class LiftedViews {
                 walls.put(view, gap);
                 functions.put(view, function(owner, view, signature, List.of(),
                         new NotImplementedException("the view '" + view.name() + "' of " + owner.ownerDb()
-                                + " is not supported: " + gap.getMessage())));
+                                + " is not supported: " + gap.getMessage(), gap)));
                 throw gap;
             } catch (ModelException e) {
                 if (!CompileKind.raisedAtRun(e)) {
