@@ -28,8 +28,8 @@ relational tests. These are four families it does not run. They are a floor lite
   and writes each pair as a relational test.
   - 383 have an answer to match, 329 of them relational. For the other 157 upstream states none: legend-engine refuses the
     query (`refused`), or its own tests leave it out as a defect of its own (`left out`). They are out of the counts.
-  - Lite answers 44 of the 148 legend-engine refuses: `extra`, the design's name for them. 36 are a table asked of a
-    model-to-model mapping, 8 a graph over a `~distinct` set. The design wants a register row for each kind; none is
+  - Lite answers 45 of the 148 legend-engine refuses: `extra`, the design's name for them. 36 are a table asked of a
+    model-to-model mapping, 9 a graph over a `~distinct` set. The design wants a register row for each kind; none is
     written yet.
   - Written otherwise than upstream, for the question to reach lite: a graph's `serialize` before the `from`, where
     upstream has it after and lite refuses it ("object-space operation TypedGraphFetch is not supported yet"); a setup

@@ -322,7 +322,7 @@ mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstor
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::distinctTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::dropGraphFetch	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::dropTDS	same	same	
-mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::existsRecursiveTDS	same	refused	an exists back to the class itself, over a ~distinct set
+mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::existsRecursiveTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::existsTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::filterAssociationGraphFetch	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::filterAssociationIsEmptyGraphFetch	refused	extra	lite answers a query legend-engine refuses
@@ -335,7 +335,7 @@ mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMap
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::groupByTDS	same	same	
-mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::simpleGraph	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::simpleGraph	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::simpleTDS	left out	answers	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::sliceGraphFetch	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::sliceTDS	same	wrong	which rows a cut keeps where nothing orders them

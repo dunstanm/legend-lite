@@ -419,8 +419,8 @@ stress::CMDX_QualityAdjustmentItem / CMDX_QualityAdjustmentItem_suite / expected
 stress::CMDX_StorageContract / CMDX_StorageContract_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
 stress::CMDX_TransportCapacityContract / CMDX_TransportCapacityContract_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
 stress::CMDX_WtiCrudeFuture / CMDX_WtiCrudeFuture_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
-stress::CM_Case_Distinct / CM_Case_Distinct_suite / expected_rows	same	wrong	a different number of rows	cm-property-case cm-rows-distinct
-stress::CM_Case_Distinct_Totals_Relation / CM_Case_Distinct_Totals_Relation_suite / expected_rows	same	wrong	a value differs	cm-form-relation cm-property-case cm-rows-distinct cm-then-totals
+stress::CM_Case_Distinct / CM_Case_Distinct_suite / expected_rows	same	same		cm-property-case cm-rows-distinct
+stress::CM_Case_Distinct_Totals_Relation / CM_Case_Distinct_Totals_Relation_suite / expected_rows	same	same		cm-form-relation cm-property-case cm-rows-distinct cm-then-totals
 stress::CM_Case_Reached / CM_Case_Reached_suite / expected_rows	F97	wrong	a value differs	cm-asks-reached cm-property-case
 stress::CM_Chained_Absent_Drop_Graph / CM_Chained_Absent_Drop_Graph_suite / expected_rows	same	same		cm-asks-absent cm-form-graph cm-property-chained cm-then-drop
 stress::CM_Distinct_Grouped / CM_Distinct_Grouped_suite / expected_rows	F96	same		cm-asks-group cm-rows-distinct
