@@ -77,10 +77,13 @@ class ServiceTestOwnRuntimeTest {
 
     @Test
     void anEnvironmentsKeyChoosesTheMappingAndTheRuntime() {
-        assertEquals(List.of("ex::Written", "ex::ByKey", "ex::Pair", "ex::PairByKey"), verdicts(
+        assertEquals(List.of("ex::Written", "ex::ByKey", "ex::Pair", "ex::PairByKey", "ex::MasterByKey",
+                "ex::WrittenInMulti"), verdicts(
                 single("Written", "->from(ex::Env->get('UAT'))") + byKey("ByKey", "UAT", "->from(ex::Env->get($env))")
                         + single("Pair", "->from(ex::Grouped->get('QA', 'two'))")
-                        + byKey("PairByKey", "two", "->from(ex::Grouped->get('QA', $env))")));
+                        + byKey("PairByKey", "two", "->from(ex::Grouped->get('QA', $env))")
+                        + byKey("MasterByKey", "QA", "->from(ex::Grouped->get($env, 'two'))")
+                        + byKey("WrittenInMulti", "UAT", "->from(ex::Env->get('UAT'))")));
         assertTrue(verdicts(byKey("Other", "QA", "->from(ex::Env->get($env))")).get(0).startsWith(
                 "ex::Other: a: $[0] expected {n=ANN}"));
     }
