@@ -106,6 +106,16 @@ final class ViewRelation {
         ValueSpecification source = innerView != null
                 ? views.body(innerView)
                 : Calls.tableRead(db, phys);
+        // the filter's definition is the record's: found, or the view was refused before this ran
+        DatabaseDefinition.FilterDefinition viewFilterDef = record.filter();
+        FilterMapping.JoinMediated through = view.filter() instanceof FilterMapping.JoinMediated jm ? jm : null;
+        RelationalOperation throughCondition = through == null || viewFilterDef == null ? null
+                : JoinChainEmission.nullSafe(viewFilterDef.condition(),
+                        through.filter() instanceof com.legend.model.FilterPointer.Cross c ? c.db() : db, model);
+        if (through != null && throughCondition != null && through.inner()) {
+            source = JoinChainEmission.rowsKept(Pipeline.forView(source, views, views.names(db)), through,
+                    throughCondition, null, db, phys, model, md);
+        }
         // JOIN-NAVIGATING view columns (orderPnl: @Join | T.COL) hoist as
         // slots on a real Pipeline — the same pass-2 machinery PM bodies
         // use; the JoinNavigation arm of RelOpTranslator then resolves
@@ -126,20 +136,12 @@ final class ViewRelation {
         // taken: an un-hoisted chain used to fall back to a flattened
         // alias and the terminal read silently bound through another
         // chain's slot (audit 18 finding 2; slotFor is loud now).
-        // the filter's definition is the record's: found, or the view was refused before this ran. Its condition is
-        // read as legend-engine reads a view's direct filter, a column of the root's plain name on the root
-        // (ViewRecord.readOnTheRoot), so the lift reads what the record counts as the root
-        DatabaseDefinition.FilterDefinition viewFilterDef = record.filter();
+        // a direct filter's condition is read as legend-engine reads it, a column of the root's plain name on the root
+        // (ViewRecord.readOnTheTable), so the lift reads what the record counts as the root
         RelationalOperation viewFilter = null;
-        if (viewFilterDef != null) {
-            if (!(view.filter() instanceof FilterMapping.Direct)) {
-                throw new NotImplementedException(
-                        "view '" + viewName + "' used as a join target has a"
-                      + " join-mediated ~filter; only direct view filters"
-                      + " expand as relations. " + owner(md, db));
-            }
+        if (viewFilterDef != null && through == null) {
             viewFilter = JoinChainEmission.nullSafe(
-                    com.legend.compiler.element.ViewRecord.readOnTheRoot(viewFilterDef.condition(), phys), db, model);
+                    com.legend.compiler.element.ViewRecord.readOnTheTable(viewFilterDef.condition(), phys), db, model);
             List<JoinChainEmission.JoinNavSpec> navs = new ArrayList<>();
             JoinChainEmission.collectJoinNavigations(viewFilter, navs);
             for (JoinChainEmission.JoinNavSpec nav : navs) {
@@ -157,18 +159,24 @@ final class ViewRelation {
                         /*classTypedTerminus*/ false);
             }
         }
-        ValueSpecification src = vp.expr;
         Map<String, ValueSpecification> scope = new LinkedHashMap<>();
         scope.put(phys, r);
         MappingNormalizer.seedAliasScope(scope, vp, r, phys);
+        ValueSpecification kept = null;
         if (viewFilter != null) {
             // a table the filter reads that the view does not join is the record's to find, before this ran
             // (ViewRecord.Checked#raisedAtRun): a table two of the view's joins reach, and a joined table the filter
             // spells otherwise than its join does, are the translator's to answer
-            ValueSpecification cond = RelOpTranslator.translate(
-                    viewFilter, scope, null, r, vp.view());
-            src = Calls.platform("filter", List.of(src,
-                    new LambdaFunction(List.of(r), List.of(cond))));
+            kept = RelOpTranslator.translate(viewFilter, scope, null, r, vp.view());
+        } else if (through != null && throughCondition != null && !through.inner()) {
+            // after the columns' scope: a table only the filter joins is none of theirs
+            JoinChainEmission.emitJoinChain(vp, through.joins(), through.sourceDb(), viewName + "_filter", null, db,
+                    phys, r, model, md, /*classTypedTerminus*/ false);
+            kept = JoinChainEmission.filterThroughJoins(vp, through, throughCondition, r, phys);
+        }
+        ValueSpecification src = vp.expr;
+        if (kept != null) {
+            src = Calls.platform("filter", List.of(src, new LambdaFunction(List.of(r), List.of(kept))));
         }
         boolean syntheticKeyCols = false;
         if (!view.groupByColumns().isEmpty()) {

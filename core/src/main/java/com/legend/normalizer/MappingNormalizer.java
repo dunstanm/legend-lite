@@ -2835,20 +2835,10 @@ public final class MappingNormalizer {
                         MappingReferences.filterNotFound(jm.filter().name(), dbFqn, rcm.className(),
                                 md.qualifiedName())));
         // The chain was emitted as join hops in Pass 3 of
-        // synthTableBackedMapping. The terminal-table row path is at
-        // $row.<terminalAlias>. Build scope that maps the filter's
-        // condition tables (typically the chain's terminal table) to
-        // the appropriate row path.
-        String terminalAlias = JoinChainEmission.slotFor(p, jm.joins());
-        ValueSpecification terminalRow = new AppliedProperty(rowBind, terminalAlias);
-        Map<String, ValueSpecification> scope = new LinkedHashMap<>();
-        scope.put(mainTable, rowBind);
-        seedAliasScope(scope, p, rowBind, mainTable);
-        String terminalTable = p.aliasToTargetTable.get(terminalAlias);
-        if (terminalTable != null) scope.putIfAbsent(terminalTable, terminalRow);
+        // synthTableBackedMapping.
         ValueSpecification cond = JoinChainEmission.filterThroughJoins(p, jm, JoinChainEmission.nullSafe(
                 ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model), dbFqn, model),
-                scope, terminalRow, rowBind);
+                rowBind, mainTable);
         // an EXPLICIT (INNER) filter never reaches here: synthTableBackedParts
         // intercepts it first and builds the row-exploding source
         // (innerFilteredSource) — the wall that stood here described an
