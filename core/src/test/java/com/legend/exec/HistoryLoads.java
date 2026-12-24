@@ -672,6 +672,20 @@ abstract class HistoryLoads {
                         + " VARCHAR) FROM t ORDER BY id"));
     }
 
+    /** A format may write every digit of a second its database keeps: such a time is read whole, and one written a digit
+     *  short is refused. */
+    @Test
+    void aFormatWritesEveryDigitItsDatabaseKeeps() throws Exception {
+        String format = "yyyy-MM-dd HH:mm:ss." + "S".repeat(digits());
+        Project p = new Project(database(), "t::One", "CSV(timestampFormat='" + format + "')",
+                "[ T( ID: BigInt, AT: Timestamp ) pk=[ ID ]; ]");
+        String at = "2026-12-22 09:30:00." + "123456789".substring(0, digits());
+        refused(p, "ID,AT", Map.of("1," + at.substring(0, at.length() - 1), "a value in its column AT is not written as "
+                + format));
+        p.load(null, "T", "ID,AT\n1," + at + "\n");
+        assertEquals(List.of("1," + at), p.rows("SELECT id, CAST(t.at AS VARCHAR) FROM t"));
+    }
+
     /** A zone alone: the standard form is that zone's own clock, so a time that says another is refused. */
     @Test
     void aTimeIsItsZones() throws Exception {
@@ -856,4 +870,16 @@ abstract class HistoryLoads {
 
     /** How many of several loads at once were answered: every one where a load waits for the one before it. */
     abstract void landed(int loads);
+
+    /** Whether a document is kept as its text, so that one written another way is another version. */
+    abstract boolean keepsADocumentsText();
+
+    /** Whether the reader takes a document that is no JSON: a comma after a list's last element, NaN, Infinity. */
+    abstract boolean takesALooseDocument();
+
+    /** Whether a document's number keeps every digit it is written with: where not, one of more than a double keeps is
+     *  refused. */
+    boolean keepsADocumentsEveryDigit() {
+        return true;
+    }
 }

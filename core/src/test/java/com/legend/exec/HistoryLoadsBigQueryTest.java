@@ -169,6 +169,22 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
         assertEquals(6, loads, "each was sent again until its turn came");
     }
 
+    @Override
+    boolean keepsADocumentsText() {
+        return false;
+    }
+
+    @Override
+    boolean takesALooseDocument() {
+        return false;
+    }
+
+    /** {@inheritDoc} No: a number is a whole one of 64 bits, or a double. */
+    @Override
+    boolean keepsADocumentsEveryDigit() {
+        return false;
+    }
+
     /** Each file of the readers' own lands as it is written, or is refused by its name. */
     @Test
     void itsReaderLandsTheReadersOwnAsWrittenOrRefusesThem() throws Exception {

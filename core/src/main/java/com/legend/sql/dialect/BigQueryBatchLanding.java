@@ -460,11 +460,11 @@ final class BigQueryBatchLanding extends LandingInOneText {
                 RaiseKind.FILE_NUMBER_NOT_WHOLE);
     }
 
-    /** A number of more digits than a double keeps is one all the same. What is no document BigQuery refuses without
-     *  saying which column it is in. */
+    /** It keeps a document's number as a whole number or a double, and reads none it would have to round. What it does
+     *  not read it refuses without saying which column it is in. */
     private String document(SqlDdl.Column c, String text, Delivered file) {
-        String read = "PARSE_JSON(" + text + ", wide_number_mode => 'round')";
-        return either(text + " IS NULL OR SAFE." + read + " IS NOT NULL", read, c, file, RaiseKind.FILE_DOCUMENT_NOT_JSON);
+        String read = "PARSE_JSON(" + text + ")";
+        return either(text + " IS NULL OR SAFE." + read + " IS NOT NULL", read, c, file, RaiseKind.FILE_DOCUMENT_NOT_KEPT);
     }
 
     /** {@inheritDoc} By way of a text: raised where a time is wanted, it is another error than its own. No text is cast

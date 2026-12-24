@@ -261,24 +261,48 @@ abstract class HistoryIncrementals {
         assertEquals(List.of("1,1,anything"), declared.rows("SELECT id, n, gone FROM t WHERE " + OPEN));
     }
 
-    /** A document is compared by what it says: its members in another order, or spaces between them, are no change. An empty
-     *  cell is no document, and one that says null is; a text that is none is refused. */
+    /** A document is compared as its database keeps it. Snowflake and Postgres keep what it says, so its members in another
+     *  order, or spaces between them, are no change; DuckDB keeps its text, and has no function that puts a document's
+     *  members in order without rounding its numbers, so there any other text is a change. A number corrected past the
+     *  digits a double keeps is a change, or, where the database keeps a document's numbers as doubles, is refused. An
+     *  empty cell is no document, and one that says null is; a text that is none is refused, but for what a database's own
+     *  reader takes. */
     @Test
-    void aDocumentIsComparedByWhatItSays() throws Exception {
+    void aDocumentIsComparedAsItsDatabaseKeepsIt() throws Exception {
         HistoryLoads.Project p = project("", "[ T( ID: BigInt[1], DATA: Variant ) pk=[ ID ]; ]");
         p.load(null, "T", "ID,DATA\n1,\"{\"\"px\"\":2.5,\"\"lots\"\":[1,2]}\"\n2,null\n3,\n4,\"\"\"a\"\"\"\n");
-        assertEquals(List.of("T,2,false,4,0,0,0"), p.load(null, "T", "ID,DATA\n1,\"{ \"\"lots\"\": [1, 2], \"\"px\"\": 2.5 }\"\n"
-                + "2, null \n3,\n4,\"\"\"a\"\"\"\n"));
+        assertEquals(List.of("T,2,false,4,0," + (on.keepsADocumentsText() ? 2 : 0) + ",0"), p.load(null, "T", "ID,DATA\n"
+                + "1,\"{ \"\"lots\"\": [1, 2], \"\"px\"\": 2.5 }\"\n2, null \n3,\n4,\"\"\"a\"\"\"\n"));
         assertEquals(List.of("T,3,false,3,0,3,0"), p.load(null, "T", "ID,DATA\n1,\"{\"\"px\"\":2.5,\"\"lots\"\":[2,1]}\"\n2,\n"
                 + "3,null\n"));
         assertEquals(List.of("ID,px,first", "1,2.5,2", "2,,", "3,,", "4,,"), p.query("|#I{t::Delta.T}#->latest()->extend(~["
                 + "px:x|$x.DATA->get('px')->to(@Float), first:x|$x.DATA->get('lots')->get(0)->to(@Integer)])->select(~[ID, px,"
                 + " first])->sort(~ID->ascending())"));
+        String finer = "ID,DATA\n4,\"{\"\"n\"\":1234567890123456.78}\"\n";
+        if (on.keepsADocumentsEveryDigit()) {
+            p.load(null, "T", finer);
+            assertEquals(List.of("T,5,false,1,0,1,0"), p.load(null, "T", finer.replace(".78", ".79")));
+        } else {
+            String said = HistoryLoads.refused(finer, () -> p.load(null, "T", finer));
+            assertTrue(HistoryLoads.names(said, "T") && said.contains("DATA"), said);
+        }
         List<String> landed = p.everything();
         for (String none : List.of("{", "\"{\"\"px\"\":}\"", "nope")) {
             String said = HistoryLoads.refused(none, () -> p.load(null, "T", "ID,DATA\n8,{}\n9," + none + "\n"));
             assertTrue(HistoryLoads.names(said, "T") && said.contains("DATA"), said);
             assertEquals(landed, p.everything(), none);
+        }
+        int batch = on.keepsADocumentsEveryDigit() ? 5 : 3;
+        for (String loose : List.of("\"[1,2,]\"", "\"{\"\"a\"\":NaN}\"", "\"{\"\"a\"\":Infinity}\"")) {
+            String file = "ID,DATA\n9," + loose + "\n";
+            if (on.takesALooseDocument()) {
+                assertEquals(List.of("T," + ++batch + ",false,1," + (batch == 6 ? "1,0" : "0,1") + ",0"), p.load(null, "T", file),
+                        loose);
+            } else {
+                String said = HistoryLoads.refused(loose, () -> p.load(null, "T", file));
+                assertTrue(HistoryLoads.names(said, "T") && said.contains("DATA"), said);
+                assertEquals(landed, p.everything(), loose);
+            }
         }
     }
 

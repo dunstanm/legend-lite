@@ -197,9 +197,14 @@ and data only; exec opens the session and runs it.
   on Snowflake, and six on DuckDB, Postgres and BigQuery; one with more is refused, never cut. (Added 2026-12-23;
   BigQuery 2026-12-24.)
 - *A document in a file* is JSON, in a column the model types `Variant`: a `VARIANT` on Snowflake, a `jsonb` on
-  Postgres, a `JSON` on DuckDB and on BigQuery. One that is not JSON is refused. Where rows are compared it is compared
-  by what it says, not by its spaces or the order of its members. (Added 2026-12-23; the user's time series has its
-  "data as variant".)
+  Postgres, a `JSON` on DuckDB and on BigQuery. One that is not JSON is refused, but for what a database's own reader
+  takes (a comma after a list's last element, `NaN` and `Infinity`, on DuckDB and Snowflake). Where rows are compared a
+  document is compared as its database keeps it. Snowflake, Postgres and BigQuery keep what it says, so its spaces and
+  the order of its members are no change. DuckDB keeps its text, and has no function that orders a document's members
+  without rounding its numbers, so there a document written another way is a new version. BigQuery keeps a document's
+  number as a whole number or a double, so one with a number of more digits than a double keeps is refused there, never
+  rounded. A document is never a key, a partition or what a table is sorted by. (Added 2026-12-23; the user's time
+  series has its "data as variant". BigQuery 2026-12-24.)
 
 **On Snowflake** the same deliveries leave the same rows, sent in the way Snowflake is fast at. (Added 2026-12-23. A
 first version sent Postgres's steps there, some 30 statements, with one lock for all of a schema: two rows took 16

@@ -159,6 +159,16 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         assertEquals(6, loads, "each waited for the one before it");
     }
 
+    @Override
+    boolean keepsADocumentsText() {
+        return false;
+    }
+
+    @Override
+    boolean takesALooseDocument() {
+        return true;
+    }
+
     /** Each file of the readers' own lands as it is written, or is refused by its name. */
     @Test
     void itsReaderLandsTheReadersOwnAsWrittenOrRefusesThem() throws Exception {
