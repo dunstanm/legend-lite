@@ -793,6 +793,13 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **To write a service both take,** give `get` the service's parameter as its first key, or make the service a `Single`.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
 
+### 58. A StrictTime property mapped to a text column (the parity program, 2026-12-24; ruled by the user, register `strict-time-over-text`)
+- **You write** a class with a StrictTime property, and a mapping that gives it a text column.
+- **legend-engine** answers the text as written ('17:30', 'noon') and fails when it is compared with a time.
+- **Lite:** a legend-engine project keeps the text and can compare it with a time. In lite's own and Pure's code the
+  property holds a time: '17:30' answers 17:30:00 and 'noon' is an error.
+- **Measured:** legend-engine 4.145.0, 2026-12-24.
+
 ## Gaps lite has today (not differences by design)
 
 - **H2 functions lite does not write yet** are refused by name, never answered wrongly: `greatest`, `least`, `mode`,
