@@ -1025,6 +1025,10 @@ class SystemJavaEvalLedgerTest {
                             "EnginePlanTexts.java",
                             "EngineSubstitutes.java",
                             "EqualToJson.java",
+                            // 2026-12-24 (the parity program's climb, climb/relation-assertions.md): the table a test's
+                            // Relation assertion expects, read into the JSON tree EqualToJson compares: the author's
+                            // text read, no value of the program's computed
+                            "ExpectedRelation.java",
                             // 2026-12-04 (the one-seam program's build C, and its audit's finding 3): compatibility judges
                             // by the host judge alone (tenet 5 of the six), refused where an edge's hearing is opened --
                             // the edge's own rule, a plain class that implements no carrier (until the audit a static of

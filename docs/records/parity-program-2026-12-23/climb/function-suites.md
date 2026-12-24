@@ -15,7 +15,7 @@ read, `EqualTo` judges a whole number, a float or a boolean too.
 connection), and data beside a connection that declares test data of its own (legend-engine puts the suite's in its
 place; here both would load).
 
-**What is left.** A Relation assertion. A graph fetch over a class that another function reads
+**What is left.** A graph fetch over a class that another function reads
 (`inner()->graphFetch(...)`): the test planner refuses it, in a service's test as well.
 
 **Tests.** `FunctionSuitesTest`, its verdicts legend-engine's.
