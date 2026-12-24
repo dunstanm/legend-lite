@@ -15,6 +15,7 @@ public enum CatalogFeature {
     M2M_COMPLEX_PROPERTY("m5-m2m-complex-property-passthrough"),
     M2M_DERIVED_SOURCE_PROPERTY("m5-m2m-derived-source-property"),
     M2M_ENUMERATION("m5-m2m-enumeration-transform"),
+    M2M_NESTED_SET("m5-m2m-nested-set"),
     M2M_TARGET_INSTANTIATION("m5-m2m-target-instantiation"),
     M2M_TRANSFORM("m5-m2m-transform"),
     M2M_TRANSFORM_OVER_TO_MANY("m5-m2m-transform-over-a-to-many"),

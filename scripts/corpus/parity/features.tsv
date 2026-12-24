@@ -62,7 +62,7 @@ m5-m2m-local-property	model-to-model	in	M5  M2M local property	tested	refused	a 
 m5-m2m-nested-set	model-to-model	in	M5  M2M nested set	tested	right	
 m5-m2m-target-instantiation	model-to-model	in	M5  M2M target instantiation	tested	refused	m5-m2m-target-instantiation
 m5-m2m-transform	model-to-model	in	M5  M2M transform	tested	right	
-m5-m2m-transform-over-a-to-many	model-to-model	in	M5  M2M transform over a to-many	tested	refused	m5-m2m-transform
+m5-m2m-transform-over-a-to-many	model-to-model	in	M5  M2M transform over a to-many	tested	refused	m5-m2m-transform-over-a-to-many
 m5-m2m-union	model-to-model	in	M5  M2M union	tested	right	
 milestoning	milestoning	in	--  milestoning	tested	right	
 o9-filter-through-an-inner-join	store	in	O9  ~filter through an INNER join	tested	refused	b3-filter-via-join

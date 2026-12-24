@@ -389,8 +389,9 @@ final class GraphEmission {
                         + "' is an EMBEDDED class property — embedded graph"
                         + " children are not supported yet (H4b)");
             }
-            if (inner instanceof TypedNewInstanceCast) {
-                throw new NotImplementedException(CatalogFeature.M2M_COMPLEX_PROPERTY,
+            if (inner instanceof TypedNewInstanceCast cast) {
+                CatalogFeature feature = ClassSources.classProperty(cast);
+                throw new NotImplementedException(feature,
                         "graph property '" + node.property()
                         + "' is a MODEL-TO-MODEL cast binding — M2M graph"
                         + " children are not supported yet (H5c)");
@@ -1287,7 +1288,8 @@ final class GraphEmission {
                 ? sources.handedOn(cs, cast, aj.target())
                 : sources.get(cs.mappingFqn(), childCls.fqn(), cs.context());
         if (!child.rowVar().equals(aj.target().rowVar())) {
-            throw new NotImplementedException(CatalogFeature.M2M_COMPLEX_PROPERTY, "M2M graph child '" + node.property()
+            CatalogFeature feature = ClassSources.classProperty(cast);
+            throw new NotImplementedException(feature, "M2M graph child '" + node.property()
                     + "': the child class '" + childCls.fqn() + "' does not compose"
                     + " the association target '" + aj.target().classFqn()
                     + "' — cross-source M2M children are not supported yet");

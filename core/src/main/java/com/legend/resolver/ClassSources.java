@@ -1474,7 +1474,8 @@ public final class ClassSources {
                             pa.property(), pa.info());
                 }
                 boolean association = ctx.findAssociationOf(inner.classFqn(), pa.property()).isPresent();
-                throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM, "model-to-model binding of '"
+                CatalogFeature feature = transformOver(pa);
+                throw new NotImplementedException(feature, "model-to-model binding of '"
                         + classFqn + "' in '" + mappingFqn + "' navigates '$"
                         + srcVar + "." + pa.property() + "' — "
                         + (association ? "an association of source class '" + inner.classFqn()
@@ -1584,9 +1585,10 @@ public final class ClassSources {
             case TypedCDate ignored -> n;
             case com.legend.compiler.spec.typed.TypedCTime ignored -> n;
             case TypedEnumValue ignored -> n;
-            case TypedMap ignored -> throw notComposed(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, n);
-            case com.legend.compiler.spec.typed.TypedUserCall ignored ->
-                    throw notComposed(CatalogFeature.M2M_DERIVED_SOURCE_PROPERTY, n);
+            case TypedMap m -> throw notComposed(transformOver(m.source()), n);
+            case com.legend.compiler.spec.typed.TypedUserCall call -> throw notComposed(
+                    com.legend.model.DerivedPropertyNames.split(call.callee().qualifiedName()) != null
+                            ? CatalogFeature.M2M_DERIVED_SOURCE_PROPERTY : CatalogFeature.M2M_TRANSFORM, n);
             case TypedNewInstance ignored -> throw notComposed(CatalogFeature.M2M_TARGET_INSTANTIATION, n);
             default -> throw notComposed(CatalogFeature.M2M_TRANSFORM, n);
         };
@@ -1596,6 +1598,20 @@ public final class ClassSources {
     private static NotImplementedException notComposed(CatalogFeature feature, TypedSpec n) {
         return new NotImplementedException(feature, "model-to-model binding node " + n.getClass().getSimpleName()
                 + " is not substitutable yet (H5 vocabulary)");
+    }
+
+    /** The feature a transform that reads {@code read} is of: legend-engine's catalog holds one over a to-many apart. */
+    private static CatalogFeature transformOver(TypedSpec read) {
+        return read.info().multiplicity().isMany()
+                ? CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY : CatalogFeature.M2M_TRANSFORM;
+    }
+
+    /** The feature a class-typed model-to-model property is of: the source's object passed on as it is, or mapped to
+     *  another class by that class's set. */
+    static CatalogFeature classProperty(@com.legend.base.Nullable TypedNewInstanceCast cast) {
+        return cast == null || Type.asClassType(cast.source().info().type()) instanceof Type.ClassType from
+                && from.fqn().equals(cast.classFqn())
+                ? CatalogFeature.M2M_COMPLEX_PROPERTY : CatalogFeature.M2M_NESTED_SET;
     }
 
     /** Whether any {@code $var} read occurs in {@code n}'s subtree. */
