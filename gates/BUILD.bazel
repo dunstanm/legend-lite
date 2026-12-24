@@ -86,6 +86,8 @@ test_suite(
         # isNumeric's one rule on DuckDB, H2, SQLite and the embedded Postgres 16 (census J20); found in no lane by CI's
         # lane guard on PR #118 (PR #118 fix round, 2026-11-18)
         "//core:is_numeric_probe_test",
+        # the Java class generator: every option compiled, the classes run, the corpus's classes (PR #482)
+        "//core:javaclasses_test",
         # the keyed expansion's one fixture, Java's reader (the C final audit's H8, 2026-11-12): the tab's and Python's
         # read it in //engine-client:plan_runner_test and //python:planned_test
         "//core:keyed_expansion_conformance_test",
