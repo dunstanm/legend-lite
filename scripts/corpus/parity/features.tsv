@@ -8,7 +8,7 @@ a5-enum-transformer	mapping	in	A5  enum transformer	tested	right
 a6-embedded	mapping	in	A6  embedded	tested	right	
 a7-otherwise	mapping	in	A7  Otherwise	tested	right	
 a8-inline	mapping	in	A8  Inline	tested	right	
-a9-binding-transformer	mapping	in	A9  Binding transformer	tested	refused	a property lite finds no mapping for; test data: a quoted CSV cell; the query reads a store the test runtime does not bind; the test runner: test data for several stores
+a9-binding-transformer	mapping	in	A9  Binding transformer	tested	refused	a property lite finds no mapping for; test data: a quoted CSV cell; the test runner: test data for several stores
 b10-scope-block	mapping	in	B10 scope block	tested	right	
 b2-filter	mapping	in	B2  ~filter	tested	right	
 b3-filter-via-join	mapping	in	B3  ~filter via join	tested	right	
