@@ -2719,6 +2719,21 @@ a Relation, over a relation (`~func`) mapping: "Missing an EnumerationMapping fo
 (`pureToSQLQuery.pure` line 8607), though the property has one. A filter on the property before the projection runs, and
 so does this one over a relational mapping. Pinned by `stress::CM_Func_Enum_Kept`.
 
+## F178 — A projection over a JSON model connection is refused
+
+`|to::Group.all()->project([x | $x.id, x | $x.main.name], ['id', 'leaf'])`, or the same to a Relation, over a
+model-to-model mapping whose source is a `JsonModelConnection`: "Found unexpected connection type for TabularDataSet
+Query: JsonModelConnection", whatever the mapping reads. The graph fetch of the same properties runs. The calculator's
+rows are Pure's: the query's own functions over the objects the graph fetch answers. Pinned by the `_Tds` services of
+`99-nested-services.pure` and `stress::NJ_One_Relation`.
+
+## F179 — A query's filter over a model chain above JSON fails plan generation
+
+`|to::Group.all()->filter(x | $x.main.name == 'M' || $x.main.name == 'G')->graphFetch(...)` over a mapping whose source
+is another model-to-model mapping (`ModelChainConnection`), itself over JSON: "eval_Function_1__T_n__V_m_ is
+prohibited!" (`expressionGeneration.pure` line 305). Over the JSON itself the same query runs, and a chain without the
+filter does. Pinned by `stress::NJ_Where_Over`, `NJ_Where_Under`, `NJ_Where_Many_Over` and `NJ_Where_Many_Under`.
+
 ## F130 — A mapping test that gives the model store several classes' documents has the first one's alone
 
 `ModelStoreTestConnectionFactory.buildModelStoreConnectionsForStore` walks a `ModelStore #{ ... }#`'s classes and returns
