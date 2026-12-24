@@ -15,6 +15,7 @@ import com.legend.model.AuthenticationSpec;
 import com.legend.model.ConnectionDefinition;
 import com.legend.model.ConnectionSpecification;
 import com.legend.model.DataDefinition;
+import com.legend.model.FunctionDefinition;
 import com.legend.model.ImportScope;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PackageableElement;
@@ -22,6 +23,9 @@ import com.legend.model.RuntimeDefinition;
 import com.legend.model.ServiceDefinition;
 import com.legend.protocol.Protocol;
 import com.legend.protocol.spec.AppliedFunction;
+import com.legend.protocol.spec.CBoolean;
+import com.legend.protocol.spec.CFloat;
+import com.legend.protocol.spec.CInteger;
 import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.ValueSpecification;
@@ -35,7 +39,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * THE TEST-SUITE RUNNER — runs a {@code Service}'s or a {@code Mapping}'s {@code testSuites}
+ * THE TEST-SUITE RUNNER — runs a {@code Service}'s, a {@code Mapping}'s or a function's {@code testSuites}
  * through the platform and returns one {@link Result} per atomic test. The
  * rules are the engine's testable framework's ({@code ServiceTestRunner} /
  * {@code TestRuntimeBuilder} / {@code TestAssertionEvaluator}, 4.145.0),
@@ -127,6 +131,9 @@ public final class ServiceTestRunner implements AutoCloseable {
             super(why);
         }
     }
+
+    /** The one door a project's tests run at: legend-engine's edition, its options and its hook. */
+    private static final EngineProjectAudience DOOR = EngineProjectAudience.INSTANCE;
 
     private final PureModelContext ctx;
     private final PureTestRunner.Sessions opener;
@@ -281,8 +288,9 @@ public final class ServiceTestRunner implements AutoCloseable {
 
     // ---- RUN -----------------------------------------------------------------
 
-    /** Every atomic test of every suite of {@code testable}, a service or a mapping, in declaration order. An element
-     *  that carries no suite yields no result. */
+    /** Every atomic test of every suite of {@code testable}, a service, a mapping or a function, in declaration order.
+     *  An element that carries no suite yields no result. Its names are read as full ones: a model that writes simple
+     *  names under an import is resolved first ({@code NameResolver.resolve}). */
     public List<Result> run(PackageableElement testable) {
         List<Result> out = new ArrayList<>();
         if (testable instanceof ServiceDefinition svc && svc.testSuites() != null) {
@@ -296,6 +304,14 @@ public final class ServiceTestRunner implements AutoCloseable {
                 for (Protocol.PMappingTest test : suite.tests()) {
                     out.add(run(new Id(testable.qualifiedName(), suite.id(), test.id()),
                             () -> test(testable.qualifiedName(), suite, test)));
+                }
+            }
+        } else if (testable instanceof FunctionDefinition function) {
+            for (Protocol.PTestSuite suite : function.testSuites()) {
+                String suiteId = suite.id() == null ? "default" : suite.id();
+                for (Protocol.PFunctionTest test : suite.tests()) {
+                    out.add(run(new Id(function.qualifiedName(), suiteId, test.id()),
+                            () -> test(function, suite, test)));
                 }
             }
         }
@@ -333,7 +349,11 @@ public final class ServiceTestRunner implements AutoCloseable {
     /** One test, ready to run: the runtime its data is on, the program it runs, the format its answer is written in and
      *  what it expects of it. */
     private record Test(TestRuntime rt, List<ValueSpecification> statements, @com.legend.base.Nullable String format,
-            List<Protocol.PTestAssertion> assertions) {
+            List<Protocol.PTestAssertion> assertions, boolean readsStore) {
+        Test(TestRuntime rt, List<ValueSpecification> statements, @com.legend.base.Nullable String format,
+                List<Protocol.PTestAssertion> assertions) {
+            this(rt, statements, format, assertions, true);
+        }
     }
 
     /** A service's test: the service's body, the parameters let-bound variables ahead of it, on the service's runtime. */
@@ -365,6 +385,57 @@ public final class ServiceTestRunner implements AutoCloseable {
                 test.assertions());
     }
 
+    /** A function's test: the function's body, the test's values bound, answered {@code RAW}, the suite's data in place
+     *  of the connections of the one runtime the function names (legend-engine's {@code FunctionTestRunner}). */
+    private Test test(FunctionDefinition function, Protocol.PTestSuite suite, Protocol.PFunctionTest test) {
+        Map<String, Supplier<ValueSpecification>> lets = new LinkedHashMap<>();
+        for (Protocol.PTestParam p : test.parameters()) {
+            String name = java.util.Objects.requireNonNull(p.name());   // the model's checks refuse one unnamed
+            lets.put(name, () -> new AppliedFunction("letFunction", List.of(new CString(name), p.value())));
+        }
+        List<ValueSpecification> statements = com.legend.edge.ExecuteInputs.boundParameters(function, lets);
+        String named = admit(DOOR, ctx,
+                Compiler.resolveQuery(statements, new ImportScope(List.of()), ctx)).runtime(null);
+        Protocol.PTestAssertion assertion = java.util.Objects.requireNonNull(test.assertion());   // and a test with none
+        return new Test(functionRuntime(function.qualifiedName(), named, suite), statements, "RAW", List.of(assertion),
+                named != null);
+    }
+
+    /** The runtime a function's tests run on: the one it names, {@code named}, with the suite's data; where it names
+     *  none, one that binds no store, the data given to nothing, as legend-engine gives it. */
+    private TestRuntime functionRuntime(String function, @com.legend.base.Nullable String named,
+            Protocol.PTestSuite suite) {
+        if (named == null) {
+            return storeless(function);
+        }
+        RuntimeDefinition runtime = ctx.findRuntime(named).orElseThrow(
+                () -> new Skip("runtime '" + named + "' is not in the model"));
+        List<Provision> provisions = new ArrayList<>();
+        for (Protocol.PTestData d : suite.testData()) {
+            if (!runtime.connectionBindings().containsKey(d.storePath())) {
+                throw new Refused("the suite gives data to " + d.storePath() + ", which the function's runtime " + named
+                        + " does not bind");
+            }
+            addProvision(provisions, d.storePath(), d.data());
+        }
+        if (!provisions.isEmpty() && com.legend.planner.QueryDoor.declaresTestData(named, ctx)) {
+            throw new Refused("the suite gives data, and a connection of the function's runtime " + named
+                    + " declares test data of its own, which would be loaded beside it");
+        }
+        return testRuntime(runtime, provisions);
+    }
+
+    private TestRuntime storeless(String function) {
+        return runtimes.computeIfAbsent(new RuntimeKey(function, List.of()), key -> {
+            String name = function + "$test$" + runtimes.size();
+            String conn = name + "$conn";
+            return new TestRuntime(ctx.withExecutionOverlay(
+                    new RuntimeDefinition(name, List.of(), Map.of(name, List.of(conn)), List.of(), List.of(), Map.of()),
+                    new ConnectionDefinition(conn, name, sessionType, ConnectionSpecification.carryingTestData(null),
+                            new AuthenticationSpec.TestAuth())), name, List.of());
+        });
+    }
+
     /** The service's body with the test's values bound, as the edge binds an execute's: each parameter the query
      *  declares a let of its value, ahead of the body's statements. */
     public static List<ValueSpecification> bound(ValueSpecification query,
@@ -389,7 +460,7 @@ public final class ServiceTestRunner implements AutoCloseable {
      *  admitted and planned as the run admits and plans it, at legend-engine's door for a project's tests
      *  ({@link EngineProjectAudience}, its options and its admit). */
     public String planJson(ServiceDefinition svc, String suiteId, String testId) {
-        return planJson(svc, suiteId, testId, EngineProjectAudience.INSTANCE.options(true));
+        return planJson(svc, suiteId, testId, DOOR.options(true));
     }
 
     /** {@link #planJson(ServiceDefinition, String, String)} planned under {@code options} (a recording edge's, for one),
@@ -421,7 +492,7 @@ public final class ServiceTestRunner implements AutoCloseable {
                     }
                     ValueSpecification resolved = fixture ? fixtureBody(ctx)
                             : Compiler.resolveQuery(p.statements(), new ImportScope(List.of()), ctx);
-                    com.legend.test.Audience door = EngineProjectAudience.INSTANCE;
+                    com.legend.test.Audience door = DOOR;
                     com.legend.TypedQuery admitted = admit(door, ctx, resolved);
                     return com.legend.testexecutionplan.TestPlanJson.write(TestExecution.planBody(
                             fixture ? admitted : asRun(door, ctx, p.statements(), admitted), runtimeFqn, options));
@@ -446,7 +517,7 @@ public final class ServiceTestRunner implements AutoCloseable {
         // product's style and lite's edition. Admitted before its session is chosen, so its effects are read in its
         // code's edition (B1a of the one-edition program, 2026-12-06: until then with no edition's reading); a failure
         // to type it is worded as the run's, as before (B1a's audit, N6)
-        com.legend.test.Audience door = EngineProjectAudience.INSTANCE;
+        com.legend.test.Audience door = DOOR;
         boolean privateSession = false;
         com.legend.exec.Sessions.Session conn = null;
         try {
@@ -483,7 +554,7 @@ public final class ServiceTestRunner implements AutoCloseable {
                 rowsSink.accept(new Rows(id.testable(), id.suiteId(), id.testId(), actual));
             }
             for (Protocol.PTestAssertion a : test.assertions()) {
-                String diff = judge(a, text, actual);
+                String diff = judge(a, text, actual, test.readsStore());
                 if (diff != null) {
                     return id.fail(a.id() + ": " + diff);
                 }
@@ -774,9 +845,9 @@ public final class ServiceTestRunner implements AutoCloseable {
     }
 
     /** What {@code a} finds different, or null: {@code text} is the answer as the service writes it in the test's
-     *  format, {@code actual} the tree it reads back to. */
+     *  format, {@code actual} the tree it reads back to, {@code readsStore} whether a store was read for it. */
     private static @com.legend.base.Nullable String judge(Protocol.PTestAssertion a, String text,
-            @com.legend.base.Nullable Object actual) {
+            @com.legend.base.Nullable Object actual, boolean readsStore) {
         return switch (a.expected()) {
             case Protocol.PExternalFormatData ef -> {
                 if (!"application/json".equalsIgnoreCase(ef.contentType())) {
@@ -793,15 +864,25 @@ public final class ServiceTestRunner implements AutoCloseable {
             }
             // legend-engine compares the text the service writes, or the one value of a query that answers one
             case Protocol.PEqualToValue eq when eq.value() instanceof CString expected -> {
-                String found = actual instanceof String value ? value : text;
-                yield expected.value().equals(found) ? null
-                        : "expected:" + expected.value() + ", Found : " + found;
+                yield different(expected.value(), actual instanceof String value ? value : text);
             }
+            // an answer no store gave is the value itself there, a whole number never equal to a float; one a store
+            // gave is text, which equals no such value
+            case Protocol.PEqualToValue eq when !readsStore && eq.value() instanceof CInteger expected ->
+                    different(String.valueOf(expected.value()), text);
+            case Protocol.PEqualToValue eq when !readsStore && eq.value() instanceof CBoolean expected ->
+                    different(String.valueOf(expected.value()), text);
+            case Protocol.PEqualToValue eq when !readsStore && eq.value() instanceof CFloat expected ->
+                    different(String.valueOf(expected.value()), text);
             case Protocol.PEqualToValue eq -> throw new Refused("assertion '" + a.id()
                     + "': EqualTo a value that is no text is not judged by this runner");
             case Protocol.PRelationElement rel -> throw new Refused("assertion '" + a.id()
                     + "': a Relation assertion is not judged by this runner");
         };
+    }
+
+    private static @com.legend.base.Nullable String different(String expected, String found) {
+        return expected.equals(found) ? null : "expected:" + expected + ", Found : " + found;
     }
 
     // ---- SESSIONS -------------------------------------------------------------

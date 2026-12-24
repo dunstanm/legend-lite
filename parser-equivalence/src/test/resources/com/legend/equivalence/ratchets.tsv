@@ -281,6 +281,8 @@ own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java
 
 own_corpus.matched:src/test/java/com/legend/integration/FoldCheckerTest.java	1
 
+own_corpus.matched:src/test/java/com/legend/integration/FunctionSuitesTest.java	17
+
 own_corpus.matched:src/test/java/com/legend/integration/GetCheckerTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/GraphFetchCheckedIntegrationTest.java	18
