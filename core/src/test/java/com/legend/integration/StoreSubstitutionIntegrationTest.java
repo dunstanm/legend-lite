@@ -87,6 +87,17 @@ class StoreSubstitutionIntegrationTest {
                         .map(String::valueOf).toList());
     }
 
+    /** A class's write goes to the substitute, and a staged let reads it: the let's rows are the ones before the write. */
+    @Test
+    void aWriteAndAStagedLetGoThereToo() {
+        assertEquals(List.of("[Acme, 2]", "[Idle, 2]", "[New, 1]", "[null, 2]"),
+                run("ss::Two", "{|let before = ss::Firm.all()->project(~[legal: f|$f.legal])->meta::legend::lite::stage();"
+                        + " #TDS\nk, legal\n8, New\n#->meta::legend::lite::writeInstances(ss::Firm, ~k);"
+                        + " $before->concatenate(ss::Firm.all()->project(~[legal: f|$f.legal]))"
+                        + "->groupBy(~legal, ~n: r|1: ns|$ns->sum())->sort(~legal->ascending());}")
+                        .rows().stream().map(String::valueOf).sorted().toList());
+    }
+
     @Test
     void aStoreNothingSubstitutesIsStillItsOwn() {
         NotImplementedException e = assertThrows(NotImplementedException.class, () -> run("ss::Base", PROJECTED));
