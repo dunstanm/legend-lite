@@ -110,6 +110,9 @@ public enum CoreFn {
     /** {@code latest()} &mdash; the current rows of a relation that keeps versions: a filter on the column its
      *  versions close by. */
     LATEST("latest"),
+    /** {@code forVectorJSON('{"pkg__Ingest": {"batchId": 102}}')} &mdash; a relation's datasets as they were at the
+     *  batch the vector gives each one's ingest: a filter on the columns a batch writes. */
+    FOR_VECTOR_JSON("forVectorJSON"),
     /** Relation {@code extend(~newCol:x|…)} &mdash; adds computed columns ({@code T+Z}). */
     EXTEND("extend"),
     /** {@code groupBy(~keys, ~agg:map:reduce)} &mdash; grouped aggregation ({@code Z+R}); relation + class source. */
@@ -341,6 +344,8 @@ public enum CoreFn {
                 "meta::pure::functions::relation::slice"));
         m.put(LATEST, java.util.Set.of(
                 "meta::external::catalog::dataProduct::transformation::latest"));
+        m.put(FOR_VECTOR_JSON, java.util.Set.of(
+                "meta::lakehouse::forVectorJSON"));
         m.put(EXTEND, java.util.Set.of(
                 "meta::pure::functions::relation::extend",
                 "meta::pure::tds::extend"));

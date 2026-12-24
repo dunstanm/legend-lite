@@ -187,6 +187,29 @@ class LiteNamesYieldTest {
         assertEquals(List.of(List.of(2L)), run(byItsFullName, "|app::caller()"));
     }
 
+    /** The lakehouse's {@code forVectorJSON} reads a relation's datasets as of a batch, and a relation that reads none
+     *  as it is; a user's function of the name answers its own. */
+    @Test
+    void aBareForVectorJSONIsTheUsersFunctionOfTheNameWhereTheScopeHoldsOne() throws Exception {
+        String none = """
+                ###Pure
+                function app::caller():Integer[1] { #TDS{ID\n1\n2}#->forVectorJSON('{"a__B": {"batchId": 3}}')->size() }
+                """;
+        String ofTexts = """
+                ###Pure
+                function app::forVectorJSON(x:String[1], vector:String[1]):String[1] { $x + $vector }
+                function app::caller():String[1] { 'a'->forVectorJSON('b') }
+                """;
+        String byItsFullName = """
+                ###Pure
+                function app::forVectorJSON(x:String[1], vector:String[1]):String[1] { $x + $vector }
+                function app::caller():Integer[1] { #TDS{ID\n1\n2}#->meta::lakehouse::forVectorJSON('{}')->size() }
+                """;
+        assertEquals(List.of(List.of(2L)), run(none, "|app::caller()"));
+        assertEquals(List.of(List.of("ab")), run(ofTexts, "|app::caller()"));
+        assertEquals(List.of(List.of(2L)), run(byItsFullName, "|app::caller()"));
+    }
+
     /** A class of the name in the caller's package and a function of the name through an import: the function's, as
      *  upstream answers (it looks for functions alone, in the imported packages and Root). */
     @Test

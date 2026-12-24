@@ -76,6 +76,10 @@ class IngestAccessorTest {
             }
             Class m::Quote { id: Integer[1]; name: String[0..1]; }
             function m::quotes(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{m::Feed.QUOTES}#->latest() }
+            function m::at(f: meta::pure::metamodel::function::Function<{->meta::pure::metamodel::relation::Relation<Any>[1]}>[1]): Any[*]
+            {
+              $f->eval()->forVectorJSON('{"m__Feed": {"batchId": 1}}')
+            }
 
             ###Mapping
             Mapping m::M
@@ -221,12 +225,51 @@ class IngestAccessorTest {
         refused("|#I{m::Nope.TRADES}#", "#I{m::Nope.TRADES}#", "m::Nope", "does not declare");
         refused("|#I{m::DB.KEPT}#", "m::DB", "does not declare");
         refused("|#I{m::Feed.NOPE}#", "the ingest m::Feed has no dataset 'NOPE'", "TRADES", "QUOTES");
-        for (Qualifier q : Qualifier.values()) {
-            refused("|#I{m::Feed.QUOTES|" + q.word() + "}#", "#I{m::Feed.QUOTES|" + q.word() + "}#",
+        for (Qualifier q : List.of(Qualifier.INCOMING, Qualifier.INCOMING_MILESTONED)) {
+            refused("|#I{m::Feed.QUOTES|" + q.word() + "}#", "#I{m::Feed.QUOTES|" + q.word() + "}#", "materialized view",
                     "without '|" + q.word() + "'");
         }
-        refused("|#I{m::Feed.QUOTES|metadata}#", "the record of the dataset's batches");
-        refused("|#I{m::Feed.QUOTES|incoming}#", "materialized view");
+    }
+
+    /** A dataset's milestoned rows are its rows: legend-studio types the two alike, and lite keeps one table a
+     *  dataset. */
+    @Test
+    void aDatasetsMilestonedRowsAreItsRows() {
+        for (String dataset : List.of("m::Feed.QUOTES", "m::Feed.TRADES", "m::Risk.CAPS")) {
+            assertEquals(plan("|#I{" + dataset + "}#"), plan("|#I{" + dataset + "|milestoned}#"), dataset);
+        }
+        assertEquals(List.of(List.of(2L), List.of(3L)),
+                run("|#I{m::Feed.QUOTES|milestoned}#->latest()->select(~[ID])->sort(~ID->ascending())"));
+    }
+
+    /** The record of a dataset's batches, and its rows as of a batch, are a history target's: on a runtime, of which
+     *  lite cannot tell what it keeps, each is refused by name. */
+    @Test
+    void whatAHistoryTargetKeepsIsRefusedByNameOnARuntime() {
+        refused("|#I{m::Feed.QUOTES|metadata}#", "the record of the batches of the table QUOTES of m::Feed",
+                "runtime 'm::RT' is no deployment");
+        refused("|#I{m::Risk.CAPS}#->forVectorJSON('{\"m__Risk\": {\"batchId\": 1}}')",
+                "the table DESK.CAPS of m::Risk as it was at a batch", "runtime 'm::RT' is no deployment");
+    }
+
+    /** A read as of a batch reaches the datasets read where the relation is written, and no other: what could bring
+     *  rows from elsewhere is refused by name. */
+    @Test
+    void aReadAsOfABatchReachesOnlyWhatItsRelationWrites() {
+        String at = "->forVectorJSON('{\"m__Feed\": {\"batchId\": 1}}')";
+        String reached = "where the read is written in its relation";
+        refused("|m::quotes()" + at, reached, "what the function m::quotes reads is not reached");
+        refused("|m::Quote.all()->project(~[id: x|$x.id])" + at, reached, "the class m::Quote");
+        refused("|#>{m::DB.KEPT}#" + at, "the table KEPT of m::DB, which no ingest makes", "no batches");
+        // held in a variable, each is made outside the relation: a function, a function handed in, a class's objects
+        String outside = "was made outside it, and what it holds was not read as of the batch";
+        refused("|m::quotes__Relation_1_->eval()" + at, reached);
+        refused("{|let f = m::quotes__Relation_1_; $f->eval()" + at + ";}", reached, "$f " + outside);
+        refused("|m::at({|#I{m::Feed.QUOTES}#->select(~ID)})", reached, "$f " + outside);
+        refused("{|let q = m::Quote.all(); $q->project(~[id: x|$x.id])" + at + "->from(m::M, m::RT);}", reached,
+                "$q " + outside);
+        // through a store that includes the ingest, a dataset's table is the dataset's
+        refused("|#>{m::DB.QUOTES}#" + at, "the table QUOTES of m::DB as it was at a batch", "runtime 'm::RT'");
     }
 
     private static String json(String value) {
