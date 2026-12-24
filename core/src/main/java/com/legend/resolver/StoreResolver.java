@@ -1113,7 +1113,7 @@ public final class StoreResolver {
                     t.rowVar(), prefix, src.rowVar(), rowInfo));
         }
         return new ClassSource(src.mappingFqn(), targetClass, t.setId(),
-                m.pipeline(), src.rowVar(), bindings, row, src.context())
+                m.pipeline(), src.rowVar(), bindings, row, src.merged() || t.merged(), src.context())
                 .withComposedPrefix(prefix);
     }
 
@@ -1306,7 +1306,8 @@ public final class StoreResolver {
                     aj.target().rowVar(), aj.prefix(), src.rowVar(), rowInfo));
         }
         return new ClassSource(src.mappingFqn(), aj.target().classFqn(),
-                aj.target().setId(), joined, src.rowVar(), bindings, row, src.context())
+                aj.target().setId(), joined, src.rowVar(), bindings, row, src.merged() || aj.target().merged(),
+                src.context())
                 .withComposedPrefix(aj.prefix());
     }
 
@@ -1345,10 +1346,7 @@ public final class StoreResolver {
             bindings.put(e.getKey(), FlattenOps.prefixBinding(b,
                     pre.targetRowVar(), pre.prefix(), src.rowVar(), rowInfo));
         }
-        // the hop's step by its slot alias (the prefix is the alias plus "_")
-        String preAlias = pre.prefix().endsWith("_")
-                ? pre.prefix().substring(0, pre.prefix().length() - 1) : pre.prefix();
-        ClassSource t = sources.stepTarget(src, pre.targetClassFqn(), ClassSources.stepOf(src, preAlias));
+        ClassSource t = java.util.Objects.requireNonNull(pre.target(), "a materialized head's source");
         // the hop's OWN materialized slots (SubNav children) become the
         // provenance of the hops/paths above it
         for (var ch : pre.subNavs().entrySet()) {
@@ -1356,7 +1354,7 @@ public final class StoreResolver {
                     ch.getValue(), t);
         }
         return new ClassSource(src.mappingFqn(), pre.targetClassFqn(),
-                t.setId(), innerized, src.rowVar(), bindings, row, src.context())
+                t.setId(), innerized, src.rowVar(), bindings, row, src.merged() || t.merged(), src.context())
                 .withComposedPrefix(pre.prefix());
     }
 
@@ -3180,6 +3178,12 @@ public final class StoreResolver {
         return top;
     }
 
+    /** What a graph fetch reads of its root's own row: a checked one, what the root's constraints read too. */
+    private List<TypedGraphTree> readOfRoot(List<TypedGraphTree> tree, ClassSource root) {
+        return !checkedEnvelope ? tree : new GraphEmission(ctx, sources, assocMaterial, temporal, this::dispatch,
+                () -> freshVarCounter++).readOfRoot(root.classFqn(), tree);
+    }
+
     private TypedSpec resolveObject(TypedSpec top, Context context) {
         OpChain phase1 = collectOpChain(top, context);
         List<TypedSpec> ops = phase1.ops();
@@ -3212,7 +3216,7 @@ public final class StoreResolver {
         if (tree != null) {
             // GRAPH terminal: LEAF paths feed slot demand; class-typed
             // children correlate — buildGraphNode materializes them
-            InnerDemand.treeDemandPaths(tree, cs0, ctx, projectionPaths);
+            InnerDemand.treeDemandPaths(readOfRoot(tree, cs0), cs0, ctx, projectionPaths);
         } else {
             for (TypedLambda fn : terminalLambdas(top)) {
                 for (TypedSpec b : fn.body()) {

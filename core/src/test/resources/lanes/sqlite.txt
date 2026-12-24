@@ -28,9 +28,14 @@ DynaFunctionIntegrationTest$MiscFunctions#testCurrentUserId	measured 2026-10-29:
 ExtendCheckerTest$BivariantExtend#testMaxBy	measured 2026-10-29: a windowed ARG_MAX reached SQLite
 ExtendCheckerTest$BivariantExtend#testMinBy	measured 2026-10-29: a windowed ARG_MIN reached SQLite
 FloatToDecimalIntegrationTest#keepsTheDigits	measured 2026-12-24 (SQLite holds a Decimal as a REAL): expected: <[0.07, 0.14, -0.29, 1234.56, 10000000000, 0.30000000000000004, 0.0000001, 0, 1234567890123456800]> but was: <[0.07000000000000001, 0.14
+GraphFetchCheckedIntegrationTest#aClassMetAgainIsCheckedByWhatWasReadOfIt	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
+GraphFetchCheckedIntegrationTest#aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
+GraphFetchCheckedIntegrationTest#anAbsentObjectHasNoDefects	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
+GraphFetchCheckedIntegrationTest#anObjectBelowAnInheritedPropertyIsChecked	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#falseAndTrueArmsKeepTheirSpellings	measured 2026-10-29: clean row must report zero defects: [{"defects":[null,null],"value":{"id":1,"sString":"plain","sInt":5}},{"defects":[{"i
 GraphFetchCheckedIntegrationTest#nestedObjectConstraintsHoistWithPath	measured 2026-10-29: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#reducersOverNavigationsInConstraints	measured 2026-10-29: Empty firm: no defects: ted in the Class Firm","enforcementLevel":"Error","ruleType":"ClassConstraint","ruleDefinerPath"
+GraphFetchCheckedIntegrationTest#theFirstElementThatDecidesDoes	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 JsonM2MChainIntegrationTest$FileSource#testArrayFilter	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
 JsonM2MChainIntegrationTest$FileSource#testArrayGraphFetch	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
 JsonM2MChainIntegrationTest$FileSource#testArrayProject	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
