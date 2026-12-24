@@ -85,6 +85,8 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
   `PCT`). What no shock names stays. A past day's moves are a scenario, and so is every rate up 1%.
 - **Every trade is repriced,** and none estimated from its deltas: a book is worth what its trades come to, each priced on
   the moved curves, to rounding. On 10,000 swaps in a DuckDB file (4 cores), 60 scenarios took 0.8 s and 520 took 1.3 s.
+- **A book has a row in each currency where something is still to be paid.** Where all of it was paid, `values` says 0
+  and the book has no row.
 - **PNL is the value less the base scenario's.** A set names its base, which is valued whether or not it is a member too.
   One with no shocks is the market as it is.
 - **What it cannot apply stops the query, by name:** a shock (`INVALID_SHOCK`), a scenario that is not on file
@@ -169,9 +171,11 @@ any contract of fixed and term-rate coupons, one that payouts do not hold among 
   `FIXING_DATE`, or on `OBS_START_DATE` where that is empty.
 - **Its dates and parts of a year are taken as they stand.** No calendar is read.
 - **A repaid principal** is a `FIXED` one with a `DCF` and a rate of 1.
-- **A leg's cashflows are one part** of the trade's value: `PART` is `PAYOUT`, and `PART_ID` is their `LEG_ID`.
-- **One paid on or before the market's day** is worth nothing, and is not checked. Any other that is wrong is refused by
-  its number (`INVALID_CASHFLOW`).
+- **A leg's cashflows are one part** of the trade's value: `PART` is `PAYOUT`, and `PART_ID` is their `LEG_ID`. A leg
+  with the id and the currency of one of the contract's payouts is one part with it: give it an id of its own to see
+  it apart.
+- **One paid on or before the market's day** is worth nothing. It is not checked, and no curve or rate is read for it.
+  Any other that is wrong is refused by its number (`INVALID_CASHFLOW`).
 
 ## Conventions
 

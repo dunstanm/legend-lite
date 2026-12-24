@@ -46,6 +46,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
     private static final double DELTA_TOLERANCE = 1e-6;
     /** Rounding, over a book of a thousand million. */
     private static final double SCENARIO_TOLERANCE = 1e-5;
+    /** The book and the currency whose one cashflow was paid before every market's day. */
+    private static final String ALL_PAID = "RATES|CHF";
 
     private static final String VALUATIONS = "#>{risk_core::Store.RSK_VALUATION}#";
     private static final String TRADES = "#>{trade_capture::Store.TC_TRADE}#";
@@ -442,10 +444,14 @@ class PricingValuesTest extends AbstractDatabaseTest {
             assertEquals(REFUSED_FOR_ITS_CURVES, lines(book.rows("|pricing::refusals(" + AT_NOON + ", " + TRADES
                     + "->filter(t|$t.TRADE_ID->in(['EURIBOR 1W leg', 'EURIBOR leg fixed today', 'Fixes 5 days before', 'ESTR swap 5y',"
                     + " 'SOFR leg under way', 'Term SOFR swap 5y', 'The same swap with the fund', 'SONIA swap 5y',"
-                    + " 'Read from broken curves'])), 'BROKEN')" + shown)));
+                    + " 'Read from broken curves', 'Paid on broken curves'])), 'BROKEN')" + shown)));
             // curves that cannot be read stop only the trades that read them
-            Map<String, Double> beside = book.values(AT_NOON, TRADES + "->filter(t|$t.TRADE_ID == 'Deposit at the curves rate')", "BROKEN");
+            Map<String, Double> beside = book.values(AT_NOON, TRADES + "->filter(t|$t.TRADE_ID->in(['Deposit at the curves rate', 'Paid on broken curves']))", "BROKEN");
             assertEquals(-1e7 * Math.exp(-0.02 * 2 / 365), beside.get("NOON|BROKEN|Deposit at the curves rate|PAYOUT|AMOUNT|EUR"), TOLERANCE);
+            // nor does a cashflow already paid read its currency's: it is worth nothing, and the one still to be paid what it was
+            assertEquals(1e7 * 0.505555556 * 0.026 * Math.exp(-0.02 * 184 / 365), beside.get("NOON|BROKEN|Paid on broken curves|PAYOUT|FIXED|EUR"), TOLERANCE);
+            assertEquals(0.0, beside.get("NOON|BROKEN|Paid on broken curves|PAYOUT|PAID TODAY|HHH"), 0.0);
+            assertEquals(0.0, beside.get("NOON|BROKEN|Paid on broken curves|PAYOUT|PAID BEFORE|III"), 0.0);
             String good = TRADES + "->filter(t|$t.TRADE_ID == 'At its par rate')";
             assertEquals("""
                     At its par rate|At its par rate|DUPLICATE_KEY|MONDAY, or its market MONDAY, is on file twice
@@ -560,6 +566,14 @@ class PricingValuesTest extends AbstractDatabaseTest {
             });
         }
         assertEquals(Set.copyOf(books.values()), expected.keySet().stream().map(k -> k.split("\\|")[2]).collect(Collectors.toSet()), "the books");
+        // what was paid is worth nothing to values, and a book has no row in a currency it has nothing still to be paid in
+        for (String valuation : valuations) {
+            for (String scenario : scenarios) {
+                String key = valuation + "|" + scenario + "|" + ALL_PAID;
+                assertEquals(0.0, Math.abs(expected.getOrDefault(key, Double.NaN)), key);
+                expected.remove(key);
+            }
+        }
 
         Map<String, Double> found = new TreeMap<>();
         List<String> wrong = new ArrayList<>();

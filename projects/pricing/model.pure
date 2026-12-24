@@ -733,25 +733,25 @@ function pricing::flows::booked(contracts: Relation<(RUN:Integer[1], DAY:StrictD
     ->extend(~FLOATS: c|$c.COUPON_TYPE == 'TERM_INDEX')
     ->project(~[RUN: c|$c.RUN, DAY: c|$c.DAY, OWNER: c|$c.CONTRACT, IS_OWN: c|false, CSA: c|$c.CSA, PART_ID: c|$c.LEG_ID, NUMBER: c|$c.CF_IDX, CCY: c|$c.CCY, SIGNED: c|$c.NOTIONAL * $c.PAY_RECEIVE, RATE: c|$c.FIXED_RATE + $c.SPREAD, YEARS: c|$c.DCF, PAID: c|pricing::days::number($c.PAY_DATE),
         // a rate with no fixing day of its own is fixed on the first day it is for
-        READS: c|if($c.FLOATS && ($c.PAY_DATE > $c.DAY), |$c.RATE_INDEX->coalesce(''), |[]), FIXES: c|$c.FIXING_DATE->coalesce($c.OBS_START_DATE), FROM: c|$c.OBS_START_DATE, UNTIL: c|$c.OBS_END_DATE, OVER: c|$c.OBS_DCF,
-        FAULT: c|if($c.PAY_DATE <= $c.DAY, |[],
-          |if(!$c.COUPON_TYPE->in(['FIXED', 'TERM_INDEX']), |' is of a kind that is not on the list, ' + $c.COUPON_TYPE,
+        READS: c|if($c.FLOATS, |$c.RATE_INDEX->coalesce(''), |[]), FIXES: c|$c.FIXING_DATE->coalesce($c.OBS_START_DATE), FROM: c|$c.OBS_START_DATE, UNTIL: c|$c.OBS_END_DATE, OVER: c|$c.OBS_DCF,
+        FAULT: c|if(!$c.COUPON_TYPE->in(['FIXED', 'TERM_INDEX']), |' is of a kind that is not on the list, ' + $c.COUPON_TYPE,
           |if((($c.PAY_RECEIVE != 1.0) && ($c.PAY_RECEIVE != -1.0)) || !(($c.DCF > 0.0) && ($c.DCF < 1000.0)) || !(($c.NOTIONAL > -1.0e18) && ($c.NOTIONAL < 1.0e18)) || !(($c.FIXED_RATE > -1000.0) && ($c.FIXED_RATE < 1000.0)) || !(($c.SPREAD > -1000.0) && ($c.SPREAD < 1000.0)),
             |' has a sign, a part of a year, an amount or a rate it cannot have',
           |if(($c.ACCRUAL_START_DATE >= $c.ACCRUAL_END_DATE) || ($c.PAY_DATE < $c.ACCRUAL_START_DATE), |' has dates out of order',
           |if(if($c.FLOATS, |$c.FIXED_RATE, |$c.SPREAD) != 0.0, |' has both a fixed rate and a spread',
           |if($c.FLOATS && ($c.RATE_INDEX->isEmpty() || $c.OBS_START_DATE->isEmpty() || $c.OBS_END_DATE->isEmpty() || !(($c.OBS_DCF->coalesce(0.0) > 0.0) && ($c.OBS_DCF->coalesce(0.0) < 1000.0)) || ($c.OBS_START_DATE->toOne() >= $c.OBS_END_DATE->toOne())), |' does not say what its rate is read over',
           // a rate still to fix is read from the curve, which starts on the market's day
-          |if($c.FLOATS && ((($c.OBS_START_DATE->toOne() < $c.DAY) && ($c.FIXING_DATE->toOne() >= $c.DAY)) || (pricing::days::number($c.OBS_END_DATE->toOne()) > pricing::days::latest())), |' reads its index over days that no curve reaches', |[])))))))])
+          |if($c.FLOATS && ((($c.OBS_START_DATE->toOne() < $c.DAY) && ($c.FIXING_DATE->toOne() >= $c.DAY)) || (pricing::days::number($c.OBS_END_DATE->toOne()) > pricing::days::latest())), |' reads its index over days that no curve reaches', |[]))))))])
 }
 
-// Each flow, numbered, with the curves it reads; or WHY it is refused.
+// Each flow, numbered, with the curves it reads; or WHY it is refused.  TO_COME is 1 of one still to be paid, and 0 of one already
+// paid: that one is not checked, and what follows reads nothing for it.
 function pricing::flows::bound(flows: Relation<(RUN:Integer[1], DAY:StrictDate[1], OWNER:String[1], IS_OWN:Boolean[1], CSA:String[1], PART_ID:String[1], NUMBER:Integer[1], CCY:String[1], SIGNED:Float[1], RATE:Float[1], YEARS:Float[1], PAID:Integer[1], READS:String[0..1], FIXES:StrictDate[0..1], FROM:StrictDate[0..1], UNTIL:StrictDate[0..1], OVER:Float[0..1], FAULT:String[0..1])>[1],
     discounting: Relation<(DR:Integer[1], DCCY:String[1], DCSA:String[1], DISCOUNT:Integer[0..1], DWHY:String[0..1])>[1],
     projecting: Relation<(QR:Integer[1], QINDEX:String[1], QCSA:String[1], PROJECTION:Integer[0..1], QWHY:String[0..1])>[1],
     indices: Relation<(RATE_INDEX:String[1], INDEX_NO:Integer[1], IS_TERM:Boolean[1], IWHY:String[0..1])>[1]):
   Relation<(FLOW:Integer[1], RUN:Integer[1], DAY:StrictDate[1], OWNER:String[1], IS_OWN:Boolean[1], CSA:String[1], PART_ID:String[1], CCY:String[1], SIGNED:Float[1], RATE:Float[1], YEARS:Float[1], PAID:Integer[1], DISCOUNT:Integer[1], PROJECTION:Integer[1], INDEX_NO:Integer[1], RATE_INDEX:String[1],
-    FIXES:StrictDate[0..1], FROM:StrictDate[0..1], UNTIL:StrictDate[0..1], OVER:Float[0..1], WHY:String[0..1])>[1]
+    FIXES:StrictDate[0..1], FROM:StrictDate[0..1], UNTIL:StrictDate[0..1], OVER:Float[0..1], TO_COME:Integer[1], WHY:String[0..1])>[1]
 {
   $flows->join($discounting, JoinKind.LEFT, {f, b|($f.RUN == $b.DR) && ($f.CCY == $b.DCCY) && ($f.CSA == $b.DCSA)})
     ->join($indices, JoinKind.LEFT, {f, i|$f.READS->toOne() == $i.RATE_INDEX})
@@ -759,13 +759,14 @@ function pricing::flows::bound(flows: Relation<(RUN:Integer[1], DAY:StrictDate[1
     ->extend(over([~RUN->ascending(), ~OWNER->ascending(), ~IS_OWN->ascending(), ~CSA->ascending(), ~PART_ID->ascending(), ~NUMBER->ascending()]), ~FLOW: {p,w,r|$p->rowNumber($r)})
     ->project(~[FLOW: f|$f.FLOW, RUN: f|$f.RUN, DAY: f|$f.DAY, OWNER: f|$f.OWNER, IS_OWN: f|$f.IS_OWN, CSA: f|$f.CSA, PART_ID: f|$f.PART_ID, CCY: f|$f.CCY, SIGNED: f|$f.SIGNED, RATE: f|$f.RATE, YEARS: f|$f.YEARS, PAID: f|$f.PAID, DISCOUNT: f|$f.DISCOUNT->coalesce(0), PROJECTION: f|$f.PROJECTION->coalesce(0), INDEX_NO: f|$f.INDEX_NO->coalesce(0), RATE_INDEX: f|$f.READS->coalesce(''),
         FIXES: f|$f.FIXES, FROM: f|$f.FROM, UNTIL: f|$f.UNTIL, OVER: f|$f.OVER,
-        WHY: f|if($f.FAULT->isNotEmpty() || ($f.PAID > pricing::days::latest()), |if($f.IS_OWN, |'INVALID_TRADE: it', |'INVALID_CASHFLOW: number ' + $f.NUMBER->toString()) + $f.FAULT->coalesce(' is due after 2173, which no curve reaches'),
+        TO_COME: f|if($f.PAID > pricing::days::number($f.DAY), |1, |0),
+        WHY: f|if($f.PAID <= pricing::days::number($f.DAY), |[], |if($f.FAULT->isNotEmpty() || ($f.PAID > pricing::days::latest()), |if($f.IS_OWN, |'INVALID_TRADE: it', |'INVALID_CASHFLOW: number ' + $f.NUMBER->toString()) + $f.FAULT->coalesce(' is due after 2173, which no curve reaches'),
           |if($f.READS->isNotEmpty() && $f.INDEX_NO->isEmpty(), |'MISSING_RATE_INDEX: ' + $f.READS->toOne() + ' has no conventions',
           |if($f.IWHY->isNotEmpty(), |$f.IWHY,
           |if($f.IS_TERM == false, |'INVALID_CASHFLOW: number ' + $f.NUMBER->toString() + ' reads a term rate from ' + $f.READS->toOne() + ', an overnight one',
           |if($f.DR->isEmpty(), |'MISSING_DISCOUNT_BINDING: the model has no curve for ' + $f.CCY + ' under ' + $f.CSA,
           |if($f.DWHY->isNotEmpty(), |$f.DWHY,
-          |if($f.READS->isNotEmpty() && $f.QR->isEmpty(), |'MISSING_INDEX_BINDING: the model has no curve for ' + $f.READS->toOne() + ' under ' + $f.CSA, |$f.QWHY)))))))])
+          |if($f.READS->isNotEmpty() && $f.QR->isEmpty(), |'MISSING_INDEX_BINDING: the model has no curve for ' + $f.READS->toOne() + ' under ' + $f.CSA, |$f.QWHY))))))))])
 }
 
 // ---- periods -----------------------------------------------------------------------------------------------------------
@@ -1163,7 +1164,8 @@ function pricing::valued(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID
       #, JoinKind.INNER, {r, w|true})->project(~[CAL: r|if($r.W == 0, |$r.CAL, |if($r.W == 1, |$r.PAY_CAL, |$r.FIX_CAL->coalesce($r.CAL)))])->distinct(), $calendars);
   let open = $days->filter(d|$d.IS_OPEN)->project(~[OPEN_KEY: d|($d.CAL * 100000) + $d.NTH, OPEN: d|$d.DATE, OPEN_END: d|$d.E]);
   let knots = pricing::markets::knots($curves->select(~[CURVE, MARKET, DAY, CURVE_ID, KNOT_VALUE_KIND, INTERP_METHOD, EXTRAP_METHOD]), $model);
-  let asks = $rules->select(~[DISCOUNT, PROJECTION, INDEX_NO])->concatenate($flows->filter(f|$f.WHY->isEmpty())->select(~[DISCOUNT, PROJECTION, INDEX_NO]))->distinct();
+  // a flow already paid asks for nothing
+  let asks = $rules->select(~[DISCOUNT, PROJECTION, INDEX_NO])->concatenate($flows->filter(f|$f.WHY->isEmpty() && ($f.TO_COME == 1))->select(~[DISCOUNT, PROJECTION, INDEX_NO]))->distinct();
   // only the curves that something reads: one that cannot be read stops nothing else
   let read = pricing::markets::points($knots->join($asks->select(~[DISCOUNT, PROJECTION])->distinct()
       ->join(#TDS
@@ -1185,9 +1187,9 @@ function pricing::valued(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID
   let known = pricing::rates::known($floating->select(~[RUN, DAY, TS, INDEX_NO, RATE_INDEX]));
   let nights = pricing::rates::nights($floating->filter(r|!$r.IS_TERM)->select(~[RUN, DAY, PROJECTION, INDEX_NO, FIX_CAL, INDEX_DAYS])
     ->join($rules->project(~[RP: r|$r.PROJECTION, RX: r|$r.INDEX_NO, SHIFT: r|pricing::codes::fixedBefore($r.READING)])->distinct(), JoinKind.INNER, {n, r|($n.PROJECTION == $r.RP) && ($n.INDEX_NO == $r.RX)})->without(~[RP, RX]), $days, $factors, $known);
-  // each flow is a leg of one period, its rule a number of its own, below 0
-  let owed = $flows->filter(f|$f.WHY->isEmpty())->extend(~DK: f|($f.DISCOUNT * 100000) + $f.PAID)->join($factors->select(~[KEY, LOG]), JoinKind.LEFT, {f, k|$f.DK == $k.KEY})
-    ->project(~[PR: f|0 - $f.FLOW, I: f|0, PAID_AT: f|$f.DK, ANNUITY: f|if($f.PAID <= pricing::days::number($f.DAY), |0.0, |if($f.LOG->isEmpty(), |[], |$f.YEARS * exp(0.0 - $f.LOG->toOne()))), SETTLES: f|0.0, RUN: f|$f.RUN, DAY: f|$f.DAY, PROJECTION: f|$f.PROJECTION, INDEX_NO: f|$f.INDEX_NO, FIXES: f|$f.FIXES, FROM: f|$f.FROM, UNTIL: f|$f.UNTIL, OVER: f|$f.OVER]);
+  // each flow still to be paid is a leg of one period, its rule a number of its own, below 0; one already paid is a leg of none
+  let owed = $flows->filter(f|$f.WHY->isEmpty() && ($f.TO_COME == 1))->extend(~DK: f|($f.DISCOUNT * 100000) + $f.PAID)->join($factors->select(~[KEY, LOG]), JoinKind.LEFT, {f, k|$f.DK == $k.KEY})
+    ->project(~[PR: f|0 - $f.FLOW, I: f|0, PAID_AT: f|$f.DK, ANNUITY: f|if($f.LOG->isEmpty(), |[], |$f.YEARS * exp(0.0 - $f.LOG->toOne())), SETTLES: f|0.0, RUN: f|$f.RUN, DAY: f|$f.DAY, PROJECTION: f|$f.PROJECTION, INDEX_NO: f|$f.INDEX_NO, FIXES: f|$f.FIXES, FROM: f|$f.FROM, UNTIL: f|$f.UNTIL, OVER: f|$f.OVER]);
   let periods = $dated->project(~[PR: p|$p.RULE, I: p|$p.I, DAY: p|$p.DAY, PAID_AT: p|$p.PAID_AT, ANNUITY: p|$p.ANNUITY, INDEX_NO: p|$p.INDEX_NO])->concatenate($owed->select(~[PR, I, DAY, PAID_AT, ANNUITY, INDEX_NO]))->filter(p|$p.INDEX_NO == 0)
       ->project(~[PR: p|$p.PR, I: p|$p.I, ANNUITY: p|$p.ANNUITY, INDEX_RATE: p|0.0, MISSES: p|if($p.I < 0, |$p.DAY, |[]), NO_DAYS: p|false, PAID_AT: p|$p.PAID_AT, SLOPE: p|0.0, FROM_AT: p|0, TO_AT: p|0, FROM_NEXT: p|0, FROM_SHARE: p|0.0, TO_NEXT: p|0, TO_SHARE: p|0.0, SETTLES: p|0.0])
     ->concatenate(pricing::rates::read(pricing::rates::term($dated->join($indices->filter(i|$i.IS_TERM)->without(~[RATE_INDEX, IS_TERM, IWHY])->rename(~INDEX_NO, ~IX), JoinKind.INNER, {p, i|$p.INDEX_NO == $i.IX})->without(~[ENDS, IX]), $days, $open)
@@ -1195,7 +1197,7 @@ function pricing::valued(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID
     ->concatenate(pricing::rates::overnight($dated->join($indices->filter(i|!$i.IS_TERM)->project(~[IX: i|$i.INDEX_NO]), JoinKind.INNER, {p, i|$p.INDEX_NO == $i.IX})->select(~[RULE, I, PAID_AT, ANNUITY, STARTS, ENDS, PROJECTION, INDEX_NO, FIXING_OFFSET]), $nights));
 
   let parts = $legs->project(~[RUN: l|$l.RUN, OWNER: l|$l.CONTRACT, IS_OWN: l|false, CSA: l|$l.CSA, PART_ID: l|$l.PAYOUT_ID, CCY: l|$l.CCY, SIGNED: l|$l.SIGNED, RATE: l|$l.RATE, INDEX_NO: l|$l.INDEX_NO, RATE_INDEX: l|$l.RATE_INDEX, STEP: l|$l.STEP, LOW: l|$l.LOW, HIGH: l|$l.HIGH, TO_COME: l|if($l.HIGH < $l.KEPT, |0, |($l.HIGH - if($l.LOW < $l.KEPT, |$l.KEPT, |$l.LOW)) + $l.STEP), WHY: l|$l.WHY, RULE: l|$l.RULE])
-    ->concatenate($flows->project(~[RUN: f|$f.RUN, OWNER: f|$f.OWNER, IS_OWN: f|$f.IS_OWN, CSA: f|$f.CSA, PART_ID: f|$f.PART_ID, CCY: f|$f.CCY, SIGNED: f|$f.SIGNED, RATE: f|$f.RATE, INDEX_NO: f|$f.INDEX_NO, RATE_INDEX: f|$f.RATE_INDEX, STEP: f|1, LOW: f|0, HIGH: f|0, TO_COME: f|1, WHY: f|$f.WHY, RULE: f|0 - $f.FLOW]));
+    ->concatenate($flows->project(~[RUN: f|$f.RUN, OWNER: f|$f.OWNER, IS_OWN: f|$f.IS_OWN, CSA: f|$f.CSA, PART_ID: f|$f.PART_ID, CCY: f|$f.CCY, SIGNED: f|$f.SIGNED, RATE: f|$f.RATE, INDEX_NO: f|$f.INDEX_NO, RATE_INDEX: f|$f.RATE_INDEX, STEP: f|1, LOW: f|0, HIGH: f|0, TO_COME: f|$f.TO_COME, WHY: f|$f.WHY, RULE: f|0 - $f.FLOW]));
   // a trade holds so many of its contract, and 1 of its own payments
   let holdings = $held->project(~[RUN: h|$h.RUN, TRADE_ID: h|$h.TRADE_ID, BOOK_ID: h|$h.BOOK_ID, OWNER: h|$h.CONTRACT, IS_OWN: h|false, CSA: h|$h.CSA, QUANTITY: h|$h.QUANTITY, WHY: h|$h.WHY])
     ->concatenate($live->filter(h|$h.WHY->isEmpty())->project(~[RUN: h|$h.RUN, TRADE_ID: h|$h.TRADE_ID, BOOK_ID: h|$h.BOOK_ID, OWNER: h|$h.TRADE_ID, IS_OWN: h|true, CSA: h|$h.CSA, QUANTITY: h|1.0, WHY: h|$h.WHY]));
