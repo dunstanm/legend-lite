@@ -26,6 +26,8 @@ import com.legend.compiler.spec.typed.TypedPackageableRef;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.CatalogFeature;
+import com.legend.error.NotImplementedException;
 import com.legend.compiler.spec.typed.TypedSubst;
 
 import java.util.List;
@@ -60,6 +62,9 @@ public final class ChainNormalizer {
 
     static TypedSpec normalize(TypedSpec stmt, ModelContext ctx,
             Function<TypedPackageableRef, java.util.Optional<String>> trackedElementClass) {
+        if (stmt.anyNode(ChainNormalizer::isTailOrInit)) {
+            stmt.eachNode(ChainNormalizer::refuseACutBeforeAToManyRead);
+        }
         return stmt.rewriteNodes(n -> true, n -> normalized(n, ctx, trackedElementClass));
     }
 
@@ -198,6 +203,38 @@ public final class ChainNormalizer {
                     && fromAnObject(c.args().get(0));
             default -> false;
         };
+    }
+
+    /** {@code tail()} and {@code init()} cut objects, and a to-many property read of them joins a row a value beneath
+     *  the cut, which would then count those rows. Refused until a cut is made before the join. */
+    private static void refuseACutBeforeAToManyRead(TypedSpec n) {
+        List<TypedSpec> parts = n.children();
+        boolean cutThenRead = parts.stream().anyMatch(source -> cutsByTailOrInit(source) && parts.stream()
+                .anyMatch(other -> other != source && other.anyNode(ChainNormalizer::readsAToMany)));
+        if (cutThenRead) {
+            CatalogFeature feature = switch (n) {
+                case TypedGroupBy g -> CatalogFeature.QUERY_GROUP_BY;
+                case TypedFilter f -> CatalogFeature.QUERY_FILTER;
+                default -> CatalogFeature.PROJECTION;
+            };
+            throw new NotImplementedException(feature, "tail() and init() of a class's objects before a read of a"
+                    + " to-many property of theirs are not supported yet: the objects would be cut by their joined"
+                    + " rows");
+        }
+    }
+
+    private static boolean readsAToMany(TypedSpec n) {
+        return (n instanceof TypedPropertyAccess || n instanceof com.legend.compiler.spec.typed.TypedMilestonedAccess)
+                && n.info().multiplicity().isMany();
+    }
+
+    private static boolean cutsByTailOrInit(TypedSpec chain) {
+        return chain.anyNode(n -> Type.asClassType(n.info().type()) != null, ChainNormalizer::isTailOrInit);
+    }
+
+    private static boolean isTailOrInit(TypedSpec n) {
+        return n instanceof TypedNativeCall c && (Pure.AT_COLLECTION_TAIL.contains(c.callee().id())
+                || Pure.AT_COLLECTION_INIT.contains(c.callee().id())) && isAnExtentsChain(c.args().get(0));
     }
 
     private static boolean isAnExtentsChain(TypedSpec n) {

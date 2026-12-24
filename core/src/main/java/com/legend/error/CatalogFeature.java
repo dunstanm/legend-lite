@@ -22,6 +22,8 @@ public enum CatalogFeature {
     DERIVED_PROPERTY("q-derived-property"),
     GRAPH_FETCH("q-graph-fetch"),
     QUERY_GROUP_BY("q-groupby"),
+    PROJECTION("q-projection"),
+    QUERY_FILTER("q-query-filter"),
     SEVERAL_SETS("u2-router-union");
 
     private final String id;
