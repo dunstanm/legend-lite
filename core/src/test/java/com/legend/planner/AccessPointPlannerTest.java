@@ -176,17 +176,53 @@ class AccessPointPlannerTest {
      *  them another way, and lite's own read is as it was. */
     @Test
     void aDatesTextIsWrittenTheSameWhoeverReads() {
-        String points = "days: LH(|#I{t::Trades.TRADE}#->latest()->select(~[ID, DAY])"
-                + "->extend(~[TEXT: t|$t.DAY->toOne()->toString()]))";
+        String points = "days: LH(|#I{t::Trades.TRADE}#->latest()->select(~[ID, DAY, SEEN])"
+                + "->extend(~[TEXT: t|$t.DAY->toOne()->toString(),"
+                + " LATER: t|$t.SEEN->toOne()->adjust(1, DurationUnit.DAYS)->toString()]))";
         java.util.function.Function<String, String> view = history -> statements(AccessPointPlanner.deploy(model(history,
                 points), "t::On")).stream().filter(s -> s.contains("CREATE OR REPLACE VIEW")).findFirst().orElseThrow();
-        says(view.apply(SERVER), "to_char(CAST(\"t0\".day AS TIMESTAMP), 'YYYY-MM-DD') AS \"TEXT\"");
-        says(view.apply(ACCOUNT), "TO_CHAR(\"t0\".\"DAY\", 'YYYY-MM-DD') AS \"TEXT\"");
-        says(view.apply(FILE), "CAST(t0.DAY AS VARCHAR) AS TEXT");
+        says(view.apply(SERVER), "to_char(CAST(\"t0\".day AS TIMESTAMP), 'YYYY-MM-DD') AS \"TEXT\"",
+                "rtrim(rtrim(to_char(\"t0\".seen + 1 * INTERVAL '1 day', 'YYYY-MM-DD HH24:MI:SS.US'), '0'), '.') AS \"LATER\"");
+        says(view.apply(ACCOUNT), "TO_CHAR(\"t0\".\"DAY\", 'YYYY-MM-DD') AS \"TEXT\"", "'YYYY-MM-DD HH24:MI:SS.FF9'), '\\\\.?0+$', '')"
+                + " AS \"LATER\"");
+        says(view.apply(FILE), "CAST(t0.DAY AS VARCHAR) AS TEXT", "CAST(t0.SEEN + to_days(1) AS VARCHAR) AS LATER");
         says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
                 "CAST(\"t0\".day AS VARCHAR) AS \"TEXT\"");
         says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
                 "CAST(\"t0\".\"DAY\" AS VARCHAR) AS \"TEXT\"");
+        says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
+                "CAST(\"t0\".seen + 1 * INTERVAL '1 day' AS VARCHAR) AS \"LATER\"");
+    }
+
+    /** A function whose answer can follow the session that reads a view is written there only where its database's
+     *  writing of it follows none: the everyday ones are, and the others are refused by name, never written as they
+     *  are. On Snowflake a date-time's type is named outright, where a reader's session may map TIMESTAMP to another. */
+    @Test
+    void whatCouldFollowAReadersSessionIsWrittenForAnyReaderOrRefused() {
+        String rows = "#I{t::Trades.TRADE}#->latest()->select(~[ID, VENUE, DAY, SEEN])";
+        for (String history : List.of(FILE, SERVER, ACCOUNT)) {
+            for (String[] rare : new String[][] {{"parseDate($t.VENUE->toOne())", "PARSE_DATE"},
+                {"format('%s', [$t.DAY->toOne()])", "FORMAT"},
+                {"$t.SEEN->toOne()->convertTimeZone('EST', 'yyyy-MM-dd')", "TIMEZONE"}}) {
+                String said = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
+                        history, "p: LH(|" + rows + "->extend(~[X: t|" + rare[0] + "]))"), "t::On")).getMessage());
+                says(said, "the access point t::Desk.p is not deployed on ", ": " + rare[1] + " in a view's or a function's text:"
+                        + " its answer on ", " can follow the session that reads it, and a form that does not is not built");
+            }
+            // and lite's own read of each is as it was
+            assertTrue(Compiler.query(model(history, "p: LH(|" + rows + "->extend(~[X: t|parseDate($t.VENUE->toOne())]))"),
+                    "|#P{t::Desk.p}#").plan("t::On").sql().contains("X"));
+        }
+        String everyday = "p: LH(|" + rows + "->filter(t|$t.SEEN > %2026-12-20T09:00:00.5)"
+                + "->extend(~[AT: t|date($t.ID->toOne() + 2000, 1, 2, 3, 4, 5), HOURS: t|dateDiff($t.SEEN->toOne(),"
+                + " %2026-12-31T00:00:00, DurationUnit.HOURS), WEEK: t|$t.DAY->toOne()->weekOfYear()]))";
+        String view = statements(AccessPointPlanner.deploy(model(ACCOUNT, everyday), "t::On")).stream().filter(s ->
+                s.contains("CREATE OR REPLACE VIEW")).findFirst().orElseThrow();
+        says(view, "> CAST('2026-12-20T09:00:00.5' AS TIMESTAMP_NTZ)", "TIMESTAMP_NTZ_FROM_PARTS(", "WEEKISO(",
+                "DATE_PART(EPOCH_MICROSECOND, CAST('2026-12-31T00:00:00' AS TIMESTAMP_NTZ))");
+        saysNo(view, "TIMESTAMP '", "TIMESTAMP_FROM_PARTS(");
+        says(Compiler.query(model(ACCOUNT, everyday), "|#P{t::Desk.p}#").plan("t::On").sql(), "> TIMESTAMP '2026-12-20T09:00:00.5'",
+                "TIMESTAMP_FROM_PARTS(");
     }
 
     /** The plan checks each name before it makes any, and answers last: what is made, what is left out, and what an
@@ -260,8 +296,8 @@ class AccessPointPlannerTest {
                     "p: LH(n: Integer[1]|" + rows + "->filter(t|$t.ID <= $n)->select(~[ID])->extend(~[WHO: t|currentUserId()]))")) {
                 String user = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(
                         model(history, mine), "t::On")).getMessage());
-                says(user, "the access point t::Desk.p is not deployed on ", ": currentUserId() in a view's or a function's"
-                        + " text is not built");
+                says(user, "the access point t::Desk.p is not deployed on ", ": CURRENT_USER_FN in a view's or a function's"
+                        + " text: its answer on ", " can follow the session that reads it");
             }
         }
         assertTrue(Compiler.query(model(SERVER, "p: LH(|" + rows + "->select(~[ID])->extend(~[WHO: t|currentUserId()]))"),

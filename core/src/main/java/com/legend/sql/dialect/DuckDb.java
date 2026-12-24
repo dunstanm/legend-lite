@@ -178,6 +178,26 @@ public class DuckDb extends AnsiSqlRenderer {
         return new DuckDbDeployedViews(new DuckDb());
     }
 
+    /** {@inheritDoc} A session sets its time zone and nothing else that these lean on: each is written over a date or a
+     *  time that holds no zone, and today and now by their own form. */
+    @Override
+    protected java.util.Set<SqlFn> keptAsWritten() {
+        return KEPT_AS_WRITTEN;
+    }
+
+    private static final java.util.Set<SqlFn> KEPT_AS_WRITTEN = java.util.Collections.unmodifiableSet(java.util.EnumSet.of(
+            SqlFn.TODAY, SqlFn.NOW, SqlFn.EXTRACT, SqlFn.DATE_TRUNC_DAY, SqlFn.DATE_TRUNC, SqlFn.ADD_INTERVAL,
+            SqlFn.ADD_INTERVAL_TEMPORAL, SqlFn.DATE_DIFF, SqlFn.TIME_BUCKET, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP,
+            SqlFn.STRFTIME, SqlFn.EPOCH_MS));
+
+    /** {@inheritDoc} No setting of a session's says how a date or a time is written here, or read. */
+    @Override
+    protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c,
+            @com.legend.base.Nullable com.legend.sql.SqlType from) {
+        return c.target() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ ? super.keptTextCast(writer, c, from)
+                : runCast(writer, c);
+    }
+
     @Override
     protected String createView(com.legend.sql.SqlDdl.CreateView v) {
         return "CREATE OR REPLACE VIEW " + keptName(v.schema(), v.name()) + " " + keptNames(v.columns()) + " AS "
@@ -650,7 +670,7 @@ public class DuckDb extends AnsiSqlRenderer {
             case TODAY -> writer.append(keptText() ? "CAST(make_timestamp(epoch_us(now())) AS DATE)" : "current_date");
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DATE_TRUNC -> dateTruncArm(writer, c);
-            case CURRENT_USER_FN -> currentUser(writer, "current_user");
+            case CURRENT_USER_FN -> writer.append("current_user");
             case IS_DISTINCT_FROM, NULL_SAFE_NOT_EQUAL, NULL_SAFE_EQUAL -> nullSafe(writer, c);
             // its own list equality (item 3's S4: probed on 1.5.6 to agree with the portable form)
             case SAME_IN_ORDER, SAME_IN_ANY_ORDER -> sameLists(writer, c, "list_sort");

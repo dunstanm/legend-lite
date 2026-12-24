@@ -148,8 +148,9 @@ class DeployCommandTest {
                   ]
                 }
                 """);
-        refused(DeployCommand.REFUSED, "the access point desk::Own.mine is not deployed on DuckDB: currentUserId() in a view's"
-                + " or a function's text is not built", Map.of(), args("desk::OwnOnFile"));
+        refused(DeployCommand.REFUSED, "the access point desk::Own.mine is not deployed on DuckDB: CURRENT_USER_FN in a"
+                + " view's or a function's text: its answer on DuckDB can follow the session that reads it", Map.of(),
+                args("desk::OwnOnFile"));
     }
 
     @Test

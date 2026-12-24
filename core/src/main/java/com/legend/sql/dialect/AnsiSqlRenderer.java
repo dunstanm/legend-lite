@@ -133,15 +133,71 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         return kept != null;
     }
 
-    /** The user a statement runs as, {@code spelled}. Refused in a text the database keeps: a view would answer
-     *  whoever reads it and a function its owner, where a statement of a run answers the user it signs in as. */
-    protected final SqlWriter currentUser(SqlWriter writer, String spelled) {
-        if (kept != null) {
-            throw new DialectCapability("currentUserId() in a view's or a function's text is not built: a view would"
-                    + " answer whoever reads it and a function its owner, where legend-lite answers the user it signs in"
-                    + " as");
+    /** Those of {@link SqlFn#MAY_FOLLOW_A_SESSION} that this dialect writes, in a text its database keeps, the same for
+     *  every session that reads it: by its own form for such a text, or because its one writing leans on nothing a
+     *  session sets. Each is read through a view by a session of other settings on the database itself
+     *  ({@code DeployedAccessPoints}). */
+    protected java.util.Set<SqlFn> keptAsWritten() {
+        return java.util.Set.of();
+    }
+
+    /** {@code c} in a text the database keeps: refused by name where its answer could follow the session that reads
+     *  the text, or where it holds an instant, which each session reads in its own time zone. */
+    private SqlExpr.Call keptCall(SqlExpr.Call c) {
+        if (SqlFn.MAY_FOLLOW_A_SESSION.contains(c.fn()) && !keptAsWritten().contains(c.fn())) {
+            throw new DialectCapability(c.fn() + " in a view's or a function's text: its answer on " + product()
+                    + " can follow the session that reads it, and a form that does not is not built");
         }
-        return writer.append(spelled);
+        keptInstant(c);
+        c.args().forEach(this::keptInstant);
+        return c;
+    }
+
+    private void keptInstant(SqlExpr e) {
+        if (e.type() instanceof com.legend.sql.TypeFact.Typed t && t.type() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ) {
+            throw new DialectCapability("an instant in a view's or a function's text: each session reads it in its own time"
+                    + " zone on " + product() + ", and a form that does not is not built");
+        }
+    }
+
+    /** {@code c} in a text the database keeps: where it turns a date or a time into text, or text into one, as
+     *  this dialect writes that for every session ({@link #keptTextCast}); any other cast as it is. */
+    private SqlWriter keptCast(SqlWriter writer, SqlExpr.Cast c) {
+        keptInstant(c.value());
+        // a value that is no value (NULL) is the same text and the same date in every session
+        if (c.value().type() instanceof com.legend.sql.TypeFact.Bottom) {
+            return runCast(writer, c);
+        }
+        com.legend.sql.SqlType from = c.value().type() instanceof com.legend.sql.TypeFact.Typed t ? t.type() : null;
+        boolean toText = c.target() == com.legend.sql.SqlType.Scalar.VARCHAR;
+        boolean fromText = from == com.legend.sql.SqlType.Scalar.VARCHAR;
+        if (c.target() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ || toText && (from == null || writtenBySessions(from))
+                || (fromText || from == null) && writtenBySessions(c.target())) {
+            return keptTextCast(writer, c, from);
+        }
+        return runCast(writer, c);
+    }
+
+    /** Whether a session's settings can say how a value of {@code type} is written as text, or read from it, on some
+     *  database: a date and a time. */
+    private static boolean writtenBySessions(com.legend.sql.SqlType type) {
+        return type == com.legend.sql.SqlType.Scalar.DATE || type == com.legend.sql.SqlType.Scalar.TIMESTAMP
+                || type == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ || type == com.legend.sql.SqlType.Scalar.TIME;
+    }
+
+    /** A cast between text and a date or a time ({@code from}: the value's type, null where the tree holds
+     *  none), in a text the database keeps: written so that no session's settings decide it, or refused by name. */
+    protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c, @com.legend.base.Nullable com.legend.sql.SqlType from) {
+        throw new DialectCapability("a cast of " + (from == null ? "a value of no known type" : from) + " to " + c.target()
+                + " in a view's or a function's text: how " + product() + " writes or reads it can follow the session that"
+                + " reads the text, and a form that does not is not built");
+    }
+
+    /** A cast as a statement of a run writes it. */
+    protected final SqlWriter runCast(SqlWriter writer, SqlExpr.Cast c) {
+        return judgesAsHeld(c) ? writer.append("(").expr(c.value(), 0).append(")")
+                : c.reason() == SqlExpr.Reason.DATABASE_TEXT ? databaseText(writer, c)
+                : carriesFloatAsText(c) ? exactFloatText(writer, c) : variantAwareCast(writer, c);
     }
 
     /** {@code body} as a text the database keeps: each parameter the argument of its name ({@link #argument}), each
@@ -1156,7 +1212,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlExpr.ArrayLit a -> arrayLit(writer, a.elements());
             case SqlExpr.StructLit s -> structLit(writer, s);
             case SqlExpr.StructGet g -> structGet(writer, g);
-            case SqlExpr.Call c -> call(writer, raised(c), parentPrec);
+            case SqlExpr.Call c -> call(writer, raised(kept == null ? c : keptCall(c)), parentPrec);
             case SqlExpr.Case c -> caseExpr(writer, c);
             case SqlExpr.Exists ex -> {
                 writer.append("EXISTS (");
@@ -1210,10 +1266,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             // a cast to the tagged carrier is the identity: the column holds the tag, an index, and the label says
             // what it indexes (docs/RESULTS_AND_RENDERERS_2026_10_22.md §5a), as a LITERAL label rides on text
             case SqlExpr.Cast c -> c.target() instanceof com.legend.sql.SqlType.Tagged
-                    ? writer.expr(c.value(), parentPrec)
-                    : judgesAsHeld(c) ? writer.append("(").expr(c.value(), 0).append(")")
-                    : c.reason() == SqlExpr.Reason.DATABASE_TEXT ? databaseText(writer, c)
-                    : carriesFloatAsText(c) ? exactFloatText(writer, c) : variantAwareCast(writer, c);
+                    ? writer.expr(c.value(), parentPrec) : kept == null ? runCast(writer, c) : keptCast(writer, c);
             case SqlExpr.FoldCall f -> foldCall(writer, f);
             case SqlExpr.JsonObject j -> jsonObject(writer, j);
             case SqlExpr.JsonArray j -> jsonArray(writer, j);

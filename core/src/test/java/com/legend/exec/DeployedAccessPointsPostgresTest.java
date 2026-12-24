@@ -71,6 +71,17 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         }
     }
 
+    /** {@inheritDoc} The driver takes no session that writes a date another way, so the stranger is a function that
+     *  sets its own: German dates. */
+    @Override
+    List<String> readAsAStranger(Project p, String zone, List<String> columns, String from) {
+        String stranger = "t_stranger_" + Long.toHexString(System.nanoTime());
+        p.change("CREATE FUNCTION " + stranger + "() RETURNS SETOF text LANGUAGE sql SET TimeZone = '" + zone
+                + "' SET DateStyle = 'German, DMY' AS $f$ SELECT concat_ws(',', " + String.join(", ", columns) + ") FROM "
+                + from + " ORDER BY 1 $f$");
+        return read(p, zone, "SELECT * FROM " + stranger + "()");
+    }
+
     @Override
     String named(String name, String value) {
         return name + " => " + value;

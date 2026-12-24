@@ -104,6 +104,26 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         }
     }
 
+    /** {@inheritDoc} Every setting a session of lite's sets is set another way, and a date and a date-time are shown in
+     *  another form. */
+    @Override
+    List<String> readAsAStranger(Project p, String zone, List<String> columns, String from) {
+        Fixture asked = account();
+        asked.execute("ALTER SESSION SET TIMEZONE = '" + zone + "', WEEK_START = 7, WEEK_OF_YEAR_POLICY = 0,"
+                + " TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_LTZ', QUOTED_IDENTIFIERS_IGNORE_CASE = TRUE, JSON_INDENT = 2,"
+                + " STRICT_JSON_OUTPUT = FALSE, DATE_OUTPUT_FORMAT = 'DD/MM/YYYY', TIMESTAMP_NTZ_OUTPUT_FORMAT ="
+                + " 'DD/MM/YYYY HH24:MI'");
+        try {
+            return asked.texts("SELECT " + String.join(", ", columns) + " FROM " + from + " ORDER BY 1").stream().map(r ->
+                    String.join(",", r)).toList();
+        } finally {
+            asked.execute("ALTER SESSION SET TIMEZONE = 'UTC', WEEK_START = 1, WEEK_OF_YEAR_POLICY = 1,"
+                    + " TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ', QUOTED_IDENTIFIERS_IGNORE_CASE = FALSE, JSON_INDENT = 0,"
+                    + " STRICT_JSON_OUTPUT = TRUE");
+            asked.execute("ALTER SESSION UNSET DATE_OUTPUT_FORMAT, TIMESTAMP_NTZ_OUTPUT_FORMAT");
+        }
+    }
+
     @Override
     String called(String name, String... arguments) {
         return "TABLE(" + super.called(name, arguments) + ")";

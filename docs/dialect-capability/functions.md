@@ -380,7 +380,7 @@ Database types planned with it: Postgres.
 | `REPEAT_STR` | spelled | `repeat` |  | 4 |
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
 | `DECODE_BASE64` | emulated | `paddedBase64: convert_from(decode(…, 'base64'), 'UTF8')` |  | 4 |
-| `CURRENT_USER_FN` | emulated | `currentUser: current_user` |  | 2 |
+| `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
 | `LIST_LENGTH` | emulated | `listOf: cardinality(…)` |  | 27 |
 | `LIST_ZIP` | refused | `collections over the jsonb carrier are leg P4 reached Postgres:` |  | 0 |
 | `LIST_DISTINCT` | emulated | `unnest: (CASE WHEN … IS NULL THEN NULL ELSE ARRAY(SELECT FROM … WITH ORDINALITY AS __...` | `via Postgres.listCall` | 0 |
@@ -586,7 +586,7 @@ Database types planned with it: Snowflake.
 | `REPEAT_STR` | spelled | `repeat` |  | 4 |
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
 | `DECODE_BASE64` | spelled | `base64_decode_string` |  | 4 |
-| `CURRENT_USER_FN` | emulated | `currentUser: CURRENT_USER()` |  | 2 |
+| `CURRENT_USER_FN` | spelled | `CURRENT_USER` |  | 2 |
 | `LIST_LENGTH` | spelled | `array_size` |  | 52 |
 | `LIST_ZIP` | refused | `ARRAYS_ZIP names its fields $1, $2 (the IR's are 1, 2) reached Snowflake:` | `via Snowflake.list` | 0 |
 | `LIST_DISTINCT` | emulated | `ARRAY_DISTINCT(ARRAY_COMPACT(…))` | `via Snowflake.list` | 0 |
@@ -1410,7 +1410,7 @@ Database types planned with it: DuckDB.
 | `REPEAT_STR` | spelled | `repeat` |  | 4 |
 | `JARO_WINKLER` | spelled | `jaro_winkler_similarity` |  | 2 |
 | `DECODE_BASE64` | emulated | `decodeBase64` |  | 4 |
-| `CURRENT_USER_FN` | emulated | `currentUser: current_user` |  | 2 |
+| `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
 | `LIST_LENGTH` | spelled | `len` |  | 52 |
 | `LIST_ZIP` | spelled | `list_zip` | `via DuckDb.listCall` | 0 |
 | `LIST_DISTINCT` | spelled | `list_distinct` | `via DuckDb.listCall` | 0 |

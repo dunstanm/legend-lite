@@ -214,6 +214,32 @@ public class Snowflake extends AnsiSqlRenderer {
         return new SnowflakeDeployedViews(new Snowflake());
     }
 
+    /** {@inheritDoc} A session sets its time zone, the day its weeks begin, how its weeks are numbered and what type
+     *  TIMESTAMP is: each of these is written over a date or a time that holds no zone ({@link #naive}), a week by its
+     *  ISO form, and today, now and a week's first day by their own forms. */
+    @Override
+    protected java.util.Set<SqlFn> keptAsWritten() {
+        return KEPT_AS_WRITTEN;
+    }
+
+    private static final java.util.Set<SqlFn> KEPT_AS_WRITTEN = java.util.Collections.unmodifiableSet(java.util.EnumSet.of(
+            SqlFn.TODAY, SqlFn.NOW, SqlFn.EXTRACT, SqlFn.DATE_TRUNC_DAY, SqlFn.DATE_TRUNC, SqlFn.ADD_INTERVAL,
+            SqlFn.ADD_INTERVAL_TEMPORAL, SqlFn.DATE_DIFF, SqlFn.TIME_BUCKET, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP,
+            SqlFn.STRFTIME, SqlFn.EPOCH_MS));
+
+    /** {@inheritDoc} A date's and a date-time's text are written by a format in the text; a text read as a date is not
+     *  written so far. */
+    @Override
+    protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c, @com.legend.base.Nullable SqlType from) {
+        if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.DATE) {
+            return writer.append("TO_CHAR(").expr(c.value(), 0).append(", 'YYYY-MM-DD')");
+        }
+        if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.TIMESTAMP) {
+            return runCast(writer, c);
+        }
+        return super.keptTextCast(writer, c, from);
+    }
+
     /** {@inheritDoc} With the grants of the one before it. */
     @Override
     protected String createView(com.legend.sql.SqlDdl.CreateView v) {
@@ -470,6 +496,13 @@ public class Snowflake extends AnsiSqlRenderer {
     // a syntax error, measured), every digit written: Snowflake keeps nanoseconds, as upstream's '…'::timestamp does (the
     // orchestrator's note, 2026-11-09, upstream fidelity: until then the finer digits were cut to a microsecond, and a
     // literal and its parameter answered apart).
+
+    /** {@inheritDoc} In a text the database keeps, the type by its own name: a reader's session may map TIMESTAMP to
+     *  another. */
+    @Override
+    protected String timestampLit(String iso) {
+        return keptText() ? "CAST(" + stringLit(iso) + " AS TIMESTAMP_NTZ)" : super.timestampLit(iso);
+    }
 
     /** A Float literal's plain spelling; NaN and the infinities as FLOAT text (a bare {@code NaN} is no literal). */
     @Override
@@ -1495,10 +1528,6 @@ public class Snowflake extends AnsiSqlRenderer {
         if (target == SqlType.Scalar.TEMPORAL_TEXT || target == SqlType.Scalar.DECIMAL_TEXT) {
             return super.variantAwareCast(writer, c);
         }
-        // a reader's DATE_OUTPUT_FORMAT writes a date's text its own way, so a kept text says the digits itself
-        if (keptText() && target == SqlType.Scalar.VARCHAR && typeOf(v) == SqlType.Scalar.DATE) {
-            return writer.append("TO_CHAR(").expr(v, 0).append(", 'YYYY-MM-DD')");
-        }
         // text parses into a VARIANT (DuckDB's CAST(text AS JSON)); any other value converts
         if (target == SqlType.Scalar.JSON) {
             return isText(v) ? writer.append("PARSE_JSON(").expr(v, 0).append(")")
@@ -1727,7 +1756,7 @@ public class Snowflake extends AnsiSqlRenderer {
             case RANDOM -> writer.append("(UNIFORM(0, 9007199254740991, RANDOM()) / 9007199254740992::FLOAT)");
             case FORMAT -> writer.piece(format(a));
             case JARO_WINKLER -> writer.piece(jaroWinkler(a.get(0), a.get(1)));
-            case CURRENT_USER_FN -> currentUser(writer, "CURRENT_USER()");
+            case CURRENT_USER_FN -> writer.append("CURRENT_USER()");
 
             // ---- temporal
             case NOW -> writer.append(keptText() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
@@ -1851,8 +1880,9 @@ public class Snowflake extends AnsiSqlRenderer {
         if (a.size() != 6) {
             throw wall(c.fn(), "make_timestamp of " + a.size() + " arguments");
         }
-        return writer.append("DATEADD(MICROSECOND, ROUND(").expr(a.get(5), 6)
-                .append(" * 1000000), TIMESTAMP_FROM_PARTS(").list(a.subList(0, 5)).append(", 0))");
+        // in a text the database keeps, the type by its own name: a reader's session may map TIMESTAMP to another
+        return writer.append("DATEADD(MICROSECOND, ROUND(").expr(a.get(5), 6).append(" * 1000000), "
+                + (keptText() ? "TIMESTAMP_NTZ_FROM_PARTS(" : "TIMESTAMP_FROM_PARTS(")).list(a.subList(0, 5)).append(", 0))");
     }
 
     /** The {@code STRFTIME} arm of {@link #call}. */

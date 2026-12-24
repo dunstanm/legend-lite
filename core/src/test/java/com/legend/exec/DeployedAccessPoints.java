@@ -95,6 +95,12 @@ abstract class DeployedAccessPoints {
         return "NULL";
     }
 
+    /** {@code columns} of {@code from}, each a text, read by a session none of whose settings is one a session of
+     *  lite's sets: another time zone, and whatever else its database lets a session say. */
+    List<String> readAsAStranger(Project p, String zone, List<String> columns, String from) {
+        return read(p, zone, "SELECT " + String.join(", ", columns) + " FROM " + from + " ORDER BY 1");
+    }
+
     /** A reader's own text of the time {@code column} with every digit its database keeps. */
     String everyDigit(String column) {
         return column;
@@ -423,6 +429,92 @@ abstract class DeployedAccessPoints {
         assertEquals(List.of(later + ",CD"), p.read(UTC, everyDigit("TS") + ", SYMBOL", called(p.deployed("since"),
                 "TIMESTAMP '" + later + "'")));
         assertEquals(2, p.read(UTC, "TS, SYMBOL", called(p.deployed("since"), "TIMESTAMP '" + at + "'")).size());
+    }
+
+    /** What a view's text holds of the functions whose answer can follow a session, by the function: each written
+     *  over a trade's day, the moment it was seen and its id, and turned into text inside the view, so that a reader's
+     *  own writing of a date decides nothing. */
+    static final Map<com.legend.sql.SqlFn, Map<String, String>> FOR_ANY_READER = forAnyReader();
+
+    private static Map<com.legend.sql.SqlFn, Map<String, String>> forAnyReader() {
+        String day = "$t.DAY->toOne()";
+        String seen = "$t.SEEN->toOne()";
+        Map<com.legend.sql.SqlFn, Map<String, String>> by = new java.util.LinkedHashMap<>();
+        by.put(com.legend.sql.SqlFn.TODAY, Map.of("TODAY_TEXT", "today()->toString()"));
+        by.put(com.legend.sql.SqlFn.NOW, Map.of("NOW_IS_TODAY", "dateDiff(now()->datePart(), today(), DurationUnit.DAYS)"));
+        by.put(com.legend.sql.SqlFn.EXTRACT, ordered("Y", day + "->year()", "MO", day + "->monthNumber()", "D", day
+                + "->dayOfMonth()", "H", seen + "->hour()", "MI", seen + "->minute()", "S", seen + "->second()", "W", day
+                + "->weekOfYear()", "DOW", day + "->dayOfWeekNumber()", "Q", day + "->quarterNumber()", "DOY", day
+                + "->dayOfYear()"));
+        by.put(com.legend.sql.SqlFn.DATE_TRUNC_DAY, Map.of("ON_DAY", seen + "->datePart()->toString()"));
+        by.put(com.legend.sql.SqlFn.DATE_TRUNC, ordered("MONTH_1", day + "->firstDayOfMonth()->toString()", "YEAR_1", day
+                + "->firstDayOfYear()->toString()", "QUARTER_1", day + "->firstDayOfQuarter()->toString()", "WEEK_1", day
+                + "->firstDayOfWeek()->toString()", "HOUR_0", seen + "->firstHourOfDay()->toString()"));
+        Map<String, String> moved = ordered("PLUS_DAY", day + "->adjust(1, DurationUnit.DAYS)->toString()", "PLUS_HOUR", seen
+                + "->adjust(1, DurationUnit.HOURS)->toString()", "PLUS_WEEK", day + "->adjust(1, DurationUnit.WEEKS)->toString()",
+                "PLUS_MONTH", day + "->adjust(1, DurationUnit.MONTHS)->toString()");
+        by.put(com.legend.sql.SqlFn.ADD_INTERVAL, moved);
+        by.put(com.legend.sql.SqlFn.ADD_INTERVAL_TEMPORAL, moved);
+        by.put(com.legend.sql.SqlFn.DATE_DIFF, ordered("DAYS_TO", "dateDiff(" + day + ", %2026-12-31, DurationUnit.DAYS)",
+                "WEEKS_TO", "dateDiff(" + day + ", %2026-12-31, DurationUnit.WEEKS)", "MONTHS_TO", "dateDiff(" + day
+                        + ", %2026-12-31, DurationUnit.MONTHS)"));
+        by.put(com.legend.sql.SqlFn.EPOCH_MS, ordered("HOURS_TO", "dateDiff(" + seen + ", %2026-12-31T00:00:00,"
+                + " DurationUnit.HOURS)", "SINCE_1970", seen + "->toEpochValue()"));
+        by.put(com.legend.sql.SqlFn.TIME_BUCKET, ordered("IN_2_DAYS", seen + "->timeBucket(2, DurationUnit.DAYS)->toString()",
+                "IN_2_HOURS", seen + "->timeBucket(2, DurationUnit.HOURS)->toString()"));
+        by.put(com.legend.sql.SqlFn.MAKE_DATE, Map.of("MADE", "date($t.ID->toOne() + 2000, 1, 2)->toString()"));
+        by.put(com.legend.sql.SqlFn.MAKE_TIMESTAMP, Map.of("MADE_AT", "date($t.ID->toOne() + 2000, 1, 2, 3, 4, 5)->toString()"));
+        by.put(com.legend.sql.SqlFn.STRFTIME, ordered("SEEN_TEXT", seen + "->toString()", "DAY_NAME", day
+                + "->dayOfWeek()->toString()", "MONTH_NAME", day + "->month()->toString()"));
+        return by;
+    }
+
+    private static Map<String, String> ordered(String... pairs) {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            out.put(pairs[i], pairs[i + 1]);
+        }
+        return out;
+    }
+
+    /** Whatever a view's text holds that could follow a session is read the same by a stranger: every function its
+     *  database's dialect says it writes for any reader is here, with a date's and a date-time's text and a date-time
+     *  written in the model. */
+    @Test
+    void whatCouldFollowASessionIsReadTheSameByAStranger() throws Exception {
+        assertEquals(Set.of(), difference(com.legend.database.Databases.dialect(type()).deployedViews().writtenForAnyReader(),
+                FOR_ANY_READER.keySet()), "a function a view's text may hold that no stranger reads here");
+        Map<String, String> columns = new java.util.LinkedHashMap<>();
+        FOR_ANY_READER.values().forEach(columns::putAll);
+        columns.put("DAY_TEXT", "$t.DAY->toOne()->toString()");
+        columns.put("AFTER", "($t.SEEN->toOne() > %2026-12-20T09:00:00.5)->toString()");
+        // a date written in the model begins with the sign a model's own package is put in by
+        Project p = new Project(database(), "times: LH(|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID, DAY, SEEN])->extend(~["
+                + String.join(", ", columns.entrySet().stream().map(c -> c.getKey() + ": t|" + c.getValue()).toList())
+                        .replace("%", "%%") + "]))");
+        p.load(TRADES);
+        p.deploy();
+        List<String> names = new java.util.ArrayList<>(List.of("ID"));
+        names.addAll(columns.keySet());
+        List<String> lites = p.query("|#P{" + p.point("times") + "}#->select(~[" + String.join(", ", names)
+                + "])->sort(ascending(~ID))");
+        assertEquals(3, lites.size());
+        // lite's own answer, of the first trade: a Thursday in the last week of 2026, seen at ten
+        assertTrue(lites.getFirst().startsWith("1,"), lites.getFirst());
+        for (String expected : List.of(",2026,12,24,10,0,0,52,4,4,358,2026-12-24,2026-12-01,2026-01-01,2026-10-01,2026-12-21,",
+                ",2026-12-25,", ",7,1,0,", ",2001-01-02,", ",Thursday,December,2026-12-24,true")) {
+            assertTrue(lites.getFirst().contains(expected), expected + " in " + lites.getFirst());
+        }
+        for (String zone : ZONES) {
+            assertEquals(lites, readAsAStranger(p, zone, names.stream().map(n -> "COALESCE(CAST(" + n + " AS VARCHAR), '')")
+                    .toList(), p.deployed("times")), zone);
+        }
+    }
+
+    private static <T> Set<T> difference(Set<T> of, Set<T> less) {
+        Set<T> out = new java.util.LinkedHashSet<>(of);
+        out.removeAll(less);
+        return out;
     }
 
     /** A view of an access point's name that lite did not deploy is somebody else's: refused by name, and as it was. */
