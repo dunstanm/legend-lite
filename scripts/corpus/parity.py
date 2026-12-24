@@ -28,8 +28,9 @@ The verdicts:
   same      lite's answer is the calculator's
   wrong     lite answers other rows, or the database raises where there is an answer
   refused   lite says it cannot: the product, the test runner, or a test no runner here starts
-The cause is read from lite's own message by CAUSES below, until a refusal carries its feature's id. A cause says
-what lite's message says, never what is thought to lie behind it.
+The cause of a refusal that names its feature (com.legend.error.CatalogFeature) is the feature's id, as the run wrote it
+beside the message. Any other's is read from lite's own message by CAUSES below, until it names one. A cause says what
+lite's message says, never what is thought to lie behind it.
 """
 from __future__ import annotations
 
@@ -78,10 +79,6 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"^harness: (?:\w+: )?", "refused", None),
     (r"no class admits the body", "refused", "a service whose query takes a parameter"),
     # a class the mapping could not be read for says why after the dispatch's own words: the reason is the cause
-    (r"failed to normalize this class: engine dynafunction '[^']*' is not supported", "refused",
-     "a mapping whose dynafunction lite does not have"),
-    (r"failed to normalize this class: \(INNER\) mapping ~filter '[^']*' has a NULL-TOLERANT condition", "refused",
-     "an inner-joined mapping ~filter whose condition is true of an absent value"),
     (r"PropertyMapping 'EnumeratedColumn' for property '[^']*' is not supported under ~groupBy", "refused",
      "an enumeration property under a mapping's ~groupBy"),
     (r"failed to normalize this class: ", "refused", None),
@@ -90,20 +87,6 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"has \d+ mappings binding class .*class-query dispatch needs exactly one", "refused",
      "several mappings of the runtime bind the class"),
     (r"closing quote and the next comma", "refused", "test data: a quoted CSV cell"),
-    (r"^execute: derived graph leaf", "refused", "a graph fetch leaf that is a derived property over another class"),
-    (r"is mapped through multiple set IDs", "refused", "all() over a class mapped by several sets"),
-    # a model-to-model transform lite cannot compose yet, by what the transform does
-    (r"model-to-model binding node TypedMap is not substitutable", "refused",
-     "a model-to-model transform that maps over a value"),
-    (r"model-to-model binding node TypedUserCall is not substitutable", "refused",
-     "a model-to-model transform that reads a derived property or calls a function"),
-    (r"model-to-model binding node TypedNewInstance is not substitutable", "refused",
-     "a model-to-model transform that builds an object"),
-    (r"an association of source class '[^']*' read inside an expression"
-     r"|a model-to-model transform reads it through a navigation, inside an expression", "refused",
-     "a model-to-model transform that navigates inside an expression"),
-    (r"crosses a MODEL-TO-MODEL cast binding", "refused",
-     "a projection through a model-to-model property over an association of its source"),
     (r"^execute: property '[^']*' of class '[^']*' is not mapped in mapping", "refused",
      "a property lite finds no mapping for"),
     (r"^execute: class '[^']*' is not mapped in mapping", "refused", "a class lite finds no mapping for"),
@@ -116,15 +99,19 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"expected StrictTime, got String", "refused", "a StrictTime property over a column lite reads as text"),
     (r"does not bind to a connection", "refused", "the query reads a store the test runtime does not bind"),
     (r"an instance literal has no row scope", "refused", "an instance literal with no row scope"),
+    (r"^execute: association '[^']*' is not mapped in mapping", "refused", "an association lite finds no mapping for"),
+    (r"is an instance of a class: reading an instance as a value", "refused", "an object read as a value"),
     (r"unknown function", "refused", "a function lite does not have"),
     (r"Collection element must have a multiplicity", "refused", "a collection of optional values"),
 ]
 _CAUSES = [(re.compile(rx), v, c) for rx, v, c in CAUSES]
 
 
-def classify(kind: str, reason: str) -> tuple[str, str]:
+def classify(kind: str, reason: str, feature: str | None = None) -> tuple[str, str]:
     if kind == "pass":
         return "same", ""
+    if feature is not None:
+        return "refused", feature
     words = reason
     for rx, verdict, cause in _CAUSES:
         m = rx.search(reason)
@@ -147,6 +134,12 @@ def read_ledgers(directory: Path) -> list[tuple[str, str, str]]:
             test, _, reason = line.partition(" :: ")
             out.append((test.strip(), kind, reason.strip()))
     return out
+
+
+def read_refused(directory: Path) -> dict[str, str]:
+    """The feature's id of every test the product refused for one it names."""
+    lines = (directory / "stress-suites-refused.txt").read_text(encoding="utf-8").splitlines()
+    return dict(line.split("\t") for line in lines)
 
 
 def testable(test: str) -> str:
@@ -201,13 +194,14 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
     mapped = {f"stress::{m.name}": set(classmap.feature_names(m)) for m in classmap.models()}
     constructs.update(mapped)
 
+    refused = read_refused(directory)
     rows = []
     seen = set()
     for test, kind, reason in sorted(read_ledgers(directory)):
         if test in seen:
             raise SystemExit(f"parity.py: the run names {test} twice")
         seen.add(test)
-        verdict, cause = classify(kind, reason)
+        verdict, cause = classify(kind, reason, refused.get(test))
         name = testable(test)
         feats = " ".join(sorted(slug(f) for f in constructs.get(name, ())))
         rows.append((test, engine_verdict(name, quarantine), verdict, cause, feats))
@@ -242,6 +236,10 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
     if twice:
         raise SystemExit(f"parity.py: two features share an id: {twice}")
 
+    unknown = sorted(set(refused.values()) - set(ids))
+    if unknown:
+        raise SystemExit(f"parity.py: a refusal names no feature of the catalog: {unknown} (CatalogFeature.java)")
+
     on_engine = reached(engine_bad)
     right = reached(engine_bad | set(worst))
     answered = reached(engine_bad | {n for n, v in worst.items() if v == "refused"})
@@ -274,8 +272,8 @@ def write_emit(rows_out: Path, models: Path, verdicts: Path) -> None:
         features[cells[0]] = cells[3]
     rows = []
     for line in verdicts.read_text(encoding="utf-8").splitlines():
-        model, test, kind, reason = line.split("\t")
-        verdict, cause = classify(kind, reason)
+        model, test, kind, reason, feature = line.split("\t")
+        verdict, cause = classify(kind, reason, feature or None)
         engine = "same"
         if (model, test) in EMIT_FAILS:
             # a model's compile fails where lite refuses it; a test's assertion, where lite's answer is another

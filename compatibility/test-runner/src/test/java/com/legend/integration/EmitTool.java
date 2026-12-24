@@ -8,7 +8,6 @@ import com.legend.compat.ServiceTestRunner;
 import com.legend.compiler.NameResolver;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.spec.edition.Edition;
-import com.legend.model.FunctionDefinition;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PackageableElement;
 import com.legend.model.ParsedModel;
@@ -32,7 +31,8 @@ import java.util.List;
  * </pre>
  * {@code MODELS.tsv} is {@code scripts/corpus/emit_models.py}'s list. {@code OUT.tsv} has a line for each model's
  * compile and each test: the model, {@code compile} or the test, {@code pass}, {@code fail}, {@code skipped} or
- * {@code notrun}, and the reason. No verdict fails the run: {@code scripts/corpus/parity.py} makes them rows.
+ * {@code notrun}, the reason, and the feature's id where the product refused it for one it names. No verdict fails
+ * the run: {@code scripts/corpus/parity.py} makes them rows.
  */
 public final class EmitTool {
 
@@ -98,15 +98,13 @@ public final class EmitTool {
         String of = element.qualifiedName();
         for (ServiceTestRunner.Result r : runner.run(element)) {
             row(model, of + " / " + r.suiteId() + " / " + r.testId(), r.status().name().toLowerCase(java.util.Locale.ROOT),
-                    r.pass() ? "" : r.reason());
+                    r.pass() ? "" : r.reason(), r.feature() == null ? "" : r.feature().id());
         }
         switch (element) {
             case LegacyMappingDefinition m -> m.tests().legacy()
                     .forEach(t -> row(model, of + " / legacy / " + t.name(), "notrun", "a mapping's legacy test"));
             case ServiceDefinition s when s.test() != null ->
                     row(model, of + " / legacy", "notrun", "a service's legacy test");
-            case FunctionDefinition f -> f.testSuites().forEach(suite -> suite.tests()
-                    .forEach(t -> row(model, of + " / " + suite.id() + " / " + t.id(), "notrun", "a function's test")));
             case PersistenceDefinition p when p.protocol() != null && p.protocol().tests() != null ->
                     p.protocol().tests()
                             .forEach(t -> row(model, of + " / " + t.id(), "notrun", "a persistence's test"));
@@ -115,6 +113,10 @@ public final class EmitTool {
     }
 
     private void row(String model, String test, String verdict, String reason) {
-        lines.add(String.join("\t", model, test, verdict, reason.replaceAll("\\s+", " ").strip()));
+        row(model, test, verdict, reason, "");
+    }
+
+    private void row(String model, String test, String verdict, String reason, String feature) {
+        lines.add(String.join("\t", model, test, verdict, reason.replaceAll("\\s+", " ").strip(), feature));
     }
 }

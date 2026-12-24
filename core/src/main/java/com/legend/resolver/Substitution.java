@@ -31,6 +31,7 @@ import com.legend.compiler.spec.typed.TypedProject;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayList;
@@ -2555,14 +2556,16 @@ final class Substitution {
                 }
                 return assocLeaf(head, leaf);
             }
-            if (inner instanceof TypedNewInstanceCast) {
+            if (inner instanceof TypedNewInstanceCast cast) {
                 // H5c cast-nav: the head registered as an UPSTREAM
                 // association hop whose AssocSub carries the cast
                 // target's COMPOSED bindings — dispatch like any assoc
                 if (target.assocs().containsKey(head)) {
                     return assocLeaf(head, leaf);
                 }
-                throw new NotImplementedException("navigation '$" + target.userVar()
+                CatalogFeature feature = ClassSources.classProperty(cast);
+                throw new NotImplementedException(feature,
+                        "navigation '$" + target.userVar()
                         + "." + head + "." + leaf + "' crosses a MODEL-TO-MODEL"
                         + " cast binding — not supported yet (H5c)");
             }

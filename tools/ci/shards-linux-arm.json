@@ -113,6 +113,7 @@
     "//pct:pct_h2_relation",
     "//pct:pct_postgres_essential",
     "//pct:update_batteries_0_test",
+    "//scripts/corpus:refusals_test",
     "//scripts/corpus:update_parity_0_test",
     "//scripts/corpus:update_parity_1_test",
     "//scripts/corpus:update_parity_2_test",
@@ -1741,6 +1742,7 @@
   ],
   "stress": [
    "//compatibility/test-runner:stress_suites_h2",
+   "//scripts/corpus:refusals_test",
    "//scripts/corpus:update_parity_0_test",
    "//scripts/corpus:update_parity_1_test",
    "//scripts/corpus:update_parity_2_test",
