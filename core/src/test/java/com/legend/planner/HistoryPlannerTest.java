@@ -290,6 +290,105 @@ class HistoryPlannerTest {
         return HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", digest)), mayBeEmpty, null);
     }
 
+    private static final String KEPT = "Ingest t::Log Delta<CSV> writeMode=AppendOnly [ LOG( ID: BigInt[1], NOTE: Varchar(8) )"
+            + " pk=[ ID ]; ]\n" + snapshots(TRADES);
+
+    private static String sql(ModelContext ctx, String query) {
+        return ((ExecutionPlan.TdsResult) Compiler.query(ctx, query).executionPlan("t::D").root()).sql().statement();
+    }
+
+    private static String at(String vector) {
+        return "->forVectorJSON('" + vector + "')";
+    }
+
+    private static final String AT = at("{\"t__Trades\": {\"batchId\": 102}, \"t__Log\": {\"batchId\": 7}}");
+
+    /** A read as of a batch is the filter on the two columns a batch writes, the same on a milestoned table and on an
+     *  appended one, whose read shows neither column; each ingest is read at its own batch. */
+    @Test
+    void aReadAsOfABatchIsAFilterOnTheColumnsABatchWrites() {
+        for (String on : KEEPING) {
+            ModelContext ctx = model(KEPT, "t::Log, t::Trades", on);
+            String trades = "|#I{t::Trades.TRADES}#";
+            assertEquals(sql(ctx, trades + "->filter(r|($r.LAKE_IN_ID <= 102) && ($r.LAKE_OUT_ID >= 102))"),
+                    sql(ctx, trades + AT), on);
+            assertEquals(sql(ctx, trades + AT), sql(ctx, "|#>{t::Trades.TRADES}#" + AT), on);
+            assertEquals(sql(ctx, trades + AT), sql(ctx, "|meta::lakehouse::forVectorJSON(#I{t::Trades.TRADES}#,"
+                    + " '{\"t__Trades\": {\"batchId\": 102}}')"), on);
+            String log = sql(ctx, "|#I{t::Log.LOG}#" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "");
+            assertEquals("select t0.id as id, t0.note as note\nfrom log as t0\nwhere t0.lake_in_id <= 7 and t0.lake_out_id"
+                    + " >= 7", log, on);
+            String both = sql(ctx, trades + "->join(#I{t::Log.LOG}#->rename(~ID, ~LOG), JoinKind.INNER, {a, b|$a.QTY =="
+                    + " $b.LOG})" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "");
+            assertTrue(both.contains("where t0.lake_in_id <= 102 and t0.lake_out_id >= 102") && both.contains(
+                    "where t2.lake_in_id <= 7 and t2.lake_out_id >= 7"), both);
+        }
+    }
+
+    /** The record of a dataset's batches is its rows of the table beside the dataset's, nine columns none of which is
+     *  sure to hold a value, as legend-studio types them. */
+    @Test
+    void aDatasetsBatchesAreItsRowsOfTheRecordBesideItsTable() {
+        ModelContext ctx = model(KEPT.replace("Snapshot<CSV>", "Snapshot<CSV> datasetGroup=desk"), "t::Log, t::Trades",
+                "t::File");
+        ExecutionPlan.TdsResult read = (ExecutionPlan.TdsResult) Compiler.query(ctx, "|#I{t::Trades.TRADES|metadata}#")
+                .executionPlan("t::D").root();
+        assertEquals(List.of("table_name String", "batch_start_ts_utc DateTime", "batch_end_ts_utc DateTime",
+                "batch_status String", "table_batch_id Integer", "ingest_request_id String", "batch_source_info Variant",
+                "additional_metadata Variant", "batch_statistics Variant"), read.columns().stream().map(c -> c.name() + " "
+                        + c.type().substring(c.type().lastIndexOf(':') + 1)).toList());
+        assertTrue(read.columns().stream().allMatch(c -> c.multiplicity().toString().contains("0")), read.columns()
+                .toString());
+        assertTrue(read.sql().statement().contains("FROM \"desk\".\"batch_metadata\" AS t0\nWHERE CAST((t0.additional_metadata ->>"
+                + " 'ingest') AS VARCHAR) = 't::Trades' AND CAST((t0.additional_metadata ->> 'dataset') AS VARCHAR) ="
+                + " 'TRADES'"), read.sql().statement());
+        assertTrue(sql(ctx, "|#I{t::Log.LOG|metadata}#").contains("FROM batch_metadata AS t0\n"));
+    }
+
+    private static void refusedRead(ModelContext ctx, String query, String... words) {
+        RuntimeException e = assertThrows(RuntimeException.class, () -> sql(ctx, query), query);
+        for (String word : words) {
+            assertTrue(String.valueOf(e.getMessage()).contains(word), word + " in: " + e.getMessage());
+        }
+    }
+
+    @Test
+    void aVectorThatDoesNotGiveEachIngestReadItsBatchIsRefusedByName() {
+        ModelContext ctx = Compiler.compileModel(CONNECTIONS + """
+                ###Relational
+                Database t::Plain ( Table LOG (ID BIGINT PRIMARY KEY) )
+
+                ###Pure
+                function t::log(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{t::Log.LOG}# }
+                function t::at(vector: String[1]): Any[*] { #I{t::Log.LOG}#->forVectorJSON($vector) }
+
+                ###Lakehouse
+                """ + KEPT + "\nDeployment t::D { deploys: [ t::Log, t::Trades ]; history: t::File; }");
+        String log = "|#I{t::Log.LOG}#";
+        String shape = "forVectorJSON's vector is a JSON object that gives each ingest its batch";
+        refusedRead(ctx, log + at("{\"t__Trades\": {\"batchId\": 102}}"), "names no batch of the ingest t::Log",
+                "[t__Trades]", "\"t__Log\"");
+        refusedRead(ctx, log + at("{\"t::Log\": {\"batchId\": 1}}"), "names no batch of the ingest t::Log");
+        refusedRead(ctx, log + at("t__Log"), shape, "is not JSON");
+        refusedRead(ctx, log + at("[1]"), shape, "is no object");
+        for (String given : List.of("7", "{\"batchId\": \"7\"}", "{\"batchId\": 7.5}", "{\"batch\": 7}", "{}",
+                "{\"batchId\": 7, \"watermark\": 1}", "null")) {
+            refusedRead(ctx, log + at("{\"t__Log\": " + given + "}"), shape, "what it gives \"t__Log\" is not");
+        }
+        refusedRead(ctx, log + at("{\"t__Log\": {\"batchId\": 0}}"), "the batch 0", "numbered from 1");
+        refusedRead(ctx, "{v: String[1]|#I{t::Log.LOG}#->forVectorJSON($v)}", "where they are written", "in a variable");
+        refusedRead(ctx, "|t::at('{}')", "where they are written");
+        // what the rule cannot see into
+        String reached = "where the read is written in its relation";
+        refusedRead(ctx, "|t::log()" + AT, reached, "the function t::log");
+        refusedRead(ctx, "{|let rows = #I{t::Log.LOG}#->filter(r|$r.ID > 1); $rows" + AT + ";}", reached);
+        refusedRead(ctx, "|#>{t::Plain.LOG}#" + AT, "the table LOG of t::Plain, which no ingest makes");
+        refusedRead(ctx, log + AT + AT, "is a dataset's history already");
+        refusedRead(ctx, "|#I{t::Log.LOG|metadata}#" + AT, "is a dataset's history already");
+        // a vector may name ingests the relation does not read
+        assertEquals(sql(ctx, log + at("{\"t__Log\": {\"batchId\": 7}}")), sql(ctx, log + AT));
+    }
+
     /** A query on a deployment with a history target alone runs there, and a page lists its tables with why it opens
      *  none. */
     @Test

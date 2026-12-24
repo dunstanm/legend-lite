@@ -378,6 +378,47 @@ abstract class HistoryLoads {
                     + batch + " ORDER BY 1"));
         }
         assertEquals(List.of("ID", "1", "1", "2", "3"), p.query("|#I{t::One.T}#->sort(~ID->ascending())"));
+        for (int batch = 1; batch <= asOf.size(); batch++) {
+            assertEquals(Stream.concat(Stream.of("ID"), asOf.get(batch - 1).stream()).toList(),
+                    p.query("|#I{t::One.T}#" + at("t__One", batch) + "->sort(~ID->ascending())"), "at batch " + batch);
+        }
+        assertEquals(List.of("ID", "1", "1", "2", "3"), p.query("|#I{t::One.T}#" + at("t__One", 9)
+                + "->sort(~ID->ascending())"), "a batch that has not landed yet: the rows there are now");
+        assertEquals(List.of("ID", "2"), p.query("|#I{t::One.T}#->filter(r|$r.ID > 1)" + at("t__One", 2)), "under a filter");
+    }
+
+    /** The call that reads a relation's datasets as they were at {@code batch} of the ingest a vector writes
+     *  {@code ingest}. */
+    static String at(String ingest, int batch) {
+        return "->forVectorJSON('{\"" + ingest + "\": {\"batchId\": " + batch + "}}')";
+    }
+
+    /** The record of a dataset's batches read as a relation: a row for each batch the dataset was sent in, none of
+     *  another dataset's or another ingest's, whose members are read as any document's are. */
+    @Test
+    void aDatasetsBatchesAreReadAsARelation() throws Exception {
+        Db database = database();
+        Project p = new Project(database, "t::Two", "datasetGroup=desk [ A( ID: BigInt ); B( ID: BigInt ); ]");
+        Project other = new Project(database, "t::Other", "datasetGroup=desk [ C( ID: BigInt ); ]");
+        p.load("eod-1", "A", "ID\n1\n2\n", "B", "ID\n3\n");
+        other.load("eod-1", "C", "ID\n9\n");
+        p.load("eod-2", "A", "ID\n1\n", "B", "ID\n");
+        String read = "->extend(~[rows: r|$r.batch_statistics->get('rowsInserted')->to(@Integer), dataset:"
+                + " r|$r.additional_metadata->get('dataset')->to(@String), at_once: r|$r.batch_start_ts_utc =="
+                + " $r.batch_end_ts_utc])->select(~[table_batch_id, batch_status, ingest_request_id, rows, dataset, at_once])"
+                + "->sort(~table_batch_id->ascending())";
+        String header = "table_batch_id,batch_status,ingest_request_id,rows,dataset,at_once";
+        assertEquals(List.of(header, "1,DONE,eod-1,2,A,true", "2,DONE,eod-2,1,A,true"),
+                p.query("|#I{t::Two.A|metadata}#" + read));
+        assertEquals(List.of(header, "1,DONE,eod-1,1,B,true", "2,DONE,eod-2,0,B,true"),
+                p.query("|#I{t::Two.B|metadata}#" + read));
+        assertEquals(List.of(header, "1,DONE,eod-1,1,C,true"), other.query("|#I{t::Other.C|metadata}#" + read));
+        assertEquals(List.of("table_name,files", "desk.a,1", "desk.a,1"), p.query("|#I{t::Two.A|metadata}#->extend(~files:"
+                + " r|$r.batch_source_info->get('file_paths')->toMany(@String)->size())->select(~[table_name, files])")
+                .stream().map(HistoryLoads::said).toList());
+        assertEquals(List.of("n", "2"), p.query("|#I{t::Two.A}#" + at("t__Two", 1)
+                + "->join(#I{t::Two.A|metadata}#, JoinKind.INNER, {a, b|$a.ID == $b.table_batch_id})"
+                + "->groupBy(~[], ~n: r|$r.ID: y|$y->count())"), "beside the dataset's rows");
     }
 
     /** A delivery that comes again, by its caller's id or by its files, lands nothing and is answered with the batch it

@@ -109,7 +109,7 @@ abstract class HistorySnapshots {
 
     /** Random snapshots of one dataset, landed each way it can be declared. After each its open rows are what the
      *  snapshots so far say, and what a tab keeps of them, its counts what they changed, and a row that is as it was
-     *  keeps its version; at the end each batch still reads back as it was. */
+     *  keeps its version; at the end each batch still reads back as it was, in the table and by a query as of it. */
     @Test
     void eachBatchReadsBackAsItWas() throws Exception {
         HistoryLoads.Db database = on.database();
@@ -123,6 +123,7 @@ abstract class HistorySnapshots {
         Map<String, Integer> versions = new TreeMap<>();
         datasets.forEach(d -> open.put(d, new TreeMap<>()));
         List<Map<String, List<String>>> was = new ArrayList<>();
+        List<Map<String, List<String>>> answered = new ArrayList<>();
         for (int batch = 1; batch <= on.sent(12); batch++) {
             Map<String, String> snapshot = snapshot(random);
             String file = csv(snapshot);
@@ -157,11 +158,19 @@ abstract class HistorySnapshots {
                 assertEquals(now.get(d), sorted(tab.rows(rows(d, OPEN))), d + " in a tab, batch " + batch);
             }
             was.add(now);
+            Map<String, List<String>> current = new TreeMap<>();
+            for (String d : datasets) {
+                current.put(d, p.query(read(d, "->latest()")));
+                assertEquals(now.get(d).size() + 1, current.get(d).size(), d + " queried after batch " + batch);
+            }
+            answered.add(current);
         }
         for (String d : datasets) {
             for (int batch = 1; batch <= was.size(); batch++) {
                 assertEquals(was.get(batch - 1).get(d), sorted(p.rows(rows(d, "lake_in_id <= " + batch
                         + " AND lake_out_id >= " + batch))), d + " at batch " + batch);
+                assertEquals(answered.get(batch - 1).get(d), p.query(read(d, HistoryLoads.at("t__Snap", batch))),
+                        d + " queried as of batch " + batch);
             }
             assertEquals(List.of(String.valueOf(versions.get(d))), p.rows("SELECT count(*) FROM " + d));
         }
@@ -170,6 +179,12 @@ abstract class HistorySnapshots {
     }
 
     static final String OPEN = "lake_out_id = 999999999";
+
+    /** The query of a dataset's rows that {@code which} keeps, its own columns, in the order of its key. */
+    private static String read(String dataset, String which) {
+        return "|#I{t::Snap." + dataset + "}#" + which + "->select(~[P, ID, N, NAME, AT, PX])->sort([~P->ascending(),"
+                + " ~ID->ascending()])";
+    }
 
     /** The query of a dataset's rows, each as its file writes it. */
     static String rows(String dataset, String where) {

@@ -221,12 +221,33 @@ class IngestAccessorTest {
         refused("|#I{m::Nope.TRADES}#", "#I{m::Nope.TRADES}#", "m::Nope", "does not declare");
         refused("|#I{m::DB.KEPT}#", "m::DB", "does not declare");
         refused("|#I{m::Feed.NOPE}#", "the ingest m::Feed has no dataset 'NOPE'", "TRADES", "QUOTES");
-        for (Qualifier q : Qualifier.values()) {
-            refused("|#I{m::Feed.QUOTES|" + q.word() + "}#", "#I{m::Feed.QUOTES|" + q.word() + "}#",
+        for (Qualifier q : List.of(Qualifier.INCOMING, Qualifier.INCOMING_MILESTONED)) {
+            refused("|#I{m::Feed.QUOTES|" + q.word() + "}#", "#I{m::Feed.QUOTES|" + q.word() + "}#", "materialized view",
                     "without '|" + q.word() + "'");
         }
-        refused("|#I{m::Feed.QUOTES|metadata}#", "the record of the dataset's batches");
-        refused("|#I{m::Feed.QUOTES|incoming}#", "materialized view");
+    }
+
+    /** A dataset's milestoned rows are its rows: legend-studio types the two alike, and lite keeps one table a
+     *  dataset. */
+    @Test
+    void aDatasetsMilestonedRowsAreItsRows() {
+        for (String dataset : List.of("m::Feed.QUOTES", "m::Feed.TRADES", "m::Risk.CAPS")) {
+            assertEquals(plan("|#I{" + dataset + "}#"), plan("|#I{" + dataset + "|milestoned}#"), dataset);
+        }
+        assertEquals(List.of(List.of(2L), List.of(3L)),
+                run("|#I{m::Feed.QUOTES|milestoned}#->latest()->select(~[ID])->sort(~ID->ascending())"));
+    }
+
+    /** The record of a dataset's batches, and its rows as of a batch, are a history target's: on a runtime, of which
+     *  lite cannot tell what it keeps, each is refused by name. */
+    @Test
+    void whatAHistoryTargetKeepsIsRefusedByNameOnARuntime() {
+        refused("|#I{m::Feed.QUOTES|metadata}#", "the record of the batches of the table QUOTES of m::Feed",
+                "runtime 'm::RT' is no deployment");
+        refused("|#I{m::Risk.CAPS}#->forVectorJSON('{\"m__Risk\": {\"batchId\": 1}}')",
+                "the table DESK.CAPS of m::Risk as it was at a batch", "runtime 'm::RT' is no deployment");
+        refused("|m::Quote.all()->project(~[id: x|$x.id])->forVectorJSON('{\"m__Feed\": {\"batchId\": 1}}')",
+                "where the read is written in its relation", "the class m::Quote");
     }
 
     private static String json(String value) {
