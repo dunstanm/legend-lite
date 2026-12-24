@@ -4,6 +4,8 @@
 package com.legend.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.legend.exec.Sessions;
 import com.legend.testbackend.Fixture;
@@ -77,5 +79,16 @@ class TableIsOneValueTest {
             assertEquals("[[3]]", rows(table + "->size()"));
         }
         assertEquals("[[a]]", rows("nd::Deal.all()->sortBy(d|$d.k)->first()->project([d|$d.k], ['k'])"));
+    }
+
+    /** {@code toOne()} at a query's end checks for exactly one row, so over the table {@code first()} answers it
+     *  raises where the table has several. */
+    @Test
+    void toOneAtTheEndStillChecksForOneRow() {
+        for (String table : TABLES) {
+            RuntimeException raised = assertThrows(RuntimeException.class, () -> rows(table + "->first()->toOne()"));
+            assertTrue(raised.getMessage().contains("to multiplicity [1]"), raised.getMessage());
+            assertEquals("[[a]]", rows(table.replace("all()", "all()->filter(d|$d.k == 'a')") + "->first()->toOne()"));
+        }
     }
 }
