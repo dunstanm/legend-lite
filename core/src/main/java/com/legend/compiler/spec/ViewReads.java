@@ -14,6 +14,7 @@ import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.compiler.spec.typed.TypedViewRelation;
+import com.legend.error.LakehouseFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.error.TypeInferenceException;
 import com.legend.model.IngestDefinition;
@@ -77,7 +78,7 @@ public final class ViewReads {
         String where = "the view " + view.name();
         function.eachNode(n -> {
             if (n instanceof TypedTableReference read && read.historyOf() != null) {
-                throw new NotImplementedException(com.legend.error.LakehouseFeature.MATERIALIZED_VIEWS, where
+                throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
                         + "'s function reads the record of a dataset's batches"
                         + " (|metadata), which a refresh does not read as of a batch yet");
             }
