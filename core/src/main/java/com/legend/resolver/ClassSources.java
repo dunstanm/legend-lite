@@ -962,9 +962,8 @@ public final class ClassSources {
         if (context.jsonSources() != null) {
             return context.jsonSources().get(classFqn);
         }
-        return java.util.Optional.ofNullable(context.runtimeFqn()).flatMap(ctx::findRuntime)
-                .flatMap(rt -> rt.jsonConnections().stream().filter(j -> j.className().equals(classFqn)).findFirst())
-                .map(com.legend.model.JsonModelConnection::url).orElse(null);
+        return ctx.jsonConnections(context.runtimeFqn()).stream().filter(j -> j.className().equals(classFqn))
+                .findFirst().map(com.legend.model.JsonModelConnection::url).orElse(null);
     }
 
     /** Whether the set of {@code classFqn} in {@code mappingFqn} is the one the normalizer made for the JSON connection
@@ -1016,6 +1015,16 @@ public final class ClassSources {
             throw new MappingResolutionException("class '" + classFqn
                     + "' is not mapped in mapping '" + mappingFqn + "'"
                     + ctx.mappingPoison(mappingFqn, classFqn).map(r -> " (" + r + ")").orElse(""), classFqn);
+        }
+
+        // the set the normalizer made of a runtime's JSON connection holds that runtime's document: another one the
+        // context gives the class is read in its place
+        if (binding instanceof MappingDefinition.ClassBinding.Relational set
+                && set.source() instanceof MappingDefinition.RelationalSource.Json made) {
+            String jsonUrl = jsonConnection(classFqn, context);
+            if (jsonUrl != null && !jsonUrl.equals(made.url())) {
+                return JsonSourceFrame.frame(ctx, mappingFqn, classFqn, jsonUrl, context);
+            }
         }
 
         // an OPERATION with several arms: the binding's FACT names them (the

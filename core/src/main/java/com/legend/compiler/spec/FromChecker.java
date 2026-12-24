@@ -138,8 +138,7 @@ final class FromChecker {
     /** The reader of a runtime written over {@code model}'s functions and declared runtimes. */
     static ExecutionContext.Reader reader(com.legend.compiler.element.ModelContext model) {
         return ExecutionContext.reader().overloads(model::findFunction).declaresModelConnection(
-                fqn -> !model.modelChains(fqn).isEmpty() || model.findRuntime(fqn)
-                        .filter(rt -> !rt.jsonConnections().isEmpty()).isPresent());
+                fqn -> !model.modelChains(fqn).isEmpty() || !model.jsonConnections(fqn).isEmpty());
     }
 
     /** Strip a {@code withMapping(M)} marker off the from-source spine,
