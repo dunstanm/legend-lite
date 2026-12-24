@@ -128,23 +128,6 @@ class ClassSourceTest {
     }
 
     @Test
-    @DisplayName("a model-to-model set is read where no runtime is named")
-    void composedWithNoRuntime() {
-        Ctx c = load("""
-            Class m::P { name: String[1]; }
-            Class m::Q { title: String[1]; }
-            ###Relational
-            Database s::DB ( Table T (NAME VARCHAR(50)) )
-            ###Mapping
-            Mapping m::M ( *m::P: Relational { ~mainTable [s::DB] T name: T.NAME }
-              *m::Q: Pure { ~src m::P title: $src.name } )
-            """);
-        ClassSource cs = c.sources().get("m::M", "m::Q", StoreResolver.Context.NONE);
-        assertEquals(List.of("title"), List.copyOf(cs.bindings().keySet()));
-        assertEquals("m::P", cs.over().classFqn());
-    }
-
-    @Test
     @DisplayName("unmapped class is a loud user-facing error naming class and mapping")
     void unmappedClassIsLoud() {
         Ctx c = load("""

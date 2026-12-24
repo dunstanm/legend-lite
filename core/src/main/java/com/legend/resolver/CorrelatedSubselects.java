@@ -541,8 +541,7 @@ private static @com.legend.base.Nullable List<String> parentEquiKeys(@com.legend
                 : Pipelines.materialize(cs.pipeline(), slotDemand, navDemand,
                         cs.classFqn(),
                         (al2, tc2) -> Pipelines.materialize(
-                                sources.navTarget(cs, tc2, ClassSources.stepOf(cs, al2),
-                                        InnerDemand.headOf(al2, navByHead)).pipeline(),
+                                sources.stepTarget(cs, tc2, ClassSources.stepOf(cs, al2)).pipeline(),
                                 java.util.Set.of(), tc2).pipeline());
         Map<String, Substitution.SubNav> subNavs = new LinkedHashMap<>();
         for (var e : navByHead.entrySet()) {
@@ -552,7 +551,7 @@ private static @com.legend.base.Nullable List<String> parentEquiKeys(@com.legend
             if (pfx == null || !(stepT instanceof TypedGetAll stg)) {
                 continue;
             }
-            ClassSource sub = sources.navTarget(cs, stg.classFqn(), stepN, e.getKey());
+            ClassSource sub = sources.stepTarget(cs, stg.classFqn(), stepN);
             subNavs.put(e.getKey(), new Substitution.SubNav(
                     pfx, sub.rowVar(), sub.bindings()));
         }
@@ -1565,7 +1564,7 @@ private static boolean referencesVar(TypedSpec n, String var) {
         }
         var stepN = java.util.Objects.requireNonNull(navSteps.get(alias), "navSteps.get(alias)");
         return stepN.target() instanceof com.legend.compiler.spec.typed.TypedGetAll g
-                ? sources.navTarget(parent, g.classFqn(), stepN, seg) : null;
+                ? sources.stepTarget(parent, g.classFqn(), stepN) : null;
     }
 
 record CompositeChain(TypedSpec pipeline,

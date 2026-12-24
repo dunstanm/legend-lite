@@ -35,8 +35,6 @@ import java.util.Map;
  *                   (LinkedHashMap: declaration order is load-bearing); a
  *                   {@code TypedRefusal} for a property that cannot be read
  * @param rowType    the pipeline's output row schema
- * @param over       the source a model-to-model set is composed over, its
- *                   source class's; null for a set that reads its own rows
  * @param context    what it was read in: the mapping and runtime, the chain,
  *                   the JSON connections, and the constructed tree whose
  *                   instances it reads as inline rows. Every navigation
@@ -52,7 +50,6 @@ public record ClassSource(
         String rowVar,
         Map<String, TypedSpec> bindings,
         Type.RelationType rowType,
-        @com.legend.base.Nullable ClassSource over,
         String composedPrefix,
         @com.legend.base.Nullable String castGate,
         StoreResolver.Context context) {
@@ -61,7 +58,6 @@ public record ClassSource(
      * synthesized here over its members, or a concatenated-navigation
      * union head). */
     public static final String UNION_SET_ID = "union";
-
 
     public ClassSource {
         bindings = Collections.unmodifiableMap(new LinkedHashMap<>(bindings));
@@ -73,16 +69,7 @@ public record ClassSource(
      * do not conform were made to RAISE by the chain's gate filter. */
     public ClassSource withCastGate(@com.legend.base.Nullable String gate) {
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, rowVar,
-                bindings, rowType, over, composedPrefix, gate, context);
-    }
-
-    ClassSource(String mappingFqn, String classFqn,
-            @com.legend.base.Nullable String setId, TypedSpec pipeline,
-            String rowVar, Map<String, TypedSpec> bindings,
-            Type.RelationType rowType,
-            @com.legend.base.Nullable ClassSource over, StoreResolver.Context context) {
-        this(mappingFqn, classFqn, setId, pipeline, rowVar, bindings,
-                rowType, over, "", null, context);
+                bindings, rowType, composedPrefix, gate, context);
     }
 
     /** A FLATTENED (re-rooted) source: this class's own physical columns
@@ -91,35 +78,16 @@ public record ClassSource(
      * (the depth leg, 2026-09-02). Empty on a root source. */
     public ClassSource withComposedPrefix(String prefix) {
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, rowVar,
-                bindings, rowType, over, prefix, castGate, context);
+                bindings, rowType, prefix, castGate, context);
     }
 
-    /** A source composed over no other (relational sets, synthesized
-     * unions) — consumers requiring source identity fall back to
-     * structural checks (audit 24 F4). */
+    /** A source with no composed prefix and no cast gate. */
     ClassSource(String mappingFqn, String classFqn,
             @com.legend.base.Nullable String setId,
             TypedSpec pipeline, String rowVar,
             Map<String, TypedSpec> bindings, Type.RelationType rowType,
             StoreResolver.Context context) {
         this(mappingFqn, classFqn, setId, pipeline, rowVar, bindings,
-                rowType, null, context);
-    }
-
-    /** The mapping that {@code step}, a navigate step of this source's pipeline, finds its target in: that of the
-     *  innermost source holding the step, for a composed source keeps the steps of the one it is over. */
-    String mappingOf(com.legend.compiler.spec.typed.TypedNavigate step) {
-        return over != null && Pipelines.outerNavSteps(over.pipeline()).values().stream()
-                .anyMatch(s -> s.alias().equals(step.alias()) && s.target().equals(step.target()))
-                ? over.mappingOf(step) : mappingFqn;
-    }
-
-    /** The mapping that {@code sourceClass}, the class of a source this one is composed over, is read in. */
-    String mappingOfSource(String sourceClass) {
-        if (over == null) {
-            throw new IllegalStateException("resolver bug: '" + classFqn + "' in '" + mappingFqn
-                    + "' is composed over no source of class '" + sourceClass + "'");
-        }
-        return over.classFqn().equals(sourceClass) ? over.mappingFqn() : over.mappingOfSource(sourceClass);
+                rowType, "", null, context);
     }
 }

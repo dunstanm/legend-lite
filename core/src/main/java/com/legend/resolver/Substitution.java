@@ -26,12 +26,10 @@ import com.legend.compiler.spec.typed.TypedMap;
 import com.legend.compiler.spec.typed.TypedMilestonedAccess;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNewInstance;
-import com.legend.compiler.spec.typed.TypedNewInstanceCast;
 import com.legend.compiler.spec.typed.TypedProject;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
-import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayList;
@@ -2470,19 +2468,6 @@ final class Substitution {
                     return renameRowVar(leafExpr);
                 }
                 return assocLeaf(head, leaf);
-            }
-            if (inner instanceof TypedNewInstanceCast cast) {
-                // H5c cast-nav: the head registered as an UPSTREAM
-                // association hop whose AssocSub carries the cast
-                // target's COMPOSED bindings — dispatch like any assoc
-                if (target.assocs().containsKey(head)) {
-                    return assocLeaf(head, leaf);
-                }
-                CatalogFeature feature = ClassSources.classProperty(cast);
-                throw new NotImplementedException(feature,
-                        "navigation '$" + target.userVar()
-                        + "." + head + "." + leaf + "' crosses a MODEL-TO-MODEL"
-                        + " cast binding — not supported yet (H5c)");
             }
             throw new NotImplementedException("navigation through class-typed"
                     + " slot property '" + head + "' is not supported yet"

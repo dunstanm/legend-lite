@@ -283,7 +283,7 @@ final class UnionHeads {
                     + " '" + h0 + "' of '" + cs.classFqn()
                     + "' (a non-class navigate target) is not supported yet");
         }
-        ClassSource target = sources.navTarget(cs, tg.classFqn(), nav, h0);
+        ClassSource target = sources.stepTarget(cs, tg.classFqn(), nav);
         NavMaterializer.NavMat mat = navMaterializer.navTargetMaterialized(
                 temporal, target, tg.classFqn(), new ArrayList<>(navTails), h0, TemporalContext.NONE);
         TypedSpec tPipe = temporal.temporalTargetPipe(cs, target, h0,

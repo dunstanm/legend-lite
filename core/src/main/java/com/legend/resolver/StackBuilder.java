@@ -474,7 +474,7 @@ final class StackBuilder {
     private Map<String, TypedRefusal> refused(String classFqn, List<ClassSource> arms) {
         Map<String, TypedRefusal> out = new LinkedHashMap<>();
         for (ClassSource a : arms) {
-            if (a.over() == null) {
+            if (!sources.rowsOfAPureSet(a)) {
                 continue;
             }
             for (var e : a.bindings().entrySet()) {
@@ -1058,11 +1058,7 @@ final class StackBuilder {
             }
             boolean strictSub = !a.classFqn().equals(classFqn) && ctx.isSubtype(a.classFqn(), classFqn);
             for (var e : a.bindings().entrySet()) {
-                if (ClassMapping.isSubTypeColumn(e.getKey())
-                        || ClassMapping.isPrimaryKeyBinding(e.getKey())
-                        // each arm hands its rows on to a set of its own, which one lifted step cannot
-                        || Pipelines.unwrapToOne(e.getValue())
-                                instanceof com.legend.compiler.spec.typed.TypedNewInstanceCast) {
+                if (ClassMapping.isSubTypeColumn(e.getKey()) || ClassMapping.isPrimaryKeyBinding(e.getKey())) {
                     continue;
                 }
                 String slot = InnerDemand.navSlotAlias(e.getValue(), a.rowVar(), steps.keySet());

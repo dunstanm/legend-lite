@@ -184,7 +184,7 @@ final class AssociationJoins {
                 navSteps.get(alias));
         String targetClass = ((TypedGetAll)
                 nav.target()).classFqn();
-        ClassSource t = sources.navTarget(cs, targetClass, nav, head);
+        ClassSource t = sources.stepTarget(cs, targetClass, nav);
         Set<String> targetSlots = Pipelines.slotAliases(t.pipeline());
         Set<String> targetDemand = new LinkedHashSet<>();
         if (!targetSlots.isEmpty()) {
@@ -247,8 +247,7 @@ final class AssociationJoins {
                 : Pipelines.materialize(
                         tPipeline, targetDemand, tNavDemand, t.classFqn(),
                         (al2, tc2) -> Pipelines.materialize(
-                                sources.navTarget(t, tc2, ClassSources.stepOf(t, al2),
-                                        InnerDemand.headOf(al2, predNavAliases)).pipeline(),
+                                sources.stepTarget(t, tc2, ClassSources.stepOf(t, al2)).pipeline(),
                                 java.util.Set.of(), tc2).pipeline());
         Map<String, Substitution.SubNav> tSubNavs = new java.util.LinkedHashMap<>();
         for (var pne : predNavAliases.entrySet()) {
@@ -258,7 +257,7 @@ final class AssociationJoins {
             if (pfx == null || !(stepT instanceof TypedGetAll stg)) {
                 continue;
             }
-            ClassSource sub = sources.navTarget(t, stg.classFqn(), stepN, pne.getKey());
+            ClassSource sub = sources.stepTarget(t, stg.classFqn(), stepN);
             tSubNavs.put(pne.getKey(), new Substitution.SubNav(
                     pfx, sub.rowVar(), sub.bindings()));
         }
@@ -951,8 +950,7 @@ final class AssociationJoins {
                             if (deeper != null && navMaterializer != null) {
                                 NavMaterializer.NavMat nm = navMaterializer
                                         .navTargetMaterialized(temporal,
-                                                sources.navTarget(target, tcn, ClassSources.stepOf(target, aln),
-                                                        InnerDemand.headOf(aln, tailNavAliases)),
+                                                sources.stepTarget(target, tcn, ClassSources.stepOf(target, aln)),
                                                 tcn, deeper,
                                                 chainKey0 + "." + aln,
                                                 TemporalContext.NONE);
@@ -960,8 +958,7 @@ final class AssociationJoins {
                                 return nm.pipeline();
                             }
                             return Pipelines.materialize(
-                                    sources.navTarget(target, tcn, ClassSources.stepOf(target, aln),
-                                            InnerDemand.headOf(aln, tailNavAliases)).pipeline(),
+                                    sources.stepTarget(target, tcn, ClassSources.stepOf(target, aln)).pipeline(),
                                     java.util.Set.of(), tcn).pipeline();
                         });
         TypedSpec basePipe = temporal.temporalTargetPipe(cs, target, chainKey,
@@ -1045,7 +1042,7 @@ final class AssociationJoins {
             if (pfx3 == null || !(stepT3 instanceof TypedGetAll stg3)) {
                 continue;
             }
-            ClassSource sub3 = sources.navTarget(target, stg3.classFqn(), stepN3, tne.getKey());
+            ClassSource sub3 = sources.stepTarget(target, stg3.classFqn(), stepN3);
             NavMaterializer.NavMat deeper = tailMats.get(tne.getValue());
             Map<String, TypedSpec> subBindings = sub3.bindings();
             if (deeper != null && !deeper.slotPrefixes().isEmpty()) {

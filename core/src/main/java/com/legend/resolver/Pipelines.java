@@ -285,7 +285,7 @@ public final class Pipelines {
         return narrowed == cs.pipeline() ? cs
                 : new ClassSource(cs.mappingFqn(), cs.classFqn(), cs.setId(),
                         narrowed, cs.rowVar(), cs.bindings(), cs.rowType(),
-                        cs.over(), cs.context());
+                        cs.context());
     }
 
     /**
@@ -1275,8 +1275,6 @@ public final class Pipelines {
             // a mapping's refused property reads no row: it stays itself, refused where a query reads it
             // (StoreEscapees) -- never here, where a source's bindings are rewritten whether read or not
             case com.legend.compiler.spec.typed.TypedRefusal ignored -> n;
-            case com.legend.compiler.spec.typed.TypedNewInstanceCast cast -> cast.withChildren(List.of(
-                    rewriteRowReads(cast.source(), rowVar, prefixes, stripped, varRewrite)));
             default -> throw new IllegalStateException(
                     "resolver bug: row-read rewrite hit "
                             + n.getClass().getSimpleName()

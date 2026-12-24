@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 
 /** A model-to-model transform lite cannot compose refuses its own property alone: a query that does not read the
  *  property answers, and one that does is refused with the transform's reason, never as unmapped and never as null.
- *  {@code loudNick} is such a transform; when lite composes it, put here another it refuses. */
+ *  {@code loudNick} is such a transform: it computes with a property its source's own mapping leaves out. */
 @org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
 class M2MRefusedTransformTest {
 
@@ -41,6 +41,7 @@ class M2MRefusedTransformTest {
                 note: String[0..1];
                 shout: String[0..1];
                 alias: String[0..1];
+                made: String[0..1];
             }
 
             Class model::Card
@@ -69,9 +70,10 @@ class M2MRefusedTransformTest {
                 {
                     ~src model::RawPerson
                     name: $src.name,
-                    loudNick: ^model::RawPerson(name = $src.name, nick = $src.nick).nick,
+                    loudNick: $src.note->toOne()->toUpper(),
                     note: $src.note,
-                    shout: $src.note->toOne() + '!'
+                    shout: $src.note->toOne() + '!',
+                    made: ^model::RawPerson(name = $src.name, nick = $src.nick).nick
                 }
                 model::Card: Pure { ~src model::Person title: $src.name, loud: $src.loudNick }
             )
@@ -96,7 +98,7 @@ class M2MRefusedTransformTest {
                     ~src model::RawPerson
                     ~filter $src.name == 'Bob'
                     name: $src.name,
-                    loudNick: ^model::RawPerson(name = $src.name, nick = $src.nick).nick
+                    loudNick: $src.note->toOne()->toUpper()
                 }
             )
 
@@ -150,6 +152,12 @@ class M2MRefusedTransformTest {
     @Test
     void aQueryThatDoesNotReadItAnswers() {
         assertEquals(List.of("Ann", "Bob"), read("model::Person.all()->project(~[n: x | $x.name])", "test::People"));
+    }
+
+    /** An object the transform makes of the source's values is read like the values. */
+    @Test
+    void aTransformThatMakesAnObjectAnswers() {
+        assertEquals(List.of("ann", "bob"), read("model::Person.all()->project(~[n: x | $x.made])", "test::People"));
     }
 
     @Test

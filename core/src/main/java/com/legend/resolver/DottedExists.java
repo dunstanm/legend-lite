@@ -166,7 +166,7 @@ final class DottedExists {
                         || !sources.bindsTarget(parent, nav)) {
                     continue;
                 }
-                t = sources.navTarget(parent, tg.classFqn(), nav, leaf);
+                t = sources.stepTarget(parent, tg.classFqn(), nav);
                 Pipelines.Materialized tm = Pipelines.materialize(
                         t.pipeline(), Set.of(), t.classFqn());
                 TypedSpec p0 = tm.pipeline();
