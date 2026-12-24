@@ -91,12 +91,14 @@ class ServiceTestStoresTest {
         }
     }
 
-    /** The databases find a table by its name in any case, so names that differ in case alone are one table there. */
+    /** In one database a table's name has no case, and {@code main} (DuckDB, SQLite) or {@code PUBLIC} (H2) is the
+     *  default schema, so a name two stores share may be one table. */
     @Test
-    void aTableTwoOfTheStoresDeclareIsRefused() {
+    void aTableNameTwoOfTheStoresShareIsRefused() {
         String columns = " (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) ";
         for (String shared : List.of("Table PERSON" + columns, "Table Person" + columns,
-                "Schema default ( Table person" + columns + ")")) {
+                "Schema default ( Table person" + columns + ")", "Schema main ( Table PERSON" + columns + ")",
+                "Schema PUBLIC ( Table PERSON" + columns + ")")) {
             refused(MODEL.replace("Table FIRM (", shared + "Table FIRM ("));
         }
         refused(MODEL.replace("Database local::Firms\n(", "Database local::Shared ( Table Person" + columns
@@ -104,8 +106,8 @@ class ServiceTestStoresTest {
     }
 
     private static void refused(String model) {
-        String why = ": refused by name: the test data of local::People holds the table default.PERSON, which"
-                + " local::Firms declares too: the test runtime keeps both stores in one database";
+        String why = ": refused by name: the test data of local::People holds the table PERSON, and local::Firms"
+                + " declares one of that name: the test runtime keeps both stores in one database";
         assertEquals(List.of("local::Up" + why, "local::Down" + why),
                 verdicts(model, ServiceTestRunner.Sessions.FRESH_PER_TEST));
     }

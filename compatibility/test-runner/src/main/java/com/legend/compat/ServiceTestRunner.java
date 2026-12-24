@@ -598,25 +598,25 @@ public final class ServiceTestRunner implements AutoCloseable {
         out.add(new Provision(store, csv));
     }
 
-    /** Refuses {@code table}, given data as {@code store}'s, where another of {@code stores} declares it too:
-     *  legend-engine gives each store a database of its own, and here one database holds them all, so a read of the
-     *  other store's table would answer this one's rows. */
-    private void apart(List<String> stores, String store, String schema, String table) {
+    /** Refuses {@code table}, given data as {@code store}'s, where another of {@code stores} declares one of its name:
+     *  legend-engine gives each store a database of its own, and here one database holds them all, where a schema's
+     *  {@code PERSON} and another's {@code Person} may be one table (names have no case there, and the default schema
+     *  has a name of its own). Two tables of different names never are. */
+    private void apart(List<String> stores, String store, String table) {
         for (String other : stores) {
-            if (!other.equals(store) && declares(other, schema, table, new java.util.HashSet<>())) {
-                throw new Refused("the test data of " + store + " holds the table " + schema + "." + table + ", which "
-                        + other + " declares too: the test runtime keeps both stores in one database");
+            if (!other.equals(store) && declares(other, table, new java.util.HashSet<>())) {
+                throw new Refused("the test data of " + store + " holds the table " + table + ", and " + other
+                        + " declares one of that name: the test runtime keeps both stores in one database");
             }
         }
     }
 
-    /** Whether {@code store}, or one it includes, declares the table, its names' case aside: the databases find a table
-     *  by its name in any case. */
-    private boolean declares(String store, String schema, String table, java.util.Set<String> seen) {
+    /** Whether {@code store}, or one it includes, declares a table of the name {@code table}, in any schema and case. */
+    private boolean declares(String store, String table, java.util.Set<String> seen) {
         com.legend.model.DatabaseDefinition db = seen.add(store) ? ctx.findDatabase(store).orElse(null) : null;
-        return db != null && ("default".equalsIgnoreCase(schema) && holds(db.defaultSchemaTables(), table)
-                || db.schemas().stream().anyMatch(s -> s.name().equalsIgnoreCase(schema) && holds(s.tables(), table))
-                || db.includes().stream().anyMatch(i -> declares(i, schema, table, seen)));
+        return db != null && (holds(db.tables(), table)
+                || db.schemas().stream().anyMatch(s -> holds(s.tables(), table))
+                || db.includes().stream().anyMatch(i -> declares(i, table, seen)));
     }
 
     private static boolean holds(List<com.legend.model.DatabaseDefinition.TableDefinition> tables, String table) {
@@ -649,7 +649,7 @@ public final class ServiceTestRunner implements AutoCloseable {
         }
         for (Provision p : provisions) {
             for (Protocol.PRelationalCsvTable t : p.data().tables()) {
-                apart(stores, p.store(), t.schema(), t.table());
+                apart(stores, p.store(), t.table());
             }
         }
         StringBuilder csv = new StringBuilder();
