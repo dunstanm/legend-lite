@@ -10,8 +10,10 @@ import com.legend.compiler.spec.SpecCompiler;
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedNativeCall;
+import com.legend.compiler.spec.typed.TypedNavigate;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayList;
@@ -154,6 +156,9 @@ final class AssociationJoins {
     AssocJoin aggJoinMaterial(TemporalFrame temporal, ClassSource cs, String head, StoreResolver.Context context,
                                       Set<String> leaves,
                                       Set<List<String>> tgtNavPaths, String chainKey) {
+        if (SyntheticHeads.isValues(head)) {
+            return valueRows(temporal, cs, head);
+        }
         // synthetic identities (#fN/#cN) bind by their REAL property — the
         // raw lookup missed the navigate-slot route and fell into the
         // association route, which errors when the property is PM-mapped
@@ -169,7 +174,9 @@ final class AssociationJoins {
         // relation and the ctor leaves REBASE onto its row
         if (binding instanceof com.legend.compiler.spec.typed
                 .TypedNewInstance ctor) {
-            AssocJoin ea = embeddedAggJoin(temporal, cs, head, ctor, navSteps);
+            String slot = embeddedAggAlias(cs, ctor);
+            AssocJoin ea = slot == null ? null
+                    : joinedRows(temporal, cs, head, slot, ctor.classFqn(), ctor.properties());
             if (ea != null) {
                 return ea;
             }
@@ -299,6 +306,9 @@ final class AssociationJoins {
      * ASSOCIATION-DECLARED ends (modelJoin/XStore declare them on the
      * Association only): fall through to the end's own multiplicity. */
     boolean isToManyAssocHead(ClassSource cs, String head) {
+        if (SyntheticHeads.isValues(head)) {
+            return true;
+        }
         String real = SyntheticHeads.realHead(head);
         boolean toMany = ctx.findProperty(cs.classFqn(), real)
                 .map(pr -> !(pr.multiplicity()
@@ -312,6 +322,9 @@ final class AssociationJoins {
     }
 
     boolean isAssocOrNavHead(ClassSource cs, String head) {
+        if (SyntheticHeads.isValues(head)) {
+            return true;
+        }
         String real = SyntheticHeads.realHead(head);
         TypedSpec binding = cs.bindings().get(real);
         if (binding != null) {
@@ -353,32 +366,75 @@ final class AssociationJoins {
         return reads.size() == 1 ? reads.iterator().next() : null;
     }
 
-    /** Aggregation material for an EMBEDDED head: pseudo target source =
-     * the slot's raw target pipeline; bindings = the ctor leaves REBASED
+    /** The rows a list of values is gathered from: the joined table's where a value is read off one of them alone, else
+     *  the object's own with the joins in, found again by its key. */
+    private AssocJoin valueRows(TemporalFrame temporal, ClassSource cs, String head) {
+        String property = SyntheticHeads.realHead(head);
+        TypedSpec each = synthetics.valueOf(head);
+        Set<String> aliases = new LinkedHashSet<>(Pipelines.navSteps(cs.pipeline()).keySet());
+        aliases.addAll(Pipelines.slotAliases(cs.pipeline()));
+        Set<String> joins = new LinkedHashSet<>();
+        CorrelatedSubselects.collectAliasReads(each, cs.rowVar(), aliases, joins);
+        AssocJoin joined = joins.size() != 1 ? null
+                : joinedRows(temporal, cs, head, joins.iterator().next(), cs.classFqn(), Map.of(property, each));
+        if (joined != null) {
+            return joined;
+        }
+        OwnRows own = ownRowsWith(temporal, cs, cs.classFqn(), property, joins,
+                Type.requireRelationSchema(cs.pipeline().info().type()));
+        Type.RelationType row = Type.requireRelationSchema(own.pipeline().info().type());
+        String var = "_own";
+        TypedSpec value = own.value(each, cs, new com.legend.compiler.spec.typed.TypedVariable(var,
+                new ExprType(row, com.legend.compiler.element.type.Multiplicity.Bounded.ONE)));
+        ClassSource rows = new ClassSource(cs.mappingFqn(), cs.classFqn(), null, own.pipeline(), var,
+                Map.of(property, value), row, cs.context());
+        return new AssocJoin(prefixFor(head, cs), rows, own.pipeline(), row, own.sameObject(), Map.of(), Map.of(), null,
+                onFormOf(own.pipeline(), own.sameObject()), false);
+    }
+
+    /** An object's own rows with joins in, and the condition that finds the object's among them. */
+    record OwnRows(Pipelines.Materialized rows, TypedLambda sameObject) {
+
+        TypedSpec pipeline() {
+            return rows.pipeline();
+        }
+
+        /** An expression over the object's row, read off one of these. */
+        TypedSpec value(TypedSpec n, ClassSource cs, com.legend.compiler.spec.typed.TypedVariable row) {
+            return Pipelines.rewriteRowReads(n, cs.rowVar(), rows.slotPrefixes(), rows.stripped(), v -> row);
+        }
+    }
+
+    /** The rows a list whose elements an expression computes is gathered from, where the expression reads the object's
+     *  own columns or several joins' rows. An object no join leads on from has one row, whose joined columns are null,
+     *  as a query's column has it. */
+    OwnRows ownRowsWith(TemporalFrame temporal, ClassSource cs, String owner, String property, Set<String> joins,
+            Type.RelationType objectRow) {
+        List<String> keys = RelationalRootForm.primaryKeyColumns(cs.classFqn(), cs.pipeline(), cs.mappingFqn(), ctx);
+        if (keys.isEmpty() || temporal.temporalStrategy(cs.classFqn()) != null
+                || Pipelines.containsConcatenate(cs.pipeline())
+                || !Pipelines.slotAliases(cs.pipeline()).containsAll(joins)
+                || !objectRow.columns().stream().map(Type.Column::name).toList().containsAll(keys)) {
+            throw new NotImplementedException(CatalogFeature.JOIN_CHAIN, "property '" + property + "' of class '" + owner
+                    + "' is a list of computed values, gathered over the object's own rows by its primary key: not"
+                    + " supported yet for an object without one, a dated object or a union's");
+        }
+        Pipelines.Materialized own = Pipelines.materialize(cs.pipeline(),
+                Pipelines.closeOverConditions(cs.pipeline(), joins), cs.classFqn());
+        return new OwnRows(own, pkEqualityCond(keys, objectRow,
+                Type.requireRelationSchema(own.pipeline().info().type())));
+    }
+
+    /** Aggregation material for what ONE JOIN leads to, an EMBEDDED head's leaves or a list's values: pseudo target
+     * source = the slot's raw target pipeline; bindings = the leaves REBASED
      * from {@code $row.alias.col} onto the target row (leaves reading the
      * parent row directly are omitted — loud at aggColFor if demanded);
-     * condition = the slot predicate, unchanged. */
-    private @com.legend.base.Nullable AssocJoin embeddedAggJoin(TemporalFrame temporal, ClassSource cs,
-            String head, com.legend.compiler.spec.typed.TypedNewInstance ctor,
-            java.util.Map<String, com.legend.compiler.spec.typed
-                    .TypedNavigate> navSteps) {
-        var joinSlots = Pipelines.joinSlots(cs.pipeline());
-        String alias = embeddedAggAlias(cs, ctor);
-        if (alias == null) {
-            return null;
-        }
-        TypedSpec tPipe;
-        TypedLambda stepCond;
-        if (navSteps.containsKey(alias)) {
-            var nav = navSteps.get(alias);
-            tPipe = nav.target();
-            stepCond = (TypedLambda) nav.predicate();
-        } else {
-            var slot = java.util.Objects.requireNonNull(
-                    joinSlots.get(alias));
-            tPipe = slot.target();
-            stepCond = slot.condition();
-        }
+     * condition = the slot predicate, unchanged. Null where no leaf rebases. */
+    private @com.legend.base.Nullable AssocJoin joinedRows(TemporalFrame temporal, ClassSource cs, String head,
+            String alias, String classFqn, Map<String, TypedSpec> leaves) {
+        Pipelines.Joined joined = Pipelines.joined(cs.pipeline(), alias);
+        TypedSpec tPipe = joined.target();
+        TypedLambda stepCond = joined.condition();
         Type.RelationType tRow = Type.relationSchema(tPipe.info().type());
         if (tRow == null) {
             return null;
@@ -390,7 +446,7 @@ final class AssociationJoins {
         var tVarInfo = new ExprType(tRow,
                 com.legend.compiler.element.type.Multiplicity.Bounded.ONE);
         Map<String, TypedSpec> bnd = new java.util.LinkedHashMap<>();
-        for (var e : ctor.properties().entrySet()) {
+        for (var e : leaves.entrySet()) {
             TypedSpec r = rebaseAliasReads(e.getValue(), cs.rowVar(), alias,
                     tv, tVarInfo);
             if (r != null) {
@@ -400,10 +456,13 @@ final class AssociationJoins {
         if (bnd.isEmpty()) {
             return null;
         }
-        ClassSource t = new ClassSource(cs.mappingFqn(), ctor.classFqn(),
+        ClassSource t = new ClassSource(cs.mappingFqn(), classFqn,
                 null, tPipe, tv, bnd, tRow, cs.context());
-        TypedSpec tPipe0 = temporal.temporalTargetPipe(cs, t, head,
-                temporal.applyJoinTemporalFilters(tPipe, t, Map.of()));
+        // a list's values come from a table no class dates: its own blocks do, as any joined table's
+        TypedSpec tPipe0 = SyntheticHeads.isValues(head)
+                ? temporal.stampByOwnBlocks(tPipe, temporal.root(), "join target")
+                : temporal.temporalTargetPipe(cs, t, head,
+                        temporal.applyJoinTemporalFilters(tPipe, t, Map.of()));
         tPipe0 = synthetics.applyToPipe(head, tPipe0, (p, pred) ->
                 CorrelatedSubselects.predFilteredPipe(p, t, Map.of(),
                         Map.of(), pred));
@@ -418,7 +477,7 @@ final class AssociationJoins {
     /** {@code $row.alias.col} reads become {@code $tv.col}; any OTHER
      * read rooted at {@code rowVar} (a parent column, a different alias)
      * makes the leaf unrebasable — null. */
-    private static @com.legend.base.Nullable TypedSpec rebaseAliasReads(TypedSpec n, String rowVar,
+    static @com.legend.base.Nullable TypedSpec rebaseAliasReads(TypedSpec n, String rowVar,
             String alias, String tv, ExprType tVarInfo) {
         boolean[] bad = {false};
         TypedSpec out = rebaseWalk(n, rowVar, alias, tv, tVarInfo, bad);
@@ -761,6 +820,22 @@ final class AssociationJoins {
     AssocJoin associationJoin(TemporalFrame temporal, ClassSource cs, String head, StoreResolver.Context context,
                                       boolean forExists, Set<String> demandedLeaves) {
         return associationJoin(temporal, cs, head, context, forExists, demandedLeaves, head);
+    }
+
+    /** What the object a navigation of {@code cs} leads to is read through; null where {@code head} is none. */
+    @com.legend.base.Nullable ClassSource targetOf(ClassSource cs, String head) {
+        String real = SyntheticHeads.realHead(head);
+        if (cs.bindings().containsKey(real)) {
+            return sources.sourceAt(cs, List.of(head));
+        }
+        var assoc = ctx.findAssociationOf(cs.classFqn(), real).orElse(null);
+        if (assoc == null) {
+            return null;
+        }
+        String target = (assoc.property1().propertyName().equals(real) ? assoc.property1() : assoc.property2())
+                .targetClassFqn();
+        return sources.get(cs.mappingFqn(), target, predicateMaterial(cs, assoc, real, target).targetSetId(),
+                cs.context());
     }
 
     /** {@code chainKey}: the dotted path prefix this hop sits at — the

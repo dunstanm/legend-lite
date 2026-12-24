@@ -1523,6 +1523,11 @@ public final class ClassSources {
                                     d, srcVar, inner, classFqn, mappingFqn,
                                     false)).toList(),
                             ma.sweep(), ma.info());
+            case TypedNativeCall c when ValueLists.readsWhole(ctx, c, srcVar, inner) ->
+                    throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "model-to-model binding"
+                            + " of '" + classFqn + "' in '" + mappingFqn + "' reads whole, with '"
+                            + c.callee().qualifiedName() + "', a list of values its source gathers through joins: not"
+                            + " supported yet");
             case TypedNativeCall c ->
                     c.withChildren(c.args().stream().map(a -> substituteSourceReads(a,
                                     srcVar, inner, classFqn, mappingFqn, false)).toList());

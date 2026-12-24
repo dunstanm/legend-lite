@@ -66,7 +66,7 @@ final class SyntheticHeads {
      * {@code #cN} convention lives in this record.
      */
     record JoinIdentity(String prop, Kind kind, int seq) {
-        enum Kind { PLAIN, FILTERED, DATED, CONCAT, POSITIONAL, UNION }
+        enum Kind { PLAIN, FILTERED, DATED, CONCAT, POSITIONAL, UNION, VALUES }
 
         JoinIdentity {
             if (prop.indexOf('#') >= 0) {
@@ -94,6 +94,7 @@ final class SyntheticHeads {
                 case 'c' -> Kind.CONCAT;
                 case 'p' -> Kind.POSITIONAL;
                 case 'u' -> Kind.UNION;
+                case 'v' -> Kind.VALUES;
                 default -> throw new IllegalStateException(
                         "malformed synthetic head (resolver bug): " + head);
             };
@@ -117,6 +118,7 @@ final class SyntheticHeads {
                 // a UNION head has NO real property: its branches are
                 // whole navigation chains parked in unionSpecs
                 case UNION -> prop + "#u" + seq;
+                case VALUES -> prop + "#v" + seq;
             };
         }
     }
@@ -133,6 +135,29 @@ final class SyntheticHeads {
     boolean hasPred(String head) {
         return preds.containsKey(head) || branchPreds.containsKey(head)
                 || corrPreds.containsKey(head) || positional.containsKey(head);
+    }
+
+    /** Whether the head stands for the rows of a list of values ({@code #vN}). */
+    static boolean isValues(String head) {
+        return JoinIdentity.of(head).kind() == JoinIdentity.Kind.VALUES;
+    }
+
+    /** The rows the list of values {@code prop} is gathered from, as a navigation of its own: {@code each} is one
+     *  row's value, over the row of the object the list belongs to. */
+    String parkValues(String prop, TypedSpec each) {
+        for (var e : values.entrySet()) {
+            if (realHead(e.getKey()).equals(prop) && e.getValue().equals(each)) {
+                return e.getKey();
+            }
+        }
+        String synth = new JoinIdentity(prop, JoinIdentity.Kind.VALUES, count++).encoded();
+        values.put(synth, each);
+        return synth;
+    }
+
+    /** One row's value of the list {@code head} stands for. */
+    TypedSpec valueOf(String head) {
+        return java.util.Objects.requireNonNull(values.get(head), head);
     }
 
     /** The positional pick parked on {@code head} ({@code #pN}), or null. */
@@ -1872,6 +1897,9 @@ final class SyntheticHeads {
      * pass, finally built). */
     private final Map<String, TypedLambda> corrPreds =
             new java.util.LinkedHashMap<>();
+
+    /** VALUES heads ({@code #vN}) → one row's value, over the row of the object the list belongs to. */
+    private final Map<String, TypedSpec> values = new LinkedHashMap<>();
 
     /** POSITIONAL heads ({@code #pN}) → the picked index k. */
     private final Map<String, Integer> positional = new LinkedHashMap<>();

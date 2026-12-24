@@ -103,9 +103,10 @@ final class CorrelatedSubselects {
             String key = entry.getKey();
             int dot = key.indexOf('.');
             if (dot < 0) {
-                aggMaterials.put(key,
+                AssociationJoins.AssocJoin rows =
                         assocMaterial.aggJoinMaterial(temporal, cs, key,
-                                context, leaves, mapperPaths));
+                                context, leaves, mapperPaths);
+                aggMaterials.put(key, SyntheticHeads.isValues(key) ? reached(cs, rows) : rows);
                 continue;
             }
             // CHAIN-AGG key (mid.final — the aggScan chain arm): the MID
@@ -115,13 +116,13 @@ final class CorrelatedSubselects {
             // like the depth-1 route).
             String mid = key.substring(0, dot);
             String fin = key.substring(dot + 1);
-            AssociationJoins.AssocJoin midAj = assocMaterial.aggJoinMaterial(
+            AssociationJoins.AssocJoin midAj = reached(cs, assocMaterial.aggJoinMaterial(
                     temporal, cs, mid, context, java.util.Set.of(),
-                    java.util.Set.of());
+                    java.util.Set.of()));
             chainMidsOut.put(key, midAj);
-            aggMaterials.put(key,
+            aggMaterials.put(key, reached(midAj.target(),
                     assocMaterial.aggJoinMaterial(temporal, midAj.target(),
-                            fin, context, leaves, mapperPaths));
+                            fin, context, leaves, mapperPaths)));
         }
         return aggMaterials;
     }
@@ -136,18 +137,13 @@ final class CorrelatedSubselects {
      * hop's LEFT join with a chain-private prefix and re-point the FINAL
      * hop's parent-side condition reads onto it; the caller's grouped
      * subselect then keys/joins back against the mid hop's row exactly
-     * like a depth-1 parent. Filter-position and outer-correlated chain
-     * predicates stay LOUD (their isolation shapes are not built). */
+     * like a depth-1 parent. Outer-correlated chain predicates stay LOUD
+     * (their isolation shape is not built). */
     ChainMidFold foldChainMid(ClassSource cs, String head,
             AssociationJoins.AssocJoin aj, AssociationJoins.AssocJoin midAj,
-            boolean filterPos, SyntheticHeads synthetics, TypedSpec withJoins,
+            SyntheticHeads synthetics, TypedSpec withJoins,
             Set<String> usedChainPrefixes, @com.legend.base.Nullable String frameName) {
         String chainFinal = head.substring(head.indexOf('.') + 1);
-        if (filterPos) {
-            throw new NotImplementedException("aggregate over the chained"
-                    + " navigation '" + SyntheticHeads.realHead(chainFinal)
-                    + "' in filter position is not supported yet");
-        }
         if (synthetics.correlatedPred(chainFinal) != null) {
             throw new NotImplementedException("aggregate over the chained"
                     + " navigation '" + SyntheticHeads.realHead(chainFinal)
@@ -1063,10 +1059,11 @@ private static boolean referencesVar(TypedSpec n, String var) {
                 collectVarNamesInto(b, mFree);
             }
             mFree.removeAll(d.mapper().parameters());
-            if (!mFree.isEmpty()) {
+            // the joined row carries the parent's columns, a target's rows alone do not
+            if (!mFree.isEmpty() && corrTp == null) {
                 throw new NotImplementedException(
                         "computed aggregate mapper over navigation '"
-                                + head + "' reads outer variable(s) "
+                                + SyntheticHeads.displayName(head) + "' reads outer variable(s) "
                                 + mFree + " — outer-correlated mapper"
                                 + " bodies are not supported yet");
             }
@@ -2393,7 +2390,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
                 aggOut.computeIfAbsent(e.getKey(), k -> new ArrayList<>())
                         .add(new StoreResolver.AggDemand(d.node(), d.leaf(),
                                 d.mapper(), d.orderKey(), d.orderAsc(),
-                                true));
+                                e.getKey().indexOf('.') < 0));
             }
         }
     }
@@ -2452,9 +2449,9 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
                 }
                 List<String> srcPath =
                         Substitution.pathOf(mapSrc, userVar);
-                if (srcPath != null && srcPath.size() == 1
-                        && toManyHead.test(cs, srcPath.get(0))) {
-                    aggOut.computeIfAbsent(srcPath.get(0),
+                if (srcPath != null && (srcPath.size() == 1 && toManyHead.test(cs, srcPath.get(0))
+                        || srcPath.size() == 2 && chainHead(srcPath, mapSrc, cs, toManyHead, bareHead))) {
+                    aggOut.computeIfAbsent(String.join(".", srcPath),
                                     k -> new ArrayList<>())
                             .add(new StoreResolver.AggDemand(nc, null, tmap.mapper(),
                                     mOrder, mAsc));
@@ -2598,7 +2595,8 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
                         + " BEHIND a to-one head is not supported yet"
                         + " (study #12 — the silent-eaten-aggregate class)");
             }
-            if (path == null && containsToManyCrossing(nc.args().get(0), userVar, cs, toManyHead)) {
+            if (path == null && containsToManyCrossing(nc.args().get(0), userVar, cs, toManyHead,
+                    bareHead)) {
                 throw new NotImplementedException("aggregate '"
                         + nc.callee().qualifiedName() + "' over an expression"
                         + " containing a to-many navigation is not supported yet");
@@ -2652,13 +2650,7 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
             Set<List<String>> bareOut,
             java.util.function.BiPredicate<ClassSource, String> toManyHead,
             java.util.function.BiPredicate<ClassSource, String> bareHead) {
-        if (path == null || path.size() < 3 || !isElidingReducer(nc)
-                || toManyHead.test(cs, path.get(0))
-                || !bareHead.test(cs, path.get(0))
-                || (nc.args().get(0).info().multiplicity()
-                        instanceof com.legend.compiler.element.type
-                                .Multiplicity.Bounded cm
-                        && Integer.valueOf(1).equals(cm.upper()))) {
+        if (path == null || path.size() < 3 || !chainHead(path, nc.args().get(0), cs, toManyHead, bareHead)) {
             return false;
         }
         TypedLambda chainTail = tailMapperOf(nc.args().get(0), userVar, 2);
@@ -2673,6 +2665,16 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
                     toManyHead, bareHead);
         }
         return true;
+    }
+
+    /** Whether the path goes to one object by a navigation of its own and reaches many behind it. */
+    private static boolean chainHead(List<String> path, TypedSpec reached, ClassSource cs,
+            java.util.function.BiPredicate<ClassSource, String> toManyHead,
+            java.util.function.BiPredicate<ClassSource, String> bareHead) {
+        return !toManyHead.test(cs, path.get(0)) && bareHead.test(cs, path.get(0))
+                && Substitution.embeddedPartialOf(cs.bindings().get(SyntheticHeads.realHead(path.get(0)))) == null
+                && !(reached.info().multiplicity() instanceof com.legend.compiler.element.type.Multiplicity.Bounded m
+                        && Integer.valueOf(1).equals(m.upper()));
     }
 
     /** VALUE-POSITION fan-out (task #78 step 2): a BARE ->map over a
@@ -2811,19 +2813,28 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
     }
 
 
-    /** Any {@code $p.<toManyHead>.<...>} read anywhere under {@code n}. */
+    /** Any {@code $p.<toManyHead>.<...>} read anywhere under {@code n}, or a read of many behind a navigation to one;
+     *  an aggregate below is a demand of its own. */
     static boolean containsToManyCrossing(TypedSpec n, String userVar,
             ClassSource cs,
-            java.util.function.BiPredicate<ClassSource, String> toManyHead) {
+            java.util.function.BiPredicate<ClassSource, String> toManyHead,
+            java.util.function.BiPredicate<ClassSource, String> bareHead) {
         List<String> path = Substitution.pathOf(n, userVar);
-        if (path != null && path.size() >= 2 && toManyHead.test(cs, path.get(0))) {
+        if (path != null && path.size() >= 2
+                && (toManyHead.test(cs, path.get(0)) || chainHead(path, n, cs, toManyHead, bareHead))) {
             return true;
         }
-        if (n instanceof TypedLambda l && l.parameters().contains(userVar)) {
+        List<String> rows = n instanceof TypedMap m ? Substitution.pathOf(m.source(), userVar) : null;
+        if (rows != null && (rows.size() == 1 && toManyHead.test(cs, rows.get(0))
+                || rows.size() == 2 && chainHead(rows, ((TypedMap) n).source(), cs, toManyHead, bareHead))) {
+            return true;
+        }
+        if (n instanceof TypedLambda l && l.parameters().contains(userVar)
+                || n instanceof TypedNativeCall c && isAggregate(c)) {
             return false;
         }
         for (TypedSpec c : n.children()) {
-            if (containsToManyCrossing(c, userVar, cs, toManyHead)) {
+            if (containsToManyCrossing(c, userVar, cs, toManyHead, bareHead)) {
                 return true;
             }
         }

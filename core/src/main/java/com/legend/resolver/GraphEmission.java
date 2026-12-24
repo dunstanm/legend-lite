@@ -758,21 +758,6 @@ final class GraphEmission {
         return n;
     }
 
-    /**
-     * A TO-MANY PRIMITIVE leaf as a BARE-VALUE child: the navigate slot's
-     * target relation, correlated on the parent row exactly like
-     * {@link #correlatedGraphChild}, aggregating the single column's raw
-     * values (TypedSerializeGraph.bareValue).
-     */
-    private TypedSerializeGraph.Child primitiveArrayChild(ClassSource cs, String property,
-            TypedSpec targetPipeline, TypedLambda cond,
-            TypedPropertyAccess colRead,
-            String parentRowVar, Type.RelationType parentRowType) {
-        return primitiveArrayChild(cs, property, targetPipeline, cond, colRead,
-                parentRowVar, parentRowType,
-                java.util.function.UnaryOperator.identity());
-    }
-
     /** A TO-MANY PRIMITIVE leaf ($row.<slot>.COL through a to-many
      * navigate/join slot): reading it as a joined scalar EXPLODES the
      * parent rows — the engine serializes ["abc","def"] per parent. The
@@ -815,48 +800,49 @@ final class GraphEmission {
                         Pipelines.materialize(tcs.pipeline(),
                                 java.util.Set.of(), mtg.classFqn())
                                 .pipeline());
-                TypedSpec hopVar = new TypedPropertyAccess(mma.source(),
-                        mma.property(), mma.info());
-                return primitiveArrayChild(cs, keyOf(node), tPipe,
-                        mNavP.predicate(),
-                        new TypedPropertyAccess(hopVar, mcp.property(),
-                                mcp.info()),
-                        rowVar, rowType);
+                return primitiveArrayChild(cs, keyOf(node), tPipe, mNavP.predicate(), mcp,
+                        row -> new TypedPropertyAccess(row, mcp.property(), mcp.info()), rowVar, rowType);
             }
         }
-        if (!(inner instanceof TypedPropertyAccess colPa
-                && colPa.source() instanceof TypedPropertyAccess slotPa
-                && slotPa.source() instanceof TypedVariable slotV
-                && slotV.name().equals(cs.rowVar())
-                && (declaredMany
-                        || !(colPa.info().multiplicity()
-                                instanceof com.legend.compiler.element.type
-                                        .Multiplicity.Bounded b1
-                                && Integer.valueOf(1).equals(b1.upper()))))) {
-            return null;
-        }
-        var navPrim = Pipelines.outerNavSteps(cs.pipeline())
-                .get(slotPa.property());
-        if (navPrim != null) {
-            return primitiveArrayChild(cs, keyOf(node), navPrim.target(),
-                    navPrim.predicate(), colPa, rowVar, rowType);
-        }
-        var slotPrim = Pipelines.joinSlots(cs.pipeline())
-                .get(slotPa.property());
-        if (slotPrim != null) {
-            return primitiveArrayChild(cs, keyOf(node), slotPrim.target(),
-                    slotPrim.condition(), colPa, rowVar, rowType);
-        }
-        return null;
+        return valueList(cs, cs.classFqn(), node, inner, rowVar, rowType,
+                temporal.temporalStrategy(cs.classFqn()) == null ? TemporalContext.NONE : temporal.root());
     }
 
-    /** {@code valueWrap} rebuilds any per-element wrapper calls
-     * (toString/datePart chains) over the correlated child-row read. */
+    /** A property's list of values read through joins ({@link InnerDemand#valueListSlots}), or null where the
+     *  property is not one; the table a join leads to is read at {@code dates}, those the object is read at. */
+    private TypedSerializeGraph.@com.legend.base.Nullable Child valueList(ClassSource cs, String owner,
+            TypedGraphTree node, TypedSpec value, String rowVar, Type.RelationType rowType, TemporalContext dates) {
+        Set<String> slots = InnerDemand.valueListSlots(cs, ctx, owner, node.property(), value);
+        if (slots.isEmpty()) {
+            return null;
+        }
+        TypedSpec each = ValueLists.eachMapped(ctx, value);
+        String alias = slots.iterator().next();
+        if (slots.size() == 1 && ValueLists.noneOfNoRow(each, cs.rowVar())) {
+            Pipelines.Joined join = Pipelines.joined(cs.pipeline(), alias);
+            return primitiveArrayChild(cs, keyOf(node), temporal.stampByOwnBlocks(join.target(), dates, "join target"),
+                    join.condition(), value, row -> java.util.Objects.requireNonNull(
+                            AssociationJoins.rebaseAliasReads(each, cs.rowVar(), alias, row.name(), row.info()),
+                            node.property()), rowVar, rowType);
+        }
+        if (!dates.isEmpty()) {
+            throw new NotImplementedException(CatalogFeature.JOIN_CHAIN, "property '" + node.property() + "' of class '"
+                    + owner + "' is a list of values computed over the object's own row: not supported yet for a dated"
+                    + " object");
+        }
+        AssociationJoins.OwnRows own = assocMaterial.ownRowsWith(temporal, cs, owner, node.property(), slots, rowType);
+        return primitiveArrayChild(cs, keyOf(node), own.pipeline(), own.sameObject(), value,
+                row -> own.value(each, cs, row), rowVar, rowType);
+    }
+
+    /**
+     * A list of values as a child of its own: the rows a join leads to, correlated on the parent row like
+     * {@link #correlatedGraphChild}'s, one element a row, its value made from the row's variable.
+     */
     private TypedSerializeGraph.Child primitiveArrayChild(ClassSource cs, String property,
-            TypedSpec target, TypedLambda join,
-            TypedPropertyAccess colRead,
-            String parentRowVar, Type.RelationType parentRowType,
-            java.util.function.UnaryOperator<TypedSpec> valueWrap) {
+            TypedSpec target, TypedLambda join, TypedSpec read,
+            java.util.function.Function<TypedVariable, TypedSpec> element,
+            String parentRowVar, Type.RelationType parentRowType) {
         CorrelatedSubselects.CompositeChain way = corrSubs.reached(cs, join, target);
         TypedLambda cond = way.orientedCond();
         TypedSpec targetPipeline = StackBuilder.demandForCondition(way.pipeline(), cond, 1);
@@ -886,18 +872,25 @@ final class GraphEmission {
         // this mint lacked it): bump past any name the child value or
         // the correlation could capture
         Set<String> pcParams = new LinkedHashSet<>();
-        PipelineWalks.collectLambdaParams(colRead, pcParams);
+        PipelineWalks.collectLambdaParams(read, pcParams);
         pcParams.addAll(corr.parameters());
         String childVar;
         do {
             childVar = "_r" + freshVar.getAsInt();
         } while (pcParams.contains(childVar));
-        TypedSpec value = valueWrap.apply(new TypedPropertyAccess(
-                new TypedVariable(childVar,
-                        new ExprType(targetRow,
-                                com.legend.compiler.element.type
-                                        .Multiplicity.Bounded.ONE)),
-                colRead.property(), colRead.info()));
+        TypedSpec value = element.apply(new TypedVariable(childVar,
+                new ExprType(targetRow, com.legend.compiler.element.type.Multiplicity.Bounded.ONE)));
+        if (!(value instanceof TypedPropertyAccess && value.info().multiplicity()
+                instanceof com.legend.compiler.element.type.Multiplicity.Bounded held && held.lower() == 1)) {
+            // a row that holds no value gives no element; what an expression declares is not what a joined row holds
+            var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
+            childRel = new TypedFilter(childRel, new TypedLambda(List.of(childVar),
+                    List.of(new TypedNativeCall(new Callees(ctx).isNotEmpty(), List.of(value),
+                            ExprType.one(Type.Primitive.BOOLEAN))),
+                    new ExprType(new Type.FunctionType(List.of(new Type.Param(targetRow, one)),
+                            new Type.Param(Type.Primitive.BOOLEAN, one)), one)),
+                    childRel.info(), TypedFilter.Stamp.NONE);
+        }
         // one row gives one element of the list, whatever the path to it says of them all
         var fnType = new Type.FunctionType(
                 List.of(new Type.Param(targetRow,
@@ -911,7 +904,7 @@ final class GraphEmission {
                                         .Multiplicity.Bounded.ONE)));
         TypedSerializeGraph node = new TypedSerializeGraph(childRel, childVar,
                 List.of(leaf), List.of(), /*arrayWrap*/ true, /*bareValue*/ true,
-                colRead.info());
+                read.info());
         return new TypedSerializeGraph.Child(property, node);
     }
 
@@ -1967,71 +1960,13 @@ final class GraphEmission {
                         + "' is class-typed through a non-ctor binding —"
                         + " not supported yet");
             }
-            // a TO-MANY PRIMITIVE leaf reading a join slot (the Inline
-            // splice's authorId: @Book_Authorship | ... over String[*]):
-            // the inline read would take ONE joined row — the engine
-            // serializes the AGGREGATED array; same correlated emission
-            // as the top-level to-many slot-read arm
-            // single-arg WRAPPER CALLS peel for detection and REBUILD
-            // over the correlated child row (authorId:
-            // toString(@Book_Authorship | ...) — per-element scalar fns)
-            TypedSpec peeled2 = ei;
-            java.util.List<TypedNativeCall> wraps2 = new ArrayList<>();
-            while (peeled2 instanceof TypedNativeCall wc2
-                    && wc2.args().size() == 1) {
-                wraps2.add(wc2);
-                peeled2 = wc2.args().get(0);
-            }
-            // the guard is the DECLARED property multiplicity (the
-            // Inline-splice read types per COLUMN — [0..1] — masking the
-            // property's [*])
-            var declProp2 = ctx.findProperty(childClass, c.property())
-                    .orElse(null);
-            boolean many2 = declProp2 != null && !(declProp2.multiplicity()
-                    instanceof com.legend.compiler.element.type
-                            .Multiplicity.Bounded dm2
-                    && Integer.valueOf(1).equals(dm2.upper()));
-            if (many2 && peeled2 instanceof TypedPropertyAccess colPa2
-                    && colPa2.source() instanceof TypedPropertyAccess slotPa2
-                    && slotPa2.source() instanceof TypedVariable sv2
-                    && sv2.name().equals(cs.rowVar())) {
-                java.util.function.UnaryOperator<TypedSpec> rewrap =
-                        v0 -> {
-                            TypedSpec out2 = v0;
-                            for (int wi = wraps2.size() - 1; wi >= 0; wi--) {
-                                TypedNativeCall w3 = wraps2.get(wi);
-                                out2 = w3.withChildren(List.of(out2));
-                            }
-                            return out2;
-                        };
-                // the hop's date context WINDOWS the correlated target
-                // (authors($businessDate): unstamped it collects every
-                // version row — the 5002 leak)
-                TemporalContext hc3 = temporal.contextAt(node.property(),
-                        childClass, TemporalContext.NONE);
-                java.util.function.UnaryOperator<TypedSpec> window3 =
-                        t3 -> !hc3.isEmpty()
-                                && temporal.temporalStrategy(childClass)
-                                        != null
-                                ? temporal.stampForClassOrDefer(t3, hc3,
-                                        childClass, node.property())
-                                : t3;
-                var navE = Pipelines.outerNavSteps(cs.pipeline())
-                        .get(slotPa2.property());
-                if (navE != null) {
-                    nested.add(primitiveArrayChild(cs, keyOf(c),
-                            window3.apply(navE.target()), navE.predicate(),
-                            colPa2, cs.rowVar(), rowT, rewrap));
-                    continue;
-                }
-                var slotE = Pipelines.joinSlots(cs.pipeline())
-                        .get(slotPa2.property());
-                if (slotE != null) {
-                    nested.add(primitiveArrayChild(cs, keyOf(c),
-                            window3.apply(slotE.target()), slotE.condition(),
-                            colPa2, cs.rowVar(), rowT, rewrap));
-                    continue;
-                }
+            // the hop's date context windows the rows a list of values is gathered from (authors($businessDate):
+            // unstamped it collects every version row)
+            TypedSerializeGraph.Child values = valueList(cs, childClass, c, ei, cs.rowVar(), rowT,
+                    temporal.contextAt(node.property(), childClass, TemporalContext.NONE));
+            if (values != null) {
+                nested.add(values);
+                continue;
             }
             var lFn = new Type.FunctionType(
                     List.of(new Type.Param(rowT,
@@ -2832,17 +2767,25 @@ final class GraphEmission {
                 || t == Type.Primitive.STRICT_DATE;
     }
 
-    private static java.util.Set<String> leafSlotDemand(ClassSource child,
-            TypedGraphTree node) {
+    private java.util.Set<String> leafSlotDemand(ClassSource child, TypedGraphTree node) {
         java.util.Set<String> universe =
                 Pipelines.slotAliases(child.pipeline());
         java.util.Set<String> out = new java.util.LinkedHashSet<>();
-        if (universe.isEmpty()) {
-            return out;
+        if (!universe.isEmpty()) {
+            leafSlotDemand(child, child.classFqn(), child.bindings(), node.children(), universe, out);
         }
-        for (TypedGraphTree c : node.children()) {
-            TypedSpec b = child.bindings().get(c.property());
-            if (b == null) {
+        return out;
+    }
+
+    private void leafSlotDemand(ClassSource child, String owner, Map<String, TypedSpec> bindings,
+            List<TypedGraphTree> leaves, Set<String> universe, Set<String> out) {
+        for (TypedGraphTree c : leaves) {
+            TypedSpec b = bindings.get(c.property());
+            if (b == null || !InnerDemand.valueListSlots(child, ctx, owner, c.property(), b).isEmpty()) {
+                continue;
+            }
+            if (b instanceof TypedNewInstance embedded) {
+                leafSlotDemand(child, embedded.classFqn(), embedded.properties(), c.children(), universe, out);
                 continue;
             }
             collectAliasReads(b, child.rowVar(), universe, out);
@@ -2857,7 +2800,6 @@ final class GraphEmission {
                 }
             }
         }
-        return out;
     }
 
     private static void collectAliasReads(TypedSpec n, String rowVar,

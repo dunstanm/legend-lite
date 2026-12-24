@@ -224,6 +224,23 @@ public final class Pipelines {
         return out;
     }
 
+    /** The rows a join of the pipeline leads to, and the condition that joins them to the object's own. */
+    record Joined(TypedSpec target, TypedLambda condition) {
+    }
+
+    /** The join {@code alias} names in {@code pipeline}: a navigation's step, or a slot. */
+    static Joined joined(TypedSpec pipeline, String alias) {
+        TypedNavigate step = outerNavSteps(pipeline).get(alias);
+        if (step != null) {
+            return new Joined(step.target(), step.predicate());
+        }
+        TypedJoinSlot slot = joinSlots(pipeline).get(alias);
+        if (slot == null) {
+            throw new IllegalStateException("resolver bug: '" + alias + "' names no join of the pipeline");
+        }
+        return new Joined(slot.target(), slot.condition());
+    }
+
     static Set<String> slotAliases(TypedSpec pipeline) {
         Set<String> out = new LinkedHashSet<>();
         collectSlotAliases(pipeline, out);

@@ -145,6 +145,7 @@ public final class StoreResolver {
     private final AssociationJoins assocMaterial;
     private final CorrelatedSubselects corrSubs;
     private final DottedExists dottedExists;
+    private final ValueLists valueLists;
     private final NavProvenance navProvenance;
     private final ChainDispatch chainDispatch;
     /** THE per-resolution temporal frame (root context + chain specs +
@@ -182,6 +183,7 @@ public final class StoreResolver {
                 synthetics);
         this.corrSubs = new CorrelatedSubselects(sources, assocMaterial);
         this.dottedExists = new DottedExists(sources, assocMaterial, ctx, synthetics, corrSubs);
+        this.valueLists = new ValueLists(ctx, assocMaterial);
         this.navProvenance = new NavProvenance(sources, assocMaterial,
                 callees::coalesce);
         this.corrSubs.setOwnStepSplicer(navProvenance::spliceOwnStep);
@@ -1795,7 +1797,7 @@ public final class StoreResolver {
             if (op instanceof TypedFilter f) {
                 for (TypedSpec b : f.predicate().body()) {
                     InnerDemand.memberScan(b, f.predicate().parameters().get(0), cs,
-                            filterPaths, this::isToManyAssocHead);
+                            filterPaths, this::isToManyAssocHead, this::isAssocOrNavHead);
                     InnerDemand.existsKindScan(b,
                             f.predicate().parameters().get(0), cs,
                             this::isToManyAssocHead, false);
@@ -1826,7 +1828,8 @@ public final class StoreResolver {
             for (List<String> path : paths) {
                 TypedSpec binding = cs.bindings().get(SyntheticHeads.realHead(path.get(0)));
                 if (binding != null) {
-                    CorrelatedSubselects.collectAliasReads(binding, cs.rowVar(), slotAliases, demanded);
+                    CorrelatedSubselects.collectAliasReads(InnerDemand.readAlong(path, binding), cs.rowVar(),
+                            slotAliases, demanded);
                 }
             }
         }
@@ -2322,7 +2325,7 @@ public final class StoreResolver {
             AssociationJoins.AssocJoin midAj = chainMids.get(head);
             if (midAj != null && aj != null) {
                 var cmf = corrSubs.foldChainMid(cs, head, aj, midAj,
-                        filterPos, synthetics, withJoins, usedChainPrefixes,
+                        synthetics, withJoins, usedChainPrefixes,
                         ViewFrames.frameNameOf(ctx, midAj.target()));
                 withJoins = cmf.withJoins();
                 aj = cmf.aj();
@@ -3171,6 +3174,7 @@ public final class StoreResolver {
         TypedGetAll g = phase1.getAll();
         context = phase1.context();
         ClassSource cs0 = phase1.cs();
+        top = valueLists.gathered(ops, top, cs0);
 
         // 2. Demand scan over ALL the chain's user lambdas (one funnel with
         //    the substitution — they cannot drift), close over slot

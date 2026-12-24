@@ -5,6 +5,7 @@ package com.legend.resolver;
 
 import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.element.type.Type;
 
 /**
  * The platform callees the resolver SYNTHESIZES calls to (join
@@ -39,6 +40,17 @@ final class Callees {
                 .stream().filter(f -> f.parameters().size() == 1)
                 .findFirst().orElseThrow(() -> new IllegalStateException(
                         "resolver bug: no toString(Any) registration"));
+    }
+
+    /** The {@code count} of a collection. */
+    TypedFunction count() {
+        var fns = ctx.findFunction(com.legend.builtin.Pure.COUNT__ANY_MANY.qualifiedName()).stream()
+                .filter(f -> f.parameters().size() == 1
+                        && !Type.isRelation(f.parameters().get(0).type())).toList();
+        if (fns.size() != 1) {
+            throw new IllegalStateException("resolver bug: expected one count of a collection");
+        }
+        return fns.get(0);
     }
 
     TypedFunction bool(String n2) {

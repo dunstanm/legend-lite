@@ -94,53 +94,72 @@ final class InnerDemand {
             ClassSource cs,
             com.legend.compiler.element.ModelContext ctx,
             java.util.Set<java.util.List<String>> projectionPaths) {
+        treeDemandPaths(tree, cs, ctx, cs.classFqn(), cs.bindings(), List.of(), projectionPaths);
+    }
+
+    private static void treeDemandPaths(List<com.legend.compiler.spec.typed.TypedGraphTree> tree, ClassSource cs,
+            com.legend.compiler.element.ModelContext ctx, String owner, java.util.Map<String, TypedSpec> bindings,
+            List<String> way, Set<List<String>> projectionPaths) {
         for (com.legend.compiler.spec.typed.TypedGraphTree node : tree) {
-            if (node.children().isEmpty()) {
-                if (!manyPrimSlotLeaf(cs, ctx, node.property())) {
-                    projectionPaths.add(java.util.List.of(node.property()));
-                }
-            } else if (Substitution.embeddedPartialOf(cs.bindings()
-                    .get(node.property())) != null) {
-                for (com.legend.compiler.spec.typed.TypedGraphTree sub
-                        : node.children()) {
-                    projectionPaths.add(java.util.List.of(
-                            node.property(), sub.property()));
-                }
+            TypedSpec binding = bindings.get(node.property());
+            List<String> path = new ArrayList<>(way);
+            path.add(node.property());
+            var part = node.children().isEmpty() ? null : Substitution.embeddedPartialOf(binding);
+            if (part != null) {
+                treeDemandPaths(node.children(), cs, ctx, part.classFqn(), part.properties(), path, projectionPaths);
+            } else if ((node.children().isEmpty() || !way.isEmpty())
+                    && valueListSlots(cs, ctx, owner, node.property(), binding).isEmpty()) {
+                projectionPaths.add(List.copyOf(path));
             }
         }
     }
 
-    /** A TO-MANY PRIMITIVE leaf reading a column THROUGH a join slot
-     * ({@code $row.<slot>.OTHER_NAME}, declared {@code String[*]}): it
-     * takes the CORRELATED per-root aggregation arm — demanding the slot
-     * would FAN the base out one row per value (engine: otherNames
-     * serializes {@code ["abc","def"]} per person). */
-    private static boolean manyPrimSlotLeaf(ClassSource cs,
-            com.legend.compiler.element.ModelContext ctx, String prop) {
-        TypedSpec b0 = cs.bindings().get(prop);
-        var dp0 = ctx.findProperty(cs.classFqn(), prop).orElse(null);
-        if (b0 == null || dp0 == null
-                || dp0.type() instanceof com.legend.compiler.element.type
-                        .Type.ClassType
-                || (dp0.multiplicity() instanceof com.legend.compiler.element
-                        .type.Multiplicity.Bounded mb0
-                        && Integer.valueOf(1).equals(mb0.upper()))) {
-            return false;
+    /** The joins a list of values is gathered through: a property declared a list whose elements are the joined rows',
+     *  a column of theirs or an expression a row. A fetch gathers them by a subquery of its own, for the joins in the
+     *  object's own row would repeat the object. Empty where the property is not one. */
+    static Set<String> valueListSlots(ClassSource cs, com.legend.compiler.element.ModelContext ctx,
+            String owner, String property, @com.legend.base.Nullable TypedSpec binding) {
+        var declared = ctx.findProperty(owner, property).orElse(null);
+        if (binding == null || declared == null || toOne(declared.multiplicity())
+                || declared.type() instanceof com.legend.compiler.element.type.Type.ClassType) {
+            return Set.of();
         }
-        TypedSpec bb = b0;
-        if (bb instanceof TypedNativeCall w && w.args().size() == 1
-                && com.legend.builtin.Pure.isToOneCall(w.callee().qualifiedName())) {
-            bb = w.args().get(0);
+        TypedSpec value = binding instanceof TypedNativeCall w && w.args().size() == 1
+                && com.legend.builtin.Pure.isToOneCall(w.callee().qualifiedName()) ? w.args().get(0) : binding;
+        Set<String> aliases = new LinkedHashSet<>(Pipelines.navSteps(cs.pipeline()).keySet());
+        aliases.addAll(Pipelines.slotAliases(cs.pipeline()));
+        Set<String> read = new LinkedHashSet<>();
+        return readsARow(value, value, cs.rowVar(), aliases, read) ? read : Set.of();
+    }
+
+    /** What a path reads of its head's binding: inside an embedded object, the property it goes to. */
+    static TypedSpec readAlong(List<String> path, TypedSpec binding) {
+        for (String step : path.subList(1, path.size())) {
+            var part = Substitution.embeddedPartialOf(binding);
+            TypedSpec property = part == null ? null : part.properties().get(SyntheticHeads.realHead(step));
+            if (property == null) {
+                return binding;
+            }
+            binding = property;
         }
-        return bb instanceof TypedPropertyAccess pa1
-                && pa1.source() instanceof TypedPropertyAccess mid
-                && mid.source()
-                        instanceof com.legend.compiler.spec.typed.TypedVariable v
-                && v.name().equals(cs.rowVar())
-                && (Pipelines.navSteps(cs.pipeline())
-                                .containsKey(mid.property())
-                        || Pipelines.slotAliases(cs.pipeline())
-                                .contains(mid.property()));
+        return binding;
+    }
+
+    /** Whether the value is computed a joined row at a time: a column of one, or an expression over such columns, not
+     *  over the list of them. */
+    private static boolean readsARow(TypedSpec n, TypedSpec value, String rowVar, Set<String> aliases,
+            Set<String> read) {
+        if (n instanceof TypedPropertyAccess column && column.source() instanceof TypedPropertyAccess slot
+                && slot.source() instanceof com.legend.compiler.spec.typed.TypedVariable v && v.name().equals(rowVar)
+                && aliases.contains(slot.property())) {
+            read.add(slot.property());
+            return n == value || toOne(n.info().multiplicity());
+        }
+        return n.children().stream().allMatch(c -> readsARow(c, value, rowVar, aliases, read));
+    }
+
+    private static boolean toOne(com.legend.compiler.element.type.Multiplicity m) {
+        return m instanceof com.legend.compiler.element.type.Multiplicity.Bounded b && b.isToOne();
     }
 
     private InnerDemand() {
@@ -857,7 +876,8 @@ final class InnerDemand {
      */
     static void memberScan(TypedSpec n, String userVar, ClassSource cs,
             Set<List<String>> out,
-            java.util.function.BiPredicate<ClassSource, String> isToManyAssocHead) {
+            java.util.function.BiPredicate<ClassSource, String> isToManyAssocHead,
+            java.util.function.BiPredicate<ClassSource, String> isAssocOrNavHead) {
         if (n instanceof TypedNativeCall mc
                 && mc.args().size() == 2) {
             com.legend.model.FunctionId key = mc.callee().id();
@@ -871,13 +891,13 @@ final class InnerDemand {
                         ? Substitution.pathOf(coll, userVar) : null;
                 if (cp != null && cp.size() == 2 && isToManyAssocHead.test(cs, cp.get(0))) {
                     out.add(List.of(cp.get(0)));
-                    memberScan(other, userVar, cs, out, isToManyAssocHead);
+                    memberScan(other, userVar, cs, out, isToManyAssocHead, isAssocOrNavHead);
                     return;
                 }
             }
         }
         scanTdsContainsFns(n, userVar,
-                (b, pv) -> memberScan(b, pv, cs, out, isToManyAssocHead));
+                (b, pv) -> memberScan(b, pv, cs, out, isToManyAssocHead, isAssocOrNavHead));
         // FILTER-POSITION to-many aggregate (audit 9's join-explosion
         // hazard): the node routes through the AGG DEMAND SCAN (the same
         // parent-copy grouped-subselect machinery as projection position —
@@ -891,7 +911,7 @@ final class InnerDemand {
                 && CorrelatedSubselects.isAggregate(ac)
                 && CorrelatedSubselects.containsToManyCrossing(
                         ac.args().get(0), userVar, cs,
-                        isToManyAssocHead)) {
+                        isToManyAssocHead, isAssocOrNavHead)) {
             return;
         }
         List<String> path = Substitution.pathOf(n, userVar);
@@ -902,7 +922,7 @@ final class InnerDemand {
             return;
         }
         for (TypedSpec c : n.children()) {
-            memberScan(c, userVar, cs, out, isToManyAssocHead);
+            memberScan(c, userVar, cs, out, isToManyAssocHead, isAssocOrNavHead);
         }
     }
 }
