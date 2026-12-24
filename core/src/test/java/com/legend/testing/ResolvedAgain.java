@@ -23,7 +23,8 @@ import java.util.Set;
  * under its owner's imports: the test of "born resolved". Nothing resolves a body after phase E, so a name the
  * resolver would still change (a bare type, a call without its names) is one the model would carry unresolved. A body
  * phase E only lifted (a derived property, a constraint, a service's query) is the user's text, which phase D
- * resolved under the scope it was written in, and is not asked.
+ * resolved under the scope it was written in, and is not asked. One text it would change is right as written: a
+ * view's, inside the mapping that reads it, which is resolved in its database's section and not the mapping's.
  */
 public final class ResolvedAgain {
 

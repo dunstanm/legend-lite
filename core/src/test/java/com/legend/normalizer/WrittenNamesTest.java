@@ -5,7 +5,6 @@ package com.legend.normalizer;
 
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
-import com.legend.compiler.element.TypedFunction;
 import com.legend.model.ParsedModel;
 import com.legend.protocol.PureComposer;
 import com.legend.testing.ResolvedAgain;
@@ -34,9 +33,8 @@ class WrittenNamesTest {
         ModelContext ctx = Compiler.buildModel(parsed);
         ResolvedAgain.Found found = ResolvedAgain.over(parsed, ctx);
         assertEquals(List.of(), found.changed());
-        List<TypedFunction> functions = ctx.findFunction(function);
-        assertEquals(1, functions.size(), function);
-        return PureComposer.valueSpecification(functions.get(0).body().orElseThrow().get(0), PureComposer.Style.PRETTY);
+        assertEquals(1, ctx.findFunction(function).size(), function);
+        return statement(ctx, function);
     }
 
     @Test
@@ -79,6 +77,61 @@ class WrittenNamesTest {
                 """, "m::M$class$m::P");
 
         assertTrue(text.contains("get("), text);
+    }
+
+    private static final String READS_THE_VIEW = """
+            ###Pure
+            Class m::P { n: Integer[1]; }
+            function f::twice(x: Integer[1]): Integer[1] { $x * 2 }
+            ###Mapping
+            import f::*;
+            Mapping m::M ( m::P: Relational { ~mainTable [m::DB] V  n: [m::DB] V.n } )
+            """;
+
+    private static final String VIEW_OVER_A_PLATFORM_FUNCTION = """
+            ###Relational
+            Database m::DB
+            (
+              Table T (ID INT PRIMARY KEY, N INT, PAYLOAD JSON)
+              View V ( id: T.ID PRIMARY KEY, n: get(T.PAYLOAD, 'n') )
+            )
+            """;
+
+    private static final String VIEW_OVER_A_FUNCTION_OF_THE_MODEL = """
+            ###Relational
+            Database m::DB
+            (
+              Table T (ID INT PRIMARY KEY, N INT, PAYLOAD JSON)
+              View V ( id: T.ID PRIMARY KEY, n: twice(T.N) )
+            )
+            """;
+
+    private static String statement(ModelContext ctx, String function) {
+        return PureComposer.valueSpecification(ctx.findFunction(function).get(0).body().orElseThrow().get(0),
+                PureComposer.Style.PRETTY);
+    }
+
+    @Test
+    void aPlatformFunctionAViewsTextNamesCarriesThePlatformsNames() {
+        String text = written(READS_THE_VIEW + VIEW_OVER_A_PLATFORM_FUNCTION, "m::DB$view$V");
+
+        assertTrue(text.contains("get("), text);
+    }
+
+    /** A database's section imports nothing, so a view's text is one text whichever mapping reads it. */
+    @Test
+    void aViewsTextIsResolvedInItsDatabasesSection_neverInTheReadingMappings() {
+        String model = READS_THE_VIEW + VIEW_OVER_A_FUNCTION_OF_THE_MODEL;
+        ModelContext ctx = Compiler.buildModel(com.legend.testing.Own.model(model));
+
+        for (String function : List.of("m::DB$view$V", "m::M$class$m::P")) {
+            String text = statement(ctx, function);
+            assertTrue(text.contains("twice(") && !text.contains("f::twice("), text);
+        }
+        List<String> refused = Compiler.compileFailures(model, com.legend.compiler.spec.edition.Edition.LITE).stream()
+                .map(e -> String.valueOf(e.getMessage())).toList();
+        assertTrue(refused.stream().anyMatch(m -> m.startsWith("in function 'm::DB$view$V': unknown function 'twice'")),
+                refused::toString);
     }
 
     @Test
