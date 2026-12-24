@@ -170,6 +170,19 @@ public interface ModelContext extends StoreLookups {
         return Optional.empty();
     }
 
+    /** Whether {@code dataset}, an ingest's, is a materialized view ({@code IngestDefinition.isView}). */
+    default boolean isView(com.legend.protocol.Protocol.PIngestDataset dataset) {
+        return com.legend.model.IngestDefinition.isView(dataset, read -> ingestMakes(read.database(), read.name()));
+    }
+
+    /** The materialized view a read of {@code table} ({@code VIEW}, or {@code SCHEMA.VIEW}) of {@code database} names:
+     *  the dataset of the store that has the name ({@code StoreLookups.findDatasetOwner}, the one order a name is looked
+     *  up in), where that is an ingest's view. The model keeps no table for a view, whose columns are its function's. */
+    default Optional<com.legend.model.IngestDefinition.View> findIngestView(String database, String table) {
+        return findDatasetOwner(database, table).flatMap(this::findIngest).flatMap(ingest -> ingest.dataset(table)
+                .filter(this::isView).map(d -> new com.legend.model.IngestDefinition.View(ingest, d)));
+    }
+
     /** The {@code ###Lakehouse} deployment for {@code fqn}, if present &mdash; what an environment lands, from where,
      *  on what ({@code planner.DeploymentPlanner}). */
     default Optional<com.legend.model.DeploymentDefinition> findDeployment(String fqn) {
