@@ -689,13 +689,13 @@ public sealed interface Type permits
                 throw new IllegalArgumentException(
                         "duplicate column '" + named.repeated() + "' in relation type");
             }
-            Columns dynamicNamed = Columns.of(dynamicColumns);
-            if (dynamicNamed.repeated() != null) {
+            dynamicColumns = List.copyOf(dynamicColumns);
+            String dynamicRepeated = dynamicColumns.isEmpty() ? null : Columns.of(dynamicColumns).repeated();
+            if (dynamicRepeated != null) {
                 throw new IllegalArgumentException(
-                        "duplicate dynamic (pivot template) column '" + dynamicNamed.repeated() + "'");
+                        "duplicate dynamic (pivot template) column '" + dynamicRepeated + "'");
             }
             columns = named;
-            dynamicColumns = dynamicNamed;
         }
 
         /** The column of exactly this name, or null. */

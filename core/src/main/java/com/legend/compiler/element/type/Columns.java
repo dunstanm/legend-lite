@@ -19,8 +19,6 @@ final class Columns extends AbstractList<Type.Column> implements RandomAccess {
     /** Up to this many columns, a name is compared with each column's; more are indexed. */
     private static final int FEW = 16;
 
-    private static final Columns NONE = new Columns(new Type.Column[0], null, null);
-
     private final Type.Column[] columns;
     private final @com.legend.base.Nullable Map<String, Type.Column> byName;
     private final @com.legend.base.Nullable String repeated;
@@ -37,9 +35,6 @@ final class Columns extends AbstractList<Type.Column> implements RandomAccess {
             return already;
         }
         int n = columns.size();
-        if (n == 0) {
-            return NONE;
-        }
         Type.Column[] own = new Type.Column[n];
         for (int i = 0; i < n; i++) {
             own[i] = Objects.requireNonNull(columns.get(i));
