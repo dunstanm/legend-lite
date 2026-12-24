@@ -1,5 +1,6 @@
 package com.legend.compiler.spec;
 
+import com.legend.builtin.NativeFn;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ResolvedNames;
 import com.legend.compiler.element.TypedFunction;
@@ -8,6 +9,8 @@ import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedNativeCall;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
@@ -17,7 +20,6 @@ import com.legend.protocol.Protocol;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.PackageableElementPtr;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 
@@ -106,31 +108,50 @@ final class ServiceChecks {
     }
 
     /** Refuse {@code sv} where its multi execution lists no executions and its query reads an execution environment by a
-     *  first key that is no variable: the execution's key is that variable. */
+     *  first key that is no variable: the execution's key is that variable. Read off the query as it is written, whose
+     *  typed form holds what an environment's {@code get} names and no {@code get}. */
     static void requireAVariableKey(ServiceDefinition sv, SpecCompiler specs) {
-        if (sv.multiExecution() != null && sv.multiExecution().executions() == null) {
-            requireAVariableKey(sv.functionBody(), specs, new java.util.HashMap<>());
+        if (sv.multiExecution() == null || sv.multiExecution().executions() != null
+                || !(sv.functionBody() instanceof LambdaFunction query)) {
+            return;
+        }
+        java.util.Map<String, ExprType> scope = new java.util.HashMap<>();
+        query.parameters().stream().filter(p -> p.type() != null)
+                .forEach(p -> scope.put(p.name(), specs.declaredParameterType(p)));
+        for (ValueSpecification statement : query.body()) {
+            requireAVariableKey(statement, scope, specs);
+            if (statement instanceof AppliedFunction let && ResolvedNames.form(let).orElse(null) == CoreFn.LET
+                    && let.parameters().size() == 2 && let.parameters().get(0) instanceof CString name) {
+                TypedSpec value = typed(let.parameters().get(1), scope, specs);
+                if (value != null) {
+                    scope.put(name.value(), value.info());
+                }
+            }
         }
     }
 
-    /** {@code lets}: the values of the lets before {@code read}, for an environment one holds. */
-    private static void requireAVariableKey(ValueSpecification read, SpecCompiler specs,
-            java.util.Map<String, ValueSpecification> lets) {
+    private static void requireAVariableKey(ValueSpecification read, java.util.Map<String, ExprType> scope,
+            SpecCompiler specs) {
+        // which get the call is, an environment's or a Map's, its receiver's type says
         if (read instanceof AppliedFunction get && get.parameters().size() > 1
                 && !(get.parameters().get(1) instanceof Variable)
-                && ResolvedNames.names(get, Pure.GET__EXECUTION_ENVIRONMENT_1__STRING_1.qualifiedName())) {
-            ValueSpecification of = get.parameters().get(0) instanceof Variable held ? lets.get(held.name())
-                    : get.parameters().get(0);
-            if (of instanceof PackageableElementPtr named
-                    && specs.ctx().findExecutionEnvironment(named.fullPath()).isPresent()) {
-                throw new ModelException(LegendCompileException.Phase.TYPE, CompileKind.SERVICE_MULTI_EXECUTION_KEY,
-                        List.of(named.fullPath()));
-            }
+                && ResolvedNames.names(get, Pure.GET__EXECUTION_ENVIRONMENT_1__STRING_1.qualifiedName())
+                && typed(get, scope, specs) instanceof TypedNativeCall call
+                && NativeFn.ResolverForm.of(call.callee().id()).orElse(null) == NativeFn.ResolverForm.ENVIRONMENT_GET) {
+            throw new ModelException(LegendCompileException.Phase.TYPE, CompileKind.SERVICE_MULTI_EXECUTION_KEY,
+                    List.of());
         }
-        read.children().forEach(child -> requireAVariableKey(child, specs, lets));
-        if (read instanceof AppliedFunction let && ResolvedNames.form(let).orElse(null) == CoreFn.LET
-                && let.parameters().size() == 2 && let.parameters().get(0) instanceof CString name) {
-            lets.put(name.value(), let.parameters().get(1));
+        read.children().forEach(child -> requireAVariableKey(child, scope, specs));
+    }
+
+    /** {@code code}, typed where {@code scope} is in scope; null where it has no type there: the query's own refusal,
+     *  which the compile check reports at the query's function, or a read of a lambda's parameter. */
+    private static @com.legend.base.Nullable TypedSpec typed(ValueSpecification code,
+            java.util.Map<String, ExprType> scope, SpecCompiler specs) {
+        try {
+            return specs.typeExpression(code, scope);
+        } catch (LegendCompileException | com.legend.error.NotImplementedException e) {
+            return null;
         }
     }
 

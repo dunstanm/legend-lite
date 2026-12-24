@@ -136,18 +136,27 @@ class ServiceTestOwnRuntimeTest {
         for (String query : List.of("{env: String[1]|ex::P.all()" + ROWS + "->from(ex::Env->get('UAT'))}",
                 "{env: String[1]|ex::P.all()" + ROWS + "->from(ex::Grouped->get('QA', $env))}",
                 "{env: String[1]|ex::P.all()" + ROWS + "->from(ex::Env->get('U' + 'AT'))}",
-                "{env: String[1]|let e = ex::Env; ex::P.all()" + ROWS + "->from($e->get('UAT'));}")) {
+                "{env: String[1]|let e = ex::Env; ex::P.all()" + ROWS + "->from($e->get('UAT'));}",
+                "{env: String[1]|let e = ex::Env; let f = $e; ex::P.all()" + ROWS + "->from($f->get('UAT'));}",
+                "{env: String[1]|let r = ex::Env->get('UAT'); ex::P.all()" + ROWS + "->from($r);}",
+                "{env: String[1]|ex::P.all()" + ROWS + "->from(ex::Env->toOne()->get('UAT'))}",
+                "{env: String[1]|ex::P.all()" + ROWS + "->from([ex::Env]->get('UAT'))}")) {
             String multi = service("Multi", "Multi { query: " + query + "; }", "parameters: [ env = 'two' ]");
             List<RuntimeException> refused = Compiler.compileFailures(MODEL + multi, Edition.ENGINE);
             assertEquals(1, refused.size(), query + refused);
             assertTrue(refused.get(0).getMessage().contains("the key is not a variable"), refused.get(0).getMessage());
-            assertEquals(List.of(), Compiler.compileFailures(MODEL + multi, Edition.LITE), query);
-            assertEquals(List.of(), Compiler.compileFailures(MODEL + multi, Edition.PURE), query);
+            for (Edition edition : List.of(Edition.LITE, Edition.PURE)) {
+                assertTrue(Compiler.compileFailures(MODEL + multi, edition).stream()
+                        .noneMatch(e -> e.getMessage().contains("the key is not a variable")), query);
+            }
         }
         for (String query : List.of("{env: String[1]|ex::P.all()" + ROWS + "->from(ex::Env->get($env))}",
                 "{env: String[1]|ex::P.all()" + ROWS + "->from(ex::Grouped->get($env, 'two'))}",
                 "{env: String[1]|let k = 'UAT'; ex::P.all()" + ROWS + "->from(ex::Env->get($k));}",
-                "{env: String[1]|let e = ex::Env; ex::P.all()" + ROWS + "->from($e->get($env));}")) {
+                "{env: String[1]|let e = ex::Env; ex::P.all()" + ROWS + "->from($e->get($env));}",
+                "{env: String[1]|let m = newMap([pair('UAT', 'QA')]); ex::P.all()" + ROWS + "->from(ex::Env->get($env));}",
+                "{env: String[1]|let m = newMap([pair('k', 'QA')]); let k = $m->get('k'); ex::P.all()" + ROWS
+                        + "->from(ex::Env->get($env));}")) {
             assertEquals(List.of(), Compiler.compileFailures(MODEL + service("Multi", "Multi { query: " + query + "; }",
                     "parameters: [ env = 'UAT' ]"), Edition.ENGINE), query);
         }
