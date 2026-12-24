@@ -228,3 +228,14 @@ is bound; the driver chooses only when (a table's release; its rows fetched once
 shared name by a message of the driver's own, from the landing's phase 3); it is given no planner, encodes no statement
 and reads no type to plan with (`DeephavenRequests`, on the branch until 2026-12-18 `DeephavenSteps`; witnessed byte for
 byte by `engine-client/test/deephaven-session.test.ts`).
+
+## Amended 2026-12-23: invariant 3's list gains a fourth case, (d) a clashed write's rerun
+
+On the user's word, with the shared DuckDB file (`docs/designs/2026-12-20-commons-pool.md`, departures (g) and (l)).
+They had asked: "what if we catch and retry a few times then throw if can't retry in short time", and answered "Yes" to
+the design built on it, then "Yes" to adding it to the documents that state the list.
+
+(d) **a clashed write's rerun**: DuckDB refuses the second of two writes that change one row at once and rolls it back
+whole; exec sends the plan's own statements again from the first, in a new transaction, six times at most
+(`ProgramRunner.bracketed`, `Statements.clashed`). It writes no text, and applies and tells nothing twice.
+`docs/TENET_CHARTER.md` A3 says what and why.

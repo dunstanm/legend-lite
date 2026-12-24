@@ -285,7 +285,7 @@ public final class Pipelines {
         return narrowed == cs.pipeline() ? cs
                 : new ClassSource(cs.mappingFqn(), cs.classFqn(), cs.setId(),
                         narrowed, cs.rowVar(), cs.bindings(), cs.rowType(),
-                        cs.sourceClass());
+                        cs.over(), cs.context());
     }
 
     /**
@@ -1144,6 +1144,11 @@ public final class Pipelines {
     static TypedSpec rewriteRowReads(TypedSpec n, String rowVar,
                                      Map<String, String> prefixes, Set<String> stripped,
                                      UnaryOperator<TypedSpec> varRewrite) {
+        TypedSpec refused = instanceRead(n, rowVar,
+                slot -> prefixes.containsKey(slot) || stripped.contains(slot));
+        if (refused != null) {
+            return refused;
+        }
         if (n instanceof TypedPropertyAccess outer
                 && outer.source() instanceof TypedPropertyAccess inner
                 && inner.source() instanceof TypedVariable v
@@ -1185,6 +1190,11 @@ public final class Pipelines {
                             i.elseBranch().map(e ->
                                     rewriteRowReads(e, rowVar, prefixes, stripped, varRewrite)),
                             i.info());
+            // a model-to-model transform's map over a value of the row
+            case TypedMap m -> new TypedMap(
+                    rewriteRowReads(m.source(), rowVar, prefixes, stripped, varRewrite),
+                    (TypedLambda) rewriteRowReads(m.mapper(), rowVar, prefixes, stripped, varRewrite),
+                    m.info());
             case TypedLambda l -> l.parameters().contains(rowVar)
                     ? l   // shadowing stops the rewrite (plain capture rule)
                     : new TypedLambda(l.parameters(),
@@ -1265,11 +1275,29 @@ public final class Pipelines {
             // a mapping's refused property reads no row: it stays itself, refused where a query reads it
             // (StoreEscapees) -- never here, where a source's bindings are rewritten whether read or not
             case com.legend.compiler.spec.typed.TypedRefusal ignored -> n;
+            case com.legend.compiler.spec.typed.TypedNewInstanceCast cast -> cast.withChildren(List.of(
+                    rewriteRowReads(cast.source(), rowVar, prefixes, stripped, varRewrite)));
             default -> throw new IllegalStateException(
                     "resolver bug: row-read rewrite hit "
                             + n.getClass().getSimpleName()
                             + ", outside the normalizer's emission vocabulary");
         };
+    }
+
+    /** The refusal {@code n} is where it reads a property of the instance a navigation of {@code rowVar}'s row goes to,
+     *  as a model-to-model transform composes {@code $src.home.name}; null where it is no such read. The slot holds the
+     *  columns of the instance's own row: one with the property's name is not the property. */
+    private static @com.legend.base.Nullable TypedSpec instanceRead(TypedSpec n, String rowVar,
+            java.util.function.Predicate<String> slot) {
+        if (n instanceof TypedPropertyAccess read && read.source() instanceof TypedPropertyAccess to
+                && to.source() instanceof TypedVariable v && v.name().equals(rowVar) && slot.test(to.property())
+                && Type.asClassType(to.info().type()) instanceof Type.ClassType of
+                && !com.legend.compiler.element.type.PlatformTypes.isVariant(of)) {
+            return new com.legend.compiler.spec.typed.TypedRefusal(read.property(), of.fqn(),
+                    new com.legend.error.NotImplementedException("a model-to-model transform reads it through a"
+                            + " navigation, inside an expression (H5b)"), read.info());
+        }
+        return null;
     }
 
     /**
@@ -1281,6 +1309,10 @@ public final class Pipelines {
      */
     static TypedSpec prefixColumns(TypedSpec n, String rowVar, String colPrefix,
                                    UnaryOperator<TypedSpec> varRewrite) {
+        TypedSpec refused = instanceRead(n, rowVar, slot -> true);
+        if (refused != null) {
+            return refused;
+        }
         if (n instanceof TypedPropertyAccess pa
                 && pa.source() instanceof TypedVariable v
                 && v.name().equals(rowVar)) {

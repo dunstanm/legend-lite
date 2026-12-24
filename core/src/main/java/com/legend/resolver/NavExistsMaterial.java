@@ -48,9 +48,13 @@ final class NavExistsMaterial {
             boolean filterTwoHop, List<TypedSpec> ops,
             Map<String, Substitution.AssocSub> parentAssocs,
             ScopeFn scopeFn) {
-        String navAlias = SyntheticHeads.realHead(head);
         String registerKey = head;
-        TypedSpec hb1 = cs.bindings().get(navAlias);
+        TypedSpec hb1 = cs.bindings().get(SyntheticHeads.realHead(head));
+        String slot = InnerDemand.navSlotAlias(hb1, cs.rowVar(), Pipelines.navSteps(cs.pipeline()).keySet());
+        if (slot == null && cs.over() != null) {
+            return;   // the steps are named after the source class's properties, not this one's
+        }
+        String navAlias = slot == null ? SyntheticHeads.realHead(head) : slot;
         if (hb1 instanceof TypedNativeCall toc
                 && toc.args().size() == 1
                 && com.legend.builtin.Pure.isToOneCall(
@@ -92,9 +96,8 @@ final class NavExistsMaterial {
         if (nav == null || !(nav.target()
                 instanceof TypedGetAll tg)
                 // eager material only when the target class IS mapped
-                // here (M2M nav targets live upstream — must not throw
-                // for a rewrite that may never fire)
-                || !sources.binds(cs.mappingFqn(), tg.classFqn())) {
+                // (must not throw for a rewrite that may never fire)
+                || !sources.bindsTarget(cs, nav)) {
             return;
         }
         ClassSource t = sources.navTarget(cs, tg.classFqn(), nav, registerKey);
@@ -146,7 +149,8 @@ final class NavExistsMaterial {
                 : Pipelines.materialize(
                         t.pipeline(), tDemand0, tNavDemand, t.classFqn(),
                         (al2, tc2) -> Pipelines.materialize(
-                                sources.navTarget(t, tc2, ClassSources.stepOf(t, al2), al2)
+                                sources.navTarget(t, tc2, ClassSources.stepOf(t, al2),
+                                                InnerDemand.headOf(al2, predNavAliases))
                                         .pipeline(),
                                 java.util.Set.of(), tc2).pipeline());
         Map<String, Substitution.SubNav> tSubNavs = new LinkedHashMap<>();
@@ -158,7 +162,7 @@ final class NavExistsMaterial {
             if (pfx == null || !(stepT instanceof TypedGetAll stg)) {
                 continue;
             }
-            ClassSource sub = sources.navTarget(t, stg.classFqn(), stepN, pne.getValue());
+            ClassSource sub = sources.navTarget(t, stg.classFqn(), stepN, pne.getKey());
             tSubNavs.put(pne.getKey(), new Substitution.SubNav(
                     pfx, sub.rowVar(), sub.bindings()));
         }
@@ -191,7 +195,7 @@ final class NavExistsMaterial {
         tTemporal = synthetics.applyToPipe(registerKey, tTemporal,
                 (p, pred) -> CorrelatedSubselects.predFilteredPipe(p, ft,
                         tMat0.slotPrefixes(), ftSubNavs,
-                        pred, cs.mappingFqn()));
+                        pred));
         Pipelines.Materialized tMat = new Pipelines.Materialized(
                 tTemporal, tMat0.slotPrefixes(), tMat0.stripped());
         // DOTTED (embedded) key: multiplicity comes off the NAV STEP's

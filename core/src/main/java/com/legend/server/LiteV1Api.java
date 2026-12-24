@@ -411,7 +411,7 @@ public final class LiteV1Api {
          *  a client that closed its request, so the request's log line says so. */
         GONE(499, "gone"),
         /** The kept database the run needs was in another request's use past the server's wait (the serving path's
-         *  step 6, D13): nothing ran; a 503 with {@code Retry-After}, so a client asks again after it. */
+         *  step 6, D13): nothing ran; a 503 with {@code Retry-After: 1}, so a client asks again after a second. */
         BUSY(503, "busy"),
         /** Anything else: a defect, said as one. */
         INTERNAL(500, "internal");
@@ -463,12 +463,10 @@ public final class LiteV1Api {
             return new Answer(kind.status(), json());
         }
 
-        /** {@link #answer}, telling the client when to ask again ({@code Retry-After}, whole seconds, one at least):
-         *  a {@code busy} refusal's. */
-        public Answer answer(java.time.Duration retryAfter) {
-            long seconds = Math.max(1L, (retryAfter.toMillis() + 999L) / 1000L);
-            return new Answer(kind.status(), json(), "application/json", null,
-                    Map.of("Retry-After", Long.toString(seconds)));
+        /** {@link #answer}, telling the client to ask again after a second ({@code Retry-After: 1}): a {@code busy}
+         *  refusal's, whatever the wait the request was given. */
+        public Answer busyAnswer() {
+            return new Answer(kind.status(), json(), "application/json", null, Map.of("Retry-After", "1"));
         }
     }
 
@@ -494,7 +492,7 @@ public final class LiteV1Api {
             if (r.kind() == Kind.INTERNAL) {
                 e.printStackTrace();
             }
-            return e instanceof com.legend.error.Busy busy ? r.answer(busy.retryAfter()) : r.answer();
+            return e instanceof com.legend.error.Busy ? r.busyAnswer() : r.answer();
         }
     }
 
@@ -599,10 +597,14 @@ public final class LiteV1Api {
         /** The fields in the order written, each its value's place: a key written twice at its first place with its
          *  last value, as {@code Json.parse} keeps it. */
         private final Map<String, Integer> fields;
+        /** Each field whose value is a string, that string: read as the fields were found, so a model's text is
+         *  gone through once. */
+        private final Map<String, String> strings;
 
-        private Request(String body, Map<String, Integer> fields) {
+        private Request(String body, Map<String, Integer> fields, Map<String, String> strings) {
             this.body = body;
             this.fields = fields;
+            this.strings = strings;
         }
 
         /** Whether the request holds the field {@code key}. */
@@ -623,14 +625,21 @@ public final class LiteV1Api {
      */
     public static Request read(String body, String what, java.util.Set<String> optional, String... keys) {
         Map<String, Integer> fields = new LinkedHashMap<>();
+        Map<String, String> strings = new java.util.HashMap<>();
         try {
             JsonCursor c = JsonCursor.of(body, REQUEST);
             if (c.kind() != JsonCursor.OBJECT) {
                 throw new IllegalArgumentException("the request body is not a JSON object");
             }
             c.enterObject();
-            for (String k; (k = c.nextKey()) != null; c.skip()) {
+            for (String k; (k = c.nextKey()) != null; ) {
                 fields.put(k, c.offset());
+                if (c.kind() == JsonCursor.STRING) {
+                    strings.put(k, c.string());
+                } else {
+                    strings.remove(k);
+                    c.skip();
+                }
             }
             c.end();
         } catch (IllegalArgumentException e) {
@@ -650,14 +659,14 @@ public final class LiteV1Api {
                 throw new MalformedRequest(what + " names no " + key + " (it holds " + holds + ")");
             }
         }
-        return new Request(body, fields);
+        return new Request(body, fields, strings);
     }
 
     /** {@code request}'s {@code key}, a string, else refused by name. */
     public static String text(Request request, String key) {
-        JsonCursor c = request.at(key);
-        if (c != null && c.kind() == JsonCursor.STRING) {
-            return c.string();
+        String value = request.strings.get(key);
+        if (value != null) {
+            return value;
         }
         throw new MalformedRequest("the request's " + key + " is not a string");
     }

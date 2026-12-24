@@ -106,7 +106,7 @@ public final class BodyPlanner {
     public static void collectStores(TypedSpec n, Set<String> out) {
         n.eachNode(t -> {
             if (t instanceof TypedTableReference tr) {
-                out.add(tr.store());
+                out.add(tr.connectedStore());
             }
         });
     }
@@ -219,7 +219,7 @@ public final class BodyPlanner {
     public static List<TypedSpec> stagedSide(List<TypedSpec> body,
             SpecCompiler specs, PlanEnv env) {
         StepAfterInlining.checked(body);
-        return resolvedToExecute(resolver(specs, env, ProductStatements.sideStamp(body)), body, env);
+        return resolvedToExecute(resolver(specs, env, ProductStatements.sideStamp(body, env.ctx(), env.runtimeFqn())), body, env);
     }
 
     /** Phase H for a body that EXECUTES on the env's session: resolved, then every store it touches checked

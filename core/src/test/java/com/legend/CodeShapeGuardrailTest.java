@@ -108,12 +108,9 @@ class CodeShapeGuardrailTest {
             // Wait's guard; one turn a kept session or the system catalog (Wait.Turn, reported by the nested class's
             // outer name)
             "Wait.holder", "Wait.holds",
-            // 2026-12-15, the serving path's phase 3 (the keeper on the one wait; first counted 2026-12-13, PR #276's
-            // step 6, D12 and D35): how many loans are out on a kept in-memory database and when the last came back,
-            // and how many places of a server database's pool are taken; each written and read only inside its Wait's
-            // guard (Wait.change, Wait.read, Wait.until's ready), as a turn's holder is; one Kept a kept database, one
-            // Pool a server database (reported by the nested classes' outer name)
-            "Keeper.loans", "Keeper.idleSince", "Keeper.open",
+            // (Keeper.loans, Keeper.idleSince and Keeper.open, the serving path's phase 3: left 2026-12-20 with the
+            // keeper, docs/designs/2026-12-20-commons-pool.md; what it counted under
+            // its Wait's guard, Commons Pool counts in its own)
             // 2026-11-12, C2 (D4): the error read-back the plan's target declared when it last checked the session, a
             // session's fact as its checked driver is -- what the seam sends after a statement, or a bracket's commit,
             // fails on it (the charter's A3(c))
@@ -410,10 +407,6 @@ class CodeShapeGuardrailTest {
             // (SharedRelations.Frame), set at lower(List)'s entry and cleared at its exit -- the same per-statement
             // lifecycle as aliasCounter
             "Lowerer.shareRelations", "Lowerer.sharing",
-            // JSON source frames (XStore §1): the execution context's
-            // JsonModelConnection map, set per from()-scope — same
-            // per-resolution frame lifecycle as `temporal`
-            "ClassSources.jsonSources",
             // serialize(..., config) type-key config: set at the serialize
             // arm, consumed at the envelope build — same per-resolution
             // frame lifecycle as `temporal`

@@ -182,18 +182,16 @@ public final class PmcdParser {
         }
         List<Protocol.PSection> pSections = new ArrayList<>();
         for (DocSection s : sections) {
-            List<String> paths = new ArrayList<>();
+            // the sectionIndex lists each path ONCE even when a source
+            // declares it twice (TestSectionRoundtrip duplicates); the
+            // envelope keeps every element
+            java.util.LinkedHashSet<String> paths = new java.util.LinkedHashSet<>();
             for (DocElement e : s.elements()) {
-                // the sectionIndex lists each path ONCE even when a source
-                // declares it twice (TestSectionRoundtrip duplicates); the
-                // envelope keeps every element
-                if (!paths.contains(e.path())) {
-                    paths.add(e.path());
-                }
+                paths.add(e.path());
             }
             pSections.add(new Protocol.PSection(
                     IMPORT_AWARE.contains(s.parserName()), s.parserName(),
-                    paths, s.imports(), s.span()));
+                    new ArrayList<>(paths), s.imports(), s.span()));
         }
         elements.add(new Protocol.PSectionIndex("__internal__", "SectionIndex", pSections));
         return new Parsed(new Protocol.PureModelContextData(elements), List.copyOf(unclaimed));

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.*;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -351,6 +352,98 @@ class JsonMappingIntegrationTest {
 
             assertEquals(1, result.rows().size());
             assertEquals("Bob", result.rows().get(0).get(0));
+        }
+    }
+
+    // =========================================================================
+    // A path into a JSON column
+    // =========================================================================
+
+    @Nested
+    @DisplayName("A path into a JSON column")
+    class PathTests {
+
+        private static final java.util.Map<String, java.util.List<java.util.List<String>>> ROWS = java.util.Map.of(
+                "T_ORDERS", java.util.List.of(
+                        java.util.List.of("1", """
+                                {"dates": {"trade": "2024-06-03"}, "a.b": "dotted",
+                                 "legs": [{"hop": "HP-1", "qty": 7}, {"hop": "HP-2", "qty": 9}],
+                                 "grid": [[1, 2], [3, 4]], "desk info": {"book.code": "EQ-NY"}}"""),
+                        java.util.List.of("2", "{\"legs\": []}")),
+                "T_ORDER_ITEMS", java.util.List.of());
+
+        @BeforeEach
+        void setupTables() {
+            try (Fixture stmt = Fixture.on(connection)) {
+                stmt.seed(com.legend.Compiler.parseModel(DATABASE_ORDER_JSON).elements(), ROWS);
+            }
+        }
+
+        /** What {@code extractFromSemiStructured(DATA, path, sqlType)} answers for each row, mapped to a property. */
+        private java.util.List<Object> extracted(String path, String sqlType, String pureType) {
+            String pureModel = "###Pure\nClass model::Order { id: Integer[1]; value: String[0..1]; }\n"
+                    .replace("String", pureType) + DATABASE_ORDER_JSON + """
+                    ###Mapping
+                    import model::*;
+                    import store::*;
+                    Mapping model::OrderMapping (
+                        Order: Relational {
+                            ~mainTable [OrderDB] T_ORDERS
+                            id: [OrderDB] T_ORDERS.ID,
+                            value: extractFromSemiStructured([OrderDB] T_ORDERS.DATA, '%s', '%s')
+                        }
+                    )
+                    """.formatted(path, sqlType) + CONNECTION + RUNTIME;
+            return Lean.run(pureModel, "model::Order.all()->sortBy(o | $o.id)"
+                    + "->project([o | $o.value], ['value'])", "test::TestRuntime", connection)
+                    .rows().stream().map(r -> r.get(0)).toList();
+        }
+
+        @Test
+        @DisplayName("reads a member of a member, an element, and an element of an element")
+        void readsEachStep() {
+            assertEquals(java.util.Arrays.asList("HP-1", null), extracted("legs[0].hop", "VARCHAR", "String"));
+            assertEquals(java.util.Arrays.asList("HP-2", null), extracted("legs[1].hop", "VARCHAR", "String"));
+            assertEquals(java.util.Arrays.asList(9L, null), extracted("legs[1].qty", "INTEGER", "Integer"));
+            assertEquals(java.util.Arrays.asList(2L, null), extracted("grid[0][1]", "INTEGER", "Integer"));
+            assertEquals(java.util.Arrays.asList(3L, null), extracted("grid[1][0]", "INTEGER", "Integer"));
+            assertEquals(java.util.Arrays.asList("2024-06-03", null), extracted("dates.trade", "VARCHAR", "String"));
+        }
+
+        @Test
+        @DisplayName("reads a quoted member whole, its dots and spaces with it")
+        void readsAQuotedMemberWhole() {
+            assertEquals(java.util.Arrays.asList("EQ-NY", null),
+                    extracted("[\"desk info\"][\"book.code\"]", "VARCHAR", "String"));
+            assertEquals(java.util.Arrays.asList("dotted", null), extracted("[\"a.b\"]", "VARCHAR", "String"));
+            assertEquals(java.util.Arrays.asList(null, null), extracted("a.b", "VARCHAR", "String"));
+        }
+
+        @Test
+        @DisplayName("a JSON null read as text is absent; the word null, a number and a boolean are their text")
+        void readsANullAsNothing() {
+            String model = DATABASE_ITEM_JSON + CONNECTION
+                    + "###Runtime\nRuntime test::R { mappings: []; connections: [ store::OrderDB: [ c: store::TestConnection ] ]; }";
+            try (Sessions.Session own = LaneFloor.backend().openSession(); Fixture tables = Fixture.on(own)) {
+                tables.seed(com.legend.Compiler.parseModel(DATABASE_ITEM_JSON).elements(), java.util.Map.of("T_ORDERS", java.util.List.of(), "T_ORDER_ITEMS",
+                        java.util.List.of(java.util.List.of("1", "1", "{\"v\": null}"),
+                                java.util.List.of("2", "1", "{\"v\": \"null\"}"), java.util.List.of("3", "1", "{}"),
+                                java.util.List.of("4", "1", "{\"v\": 7}"), java.util.List.of("5", "1", "{\"v\": true}"))));
+                assertEquals("[[null, none], [null, null], [null, none], [7, 7], [true, true]]", Lean.run(model,
+                        "|#>{store::OrderDB.T_ORDER_ITEMS}#->sort(ascending(~ID))->project(~["
+                                + "v: r|$r.DATA->get('v')->to(@String), w: r|$r.DATA->get('v')->to(@String)->coalesce('none')])",
+                        "test::R", own).rows().toString());
+            }
+        }
+
+        @Test
+        @DisplayName("refuses a path legend-engine cannot read")
+        void refusesAPathItCannotRead() {
+            for (String path : java.util.List.of("legs[x]", "legs[0", "legs[0]hop", "legs[-1]")) {
+                assertTrue(assertThrows(com.legend.error.MappingResolutionException.class,
+                        () -> extracted(path, "VARCHAR", "String")).getMessage()
+                        .contains("the path '" + path + "' of an extractFromSemiStructured cannot be read"), path);
+            }
         }
     }
 

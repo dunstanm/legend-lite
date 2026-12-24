@@ -51,7 +51,9 @@ final class TableReferenceChecker {
         // The names as the MODEL keeps them: bare, the quotes a spelling. The #>{db."my s"."my t"}#
         // desugar carries its parts as written (upstream keeps them quoted and compares the text);
         // they are read here as relational identifiers, as the Database declared them.
+        // (a name with no quote in it is its own parts, each bare as written)
         String tableBare = n == 3 ? com.legend.model.RelationalIdentifier.bare(tableName.value())
+                : tableName.value().indexOf('"') < 0 ? tableName.value()
                 : String.join(".", com.legend.model.RelationalIdentifier.parts(tableName.value()).stream()
                         .map(com.legend.model.RelationalIdentifier::bare).toList());
         String name = tableBare;
@@ -77,16 +79,11 @@ final class TableReferenceChecker {
         // is the 'default' schema spelled once
         // the island form carries two arguments and the native three (the default schema spelled once below),
         // so the signature is the FORM's at arity 3, not the call's own record
-        InferenceKernel.Resolution sig = t.kernel().resolveOverload(
-                t.formCandidates(CoreFn.TABLE_REFERENCE, 3),
-                java.util.List.of(
-                        ExprType.one(new Type.ClassType(
-                                com.legend.compiler.element.type.PlatformTypes.DATABASE)),
-                        ExprType.one(Type.Primitive.STRING),
-                        ExprType.one(Type.Primitive.STRING)));
+        InferenceKernel.Resolution sig = t.tableReferenceSignature();
 
         final String resolvedName = name;
-        java.util.Optional<Type.RelationType> table = t.model().findTable(dbRef.fullPath(), resolvedName);
+        java.util.Optional<com.legend.compiler.element.TypedTable> table =
+                t.model().findTable(dbRef.fullPath(), resolvedName);
         if (table.isEmpty()) {
             // #>{db.View}# — a VIEW is a lifted zero-arg relation function
             // (E.5, docs/VIEWS_COMPILED_ONCE_HOMEWORK_2026_09_22.md §7): its
@@ -121,41 +118,19 @@ final class TableReferenceChecker {
             throw new TypeInferenceException(
                     "unknown table '" + resolvedName + "' in database '" + dbRef.fullPath() + "'");
         }
-        Type.RelationType schema = table.get();
+        com.legend.compiler.element.TypedTable typed = table.get();
         String carried = strictDefault ? tableBare : resolvedName;
-        // the columns the DDL declared quoted: a spelling the SQL keeps
-        var def = t.model().findTableDefinition(dbRef.fullPath(), resolvedName);
-        java.util.Set<String> quoted = def
-                .<java.util.Set<String>>map(d -> d.columns().stream().filter(c -> c.quoted()).map(c -> c.name())
-                        .collect(java.util.stream.Collectors.collectingAndThen(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new), java.util.Collections::unmodifiableSet)))
-                .orElse(java.util.Set.of());
-        // each column's DECLARED store type: what the database holds, which the relation type (the
-        // value as read) does not say -- the dialect reads what the platform cannot use as held
-        java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> stored = def
-                // DECLARATION ORDER (W1.5): the record prints these, and an id hashes the print; a
-                // toUnmodifiableMap/Set iterates in an order the JVM salts
-                .<java.util.Map<String, com.legend.sql.SqlDdl.ColumnType>>map(d -> d.columns().stream().collect(
-                        java.util.stream.Collectors.collectingAndThen(java.util.stream.Collectors.toMap(
-                                c -> c.name(), c -> com.legend.compiler.element.StoreCompiler.declaredType(c.dataType()),
-                                (a, b) -> { throw new IllegalStateException("duplicate column name"); },
-                                java.util.LinkedHashMap::new), java.util.Collections::unmodifiableMap)))
-                .orElse(java.util.Map.of());
-        // a TABULAR FUNCTION is read as a call
-        boolean call = def.map(d -> d.function()).orElse(false);
         return new TypedTableReference(dbRef.fullPath(), carried,
                 // the literal IS the store accessor (upstream: RelationStoreAccessor<T>
                 // extends Relation<T>) — every Relation<T> formal admits it through the
                 // declared hierarchy, and write's RelationElementAccessor<T> demands it
                 new ExprType(new Type.GenericType(
                         com.legend.compiler.element.type.PlatformTypes.RELATION_STORE_ACCESSOR,
-                        java.util.List.of(schema)), sig.output().multiplicity()),
-                n == 2, null, quoted, call, stored,
-                // the table's and its schema's names declared quoted: carried to the scan as data (NameQuoting)
-                def.map(d -> d.quoted()).orElse(false), def.map(d -> d.schemaQuoted()).orElse(false),
-                // its declared primary key, in declaration order (KeyedCounts)
-                def.<List<String>>map(d -> d.columns().stream()
-                        .filter(com.legend.model.DatabaseDefinition.ColumnDefinition::primaryKey)
-                        .map(com.legend.model.DatabaseDefinition.ColumnDefinition::name).toList()).orElse(List.of()));
+                        java.util.List.of(typed.rows())), sig.output().multiplicity()),
+                // a TABULAR FUNCTION is read as a call; the table's and its schema's names declared quoted are
+                // carried to the scan as data (NameQuoting); its declared primary key (KeyedCounts)
+                n == 2, null, typed.quotedColumns(), typed.function(), typed.storedTypes(), typed.quoted(),
+                typed.schemaQuoted(), typed.key(), dbRef.fullPath());
     }
 
     /**
