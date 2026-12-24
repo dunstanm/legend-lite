@@ -950,9 +950,8 @@ public final class ClassSources {
         if (context.jsonSources() != null) {
             return context.jsonSources().get(classFqn);
         }
-        return java.util.Optional.ofNullable(context.runtimeFqn()).flatMap(ctx::findRuntime)
-                .flatMap(rt -> rt.jsonConnections().stream().filter(j -> j.className().equals(classFqn)).findFirst())
-                .map(com.legend.model.JsonModelConnection::url).orElse(null);
+        return ctx.jsonConnections(context.runtimeFqn()).stream().filter(j -> j.className().equals(classFqn))
+                .findFirst().map(com.legend.model.JsonModelConnection::url).orElse(null);
     }
 
     /** Whether the set of {@code classFqn} in {@code mappingFqn} is the one the normalizer made for the JSON connection

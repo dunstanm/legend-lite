@@ -177,4 +177,18 @@ class JsonM2MIntegrationTest {
                 """);
         assertEquals(2, result.rows().size(), "Should have 2 persons with age > 26");
     }
+
+    @Test
+    @DisplayName("a runtime that names its JSON connection reads it as one it writes in place")
+    void testNamedJsonConnection() {
+        int at = PURE_MODEL.indexOf("json: #{");
+        int end = PURE_MODEL.indexOf("}#", at);
+        String island = PURE_MODEL.substring(at + "json: #{".length(), end);
+        String named = PURE_MODEL.substring(0, at) + "json: test::Json" + PURE_MODEL.substring(end + "}#".length())
+                + "\n###Connection\n" + island.replace("JsonModelConnection", "JsonModelConnection test::Json");
+        String query = "model::Person.all()->filter(x|$x.age > 26)->project(~[fullName:x|$x.fullName])"
+                + "->sort(~fullName->ascending())";
+        assertEquals(java.util.List.of(java.util.List.of("Bob Jones"), java.util.List.of("John Smith")),
+                Lean.run(named, query, "test::TestRuntime", connection).rows());
+    }
 }

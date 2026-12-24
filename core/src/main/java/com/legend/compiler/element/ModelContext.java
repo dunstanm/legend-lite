@@ -265,6 +265,10 @@ public interface ModelContext extends StoreLookups {
      *  (C3b, docs/PLAN_EXECUTION_SPLIT_AND_DATABASE_OWNER_2026_10_03.md). */
     boolean isModelConnection(String fqn);
 
+    /** The JSON connections the runtime {@code runtimeFqn} binds, those it writes in place first, then those it names;
+     *  none for no runtime. */
+    java.util.List<com.legend.model.JsonModelConnection> jsonConnections(@com.legend.base.Nullable String runtimeFqn);
+
     /** The {@code ModelChainConnection}s the declared runtime {@code runtimeFqn} binds, each as its mappings in their
      *  order: a mapping's model-to-model sets read their sources in the next. None for a runtime that binds no chain,
      *  for a name that is no declared runtime, and for no runtime. */

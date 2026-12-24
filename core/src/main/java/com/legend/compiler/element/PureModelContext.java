@@ -770,6 +770,21 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public java.util.List<com.legend.model.JsonModelConnection> jsonConnections(
+            @com.legend.base.Nullable String runtimeFqn) {
+        var runtime = runtimeFqn == null ? null : findRuntime(runtimeFqn).orElse(null);
+        if (runtime == null) {
+            return java.util.List.of();
+        }
+        var out = new java.util.ArrayList<>(runtime.jsonConnections());
+        runtime.connectionBindings().values().stream().flatMap(java.util.List::stream).distinct()
+                .flatMap(c -> model.findModelConnection(c).stream())
+                .filter(c -> c.kind() == com.legend.model.ModelConnectionDefinition.Kind.JSON)
+                .forEach(c -> out.add(new com.legend.model.JsonModelConnection(c.className(), c.url())));
+        return out;
+    }
+
+    @Override
     public java.util.List<java.util.List<String>> modelChains(@com.legend.base.Nullable String runtimeFqn) {
         if (runtimeFqn == null) {
             return java.util.List.of();

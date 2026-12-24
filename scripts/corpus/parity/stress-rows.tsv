@@ -3502,7 +3502,7 @@ stress::F30_TradeEverything / F30_TradeEverything_suite / expected_rows	same	sam
 stress::F31_TradeRules / F31_TradeRules_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-navigation-depth-3 q-projection
 stress::F32_TradeRollupEverything / F32_TradeRollupEverything_suite / expected_rows	F14	wrong	a different number of rows	a5-enum-transformer b2-filter q-derived-property q-groupby q-navigation-depth-3 q-projection q-query-filter
 stress::F35_DayOfYear / F35_DayOfYear_suite / june_third	F35	same		
-stress::F37_SubstringPure / F37_SubstringPure_suite / zero_based_exclusive_end	same	refused	unnamed: a service test's data for the store ModelStore: ExternalFormat (a document of ap	
+stress::F37_SubstringPure / F37_SubstringPure_suite / zero_based_exclusive_end	same	same		
 stress::F37_SubstringSql / F37_SubstringSql_suite / one_based_length	same	same		
 stress::F38_FirstDayTypes / F38_FirstDayTypes_suite / all_four_are_dates	F38	same		
 stress::F39_NullBoolean / F39_NullBoolean_suite / three_valued	F39	same		
