@@ -110,7 +110,7 @@ public final class DeploymentPlanner {
         DeploymentDefinition dp = landable(ctx, deployment);
         // the ingest as the deployment holds it (the same record), and the dataset's landing there
         Landing landing = deployed(ctx, dp.deployment(), new ArrayList<>()).stream()
-                .filter(d -> d.ingest().equals(ingest) && d.datasetNames().contains(dataset))
+                .filter(d -> d.ingest().equals(ingest) && d.datasetNames(ctx).contains(dataset))
                 .flatMap(d -> d.landings(ctx).stream()).filter(l -> l.table().equals(dataset)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("the deployment " + deployment + " lands no dataset "
                         + dataset + " of " + ingest.qualifiedName()));
@@ -128,7 +128,7 @@ public final class DeploymentPlanner {
     static Landed landed(ModelContext ctx, String deployment) {
         java.util.Set<DataProducts.Dataset> datasets = new java.util.LinkedHashSet<>();
         for (Deployed d : deployed(ctx, find(ctx, deployment).deployment(), new ArrayList<>())) {
-            d.datasetNames().forEach(n -> datasets.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
+            d.datasetNames(ctx).forEach(n -> datasets.add(new DataProducts.Dataset(d.ingest().qualifiedName(), n)));
         }
         return new Landed(datasets, validate(ctx, deployment));
     }
@@ -345,8 +345,10 @@ public final class DeploymentPlanner {
             return out.stream().filter(t -> datasets == null || datasets.contains(t.table())).toList();
         }
 
-        List<String> datasetNames() {
-            return ingest.ingest().datasets().stream().map(Protocol.PIngestDataset::name)
+        /** Its datasets that are delivered or read from a source. A materialized view is none: a deployment's own
+         *  command lands one, from the datasets it reads. */
+        List<String> datasetNames(ModelContext ctx) {
+            return ingest.ingest().datasets().stream().filter(d -> !ctx.isView(d)).map(Protocol.PIngestDataset::name)
                     .filter(n -> datasets == null || datasets.contains(n)).toList();
         }
     }
@@ -626,7 +628,7 @@ public final class DeploymentPlanner {
                     problems.add(where + "'s ingest " + ingest.qualifiedName() + ": " + e.getMessage());
                 }
                 for (Protocol.PIngestDataset dataset : ingest.ingest().datasets()) {
-                    if (!deployed.datasetNames().contains(dataset.name())) {
+                    if (!deployed.datasetNames(ctx).contains(dataset.name())) {
                         continue;
                     }
                     String of = ingest.qualifiedName() + "." + dataset.name();
@@ -650,9 +652,10 @@ public final class DeploymentPlanner {
         private void landed(Deployed deployed, Protocol.PDeploymentTarget live, Target target) {
             IngestDefinition ingest = deployed.ingest();
             String of = where + "'s ingest " + ingest.qualifiedName();
-            if (!IngestTopics.readsTopics(ingest) && !IngestTopics.receivesFiles(ingest)) {
+            boolean views = ingest.ingest().datasets().stream().allMatch(ctx::isView);
+            if (!IngestTopics.readsTopics(ingest) && !IngestTopics.receivesFiles(ctx, ingest) || views) {
                 Protocol.PIngestReadMode read = ingest.ingest().readMode();
-                problems.add(of + " lands " + (read == null ? "views alone" : "by " + read.kind()
+                problems.add(of + " lands " + (read == null || views ? "views alone" : "by " + read.kind()
                         + (read.format() == null ? "" : "<" + read.format().type() + ">")
                         + (ingest.ingest().schedule() == null ? "" : " on a schedule")) + ", which a live target"
                         + " does not land yet (a topic's records do, Delta<JSON>, and delivered files, Snapshot<CSV>;"
@@ -761,7 +764,7 @@ public final class DeploymentPlanner {
         private void scopes(Protocol.PDeploymentTarget live, List<Deployed> ingests) {
             List<String> datasets = new ArrayList<>();
             for (Deployed ingest : ingests) {
-                datasets.addAll(ingest.datasetNames());
+                datasets.addAll(ingest.datasetNames(ctx));
             }
             for (Protocol.PKeep k : live.keep()) {
                 boolean rows = !(k.rule() instanceof Protocol.PKeepCurrent || k.rule() instanceof Protocol.PKeepVersions);
