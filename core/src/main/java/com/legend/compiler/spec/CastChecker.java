@@ -23,9 +23,14 @@ final class CastChecker {
     }
 
     static TypedSpec check(Typer t, AppliedFunction af, Env env) {
-        Application a = t.checkGeneric(af, env);
+        return of(t, t.checkGeneric(af, env), af.function(), af.pos());
+    }
+
+    /** {@code function}, a cast or a conversion, applied as {@code a}. */
+    static TypedSpec of(Typer t, Application a, String function,
+            com.legend.protocol.@com.legend.base.Nullable SourceInfo pos) {
         if (a.args().size() != 2 || !(a.args().get(1) instanceof TypedTypeRef ref)) {
-            throw new TypeInferenceException(af.function() + " expects (source, @Type)");
+            throw new TypeInferenceException(function + " expects (source, @Type)");
         }
         // cast(@TabularDataSet) over a relation value: the engine's TDS IS
         // the relation carrier — a type ASSERTION, identity by emission;
@@ -79,7 +84,7 @@ final class CastChecker {
             var own = t.model().findFunctionById(com.legend.model.FunctionId.of(
                     com.legend.builtin.Pure.CAST_AS_THE_DATABASE__ANY_MANY).qualified());
             return new com.legend.compiler.spec.typed.TypedNativeCall(own.get(0), java.util.List.of(a.args().get(0)), a.out(),
-                    af.pos());
+                    pos);
         }
         return new TypedCast(a.args().get(0), ref.target(), a.out(), a.chosen().id());
     }

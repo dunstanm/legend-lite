@@ -55,11 +55,7 @@ final class NavigateChecker {
         if (arity == 3) {
             return legacyRoutes(t, af, env);
         }
-        TypedFunction sig = t.functionCandidates(af).stream()
-                .filter(c -> c.parameters().size() == arity)
-                .findFirst()
-                .orElseThrow(() -> new TypeInferenceException(
-                        "no " + arity + "-argument legacyNavigate overload is registered"));
+        TypedFunction sig = legacySignature(t.functionCandidates(af), arity);
         if ((arity != 4 && arity != 5)
                 || !(af.parameters().get(1) instanceof ColSpec cs)
                 || cs.function1() == null || !cs.function1().parameters().isEmpty()
@@ -68,37 +64,76 @@ final class NavigateChecker {
             throw new TypeInferenceException("legacyNavigate expects"
                     + " (rel, ~alias: Target.all(), <target rows>, {s,t|cond}[, 'setId'])");
         }
+        LambdaFunction extent = cs.function1();
+        TypedSpec navigate = legacyOf(t, sig, cs.name(), cs.alias(),
+                arity == 5 ? ((CString) af.parameters().get(4)).value() : null,
+                () -> t.synth(af.parameters().get(0), env),
+                (against, b) -> t.typeLambda(extent, against, b, env),
+                () -> t.synth(af.parameters().get(2), env),
+                (against, b) -> t.typeLambda(condLam, against, b, env));
+        return java.util.Objects.requireNonNull(navigate, "navigate");
+    }
+
+    /** The overload of {@code legacyNavigate} among {@code candidates} that takes {@code arity} arguments. */
+    static TypedFunction legacySignature(List<TypedFunction> candidates, int arity) {
+        return candidates.stream()
+                .filter(c -> c.parameters().size() == arity)
+                .findFirst()
+                .orElseThrow(() -> new TypeInferenceException(
+                        "no " + arity + "-argument legacyNavigate overload is registered"));
+    }
+
+    /**
+     * The legacy bridge of the signature {@code sig} over its parts: the rows navigated from ({@code rows}), the
+     * slot {@code slot} that holds the instances of {@code extentOf} (of the set {@code setId}, else its class's
+     * default), the target's rows ({@code targetRows}) and the condition over a source row and a target row.
+     * {@code frame}: the name of the derived table a view-backed step reads. Null where a part has no typing.
+     */
+    static @com.legend.base.Nullable TypedSpec legacyOf(Typer t, TypedFunction sig, String slot,
+            @com.legend.base.Nullable String frame, @com.legend.base.Nullable String setId, Part.Value rows,
+            Part.Function extentOf, Part.Value targetRows, Part.Function condition) {
         Bindings b = new Bindings();
-        TypedSpec source = t.synth(af.parameters().get(0), env);
+        TypedSpec source = rows.typed();
+        if (source == null) {
+            return null;
+        }
         t.kernel().unify(sig.parameters().get(0).type(), source.info().type(), b);
         t.kernel().unifyMult(sig.parameters().get(0).multiplicity(),
                 source.info().multiplicity(), source.info().type(), b);
 
         // The thunk {->C[*]}: C = the target CLASS extent.
         Type.GenericType colspecParam = (Type.GenericType) sig.parameters().get(1).type();
-        TypedLambda thunk = (TypedLambda) t.typeLambda(cs.function1(),
-                colspecParam.arguments().get(0), b, env);
+        if (!(extentOf.typed(colspecParam.arguments().get(0), b) instanceof TypedLambda thunk)) {
+            return null;
+        }
         Type target = thunk.functionType().result().type();
         if (!(target instanceof Type.ClassType)) {
             throw new TypeInferenceException("legacyNavigate target must be a class"
                     + " extent (Class.all()), got " + target.typeName());
         }
         // The target ROWS bind T — the condition's right-side scope.
-        TypedSpec tgtRows = Checkers.unifiedArg(t, sig, 2, af, b, env);
+        TypedSpec tgtRows = targetRows.typed();
+        if (tgtRows == null) {
+            return null;
+        }
+        t.kernel().unify(sig.parameters().get(2).type(), tgtRows.info().type(), b);
+        t.kernel().unifyMult(sig.parameters().get(2).multiplicity(),
+                tgtRows.info().multiplicity(), tgtRows.info().type(), b);
 
         // Z = (alias : TargetClass[1]) — the class-typed sub-row column.
         b.bindType(schemaVar(sig), new Type.RelationType(List.of(
-                new Type.Column(cs.name(), target, Multiplicity.Bounded.ONE))));
-        TypedLambda pred = (TypedLambda) t.typeLambda(condLam,
-                sig.parameters().get(3).type(), b, env);
+                new Type.Column(slot, target, Multiplicity.Bounded.ONE))));
+        if (!(condition.typed(sig.parameters().get(3).type(), b) instanceof TypedLambda pred)) {
+            return null;
+        }
         ExprType out = t.kernel().resolveOutput(sig.returnType(), sig.returnMultiplicity(), b);
         // the ColSpec ALIAS metadata is the FRAME channel (a VIEW-backed
         // navigate names its derived table — the TypedJoinSlot precedent)
         TypedSpec extent = thunk.body().get(0) instanceof TypedGetAll all
-                ? all.ofSet(arity == 5 ? ((CString) af.parameters().get(4)).value() : SetId.defaultFor(all.classFqn()))
+                ? all.ofSet(setId != null ? setId : SetId.defaultFor(all.classFqn()))
                 : thunk.body().get(0);
-        return new TypedNavigate(source, Optional.of(cs.name()), extent,
-                pred, Optional.empty(), cs.alias(), TypedNavigate.Form.PRE_MAP, out);
+        return new TypedNavigate(source, Optional.of(slot), extent,
+                pred, Optional.empty(), frame, TypedNavigate.Form.PRE_MAP, out);
     }
 
     /**
@@ -114,17 +149,8 @@ final class NavigateChecker {
      * The node's predicate is that OR over (source row, union row).
      */
     static TypedSpec legacyRoutes(Typer t, AppliedFunction af, Env env) {
-        TypedFunction sig = t.functionCandidates(af).stream()
-                .filter(c -> c.parameters().size() == 3)
-                .findFirst()
-                .orElseThrow(() -> new TypeInferenceException(
-                        "no 3-argument legacyNavigate overload is registered"));
-        TypedFunction routeSig = t.model().findFunction(
-                        com.legend.builtin.Pure.Lite.ROUTE).stream()
-                .filter(c -> c.parameters().size() == 3)
-                .findFirst()
-                .orElseThrow(() -> new TypeInferenceException(
-                        "no route(target, rows, cond) signature is registered"));
+        TypedFunction sig = legacySignature(t.functionCandidates(af), 3);
+        TypedFunction routeSig = routeSignature(t);
         if (!(af.parameters().get(1) instanceof ColSpec cs)
                 || cs.function1() == null || !cs.function1().parameters().isEmpty()
                 || !(af.parameters().get(2) instanceof com.legend.protocol.spec.PureCollection list)
@@ -132,15 +158,62 @@ final class NavigateChecker {
             throw new TypeInferenceException("legacyNavigate expects"
                     + " (rel, ~alias: Target.all(), [route(target, rows, {s,t|cond}), ...])");
         }
+        LambdaFunction extent = cs.function1();
+        TypedSpec navigate = legacyRoutesOf(t, sig, routeSig, cs.name(), cs.alias(),
+                () -> t.synth(af.parameters().get(0), env),
+                (against, b) -> t.typeLambda(extent, against, b, env),
+                list.values().size(), i -> {
+                    if (!(list.values().get(i) instanceof AppliedFunction r)
+                            || !com.legend.builtin.Pure.Lite.ROUTE.equals(r.function())
+                            || r.parameters().size() != 3
+                            || !(r.parameters().get(2) instanceof LambdaFunction condLam)
+                            || condLam.parameters().size() != 2) {
+                        throw routeShape();
+                    }
+                    return new Part.Route(() -> t.synth(r.parameters().get(0), env),
+                            () -> t.synth(r.parameters().get(1), env),
+                            (against, rb) -> t.typeLambda(condLam, against, rb, env));
+                });
+        return java.util.Objects.requireNonNull(navigate, "navigate");
+    }
+
+    /** An element of a route list that is no route. */
+    static TypeInferenceException routeShape() {
+        return new TypeInferenceException("legacyNavigate route list: every"
+                + " element is route(target, rows, {s,t|cond})");
+    }
+
+    /** The overload of {@code route} a route list's elements are. */
+    static TypedFunction routeSignature(Typer t) {
+        return t.model().findFunction(
+                        com.legend.builtin.Pure.Lite.ROUTE).stream()
+                .filter(c -> c.parameters().size() == 3)
+                .findFirst()
+                .orElseThrow(() -> new TypeInferenceException(
+                        "no route(target, rows, cond) signature is registered"));
+    }
+
+    /**
+     * The routed legacy bridge of the signature {@code sig} over its parts: the rows navigated from, the slot
+     * {@code slot} that holds the instances of {@code extentOf}, and {@code routes} routes, each asked for in turn
+     * ({@code route}; {@code routeSig}: the signature of one). Null where a part has no typing.
+     */
+    static @com.legend.base.Nullable TypedSpec legacyRoutesOf(Typer t, TypedFunction sig, TypedFunction routeSig,
+            String slot, @com.legend.base.Nullable String frame, Part.Value rows, Part.Function extentOf, int routes,
+            java.util.function.IntFunction<Part.Route> route) {
         Bindings b = new Bindings();
-        TypedSpec source = t.synth(af.parameters().get(0), env);
+        TypedSpec source = rows.typed();
+        if (source == null) {
+            return null;
+        }
         t.kernel().unify(sig.parameters().get(0).type(), source.info().type(), b);
         t.kernel().unifyMult(sig.parameters().get(0).multiplicity(),
                 source.info().multiplicity(), source.info().type(), b);
         Type.RelationType srcRow = Type.requireRelationSchema(source.info().type());
         Type.GenericType colspecParam = (Type.GenericType) sig.parameters().get(1).type();
-        TypedLambda thunk = (TypedLambda) t.typeLambda(cs.function1(),
-                colspecParam.arguments().get(0), b, env);
+        if (!(extentOf.typed(colspecParam.arguments().get(0), b) instanceof TypedLambda thunk)) {
+            return null;
+        }
         Type target = thunk.functionType().result().type();
         if (!(target instanceof Type.ClassType)) {
             throw new TypeInferenceException("legacyNavigate slot must be a class"
@@ -150,27 +223,27 @@ final class NavigateChecker {
         record Typed(TypedSpec target, TypedSpec rows, TypedLambda cond,
                 List<String> reads, Type.RelationType row, TypedSpec shape) {}
         List<Typed> typed = new java.util.ArrayList<>();
-        for (var v : list.values()) {
-            if (!(v instanceof AppliedFunction r)
-                    || !com.legend.builtin.Pure.Lite.ROUTE.equals(r.function())
-                    || r.parameters().size() != 3
-                    || !(r.parameters().get(2) instanceof LambdaFunction condLam)
-                    || condLam.parameters().size() != 2) {
-                throw new TypeInferenceException("legacyNavigate route list: every"
-                        + " element is route(target, rows, {s,t|cond})");
-            }
+        for (int i = 0; i < routes; i++) {
+            Part.Route r = route.apply(i);
             Bindings rb = new Bindings();
             t.kernel().unify(sig.parameters().get(0).type(), source.info().type(), rb);
-            TypedSpec rTarget = t.synth(r.parameters().get(0), env);
+            TypedSpec rTarget = r.target().typed();
+            if (rTarget == null) {
+                return null;
+            }
             if (!(Type.asClassType(rTarget.info().type()) instanceof Type.ClassType)) {
                 throw new TypeInferenceException("route target must be a class extent"
                         + " (a set's function or Class.all()), got "
                         + rTarget.info().type().typeName());
             }
-            TypedSpec rRows = t.synth(r.parameters().get(1), env);
+            TypedSpec rRows = r.rows().typed();
+            if (rRows == null) {
+                return null;
+            }
             t.kernel().unify(routeSig.parameters().get(1).type(), rRows.info().type(), rb);
-            TypedLambda cond = (TypedLambda) t.typeLambda(condLam,
-                    routeSig.parameters().get(2).type(), rb, env);
+            if (!(r.condition().typed(routeSig.parameters().get(2).type(), rb) instanceof TypedLambda cond)) {
+                return null;
+            }
             Type.RelationType row = Type.requireRelationSchema(rRows.info().type());
             List<String> reads = new java.util.ArrayList<>();
             collectReads(cond.body().get(cond.body().size() - 1),
@@ -182,7 +255,7 @@ final class NavigateChecker {
         // key names by shape (routes of one shape share their keys)
         List<TypedSpec> shapes = new java.util.ArrayList<>();
         List<Type.Column> keyCols = new java.util.ArrayList<>();
-        List<TypedNavigate.Route> routes = new java.util.ArrayList<>();
+        List<TypedNavigate.Route> made = new java.util.ArrayList<>();
         for (Typed r : typed) {
             int g = shapes.indexOf(r.shape());
             if (g < 0) {
@@ -198,7 +271,7 @@ final class NavigateChecker {
             for (int k = 0; k < r.reads().size(); k++) {
                 names.add(keyName(g, k));
             }
-            routes.add(new TypedNavigate.Route(r.target(), r.rows(), r.cond(), r.reads(), names));
+            made.add(new TypedNavigate.Route(r.target(), r.rows(), r.cond(), r.reads(), names));
         }
         Type.RelationType urow = new Type.RelationType(keyCols);
         String sParam = typed.get(0).cond().parameters().get(0);
@@ -218,7 +291,7 @@ final class NavigateChecker {
             done.add(r.shape());
             TypedSpec body = r.cond().body().get(r.cond().body().size() - 1);
             TypedSpec re = repointReads(body, r.cond().parameters().get(1), "u", uInfo,
-                    r.reads(), routes.get(i).keyNames(), urow);
+                    r.reads(), made.get(i).keyNames(), urow);
             re = renameVar(re, r.cond().parameters().get(0), sParam, new ExprType(srcRow, one));
             or = or == null ? re : new TypedNativeCall(orFn, List.of(or, re), boolOne, null);
         }
@@ -228,10 +301,10 @@ final class NavigateChecker {
                         List.of(new Type.Param(srcRow, one), new Type.Param(urow, one)),
                         new Type.Param(Type.Primitive.BOOLEAN, one)), one));
         b.bindType(schemaVar(sig), new Type.RelationType(List.of(
-                new Type.Column(cs.name(), target, one))));
+                new Type.Column(slot, target, one))));
         ExprType out = t.kernel().resolveOutput(sig.returnType(), sig.returnMultiplicity(), b);
-        return new TypedNavigate(source, Optional.of(cs.name()), thunk.body().get(0),
-                pred, Optional.empty(), cs.alias(), TypedNavigate.Form.PRE_MAP, out, routes);
+        return new TypedNavigate(source, Optional.of(slot), thunk.body().get(0),
+                pred, Optional.empty(), frame, TypedNavigate.Form.PRE_MAP, out, made);
     }
 
     /** A {@code route(...)} outside a legacyNavigate route list. */

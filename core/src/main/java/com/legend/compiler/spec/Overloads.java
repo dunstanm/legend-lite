@@ -588,9 +588,13 @@ final class Overloads {
     /** A helper CALL returning a function value over the schema-erasing TDS
      * nominals — what {@link #rawSchemaErasedExpansion} expands. */
     boolean functionValuedHelperCall(AppliedFunction call) {
+        return functionValuedHelper(functionCandidates(call), call.parameters().size());
+    }
+
+    /** {@link #functionValuedHelperCall} of a call of {@code arity} arguments to one of {@code candidates}. */
+    static boolean functionValuedHelper(List<TypedFunction> candidates, int arity) {
         // (a loop: asked of every argument that is a call, of every call the typer types)
-        int arity = call.parameters().size();
-        for (TypedFunction c : functionCandidates(call)) {
+        for (TypedFunction c : candidates) {
             if (c.parameters().size() == arity) {
                 Type.FunctionType ft = asFunctionType(c.returnType());
                 if (ft != null && isSchemaErased(ft)) {
@@ -761,15 +765,213 @@ final class Overloads {
     @com.legend.base.Nullable TypedSpec applyGenericTyped(String function, List<String> referents,
             List<TypedSpec> args, Env env) {
         Application a = resolveTyped(function, referents, args);
-        if (a == null) {
-            return null;
-        }
+        return a == null ? null : applied(a, env);
+    }
+
+    /** The call {@code a} applies, where it is its function's call and nothing more ({@link #applyGenericTyped});
+     *  else null. */
+    @com.legend.base.Nullable TypedSpec applied(Application a, Env env) {
         TypedFunction chosen = a.chosen();
         if (com.legend.compiler.element.type.PlatformTypes.FORMAT.equals(chosen.qualifiedName())
-                || requiresNormalization(chosen) && storedLambdas.isEmpty() || ownedByReceiver(chosen, args)) {
+                || requiresNormalization(chosen) && storedLambdas.isEmpty() || ownedByReceiver(chosen, a.args())) {
             return null;
         }
         return applied(chosen, a.args(), a.out(), null, env);
+    }
+
+    /**
+     * A call of {@code function} over a set's nodes, some of them functions written in place ({@code raw}): what
+     * {@link #checkWithDeferred} makes of the same call written as Pure, where its first overload takes it. Null
+     * where a node has no rule yet or another overload may: the call's Pure is typed then.
+     */
+    @com.legend.base.Nullable Application checkDeferredNodes(String function, List<String> referents,
+            List<com.legend.model.SetNode> raw, Env env) {
+        List<TypedFunction> arity = new ArrayList<>();
+        for (TypedFunction c : candidatesOf(function, referents)) {
+            if (c.parameters().size() == raw.size() && nodeLambdasFit(c, raw)) {
+                arity.add(c);
+            }
+        }
+        if (arity.isEmpty()) {
+            return null;
+        }
+        TypedSpec[] typed = new TypedSpec[raw.size()];
+        for (int i = 0; i < raw.size(); i++) {
+            if (raw.get(i) instanceof com.legend.model.SetNode.Lambda lambda) {
+                // a function of no parameter types alone, before its overload: the typing of its Pure
+                if (lambda.parameters().isEmpty()) {
+                    return null;
+                }
+                continue;
+            }
+            if (raw.get(i) instanceof com.legend.model.SetNode.Col || raw.get(i) instanceof com.legend.model.SetNode.Cols) {
+                // columns that state no function are values, and none at all take their kind from the overload
+                if (columnsOf(raw.get(i)).stream().noneMatch(c -> c.function1() != null)) {
+                    return null;
+                }
+                continue;
+            }
+            TypedSpec value = SetTyper.direct(t, raw.get(i), env);
+            if (value == null) {
+                return null;
+            }
+            typed[i] = value;
+        }
+        try {
+            TypedFunction chosen = selectRankedByPresentArgs(function, arity, typed, null).get(0);
+            if (com.legend.model.FunctionId.of(Pure.ROUTER_EXECUTE__FN_1__MAPPING_1__RUNTIME_1__EXECUTION_CONTEXT_1__EXTENSION_MANY)
+                    .equals(chosen.id())) {
+                return null;
+            }
+            return bindDeferredNodes(chosen, raw, typed, env);
+        } catch (SchemaInvariantException invariant) {
+            throw invariant;
+        } catch (TypeInferenceException another) {
+            return null;
+        }
+    }
+
+    /** Whether each function written in place among {@code raw} may be the argument {@code c} takes in its place:
+     *  {@link DeferredArgs#shapesMatch} and {@link #lambdaAritiesFit} of a function whose parameters state no type. */
+    private boolean nodeLambdasFit(TypedFunction c, List<com.legend.model.SetNode> raw) {
+        for (int i = 0; i < raw.size(); i++) {
+            Type pt = c.parameters().get(i).type();
+            if (raw.get(i) instanceof com.legend.model.SetNode.Col || raw.get(i) instanceof com.legend.model.SetNode.Cols) {
+                List<com.legend.model.SetNode.Col> columns = columnsOf(raw.get(i));
+                boolean array = raw.get(i) instanceof com.legend.model.SetNode.Cols;
+                boolean reduces = columns.stream().anyMatch(x -> x.function2() != null);
+                if (columns.stream().anyMatch(x -> x.function1() != null) && !genericRawIs(pt, reduces
+                        ? array ? com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC_ARRAY
+                                : com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC
+                        : array ? com.legend.compiler.element.type.PlatformTypes.FUNC_COL_SPEC_ARRAY
+                                : com.legend.compiler.element.type.PlatformTypes.FUNC_COL_SPEC)) {
+                    return false;
+                }
+                continue;
+            }
+            if (!(raw.get(i) instanceof com.legend.model.SetNode.Lambda lambda)) {
+                continue;
+            }
+            if (!isFunctionTyped(pt)) {
+                return false;
+            }
+            if (nominalFunctionCarrier(pt)) {
+                continue;
+            }
+            Type.FunctionType ft = functionTypeOrNull(pt);
+            if (ft == null) {
+                if (!com.legend.compiler.element.type.PlatformTypes.isAny(pt)) {
+                    return false;
+                }
+                continue;
+            }
+            if (lambda.parameters().size() != ft.params().size()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The columns of a column specification, one or a list of them. */
+    private static List<com.legend.model.SetNode.Col> columnsOf(com.legend.model.SetNode columns) {
+        return columns instanceof com.legend.model.SetNode.Cols list ? list.colSpecs()
+                : List.of((com.legend.model.SetNode.Col) columns);
+    }
+
+    /** {@link #bindDeferredAndBuild} of a set's nodes; null where a node has no rule yet. */
+    private @com.legend.base.Nullable Application bindDeferredNodes(TypedFunction chosen,
+            List<com.legend.model.SetNode> raw, TypedSpec[] typed, Env env) {
+        Bindings b = new Bindings();
+        for (int i = 0; i < raw.size(); i++) {
+            TypedSpec value = typed[i];
+            if (value != null) {
+                kernel.unify(chosen.parameters().get(i).type(), value.info().type(), b);
+                kernel.unifyMult(chosen.parameters().get(i).multiplicity(),
+                        value.info().multiplicity(), value.info().type(), b);
+            }
+        }
+        List<TypedSpec> args = new ArrayList<>(raw.size());
+        for (int i = 0; i < raw.size(); i++) {
+            TypedSpec value = typed[i];
+            if (value == null && !(raw.get(i) instanceof com.legend.model.SetNode.Lambda)) {
+                List<Part.Column> columns = new ArrayList<>();
+                for (com.legend.model.SetNode.Col col : columnsOf(raw.get(i))) {
+                    com.legend.model.SetNode.Lambda first = col.function1();
+                    com.legend.model.SetNode.Lambda second = col.function2();
+                    columns.add(new Part.Column(col.name(),
+                            first == null ? null : (against, bound) -> typeLambdaNode(first, against, bound, env),
+                            second == null ? null : (against, bound) -> typeLambdaNode(second, against, bound, env)));
+                }
+                value = colSpecOf(columns, raw.get(i) instanceof com.legend.model.SetNode.Cols,
+                        chosen.parameters().get(i).type(), b);
+                if (value == null) {
+                    return null;
+                }
+            } else if (value == null) {
+                Type pt = chosen.parameters().get(i).type();
+                // a parameter that states no function type takes the function typed alone: the typing of its Pure
+                if (pt instanceof Type.TypeVar || nominalFunctionCarrier(pt)
+                        || com.legend.compiler.element.type.PlatformTypes.isAny(pt)) {
+                    return null;
+                }
+                value = typeLambdaNode((com.legend.model.SetNode.Lambda) raw.get(i), pt, b, env);
+                if (value == null) {
+                    return null;
+                }
+            }
+            args.add(value);
+        }
+        List<ExprType> infos = new ArrayList<>(args.size());
+        for (TypedSpec arg : args) {
+            infos.add(arg.info());
+        }
+        ExprType out = kernel.resolveOutput(chosen.returnType(), chosen.returnMultiplicity(), b, infos);
+        List<TypedSpec> typedArgs = NumberLiterals.inExactArithmetic(chosen, Typer.withOperatorRun(chosen, args));
+        return new Application(chosen, typedArgs, NumberKinds.refine(chosen, typedArgs,
+                refineDecimalCarrier(chosen, out)));
+    }
+
+    /** {@link #typeLambda} of a set's function, whose parameters state no type and whose body is one expression:
+     *  typed against the function type its parameter declares. Null where a node of its body has no rule yet. */
+    @com.legend.base.Nullable TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lam, Type functionParamType,
+            Bindings b, Env env) {
+        Type.FunctionType ftype = extractFunctionType(functionParamType);
+        if (ftype.params().size() != lam.parameters().size()) {
+            throw new TypeInferenceException("lambda has " + lam.parameters().size()
+                    + " parameter(s) but the function type expects " + ftype.params().size());
+        }
+        if (lam.body().size() != 1) {
+            return null;
+        }
+        Env lambdaScope = env;
+        List<String> names = new ArrayList<>();
+        List<Type.Param> scopeParams = new ArrayList<>();
+        for (int i = 0; i < lam.parameters().size(); i++) {
+            Type.Param parameter = scopeParameter(ftype, i, b);
+            String name = lam.parameters().get(i).name();
+            names.add(name);
+            scopeParams.add(parameter);
+            lambdaScope = lambdaScope.with(name, new ExprType(parameter.type(), parameter.multiplicity()));
+        }
+        TypedSpec body = SetTyper.direct(t, lam.body().get(0), lambdaScope);
+        return body == null ? null : closeLambda(ftype, names, scopeParams, new ArrayList<>(), body, b);
+    }
+
+    /** Parameter {@code i} of a function typed against {@code ftype}, as {@code b} has solved it. */
+    private Type.Param scopeParameter(Type.FunctionType ftype, int i, Bindings b) {
+        Type paramType = kernel.resolve(ftype.params().get(i).type(), b);   // T -> the solved element type
+        // C4 (STAMP_DISCIPLINE_PROGRAM): the TYPE resolves through
+        // the binding but the MULTIPLICITY was taken RAW from the
+        // signature — a Var("m") flowed into the lambda scope and
+        // survived to lowering (37 census events: sort comparators'
+        // y, fold accumulators). Resolve when bound; a var still
+        // OPEN here (bound only by the body's result) stays, and the
+        // census keeps counting it.
+        Multiplicity paramMult = ftype.params().get(i).multiplicity();
+        if (paramMult instanceof Multiplicity.Var mv) {
+            paramMult = b.mult(mv.name()).orElse(paramMult);
+        }
+        return new Type.Param(paramType, paramMult);
     }
 
     /** The overload of {@code function} that takes {@code args}, typed already, applied to them
@@ -1285,18 +1487,9 @@ final class Overloads {
         List<String> names = new ArrayList<>();
         List<Type.Param> scopeParams = new ArrayList<>();
         for (int i = 0; i < lam.parameters().size(); i++) {
-            Type paramType = kernel.resolve(ftype.params().get(i).type(), b);   // T -> the solved element type
-            // C4 (STAMP_DISCIPLINE_PROGRAM): the TYPE resolves through
-            // the binding but the MULTIPLICITY was taken RAW from the
-            // signature — a Var("m") flowed into the lambda scope and
-            // survived to lowering (37 census events: sort comparators'
-            // y, fold accumulators). Resolve when bound; a var still
-            // OPEN here (bound only by the body's result) stays, and the
-            // census keeps counting it.
-            Multiplicity paramMult = ftype.params().get(i).multiplicity();
-            if (paramMult instanceof Multiplicity.Var mv) {
-                paramMult = b.mult(mv.name()).orElse(paramMult);
-            }
+            Type.Param solved = scopeParameter(ftype, i, b);
+            Type paramType = solved.type();
+            Multiplicity paramMult = solved.multiplicity();
             Variable pv = lam.parameters().get(i);
             // a SOURCE annotation refines a signature-side Any (real pure:
             // the declared annotation is authoritative for the lambda's
@@ -1343,6 +1536,13 @@ final class Overloads {
             body = com.legend.compiler.spec.typed.Evaluation.untrack(body, untracked);
         }
 
+        return closeLambda(ftype, names, scopeParams, typedStmts, body, b);
+    }
+
+    /** The lambda of {@code names} whose last statement is {@code body}, typed, after {@code typedStmts}: its value
+     *  checked against, or binding, the result {@code ftype} states. */
+    private TypedLambda closeLambda(Type.FunctionType ftype, List<String> names, List<Type.Param> scopeParams,
+            List<TypedSpec> typedStmts, TypedSpec body, Bindings b) {
         // An unbound return variable (map's V) is inferred from the body. A
         // solved return is resolved then CHECKED (subtype-friendly, bindings
         // untouched — the long-standing semantics; SchemaAlgebra always takes
@@ -1442,31 +1642,34 @@ final class Overloads {
      * is the one place unification <em>drives the lambda typer</em> &mdash; the
      * output schema stays signature-computed ({@code Relation<Z>}, {@code T+Z}).
      */
-    private TypedSpec typeFuncColSpec(ValueSpecification vs, Type formal, Bindings b, Env env) {
+    @com.legend.base.Nullable TypedSpec colSpecOf(List<Part.Column> specs, boolean array, Type formal, Bindings b) {
         if (!(formal instanceof Type.GenericType g) || g.arguments().size() < 2) {
             throw new TypeInferenceException("expected a mapped column-spec parameter, got "
                     + formal.typeName());
         }
-        if (genericRawIs(formal, com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC) || genericRawIs(formal, com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC_ARRAY)) {
-            return typeAggColSpec(vs, g, b, env);
+        if (genericRawIs(formal, com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC)
+                || genericRawIs(formal, com.legend.compiler.element.type.PlatformTypes.AGG_COL_SPEC_ARRAY)) {
+            return aggColSpecOf(specs, array, g, b);
         }
         Type.FunctionType f = extractFunctionType(g.arguments().get(0));
-        List<ColSpec> specs = vs instanceof ColSpecArray arr ? arr.colSpecs() : List.of((ColSpec) vs);
 
         List<TypedFuncCol> cols = new ArrayList<>(specs.size());
         List<Type.Column> schema = new ArrayList<>(specs.size());
         // the names so far, looked up rather than scanned (2026-10-15, the IQ island's census scale suite: a
         // 4 MB report's ~[…] of thousands of columns spent most of its compile in the scan, quadratic in its width)
         java.util.Set<String> seen = new java.util.HashSet<>();
-        for (ColSpec cs : specs) {
-            if (cs.function1() == null) {
+        for (Part.Column cs : specs) {
+            Part.Function first = cs.first();
+            if (first == null) {
                 throw new TypeInferenceException(
                         "~" + cs.name() + " needs a mapping expression (alias:x|…) here");
             }
             if (!seen.add(cs.name())) {
                 throw new SchemaInvariantException("duplicate column '" + cs.name() + "' in ~[…]");
             }
-            TypedLambda lam = (TypedLambda) typeLambda(cs.function1(), f, b, env);
+            if (!(first.typed(f, b) instanceof TypedLambda lam)) {
+                return null;
+            }
             Type.Param result = lam.functionType().result();
             cols.add(new TypedFuncCol(cs.name(), lam));
             schema.add(new Type.Column(cs.name(), result.type(), result.multiplicity()));
@@ -1478,9 +1681,24 @@ final class Overloads {
         }
         b.bindType(z.name(), new Type.RelationType(schema));
         Type solved = new Type.GenericType(g.rawFqn(), List.of(f, new Type.RelationType(schema)));
-        return vs instanceof ColSpecArray
+        return array
                 ? new TypedFuncColSpecArray(cols, ExprType.one(solved))
                 : new TypedFuncColSpec(cols.get(0), ExprType.one(solved));
+    }
+
+    /** {@link #colSpecOf} of a column specification written as Pure. */
+    private TypedSpec typeFuncColSpec(ValueSpecification vs, Type formal, Bindings b, Env env) {
+        List<ColSpec> specs = vs instanceof ColSpecArray arr ? arr.colSpecs() : List.of((ColSpec) vs);
+        List<Part.Column> columns = new ArrayList<>(specs.size());
+        for (ColSpec cs : specs) {
+            LambdaFunction first = cs.function1();
+            LambdaFunction second = cs.function2();
+            columns.add(new Part.Column(cs.name(),
+                    first == null ? null : (against, bound) -> typeLambda(first, against, bound, env),
+                    second == null ? null : (against, bound) -> typeLambda(second, against, bound, env)));
+        }
+        return java.util.Objects.requireNonNull(colSpecOf(columns, vs instanceof ColSpecArray, formal, b),
+                "column specification");
     }
 
     /**
@@ -1493,19 +1711,21 @@ final class Overloads {
      * aggregate's value type is its own (engine compiles each colspec independently).
      * {@code R} binds in the parent for the enclosing {@code Z+R}/{@code T+R} output.
      */
-    private TypedSpec typeAggColSpec(ValueSpecification vs, Type.GenericType g, Bindings b, Env env) {
+    private @com.legend.base.Nullable TypedSpec aggColSpecOf(List<Part.Column> specs, boolean array,
+            Type.GenericType g, Bindings b) {
         if (g.arguments().size() != 3) {
             throw new TypeInferenceException("an aggregate column-spec parameter needs <map, reduce, R>, got "
                     + g.typeName());
         }
         Type.FunctionType mapF = extractFunctionType(g.arguments().get(0));
         Type.FunctionType reduceF = extractFunctionType(g.arguments().get(1));
-        List<ColSpec> specs = vs instanceof ColSpecArray arr ? arr.colSpecs() : List.of((ColSpec) vs);
 
         List<TypedAggCol> cols = new ArrayList<>(specs.size());
         List<Type.Column> schema = new ArrayList<>(specs.size());
-        for (ColSpec cs : specs) {
-            if (cs.function1() == null || cs.function2() == null) {
+        for (Part.Column cs : specs) {
+            Part.Function first = cs.first();
+            Part.Function second = cs.second();
+            if (first == null || second == null) {
                 throw new TypeInferenceException("~" + cs.name()
                         + " needs a map and a reduce expression (alias:x|…:y|…) here");
             }
@@ -1513,8 +1733,10 @@ final class Overloads {
                 throw new SchemaInvariantException("duplicate column '" + cs.name() + "' in ~[…]");
             }
             Bindings local = b.copy();   // K/V are per-column (see javadoc)
-            TypedLambda map = (TypedLambda) typeLambda(cs.function1(), mapF, local, env);
-            TypedLambda reduce = (TypedLambda) typeLambda(cs.function2(), reduceF, local, env);
+            if (!(first.typed(mapF, local) instanceof TypedLambda map)
+                    || !(second.typed(reduceF, local) instanceof TypedLambda reduce)) {
+                return null;
+            }
             Type.Param result = reduce.functionType().result();
             cols.add(new TypedAggCol(cs.name(), map, reduce, List.of()));
             schema.add(new Type.Column(cs.name(), result.type(), result.multiplicity()));
@@ -1527,10 +1749,9 @@ final class Overloads {
         b.bindType(r.name(), new Type.RelationType(schema));
         Type solved = new Type.GenericType(g.rawFqn(),
                 List.of(mapF, reduceF, new Type.RelationType(schema)));
-        return vs instanceof ColSpecArray
+        return array
                 ? new TypedAggColSpecArray(cols, ExprType.one(solved))
-                : new TypedAggColSpec(cols.get(0), ExprType.one(solved));
-    }
+                : new TypedAggColSpec(cols.get(0), ExprType.one(solved));    }
 
     // =====================================================================
     // Forms &mdash; the non-application ValueSpecification shapes

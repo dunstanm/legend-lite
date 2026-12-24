@@ -814,7 +814,7 @@ final class Typer {
                     when ref.fullPath().equals("TDSNull")
                     || ref.fullPath().equals("meta::pure::tds::TDSNull") ->
                     synth(Calls.exact(com.legend.builtin.Pure.SQL_NULL.qualifiedName(), List.of()), env);
-            case PackageableElementPtr ref -> classReference(ref);
+            case PackageableElementPtr ref -> classReference(ref.fullPath());
             case NewInstance ni -> {
                 // ^TDSNull() — the TDS null-cell INSTANCE (engine
                 // tds.pure:127): a VALUE stamped [1], never an empty —
@@ -1494,14 +1494,14 @@ final class Typer {
      * {@code Class<Person>[1]} so {@code getAll<T>(Class<T>[1]):T[*]} resolves to
      * {@code Person[*]} via the generic native path.
      */
-    private TypedSpec classReference(PackageableElementPtr ref) {
-        if (ref.fullPath().equals("::")) {
+    TypedSpec classReference(String fullPath) {
+        if (fullPath.equals("::")) {
             // the ROOT package literal (^Database(package = ::)): a
             // Package value, real m3's Root
             return new TypedPackageableRef("::",
                     ExprType.one(new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.PACKAGE)));
         }
-        var cls = ctx.findClass(ref.fullPath());
+        var cls = ctx.findClass(fullPath);
         if (cls.isPresent()) {
             // The node carries the RESOLVED FQN — a bare name accepted by
             // the simple-name fallback must not leak downstream (the H
@@ -1513,7 +1513,7 @@ final class Typer {
         }
         // A bare ENUMERATION reference (STR_GeographicEntityType->toString())
         // is a value of Enumeration<E>[1] (real m3's enumeration metaclass).
-        var en = ctx.findEnum(ref.fullPath());
+        var en = ctx.findEnum(fullPath);
         if (en.isPresent()) {
             String fqn = en.get().qualifiedName();
             Type enumOf = new Type.GenericType(com.legend.compiler.element.type.PlatformTypes.ENUMERATION,
@@ -1524,71 +1524,71 @@ final class Typer {
         // meta::relational::metamodel::Database) — the corpus's
         // testRuntime(db:Database[1]) overload family dispatches on it.
         // Database <: Any, so from/write's Any[1] parameters still accept it.
-        if (ctx.isDatabase(ref.fullPath())) {
-            return new TypedPackageableRef(ref.fullPath(), ExprType.one(
+        if (ctx.isDatabase(fullPath)) {
+            return new TypedPackageableRef(fullPath, ExprType.one(
                     new Type.ClassType("meta::relational::metamodel::Database")));
         }
         // A BINDING reference (an external format's ###ExternalFormat Binding) is a value of legend-engine's Binding
         // class (meta::external::format::shared::binding::Binding), the argument internalize and externalize take
-        if (ctx.isBinding(ref.fullPath())) {
-            return new TypedPackageableRef(ref.fullPath(), ExprType.one(
+        if (ctx.isBinding(fullPath)) {
+            return new TypedPackageableRef(fullPath, ExprType.one(
                     new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.BINDING)));
         }
         // A MAPPING reference is a value of the mapping metaclass (real m3:
         // meta::pure::mapping::Mapping) — corpus helpers dispatch on it
         // (getModelChainRuntime(m:Mapping[1]); the Database precedent
         // above). Mapping <: Any keeps from/execute's Any[1] params fine.
-        if (ctx.hasMapping(ref.fullPath())) {
-            return new TypedPackageableRef(ref.fullPath(), ExprType.one(
+        if (ctx.hasMapping(fullPath)) {
+            return new TypedPackageableRef(fullPath, ExprType.one(
                     new Type.ClassType("meta::pure::mapping::Mapping")));
         }
         // A PROFILE reference is a value of the Profile metaclass (real m3:
         // meta::pure::metamodel::extension::Profile — the spec's test
         // surveyor reads test.p_stereotypes)
-        if (ctx.findProfile(ref.fullPath()).isPresent()) {
-            return new TypedPackageableRef(ref.fullPath(), ExprType.one(
+        if (ctx.findProfile(fullPath).isPresent()) {
+            return new TypedPackageableRef(fullPath, ExprType.one(
                     new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.PROFILE)));
         }
         // A MEASURE reference is a value of Measure; M~unit is a value of
         // Unit (m3 Measure/Unit; the spec's unit tests: RomanLength~Pes)
-        if (ctx.findMeasure(ref.fullPath()).isPresent()) {
-            return new TypedPackageableRef(ref.fullPath(), ExprType.one(
+        if (ctx.findMeasure(fullPath).isPresent()) {
+            return new TypedPackageableRef(fullPath, ExprType.one(
                     new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.MEASURE)));
         }
-        int tilde = ref.fullPath().indexOf('~');
+        int tilde = fullPath.indexOf('~');
         if (tilde > 0) {
-            String measure = ref.fullPath().substring(0, tilde);
-            String unit = ref.fullPath().substring(tilde + 1);
+            String measure = fullPath.substring(0, tilde);
+            String unit = fullPath.substring(tilde + 1);
             var md = ctx.findMeasure(measure);
             boolean known = md.isPresent() && (
                     (md.get().canonicalUnit() != null && md.get().canonicalUnit().name().equals(unit))
                     || md.get().nonCanonicalUnits().stream().anyMatch(u -> u.name().equals(unit)));
             if (known) {
-                return new TypedPackageableRef(ref.fullPath(), ExprType.one(
+                return new TypedPackageableRef(fullPath, ExprType.one(
                         new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.UNIT)));
             }
         }
         // A PACKAGE reference is a value of Package (m3: Root and every
         // proper prefix of an element's name — elementToPath(meta::pure))
-        if (ref.fullPath().equals("Root") || ctx.isPackage(ref.fullPath())) {
-            return new TypedPackageableRef(ref.fullPath(), ExprType.one(
+        if (fullPath.equals("Root") || ctx.isPackage(fullPath)) {
+            return new TypedPackageableRef(fullPath, ExprType.one(
                     new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.PACKAGE)));
         }
         // a RUNTIME element is upstream's PackageableRuntime — from(T[m],
         // PackageableRuntime[1]) is declared over it; a Runtime[1] slot
         // (execute) takes its runtimeValue, spelled by the caller
-        if (ctx.findRuntime(ref.fullPath()).isPresent()) {
-            return new TypedPackageableRef(ref.fullPath(), ExprType.one(new Type.ClassType(
+        if (ctx.findRuntime(fullPath).isPresent()) {
+            return new TypedPackageableRef(fullPath, ExprType.one(new Type.ClassType(
                     com.legend.compiler.element.type.PlatformTypes.PACKAGEABLE_RUNTIME)));
         }
-        if (ctx.findExecutionEnvironment(ref.fullPath()).isPresent()) {
-            return new TypedPackageableRef(ref.fullPath(), ExprType.one(new Type.ClassType(
+        if (ctx.findExecutionEnvironment(fullPath).isPresent()) {
+            return new TypedPackageableRef(fullPath, ExprType.one(new Type.ClassType(
                     com.legend.compiler.element.type.PlatformTypes.EXECUTION_ENVIRONMENT)));
         }
         // a CONNECTION element stays Any[1] — the prelude carries no
         // PackageableConnection; its typing is owed with the connection natives
-        if (ctx.isExecutionContextElement(ref.fullPath())) {
-            return new TypedPackageableRef(ref.fullPath(), ExprType.one(InferenceKernel.anyType()));
+        if (ctx.isExecutionContextElement(fullPath)) {
+            return new TypedPackageableRef(fullPath, ExprType.one(InferenceKernel.anyType()));
         }
         // A FUNCTION REFERENCE used as a value (removeDuplicates(eq_Any_1__...))
         // ETA-EXPANDS: the reference becomes the lambda calling it — one
@@ -1598,11 +1598,11 @@ final class Typer {
         // PureZero, ZeroOne, ZeroMany, OneMany) are instance VALUES of
         // Multiplicity[1], spelled from the spec (Phase 5 batch 147: the
         // engine's plan-execution hooks compare against them)
-        var constant = PlatformConstants.multiplicity(ref.fullPath());
+        var constant = PlatformConstants.multiplicity(fullPath);
         if (constant.isPresent()) {
             return constant.get();
         }
-        List<TypedFunction> fns = functionCandidates(ref.fullPath());
+        List<TypedFunction> fns = functionCandidates(fullPath);
         // a MANGLED id names ONE overload — the signature tail's segment
         // count disambiguates. The handling runs for ZERO candidates too
         // (ledger cluster 26: the size>1 gate made the zero-candidate
@@ -1610,21 +1610,21 @@ final class Typer {
         // spells differently, e.g. the TDS groupBy the checker desugars
         // at call sites, must still reference as an opaque Function).
         if (fns.size() != 1) {
-            var res = com.legend.model.SignatureMangle.resolve(ref.fullPath(), ctx::findFunction,
+            var res = com.legend.model.SignatureMangle.resolve(fullPath, ctx::findFunction,
                     TypedFunction::definition);
             if (res.exact().size() == 1) {
                 fns = res.exact();
             } else if (res.exact().size() > 1) {
                 // legend-pure's spelling of overloads that differ only in a relation's column types (register S146):
                 // it names them all, so the reference is ambiguous and refused (the A2 review, 2026-11-03)
-                throw new com.legend.error.ResolutionException("'" + ref.fullPath() + "' names "
+                throw new com.legend.error.ResolutionException("'" + fullPath + "' names "
                         + res.exact().size() + " functions that differ only in a relation's column types: name one by"
                         + " its id that spells the columns (" + String.join(", ", res.exact().stream()
                                 .map(f -> f.id().toString()).toList()) + ")");
             } else if (res.baseExists()) {
                 // BASE-EXISTS is the safety property: a misspelled or
                 // absent base still fails the lookup and throws below.
-                return new TypedPackageableRef(ref.fullPath(),
+                return new TypedPackageableRef(fullPath,
                         ExprType.one(new Type.GenericType(
                                 "meta::pure::metamodel::function::Function",
                                 List.of(InferenceKernel.anyType()))));
@@ -1661,9 +1661,9 @@ final class Typer {
         }
         // Semantically a RESOLUTION failure (an unresolvable name), even
         // though it surfaces during type-checking — typed for what it MEANS.
-        throw new com.legend.error.ResolutionException("'" + ref.fullPath()
+        throw new com.legend.error.ResolutionException("'" + fullPath
                 + "' is not a known class, mapping, runtime, connection, or database"
-                + (ref.fullPath().contains("::")
+                + (fullPath.contains("::")
                         ? "" : " — user elements in a query need a fully qualified name"));
     }
 
@@ -1673,16 +1673,27 @@ final class Typer {
 
     /** A collection literal {@code [a,b,c]}: element type = common supertype; multiplicity = exact count. */
     private TypedSpec collection(PureCollection coll, Env env) {
-        List<TypedSpec> elements = new ArrayList<>(coll.values().size());
-        for (ValueSpecification v : coll.values()) {
-            TypedSpec e = synth(TdsNullForms.listElement(v), env);
+        return java.util.Objects.requireNonNull(collectionOf(coll.values().size(),
+                i -> synth(TdsNullForms.listElement(coll.values().get(i)), env)), "collection");
+    }
+
+    /** The collection of {@code size} values written in a list, each typed in turn by {@code value}; null where
+     *  one has no typing. */
+    @com.legend.base.Nullable TypedSpec collectionOf(int size,
+            java.util.function.IntFunction<@com.legend.base.Nullable TypedSpec> value) {
+        List<TypedSpec> elements = new ArrayList<>(size);
+        for (int at = 0; at < size; at++) {
+            TypedSpec e = value.apply(at);
+            if (e == null) {
+                return null;
+            }
             // A literal of MORE than one value takes each element exactly [1] -- legend-engine
             // (ValueSpecificationBuilder.visit(Collection)) and legend-pure (InstanceValueValidator)
             // both refuse otherwise, before any overload is matched. So `$x.n * 1.1` over a nullable
             // column (the parser's run times([$x.n, 1.1])) is refused, as there: `->toOne()` says
             // what is meant. The 2026-09-11 loosening (MULTIPLICITY_AUDIT §4a) summed the bounds
             // instead and typed a possibly-NULL cell [1].
-            if (coll.values().size() > 1 && !isExactlyOne(e.info().multiplicity())) {
+            if (size > 1 && !isExactlyOne(e.info().multiplicity())) {
                 throw new TypeInferenceException("Collection element must have a multiplicity [1], found "
                         + e.info().multiplicity().text());
             }
@@ -2280,6 +2291,17 @@ final class Typer {
         return trusted(read);
     }
 
+    /** {@code source.name} for {@code source}, typed already, that holds rows which declare a column {@code name}:
+     *  the read the general typing reaches for it. Null for any other source or name: the general read's to decide. */
+    @com.legend.base.Nullable TypedSpec columnOf(TypedSpec source, String name) {
+        if (!(source.info().type() instanceof Type.RelationType rowT) || rowT.isLateBound()) {
+            return null;
+        }
+        Type.Column declared = rowT.column(name);
+        return declared == null ? null : new TypedPropertyAccess(source, declared.name(),
+                new ExprType(declared.type(), compose(source.info().multiplicity(), declared.multiplicity())));
+    }
+
     /** {@code value} trusted to hold exactly one value: the call of {@code trustOne} over it, as the general typing
      *  of that call makes it. Null where the model does not hold the one function of that name. */
     @com.legend.base.Nullable TypedSpec trusted(TypedSpec value) {
@@ -2318,6 +2340,23 @@ final class Typer {
                 List.of(ta.args().get(0)), out);
     }
 
+    /** {@link Overloads#typeLambdaNode}. */
+    @com.legend.base.Nullable TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lambda, Type functionParamType,
+            Bindings b, Env env) {
+        return overloads.typeLambdaNode(lambda, functionParamType, b, env);
+    }
+
+    /** {@link Overloads#checkDeferredNodes}. */
+    @com.legend.base.Nullable Application checkDeferredNodes(String function, List<String> referents,
+            List<com.legend.model.SetNode> parameters, Env env) {
+        return overloads.checkDeferredNodes(function, referents, parameters, env);
+    }
+
+    /** {@link Overloads#applied(Application, Env)}. */
+    @com.legend.base.Nullable TypedSpec applied(Application a, Env env) {
+        return overloads.applied(a, env);
+    }
+
     /** {@link Overloads#resolveTyped}. */
     @com.legend.base.Nullable Application resolveTyped(String function, List<String> referents, List<TypedSpec> args) {
         return overloads.resolveTyped(function, referents, args);
@@ -2329,12 +2368,16 @@ final class Typer {
     }
 
     /** Whether a call that names {@code function} is typed by the generic rule alone where it passes values only:
-     *  it names none of the names the typing of a call reads before that rule. {@code function} names no form. */
+     *  it names none of the names the typing of a call reads before that rule, whatever it is given.
+     *  {@code function} names no form. */
     boolean genericName(String function, List<String> referents) {
+        String simple = function.substring(function.lastIndexOf(':') + 1);
+        for (com.legend.builtin.NativeFn.TyperForm form : com.legend.builtin.NativeFn.TyperForm.values()) {
+            if (form.fqn().endsWith("::" + simple)) {
+                return false;
+            }
+        }
         return !com.legend.builtin.TdsLegacy.names(function, referents)
-                && com.legend.builtin.NativeFn.RowGetter.of(function).isEmpty()
-                && !TdsDesugars.rowCellRead(function)
-                && !com.legend.builtin.NativeFn.TyperForm.EXTRACT_ENUM_VALUE.matches(function)
                 && !function.endsWith("toMultiplicity")
                 && !com.legend.compiler.ResolvedNames.names(function, referents,
                         com.legend.compiler.element.type.PlatformTypes.INSTANCE_OF);

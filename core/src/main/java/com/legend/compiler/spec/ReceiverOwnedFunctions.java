@@ -34,6 +34,19 @@ final class ReceiverOwnedFunctions {
      * the receiver's class — null when the receiver is not a plain class
      * instance (a relation, a TDS, a lambda, a collection) or no such
      * function exists. */
+    /** Whether a function among {@code candidates} may be one a receiver's class owns, for a call of
+     *  {@code arity} arguments: the first thing {@link #of} asks. */
+    static boolean among(List<TypedFunction> candidates, int arity) {
+        for (TypedFunction f : candidates) {
+            if (!f.isNative() && f.parameters().size() == arity
+                    && f.parameters().get(0).type() instanceof Type.ClassType
+                    && "_this".equals(f.parameters().get(0).name())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static @com.legend.base.Nullable TypedFunction of(Typer t, AppliedFunction af, Env env) {
         if (af.parameters().isEmpty()) {
             return null;

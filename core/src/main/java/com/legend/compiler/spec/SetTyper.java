@@ -12,6 +12,7 @@ import com.legend.compiler.spec.typed.TypedCBoolean;
 import com.legend.compiler.spec.typed.TypedCFloat;
 import com.legend.compiler.spec.typed.TypedCInteger;
 import com.legend.compiler.spec.typed.TypedCString;
+import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.compiler.spec.typed.TypedVariable;
@@ -39,7 +40,14 @@ final class SetTyper {
             return standing;
         }
         return switch (node) {
-            case SetNode.Read read -> column(t, read, false, env);
+            case SetNode.Read read -> {
+                TypedSpec column = column(t, read, false, env);
+                if (column != null || read.receiver() instanceof SetNode.Row || readsColumnsOf(read)) {
+                    yield column;
+                }
+                TypedSpec source = direct(t, read.receiver(), env);
+                yield source == null ? null : t.columnOf(source, read.property());
+            }
             case SetNode.Trusted trusted -> {
                 if (trusted.value() instanceof SetNode.Read read) {
                     TypedSpec column = column(t, read, true, env);
@@ -66,8 +74,11 @@ final class SetTyper {
             case SetNode.Lambda ignored -> null;
             case SetNode.Real real -> new TypedCFloat(real.value(), null, ExprType.one(Type.Primitive.FLOAT));
             case SetNode.EnumOf value -> t.enumValue(value.fullPath(), value.value());
-            case SetNode.Many ignored -> null;
-            case SetNode.Element ignored -> null;
+            case SetNode.Many many -> t.collectionOf(many.values().size(),
+                    at -> direct(t, many.values().get(at), env));
+            // TDSNull, written bare, is the null of a cell: the typing of its Pure
+            case SetNode.Element element -> element.fullPath().endsWith("TDSNull") ? null
+                    : t.classReference(element.fullPath());
             case SetNode.TypeOf type -> t.typeRef(type.name());
             case SetNode.Col ignored -> null;
             case SetNode.Cols ignored -> null;
@@ -77,8 +88,13 @@ final class SetTyper {
 
     /** A call of a function over values, none a function written in place, typed from its arguments typed. */
     private static @Nullable TypedSpec call(Typer t, SetNode.Call call, Env env) {
-        if (call.infix()) {
-            return null;
+        // an argument that is a call of a helper whose value is a function over a legacy TDS's rows is written
+        // out in its place before the call is typed
+        for (SetNode parameter : call.parameters()) {
+            if (parameter instanceof SetNode.Call helper && Overloads.functionValuedHelper(
+                    t.functionCandidates(helper.function(), helper.referents()), helper.parameters().size())) {
+                return null;
+            }
         }
         Optional<CoreFn> form = ResolvedNames.form(call.function(), call.referents());
         if (form.isPresent()) {
@@ -90,8 +106,21 @@ final class SetTyper {
         List<SetNode> parameters = call.parameters();
         // a variable that holds an instance may own a property of the call's name: the typing of the call's Pure
         // asks its class
-        if (!parameters.isEmpty() && parameters.get(0) instanceof SetNode.Row first
-                && !(env.lookup(first.name()).map(ExprType::type).orElse(null) instanceof Type.RelationType)) {
+        if (!parameters.isEmpty() && parameters.get(0) instanceof SetNode.Row first) {
+            Type held = env.lookup(first.name()).map(ExprType::type).orElse(null);
+            if (held == null || held instanceof Type.ClassType || held instanceof Type.GenericType) {
+                return null;
+            }
+        }
+        for (SetNode parameter : parameters) {
+            if (parameter instanceof SetNode.Lambda) {
+                Application applied = t.checkDeferredNodes(call.function(), call.referents(), parameters, env);
+                return applied == null ? null : t.applied(applied, env);
+            }
+        }
+        // a read of the cells of a legacy TDS's rows by position is re-written before it is typed
+        if (TdsDesugars.rowCellRead(call.function()) && !parameters.isEmpty()
+                && parameters.get(0) instanceof SetNode.Read cells && cells.property().equals("values")) {
             return null;
         }
         List<TypedSpec> args = new ArrayList<>(parameters.size());
@@ -102,6 +131,11 @@ final class SetTyper {
             }
             args.add(arg);
         }
+        // a getter of a legacy TDS's row is a read of the row's column
+        if (!args.isEmpty() && com.legend.builtin.NativeFn.RowGetter.of(call.function()).isPresent()
+                && Typer.tdsReceiver(args.get(0).info().type())) {
+            return null;
+        }
         return t.applyGenericTyped(call.function(), call.referents(), args, env);
     }
 
@@ -109,6 +143,11 @@ final class SetTyper {
      *  that has no rule here yet. */
     private static @Nullable TypedSpec form(Typer t, CoreFn form, SetNode.Call call, Env env) {
         List<SetNode> parameters = call.parameters();
+        // a function of the model that its receiver's class owns stands before the form: the typing of the call's
+        // Pure asks the receiver
+        if (ReceiverOwnedFunctions.among(t.functionCandidates(call.function(), call.referents()), parameters.size())) {
+            return null;
+        }
         return switch (form) {
             case TABLE_REFERENCE -> {
                 int n = parameters.size();
@@ -145,8 +184,132 @@ final class SetTyper {
                         List.of(value, t.typeRef(((SetNode.TypeOf) parameters.get(1)).name())));
                 yield applied == null ? null : t.asDeclared(call.function(), applied, null);
             }
+            case CAST, TO, TO_MANY -> {
+                if (parameters.size() != 2 || !(parameters.get(1) instanceof SetNode.TypeOf to)) {
+                    yield null;
+                }
+                TypedSpec value = direct(t, parameters.get(0), env);
+                if (value == null) {
+                    yield null;
+                }
+                Application applied = t.resolveTyped(call.function(), call.referents(),
+                        List.of(value, t.typeRef(to.name())));
+                yield applied == null ? null : CastChecker.of(t, applied, call.function(), null);
+            }
+            case GET_ALL -> {
+                if (parameters.size() != 1 || !(parameters.get(0) instanceof SetNode.Element of)
+                        || of.fullPath().endsWith("TDSNull")) {
+                    yield null;
+                }
+                Application applied = t.resolveTyped(call.function(), call.referents(),
+                        List.of(t.classReference(of.fullPath())));
+                yield applied == null ? null : GetAllChecker.of(applied);
+            }
+            case FILTER -> {
+                // a filter of a document's key and value pairs is a read of the document: the typing of its Pure
+                if (parameters.size() != 2 || !(parameters.get(1) instanceof SetNode.Lambda)
+                        || parameters.get(0) instanceof SetNode.Read pairs && pairs.property().equals("keyValuePairs")) {
+                    yield null;
+                }
+                Application applied = t.checkDeferredNodes(call.function(), call.referents(), parameters, env);
+                yield applied == null ? null : new TypedFilter(applied.args().get(0), Args.lambda(applied, 1),
+                        applied.out(), TypedFilter.Stamp.NONE);
+            }
+            case MAP -> {
+                // a map over a relation's columns is a fact of the relation's type: the typing of its Pure
+                if (parameters.size() != 2 || !(parameters.get(1) instanceof SetNode.Lambda)
+                        || parameters.get(0) instanceof SetNode.Read columns && columns.property().equals("columns")) {
+                    yield null;
+                }
+                Application applied = t.checkDeferredNodes(call.function(), call.referents(), parameters, env);
+                yield applied == null ? null : MapChecker.of(t, applied);
+            }
+            case LEGACY_NAVIGATE -> {
+                int arity = parameters.size();
+                if (arity == 3) {
+                    yield routes(t, call, env);
+                }
+                if (arity != 4 && arity != 5 || !(parameters.get(1) instanceof SetNode.Col slot)
+                        || slot.function1() == null || !slot.function1().parameters().isEmpty()
+                        || slot.function2() != null
+                        || !(parameters.get(3) instanceof SetNode.Lambda condition)
+                        || arity == 5 && !(parameters.get(4) instanceof SetNode.Text)) {
+                    yield null;
+                }
+                SetNode.Lambda extent = slot.function1();
+                yield NavigateChecker.legacyOf(t,
+                        NavigateChecker.legacySignature(t.functionCandidates(call.function(), call.referents()), arity),
+                        slot.name(), slot.alias(), arity == 5 ? ((SetNode.Text) parameters.get(4)).value() : null,
+                        () -> direct(t, parameters.get(0), env),
+                        (against, b) -> t.typeLambdaNode(extent, against, b, env),
+                        () -> direct(t, parameters.get(2), env),
+                        (against, b) -> t.typeLambdaNode(condition, against, b, env));
+            }
+            case GROUP_BY -> {
+                // (rows, ~[key: r|...], ~[aggregate: r|...: values|...]): any other grouping is re-written first
+                if (parameters.size() != 3 || !(parameters.get(1) instanceof SetNode.Cols keys)
+                        || !(parameters.get(2) instanceof SetNode.Cols aggregates)
+                        || keys.colSpecs().isEmpty() || aggregates.colSpecs().isEmpty()
+                        || keys.colSpecs().stream().anyMatch(c -> c.function1() == null || c.function2() != null)
+                        || aggregates.colSpecs().stream().anyMatch(c -> c.function1() == null || c.function2() == null)) {
+                    yield null;
+                }
+                Application applied = t.checkDeferredNodes(call.function(), call.referents(), parameters, env);
+                yield applied == null ? null : GroupByChecker.of(applied);
+            }
+            case JOIN -> {
+                if (!call.function().equals(com.legend.builtin.Pure.Lite.JOIN_SLOT) || parameters.size() != 3
+                        || !(parameters.get(1) instanceof SetNode.Col slot)
+                        || slot.function1() == null || !slot.function1().parameters().isEmpty()
+                        || slot.function2() != null
+                        || !(parameters.get(2) instanceof SetNode.Lambda condition)) {
+                    yield null;
+                }
+                SetNode.Lambda target = slot.function1();
+                yield JoinChecker.slotOf(t, slot.name(), slot.alias(),
+                        () -> direct(t, parameters.get(0), env),
+                        (against, b) -> t.typeLambdaNode(target, against, b, env),
+                        (against, b) -> t.typeLambdaNode(condition, against, b, env));
+            }
             default -> null;
         };
+    }
+
+    /** {@code legacyNavigate(rows, ~slot: |Target.all(), [route(target, rows, {s,t|cond}), ...])}. */
+    private static @Nullable TypedSpec routes(Typer t, SetNode.Call call, Env env) {
+        List<SetNode> parameters = call.parameters();
+        if (!(parameters.get(1) instanceof SetNode.Col slot)
+                || slot.function1() == null || !slot.function1().parameters().isEmpty() || slot.function2() != null
+                || !(parameters.get(2) instanceof SetNode.Many list) || list.values().isEmpty()) {
+            return null;
+        }
+        for (SetNode value : list.values()) {
+            if (!(value instanceof SetNode.Call route) || !com.legend.builtin.Pure.Lite.ROUTE.equals(route.function())
+                    || route.parameters().size() != 3
+                    || !(route.parameters().get(2) instanceof SetNode.Lambda condition)
+                    || condition.parameters().size() != 2) {
+                return null;
+            }
+        }
+        SetNode.Lambda extent = slot.function1();
+        return NavigateChecker.legacyRoutesOf(t,
+                NavigateChecker.legacySignature(t.functionCandidates(call.function(), call.referents()), 3),
+                NavigateChecker.routeSignature(t), slot.name(), slot.alias(),
+                () -> direct(t, parameters.get(0), env),
+                (against, b) -> t.typeLambdaNode(extent, against, b, env),
+                list.values().size(), at -> {
+                    List<SetNode> route = ((SetNode.Call) list.values().get(at)).parameters();
+                    return new Part.Route(() -> direct(t, route.get(0), env), () -> direct(t, route.get(1), env),
+                            (against, rb) -> t.typeLambdaNode((SetNode.Lambda) route.get(2), against, rb, env));
+                });
+    }
+
+    /** Whether {@code read} is a read of the names, types or documentation of a relation's columns: a fact of
+     *  the relation's type, typed as the typing of its Pure folds it. */
+    private static boolean readsColumnsOf(SetNode.Read read) {
+        return read.receiver() instanceof SetNode.Read columns && columns.property().equals("columns")
+                && (read.property().equals("name") || read.property().equals("type")
+                        || read.property().equals("documentation"));
     }
 
     /** The one expression of {@code node}, a function of no parameter; null for any other node. */

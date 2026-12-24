@@ -91,6 +91,11 @@ final class GroupByChecker {
      * those subsets. The literal id lists are the store's InstanceValues;
      * a non-literal list walls loud.
      */
+    /** A grouping by key columns with aggregate columns, applied as {@code a}. */
+    static TypedSpec of(Application a) {
+        return new TypedGroupBy(a.args().get(0), groupKeys(a.args().get(1)), Args.aggCols(a.args().get(2)), a.out());
+    }
+
     static TypedSpec checkWindowSubset(Typer t, AppliedFunction af, Env env) {
         List<ValueSpecification> ps = af.parameters();
         if (ps.size() != 6) {

@@ -23,7 +23,11 @@ final class GetAllChecker {
     }
 
     static TypedSpec check(Typer t, AppliedFunction af, Env env) {
-        Application a = t.checkGeneric(resolveClassRef(af, env), env);
+        return of(t.checkGeneric(resolveClassRef(af, env), env));
+    }
+
+    /** The instances of a class, {@code getAll} applied as {@code a}. */
+    static TypedSpec of(Application a) {
         if (a.args().isEmpty() || !(a.args().get(0) instanceof TypedPackageableRef ref)) {
             throw new TypeInferenceException("getAll expects a class reference");
         }
