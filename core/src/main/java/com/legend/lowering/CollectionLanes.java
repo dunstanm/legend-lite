@@ -275,7 +275,10 @@ final class CollectionLanes {
             case com.legend.compiler.spec.typed.TypedMap m -> holdsNoEmptySlot(m.source())
                     && answersNoEmptySlot(m.mapper());
             case com.legend.compiler.spec.typed.TypedFilter f -> holdsNoEmptySlot(f.source());
-            case com.legend.compiler.spec.typed.TypedCast c -> aDocumentsElements(c) || holdsNoEmptySlot(c.source());
+            // (a cast keeps the slots of what it casts; one document read as many holds a slot for each null among
+            // its elements, unless they are read as documents themselves)
+            case com.legend.compiler.spec.typed.TypedCast c -> readsADocumentAsMany(c) ? aDocumentsElements(c)
+                    : holdsNoEmptySlot(c.source());
             // (what keeps, reorders or joins the elements it is given adds no empty slot: left to the default they
             // were compacted over clean sources, a list filter each -- review 7 of step 6B's slice 3, on SQL size)
             case com.legend.compiler.spec.typed.TypedSort o -> holdsNoEmptySlot(o.source());
@@ -298,10 +301,16 @@ final class CollectionLanes {
     /** Whether {@code elements} reads one document as its own elements, each a Variant ({@code toMany(@Variant)}, a
      *  Variant read as many): a JSON null among them is an element, a value as any other, and no empty slot. */
     private static boolean aDocumentsElements(TypedCast elements) {
-        return com.legend.compiler.element.type.PlatformTypes.isVariant(elements.info().type())
-                && com.legend.compiler.element.type.PlatformTypes.isVariant(elements.source().info().type())
-                && elements.info().multiplicity().requireBounded("lowering").isMany()
-                && !elements.source().info().multiplicity().requireBounded("lowering").isMany();
+        return readsADocumentAsMany(elements)
+                && com.legend.compiler.element.type.PlatformTypes.isVariant(elements.info().type());
+    }
+
+    /** Whether {@code cast} reads one Variant as many values: its array's elements, of whatever type they are read
+     *  as ({@code toMany(@Integer)}). */
+    private static boolean readsADocumentAsMany(TypedCast cast) {
+        return com.legend.compiler.element.type.PlatformTypes.isVariant(cast.source().info().type())
+                && cast.info().multiplicity().requireBounded("lowering").isMany()
+                && !cast.source().info().multiplicity().requireBounded("lowering").isMany();
     }
 
     /** Whether a {@code map} with {@code mapper} adds no empty slot: its function answers exactly one value for an

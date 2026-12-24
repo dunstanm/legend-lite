@@ -29,5 +29,11 @@ with no element, where Pure's `sum` answers 0 and its `joinStrings` the empty st
   `if` beside such a list. SQLite's lists are JSON, where the place of an absent answer is a JSON null too, and the
   filter that drops the one drops the other; a list is read without it only where its text shows it holds no such
   place (`CollectionLanes.holdsNoEmptySlot`). DuckDB answers all of these.
+- A `take` or a `slice` of a document's values with a null among them (`fromJson('[1,null,2]')->toMany(@Integer)
+  ->take(2)`) still counts the null's place, and answers one value for two, on every database and on `main`. The
+  other rule, the one that says where a list is built with such places (`CollectionLanes.buildsEmptySlots`), does
+  not know a document's values hold any. Teaching it was tried: all 516 answers of the probe were then right on
+  DuckDB and SQLite, but every statement that reads a document's values gains a filter (the lean SQL pins rise on
+  each database) and H2 refuses two more of the pinned queries. A change of its own.
 
 **Tests.** `JsonMappingIntegrationTest.ArrayTests`; legend-engine was asked each of its answers.

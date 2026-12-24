@@ -595,6 +595,30 @@ class JsonMappingIntegrationTest {
         }
 
         @Test
+        @DisplayName("holds no place for a null among a document's values, however the list is derived")
+        void aNullAmongValues() {
+            String values = "fromJson('[1,null,2]')->toMany(@Integer)";
+            String model = com.legend.testbackend.StorelessRuntime.with("", LaneFloor.backend().type());
+            for (String holds : java.util.List.of(
+                    " == [1, 2]",
+                    "->tail() == [2]",
+                    "->init() == [1]",
+                    "->reverse() == [2, 1]",
+                    "->sort() == [1, 2]",
+                    "->concatenate([3]) == [1, 2, 3]",
+                    "->map(q | [$q, $q]) == [1, 1, 2, 2]",
+                    "->filter(q | true) == [1, 2]",
+                    "->drop(1) == [2]",
+                    // what reads a list by position reads its values, and no place between them
+                    "->at(1) == 2",
+                    "->indexOf(2) == 1")) {
+                assertEquals(java.util.List.of(true), Lean.run(model, "|#TDS\n  id\n  1\n#->extend(~v: x | " + values
+                        + holds + ")", com.legend.testbackend.StorelessRuntime.RUNTIME, connection).rows().stream()
+                        .map(r -> r.get(1)).toList(), holds);
+            }
+        }
+
+        @Test
         @DisplayName("reads the same in a view's column, a store's filter and at the end of a join")
         void inAViewAFilterAndAJoin() {
             String model = """

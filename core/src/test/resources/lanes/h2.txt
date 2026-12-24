@@ -20,6 +20,7 @@
 # array's aggregate (H2.windowCall)
 JsonMappingIntegrationTest$ArrayTests#aNullAmongDocuments	measured 2026-12-24 (a document's own elements are read with no list filter): variant navigation reached a dialect without JSON support
 JsonMappingIntegrationTest$ArrayTests#aNullAmongElements	measured 2026-12-24 (lite's H2 dialect writes no tail of a list yet): LIST_TAIL reached a dialect without a list encoding
+JsonMappingIntegrationTest$ArrayTests#aNullAmongValues	measured 2026-12-24 (lite's H2 dialect reads no document's array as a list yet): UNNEST reached a dialect without an unnest placement
 JsonMappingIntegrationTest$ArrayTests#aParameterNamedAsAWildcards	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
 JsonMappingIntegrationTest$ArrayTests#inAViewAFilterAndAJoin	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
 JsonMappingIntegrationTest$ArrayTests#legendEnginesModels	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
