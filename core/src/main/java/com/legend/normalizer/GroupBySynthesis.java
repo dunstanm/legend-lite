@@ -41,7 +41,7 @@ final class GroupBySynthesis {
 
     /** The first line that is a key's operation names its column, and every other line that is reads the same one; an
      *  aggregate has a column of its own name. A line that is neither a key nor an aggregate has none: legend-engine
-     *  compiles the mapping, and a query that reads the property fails. */
+     *  compiles the mapping, and a query that reads the property fails; here the typer refuses the property. */
     static Columns columnsOf(ClassMapping.Relational rcm) {
         List<RelationalOperation> keyOps = rcm.groupBy();
         List<String> keys = new ArrayList<>();
