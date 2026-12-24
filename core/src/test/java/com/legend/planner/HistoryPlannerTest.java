@@ -387,6 +387,33 @@ class HistoryPlannerTest {
         assertTrue(sql(ctx, "|#I{t::Log.LOG|metadata}#").contains("FROM batch_metadata AS t0\n"));
     }
 
+    /** A read as of a batch reads no variable made outside its relation, whatever it holds and whatever it is named: its
+     *  rows, or the value worked out of them, were not read as of the batch. A variable made inside is read. (A
+     *  function's, a class's and a plain table's: parser.IngestAccessorTest.) */
+    @Test
+    void aReadAsOfABatchReadsNoVariableMadeOutsideItsRelation() {
+        ModelContext ctx = model(KEPT, "t::Log, t::Trades", "t::File");
+        String log = "#I{t::Log.LOG}#";
+        String outside = "was made outside it, and what it holds was not read as of the batch";
+        // a relation, under the name a lambda inside gives its row, and under a join's
+        refusedRead(ctx, "{|let rows = " + log + "->filter(r|$r.ID > 1); $rows" + AT + ";}", "$rows " + outside);
+        refusedRead(ctx, "{|let r = " + log + "; $r" + AT + ";}", "$r " + outside);
+        refusedRead(ctx, "{|let r = " + log + "; $r->filter(r|$r.ID > 1)" + AT + ";}", "$r " + outside);
+        refusedRead(ctx, "{|let r = #I{t::Trades.TRADES}#; $r->filter(r|$r.QTY > 1)" + AT + ";}", "$r " + outside);
+        refusedRead(ctx, "{|let a = " + log + "; $a->join(#I{t::Trades.TRADES}#->rename(~ID, ~X), JoinKind.INNER,"
+                + " {a, b|$a.ID == $b.QTY})" + AT + ";}", "$a " + outside);
+        // a value worked out of rows read as they are now, and one the query is given
+        refusedRead(ctx, "{|let n = " + log + "->size(); " + log + "->filter(x|$x.ID < $n)" + AT + ";}", "$n " + outside);
+        refusedRead(ctx, "{n: Integer[1]|" + log + "->filter(x|$x.ID < $n)" + AT + "}", "$n " + outside,
+                "apply forVectorJSON to the dataset's read itself, and write the rest after it");
+        // written after the call, either is read; and so is every variable made inside the relation
+        String at = "\nWHERE t0.LAKE_IN_ID <= 7 AND t0.LAKE_OUT_ID >= 7";
+        assertTrue(sql(ctx, "{n: Integer[1]|" + log + AT + "->filter(x|$x.ID < $n)}").contains(at));
+        assertTrue(sql(ctx, "{|let n = " + log + "->size(); " + log + AT + "->filter(x|$x.ID < $n);}").contains(at));
+        assertTrue(sql(ctx, "|" + log + "->filter(r|$r.ID > 1)->extend(~NEXT: r|$r.ID + 1)->filter(x|let k = $x.NEXT + 1;"
+                + " $k > 3;)" + AT).contains(at));
+    }
+
     private static void refusedRead(ModelContext ctx, String query, String... words) {
         RuntimeException e = assertThrows(RuntimeException.class, () -> sql(ctx, query), query);
         for (String word : words) {
@@ -411,9 +438,6 @@ class HistoryPlannerTest {
         refusedRead(ctx, log + at("{\"t__Log\": {\"batchId\": 0}}"), "the batch 0", "numbered from 1");
         refusedRead(ctx, log + at("{\"t__Log\": {\"batchId\": 999999999}}"), "the batch 999999999", "no batch has closed");
         refusedRead(ctx, "{v: String[1]|#I{t::Log.LOG}#->forVectorJSON($v)}", "where they are written", "in a variable");
-        // what the rule does not reach (a function's, a class's and a plain table's: parser.IngestAccessorTest)
-        refusedRead(ctx, "{|let rows = #I{t::Log.LOG}#->filter(r|$r.ID > 1); $rows" + AT + ";}", "where the read is"
-                + " written in its relation");
         refusedRead(ctx, log + AT + AT, "is a dataset's history already");
         refusedRead(ctx, "|#I{t::Log.LOG|metadata}#" + AT, "is a dataset's history already");
         // a vector may name ingests the relation does not read

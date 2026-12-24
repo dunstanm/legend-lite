@@ -1228,7 +1228,7 @@ public class H2 extends AnsiSqlRenderer {
             case VAR_POP -> h2Aggregate(writer, "VAR_POP", r);
             case MEDIAN -> h2Aggregate(writer, "MEDIAN", r);
             case MODE -> h2Aggregate(writer, "MODE", r);
-            case STRING_AGG -> h2Aggregate(writer, "STRING_AGG", r);
+            case STRING_AGG -> stringAgg(writer, r);
             case LIST -> r.args().size() == 1 && !r.distinct() ? listOfValues(writer, r)
                     : h2Aggregate(writer, "LIST", r);
             // the reducer's single order key IS the within-group order (a descending percentile); none = ascending
@@ -1314,6 +1314,20 @@ public class H2 extends AnsiSqlRenderer {
                         : k.nullOrder() == com.legend.sql.SqlSelect.SortKey.NullOrder.NULLS_FIRST
                                 ? " NULLS FIRST" : " NULLS LAST"))
                 .append(")");
+    }
+
+    /** H2 reads STRING_AGG's separator as it prepares the statement, before a parameter has its value: one from a
+     *  query's parameter would be dropped without a word, so it is refused. */
+    private SqlWriter stringAgg(SqlWriter writer, com.legend.sql.SqlAgg.Reducer r) {
+        if (r.args().size() > 1 && holdsAParameter(r.args().get(1))) {
+            throw new DialectCapability("a joinStrings separator from a query's parameter reached H2, which reads the"
+                    + " separator before the parameter has its value");
+        }
+        return h2Aggregate(writer, "STRING_AGG", r);
+    }
+
+    private static boolean holdsAParameter(SqlExpr e) {
+        return e instanceof SqlExpr.PlanParam || e.children().stream().anyMatch(H2::holdsAParameter);
     }
 
     /** Pure's first() over a group is ANY non-empty value (empties
