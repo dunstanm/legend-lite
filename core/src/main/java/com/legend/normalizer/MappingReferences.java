@@ -102,10 +102,6 @@ final class MappingReferences {
                 + className + "', mapping=" + mapping;
     }
 
-    static String jsonSourceUnknownClass(String className, String mapping) {
-        return "JSON-source mapping references unknown class '" + className + "'; mapping=" + mapping;
-    }
-
     static String embeddedUnknownOwner(String property, String owner, String mapping) {
         return "Embedded PM '" + property + "' on '" + owner + "' but owner class unknown; mapping=" + mapping;
     }
@@ -732,7 +728,7 @@ final class MappingReferences {
             for (AssociationPropertyMapping line : rel.propertyMappings()) {
                 ClassMapping source = md.set(AssociationSynthesis.sourceId(md, ad, line));
                 if (!(line.body() instanceof PropertyMapping.Join join) || join.joins().isEmpty()
-                        || !(source instanceof ClassMapping.Relational rcm) || rcm.sourceUrl() != null) {
+                        || !(source instanceof ClassMapping.Relational rcm)) {
                     continue;
                 }
                 LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
@@ -752,8 +748,7 @@ final class MappingReferences {
      *  joins that does not start at the set's table is refused (legend-engine compiles it). Asked with them
      *  ({@code MappingExpansion.structure}); the chain's names are the record's, checked where the model is built. */
     static void filterJoinFromItsTable(ClassMapping.Relational rcm, ResolvedMapping md, ModelBuilder model) {
-        if (rcm.sourceUrl() != null || !(rcm.filter() instanceof FilterMapping.JoinMediated jm)
-                || jm.inner()) {
+        if (!(rcm.filter() instanceof FilterMapping.JoinMediated jm) || jm.inner()) {
             return;
         }
         LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
@@ -764,13 +759,6 @@ final class MappingReferences {
     /** MappingNormalizer.synthRelational. */
     private static void relational(ClassMapping.Relational rcm, ResolvedMapping md, ModelBuilder model,
             Set<String> mapped, Set<AssociationLine> associationLines) {
-        if (rcm.sourceUrl() != null) {
-            // a JSON-source set reads its class's properties, nothing else (synthJsonSourceMapping)
-            if (model.knowledge().hierarchyClass(rcm.className()).isEmpty()) {
-                throw refused(jsonSourceUnknownClass(rcm.className(), md.qualifiedName()));
-            }
-            return;
-        }
         if (rcm.mainTable() != null) {
             mainTable(rcm.mainTable(), model);
         }
@@ -1505,9 +1493,6 @@ final class MappingReferences {
     }
 
     private static void columnsOf(ClassMapping.Relational rcm, ModelBuilder model, String mapping) {
-        if (rcm.sourceUrl() != null) {
-            return;
-        }
         // an expression's column written without a database reads the set's main table's (the door elides it there)
         LegacyMappingDefinition.TableReference main = rcm.mainTable() != null ? rcm.mainTable()
                 : MappingNormalizer.inferMainTableQuiet(rcm);

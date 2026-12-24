@@ -548,8 +548,7 @@ final class UnionSynthesis {
                 memberSets.set(i, new ClassMapping.Relational(mr.className(),
                         mr.setId(), mr.extendsSetId(), mr.root(), mr.mainTable(),
                         mr.filter(), mr.distinct(), mr.groupBy(), mr.primaryKey(),
-                        pms, mr.sourceUrl(), mr.propertyTargetSets(),
-                        mr.aggregation()));
+                        pms, mr.propertyTargetSets(), mr.aggregation()));
             }
         }
         recordKeyThreadsOf(md, u.className(), memberSets, model, ledger);
@@ -609,8 +608,7 @@ final class UnionSynthesis {
                 ms.add(new ClassMapping.Relational(mr.className(), mr.setId(),
                         mr.extendsSetId(), mr.root(), MappingNormalizer.inferMainTableQuiet(mr),
                         mr.filter(), mr.distinct(), mr.groupBy(), mr.primaryKey(),
-                        mr.propertyMappings(), mr.sourceUrl(), mr.propertyTargetSets(),
-                        mr.aggregation()));
+                        mr.propertyMappings(), mr.propertyTargetSets(), mr.aggregation()));
             } else {
                 ms.add(m);
             }

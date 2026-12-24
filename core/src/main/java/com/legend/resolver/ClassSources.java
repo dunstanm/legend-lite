@@ -954,14 +954,6 @@ public final class ClassSources {
                 .findFirst().map(com.legend.model.JsonModelConnection::url).orElse(null);
     }
 
-    /** Whether the set of {@code classFqn} in {@code mappingFqn} is the one the normalizer made for the JSON connection
-     *  of {@code url}. */
-    private boolean readsJson(String mappingFqn, String classFqn, String url) {
-        return findBinding(ctx.findMapping(mappingFqn).orElseThrow(), classFqn, new LinkedHashSet<>())
-                instanceof MappingDefinition.ClassBinding.Relational set
-                && set.source() instanceof MappingDefinition.RelationalSource.Json json && json.url().equals(url);
-    }
-
     /** The mappings {@code context}'s model store is a chain of: those the query or its runtime value carries, or
      *  those the declared runtime binds where neither says. */
     private List<String> chainOf(StoreResolver.Context context) {
@@ -996,23 +988,13 @@ public final class ClassSources {
             // payload's data: source relation — the class declaration is the
             // schema.
             String jsonUrl = jsonConnection(classFqn, context);
-            if (jsonUrl != null) {
+            if (jsonUrl != null && poison(List.of(mappingFqn), classFqn).isEmpty()) {
                 return JsonSourceFrame.frame(ctx, mappingFqn, classFqn,
                         jsonUrl, context);
             }
             throw new MappingResolutionException("class '" + classFqn
                     + "' is not mapped in mapping '" + mappingFqn + "'"
                     + ctx.mappingPoison(mappingFqn, classFqn).map(r -> " (" + r + ")").orElse(""), classFqn);
-        }
-
-        // the set the normalizer made of a runtime's JSON connection holds that runtime's document: another one the
-        // context gives the class is read in its place
-        if (binding instanceof MappingDefinition.ClassBinding.Relational set
-                && set.source() instanceof MappingDefinition.RelationalSource.Json made) {
-            String jsonUrl = jsonConnection(classFqn, context);
-            if (jsonUrl != null && !jsonUrl.equals(made.url())) {
-                return JsonSourceFrame.frame(ctx, mappingFqn, classFqn, jsonUrl, context);
-            }
         }
 
         // an OPERATION with several arms: the binding's FACT names them (the
@@ -1275,8 +1257,6 @@ public final class ClassSources {
             inner = value;
         } else if (jsonUrl == null) {
             inner = get(sourceMapping(srcType.fqn(), mappingFqn, selfSourced, context), srcType.fqn(), context);
-        } else if (!selfSourced && readsJson(mappingFqn, srcType.fqn(), jsonUrl)) {
-            inner = get(mappingFqn, srcType.fqn(), context);
         } else {
             // the source class's JsonModelConnection gives it (TradeLinkage
             // cross-store golden), before any mapping's set of the class: the
@@ -1905,25 +1885,11 @@ public final class ClassSources {
                 .filter(m -> !m.equals(exclude) && binds(m, classFqn))
                 .toList();
         if (binders.size() != 1) {
-            // a poisoned class mapping (per-class normalization failure)
-            // explains a ZERO-binder miss — surface the recorded reason,
-            // walking includes (the poisoned set may live in an included
-            // mapping). A 2-binder error is ambiguity, not poisoning.
-            StringBuilder why = new StringBuilder();
-            if (binders.isEmpty()) {
-                java.util.Set<String> seen = new java.util.LinkedHashSet<>();
-                java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(rt.mappings());
-                while (!queue.isEmpty()) {
-                    String m = queue.poll();
-                    if (!seen.add(m)) {
-                        continue;
-                    }
-                    ctx.mappingPoison(m, classFqn).ifPresent(reason ->
-                            why.append("; '").append(m).append("' failed to normalize "
-                                    + "this class: ").append(reason));
-                    ctx.findMapping(m).ifPresent(def -> def.includes().forEach(inc ->
-                            queue.add(inc.mappingPath())));
-                }
+            // A 2-binder error is ambiguity, not poisoning.
+            String why = binders.isEmpty() ? poison(rt.mappings(), classFqn) : "";
+            if (binders.isEmpty() && why.isEmpty() && !rt.mappings().isEmpty()
+                    && jsonConnection(classFqn, context) != null) {
+                return rt.mappings().get(0);   // the runtime gives the class itself, whichever mapping is asked
             }
             throw new MappingResolutionException("runtime '" + runtimeFqn
                     + "' has " + binders.size() + " mappings binding class '"
@@ -1932,5 +1898,23 @@ public final class ClassSources {
                     classFqn);
         }
         return binders.get(0);
+    }
+
+    /** Why {@code classFqn}'s set in {@code mappings}, or in a mapping they include, failed to build (a tolerant
+     *  build's record); empty where none did. */
+    private String poison(List<String> mappings, String classFqn) {
+        StringBuilder why = new StringBuilder();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(mappings);
+        while (!queue.isEmpty()) {
+            String m = queue.poll();
+            if (!seen.add(m)) {
+                continue;
+            }
+            ctx.mappingPoison(m, classFqn).ifPresent(reason ->
+                    why.append("; '").append(m).append("' failed to normalize this class: ").append(reason));
+            ctx.findMapping(m).ifPresent(def -> def.includes().forEach(inc -> queue.add(inc.mappingPath())));
+        }
+        return why.toString();
     }
 }

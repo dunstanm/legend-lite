@@ -927,10 +927,10 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   an M2M mapping's types among them), and 13 valid models lite turns away (the join chain above; a function, unit
   types and a Binding it
   lacks; a quoted table name with dots; a view's column mapped twice and a view's filter from another database
-  were two more, and compile since 2026-12-20, section 45). Probes written beside them found three more kinds of valid model lite turns away: an Operation
-  union that names another store's set, a set that has the id of the one lite adds for a class a runtime binds
-  through a JSON connection, and a line of a set naming a milestoned class's property by the name legend-pure
-  generates for all its versions (`deskAllVersions`). Both lists:
+  were two more, and compile since 2026-12-20, section 45). Probes written beside them found two more kinds of valid
+  model lite turns away: an Operation union that names another store's set, and a line of a set naming a milestoned
+  class's property by the name legend-pure generates for all its versions (`deskAllVersions`). (A third, a set that
+  has the default id of a class a runtime binds through a JSON connection, compiles since 2026-12-24.) Both lists:
   `docs/records/normalizer-on-demand-2026-12-16/probes/engine-compile-tests/RESULTS.md`. Since 2026-12-19 every
   model legend-engine's own compile tests compile (24 test classes, not the mapping ones alone) is asked of lite on
   each push beside legend-engine itself, and every model the two give another verdict is a row of

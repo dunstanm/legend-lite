@@ -25,9 +25,7 @@ import java.util.Set;
 
 /**
  * Phase E's PRE-PASS over every legacy mapping, run to completion for ALL
- * mappings before any synthesis (T4.1 step 2): the JSON-connection
- * identity sets (formerly the index's runtime cross-bake), the M2M cycle
- * check, the sets' own declared-key text, {@code extends} flattening,
+ * mappings before any synthesis (T4.1 step 2): the M2M cycle check, the sets' own declared-key text, {@code extends} flattening,
  * implicit same-extent inheritance, import-scope store-ref qualification
  * and the implicit Operation sets for routed targets &mdash; ONE construction
  * per mapping (B3.3): every step rewrites the {@link ResolvedMapping} under
@@ -117,9 +115,8 @@ final class MappingPrePass {
         wallSink.putIfAbsent(mapping, reason);
     }
 
-    private static ResolvedMapping prePass(LegacyMappingDefinition authored, ModelBuilder model,
+    private static ResolvedMapping prePass(LegacyMappingDefinition surface, ModelBuilder model,
             LiftedViews views) {
-        LegacyMappingDefinition surface = MappingClosures.of(model).surface(authored);
         detectM2MCycles(surface);
         // the sets' OWN key text, captured BEFORE the extends pre-pass
         // merges the parent's in (metamodel facts, ClassBinding.declared)
@@ -267,7 +264,7 @@ final class MappingPrePass {
                         : flatParent.groupBy(),
                 !child.primaryKey().isEmpty()
                         ? child.primaryKey() : flatParent.primaryKey(),
-                merged.values().stream().flatMap(List::stream).toList(), child.sourceUrl(),
+                merged.values().stream().flatMap(List::stream).toList(),
                 child.propertyTargetSets(), child.aggregation());
     }
 

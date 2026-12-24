@@ -144,7 +144,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     private final ArrayList<ProfileDefinition>     profiles      = new ArrayList<>();
     private final ArrayList<com.legend.model.MeasureDefinition> measures = new ArrayList<>();
     private final ArrayList<DatabaseDefinition>    databases     = new ArrayList<>();
-    // Legacy mapping surface trees — the cross-bake and MappingNormalizer read
+    // Legacy mapping surface trees — MappingNormalizer reads
     // these. Canonical binding tables — Phase F / dispatch read these. Both can
     // be populated in one build: a model may mix legacy-DSL mappings and
     // clean-sheet (Door 1) mappings, which parse to the two record types.
@@ -314,14 +314,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      *       that mappings, services, runtimes may reference.</li>
      *   <li><b>Phase 3a — top-level definitions.</b> Mappings,
      *       services, functions (and natives), connections.</li>
-     *   <li><b>Phase 3b — runtimes.</b> Runtimes come last so their
-     *       {@code JsonModelConnection} bindings can cross-bake
-     *       synthetic identity {@link ClassMapping.Relational}s (with
-     *       {@code sourceUrl} set) into the {@link MappingDefinition}s
-     *       they bind, with all bound classes guaranteed to be
-     *       registered (engine parity: {@code PureModelBuilder.addRuntime}
-     *       performs the same cross-bake during the engine's
-     *       phase 5c).</li>
+     *   <li><b>Phase 3b — runtimes.</b> Their inline connections register here.</li>
      * </ol>
      *
      * Runs in O(N + filters + joins + views + json-connections).
@@ -480,9 +473,6 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         }
 
         // Phase 3b: runtimes (their inline connections register here).
-        // A runtime's JsonModelConnection identity sets are Phase E's
-        // pre-pass product (MappingPrePass), not an index-time rewrite of
-        // the bound mapping.
         for (PackageableElement el : fresh) {
             if (el instanceof RuntimeDefinition rd) ingestRuntime(rd);
         }

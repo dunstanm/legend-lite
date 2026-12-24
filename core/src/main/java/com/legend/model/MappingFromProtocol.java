@@ -316,14 +316,13 @@ public final class MappingFromProtocol {
                             new ClassMapping.Relational(v.className(), v.setId(),
                                     v.extendsSetId(), false, v.mainTable(), v.filter(),
                                     v.distinct(), v.groupBy(), v.primaryKey(),
-                                    v.propertyMappings(), v.sourceUrl(),
-                                    v.propertyTargetSets(), null)));
+                                    v.propertyMappings(), v.propertyTargetSets(), null)));
                 }
                 return new ClassMapping.Relational(r.className(), aggId,
                         r.extendsSetId(), agg.root(), r.mainTable(), r.filter(),
                         r.distinct(), r.groupBy(), r.primaryKey(),
-                        r.propertyMappings(), r.sourceUrl(),
-                        r.propertyTargetSets(), new ClassMapping.AggregationAware(views));
+                        r.propertyMappings(), r.propertyTargetSets(),
+                        new ClassMapping.AggregationAware(views));
             }
             if (agg.mainSetImplementation() instanceof Protocol.PClassMappingPure pm) {
                 // a Pure main serves as-is (no rewrite machinery to flag),
@@ -656,8 +655,7 @@ public final class MappingFromProtocol {
 
         return new ClassMapping.Relational(rel.className(), rel.id(),
                 rel.extendsClassMappingId(), rel.root(), mainTable,
-                filter, rel.distinct(), groupBy, primaryKey, pms,
-                null, targetSets, null);
+                filter, rel.distinct(), groupBy, primaryKey, pms, targetSets, null);
     }
 
     /**
