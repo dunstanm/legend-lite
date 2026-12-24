@@ -486,7 +486,10 @@ genrule(
 
 junit_test(
     name = "guardrails",
-    memory_mb = 1536,
+    # shard 1's live peak is 1533 MB (measured 2026-12-24: in use after a full collection at -Xmx1536m, where the run
+    # then failed on a heap error wherever its result was not read from the cache; 1470 MB at 1792 and 1151 MB at 4096,
+    # where fewer collections fall on the peak), so 2304 by the rule (tools/junit/defs.bzl)
+    memory_mb = 2304,
     # two shards (the CI clean sheet, 2026-12-08: 261 s by wall time; 328 methods, the longest 56 s, and no class
     # checks anything after all its methods ran)
     shard_count = 2,
