@@ -271,6 +271,8 @@ own_corpus.matched:src/test/java/com/legend/integration/CsvJsonColumnTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationTest.java	2
 
+own_corpus.matched:src/test/java/com/legend/integration/DatePartMappingIntegrationTest.java	5
+
 own_corpus.matched:src/test/java/com/legend/integration/DayOfWeekDatesIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/DeclaredChainRuntimeTest.java	66
