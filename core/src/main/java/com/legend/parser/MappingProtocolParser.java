@@ -1332,10 +1332,18 @@ public final class MappingProtocolParser implements TokenStreamCursor {
             }
             int exprStart = pos;
             int depth = 0;
+            // legend-pure's rule is `mappingLine (COMMA mappingLine)*` with no end of text after it (M3CoreParser.g4,
+            // mapping): what follows a line with no comma between, a ';' or a line, is read by nothing there
+            boolean ended = false;
             while (!atEnd()) {
                 TokenType t = peek();
                 if (depth == 0 && (t == TokenType.COMMA
                         || t == TokenType.BRACE_CLOSE)) {
+                    break;
+                }
+                if (depth == 0 && !dialect.refusesPlatformDialect() && pos > exprStart
+                        && (t == TokenType.SEMI_COLON || isIdentifierToken(t) && peek(1) == TokenType.COLON)) {
+                    ended = true;
                     break;
                 }
                 if (depth == 0 && t == TokenType.SEMI_COLON) {
@@ -1374,6 +1382,12 @@ public final class MappingProtocolParser implements TokenStreamCursor {
             props.add(new Protocol.PPurePropertyMapping(
                     local ? null : target, prop, propSpan, enumId, explode,
                     localProp, body, srcId, tgtId, spanOf(pS, pos - 1)));
+            if (ended) {
+                for (int open = 0; !atEnd() && (open > 0 || peek() != TokenType.BRACE_CLOSE); advance()) {
+                    open += peek() == TokenType.BRACE_OPEN ? 1 : peek() == TokenType.BRACE_CLOSE ? -1 : 0;
+                }
+                break;
+            }
             entryComma(TokenType.BRACE_CLOSE);
         }
         int close = pos;
