@@ -240,7 +240,6 @@ class CoreContractLedgerTest {
     // document takes the place of its runtime's: the runtime's JSON connections (PureModelContext#jsonConnections, 1), a
     // connection made of a document and its class (2), and the documents a model store's data holds, by class (3)
     static final int CONTRACT_MEMBERS = 1444;
-    static final int CONTRACT_MEMBERS = 1438;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and
