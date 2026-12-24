@@ -369,6 +369,32 @@ class ErrorShapeGuardrailTest {
                 + ENDS_WITH_FQN + ") — identify by exact FQN");
     }
 
+    /** The refusals that name no feature of the parity catalog ({@code error.CatalogFeature}), in this guard's sources:
+     *  shrink-only (step 3 of docs/designs/2026-12-23-parity-program.md: the refused rows group by the feature a refusal
+     *  names, so a new one names its own). First measured 2026-12-24. */
+    int refusalsWithoutAFeature() {
+        return REFUSALS_WITHOUT_A_FEATURE;
+    }
+
+    private static final int REFUSALS_WITHOUT_A_FEATURE = 602;
+
+    private static final Pattern REFUSAL = Pattern.compile("new (?:com\\.legend\\.error\\.)?NotImplementedException\\("
+            + "(?!\\s*(?:CatalogFeature\\.[A-Z0-9_]+|(?:\\w+\\.)?feature(?:\\(\\))?),)");
+
+    @Test
+    void refusalsWithoutAFeatureOnlyShrink() throws IOException {
+        int n = 0;
+        for (Path p : mainSources()) {
+            Matcher m = REFUSAL.matcher(Files.readString(p));
+            while (m.find()) {
+                n++;
+            }
+        }
+        assertTrue(n <= refusalsWithoutAFeature(), "refusals that name no feature grew to " + n + " (pinned at "
+                + refusalsWithoutAFeature() + "): a new one names its own (error.CatalogFeature, an id of"
+                + " scripts/corpus/parity/features.tsv)");
+    }
+
     /** Dispatching on exception MESSAGE TEXT couples control flow to
      * wording. Zero in core AND engine sources; stays zero. */
     @Test

@@ -367,18 +367,15 @@ final class Scalars {
                     if (!checked(n)) {
                         return shifted;
                     }
-                    SqlExpr boundError = SqlExpr.Call.of(SqlFn.ERROR,
-                            new SqlExpr.RaiseText(com.legend.sql.RaiseKind.SHIFT_OUT_OF_RANGE, List.of()));
                     if (args.get(1) instanceof SqlExpr.IntLit sh) {
-                        return sh.value() < 0 || sh.value() > 62 ? boundError : shifted;
+                        return sh.value() < 0 || sh.value() > 62 ? SqlExpr.Call.of(SqlFn.ERROR,
+                                new SqlExpr.RaiseText(com.legend.sql.RaiseKind.SHIFT_OUT_OF_RANGE, List.of())) : shifted;
                     }
-                    // non-literal shift: bound guards AT RUNTIME in SQL
-                    // (deep-audit H4 — the laundering pct remap is deleted)
-                    return new SqlExpr.Case(List.of(new SqlExpr.Case.When(
-                            SqlExpr.Call.of(SqlFn.AND,
-                                    SqlExpr.Call.of(SqlFn.GREATER_EQUAL, args.get(1), new SqlExpr.IntLit(0)),
-                                    SqlExpr.Call.of(SqlFn.LESS_EQUAL, args.get(1), new SqlExpr.IntLit(62))),
-                            shifted)), boundError, SqlExpr.Reason.OPERATOR);
+                    // the test is of the counts it refuses, so a count that is absent shifts to nothing
+                    return guarded(SqlExpr.Call.of(SqlFn.OR,
+                            SqlExpr.Call.of(SqlFn.LESS, args.get(1), new SqlExpr.IntLit(0)),
+                            SqlExpr.Call.of(SqlFn.GREATER, args.get(1), new SqlExpr.IntLit(62))),
+                            new SqlExpr.RaiseText(com.legend.sql.RaiseKind.SHIFT_OUT_OF_RANGE, List.of()), shifted);
                 });
             }
         }
@@ -445,7 +442,7 @@ final class Scalars {
             RULES.put(f, (n, args) -> overCells(n)
                     ? args.stream().<SqlExpr>map(c -> SqlExpr.Call.of(SqlFn.IS_NULL, c))
                             .reduce((a, b) -> SqlExpr.Call.of(SqlFn.AND, a, b)).orElseThrow()
-                    : emptiness(n.args().get(0), args.get(0)));
+                    : emptiness(n.args().get(0), elements(n, args)));
         }
         for (com.legend.model.FunctionId f : Pure.AT_COLLECTION_IS_NOT_EMPTY) {
             RULES.put(f, (n, args) -> overCells(n)
@@ -456,7 +453,7 @@ final class Scalars {
                     : listValued(n.args().get(0))
                     ? new SqlExpr.Call(SqlFn.GREATER, List.of(
                             SqlExpr.Call.of(SqlFn.COALESCE,
-                                    SqlExpr.Call.of(SqlFn.LIST_LENGTH, args.get(0)),
+                                    SqlExpr.Call.of(SqlFn.LIST_LENGTH, elements(n, args)),
                                     new SqlExpr.IntLit(0)),
                             new SqlExpr.IntLit(0)))
                     : new SqlExpr.Call(SqlFn.IS_NOT_NULL, args));
@@ -1299,7 +1296,7 @@ final class Scalars {
                 }
                 SqlExpr.TaggedList mixed = asTaggedList(n.args().get(0), args.get(0));   // track L
                 return mixed != null ? TaggedLists.first(mixed)
-                        : new SqlExpr.Call(SqlFn.LIST_GET, List.of(args.get(0), new SqlExpr.IntLit(1)));
+                        : new SqlExpr.Call(SqlFn.LIST_GET, List.of(elements(n, args), new SqlExpr.IntLit(1)));
             });
         }
         for (com.legend.model.FunctionId f : com.legend.model.FunctionId.all(Pure.AT_RELATION_LAST, Pure.AT_COLLECTION_LAST)) {
@@ -1309,7 +1306,7 @@ final class Scalars {
                 }
                 SqlExpr.TaggedList mixed = asTaggedList(n.args().get(0), args.get(0));   // track L
                 return mixed != null ? TaggedLists.last(mixed)
-                        : new SqlExpr.Call(SqlFn.LIST_GET, List.of(args.get(0), new SqlExpr.IntLit(-1)));
+                        : new SqlExpr.Call(SqlFn.LIST_GET, List.of(elements(n, args), new SqlExpr.IntLit(-1)));
             });
         }
         // (the DuckDB start-clamp stays SubstringClamp, that dialect's own rewrite pass over SqlFn.SUBSTRING)
@@ -1812,13 +1809,13 @@ final class Scalars {
             RULES.put(f, (n, args) -> args.get(0) instanceof SqlExpr.NullLit
                     || (isToOne(n.args().get(0)))
                     ? new SqlExpr.NullLit()
-                    : new SqlExpr.Call(SqlFn.LIST_TAIL, args));
+                    : SqlExpr.Call.of(SqlFn.LIST_TAIL, elements(n, args)));
         }
         for (com.legend.model.FunctionId f : Pure.AT_COLLECTION_INIT) {
             RULES.put(f, (n, args) -> args.get(0) instanceof SqlExpr.NullLit
                     || (isToOne(n.args().get(0)))
                     ? new SqlExpr.NullLit()
-                    : new SqlExpr.Call(SqlFn.LIST_INIT, args));
+                    : SqlExpr.Call.of(SqlFn.LIST_INIT, elements(n, args)));
         }
         // reverse(T[*]): the list reversed; a to-one value is its own reverse.
         for (com.legend.model.FunctionId f : Pure.AT_COLLECTION_REVERSE) {
@@ -3609,6 +3606,11 @@ final class Scalars {
                         ? new SqlExpr.DecimalLit(java.math.BigDecimal.valueOf(unit))
                         : new SqlExpr.IntLit(unit);
         return SqlExpr.Call.of(SqlFn.COALESCE, SqlExpr.Call.of(agg, list), zero);
+    }
+
+    /** The list {@code n} reads, its first argument: its elements alone. */
+    private static SqlExpr elements(TypedNativeCall n, List<SqlExpr> args) {
+        return CollectionLanes.withoutEmptySlots(n.args().get(0), args.get(0));
     }
 
     static boolean isToOne(TypedSpec arg) {

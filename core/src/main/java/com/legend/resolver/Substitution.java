@@ -31,6 +31,7 @@ import com.legend.compiler.spec.typed.TypedProject;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayList;
@@ -1618,8 +1619,10 @@ final class Substitution {
                 }
                 // (a Variant-typed property -- a SEMISTRUCTURED column -- is a value the column holds, not
                 // an instance: read whole, as its JSON; the Cypher island's stored lists, 2026-10-16)
+                // (nor is a property mapped to the store's sqlNull(), an empty collection: absent in every row)
                 if (inner instanceof TypedNewInstance
-                        || Type.asClassType(inner.info().type())
+                        || !com.legend.compiler.element.type.PlatformTypes.isNil(inner.info().type())
+                        && Type.asClassType(inner.info().type())
                                 instanceof Type.ClassType ct
                         && !com.legend.compiler.element.type.PlatformTypes.isVariant(ct)) {
                     throw new NotImplementedException("class-typed property '$"
@@ -2555,14 +2558,16 @@ final class Substitution {
                 }
                 return assocLeaf(head, leaf);
             }
-            if (inner instanceof TypedNewInstanceCast) {
+            if (inner instanceof TypedNewInstanceCast cast) {
                 // H5c cast-nav: the head registered as an UPSTREAM
                 // association hop whose AssocSub carries the cast
                 // target's COMPOSED bindings — dispatch like any assoc
                 if (target.assocs().containsKey(head)) {
                     return assocLeaf(head, leaf);
                 }
-                throw new NotImplementedException("navigation '$" + target.userVar()
+                CatalogFeature feature = ClassSources.classProperty(cast);
+                throw new NotImplementedException(feature,
+                        "navigation '$" + target.userVar()
                         + "." + head + "." + leaf + "' crosses a MODEL-TO-MODEL"
                         + " cast binding — not supported yet (H5c)");
             }
