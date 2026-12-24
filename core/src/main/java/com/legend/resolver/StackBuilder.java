@@ -99,8 +99,6 @@ final class StackBuilder {
     private final Callees callees;
     /** stack source -> its LEAF arms (a nested stack flattens to its leaves). */
     private final IdentityHashMap<ClassSource, List<ClassSource>> leaves = new IdentityHashMap<>();
-    /** The stacks some of whose rows are a merge operation's: its own, and every stack an arm of which is one. */
-    private final java.util.Set<ClassSource> merged = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
     StackBuilder(ModelContext ctx, ClassSources sources) {
         this.callees = new Callees(ctx);
@@ -111,17 +109,6 @@ final class StackBuilder {
     /** The leaf arms of a stack source; null for a non-stack source. */
     @com.legend.base.Nullable List<ClassSource> leavesOf(ClassSource cs) {
         return leaves.get(cs);
-    }
-
-    /** Whether rows of {@code source} are a merge operation's, its own or those it is composed over. */
-    boolean merges(ClassSource source) {
-        return merged.contains(source) || source.over() != null && merges(source.over());
-    }
-
-    /** {@code stack}, made of the leaves of a merge operation's stack. */
-    ClassSource merging(ClassSource stack) {
-        merged.add(stack);
-        return stack;
     }
 
     /** An arm's pipeline WITHOUT its own navigate steps: those steps are the
@@ -185,14 +172,11 @@ final class StackBuilder {
         return re.withInfo(new ExprType(t, node.info().multiplicity()));
     }
 
-    /** A copy of a stack source (re-scoped) keeps the stack's leaves, and whether they are merged. */
+    /** A copy of a stack source (re-scoped) keeps the stack's leaves. */
     void alias(ClassSource original, ClassSource copy) {
         List<ClassSource> ls = leaves.get(original);
         if (ls != null) {
             leaves.put(copy, ls);
-        }
-        if (merged.contains(original)) {
-            merged.add(copy);
         }
     }
 
@@ -201,6 +185,13 @@ final class StackBuilder {
      * and the route it came from (null for an operation's own member). */
     record Arm(ClassSource src, TypedSpec pipe,
             com.legend.compiler.spec.typed.TypedNavigate.@com.legend.base.Nullable Route route) {
+    }
+
+    /** {@code stack}, made of the leaves of a merge operation's stack. */
+    ClassSource merging(ClassSource stack) {
+        ClassSource merged = stack.asMerged();
+        alias(stack, merged);
+        return merged;
     }
 
     ClassSource build(String mappingFqn, String classFqn, MappingDefinition mapping,
@@ -475,7 +466,7 @@ final class StackBuilder {
         }
         bindings.putAll(refused);
         ClassSource out = new ClassSource(mappingFqn, classFqn, ClassSource.UNION_SET_ID, pipeline,
-                ROW_VAR, bindings, fullRow, context);
+                ROW_VAR, bindings, fullRow, srcs.stream().anyMatch(ClassSource::merged), context);
         List<ClassSource> ls = new ArrayList<>();
         for (ClassSource a : srcs) {
             List<ClassSource> al = leaves.get(a);
@@ -486,7 +477,7 @@ final class StackBuilder {
             }
         }
         leaves.put(out, ls);
-        return srcs.stream().anyMatch(this::merges) ? merging(out) : out;
+        return out;
     }
 
     /** What the stack refuses because a model-to-model arm does, by the stack's own name for it (a property, or a

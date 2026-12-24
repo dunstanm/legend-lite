@@ -285,7 +285,7 @@ public final class Pipelines {
         return narrowed == cs.pipeline() ? cs
                 : new ClassSource(cs.mappingFqn(), cs.classFqn(), cs.setId(),
                         narrowed, cs.rowVar(), cs.bindings(), cs.rowType(),
-                        cs.over(), cs.context());
+                        cs.over(), cs.merged(), cs.context());
     }
 
     /**

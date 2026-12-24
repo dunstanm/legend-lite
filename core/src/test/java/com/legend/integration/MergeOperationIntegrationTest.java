@@ -31,6 +31,8 @@ class MergeOperationIntegrationTest {
             Class g::Flat { k: String[1]; }
             Class g::Either { k: String[1]; }
             Class g::P { id: String[1]; ts: g::T[*]; }
+            Class g::Q { id: String[1]; ps: g::P[*]; }
+            Class g::HP { id: String[1]; ts: g::T[*]; }
 
             ###Relational
             Database g::DB
@@ -39,6 +41,7 @@ class MergeOperationIntegrationTest {
               Table B (K VARCHAR(9) PRIMARY KEY, A VARCHAR(9), B VARCHAR(9))
               Table P (K VARCHAR(9) PRIMARY KEY)
               Join PA(P.K = A.K)
+              Join PB(P.K = B.K)
             )
 
             ###Mapping
@@ -69,6 +72,8 @@ class MergeOperationIntegrationTest {
                 ([one, two], {x: g::T[1], y: g::T[1] | $x.k == $y.k})
               }
               *g::P: Relational { ~mainTable [g::DB] P id: [g::DB] P.K, ts[all]: [g::DB] @PA }
+              *g::Q: Relational { ~mainTable [g::DB] B id: [g::DB] B.K, ps: [g::DB] @PB }
+              *g::HP: Pure { ~src g::P id: $src.id, ts: $src.ts }
               *g::Flat: Pure { ~src g::T k: $src.k }
             )
 
@@ -129,6 +134,11 @@ class MergeOperationIntegrationTest {
         }
         // by a line that names it, where it is not its class's root
         refused("g::P.all()", "g::P{id,ts{k}}", "g::LineRT");
+        // and navigated to, from its owner, through another, filtered, mapped, or handed on by a model-to-model set
+        for (String from : List.of("g::P.all().ts", "g::P.all()->map(p|$p.ts)", "g::P.all()->filter(p|$p.id == 'k1').ts",
+                "g::P.all().ts->filter(t|$t.k == 'k1')", "g::Q.all().ps.ts", "g::HP.all().ts")) {
+            refused(from, "g::T{k,a,b}", "g::LineRT");
+        }
     }
 
     private void refused(String from, String tree, String runtime) {

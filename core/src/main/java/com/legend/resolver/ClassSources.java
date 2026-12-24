@@ -121,7 +121,7 @@ public final class ClassSources {
                 rows.isEmpty() ? built.pipeline()
                         : inlineStoreLeaves(built.pipeline(), rows, constructedParameters.apply(scope)),
                 built.rowVar(), built.bindings(), built.rowType(), built.over(),
-                built.composedPrefix(), built.castGate(), context);
+                built.composedPrefix(), built.castGate(), built.merged(), context);
         // a stack's leaf registry follows its scoped copy
         stacks.alias(built, copy);
         return copy;
@@ -350,11 +350,6 @@ public final class ClassSources {
                     + "' is not mapped in set '" + source.setId() + "' of mapping '" + source.mappingFqn()
                     + "': its association maps it for set '" + setId + "'", source.classFqn());
         }
-    }
-
-    /** Whether rows of {@code source} are a merge operation's ({@link StackBuilder#merges}). */
-    boolean merges(ClassSource source) {
-        return stacks.merges(source);
     }
 
     /** Whether {@code source} has the lines of the set {@code setId}: that set, one that extends it, or a union one of
@@ -619,7 +614,7 @@ public final class ClassSources {
                 continue;
             }
             ClassSource m = routeTarget(mappingFqn, classFqn, r.target(), context);
-            merges |= stacks.merges(m);
+            merges |= m.merged();
             List<ClassSource> leaves = stacks.leavesOf(m);
             for (ClassSource leaf0 : leaves != null ? leaves : List.of(m)) {
                 // a stack's registered leaves are its arms as built; the arm
@@ -1223,7 +1218,7 @@ public final class ClassSources {
         }
 
         return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
-                pipeline, mapper.parameters().get(0), bindings, rowType, context);
+                pipeline, mapper.parameters().get(0), bindings, rowType, false, context);
     }
 
     /** {@code n}, a set's own rows, each table read on the connection of the store the mapping substitutes for its
@@ -1370,7 +1365,7 @@ public final class ClassSources {
         // class (jsonSources key); two sets sharing it share the frame
         return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
                 composedPipeline, inner.rowVar(), composed, inner.rowType(),
-                inner, context);
+                inner, inner.merged(), context);
     }
 
     /** Whether {@code transform} passes on, as it is, a stored property of the source that the source's own mapping
@@ -1743,7 +1738,7 @@ public final class ClassSources {
         }
         return new ClassSource(cs.mappingFqn(), cs.classFqn(), cs.setId(), tr.withFrame(frame),
                 cs.rowVar(), cs.bindings(), cs.rowType(), cs.over(),
-                cs.composedPrefix(), cs.castGate(), cs.context());
+                cs.composedPrefix(), cs.castGate(), cs.merged(), cs.context());
     }
 
     static com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedTableReference
