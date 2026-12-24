@@ -1766,6 +1766,11 @@ public final class Lowerer {
         return foldOrIsolate(base, "groupBy", b -> buildGroupBy(b, g));
     }
 
+    private static boolean enumeration(TypedGroupBy g, String key) {
+        return Type.requireRelationSchema(g.info().type()).columns().stream()
+                .anyMatch(c -> c.name().equals(key) && c.type() instanceof Type.EnumType);
+    }
+
     private SqlSelect buildGroupBy(SqlSelect base0, TypedGroupBy g) {
         // CALENDAR AGGREGATIONS (task G1): calendar natives in agg maps
         // LEFT-join the fiscal calendar table (twice per distinct
@@ -1783,8 +1788,9 @@ public final class Lowerer {
                     ? scalar(LambdaBinding.last(k.fn().get()), (v, name) -> resolveOrThrow(base, name))
                     : resolveOrThrow(base, k.column());
             // an enum-DECODE key groups on its RAW source (C1.4, engine
-            // parity); the projection keeps the decoded name
-            SqlExpr key = com.legend.sql.DecodeShapes.sourceExpr(e).orElse(e);
+            // parity); the projection keeps the decoded name. A String's own
+            // CASE of the same shape groups on what it answers
+            SqlExpr key = enumeration(g, k.column()) ? com.legend.sql.DecodeShapes.sourceExpr(e).orElse(e) : e;
             // a NULL key (a typed empty: a property no class declares) groups
             // as a value of the contract's declared type, CAST(NULL AS t): a
             // constant key is an expression only where it is typed (Postgres,
@@ -4169,26 +4175,19 @@ public final class Lowerer {
         // is declared many and is ONE value a row (Equalities.oneValue). The final review of the closing batch, X1:
         // asked for a list's length, a number was "empty" on SQLite (its JSON length is 0) and a database error on
         // DuckDB and H2
-        return Equalities.oneValue(where) ? Equalities.isNone(where) : Scalars.emptiness(side, withoutEmptySlots(side, where));
+        return Equalities.oneValue(where) ? Equalities.isNone(where) : Scalars.emptiness(side, CollectionLanes.withoutEmptySlots(side, where));
     }
 
-    /** {@code where}, the list value {@code side} lowers to, with its empty slots dropped where it may hold one: a
-     *  slot is no element, so a list of them alone holds nothing (step 6B, slice 5: counted as it stood, an empty
-     *  optional value through a filter was "some", and two sides that both held nothing were not the same). */
-    private static SqlExpr withoutEmptySlots(TypedSpec side, SqlExpr where) {
-        // (a mixed list keeps its own size: its positions are its elements, and a wrapper would hide it from the rule
-        // that counts them -- the audit of slice 5's last fixes, finding 2)
-        // (only where the query's text shows the list is built with such slots: this is a count, no comparison of
-        // two list values, and a filter written on suspicion grew two of core's statements -- the SQL size pin)
-        return Equalities.aList(where) && !(where instanceof SqlExpr.TaggedList || where instanceof SqlExpr.CompactList)
-                && CollectionLanes.buildsEmptySlots(side) ? new SqlExpr.CompactList(where) : where;
+    /** {@code list} lowered to be read by position: its elements alone. */
+    private SqlExpr listOf(TypedSpec list, ColumnResolver columns) {
+        return CollectionLanes.withoutEmptySlots(list, scalar(list, columns));
     }
 
     /** {@code side}, declared many and read by no statement of its own, evaluated where it stands: the one value
      *  the SQL carries it as, or "none, or some" of the list it is. */
     private static SqlExpr readWhereItStands(TypedSpec side, SqlExpr where) {
         return Equalities.oneValue(where) ? where
-                : Equalities.noneOrSome(Scalars.emptiness(side, withoutEmptySlots(side, where)));
+                : Equalities.noneOrSome(Scalars.emptiness(side, CollectionLanes.withoutEmptySlots(side, where)));
     }
 
     /** Every value of {@code side}, a computed list, READ by the planner's statement that folds them to one
@@ -4756,14 +4755,14 @@ public final class Lowerer {
             // six collection ops were hard Binder errors on singletons)
             case TypedSlice s when !Type.relationValued(s.source().info()) ->
                     ListEncodings.slice(
-                            PureSql.asList(scalar(s.source(), columns),
+                            PureSql.asList(listOf(s.source(), columns),
                                     !CollectionLanes.c1Literal(s.source())),
                             scalar(s.start(), columns),
                             scalar(s.stop(), columns),
                             !com.legend.builtin.Pure.AT_LEGEND_LITE_SLICE_AS_THE_DATABASE.contains(s.function()));
             // drop(n): the suffix from n+1; negative n drops nothing (PCT).
             case TypedDrop d when !Type.relationValued(d.source().info()) -> {
-                SqlExpr src = PureSql.asList(scalar(d.source(), columns),
+                SqlExpr src = PureSql.asList(listOf(d.source(), columns),
                         !CollectionLanes.c1Literal(d.source()));
                 yield SqlExpr.Call.of(SqlFn.LIST_SLICE, src,
                         ListEncodings.onePlus(ListEncodings.clamp0(scalar(d.count(), columns))),
@@ -4773,7 +4772,7 @@ public final class Lowerer {
             // matters because DuckDB reads a negative bound FROM THE END.
             case TypedLimit t when !Type.relationValued(t.source().info()) ->
                     SqlExpr.Call.of(SqlFn.LIST_SLICE,
-                            PureSql.asList(scalar(t.source(), columns),
+                            PureSql.asList(listOf(t.source(), columns),
                                     !CollectionLanes.c1Literal(t.source())),
                             new SqlExpr.IntLit(1),
                             ListEncodings.clamp0(scalar(t.count(), columns)));

@@ -1095,6 +1095,16 @@ public class SQLite extends AnsiSqlRenderer {
         return changed ? body.withChildren(mapped) : body;
     }
 
+    /** A list of Variants holds an empty as a JSON null, which reads as its text. */
+    @Override
+    protected SqlWriter compactList(SqlWriter writer, SqlExpr.CompactList cl, int parentPrec) {
+        if (listElement(cl.list()) != SqlType.Scalar.JSON) {
+            return super.compactList(writer, cl, parentPrec);
+        }
+        return writer.piece(overElements(cl.list(), "x", "__o", null, w -> w.append("json(" + param("x") + ")"),
+                w -> w.append(param("x") + " <> 'null'")));
+    }
+
     /** {@code (SELECT json_group_array(select ORDER BY o) FROM elements [WHERE where])}, NULL for a NULL list: the
      *  elements kept in list order. */
     private SqlWriter.Piece overElements(SqlExpr xs, String e, String o, @com.legend.base.Nullable String i,
@@ -1475,7 +1485,7 @@ public class SQLite extends AnsiSqlRenderer {
     }
 
     /** A Variant's value as {@code to}: a scalar by its SQL value ({@code ->> '$'}: a string unquoted, a boolean 1 or
-     *  0), as text a string's text and anything else's JSON; a list re-held element by element. */
+     *  0), as text a string's text, nothing for a JSON null, and anything else's JSON; a list re-held element by element. */
     private SqlWriter.Piece fromVariant(SqlExpr v, SqlType to) {
         // a member read as text is its scalar text (a string unquoted); a whole value as text is its JSON (DuckDB's
         // CAST(json AS VARCHAR) keeps a string's quotes)
@@ -1484,8 +1494,9 @@ public class SQLite extends AnsiSqlRenderer {
             return w -> w.expr(v, 0);
         }
         if (to == SqlType.Scalar.VARCHAR) {
-            return w -> w.append("(CASE WHEN json_type(").expr(v, 0).append(") = 'text' THEN (").expr(v, 9)
-                    .append(" ->> '$') ELSE ").expr(v, 0).append(" END)");
+            // (->> is a JSON null's NULL)
+            return w -> w.append("iif(json_type(").expr(v, 0).append(") IN ('text','null'), ").expr(v, 9)
+                    .append(" ->> '$', ").expr(v, 0).append(")");
         }
         if (to == SqlType.Scalar.BOOLEAN) {
             return booleanOf(w -> w.expr(v, 0), w -> w.expr(v, 9));
