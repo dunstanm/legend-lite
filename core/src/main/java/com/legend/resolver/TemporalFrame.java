@@ -1830,6 +1830,10 @@ final class TemporalFrame {
                             replaceScan(d.source(), wrap), d.columns(), d.info());
             case TypedProject pr -> new TypedProject(replaceScan(pr.source(), wrap),
                     pr.columns(), pr.info());
+            // a grouped set: the versions the date selects are what it groups
+            case com.legend.compiler.spec.typed.TypedGroupBy g ->
+                    new com.legend.compiler.spec.typed.TypedGroupBy(
+                            replaceScan(g.source(), wrap), g.keys(), g.aggs(), g.info());
             case TypedJoin j ->
                     new TypedJoin(
                             replaceScan(j.left(), wrap),
