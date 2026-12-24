@@ -112,7 +112,7 @@ mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::t
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationIsEmptyGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterGraphFetch	same	wrong	legend-engine's model-to-model query filter replaces the mapping's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterGraphFetch	same	wrong	the expected text ignores the mapping's ~filter; legend-engine, run, applies it as lite does
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterTDS	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::firstGraphFetch	same	wrong	one result is written as a list of one
@@ -297,12 +297,12 @@ mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstor
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::distinctTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::dropGraphFetch	same	refused	a graph fetch of a union cut or sorted first
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::dropTDS	same	same	
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::existsRecursiveTDS	same	refused	a cross-store association between two unions
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::existsTDS	same	refused	a cross-store association between two unions
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::existsRecursiveTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::existsTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationGraphFetch	left out	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationIsEmptyGraphFetch	left out	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationIsEmptyTDS	same	refused	a cross-store association between two unions
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationTDS	same	refused	a cross-store association between two unions
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationIsEmptyTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterGraphFetch	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterTDS	same	same	
@@ -311,10 +311,10 @@ mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstor
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::simpleGraph	left out	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::simpleTDS	same	refused	a cross-store association between two unions
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::simpleTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sliceGraphFetch	same	refused	a graph fetch of a union cut or sorted first
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sliceTDS	same	same	
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sortAssociationTDS	same	refused	a cross-store association between two unions
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sortAssociationTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sortGraphFetch	same	refused	a graph fetch of a union cut or sorted first
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sortTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::takeGraphFetch	same	refused	a graph fetch of a union cut or sorted first

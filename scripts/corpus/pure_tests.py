@@ -41,7 +41,7 @@ CAUSES: list[tuple[str, str]] = [
     (r"^IsolationWall: select/distinct columns", "a union of ~distinct sets with a join"),
     (r"^IsolationWall: filter predicate", "an exists back to the class itself, over a ~distinct set"),
     (r"resolver bug: undemanded navigation", "an exists back to the class itself, over an embedded mapping"),
-    (r"inside an exists/isEmpty predicate is not supported yet", "a cross-store association between two unions"),
+    (r"inside an exists/isEmpty predicate is not supported yet", "a cross-store association between two unions; upstream's text gives the second set's people no firm"),
     (r"crosses a MODEL-TO-MODEL cast binding|modelChainTestMapping.*expected String, got .*AddressType",
      "an embedded property read through a model-to-model mapping"),
     # the second: a mapping such a file declares
@@ -95,7 +95,7 @@ def mapping_feature_difference(test: str) -> str | None:
     if re.search(r"::modelToModel::.*::(drop|slice|sort|take)GraphFetch$", test):
         return "legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()"
     if test.endswith("::filter::testFilterMapping::filterGraphFetch") and "::modelToModel::" in test:
-        return "legend-engine's model-to-model query filter replaces the mapping's"
+        return "the expected text ignores the mapping's ~filter; legend-engine, run, applies it as lite does"
     return None
 
 

@@ -55,11 +55,17 @@ relational tests. These are four families it does not run. They are a floor lite
   rule (PR #525); the rows count it as wrong until then.
 - **legend-engine's graph fetch passes over `first()`** (7). `Person.all()->first()->graphFetch(...)` answers every
   person there (run: `project` after it too), where Pure's is the first alone, as lite answers. A difference for the owner.
-- **legend-engine's model-to-model fetch passes over `drop()`, `slice()`, `take()` and `sortBy()`** (5), **and its query's filter
-  replaces the mapping's `~filter`** (1): a mapping that keeps John alone, asked for Joe, answers Joe. Both by upstream's own
-  expected text, not run here. Lite answers as Pure does. Differences for the owner too.
+- **legend-engine's model-to-model fetch passes over `drop()`, `slice()`, `take()` and `sortBy()`** (5). Run
+  2026-12-24, a service of each over JSON: every object, in the source's order. Lite answers as Pure does. Differences for
+  the owner too.
+- **An expected text that ignores the mapping's `~filter`** (1). The mapping keeps John alone and the query asks for Joe;
+  the text says Joe. legend-engine run on the same mapping and query as a service answers nothing, as lite does (run
+  2026-12-24, ten pairs of filters: both always apply). No difference.
 - **Which rows a cut keeps where nothing orders them** (2): `take(1)` over a `~distinct` set. Neither is wrong.
 - **One result written as a list of one** (49): the presentation PR #504 changes.
+
+**Not built: a cross-store association between two unions** (6, refused). The mapping links the second set's people to the
+second set's firms, but by upstream's expected text (not run) they have no firm. Following the mapping would match none.
 
 ## What to know before taking a cause
 
