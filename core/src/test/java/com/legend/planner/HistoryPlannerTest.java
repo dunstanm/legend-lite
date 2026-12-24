@@ -224,6 +224,83 @@ class HistoryPlannerTest {
         }
     }
 
+    /** What an ingest says of its files' layout that lite cannot follow, on each database alike, what one database's reader
+     *  cannot, and what all can. */
+    @Test
+    void whatAFormatOfALayoutCannotSayIsRefusedByName() {
+        String trades = appended(TRADES);
+        Map<String, String> refused = new LinkedHashMap<>();
+        refused.put("fieldDelimiter='||'", "its fieldDelimiter \"||\" is not one ASCII character, a line's end aside");
+        refused.put("fieldDelimiter=''", "its fieldDelimiter \"\" is not one ASCII character");
+        refused.put("fieldDelimiter='¦'", "its fieldDelimiter \"¦\" is not one ASCII character");
+        refused.put("fieldDelimiter='\\n'", "its fieldDelimiter \"\\n\" is not one ASCII character");
+        refused.put("quoteCharacter='\"\"'", "its quoteCharacter \"\\\"\\\"\" is not one ASCII character");
+        refused.put("escapeCharacter='\\\\'", "its escapeCharacter \"\\\\\" stands before a quote inside a value in quotes,"
+                + " and it names no quoteCharacter");
+        refused.put("fieldDelimiter=';', quoteCharacter=';'", "its fieldDelimiter \";\" is its quoteCharacter or its"
+                + " escapeCharacter too");
+        refused.put("quoteCharacter='\"', escapeCharacter=','", "its fieldDelimiter \",\" is its quoteCharacter or its"
+                + " escapeCharacter too");
+        refused.put("recordDelimiter='\\r\\n'", "its recordDelimiter \"\\r\\n\": lite reads lines that end in a new line");
+        refused.put("recordDelimiter=';'", "its recordDelimiter \";\": lite reads lines that end in a new line");
+        refused.put("replaceInvalidCharacters=true", "its replaceInvalidCharacters=true: a file with bytes that are no UTF-8"
+                + " text is refused, and none of them is replaced");
+        refused.put("parseHeader=true, headerRowsToSkipCount=2", "its parseHeader=true with headerRowsToSkipCount=2: which of"
+                + " those lines names the columns is not public");
+        refused.forEach((said, words) -> {
+            for (String on : KEEPING) {
+                refused(trades.replace("CSV", "CSV(" + said + ")"), on, words);
+            }
+        });
+        for (String said : List.of("fieldDelimiter='|'", "fieldDelimiter='\\t', recordDelimiter='\\n'",
+                "fieldDelimiter='\\u001f', headerRowsToSkipCount=0, parseHeader=false, replaceInvalidCharacters=false",
+                "quoteCharacter='\\'', escapeCharacter='\\\\'", "quoteCharacter='\"', escapeCharacter='\"'",
+                "parseHeader=true", "parseHeader=true, headerRowsToSkipCount=1", "headerRowsToSkipCount=1")) {
+            for (String on : KEEPING) {
+                assertEquals(List.of(), problems(trades.replace("CSV", "CSV(" + said + ")"), on), said);
+            }
+        }
+        String three = trades.replace("CSV", "CSV(headerRowsToSkipCount=3)");
+        refused(three, "t::Server", "its headerRowsToSkipCount=3: a Postgres database's own reader leaves out 1 at most");
+        assertEquals(List.of(), problems(three, "t::File"));
+        assertEquals(List.of(), problems(three, "t::Cloud"));
+    }
+
+    /** What a format leaves out of its layout is legend-studio's own default, a format that says nothing among them: a
+     *  comma, no line at the top that is no row, no header read, no quote. A layout is the same however it is said. */
+    @Test
+    void aFormatThatSaysNothingOfItsLayoutHasNoHeaderAndNoQuote() {
+        Map<String, DataRef> files = Map.of("TRADES", file("a.csv", "a"));
+        for (String on : KEEPING) {
+            String plain = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES), "t::Trades", on), "t::D", "t::Trades",
+                    files, Set.of(), null));
+            assertTrue(plain.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\",\",\"header\":false}"), plain);
+            assertEquals(plain, PlanJson.write(PlanJson.read(plain)));
+            for (String said : List.of("CSV(fieldDelimiter=',')", "CSV(fieldDelimiter=',', recordDelimiter='\\n',"
+                    + " headerRowsToSkipCount=0, parseHeader=false, replaceInvalidCharacters=false)")) {
+                assertEquals(plain, PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", said), "t::Trades",
+                        on), "t::D", "t::Trades", files, Set.of(), null)), said);
+            }
+            String headed = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(parseHeader=true,"
+                    + " quoteCharacter='\"')"), "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null));
+            assertTrue(headed.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\",\",\"quote\":\"\\\"\",\"header\":true}"),
+                    headed);
+            assertEquals(headed, PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(fieldDelimiter=',',"
+                    + " recordDelimiter='\\n', headerRowsToSkipCount=1, parseHeader=true, quoteCharacter='\"', escapeCharacter='\"')"),
+                    "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null)));
+            String bars = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(fieldDelimiter='|')"),
+                    "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null));
+            assertTrue(bars.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\"|\",\"header\":false}"), bars);
+            assertEquals(bars, PlanJson.write(PlanJson.read(bars)));
+            String escaped = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(quoteCharacter='\\'',"
+                    + " escapeCharacter='\\\\', headerRowsToSkipCount=1)"), "t::Trades", on), "t::D", "t::Trades", files, Set.of(),
+                    null));
+            assertTrue(escaped.contains("\"delimiter\":\",\",\"quote\":\"'\",\"escape\":\"\\\\\",\"header\":false,\"skipped\":1}"),
+                    escaped);
+            assertEquals(escaped, PlanJson.write(PlanJson.read(escaped)));
+        }
+    }
+
     private static DataRef file(String name, String digest) {
         return new DataRef(DataRef.Namespace.HOST, name, digest.repeat(64), 1, DataRef.Csv.DEFAULT);
     }

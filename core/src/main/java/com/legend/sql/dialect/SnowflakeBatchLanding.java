@@ -60,6 +60,11 @@ final class SnowflakeBatchLanding extends LandingInOneText {
         return 255;
     }
 
+    @Override
+    public int mostHeaderLines() {
+        return Integer.MAX_VALUE;
+    }
+
     /** {@inheritDoc} Making a schema moves the session there; one that is there already does not. */
     @Override
     public List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<Sent> files) {
@@ -82,8 +87,11 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     /** How the file is written, its first {@code header} lines left out: an empty cell is an empty text, so that a value
      *  its line does not have is told from it, as NULL. */
     private String format(Delivered file, int header) {
-        return "(TYPE = CSV COMPRESSION = DEFLATE FIELD_DELIMITER = " + literal(String.valueOf(file.delimiter()))
-                + " FIELD_OPTIONALLY_ENCLOSED_BY = " + literal(String.valueOf(file.quote())) + " ESCAPE_UNENCLOSED_FIELD = NONE"
+        Layout layout = file.layout();
+        return "(TYPE = CSV COMPRESSION = DEFLATE FIELD_DELIMITER = " + literal(String.valueOf(layout.delimiter()))
+                + " FIELD_OPTIONALLY_ENCLOSED_BY = " + (layout.quote() == null ? "NONE" : literal(String.valueOf(
+                        layout.quote()))) + (layout.escape() == null ? "" : " ESCAPE = " + literal(String.valueOf(
+                                layout.escape()))) + " ESCAPE_UNENCLOSED_FIELD = NONE"
                 + " EMPTY_FIELD_AS_NULL = FALSE NULL_IF = () SKIP_BLANK_LINES = FALSE SKIP_HEADER = " + header + ")";
     }
 
@@ -179,7 +187,8 @@ final class SnowflakeBatchLanding extends LandingInOneText {
             values.add(dialect.newWriter().expr(b.expr(), 0).text());
         }
         return "COPY INTO " + table + " (" + String.join(", ", into) + ") FROM (SELECT " + String.join(", ", values) + " FROM "
-                + place(sent) + ") FILE_FORMAT = " + format(sent.file(), 1) + " ON_ERROR = ABORT_STATEMENT FORCE = TRUE; ";
+                + place(sent) + ") FILE_FORMAT = " + format(sent.file(), sent.file().layout().header())
+                + " ON_ERROR = ABORT_STATEMENT FORCE = TRUE; ";
     }
 
     /** {@code text} as {@code c}'s value: what its conversion takes that the file should not hold is refused first. */

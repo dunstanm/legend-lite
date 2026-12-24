@@ -18,3 +18,7 @@ of one table.
 service whose runtime is written in place (`runtime: #{ ... }#`), whose tests are still skipped. Refused by name, as a function's test
 already is: a runtime whose connection declares test data of its own, and a suite that gives the model store a document.
 An environment's `runtimeComponents` (SV-35) are read and refused by name, not run.
+
+**In the corpus:** `99-environment-services.pure` (`scripts/corpus/environments.py`) re-asks eleven existing services, whose
+rows it expects: eight end their query in `->from(mapping, runtime)`, three read an execution environment by key and are
+tested once a key. Fourteen tests, the same on legend-engine and on lite.

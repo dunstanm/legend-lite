@@ -10,7 +10,9 @@ moving a project. A register id marked provisional is settled when the program's
 **The one rule behind every entry** is the goal the user ruled on 2026-11-19 (~13:25, "Okay agree with all"), now
 AGENTS.md's upstream-fidelity tenet: lite follows Pure; legend-engine's formats are matched, and its answers where they
 agree with Pure; the rest is recorded. Where they do not agree, the difference is listed here, with what to write if
-you need legend-engine's answer.
+you need legend-engine's answer. Where legend-engine's answer is a bug, lite gives the right answer to everyone. Where
+it is not a bug, a legend-engine project keeps legend-engine's answer, and lite's own and Pure's code keep Pure's
+(amended 2026-12-24).
 
 **When:**
 - **today:** lite behaved this way before the compatibility program;
@@ -675,6 +677,121 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   (the user's ruling, 2026-12-06: "Refuse binary okay").
 - **What to do:** where a client of yours reads the number, declare the property as the column's type (`Integer`), or
   read the text it now holds.
+
+### 46. `first`, `last`, `tail`, `init` and `reverse` over a class's objects do what they say (the parity program, 2026-12-24; ruled by the user, register `order-functions-over-stored-objects`)
+- **You write** one of the five on a class's objects in a query of a store:
+  `Person.all()->sortBy(x|$x.id)->tail()->project(...)`.
+- **legend-engine** passes over the function: `tail()`, and `first()` too, answers every person.
+- **Lite** answers the rows the function names, in the sort's order, as Pure does.
+- **Refused by lite:** `init()` with no sort beneath it (no object is the last of rows in no order), and `tail()` or
+  `init()` where a property to many is read (in a filter, a sort key, a column or a `map`), or where a navigation or a
+  `map` stands beneath the cut.
+- **Not right yet:** `first`, `last` and `reverse` over rows a property to many joined, or over a navigation between
+  two sorts, do not always answer as Pure does.
+- **To get legend-engine's answer,** leave the function out.
+- **Measured:** each of the five on legend-engine 4.145.0 over H2, 2026-12-24.
+
+### 47. `first()`, `head()`, `last()` and `at(0)` of a table are the whole table (the parity program, 2026-12-24; ruled by the user for `first()`, register `table-head-last-at-zero`)
+- **You write** one of them on what `project` answers, a legacy table or a relation.
+- **legend-engine** answers the whole table for `first()`. It refuses `head()` and `at(0)`, and `last()` fails in the
+  database.
+- **Lite** answers the whole table for all four, in every edition: a table is one value. `at(n)` for any other `n` is
+  refused when the query is planned.
+- **`->first()->toOne()`** of a table of several rows raises on lite, which is not right yet; legend-engine answers the
+  table.
+- **To get one row,** write `$tds.rows->first()` or `take(1)`.
+- **Measured:** the four on legend-engine 4.145.0, 2026-12-24.
+
+### 48. A `map` over a value that is not there answers nothing (the parity program, 2026-12-24; ruled by the user, register `map-over-no-value`)
+- **You write** a `map` over an optional property, or over a navigation to many:
+  `$x.tasks.title->map(n|'a ' + $n + ' z')`.
+- **legend-engine** applies the function to SQL's NULL. For a person with no tasks that is `a  z`; `map(n|7)` answers
+  7, and an `if` answers its else.
+- **Lite** answers nothing there, as Pure does, in every edition.
+- **The same in both:** a `map` over the objects themselves (`$x.tasks->map(t|1)`), or over `distinct()` of a
+  navigation, still answers a value for a person with no tasks.
+- **Measured:** the three expressions on legend-engine 4.145.0, 2026-12-24.
+
+### 49. `bitShiftLeft` of a negative number answers on DuckDB (the parity program, 2026-12-24; ruled by the user, register `shift-left-of-a-negative`)
+- **You write** `bitShiftLeft` over a column that holds a negative number.
+- **legend-engine** sends DuckDB's own `<<`, which refuses one ("Cannot left-shift negative number -1"), so the query
+  fails when any row holds one.
+- **Lite** answers Pure's value, in every edition: `-1->bitShiftLeft(1)` is `-2`. No query legend-engine answers is
+  answered otherwise.
+- **Still an error in both:** a shift by a count the row holds whose answer is exactly the least Integer (`-2` by 62).
+- **Measured:** legend-engine 4.145.0 on DuckDB (F78 in `docs/UPSTREAM_FINDINGS.md`).
+
+### 50. A child set's line replaces its parent's inside a union too (the parity program, 2026-12-24; ruled by the user, register `childs-line-in-a-union`)
+- **You write** a set that extends another and maps one of its properties again, and a union that holds the child
+  beside that parent, or beside another set that inherits the parent's line.
+- **legend-engine** reads the parent's line for the child as well as the child's own, so the child answers the values of
+  both. Read on its own, or in a union beside an unrelated set, the child has its own line alone.
+- **Lite** reads the child's line alone there too, as Pure does, in every edition.
+- **Measured:** legend-engine 4.145.0, 2026-12-24 (F142 in `docs/UPSTREAM_FINDINGS.md`).
+
+### 51. A `~distinct` set is distinct by its embedded lines too (the parity program, 2026-12-24; ruled by the user for a line read through a join, register `distinct-embedded-line`)
+- **You write** a `~distinct` relational set with an embedded mapping, an `Otherwise` or an `Inline[...]`.
+- **legend-engine** leaves the lines inside those out of what the set is distinct by: two rows that differ only there
+  are one. A query that reads such a line fails in the database.
+- **Lite** counts them as it counts the set's other lines, in every edition, so the set can have more rows (5 for
+  legend-engine's 2 in the row's example), and a query that reads such a line answers.
+- **Refused by lite, with or without `~distinct`:** a query that reads an `Otherwise`'s property whose name is also a
+  column's of the main table, whatever its case. A gap of lite's.
+- **What to do:** map in a `~distinct` set only what its rows are to be told apart by.
+- **Measured:** legend-engine 4.145.0, 2026-12-24 (F141).
+
+### 52. A graph fetch over a `~distinct` set answers (the parity program, 2026-12-24; ruled by the user, register `distinct-set-graph-fetch`)
+- **You write** a graph fetch whose tree reads a `~distinct` relational set, at its root or below it.
+- **legend-engine** refuses it: "Store distinct not allowed in graph fetch flow".
+- **Lite** answers an object for each of the set's distinct rows.
+- **To come:** for code of legend-engine's edition a refusal is ruled and not built yet, so do not rely on the answer
+  there.
+- **Measured:** legend-engine 4.145.0, 2026-12-24.
+
+### 53. A `~groupBy` by a column reached through a join answers (the parity program, 2026-12-24; ruled by the user, register `group-by-joined-column`)
+- **You write** a relational set grouped by a joined column: `~groupBy([DB]@TP | [DB]P.K)`.
+- **legend-engine** compiles the mapping and fails a projection of its key and its aggregate ("Cast exception:
+  RelationalOperationElementWithJoin cannot be cast to TableAliasColumn").
+- **Lite** answers a group for each value of the joined column.
+- **Measured:** legend-engine 4.145.0, 2026-12-24.
+
+### 54. A checked graph fetch checks the objects an inherited property reaches (the parity program, 2026-12-24; ruled by the user, register `checked-below-inherited-property`)
+- **You write** a checked graph fetch of a class that inherits the property leading to another object: `Clerk extends
+  Person`, and `firm` is `Person`'s.
+- **legend-engine** checks the objects below only through properties the fetched class declares itself: `Person.all()`
+  reports the firm's defect, and `Clerk.all()`, over the same rows, reports none.
+- **Lite** reports it for both, under the path `firm`. So a fetch of a subclass can report defects legend-engine's does
+  not.
+- **Measured:** legend-engine 4.145.0, 2026-12-24 (F111).
+
+### 55. A service test that picks its execution environment by a written key runs (the parity program, 2026-12-24; ruled by the user, register `service-test-environment-by-written-key`)
+- **You write** a service whose query takes its mapping and runtime by a written key, `->from(env->get('UAT'))`, and a
+  test suite that gives connection data.
+- **legend-engine's test runner** fails the test before its query runs ("Cannot invoke "java.util.List.contains(Object)"
+  because "this.keys" is null"). With no connection data in the suite the same test passes.
+- **Lite's compatibility test runner** (service tests are not in the product yet: the gaps below) runs the test on the
+  suite's data, with the mapping and the runtime the key names, in every edition.
+- **Measured:** legend-engine 4.145.0, 2026-12-24.
+
+### 56. A service test of an environment's group runs on the suite's data (the parity program, 2026-12-24; ruled by the user, register `service-test-group-data-by-master-key`)
+- **You write** a `Multi` service whose query names a group by the service's parameter and a member by a written key,
+  `->from(env->get($env, 'two'))`, and a test suite that gives connection data.
+- **legend-engine's test runner** runs the test over the runtime's own connection, not on the suite's data: it errors
+  where the connection reaches no database, and is judged on the connection's own rows where it does.
+- **Lite's compatibility test runner** judges the test on the suite's rows, in every edition. A connection that declares
+  test data of its own is refused by name.
+- **Measured:** legend-engine 4.145.0, 2026-12-24.
+
+### 57. A `Multi` service whose environment key is written compiles (the parity program, 2026-12-24; ruled by the user, register `multi-execution-written-environment-key`)
+- **You write** a `Multi` service whose query gives `get`'s first key as a text: `->from(env->get('UAT'))`, or
+  `->from(env->get('QA', $env))`.
+- **legend-engine** does not compile the service ("Cast exception: InstanceValue cannot be cast to
+  VariableExpression"). The same query in a `Single` compiles.
+- **Lite** compiles it, and its compatibility test runner runs its tests: the written key chooses the execution, and in
+  `get('QA', $env)` the parameter chooses the group's member.
+- **To come:** for code of legend-engine's edition a refusal when it is compiled is ruled and not built yet.
+- **To write a service both take,** give `get` the service's parameter as its first key, or make the service a `Single`.
+- **Measured:** legend-engine 4.145.0, 2026-12-24.
 
 ## Gaps lite has today (not differences by design)
 

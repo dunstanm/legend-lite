@@ -330,7 +330,8 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                         field(field(field(sb.append('F'), f.ref().namespace().name()), f.ref().name()), f.ref().digest());
                         sb.append(f.ref().size()).append(':').append(f.sizeLimitMegabytes()).append(':');
                         switch (f.ref().format()) {
-                            case DataRef.Csv csv -> sb.append("csv").append(csv.delimiter()).append(csv.quote());
+                            case DataRef.Csv csv -> sb.append("csv").append(csv.delimiter()).append(csv.quote())
+                                    .append(csv.escape()).append(csv.header()).append(csv.skipped());
                             case DataRef.Statements statements -> sb.append("statements");
                             case DataRef.DetectedCsv detected -> sb.append("detectedCsv");
                             case DataRef.Parquet parquet -> sb.append("parquet");

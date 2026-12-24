@@ -873,6 +873,9 @@ test_suite(
         # core/BUILD.bazel's pg_regress_corpus_test): manual, it names a suite kept out of the repository
         # (-Dsql.corpus.regress) and fails without it
         "//core:pg_regress_corpus_test",
+        # the pricing library on Snowflake (docs/designs/2026-12-20-pricing-v1-linear-rates.md, "Where it runs"): an
+        # account's credentials and its cost, two small swaps
+        "//core:pricing_snowflake_test",
         # the product's raise text on each external database (PR #104's fix round, 2026-11-15): manual, external and
         # local, one database a run (LEGENDLITE_PROBE_DATABASE)
         "//core:product_raise_probe",
@@ -1150,11 +1153,12 @@ test_suite(
     ],
 )
 
-# Snowflake's Essential, channels A and B, and its looked-up values and erf
+# Snowflake's Essential, channels A and B, its looked-up values and erf, and two small swaps priced
 test_suite(
     name = "cloud_snowflake_essential",
     tags = ["manual"],
     tests = [
+        "//core:pricing_snowflake_test",
         "//core:values_snowflake_test",
         "//pct:pct_channel_b_snowflake_essential",
         "//pct:pct_snowflake_essential",

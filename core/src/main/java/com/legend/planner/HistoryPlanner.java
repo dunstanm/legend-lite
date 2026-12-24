@@ -115,14 +115,15 @@ public final class HistoryPlanner {
         SqlDialect dialect = Databases.dialect(connection.databaseType());
         boolean straight = !(landingOn(connection.databaseType()) instanceof LandingInOneText text) || text.readsIntoATable();
         String group = declared.ingest().datasetGroup();
+        BatchLanding.Layout layout = WrittenLayout.of(declared);
         List<Landing> landings = new ArrayList<>();
         for (Protocol.PIngestDataset d : declared.ingest().datasets()) {
             if (datasets.contains(d.name())) {
                 SqlDdl.CreateTable table = Ddl.createTable(ctx.findOwnTableDefinition(ingest, d.name()).orElseThrow(), group);
                 landings.add(new Landing(table, tableOf(declared, d, connection), STAGED + (landings.size() + 1),
-                        WrittenTimes.of(declared, table, dialect.timestampColumnDigits()), Objects.requireNonNull(files.get(
-                                d.name())), change(declared, d, mayBeEmpty.contains(d.name())),
-                        d.storageLayoutClusterColumns(), straight));
+                        layout, WrittenTimes.of(declared, table, dialect.timestampColumnDigits()), laidOut(
+                                Objects.requireNonNull(files.get(d.name())), layout),
+                        change(declared, d, mayBeEmpty.contains(d.name())), d.storageLayoutClusterColumns(), straight));
             }
         }
         // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
@@ -138,12 +139,23 @@ public final class HistoryPlanner {
         return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(batch.steps()));
     }
 
+    /** {@code file}, a CSV file, its bytes read as its ingest's {@code layout} says: what its reference says of its own
+     *  is whoever names the file's, who has not read the model. */
+    private static DataRef laidOut(DataRef file, BatchLanding.Layout layout) {
+        if (!(file.format() instanceof DataRef.Csv)) {
+            throw new IllegalArgumentException("the file " + file.name() + " is " + file.format().getClass().getSimpleName()
+                    + ": a history target lands CSV files");
+        }
+        return new DataRef(file.namespace(), file.name(), file.digest(), file.size(), new DataRef.Csv(layout.delimiter(),
+                layout.quote(), layout.escape(), layout.named(), layout.named() ? 0 : layout.header()));
+    }
+
     /** A dataset's table as the model declares it, the name {@link #METADATA} records it by ({@link #tableOf}), the name of
-     *  what its file is read into, how its files write each date and time, the file its rows of this batch are in, what
-     *  they do to the rows it keeps, the columns the model has it sorted by, and whether its database reads a file
-     *  {@code straight} into a table it keeps. */
-    private record Landing(SqlDdl.CreateTable table, String name, String staged, Map<String, BatchLanding.Written> dates,
-            DataRef file, Change change, List<String> order, boolean straight) {
+     *  what its file is read into, how its files are laid out and how they write each date and time, the file its rows of
+     *  this batch are in, what they do to the rows it keeps, the columns the model has it sorted by, and whether its
+     *  database reads a file {@code straight} into a table it keeps. */
+    private record Landing(SqlDdl.CreateTable table, String name, String staged, BatchLanding.Layout layout,
+            Map<String, BatchLanding.Written> dates, DataRef file, Change change, List<String> order, boolean straight) {
 
         /** The dataset's own columns. */
         List<SqlDdl.Column> own() {
@@ -175,11 +187,7 @@ public final class HistoryPlanner {
         }
 
         BatchLanding.Delivered delivered() {
-            if (file.format() instanceof DataRef.Csv csv) {
-                return new BatchLanding.Delivered(file.name(), csv.delimiter(), csv.quote(), dates);
-            }
-            throw new IllegalArgumentException("the file " + file.name() + " is " + file.format().getClass().getSimpleName()
-                    + ": a history target lands CSV files");
+            return new BatchLanding.Delivered(file.name(), layout, dates);
         }
 
         BatchLanding.@Nullable Digest digest() {
@@ -208,7 +216,8 @@ public final class HistoryPlanner {
         }
 
         /** How the model has its file read, as one text: within which columns the file is all there is, what marks a row of
-         *  it deleted, and how each date and time is written. Its columns are its table's: other ones are refused. */
+         *  it deleted, how each date and time is written, and how the file is laid out, where its format says. Its columns
+         *  are its table's: other ones are refused. */
         String read(Change.Milestoned m) {
             List<Object> read = new ArrayList<>(List.of(m.scope()));
             if (m.deletes() != null) {
@@ -216,6 +225,11 @@ public final class HistoryPlanner {
             }
             dates.forEach((column, its) -> read.add(Arrays.asList(column, its.format() == null ? null : its.words(),
                     its.zone())));
+            if (!layout.equals(WrittenLayout.HEADED)) {
+                read.add(Arrays.asList(String.valueOf(layout.delimiter()), layout.quote() == null ? null
+                        : String.valueOf(layout.quote()), layout.escape() == null ? null : String.valueOf(layout.escape()),
+                        layout.header(), layout.named()));
+            }
             return Json.toCompact(read);
         }
 
@@ -288,7 +302,7 @@ public final class HistoryPlanner {
         return (group == null || group.equalsIgnoreCase(bare) ? d.name() : group + "." + d.name()).toLowerCase(Locale.ROOT);
     }
 
-    private static BatchLanding landingOn(ConnectionDefinition.DatabaseType type) {
+    static BatchLanding landingOn(ConnectionDefinition.DatabaseType type) {
         return Objects.requireNonNull(Databases.dialect(type).batchLanding());
     }
 
@@ -1033,7 +1047,9 @@ public final class HistoryPlanner {
 
         /** {@code l}'s file checked, and its rows read into the session where they wait there. */
         private void read(Landing l) {
-            acts.add(new LandingInOneText.Act.Header(sent(l)));
+            if (l.layout().named()) {
+                acts.add(new LandingInOneText.Act.Header(sent(l)));
+            }
             if (l.waits()) {
                 acts.add(new LandingInOneText.Act.Staged(sent(l), l.digest()));
                 refuse(twice(l).toList());

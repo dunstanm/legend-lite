@@ -7,3 +7,6 @@ postgres	scenarioValues	139824
 sqlite	values	160073
 sqlite	results	185775
 sqlite	scenarioValues	195557
+duckdb	cashflows	51829
+postgres	cashflows	65670
+sqlite	cashflows	130899

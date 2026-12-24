@@ -215,3 +215,5 @@ u6-join-chain-ending-in-an-expression	mapping	in	U6  join chain ending in an exp
 u7-join-not-equal	mapping	in	U7  join not-equal	tested	right	
 u8-join-numeric-constant	mapping	in	U8  join numeric constant	tested	right	
 u9-polymorphic-query-subtype-over-inheritance	mapping	in	U9  polymorphic query (subType over inheritance)	tested	right	
+v8-a-query-s-own-runtime	service	in	V8  a query's own runtime	tested	right	
+v8-execution-environment-by-key	service	in	V8  execution environment by key	tested	right	
