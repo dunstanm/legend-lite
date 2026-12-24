@@ -296,7 +296,7 @@ own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrat
 
 own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	38
+own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	39
 
 own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	28
 
