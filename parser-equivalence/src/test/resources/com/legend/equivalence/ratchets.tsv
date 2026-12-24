@@ -75,7 +75,7 @@ own_corpus.matched:src/test/java/com/legend/PlatformPureTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/QueryRuntimeTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/ReferenceIntegrityTest.java	74
+own_corpus.matched:src/test/java/com/legend/ReferenceIntegrityTest.java	103
 
 own_corpus.matched:src/test/java/com/legend/RelationCountAssertsEdgeTest.java	1
 
@@ -129,7 +129,7 @@ own_corpus.matched:src/test/java/com/legend/compiler/element/GraphEdgesTest.java
 
 own_corpus.matched:src/test/java/com/legend/compiler/element/MappingIncludesTest.java	8
 
-own_corpus.matched:src/test/java/com/legend/compiler/element/PureModelContextTest.java	15
+own_corpus.matched:src/test/java/com/legend/compiler/element/PureModelContextTest.java	20
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/AmbiguousOverloadMessageTest.java	3
 
