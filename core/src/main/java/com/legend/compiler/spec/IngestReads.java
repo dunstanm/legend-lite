@@ -77,13 +77,10 @@ final class IngestReads {
             throw new NotImplementedException(written + " reads the rows a batch brings to a materialized view, and lite"
                     + " makes none yet: the dataset's rows are read without '|" + of.word() + "'");
         }
-        if (of == IngestAccessor.Qualifier.MILESTONED) {
-            throw new NotImplementedException(written + " is legend-studio's, and what it reads is not public: the"
-                    + " dataset's rows are read without '|" + of.word() + "'");
-        }
         String group = ingest.ingest().datasetGroup();
         TypedSpec rows = TableReferenceChecker.check(t, Calls.tableReference(read.ingest(),
                 group == null ? read.dataset() : group + "." + read.dataset(), read.pos()), env);
+        // legend-studio types a dataset's milestoned rows as its rows, and lite keeps one table a dataset
         return of == IngestAccessor.Qualifier.METADATA ? batchRecords(t, ingest, (TypedTableReference) rows) : rows;
     }
 

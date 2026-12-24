@@ -225,7 +225,17 @@ class IngestAccessorTest {
             refused("|#I{m::Feed.QUOTES|" + q.word() + "}#", "#I{m::Feed.QUOTES|" + q.word() + "}#", "materialized view",
                     "without '|" + q.word() + "'");
         }
-        refused("|#I{m::Feed.QUOTES|milestoned}#", "what it reads is not public", "without '|milestoned'");
+    }
+
+    /** A dataset's milestoned rows are its rows: legend-studio types the two alike, and lite keeps one table a
+     *  dataset. */
+    @Test
+    void aDatasetsMilestonedRowsAreItsRows() {
+        for (String dataset : List.of("m::Feed.QUOTES", "m::Feed.TRADES", "m::Risk.CAPS")) {
+            assertEquals(plan("|#I{" + dataset + "}#"), plan("|#I{" + dataset + "|milestoned}#"), dataset);
+        }
+        assertEquals(List.of(List.of(2L), List.of(3L)),
+                run("|#I{m::Feed.QUOTES|milestoned}#->latest()->select(~[ID])->sort(~ID->ascending())"));
     }
 
     /** The record of a dataset's batches, and its rows as of a batch, are a history target's: on a runtime, of which
