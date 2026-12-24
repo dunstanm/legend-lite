@@ -467,6 +467,12 @@ final class RelOpTranslator {
             @com.legend.base.Nullable Variable rowBindOrNull,
             PipelineView pipeline) {
         return switch (op) {
+            // coalesce([a, b]) is coalesce(a, b): a list holds no absent value, so it cannot be written as one
+            case RelationalOperation.FunctionCall call
+                    when dyna(call) == DynaFn.COALESCE && call.args().size() == 1
+                    && call.args().get(0) instanceof RelationalOperation.ArrayLiteral list ->
+                    translate(new RelationalOperation.FunctionCall(call.name(), list.elements()), tableScope,
+                            targetVarOrNull, rowBindOrNull, pipeline);
             case RelationalOperation.FunctionCall call
                     when dyna(call) == DynaFn.CONCAT && call.args().size() >= 2 -> {
                     // The variadic 'concat' dynafunction has NO pure-function
@@ -662,10 +668,14 @@ final class RelOpTranslator {
             case RelationalOperation.Group g ->
                     translate(g.inner(), tableScope, targetVarOrNull,
                             rowBindOrNull, pipeline);
+            // each element a store's value, so one value, as every other operand of a store's function is
             case RelationalOperation.ArrayLiteral arr -> new PureCollection(
                     arr.elements().stream()
-                            .map(e -> translate(e, tableScope, targetVarOrNull,
-                                    rowBindOrNull, pipeline))
+                            .map(e -> {
+                                ValueSpecification value = translate(e, tableScope, targetVarOrNull,
+                                        rowBindOrNull, pipeline);
+                                return e instanceof RelationalOperation.Literal ? value : toOne(value);
+                            })
                             .toList());
             case RelationalOperation.JoinNavigation jn -> joinNavigation(jn,
                     tableScope, targetVarOrNull, rowBindOrNull, pipeline);

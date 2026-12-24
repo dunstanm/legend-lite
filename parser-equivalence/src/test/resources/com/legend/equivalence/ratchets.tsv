@@ -276,7 +276,7 @@ own_corpus.matched:src/test/java/com/legend/integration/DeliveryFixtures.java	4
 
 own_corpus.matched:src/test/java/com/legend/integration/DuckDBIntegrationTest.java	262
 
-own_corpus.matched:src/test/java/com/legend/integration/DynaFunctionIntegrationTest.java	98
+own_corpus.matched:src/test/java/com/legend/integration/DynaFunctionIntegrationTest.java	101
 
 own_corpus.matched:src/test/java/com/legend/integration/EdgeCasesGoldenTest.java	1
 
