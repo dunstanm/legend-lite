@@ -387,6 +387,9 @@ abstract class HistoryLoads {
         assertEquals(List.of("ID", "1", "1", "2", "3"), p.query("|#I{t::One.T}#" + at("t__One", 9)
                 + "->sort(~ID->ascending())"), "a batch that has not landed yet: the rows there are now");
         assertEquals(List.of("ID", "2"), p.query("|#I{t::One.T}#->filter(r|$r.ID > 1)" + at("t__One", 2)), "under a filter");
+        String counted = "->extend(over(~ID), ~n:{p,w,r|1}:y|$y->count())->sort(~ID->ascending())";
+        assertEquals(List.of("ID,n", "1,2", "1,2", "2,1", "3,1"), p.query("|#I{t::One.T}#" + at("t__One", 3) + counted),
+                "a key a later batch brought again is counted twice");
     }
 
     /** The call that reads a relation's datasets as they were at {@code batch} of the ingest a vector writes
