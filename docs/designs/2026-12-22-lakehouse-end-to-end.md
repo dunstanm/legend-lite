@@ -75,7 +75,8 @@ part in steps 1, 3 and 4; it keeps current rows only, as ruled in November.
   target (step 2). `|milestoned` reads what the plain read does: legend-studio types the two alike, and lite keeps one
   table a dataset. `|incoming` and `|incomingMilestoned` are refused by name when compiled, until step 4. (Amended
   2026-12-24, with step 2's reads of the past; this had each refused until its step, and `|milestoned` "once its meaning
-  is known". What rows the Lakehouse answers for `|milestoned` is still not public: only its type is.)
+  is known". What rows the Lakehouse answers for `|milestoned` is still not public: only its type is. The user:
+  "5 okay", to the question quoted under "Reading the past" below.)
 - **Partitions are refused by name** where a deployment would land them, until step 2. The model still compiles.
 - **Query, DataCube and saved queries** open models through a data space, whose execution context says where to run, and
   tables (a project's datasets and access points; DataCube only) on a deployment, which says where the rows are. A table
@@ -183,7 +184,11 @@ set of closed ones to read past. With 200,000 rows a batch, reading the current 
 
 **Reading the past.** `->forVectorJSON('{"trades__Trades": {"batchId": 102}}')`, upstream's, gives the rows as they were
 at batch 102: `LAKE_IN_ID <= 102 AND LAKE_OUT_ID >= 102`, on every table. A plain read of an append-only dataset shows
-neither column, as in legend-studio.
+neither column, as in legend-studio. A read at a batch shows the two batch columns as they stood at it: every row it
+returns was open then, so its `LAKE_OUT_ID` reads 999999999 whatever batch has closed it since; `latest()` over such a
+read keeps every row, and the read gives the same rows before and after a later load. (Added 2026-12-24. The user:
+"5 okay", asked "Reading the past: `|milestoned` becomes another name for the plain read, and one sentence is added to
+your signed page (a read as of a batch shows each row as it stood then).")
 
 **The load command** is `load`, in the server's own program. It takes the model, the deployment, the ingest, a file for
 each dataset and an optional request id, and prints the batch's number and its counts. The planner writes the plan, SQL
