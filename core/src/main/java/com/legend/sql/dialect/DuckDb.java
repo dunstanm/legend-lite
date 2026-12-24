@@ -178,17 +178,11 @@ public class DuckDb extends AnsiSqlRenderer {
         return new DuckDbDeployedViews(new DuckDb());
     }
 
-    /** {@inheritDoc} A session sets its time zone and nothing else that these lean on: each is written over a date or a
-     *  time that holds no zone, and today and now by their own form. */
     @Override
-    protected java.util.Set<SqlFn> keptAsWritten() {
-        return KEPT_AS_WRITTEN;
+    protected KeptForms keptForms() {
+        return READ_BY_A_STRANGER;
     }
 
-    private static final java.util.Set<SqlFn> KEPT_AS_WRITTEN = java.util.Collections.unmodifiableSet(java.util.EnumSet.of(
-            SqlFn.TODAY, SqlFn.NOW, SqlFn.EXTRACT, SqlFn.DATE_TRUNC_DAY, SqlFn.DATE_TRUNC, SqlFn.ADD_INTERVAL,
-            SqlFn.ADD_INTERVAL_TEMPORAL, SqlFn.DATE_DIFF, SqlFn.TIME_BUCKET, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP,
-            SqlFn.STRFTIME, SqlFn.EPOCH_MS));
 
     /** {@inheritDoc} No setting of a session's says how a date or a time is written here, or read. */
     @Override

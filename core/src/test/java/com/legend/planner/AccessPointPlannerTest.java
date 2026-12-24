@@ -194,21 +194,28 @@ class AccessPointPlannerTest {
                 "CAST(\"t0\".seen + 1 * INTERVAL '1 day' AS VARCHAR) AS \"LATER\"");
     }
 
-    /** A function whose answer can follow the session that reads a view is written there only where its database's
-     *  writing of it follows none: the everyday ones are, and the others are refused by name, never written as they
-     *  are. On Snowflake a date-time's type is named outright, where a reader's session may map TIMESTAMP to another. */
+    /** A view's text holds only the forms a reader of other settings has read as lite does: the everyday ones are
+     *  written, and any other is refused by name, never written as it is; a list sorted in a view and a percentile among
+     *  them, which follow how their reader's session sorts. On Snowflake a date-time's type is named outright, where a
+     *  reader's session may map TIMESTAMP to another. */
     @Test
     void whatCouldFollowAReadersSessionIsWrittenForAnyReaderOrRefused() {
         String rows = "#I{t::Trades.TRADE}#->latest()->select(~[ID, VENUE, DAY, SEEN])";
         for (String history : List.of(FILE, SERVER, ACCOUNT)) {
             for (String[] rare : new String[][] {{"parseDate($t.VENUE->toOne())", "PARSE_DATE"},
                 {"format('%s', [$t.DAY->toOne()])", "FORMAT"},
-                {"$t.SEEN->toOne()->convertTimeZone('EST', 'yyyy-MM-dd')", "TIMEZONE"}}) {
+                {"$t.SEEN->toOne()->convertTimeZone('EST', 'yyyy-MM-dd')", "TIMEZONE"},
+                {"[$t.ID->toOne(), 3, 1]->sort()->at(0)", "LIST_SORT"}}) {
                 String said = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
                         history, "p: LH(|" + rows + "->extend(~[X: t|" + rare[0] + "]))"), "t::On")).getMessage());
-                says(said, "the access point t::Desk.p is not deployed on ", ": " + rare[1] + " in a view's or a function's text:"
-                        + " its answer on ", " can follow the session that reads it, and a form that does not is not built");
+                says(said, "the access point t::Desk.p is not deployed on ", rare[1], " in a view's or a function's text:"
+                        + " not yet shown to answer the same for a reader of other settings on ", "; a query through lite still"
+                        + " runs ");
             }
+            String middle = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
+                    history, "p: LH(|" + rows + "->groupBy(~[VENUE], ~[X: t|$t.ID : v|$v->percentile(0.25)]))"), "t::On"))
+                    .getMessage());
+            says(middle, "the aggregate QUANTILE", " in a view's or a function's text: not yet shown to answer the same");
             // and lite's own read of each is as it was
             assertTrue(Compiler.query(model(history, "p: LH(|" + rows + "->extend(~[X: t|parseDate($t.VENUE->toOne())]))"),
                     "|#P{t::Desk.p}#").plan("t::On").sql().contains("X"));
@@ -225,6 +232,23 @@ class AccessPointPlannerTest {
         saysNo(view, "TIMESTAMP '", "TIMESTAMP_FROM_PARTS(", "DATE '", "CAST('");
         says(Compiler.query(model(ACCOUNT, everyday), "|#P{t::Desk.p}#").plan("t::On").sql(), "> TIMESTAMP '2026-12-20T09:00:00.5'",
                 "TIMESTAMP_FROM_PARTS(", ">= DATE '2026-12-10'");
+    }
+
+    /** The shapes of the demos' access points are deployed on each database: two tables joined on a renamed key, a
+     *  filter on a number, a table's history filtered by a function's argument, and a table read whole. */
+    @Test
+    void theDemosShapesAreDeployed() {
+        String trades = "#I{t::Trades.TRADE}#";
+        String shapes = "quotes: LH(|" + trades + "->latest()->select(~[ID, QTY])->join(" + trades + "->latest()"
+                + "->select(~[ID, VENUE])->rename(~ID, ~KEY), JoinKind.INNER, {q, i|$q.ID == $i.KEY})->select(~[VENUE, QTY])),"
+                + " working: LH(|" + trades + "->latest()->filter(o|$o.QTY > 0.0)->select(~[ID, VENUE, QTY])),"
+                + " trades_at: LH(venue: String[1]|" + trades + "->filter(t|$t.VENUE == $venue)),"
+                + " versions: LH(|" + trades + "->latest())";
+        for (String history : List.of(FILE, SERVER, ACCOUNT)) {
+            assertEquals(4, statements(AccessPointPlanner.deploy(model(history, shapes), "t::On")).stream().filter(s ->
+                    s.contains("VIEW") || s.contains("FUNCTION ") || s.contains("MACRO ")).filter(s -> s.contains(" AS ")
+                    && s.startsWith("CREATE")).count(), history);
+        }
     }
 
     /** A sort in a view's text says its direction, which a reader's session may otherwise choose; lite's own does not. */
@@ -311,7 +335,8 @@ class AccessPointPlannerTest {
                 String user = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(
                         model(history, mine), "t::On")).getMessage());
                 says(user, "the access point t::Desk.p is not deployed on ", ": CURRENT_USER_FN in a view's or a function's"
-                        + " text: its answer on ", " can follow the session that reads it");
+                        + " text: not yet shown to answer the same for a reader of other settings on ", "; a query through lite still"
+                        + " runs it");
             }
         }
         assertTrue(Compiler.query(model(SERVER, "p: LH(|" + rows + "->select(~[ID])->extend(~[WHO: t|currentUserId()]))"),

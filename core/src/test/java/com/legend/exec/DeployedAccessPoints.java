@@ -110,8 +110,7 @@ abstract class DeployedAccessPoints {
     /** The settings, and the groups of them, that change no answer of a text lite writes: each list of names under why. */
     abstract Map<String, List<String>> changeNoAnswer();
 
-    /** The settings a view's text follows its reader in, each with what the register's row says of it; the stranger may
-     *  have one of them too, for all that the row does not name. */
+    /** The settings a view's text follows its reader in, each with what the register's row says of it. */
     Map<String, String> theReadersOwn() {
         return Map.of();
     }
@@ -129,7 +128,7 @@ abstract class DeployedAccessPoints {
         Set<String> own = theReadersOwn().keySet();
         List<String> unsaid = new java.util.ArrayList<>();
         all.forEach((name, group) -> {
-            int said = (stranger.contains(name) || own.contains(name) ? 1 : 0)
+            int said = (stranger.contains(name) ? 1 : 0) + (own.contains(name) ? 1 : 0)
                     + (noAnswer.contains(name) || noAnswer.contains(group) ? 1 : 0);
             if (said != 1) {
                 unsaid.add(name + (group.isEmpty() ? "" : " (" + group + ")") + (said == 0 ? "" : ", said more than once"));
@@ -475,42 +474,76 @@ abstract class DeployedAccessPoints {
         assertEquals(2, p.read(UTC, "TS, SYMBOL", called(p.deployed("since"), "TIMESTAMP '" + at + "'")).size());
     }
 
-    /** What a view's text holds of the functions whose answer can follow a session, by the function: each written
-     *  over a trade's day, the moment it was seen and its id, and turned into text inside the view, so that a reader's
-     *  own writing of a date decides nothing. */
-    static final Map<com.legend.sql.SqlFn, Map<String, String>> FOR_ANY_READER = forAnyReader();
-
-    private static Map<com.legend.sql.SqlFn, Map<String, String>> forAnyReader() {
+    /** The columns the stranger reads of the trades, by name: each a text made inside the view, so that a reader's own
+     *  writing of a value decides nothing. What a view's text may hold is what these, and the access points of
+     *  {@link #read}, hold. */
+    private static Map<String, String> columns() {
         String day = "$t.DAY->toOne()";
         String seen = "$t.SEEN->toOne()";
-        Map<com.legend.sql.SqlFn, Map<String, String>> by = new java.util.LinkedHashMap<>();
-        by.put(com.legend.sql.SqlFn.TODAY, Map.of("TODAY_TEXT", "today()->toString()"));
-        by.put(com.legend.sql.SqlFn.NOW, Map.of("NOW_IS_TODAY", "dateDiff(now()->datePart(), today(), DurationUnit.DAYS)"));
-        by.put(com.legend.sql.SqlFn.EXTRACT, ordered("Y", day + "->year()", "MO", day + "->monthNumber()", "D", day
-                + "->dayOfMonth()", "H", seen + "->hour()", "MI", seen + "->minute()", "S", seen + "->second()", "W", day
-                + "->weekOfYear()", "DOW", day + "->dayOfWeekNumber()", "Q", day + "->quarterNumber()", "DOY", day
-                + "->dayOfYear()"));
-        by.put(com.legend.sql.SqlFn.DATE_TRUNC_DAY, Map.of("ON_DAY", seen + "->datePart()->toString()"));
-        by.put(com.legend.sql.SqlFn.DATE_TRUNC, ordered("MONTH_1", day + "->firstDayOfMonth()->toString()", "YEAR_1", day
-                + "->firstDayOfYear()->toString()", "QUARTER_1", day + "->firstDayOfQuarter()->toString()", "WEEK_1", day
-                + "->firstDayOfWeek()->toString()", "HOUR_0", seen + "->firstHourOfDay()->toString()"));
-        Map<String, String> moved = ordered("PLUS_DAY", day + "->adjust(1, DurationUnit.DAYS)->toString()", "PLUS_HOUR", seen
-                + "->adjust(1, DurationUnit.HOURS)->toString()", "PLUS_WEEK", day + "->adjust(1, DurationUnit.WEEKS)->toString()",
-                "PLUS_MONTH", day + "->adjust(1, DurationUnit.MONTHS)->toString()");
-        by.put(com.legend.sql.SqlFn.ADD_INTERVAL, moved);
-        by.put(com.legend.sql.SqlFn.ADD_INTERVAL_TEMPORAL, moved);
-        by.put(com.legend.sql.SqlFn.DATE_DIFF, ordered("DAYS_TO", "dateDiff(" + day + ", %2026-12-31, DurationUnit.DAYS)",
-                "WEEKS_TO", "dateDiff(" + day + ", %2026-12-31, DurationUnit.WEEKS)", "MONTHS_TO", "dateDiff(" + day
-                        + ", %2026-12-31, DurationUnit.MONTHS)"));
-        by.put(com.legend.sql.SqlFn.EPOCH_MS, ordered("HOURS_TO", "dateDiff(" + seen + ", %2026-12-31T00:00:00,"
-                + " DurationUnit.HOURS)", "SINCE_1970", seen + "->toEpochValue()"));
-        by.put(com.legend.sql.SqlFn.TIME_BUCKET, ordered("IN_2_DAYS", seen + "->timeBucket(2, DurationUnit.DAYS)->toString()",
-                "IN_2_HOURS", seen + "->timeBucket(2, DurationUnit.HOURS)->toString()"));
-        by.put(com.legend.sql.SqlFn.MAKE_DATE, Map.of("MADE", "date($t.ID->toOne() + 2000, 1, 2)->toString()"));
-        by.put(com.legend.sql.SqlFn.MAKE_TIMESTAMP, Map.of("MADE_AT", "date($t.ID->toOne() + 2000, 1, 2, 3, 4, 5)->toString()"));
-        by.put(com.legend.sql.SqlFn.STRFTIME, ordered("SEEN_TEXT", seen + "->toString()", "DAY_NAME", day
-                + "->dayOfWeek()->toString()", "MONTH_NAME", day + "->month()->toString()"));
-        return by;
+        String venue = "$t.VENUE->toOne()";
+        String qty = "$t.QTY->toOne()";
+        String id = "$t.ID->toOne()";
+        String px = "$t.PX->toOne()";
+        String ok = "$t.OK->toOne()";
+        return ordered(
+                // the clock, a date's parts, its arithmetic and its text
+                "TODAY_TEXT", "today()->toString()",
+                "NOW_IS_TODAY", "dateDiff(now()->datePart(), today(), DurationUnit.DAYS)->toString()",
+                "Y", day + "->year()->toString()", "MO", day + "->monthNumber()->toString()",
+                "D", day + "->dayOfMonth()->toString()", "H", seen + "->hour()->toString()",
+                "MI", seen + "->minute()->toString()", "S", seen + "->second()->toString()",
+                "W", day + "->weekOfYear()->toString()", "DOW", day + "->dayOfWeekNumber()->toString()",
+                "Q", day + "->quarterNumber()->toString()", "DOY", day + "->dayOfYear()->toString()",
+                "ON_DAY", seen + "->datePart()->toString()", "MONTH_1", day + "->firstDayOfMonth()->toString()",
+                "YEAR_1", day + "->firstDayOfYear()->toString()", "QUARTER_1", day + "->firstDayOfQuarter()->toString()",
+                "WEEK_1", day + "->firstDayOfWeek()->toString()", "HOUR_0", seen + "->firstHourOfDay()->toString()",
+                "PLUS_DAY", day + "->adjust(1, DurationUnit.DAYS)->toString()",
+                "PLUS_HOUR", seen + "->adjust(1, DurationUnit.HOURS)->toString()",
+                "PLUS_WEEK", day + "->adjust(1, DurationUnit.WEEKS)->toString()",
+                "PLUS_MONTH", day + "->adjust(1, DurationUnit.MONTHS)->toString()",
+                "DAYS_TO", "dateDiff(" + day + ", %2026-12-31, DurationUnit.DAYS)->toString()",
+                "WEEKS_TO", "dateDiff(" + day + ", %2026-12-31, DurationUnit.WEEKS)->toString()",
+                "MONTHS_TO", "dateDiff(" + day + ", %2026-12-31, DurationUnit.MONTHS)->toString()",
+                "HOURS_TO", "dateDiff(" + seen + ", %2026-12-31T00:00:00, DurationUnit.HOURS)->toString()",
+                "SINCE_1970", seen + "->toEpochValue()->toString()",
+                "IN_2_DAYS", seen + "->timeBucket(2, DurationUnit.DAYS)->toString()",
+                "IN_2_HOURS", seen + "->timeBucket(2, DurationUnit.HOURS)->toString()",
+                "MADE", "date(" + id + " + 2000, 1, 2)->toString()",
+                "MADE_AT", "date(" + id + " + 2000, 1, 2, 3, 4, 5)->toString()",
+                "SEEN_TEXT", seen + "->toString()", "DAY_NAME", day + "->dayOfWeek()->toString()",
+                "MONTH_NAME", day + "->month()->toString()", "DAY_TEXT", day + "->toString()",
+                "AFTER", "(" + seen + " > %2026-12-20T09:00:00.5)->toString()",
+                "FROM_DAY", "(" + day + " >= %2026-12-23)->toString()",
+                // a text
+                "UPPER_V", venue + "->toUpper()", "LOWER_V", venue + "->toLower()", "LEN_V", venue + "->length()->toString()",
+                "SUB_V", venue + "->substring(0, 2)", "TRIMMED_V", venue + "->trim()", "REPLACED_V", venue + "->replace('X', 'Y')",
+                "STARTS_X", "(" + venue + "->startsWith('X'))->toString()", "ENDS_N", "(" + venue + "->endsWith('N'))->toString()",
+                "HOLDS_LO", "(" + venue + "->contains('LO'))->toString()", "JOINED_V", venue + " + '-' + " + venue,
+                "AT_L", venue + "->indexOf('L')->toString()", "BACK_V", venue + "->reverseString()",
+                "LEFT_PAD", venue + "->lpad(6, '*')", "RIGHT_PAD", venue + "->rpad(6, '*')",
+                "OR_X", venue + "->coalesce('x')", "IS_LON", "(" + venue + " == 'XLON')->toString()",
+                "PAST_XM", "(" + venue + " > 'XM')->toString()", "ONE_OF", "(" + venue + "->in(['XLON', 'XPAR']))->toString()",
+                "SAME_VENUE", "($t.VENUE == $t.VENUE)->toString()", "NO_VENUE", "$t.VENUE->isEmpty()->toString()", "A_VENUE", "$t.VENUE->isNotEmpty()->toString()",
+                "WHICH_V", "if($t.VENUE->isEmpty(), |'none', |" + venue + ")",
+                // a number and a truth
+                "QTY_TEXT", qty + "->toString()", "ID_TEXT", id + "->toString()", "PX_TEXT", px + "->toString()",
+                "OK_TEXT", ok + "->toString()", "ABS_QTY", "(" + qty + "->abs())->toString()",
+                "ROUNDED_QTY", "(" + qty + "->round())->toString()", "CEIL_QTY", "(" + qty + "->ceiling())->toString()",
+                "FLOOR_QTY", "(" + qty + "->floor())->toString()", "ROOT_QTY", "(" + qty + "->sqrt())->toString()",
+                "SQUARED_QTY", "(" + qty + "->pow(2))->toString()", "EXP_QTY", "(" + qty + "->exp())->toString()",
+                "LN_QTY", "(" + qty + "->log())->toString()", "LOG10_QTY", "(" + qty + "->log10())->toString()",
+                "SIGN_QTY", "(" + qty + "->sign())->toString()", "MOD_2", "(" + id + "->mod(2))->toString()",
+                "REM_2", "(" + id + "->rem(2))->toString()", "PLUS_1", "(" + id + " + 1)->toString()",
+                "LESS_1", "(" + id + " - 1)->toString()", "TWICE_ID", "(" + id + " * 2)->toString()",
+                "HALF_ID", "(" + id + " / 2)->toString()", "THIRD_QTY", "(" + qty + " / 3)->toString()",
+                "NEGATED_ID", "(-" + id + ")->toString()", "AS_FLOAT", id + "->toFloat()->toString()",
+                "PX_TWICE", "(" + px + " * 2)->toString()", "PX_PLUS", "(" + px + " + 1.5)->toString()",
+                "OVER_1", "(" + id + " > 1)->toString()", "FROM_1", "(" + id + " >= 1)->toString()",
+                "UNDER_2", "(" + id + " < 2)->toString()", "TO_2", "(" + id + " <= 2)->toString()",
+                "IS_2", "(" + id + " == 2)->toString()", "NOT_2", "(" + id + " != 2)->toString()",
+                "BIG_QTY", "(" + qty + " > 3.0)->toString()", "BOTH_SO", "((" + id + " > 1) && " + ok + ")->toString()",
+                "EITHER_SO", "((" + id + " > 1) || " + ok + ")->toString()", "NOT_OK", "(!" + ok + ")->toString()",
+                "SIZE_WORD", "if(" + id + " > 1, |'big', |'small')");
     }
 
     private static Map<String, String> ordered(String... pairs) {
@@ -521,46 +554,105 @@ abstract class DeployedAccessPoints {
         return out;
     }
 
-    /** Whatever a view's text holds that could follow a session is read the same by a stranger: every function its
-     *  database's dialect says it writes for any reader is here, with a date's and a date-time's text and a date-time
-     *  written in the model. */
+    /** The access points the stranger reads, each with the columns it reads of it: every trade with every column of
+     *  {@link #columns}; groups with a count, a sum, an average, the least and the most; the trades told apart; a sort
+     *  with a limit, by a day and by a venue that one trade has none of; a function of one argument; a member of a
+     *  document a column holds; every column of a table with one more, none of them named; and two tables joined. */
+    private static Map<String, List<String>> read() {
+        Map<String, List<String>> out = new java.util.LinkedHashMap<>();
+        out.put("each", new java.util.ArrayList<>(columns().keySet()));
+        out.put("grouped", List.of("OK_TEXT", "N_TEXT", "SUM_TEXT", "MEAN_TEXT", "LEAST_TEXT", "MOST_TEXT"));
+        out.put("apart", List.of("OK_TEXT"));
+        out.put("earliest", List.of("ID_TEXT"));
+        out.put("first_venue", List.of("ID_TEXT"));
+        out.put("up_to", List.of("ID_TEXT", "PLUS_N"));
+        out.put("picked", List.of("SYMBOL", "PX_TEXT"));
+        out.put("whole", List.of("ID_TEXT"));
+        out.put("joined", List.of("PAIR"));
+        return out;
+    }
+
+    private static String points() {
+        String trades = "#I{%1$s::Trades.TRADE}#->latest()";
+        String text = "->extend(~[ID_TEXT: t|$t.ID->toOne()->toString()])->select(~[ID_TEXT])";
+        return ("each: LH(|" + trades + "->select(~[ID, VENUE, QTY, DAY, PX, SEEN, OK])->extend(~["
+                // a date written in the model begins with the sign a model's own package is put in by
+                + String.join(", ", columns().entrySet().stream().map(c -> c.getKey() + ": t|" + c.getValue()).toList())
+                        .replace("%", "%%") + "])->select(~[" + String.join(", ", columns().keySet()) + "])),"
+                + " grouped: LH(|" + trades + "->groupBy(~[OK], ~[COUNTED: t|$t.ID : y|$y->count(), SUMMED: t|$t.QTY : y|$y->sum(),"
+                + " AVERAGED: t|$t.QTY : y|$y->average(), LOWEST: t|$t.QTY : y|$y->min(), HIGHEST: t|$t.QTY : y|$y->max()])"
+                + "->extend(~[OK_TEXT: g|$g.OK->toOne()->toString(), N_TEXT: g|$g.COUNTED->toOne()->toString(),"
+                + " SUM_TEXT: g|$g.SUMMED->toOne()->toString(), MEAN_TEXT: g|$g.AVERAGED->toOne()->toString(),"
+                + " LEAST_TEXT: g|$g.LOWEST->toOne()->toString(), MOST_TEXT: g|$g.HIGHEST->toOne()->toString()])"
+                + "->select(~[OK_TEXT, N_TEXT, SUM_TEXT, MEAN_TEXT, LEAST_TEXT, MOST_TEXT])),"
+                + " apart: LH(|" + trades + "->select(~[OK])->distinct()->extend(~[OK_TEXT: t|$t.OK->toOne()->toString()])"
+                + "->select(~[OK_TEXT])),"
+                + " earliest: LH(|" + trades + "->sort(ascending(~DAY))->limit(1)" + text + "),"
+                + " first_venue: LH(|" + trades + "->sort(ascending(~VENUE))->limit(1)" + text + "),"
+                + " up_to: LH(n: Integer[1]|" + trades + "->filter(t|$t.ID <= $n)->extend(~[ID_TEXT: t|$t.ID->toOne()->toString(),"
+                + " PLUS_N: t|($t.ID->toOne() + $n)->toString()])->select(~[ID_TEXT, PLUS_N])),"
+                + " picked: LH(|#I{%1$s::Ticks.TICK}#->latest()->extend(~[PX_TEXT: t|$t.DATA->get('px')->to(@Float)->toOne()"
+                + "->toString()])->select(~[SYMBOL, PX_TEXT])),"
+                + " whole: LH(|" + trades + "->extend(~[ID_TEXT: t|$t.ID->toOne()->toString()])),"
+                + " joined: LH(|" + trades + "->select(~[ID, VENUE])->join(" + trades + "->select(~[ID, QTY])->rename(~ID, ~ID2),"
+                + " JoinKind.INNER, {a, b|$a.ID == $b.ID2})->extend(~[PAIR: t|$t.VENUE->toOne() + ':' + $t.QTY->toOne()"
+                + "->toString()])->select(~[PAIR]))");
+    }
+
+    /** What a view's text may hold is what the stranger reads, and the stranger reads it as lite does. The stranger has
+     *  every setting of {@link #strangers}; each access point of {@link #read} is deployed, and each of its columns read
+     *  through lite and by the stranger. The forms its database's dialect lets a view's text hold are then no more than
+     *  those these access points hold: a form nobody has read this way is refused when a view is made
+     *  ({@link com.legend.sql.dialect.KeptForms}). */
     @Test
-    void whatCouldFollowASessionIsReadTheSameByAStranger() throws Exception {
-        assertEquals(Set.of(), difference(com.legend.database.Databases.dialect(type()).deployedViews().writtenForAnyReader(),
-                FOR_ANY_READER.keySet()), "a function a view's text may hold that no stranger reads here");
-        Map<String, String> columns = new java.util.LinkedHashMap<>();
-        FOR_ANY_READER.values().forEach(columns::putAll);
-        columns.put("DAY_TEXT", "$t.DAY->toOne()->toString()");
-        columns.put("AFTER", "($t.SEEN->toOne() > %2026-12-20T09:00:00.5)->toString()");
-        // a sort: the earliest day, and the first venue, where one trade has none
-        String sorted = ", earliest: LH(|#I{%1$s::Trades.TRADE}#->latest()->sort(ascending(~DAY))->limit(1)->select(~[ID])),"
-                + " first_venue: LH(|#I{%1$s::Trades.TRADE}#->latest()->sort(ascending(~VENUE))->limit(1)->select(~[ID]))";
-        // a date written in the model begins with the sign a model's own package is put in by
-        Project p = new Project(database(), "times: LH(|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID, DAY, SEEN])->extend(~["
-                + String.join(", ", columns.entrySet().stream().map(c -> c.getKey() + ": t|" + c.getValue()).toList())
-                        .replace("%", "%%") + "]))" + sorted);
+    void whatAViewsTextMayHoldIsReadTheSameByAStranger() throws Exception {
+        Project p = new Project(database(), points());
         p.load(TRADES);
+        p.load("Ticks", "TICK", "TS,SYMBOL,DATA\n2026-12-22 09:30:00,AB,\"{\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
+                + "\"{\"\"px\"\":0.8333333333333334}\"\n");
         p.deploy();
-        List<String> names = new java.util.ArrayList<>(List.of("ID"));
-        names.addAll(columns.keySet());
-        List<String> lites = p.query("|#P{" + p.point("times") + "}#->select(~[" + String.join(", ", names)
-                + "])->sort(ascending(~ID))");
-        assertEquals(3, lites.size());
+        List<com.legend.sql.dialect.KeptForms> held = new java.util.ArrayList<>();
+        for (Map.Entry<String, List<String>> point : read().entrySet()) {
+            boolean function = point.getKey().equals("up_to");
+            String its = "|#P{" + p.point(point.getKey()) + (function ? "(2)" : "") + "}#";
+            held.add(com.legend.sql.dialect.KeptForms.of(java.util.Objects.requireNonNull(((ExecutionPlan.TdsResult)
+                    Compiler.query(p.ctx, its).plan(p.deployment()).plan().root()).sql().tree())));
+            List<String> lites = inOrder(p.query(its + "->select(~[" + String.join(", ", point.getValue()) + "])"));
+            assertTrue(!lites.isEmpty(), point.getKey());
+            String from = function ? called(p.deployed(point.getKey()), "2") : p.deployed(point.getKey());
+            for (String zone : ZONES) {
+                assertEquals(lites, inOrder(readAsAStranger(p, zone, point.getValue().stream().map(n -> "COALESCE(CAST(" + n
+                        + " AS VARCHAR), '')").toList(), from)), point.getKey() + " in " + zone);
+            }
+        }
         // lite's own answer, of the first trade: a Thursday in the last week of 2026, seen at ten
-        assertTrue(lites.getFirst().startsWith("1,"), lites.getFirst());
+        String first = p.query("|#P{" + p.point("each") + "}#->filter(t|$t.ID_TEXT == '1')").getFirst();
         for (String expected : List.of(",2026,12,24,10,0,0,52,4,4,358,2026-12-24,2026-12-01,2026-01-01,2026-10-01,2026-12-21,",
-                ",2026-12-25,", ",7,1,0,", ",2001-01-02,", ",Thursday,December,2026-12-24,true")) {
-            assertTrue(lites.getFirst().contains(expected), expected + " in " + lites.getFirst());
+                ",2026-12-25,", ",7,1,0,", ",2001-01-02,", ",Thursday,December,2026-12-24,true,true,XLON,xlon,4,XL,")) {
+            assertTrue(first.contains(expected), expected + " in " + first);
         }
-        for (String zone : ZONES) {
-            assertEquals(lites, readAsAStranger(p, zone, names.stream().map(n -> "COALESCE(CAST(" + n + " AS VARCHAR), '')")
-                    .toList(), p.deployed("times")), zone);
+        com.legend.sql.dialect.KeptForms may = java.util.Objects.requireNonNull(com.legend.database.Databases.dialect(type())
+                .deployedViews()).mayHold();
+        Set<Object> read = new java.util.LinkedHashSet<>();
+        // a function's argument stands, in its text, where the read through lite has the value given for it
+        read.add(com.legend.sql.SqlExpr.PlanParam.class);
+        for (com.legend.sql.dialect.KeptForms forms : held) {
+            read.addAll(forms.functions());
+            read.addAll(forms.aggregates());
+            read.addAll(forms.kinds());
+            read.addAll(forms.casts());
         }
-        for (String point : List.of("earliest", "first_venue")) {
-            List<String> lite = p.query("|#P{" + p.point(point) + "}#");
-            assertEquals(1, lite.size(), point);
-            assertEquals(lite, readAsAStranger(p, UTC, List.of("CAST(ID AS VARCHAR)"), p.deployed(point)), point);
-        }
+        Set<Object> named = new java.util.LinkedHashSet<>(may.functions());
+        named.addAll(may.aggregates());
+        named.addAll(may.kinds());
+        named.addAll(may.casts());
+        assertEquals(Set.of(), difference(named, read), "a form a view's text may hold that no stranger reads here");
+    }
+
+    private static List<String> inOrder(List<String> rows) {
+        List<String> out = new java.util.ArrayList<>(rows);
+        java.util.Collections.sort(out);
+        return out;
     }
 
     private static <T> Set<T> difference(Set<T> of, Set<T> less) {

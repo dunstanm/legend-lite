@@ -111,13 +111,6 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         return all;
     }
 
-    /** {@inheritDoc} A role's or a database's defaults can give a reader this one without their asking. */
-    @Override
-    Map<String, String> theReadersOwn() {
-        return Map.of("extra_float_digits", "at 0 or less, a Float that a view's text puts in a list, a struct, a map or a"
-                + " Variant, or hashes, keeps fifteen digits: Postgres writes one into a document by its own text of it");
-    }
-
     @Override
     Map<String, List<String>> changeNoAnswer() {
         return Map.of(

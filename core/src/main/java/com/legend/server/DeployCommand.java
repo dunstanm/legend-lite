@@ -50,11 +50,13 @@ final class DeployCommand {
             DateTime. On Snowflake an argument is written in its parameter's own type: 1.5::FLOAT, NULL::VARCHAR,
             '2026-12-24 09:00:00'::TIMESTAMP_NTZ.
             A view answers the same whatever its reader's session has set: its time zone, the day its weeks begin, how
-            it writes and reads a date, which way it sorts. An access point that holds a function legend-lite does not
-            yet write that way is refused by name: currentUserId(), parseDate, format and convertTimeZone among them.
-            Two settings a view follows its reader in: on DuckDB default_collation, by which a reader has every text
-            compared another way; on Postgres extra_float_digits at 0 or less, which shortens a Float that the view puts
-            in a list, a struct, a map or a Variant.
+            it writes and reads a date, which way it sorts. So a view holds only what a reader with every such setting
+            turned another way has been shown to read as legend-lite does: comparisons, arithmetic, texts, the clock,
+            a date's parts, arithmetic and text, a member of a document, counts, sums, averages, the least and the
+            most, sorts, limits, joins. An access point that holds anything else is refused by name: currentUserId(),
+            parseDate, format, convertTimeZone, a list or a document made in it, a percentile among them.
+            One setting a view follows its reader in: on DuckDB default_collation, by which a reader has every text
+            compared another way.
             Prints, as CSV, a line for each access point: its path, the name it is deployed under, and view or function.
             One whose target is another engine is left out, and says so. A view or a function of an earlier deploy whose
             access point the model no longer has, or no longer has here, stays where it is, and is listed as left over; one

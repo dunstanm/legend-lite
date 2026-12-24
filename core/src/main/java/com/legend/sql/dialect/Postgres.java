@@ -260,17 +260,11 @@ public class Postgres extends AnsiSqlRenderer {
         return new PostgresDeployedViews(new Postgres());
     }
 
-    /** {@inheritDoc} A session sets its time zone and how it writes a date: each of these is written over a date or a
-     *  time that holds no zone ({@link #naive}) with its format in its text, and today by its own form. */
     @Override
-    protected java.util.Set<SqlFn> keptAsWritten() {
-        return KEPT_AS_WRITTEN;
+    protected KeptForms keptForms() {
+        return READ_BY_A_STRANGER;
     }
 
-    private static final java.util.Set<SqlFn> KEPT_AS_WRITTEN = java.util.Collections.unmodifiableSet(java.util.EnumSet.of(
-            SqlFn.TODAY, SqlFn.NOW, SqlFn.EXTRACT, SqlFn.DATE_TRUNC_DAY, SqlFn.DATE_TRUNC, SqlFn.ADD_INTERVAL,
-            SqlFn.ADD_INTERVAL_TEMPORAL, SqlFn.DATE_DIFF, SqlFn.TIME_BUCKET, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP,
-            SqlFn.STRFTIME, SqlFn.EPOCH_MS));
 
     /** {@inheritDoc} A date's and a date-time's text are their digits as a session of lite's writes them, whatever
      *  DateStyle the reader's has; a text read as a date is not written so far. */
