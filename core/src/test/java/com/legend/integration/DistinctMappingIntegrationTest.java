@@ -32,6 +32,7 @@ class DistinctMappingIntegrationTest {
             Class d::Inner { name: String[0..1]; }
             Class d::Firm { fid: Integer[1]; firmName: String[0..1]; }
             Class d::Worker { name: String[0..1]; firm: d::Firm[0..1]; }
+            Class <<temporal.businesstemporal>> d::Dated { kind: String[0..1]; total: Integer[0..1]; }
             Association d::Employs { boss: d::Firm[0..1]; staff: d::Person[*]; }
 
             ###Relational
@@ -39,6 +40,8 @@ class DistinctMappingIntegrationTest {
             (
               Table PERSON (ID INTEGER PRIMARY KEY, GRP INTEGER, KIND VARCHAR(5), FIRM INTEGER)
               Table FIRM (ID INTEGER PRIMARY KEY, NAME VARCHAR(20))
+              Table DATED ( milestoning( business(BUS_FROM = FROM_Z, BUS_THRU = THRU_Z) )
+                ID INTEGER PRIMARY KEY, KIND VARCHAR(5), V INTEGER, FROM_Z DATE, THRU_Z DATE )
               Join PF(PERSON.FIRM = FIRM.ID)
               Filter Low(PERSON.ID < 3)
             )
@@ -57,6 +60,8 @@ class DistinctMappingIntegrationTest {
               *d::Firm: Relational { ~mainTable [d::DB]FIRM fid: [d::DB]FIRM.ID, firmName: [d::DB]FIRM.NAME }
               *d::Worker: Relational { ~distinct ~mainTable [d::DB]PERSON
                 name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other'), firm: [d::DB]@PF }
+              *d::Dated: Relational { ~distinct ~mainTable [d::DB]DATED
+                kind: case(equal([d::DB]DATED.KIND, 'E'), 'staff', 'other'), total: [d::DB]DATED.V }
               d::Kind: EnumerationMapping K { STAFF: ['E', 'EX'], OTHER: ['C', 'D'] }
               d::Employs: Relational { AssociationMapping ( boss: [d::DB]@PF, staff: [d::DB]@PF ) }
             )
@@ -72,7 +77,11 @@ class DistinctMappingIntegrationTest {
             "PERSON", List.of(List.of("1", "100", "E", "1"), List.of("2", "100", "EX", "1"),
                     Arrays.asList("3", "300", null, "2"), List.of("4", "300", "C", "2"),
                     Arrays.asList("5", "300", "D", null), List.of("6", "300", "C", "3")),
-            "FIRM", List.of(List.of("1", "Acme"), List.of("2", "Bolt"), List.of("3", "Bolt")));
+            "FIRM", List.of(List.of("1", "Acme"), List.of("2", "Bolt"), List.of("3", "Bolt")),
+            "DATED", List.of(List.of("1", "E", "1", "2024-01-01", "2024-02-01"),
+                    List.of("2", "E", "1", "2024-01-01", "9999-12-31"),
+                    List.of("3", "C", "4", "2024-02-01", "9999-12-31"),
+                    List.of("4", "D", "4", "2024-03-01", "9999-12-31")));
 
     private Sessions.Session connection;
 
@@ -156,5 +165,13 @@ class DistinctMappingIntegrationTest {
                 answer("d::Firm.all()->project(~[firm: x|$x.fid, staff: x|$x.staff.name])"));
         assertEquals("[[1]]", answer("d::Firm.all()->filter(f|$f.staff->exists(s|$s.name == 'staff'))"
                 + "->project(~[firm: x|$x.fid])"));
+    }
+
+    @Test
+    @DisplayName("over a milestoned table, the versions the date selects are what is distinct")
+    void byTheComputedValueOfAVersion() {
+        assertEquals("[[staff, 1]]", answer("d::Dated.all(%2024-01-15)->project(~[k: x|$x.kind, t: x|$x.total])"));
+        assertEquals("[[other, 4], [staff, 1]]",
+                answer("d::Dated.all(%2024-03-15)->project(~[k: x|$x.kind, t: x|$x.total])"));
     }
 }
