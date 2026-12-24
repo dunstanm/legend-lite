@@ -1979,7 +1979,7 @@ public class ClickHouse extends AnsiSqlRenderer {
             // CAST to a non-Nullable String refuses one), never re-spelled
             case FLOAT_FULL_TEXT -> writer.append("toString(").expr(c.args().get(0), 0).append(")");
             case ERF -> writer.append("erf(toFloat64(").expr(a.get(0), 0).append("))");
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case ROUND -> roundHalfEven(writer, c.args());

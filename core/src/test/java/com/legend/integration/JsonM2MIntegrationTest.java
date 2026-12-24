@@ -415,4 +415,55 @@ class JsonM2MIntegrationTest {
                 Class m::S extends m::Left, m::Right { y: String[0..1]; }
                 """, "l: String[0..1]; y: String[0..1];", "l: $src.l, y: $src.y", "[{\"x\":\"s\",\"l\":\"L\",\"y\":\"Y\"}]"));
     }
+
+    private static final String THE_VALUE = "m::P.all()->project(~[v: p|$p.v->toOne()])";
+
+    @Test
+    @DisplayName("a date written with an offset is read in UTC, as Pure reads it")
+    void testOffsetOfADateInADocument() {
+        for (String type : java.util.List.of("DateTime", "Date")) {
+            java.util.Map.of("2020-01-02T03:04:05+0100", "2020-01-02T02:04:05",
+                    "2020-01-01T22:04:05-0530", "2020-01-02T03:34:05",
+                    "2020-01-02T03:04-0500", "2020-01-02T08:04",
+                    "2020-01-02T03:04:05.120+0100", "2020-01-02T02:04:05.12",
+                    "2020-01-02T03:04:05Z", "2020-01-02T03:04:05",
+                    "2020-01-02T03:04:05", "2020-01-02T03:04:05").forEach((written, read) -> assertEquals(
+                            bounded("0..1", type, "[{\"v\":\"" + read + "\"}]", THE_VALUE),
+                            bounded("0..1", type, "[{\"v\":\"" + written + "\"}]", THE_VALUE), type + " " + written));
+        }
+        assertTrue(bounded("0..1", "DateTime", "[{\"v\":\"2020-01-02T03:04:05+0100\"}]", THE_VALUE)
+                .contains("2020-01-02T02:04:05"));
+        assertEquals("[[1], [1]]", bounded("0..1", "DateTime", "[{\"v\":null},{}]",
+                "m::P.all()->project(~[v: p|if($p.v->isEmpty(), |1, |0)])"));
+        assertFalse(bounded("0..1", "DateTime", "[{\"v\":\"null\"}]", THE_VALUE).startsWith("["));
+    }
+
+    @Test
+    @DisplayName("each date of a list is read in UTC")
+    void testOffsetsOfTheDatesOfAList() {
+        String latest = "m::P.all()->project(~[v: p|$p.v->max()])";
+        assertEquals(bounded("*", "DateTime", "[{\"v\":[\"2020-01-02T08:04:05\"]}]", latest),
+                bounded("*", "DateTime", "[{\"v\":[\"2020-01-02T03:04:05-0500\",\"2020-01-02T08:04:05+0100\"]}]", latest));
+        assertRaises("as a date", bounded("*", "DateTime", "[{\"v\":[\"2020-01-02T03:04:05+01:00\"]}]", latest));
+    }
+
+    @Test
+    @DisplayName("an offset Pure does not read is refused, never dropped")
+    void testOffsetOfADatePureDoesNotRead() {
+        for (String written : java.util.List.of("2020-01-02T03:04:05+01:00", "2020-01-02T03:04:05-05",
+                "2020-01-02T03-0500", "2020-01-02 03:04:05-0500")) {
+            assertRaises("as a date", bounded("0..1", "DateTime", "[{\"v\":\"" + written + "\"}]", THE_VALUE));
+        }
+    }
+
+    @Test
+    @DisplayName("a digit of a second the database does not keep is refused, never cut")
+    void testDigitsOfASecondInADocument() {
+        assertEquals(bounded("0..1", "DateTime", "[{\"v\":\"2020-01-02T03:04:05.123456\"}]", THE_VALUE),
+                bounded("0..1", "DateTime", "[{\"v\":\"2020-01-02T03:04:05.123456000Z\"}]", THE_VALUE));
+        for (String written : java.util.List.of("2020-01-02T03:04:05.1234567", "2020-01-02T03:04:05.123456789Z",
+                "2020-01-02T03:04:05.123456789+0100")) {
+            assertRaises("more fraction digits", bounded("0..1", "DateTime", "[{\"v\":\"" + written + "\"}]", THE_VALUE));
+        }
+    }
 }

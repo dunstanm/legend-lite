@@ -1964,10 +1964,13 @@ public final class MappingNormalizer {
             // to(get(...), @Type) — typed text-extraction + cast. Engine uses
             // `to` (not `cast`) so the Variant text access (->>) strips JSON
             // string quotes before casting to the declared property type.
+            // A list, and a date (an absent one stays absent), by the document's own reader.
+            boolean list = prop.type() instanceof TypeExpression.NameRef type && listOfValues(prop, type, model);
             ValueSpecification value = (prop.type() instanceof TypeExpression.NameRef nr)
-                    ? listOfValues(prop, nr, model)
+                    ? list || isDate(nr.name(), model)
                             ? Calls.exact(Pure.Lite.VALUES_IN, List.of(get, Calls.type(nr.name()),
-                                    new TypeAnnotation.MultiplicityRef(prop.multiplicity(), null)))
+                                    new TypeAnnotation.MultiplicityRef(list ? prop.multiplicity()
+                                            : Multiplicity.Concrete.ZERO_ONE, null)))
                             : Calls.platform("to", List.of(get, Calls.type(nr.name())))
                     : get;
             fields.put(prop.name(), new KeyExpression(value, false, false));
@@ -1975,6 +1978,15 @@ public final class MappingNormalizer {
         return Calls.platform("map", List.of(source,
                 new LambdaFunction(List.of(rowBind),
                         List.of(buildNewInstanceToOne(rcm.className(), fields, model)))));
+    }
+
+    /** Whether {@code type} is Date or DateTime, or a primitive based on one. */
+    private static boolean isDate(String type, ModelBuilder model) {
+        var platform = com.legend.compiler.element.type.Type.Primitive.findByFqn(
+                type.contains("::") ? type : "meta::pure::metamodel::type::" + type);
+        var primitive = model.findPrimitiveExtension(type).or(() -> platform);
+        return primitive.filter(p -> p == com.legend.compiler.element.type.Type.Primitive.DATE
+                || p == com.legend.compiler.element.type.Type.Primitive.DATE_TIME).isPresent();
     }
 
     /** Whether {@code prop} holds a list of plain values (an object's are the walls' of a class-typed read). */

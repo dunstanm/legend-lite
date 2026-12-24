@@ -277,6 +277,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         ps.add(new DateTimeText.Expansion());
         // the judges' canon of a timestamp, lite's spelling (census C5's step C, 2026-11-17)
         ps.add(new DateTimeCanonText.Expansion());
+        ps.add(new JsonDateTime.Expansion(this));
         // (DateTimePrintText, legend-pure's DateTime print form: gone 2026-11-17, census B12 -- the edge composes it)
         // a joined element's text (phase D's D1.3, 2026-11-15): the product's join skips an empty element
         ps.add(new CellTexts.Expansion());
@@ -2422,6 +2423,23 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             return !zonedInstant(c.args().get(1));
         }
         return e.type() instanceof com.legend.sql.TypeFact.Typed t && t.type() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ;
+    }
+
+    /** The digits of a second this database's cast of a text to a date-time keeps: six, but where a dialect says more. */
+    protected int castFractionDigits() {
+        return 6;
+    }
+
+    /** {@code text}, a date's in a JSON document, as this dialect reads it shortest: {@link JsonDateTime} writes it
+     *  several times. */
+    protected SqlExpr dateText(SqlExpr text) {
+        return text;
+    }
+
+    /** The date-time {@code text} spells, in UTC, its offset, if any, a sign and four digits: by the functions every
+     *  dialect writes, but where a dialect's cast to a zoned date-time reads such a text at every digit it keeps. */
+    protected SqlExpr dateTimeInUtc(SqlExpr text) {
+        return JsonDateTime.inUtc(text);
     }
 
     /** {@code x} as the VARCHAR cast a dialect wrote for a Decimal's or a Number's text until the Lowerer marked it

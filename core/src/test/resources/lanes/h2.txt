@@ -135,6 +135,7 @@ JsonM2MIntegrationTest#testListOfBooleans	measured 2026-12-24: LIST_FILTER reach
 JsonM2MIntegrationTest#testListOfPlainValues	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#testListOfPlainValuesInItsBounds	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#testListsConcatenated	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
+JsonM2MIntegrationTest#testOffsetsOfTheDatesOfAList	measured 2026-12-24: LIST_MAX reached a dialect without a list encoding
 JsonMappingIntegrationTest$AssociationWithJsonTests#testFilterOnAssociationScalarProjectJson	measured 2026-11-05 (H2 2.5.252): All should be Alice ==> expected: <true> but was: <false>
 JsonMappingIntegrationTest$AssociationWithJsonTests#testMixedScalarFilterAssociationJsonProjection	measured 2026-11-05 (H2 2.5.252): All results should be Alice ==> expected: <true> but was: <false>
 JsonMappingIntegrationTest$AssociationWithJsonTests#testProjectThroughAssociation	measured 2026-11-05 (H2 2.5.252): Alice should appear twice (has 2 items) ==> expected: <2> but was: <0>
