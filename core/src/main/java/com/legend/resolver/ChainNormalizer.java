@@ -98,6 +98,11 @@ public final class ChainNormalizer {
         TypedSpec functions = call.args().get(1);
         List<TypedSpec> values = new java.util.ArrayList<>();
         for (TypedSpec f : functions instanceof TypedCollection fs ? fs.elements() : List.of(functions)) {
+            if (com.legend.compiler.element.type.PlatformTypes.functionTypeOf(f.info().type()) == null) {
+                // no function, so the object's value already: a tree the resolver hands on is read here again
+                values.add(f);
+                continue;
+            }
             if (!(Pipelines.unwrapToOne(f) instanceof TypedLambda l) || l.parameters().size() != 1 || l.body().size() != 1) {
                 throw new com.legend.error.NotImplementedException("tdsContains of a function that is not written in the"
                         + " call as one expression is not supported yet");

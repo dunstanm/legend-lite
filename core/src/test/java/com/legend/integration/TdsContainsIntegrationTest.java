@@ -62,7 +62,9 @@ class TdsContainsIntegrationTest {
             "$x->tdsContains(q~$q.boss.name, P0->project([p~$p.name], ['n']))                                 | 1 2 3 4",
             "$x.boss->toOne()->tdsContains(q~$q.id, P2->project([p~$p.id], ['i']))                            | 4",
             "$x->tdsContains([a~if($a.id > 2, ~'big', ~'small')], P3->project([p~'big'], ['n']))              | 3 4",
-            "$x->tdsContains(q~$q.id, P0->filter(y~$y->tdsContains(r~$r.id, P2->project([p~$p.id], ['i'])))->project([p~$p.id], ['i'])) | 3 4"})
+            "$x->tdsContains(q~$q.id, P0->filter(y~$y->tdsContains(r~$r.id, P2->project([p~$p.id], ['i'])))->project([p~$p.id], ['i'])) | 3 4",
+            "$x.id == P0->filter(y~$y->tdsContains(y~$y.id, P3->project([p~$p.id], ['i'])))->toOne().id                 | 4",
+            "P0->filter(y~$y->tdsContains(y~$y.id, P3->project([p~$p.id], ['i'])))->isNotEmpty()                         | 1 2 3 4"})
     void aRowHoldsTheObjectsValues(String condition, String ids) {
         assertEquals(ids.isEmpty() ? List.of() : List.of(ids.split(" ")), ids(condition));
     }
@@ -74,6 +76,20 @@ class TdsContainsIntegrationTest {
             "$x->tdsContains([a~$a.id], ['k'], P2->project([p~$p.id, p~$p.name], ['i', 'n']), {a,b~$a.getInteger('k') == $b.getInteger('i')}) | 3 4"})
     void anOperationOfTheTwoRowsHolds(String condition, String ids) {
         assertEquals(List.of(ids.split(" ")), ids(condition));
+    }
+
+    /** A query-level let, whose value the resolver has read before the statement that uses it. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "$y->tdsContains(y~$y.id, P3->project([p~$p.id], ['i']))",
+            "$y->tdsContains([q~$q.id], ['k'], P3->project([p~$p.id], ['i']), {a,b~$a.getInteger('k') == $b.getInteger('i')})"})
+    void inALetsValue(String condition) {
+        try (Sessions.Session session = LaneFloor.backend().openSession()) {
+            assertEquals(List.of("[4]"), Lean.established(MODEL.replace("type: H2;", "type: " + LaneFloor.backend().type() + ";"),
+                    "{|let b = d::Person.all()->filter(y|" + condition.replace('~', '|').replace("P3", "d::Person.all()->filter(p|$p.id > 3)")
+                            + ")->toOne(); d::Person.all()->filter(x|$x.id == $b.id)->project([x|$x.id], ['id']);}", "d::R", session)
+                    .rows().stream().map(String::valueOf).toList());
+        }
     }
 
     @Test
