@@ -142,7 +142,7 @@ class DistinctMappingIntegrationTest {
                 "*d::Person: Relational { ~distinct ~groupBy([d::DB]PERSON.KIND) ~mainTable [d::DB]PERSON"
                 + " id: count([d::DB]PERSON.ID), name: max([d::DB]PERSON.KIND) }");
         org.junit.jupiter.api.Assertions.assertTrue(grouped.contains("~groupBy"));
-        assertEquals("[[1, D], [1, E], [1, EX], [1, null], [2, C]]", Lean.run(grouped,
+        assertEquals("[[1, D], [1, EX], [1, E], [1, null], [2, C]]", Lean.run(grouped,
                 "d::Person.all()->project(~[id: x|$x.id, name: x|$x.name])", "d::RT", connection).rows().stream()
                 .map(String::valueOf).sorted().toList().toString());
     }
