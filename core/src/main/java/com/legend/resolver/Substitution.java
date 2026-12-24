@@ -1934,7 +1934,7 @@ final class Substitution {
         if (prop != null) {
             TypedSpec headArm = rewriteHeadProp(prop, n);
             if (headArm != null) {
-                return headArm;
+                return absentWith(n, headArm);
             }
         }
         // XStore property-space LOCAL read (route A):

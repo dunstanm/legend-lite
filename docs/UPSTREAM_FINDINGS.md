@@ -2757,6 +2757,14 @@ a Relation, over a relation (`~func`) mapping: "Missing an EnumerationMapping fo
 (`pureToSQLQuery.pure` line 8607), though the property has one. A filter on the property before the projection runs, and
 so does this one over a relational mapping. Pinned by `stress::CM_Func_Enum_Kept`.
 
+## F120 — A projected `==` or `in` over an absent value answers nothing, not false
+
+**A wrong answer, silently.** Found 2026-12-24 by comparing each function over an absent value, a column's and a
+navigation's that reaches no row. legend-pure's `[] == 7` and `[]->in([7])` are false. legend-engine 4.145.0 projects
+them bare, so `project([x|$x.id, x|$x.i->in([7])], ...)`, `$x.i == 7` and `today() == $x.day` answer SQL's NULL for a row
+whose `i` or `day` is absent, a group by them makes a group of nothing, and `!($x.i->in([7]) || $x.id == 1)` in a filter
+drops the row (F64). A filter by the comparison alone, or by its negation, keeps the rows Pure keeps. Lite answers false.
+
 ## F130 — A mapping test that gives the model store several classes' documents has the first one's alone
 
 `ModelStoreTestConnectionFactory.buildModelStoreConnectionsForStore` walks a `ModelStore #{ ... }#`'s classes and returns

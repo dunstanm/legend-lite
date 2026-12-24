@@ -190,6 +190,10 @@ class CodeShapeGuardrailTest {
             // carry a second render of its chain, computed on the first
             // read and kept — set once, never reassigned after
             "LazyRows.computed",
+            // a LAZY value (2026-12-24, the mapping compile's step 2, docs/designs/2026-12-23-mapping-compile.md): a
+            // set's record read as its function's body written as Pure writes that Pure on the first read and keeps
+            // it -- set once, under the record's own lock, never reassigned after; LazyRows.computed's shape
+            "SetBody.written",
             // a session's write mark (2026-10-29, the result boundary program's track B, B1b): set when a writing
             // statement is about to run on the session, cleared when its seeds are re-established; the same
             // lifecycle as the session's connection (SessionState lives in a weak map keyed by it). The body
