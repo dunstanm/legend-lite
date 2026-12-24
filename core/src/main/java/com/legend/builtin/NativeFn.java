@@ -1358,7 +1358,11 @@ public final class NativeFn {
                 m.putIfAbsent(g.property, g);
             }
             BY_PROPERTY = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(m));
+            EACH_PROPERTY = List.copyOf(BY_PROPERTY.values());
         }
+
+        /** {@link #BY_PROPERTY}'s accessors, one a property name. */
+        private static final List<RowGetter> EACH_PROPERTY;
 
         /** The accessor an APPLIED (bare) name spells, or empty. */
         public static Optional<RowGetter> of(@com.legend.base.Nullable String appliedName) {
@@ -1366,7 +1370,19 @@ public final class NativeFn {
                 return Optional.empty();
             }
             int cut = appliedName.lastIndexOf("::");
-            return Optional.ofNullable(BY_PROPERTY.get(cut < 0 ? appliedName : appliedName.substring(cut + 2)));
+            if (cut < 0) {
+                return Optional.ofNullable(BY_PROPERTY.get(appliedName));
+            }
+            // a full name's last part is read in place: every call the typer types is asked, and few are accessors
+            int from = cut + 2;
+            int length = appliedName.length() - from;
+            for (int i = 0; i < EACH_PROPERTY.size(); i++) {
+                RowGetter g = EACH_PROPERTY.get(i);
+                if (g.property.length() == length && appliedName.regionMatches(from, g.property, 0, length)) {
+                    return Optional.of(g);
+                }
+            }
+            return Optional.empty();
         }
 
         /** Whether {@code classFqn} is an ERASED ROW class — an owner of this

@@ -657,16 +657,19 @@ public final class ServiceTestRunner implements AutoCloseable {
             return out;
         }
         for (Protocol.PServiceTestSuite.PSuiteConnData cd : data.connectionsTestData()) {
-            String store = runtime.connectionIds().get(cd.id());
-            if (store == null) {
-                if (runtime.connectionBindings().size() == 1) {
-                    store = runtime.connectionBindings().keySet().iterator().next();
-                } else {
-                    throw new Skip("connection id '" + cd.id() + "' is not bound by runtime '"
-                            + runtime.qualifiedName() + "'");
-                }
+            // by the id the runtime gives the connection of a store, or the connection's own name, which stands for the
+            // id where the runtime lists the stores under it; data for another connection is another execution's
+            List<String> stores = runtime.connectionIds().containsKey(cd.id())
+                    ? List.of(java.util.Objects.requireNonNull(runtime.connectionIds().get(cd.id())))
+                    : runtime.connectionBindings().entrySet().stream().filter(e -> e.getValue().contains(cd.id()))
+                            .map(Map.Entry::getKey).toList();
+            for (String store : stores) {
+                addProvision(out, store, cd.data(), runtime.qualifiedName());
             }
-            addProvision(out, store, cd.data(), runtime.qualifiedName());
+        }
+        if (out.isEmpty() && !data.connectionsTestData().isEmpty()) {
+            throw new Refused("the suite gives data to none of the connections of runtime '" + runtime.qualifiedName()
+                    + "'");
         }
         if (data.serviceTestData() != null) {
             for (Protocol.PServiceTestSuite.PResolverData rd : data.serviceTestData()) {
