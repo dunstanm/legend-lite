@@ -5395,13 +5395,13 @@ stress::TQ_EmptyOr_Hop / TQ_EmptyOr_Hop_suite / expected_rows	same	same		a5-enum
 stress::TQ_EmptyOr_Root / TQ_EmptyOr_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_InOrNotIn_Hop / TQ_InOrNotIn_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_InOrNotIn_Root / TQ_InOrNotIn_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_NotAnd_Hop / TQ_NotAnd_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_NotAnd_Hop / TQ_NotAnd_Hop_suite / expected_rows	same	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotAnd_Root / TQ_NotAnd_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEqBool_Hop / TQ_NotEqBool_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEqBool_Root / TQ_NotEqBool_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEq_Hop / TQ_NotEq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEq_Root / TQ_NotEq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_NotGt_Hop / TQ_NotGt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_NotGt_Hop / TQ_NotGt_Hop_suite / expected_rows	same	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotGt_Root / TQ_NotGt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInDate_Hop / TQ_NotInDate_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInDate_Root / TQ_NotInDate_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
@@ -5409,7 +5409,7 @@ stress::TQ_NotInGrade_Hop / TQ_NotInGrade_Hop_suite / expected_rows	same	same		a
 stress::TQ_NotInGrade_Root / TQ_NotInGrade_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInName_Hop / TQ_NotInName_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInName_Root / TQ_NotInName_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_NotLe_Hop / TQ_NotLe_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_NotLe_Hop / TQ_NotLe_Hop_suite / expected_rows	same	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotLe_Root / TQ_NotLe_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotNot_Hop / TQ_NotNot_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotNot_Root / TQ_NotNot_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter

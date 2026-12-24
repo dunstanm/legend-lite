@@ -1,8 +1,8 @@
-# Answers that were wrong with no error (19 tests)
+# Answers that were wrong with no error (16 tests)
 
 **What the rows named.** 33 tests whose answer differs from the calculator's where legend-engine's does not. 12 of them
 are differences already ruled or recorded: a Float's digits (10, register row S20) and `toDecimal` (2, S423). Of the
-other 21, 19 are right now.
+other 21, 16 are right now.
 
 **What was wrong, and what changed.**
 
@@ -16,12 +16,14 @@ other 21, 19 are right now.
 - **`!=` and `<>` in a store (2).** A store's comparison is the database's own: neither equal nor unequal to a null.
   Lite read both as Pure's `!(a == b)`, which is true of one null, in joins, filters, views and property expressions.
 - **A constraint's external id in a checked fetch (2).** It was always null.
-- **A comparison through an optional navigation, negated (3).** `!($x.firm.name == 'a')` over an object with no firm
-  left the object out: the firm's name was taken to be there, as its column says it is in its own table's rows.
 
-**What is left.** `CK_LineChecked` and `CK_LineBasketDefects`: a checked fetch does not look at the constraints of the
-objects below the one it fetches, unless the tree has them.
+**What is left.**
+
+- `CK_LineChecked` and `CK_LineBasketDefects`: a checked fetch does not look at the constraints of the objects below the
+  one it fetches, unless the tree has them.
+- `TQ_NotAnd_Hop`, `TQ_NotGt_Hop` and `TQ_NotLe_Hop`: `!($x.firm.size > 10)` over an object with no firm leaves the
+  object out. The firm's size is taken to be there, as its column says it is in its own table's rows. The fix writes
+  longer SQL in a few places, so it is a change of its own.
 
 **Tests.** `ServiceTestSubstringTest`, `JsonMappingIntegrationTest.PathTests`, `DynaFunctionIntegrationTest`
-(`testNotEqualOverNull`), `GraphFetchCheckedIntegrationTest` (`aDefectHasWhatItsConstraintSays`), `NullSemanticsTest`
-(`partitionContractThroughANavigation`).
+(`testNotEqualOverNull`), `GraphFetchCheckedIntegrationTest` (`aDefectHasWhatItsConstraintSays`).

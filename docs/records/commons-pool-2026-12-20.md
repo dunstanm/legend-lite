@@ -45,8 +45,8 @@ that the contributor should decide the two "with our facts - and our suggestion 
   under each.
 
 Changed by the contributor since, awaiting the owner's ruling: how a clash is told from another failure (departure (l)),
-how the closing past the most kept is shared (departure (f)), and how long a read waits on a network gone silent
-(departure (m)).
+how the closing past the most kept is shared (departure (f)), how long a read waits on a network gone silent
+(departure (m)), and the keepalive that ends most of those waits sooner (departure (n)).
 
 The list of what exec may do beyond sending a plan's statements names the rerun as its fourth case, (d), on the owner's
 word of the same day: `docs/TENET_CHARTER.md` (A3), `AGENTS.md` (invariant 3) and its ruling
@@ -468,6 +468,87 @@ Fixing these one at a time means owning a pool implementation. The contributor p
   - `SilentNetworkPostgresTest`: two requests that hold every place, the network silent under them, each answered 504, the
     next request on another road answered while it is still silent. `ServerPoolPostgresTest`: a transaction's end and a
     setup each end, neither connection kept, and the bound of one run is gone for the next.
+- **(n) A connection to PostgreSQL, MariaDB or MySQL is kept alive, so a read on a dead network fails in seconds.** The
+  contributor's, 2026-12-23, awaiting the owner's ruling.
+  - Why: (m) counts from the last byte, and a server at work on a long query sends none, so it cannot be shorter than the
+    longest run. A read lost at its start waits 10 minutes at the default deadline, 20 over TLS. TCP keepalive tells the
+    two apart: the server's system answers it, however long the query.
+  - What is done: 10 seconds without a byte and the connection is asked, then every 5, and after 6 that nothing answers
+    the system fails the read (`DatabaseConnector.ASKED_AFTER`, `ASKED_EVERY`, `UNANSWERED`). The three numbers are
+    proposed by the contributor. Linux's own are 2 hours, 75 seconds and 9. PostgreSQL's driver leaves it off; MariaDB's
+    turns it on with the system's times, so it asked nothing for 2 hours.
+  - MariaDB's driver, MySQL's too, takes the three as properties. PostgreSQL's takes only on or off (`tcpKeepAlive`), so
+    its sockets are made by a class of exec's that sets them (`KeepAliveSockets`, its `socketFactory`). Both are needed:
+    without `tcpKeepAlive` the driver turns it off on the socket it was given, and that read, or one with `tcpKeepAlive`
+    alone, was still waiting at 100 seconds.
+  - Measured on one connection, on Linux (Ubuntu 24.04, PostgreSQL 16, the runner's MySQL), packets dropped both ways by
+    `iptables` a few seconds into a query, from the drop, with 3 unanswered, where 6 waits 15 seconds more:
+
+    | The read | With keepalive | As before |
+    |---|---|---|
+    | PostgreSQL | failed at 22.0 s | still waiting at 100 s |
+    | PostgreSQL, TLS | failed at 22.5 s | not run |
+    | MySQL | failed at 20.8 s | still waiting at 65 s |
+    | MySQL, TLS | failed at 22.3 s | not run |
+    | A healthy 60 s query (PostgreSQL, its TLS, MySQL) | answered | |
+
+    Over TLS the close took no time, where (m)'s is waited twice: the socket has failed already.
+  - **Why 6: what it costs a healthy query.** `main` sends nothing while a query runs, so a network that goes out under
+    one and comes back loses nothing. With a keepalive, an outage longer than its questions span (5 seconds times one
+    less than their number) ends queries that were well. Measured through lite's server on PostgreSQL, 40 queries of 90
+    seconds for each case, begun over 10 seconds:
+
+    | Unanswered | A dead read failed at | No query lost in an outage of | Lost in a longer one | At 20 % of packets lost each way | At 30 % |
+    |---|---|---|---|---|---|
+    | 3 | 16 to 26 s | 9 s | 14 at 14 s, 38 at 20 s | 9 | 17 |
+    | **6** | 31 to 41 s | 24 s | 10 at 28 s, 33 at 34 s | 1 | 2 |
+    | 10 | 52 to 61 s | 44 s | 8 at 48 s | 0 | 0 |
+    | `main` | at (m)'s bound | 30 s, the longest tried | none | 0 | 0 |
+
+    `main`'s row is from a run of 70-second queries. At 10 % of packets lost, 3 unanswered lost 1 of 40 and 6 none.
+  - Under load, `main` beside this change with 3 unanswered, on a runner of 4 cores:
+    - 100 clients asking short queries, three rounds each: 794 to 1,027 requests a second on `main`, 918 to 941 here,
+      none failed; the rounds differ by more than the two do. 100 connections opened at once: 0.31 s and 0.32 s (the
+      median of 20).
+    - The network dropped under 60 running queries and 40 idle connections to one database, `--run-deadline` 60 seconds:
+      the 60 were answered at 21 seconds here, 65 on `main`. A second database went on being answered in both, none
+      failed. A request that came for the lost one ended in 10 to 11 seconds in both, by the open's own bound. All 100
+      asked once the network was back were answered, and neither server held more descriptors than before.
+  - What the request gets, where its answer has not begun: 500 `internal`, the connection's failure, not 504. One whose
+    rows are on their way ends as any failure in the middle does. The pool closes the connection rather than keep it.
+  - *To rule, with the numbers:* PostgreSQL's driver raises a plain `SQLException` with SQLSTATE 08006 for a lost
+    connection, and lite read only JDBC's own types of that class, so it answered 422 `data`, as if the query were at
+    fault. The class is now read by its code too (`RaisedErrors.lost`). It holds for every error of class 08 on every
+    driver, however the connection was lost, and for the few of that class where it was not: a protocol violation, 08P01.
+    It holds too for the five codes that begin 57P, with which PostgreSQL ends or refuses a session: a server stopped or
+    restarted under a query sends 57P01, which was told as the query's (found by the independent review of #475). A
+    57P01 can also reach a session that goes on: a parallel worker an administrator ended, or a function that raises the
+    code itself. Only the answer changes there: the pool asks the connection whether it is alive, never the code. A
+    cancelled query, 57014, stays the query's, and so do 25P03 and 25P04, a session ended by a time limit set on it.
+  - MariaDB's driver raises JDBC's own type (SQLSTATE 08000), so its kind was right already. Lite then asks the session
+    for a raise it may hold; that fails on a closed connection and is kept beside the first error, which stands (read in
+    `JdbcStatements.held`, not run on a dead network).
+  - What others do, read 2026-12-23: libpq, PostgreSQL's own client, turns keepalive on by default, with the system's
+    times (https://www.postgresql.org/docs/17/libpq-connect.html). Go's keepalive asks after 15 seconds, then every 15, 9
+    times, unless told otherwise (`net.KeepAliveConfig`). HikariCP asks for it on the driver, the database and the
+    system, and suggests 60 seconds, then 3 times 5 apart, "after 70 seconds" by its count
+    (https://github.com/brettwooldridge/HikariCP/wiki/Setting-Driver-or-OS-TCP-Keepalive).
+  - What it costs: an idle connection in the pool sends one empty packet every 10 seconds, and is answered by one.
+  - What it does not cover, and (m) still bounds:
+    - A statement sent after the network died. The system sends its bytes again until it gives up, about 15 minutes on
+      Linux, and asks for no sign of life meanwhile. Measured: still waiting at 100 seconds.
+    - A server process that hangs while its machine lives, measured the same with PostgreSQL's stopped; and a proxy
+      between, which answers for a server that is gone.
+  - The others, named in `DriverTimeoutsTest` with why: Trino's driver asks again and again by request; MongoDB's sets
+    its own, 2 minutes, then 9 times 10 seconds apart; Snowflake's asks by request too, once its timeout is set; H2's has
+    no setting.
+  - Tests: `ServerPoolPostgresTest` reads the three numbers off a socket PostgreSQL's driver opened, and loses one under
+    a read; `SilentNetworkPostgresTest` has a request answered 500 for one; `DriverTimeoutsTest` reads them back from
+    MariaDB's driver, which ignores a property it does not know, and holds every connector to a keepalive or a reason.
+    No test drops packets: it takes root.
+  - Every platform lite's CI runs on takes the three options: set and read back on Linux x86-64 and arm64, Windows Server
+    2025 and macOS, on the build's JDK 25. A system that lacks them fails the open to PostgreSQL. Not run: a dead network
+    from any but Linux x86-64.
 
 ## The one-seam goal
 

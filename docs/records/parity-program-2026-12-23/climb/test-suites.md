@@ -14,10 +14,10 @@ mapping, "a mapping's tests".
 **How the rows moved.** All 36, and 58 of the 60, are `same`. The two left (`MT_CheckMapping`) are checked fetches: one
 refused, one wrong, as the services with the same queries are.
 
-With `wrong-answers.md`'s 19, landed together; no test left `same`:
+With `wrong-answers.md`'s 16, landed together; no test left `same`:
 
     before: features in scope 148: right in lite 121, refused 22, wrong 5; tests 6283: same 5995, refused 223, wrong 65
-    after:  features in scope 148: right in lite 129, refused 18, wrong 1; tests 6283: same 6108, refused 128, wrong 47
+    after:  features in scope 148: right in lite 129, refused 18, wrong 1; tests 6283: same 6105, refused 128, wrong 50
 
 **What is left.** A function's own tests (4). Their data and assertions are parsed into records of their own
 (`Protocol.PTestPayload`, `PAssertion`), a second form of what a service's and a mapping's tests hold, so running them
