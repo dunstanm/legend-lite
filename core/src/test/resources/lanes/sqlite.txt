@@ -18,6 +18,7 @@
 # of them, where DuckDB, H2 and the warehouses refuse it (docs/records/pricing-2026-12-20/spikes/BUGS.md 36).
 ClassWritesExecutionTest#anEmbeddedPropertysSubPropertiesAreItsColumns	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 ClassWritesExecutionTest#whatIsNotDirectIsRefusedByName	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
+ConvertTimeZoneIntegrationTest#legendEnginesAnswers	measured 2026-12-24: TIMEZONE reached SQLite: SQLite has no time zones but UTC
 CypherDomainWritesTest#writesOnThePlatform	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 CypherIslandIntegrationTest#aWriteOverADomainModelGoesThroughItsMappings	measured 2026-10-29: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post
 CypherNativeEndsTest#theNodesAtAWrittenRelationshipsEndsAreItsStartAndItsEnd	measured 2026-10-29: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post

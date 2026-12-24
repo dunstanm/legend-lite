@@ -2276,7 +2276,8 @@ final class Scalars {
         // the naive value as tz-local), so pin the instant first:
         // timezone('UTC', dt) tags the naive value AS UTC, then
         // timezone(tz, ...) renders that instant in the target zone.
-        for (com.legend.model.FunctionId f : Pure.AT_LEGEND_LITE_CONVERT_TIME_ZONE_FORMAT) {
+        for (com.legend.model.FunctionId f : com.legend.model.FunctionId.all(Pure.AT_DATE_CONVERT_TIME_ZONE,
+                Pure.AT_LEGEND_LITE_CONVERT_TIME_ZONE_FORMAT)) {
             RULES.put(f, (n, args) -> {
                 if (!(args.get(2) instanceof SqlExpr.StringLit fmt)) {
                     throw new NotImplementedException(

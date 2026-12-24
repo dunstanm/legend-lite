@@ -1700,6 +1700,7 @@ public final class Pure {
     // H2 dialect emission is the semantic source — duckdbExtension has
     // them commented out): mostRecent = latest date <= anchor on the
     // target day (same-day allowed); previous excludes the anchor day.
+    public static final NativeFunctionDefinition CONVERT_TIME_ZONE__DATE_TIME_1__STRING_1__STRING_1 = signature("native function meta::pure::functions::date::convertTimeZone(time:meta::pure::metamodel::type::DateTime[1], targetZone:meta::pure::metamodel::type::String[1], targetFormat:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::String[1];");
     public static final NativeFunctionDefinition MOST_RECENT_DAY_OF_WEEK__DAY_1 = signature("native function meta::pure::functions::date::mostRecentDayOfWeek(day:meta::pure::functions::date::DayOfWeek[1]):meta::pure::metamodel::type::Date[1];");
     public static final NativeFunctionDefinition MOST_RECENT_DAY_OF_WEEK__DATE_1__DAY_1 = signature("native function meta::pure::functions::date::mostRecentDayOfWeek(date:meta::pure::metamodel::type::Date[1], day:meta::pure::functions::date::DayOfWeek[1]):meta::pure::metamodel::type::Date[1];");
     public static final NativeFunctionDefinition PREVIOUS_DAY_OF_WEEK__DAY_1 = signature("native function meta::pure::functions::date::previousDayOfWeek(day:meta::pure::functions::date::DayOfWeek[1]):meta::pure::metamodel::type::Date[1];");
@@ -3486,6 +3487,7 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_DATE_CALENDAR_REPORT_END_DAY = com.legend.model.FunctionId.ofAll(CAL_REPORT_END_DAY);
     public static final List<com.legend.model.FunctionId> AT_DATE_CALENDAR_WTD = com.legend.model.FunctionId.ofAll(CAL_WTD);
     public static final List<com.legend.model.FunctionId> AT_DATE_CALENDAR_YTD = com.legend.model.FunctionId.ofAll(CAL_YTD);
+    public static final List<com.legend.model.FunctionId> AT_DATE_CONVERT_TIME_ZONE = com.legend.model.FunctionId.ofAll(CONVERT_TIME_ZONE__DATE_TIME_1__STRING_1__STRING_1);
     public static final List<com.legend.model.FunctionId> AT_DATE_DATE = com.legend.model.FunctionId.ofAll(DATE__INTEGER_1, DATE__INTEGER_1__INTEGER_1, DATE__INTEGER_1__INTEGER_1__INTEGER_1, DATE__INTEGER_1__INTEGER_1__INTEGER_1__INTEGER_1, DATE__INTEGER_1__INTEGER_1__INTEGER_1__INTEGER_1__INTEGER_1, DATE__INTEGER_1__INTEGER_1__INTEGER_1__INTEGER_1__INTEGER_1__NUMBER_1);
     public static final List<com.legend.model.FunctionId> AT_DATE_DATE_DIFF = com.legend.model.FunctionId.ofAll(DATE_DIFF__DATE_1__DATE_1__DURATION_UNIT_1, DATE_DIFF__DATE_0_1__DATE_0_1);
     public static final List<com.legend.model.FunctionId> AT_DATE_DATE_PART = com.legend.model.FunctionId.ofAll(DATE_PART__DATE_0_1, DATE_PART__DATE_1);

@@ -1,0 +1,77 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.integration;
+
+import com.legend.exec.Sessions;
+import com.legend.testbackend.Fixture;
+import com.legend.testing.LaneFloor;
+import com.legend.testing.Lean;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** {@code convertTimeZone(time, zone, format)} in a query: the instant's wall time in the zone, as the format writes it. */
+@ExtendWith(LaneFloor.class)
+class ConvertTimeZoneIntegrationTest {
+
+    private static final String MODEL = """
+            ###Pure
+            Class z::Event { id: Integer[1]; at: DateTime[0..1]; }
+            ###Relational
+            Database z::DB ( Table EVENT ( ID INTEGER PRIMARY KEY, AT_ TIMESTAMP ) )
+            ###Mapping
+            Mapping z::M
+            (
+               *z::Event: Relational { ~mainTable [z::DB]EVENT id: [z::DB]EVENT.ID, at: [z::DB]EVENT.AT_ }
+            )
+            ###Connection
+            RelationalDatabaseConnection z::C { store: z::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            ###Runtime
+            Runtime z::RT { mappings: [ z::M ]; connections: [ z::DB: [ c: z::C ] ]; }
+            """;
+
+    @Test
+    @DisplayName("a summer and a winter instant, each side of UTC, projected and in a filter")
+    void legendEnginesAnswers() {
+        try (Sessions.Session connection = LaneFloor.backend().openSession(); Fixture tables = Fixture.on(connection)) {
+            tables.seed(com.legend.Compiler.parseModel(MODEL).elements(), Map.of("EVENT", List.of(
+                    List.of("1", "2024-06-03T19:15:00"), List.of("2", "2023-01-31T01:02:03"), Arrays.asList("3", null))));
+            assertEquals("[[1, 2024-06-03 15:15:00], [2, 2023-01-30 20:02:03], [3, null]]",
+                    zoned("America/New_York", "yyyy-MM-dd HH:mm:ss", connection));
+            assertEquals("[[1, 2024-06-04 04:15:00], [2, 2023-01-31 10:02:03], [3, null]]",
+                    zoned("Asia/Tokyo", "yyyy-MM-dd HH:mm:ss", connection));
+            assertEquals("[[1, 04/06/2024], [2, 31/01/2023], [3, null]]", zoned("Asia/Tokyo", "dd/MM/yyyy", connection));
+            assertEquals("[[1]]", rows("filter(x|$x.at->isNotEmpty() && ($x.at->toOne()"
+                    + "->convertTimeZone('Asia/Tokyo', 'yyyy-MM-dd') == '2024-06-04'))->project([x|$x.id], ['id'])", connection));
+        }
+    }
+
+    @Test
+    @DisplayName("a letter the format's reader does not know is refused, never written as itself")
+    void anUnreadLetter() {
+        try (Sessions.Session connection = LaneFloor.backend().openSession()) {
+            RuntimeException refused = assertThrows(RuntimeException.class, () -> zoned("Asia/Tokyo", "dd/MM/yy", connection));
+            assertTrue(refused.getMessage().contains("unsupported date-format token 'y' in pattern 'dd/MM/yy'"),
+                    refused.getMessage());
+        }
+    }
+
+    private static String zoned(String zone, String format, Sessions.Session connection) {
+        return rows("project([x|$x.id, x|$x.at->map(t|$t->convertTimeZone('" + zone + "', '" + format
+                + "'))], ['id', 'v'])->sort(asc('id'))", connection);
+    }
+
+    private static String rows(String query, Sessions.Session connection) {
+        return Lean.run(MODEL, "|z::Event.all()->" + query, "z::RT", connection).rows().toString();
+    }
+}

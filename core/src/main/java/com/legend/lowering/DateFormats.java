@@ -3,6 +3,8 @@
 
 package com.legend.lowering;
 
+import com.legend.error.CatalogFeature;
+import com.legend.error.NotImplementedException;
 import com.legend.sql.DateFmt;
 
 import java.util.ArrayList;
@@ -205,7 +207,13 @@ final class DateFormats {
                     continue outer;
                 }
             }
-            text.append(src.charAt(i));
+            // a letter no token reads would be written as itself ('dd/MM/yy' as 03/06/yy): refused, but ISO's T
+            char ch = src.charAt(i);
+            if (ch == '"' || Character.isLetter(ch) && ch != 'T') {
+                throw new NotImplementedException(CatalogFeature.FUNCTION_IN_A_PROJECTION,
+                        "unsupported date-format token '" + ch + "' in pattern '" + src + "'");
+            }
+            text.append(ch);
             i++;
         }
         if (text.length() > 0) {
