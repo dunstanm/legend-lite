@@ -18,6 +18,15 @@
 # make things better we should just do them"): 12 lines went -- H2's maxBy and minBy (an array's first place, ordered)
 # and its time buckets (floored from the epoch) pass them; the windowed maxBy and minBy too, their window written on the
 # array's aggregate (H2.windowCall)
+JsonMappingIntegrationTest$ArrayTests#aNullAmongDocuments	measured 2026-12-24 (a document's own elements are read with no list filter): variant navigation reached a dialect without JSON support
+JsonMappingIntegrationTest$ArrayTests#aNullAmongElements	measured 2026-12-24 (lite's H2 dialect writes no tail of a list yet): LIST_TAIL reached a dialect without a list encoding
+JsonMappingIntegrationTest$ArrayTests#aNullAmongValues	measured 2026-12-24 (lite's H2 dialect reads no document's array as a list yet): UNNEST reached a dialect without an unnest placement
+JsonMappingIntegrationTest$ArrayTests#aParameterNamedAsAWildcards	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
+JsonMappingIntegrationTest$ArrayTests#inAViewAFilterAndAJoin	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
+JsonMappingIntegrationTest$ArrayTests#legendEnginesModels	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
+JsonMappingIntegrationTest$ArrayTests#overAWildcard	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
+JsonMappingIntegrationTest$ArrayTests#overTwoWildcards	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
+JsonMappingIntegrationTest$ArrayTests#transformsDocuments	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
 AggregateUnderAScalarIntegrationTest#aParameterAsAnArgument	measured 2026-12-24: a joinStrings separator from a query's parameter reached H2, which reads the separator before the parameter has its value
 AbsentArgumentIntegrationTest#decodeBase64	measured 2026-12-24: decodeBase64 reached H2, which has no from_base64()
 AbsentArgumentIntegrationTest#shift	measured 2026-12-24: BIT_SHIFT_LEFT reached a dialect without bit-op support

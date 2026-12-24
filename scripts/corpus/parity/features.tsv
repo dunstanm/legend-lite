@@ -127,7 +127,7 @@ r6-relation-union	relation mapping	in	R6  relation union	tested	right
 r6-relation-window-function	relation mapping	in	R6  relation window function	tested	right	
 r6-relation-xstore-association	relation mapping	in	R6  relation XStore association	tested	right	
 s9-binding-over-a-semi-structured-column	semi-structured	in	S9  Binding over a semi-structured column	tested	right	
-s9-semi-structured-array-function	semi-structured	in	S9  semi-structured array function	tested	refused	a3-dynafunction
+s9-semi-structured-array-function	semi-structured	in	S9  semi-structured array function	tested	right	
 s9-semi-structured-array-index	semi-structured	in	S9  semi-structured array index	tested	right	
 s9-semi-structured-explode	semi-structured	in	S9  semi-structured explode	tested	refused	a function lite does not have; test data: a quoted CSV cell
 s9-semi-structured-filter	semi-structured	in	S9  semi-structured filter	tested	right	
@@ -135,7 +135,7 @@ s9-semi-structured-flatten	semi-structured	in	S9  semi-structured flatten	tested
 s9-semi-structured-navigation	semi-structured	in	S9  semi-structured navigation	tested	right	
 s9-semi-structured-quoted-key	semi-structured	in	S9  semi-structured quoted key	tested	right	
 s9-semi-structured-store-filter	semi-structured	in	S9  semi-structured store filter	tested	right	
-s9-semi-structured-wildcard-path	semi-structured	in	S9  semi-structured wildcard path	tested	refused	a3-dynafunction
+s9-semi-structured-wildcard-path	semi-structured	in	S9  semi-structured wildcard path	tested	right	
 t8-equalto-assertion	tests	in	T8  EqualTo assertion	tested	right	
 t8-mapping-test-suite	tests	in	T8  mapping test suite	tested	right	
 t8-several-assertions-in-a-test	tests	in	T8  several assertions in a test	tested	right	

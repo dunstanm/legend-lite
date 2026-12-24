@@ -5023,17 +5023,17 @@ stress::SD_ExplodeAny / SD_ExplodeAny_suite / expected_rows	same	refused	a funct
 stress::SD_Fee / SD_Fee_suite / expected_rows	F90	same		a3-dynafunction q-projection
 stress::SD_Flatten / SD_Flatten_suite / expected_rows	same	refused	unnamed: execute: multi-hop navigation body.legs.venue through an embedded/slot head is n	a9-binding-transformer q-navigation-depth-3 q-projection
 stress::SD_FlattenLegs / SD_FlattenLegs_suite / expected_rows	same	refused	unnamed: execute: multi-hop navigation body.legs.hop through an embedded/slot head is not	a9-binding-transformer q-navigation-depth-3 q-projection
-stress::SD_HopList / SD_HopList_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection
+stress::SD_HopList / SD_HopList_suite / expected_rows	same	same		a3-dynafunction q-projection
 stress::SD_Index / SD_Index_suite / expected_rows	same	same		a3-dynafunction q-projection
-stress::SD_LegCount / SD_LegCount_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection
-stress::SD_MaxQty / SD_MaxQty_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection
+stress::SD_LegCount / SD_LegCount_suite / expected_rows	same	same		a3-dynafunction q-projection
+stress::SD_MaxQty / SD_MaxQty_suite / expected_rows	same	same		a3-dynafunction q-projection
 stress::SD_Numbers / SD_Numbers_suite / expected_rows	same	same		a3-dynafunction q-projection
-stress::SD_OnXnas / SD_OnXnas_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection
+stress::SD_OnXnas / SD_OnXnas_suite / expected_rows	same	same		a3-dynafunction q-projection
 stress::SD_Quoted / SD_Quoted_suite / expected_rows	same	same		a3-dynafunction q-projection
 stress::SD_RefFilter / SD_RefFilter_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter
-stress::SD_SortedHops / SD_SortedHops_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection
+stress::SD_SortedHops / SD_SortedHops_suite / expected_rows	same	same		a3-dynafunction q-projection
 stress::SD_StoreFilter / SD_StoreFilter_suite / expected_rows	same	same		a3-dynafunction b2-filter q-projection
-stress::SD_SumQty / SD_SumQty_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection
+stress::SD_SumQty / SD_SumQty_suite / expected_rows	same	same		a3-dynafunction q-projection
 stress::SD_Text / SD_Text_suite / expected_rows	same	same		a3-dynafunction q-projection
 stress::SECX_All / SECX_All_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection q-qualified-property
 stress::SECX_AmortisationTriggerItem / SECX_AmortisationTriggerItem_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
