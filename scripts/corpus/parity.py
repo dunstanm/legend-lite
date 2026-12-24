@@ -108,6 +108,8 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"expected StrictTime, got String", "refused", "a StrictTime property over a column lite reads as text"),
     (r"does not bind to a connection", "refused", "the query reads a store the test runtime does not bind"),
     (r"an instance literal has no row scope", "refused", "an instance literal with no row scope"),
+    (r"^execute: association '[^']*' is not mapped in mapping", "refused", "an association lite finds no mapping for"),
+    (r"is an instance of a class: reading an instance as a value", "refused", "an object read as a value"),
     (r"unknown function", "refused", "a function lite does not have"),
     (r"Collection element must have a multiplicity", "refused", "a collection of optional values"),
 ]
