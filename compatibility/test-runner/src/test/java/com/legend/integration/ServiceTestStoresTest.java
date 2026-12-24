@@ -95,14 +95,24 @@ class ServiceTestStoresTest {
      *  default schema, so a name two stores share may be one table. */
     @Test
     void aTableNameTwoOfTheStoresShareIsRefused() {
-        String columns = " (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) ";
-        for (String shared : List.of("Table PERSON" + columns, "Table Person" + columns,
-                "Schema default ( Table person" + columns + ")", "Schema main ( Table PERSON" + columns + ")",
-                "Schema PUBLIC ( Table PERSON" + columns + ")")) {
-            refused(MODEL.replace("Table FIRM (", shared + "Table FIRM ("));
+        refused(MODEL.replace("FIRM (ID", table("PERSON") + " Table FIRM (ID"));
+        refused(MODEL.replace("FIRM (ID", table("Person") + " Table FIRM (ID"));
+        for (String schema : List.of("default", "main", "PUBLIC", "other")) {
+            refused(MODEL.replace("    Table FIRM (ID", "    Schema " + schema + " ( Table " + table("person")
+                    + " ) Table FIRM (ID"));
         }
-        refused(MODEL.replace("Database local::Firms\n(", "Database local::Shared ( Table Person" + columns
-                + ")\n###Relational\nDatabase local::Firms\n(\n    include local::Shared"));
+        // an included store's table is the including one's too
+        refused(MODEL.replace("local::Firms\n(", "local::Firms\n(\n    include local::Shared")
+                + SHARED);
+    }
+
+    private static final String SHARED = """
+            ###Relational
+            Database local::Shared ( Table person (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) )
+            """;
+
+    private static String table(String name) {
+        return name + " (ID INTEGER PRIMARY KEY, NAME VARCHAR(32))";
     }
 
     private static void refused(String model) {
