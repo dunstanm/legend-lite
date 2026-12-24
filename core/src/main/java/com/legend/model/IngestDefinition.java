@@ -34,6 +34,32 @@ import java.util.Optional;
  */
 public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) implements PackageableElement {
 
+    /** The record a history target keeps of every batch it lands, a row for each dataset in each batch: legend-engine's
+     *  loader's table, by its name and its nine columns, which {@code #I{ingest.DATASET|metadata}#} reads
+     *  (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2). Its key is a table and its batch. It sits in the schema
+     *  its ingest's tables are in. */
+    public static final DatabaseDefinition.TableDefinition BATCH_RECORDS = new DatabaseDefinition.TableDefinition(
+            "batch_metadata", List.of(
+                    new DatabaseDefinition.ColumnDefinition("table_name", new RelationalDataType.Varchar(255), true, true),
+                    new DatabaseDefinition.ColumnDefinition("batch_start_ts_utc", new RelationalDataType.Timestamp(), false,
+                            false),
+                    new DatabaseDefinition.ColumnDefinition("batch_end_ts_utc", new RelationalDataType.Timestamp(), false,
+                            false),
+                    new DatabaseDefinition.ColumnDefinition("batch_status", new RelationalDataType.Varchar(32), false, false),
+                    new DatabaseDefinition.ColumnDefinition("table_batch_id", new RelationalDataType.BigInt(), true, true),
+                    new DatabaseDefinition.ColumnDefinition("ingest_request_id", new RelationalDataType.Varchar(64), false,
+                            false),
+                    new DatabaseDefinition.ColumnDefinition("batch_source_info", new RelationalDataType.Json(), false, false),
+                    new DatabaseDefinition.ColumnDefinition("additional_metadata", new RelationalDataType.Json(), false,
+                            false),
+                    new DatabaseDefinition.ColumnDefinition("batch_statistics", new RelationalDataType.Json(), false,
+                            false)));
+
+    /** The members of a batch record's {@code additional_metadata} that say whose rows its table holds: the ingest, by
+     *  its full name, and the dataset, by its own. */
+    public static final String RECORDED_INGEST = "ingest";
+    public static final String RECORDED_DATASET = "dataset";
+
     /** Where a dataset made by a read of another table finds that table: the store's tables through its includes. */
     @FunctionalInterface
     public interface TableLookup {

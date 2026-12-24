@@ -282,7 +282,7 @@ mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstor
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreMapping::firstGraphFetch	same	wrong	legend-engine's graph fetch passes over first()
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreMapping::simpleGraph	left out	answers	out of the program's scope: no answer of legend-engine's
@@ -307,7 +307,7 @@ mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstor
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::firstGraphFetch	same	refused	a graph fetch of a union cut or sorted first
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::simpleGraph	left out	refused	out of the program's scope: no answer of legend-engine's
@@ -332,7 +332,7 @@ mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMap
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::firstGraphFetch	refused	extra	lite answers a query legend-engine refuses
-mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
+mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::distinct::testDistinctMapping::simpleGraph	refused	extra	lite answers a query legend-engine refuses
@@ -381,7 +381,7 @@ mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMap
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::firstGraphFetch	same	wrong	legend-engine's graph fetch passes over first()
-mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
+mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedMapping::simpleGraph	same	same	
@@ -406,7 +406,7 @@ mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedUni
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedUnionMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedUnionMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedUnionMapping::firstGraphFetch	same	refused	a graph fetch of a union cut or sorted first
-mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedUnionMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
+mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedUnionMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedUnionMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedUnionMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::embedded::testembeddedUnionMapping::simpleGraph	same	same	
@@ -431,7 +431,7 @@ mapping-feature	meta::relational::tests::mft::mapping::extension::testeUnionExte
 mapping-feature	meta::relational::tests::mft::mapping::extension::testeUnionExtensionMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::extension::testeUnionExtensionMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::extension::testeUnionExtensionMapping::firstGraphFetch	same	wrong	legend-engine's graph fetch passes over first()
-mapping-feature	meta::relational::tests::mft::mapping::extension::testeUnionExtensionMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
+mapping-feature	meta::relational::tests::mft::mapping::extension::testeUnionExtensionMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::extension::testeUnionExtensionMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::extension::testeUnionExtensionMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::extension::testeUnionExtensionMapping::simpleGraph	same	same	
@@ -456,7 +456,7 @@ mapping-feature	meta::relational::tests::mft::mapping::extension::testextensionM
 mapping-feature	meta::relational::tests::mft::mapping::extension::testextensionMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::extension::testextensionMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::extension::testextensionMapping::firstGraphFetch	same	wrong	legend-engine's graph fetch passes over first()
-mapping-feature	meta::relational::tests::mft::mapping::extension::testextensionMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
+mapping-feature	meta::relational::tests::mft::mapping::extension::testextensionMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::extension::testextensionMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::extension::testextensionMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::extension::testextensionMapping::simpleGraph	same	same	
@@ -506,7 +506,7 @@ mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMa
 mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMapping::firstGraphFetch	same	refused	a graph fetch of a union cut or sorted first
-mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
+mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMapping::simpleGraph	same	same	
@@ -581,7 +581,7 @@ mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChai
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::filterPropertyFromSuperTypeTDS	same	refused	an embedded property read through a model-to-model mapping
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::firstGraphFetch	same	wrong	legend-engine's graph fetch passes over first()
-mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
+mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::groupByMultiAggTDS	left out	answers	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::simpleGraph	same	refused	an embedded property read through a model-to-model mapping
@@ -606,7 +606,7 @@ mapping-feature	meta::relational::tests::mft::mapping::simple::testSimpleMapping
 mapping-feature	meta::relational::tests::mft::mapping::simple::testSimpleMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::simple::testSimpleMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::simple::testSimpleMapping::firstGraphFetch	same	wrong	legend-engine's graph fetch passes over first()
-mapping-feature	meta::relational::tests::mft::mapping::simple::testSimpleMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
+mapping-feature	meta::relational::tests::mft::mapping::simple::testSimpleMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::simple::testSimpleMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::simple::testSimpleMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::simple::testSimpleMapping::simpleGraph	same	same	
@@ -631,7 +631,7 @@ mapping-feature	meta::relational::tests::mft::mapping::union::testunionMapping::
 mapping-feature	meta::relational::tests::mft::mapping::union::testunionMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::union::testunionMapping::filterTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::union::testunionMapping::firstGraphFetch	same	refused	a graph fetch of a union cut or sorted first
-mapping-feature	meta::relational::tests::mft::mapping::union::testunionMapping::firstTDS	same	wrong	first() of a table, which is one value, takes its first row
+mapping-feature	meta::relational::tests::mft::mapping::union::testunionMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::union::testunionMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::union::testunionMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::union::testunionMapping::simpleGraph	same	same	

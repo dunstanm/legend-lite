@@ -49,10 +49,6 @@ relational tests. These are four families it does not run. They are a floor lite
 
 ## The mapping feature tests' wrong answers
 
-- **`first()` of a table takes its first row** (11). legend-engine answers the whole table (run 2026-12-24, a table of both
-  kinds): `project(...)` is one value, and Pure's `first<T>(set:T[*])` of one value is that value. Finding F41
-  (`docs/UPSTREAM_FINDINGS.md`) calls the same answer a defect of legend-engine's, and lite's one row right. The owner's to
-  rule (PR #525); the rows count it as wrong until then.
 - **legend-engine's graph fetch passes over `first()`** (7). `Person.all()->first()->graphFetch(...)` answers every
   person there (run: `project` after it too), where Pure's is the first alone, as lite answers. A difference for the owner.
 - **legend-engine's model-to-model fetch passes over `drop()`, `slice()`, `take()` and `sortBy()`** (5). Run
@@ -61,7 +57,7 @@ relational tests. These are four families it does not run. They are a floor lite
 - **An expected text that ignores the mapping's `~filter`** (1). The mapping keeps John alone and the query asks for Joe;
   the text says Joe. legend-engine run on the same mapping and query as a service answers nothing, as lite does (run
   2026-12-24, ten pairs of filters: both always apply). No difference.
-- **Which rows a cut keeps where nothing orders them** (2): `take(1)` over a `~distinct` set. Neither is wrong.
+- **Which rows a cut keeps where nothing orders them** (2): `slice` and `take` over a `~distinct` set. Neither is wrong.
 
 **Not built: a cross-store association between two unions** (6, refused). The mapping links the second set's people to the
 second set's firms, but by upstream's expected text (not run) they have no firm. Following the mapping would match none.

@@ -135,19 +135,22 @@ final class NewChecker {
         String classFqn = ni.className();
         Map<String, TypedSpec> properties = new LinkedHashMap<>();
         requireClass(t, classFqn);
-        ni.properties().forEach(kb -> bind(t, classFqn, kb.key(), kb.expression(), properties, env));
+        ni.properties().forEach(kb -> bind(t, classFqn, kb.key(), kb.expression(), null, properties, env));
         return made(t, classFqn, ni.typeArguments(), properties,
                 com.legend.compiler.spec.typed.Evaluation.of(ni), env);
     }
 
-    /** The instance a relational set builds from one row, from the set's record: each line bound as a construction
-     *  written in Pure binds it. */
-    static TypedSpec ofSet(Typer t, com.legend.model.SetBody set, Env env) {
+    /** The instance a relational set builds from one row of type {@code row}, from the set's record: each line bound
+     *  as a construction written in Pure binds it, a line that reads one column typed as that read
+     *  ({@link Typer#declaredColumn}) where it does not stand typed already (its parent's, {@link ExtendedSet}). */
+    static TypedSpec ofSet(Typer t, com.legend.model.SetBody set, Type.RelationType row, Env env) {
         String classFqn = set.classFqn();
         Map<String, TypedSpec> properties = new LinkedHashMap<>();
         requireClass(t, classFqn);
         for (com.legend.model.SetBody.Line line : set.lines()) {
-            bind(t, classFqn, line.property(), line.value(), properties, env);
+            String column = line.column();
+            bind(t, classFqn, line.property(), line.value(), column == null || t.pretyped(line.value().value())
+                    ? null : () -> t.declaredColumn(set.row().name(), row, column, line.one()), properties, env);
         }
         return made(t, classFqn, java.util.List.of(), properties,
                 com.legend.compiler.spec.typed.Evaluation.of(set.construction()), env);
@@ -159,8 +162,10 @@ final class NewChecker {
         }
     }
 
-    /** One binding of a construction of {@code classFqn}, typed and put among {@code properties}. */
+    /** One binding of a construction of {@code classFqn}, typed and put among {@code properties}. {@code read}: the
+     *  value's typing where its writer knows it without its Pure, or null where the Pure is typed. */
     private static void bind(Typer t, String classFqn, String name, com.legend.protocol.spec.KeyExpression key,
+            java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read,
             Map<String, TypedSpec> properties, Env env) {
         if (key.isLocal()) {
             // mapping-LOCAL property (+id: Integer[1]: COL): owned by
@@ -187,7 +192,7 @@ final class NewChecker {
                 new TypeInferenceException("class '" + classFqn + "' has no property '" + name + "'"));
         TypedSpec value;
         try {
-            value = conforming(t, classFqn, name, prop, key, env);
+            value = conforming(t, classFqn, name, prop, key, read, env);
         } catch (TypeInferenceException | com.legend.error.NotImplementedException refused) {
             // a RELATIONAL SET FUNCTION's constructor (Env#setFunction): the value the typer refuses is left in
             // its place as a refusal, typed as the property is declared -- the refusal lands on its property, at
@@ -314,8 +319,10 @@ final class NewChecker {
     }
 
     private static TypedSpec conforming(Typer t, String classFqn, String name, Property prop,
-            com.legend.protocol.spec.KeyExpression key, Env env) {
-        TypedSpec value = t.synthRecordField(key.value(), env);
+            com.legend.protocol.spec.KeyExpression key,
+            java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read, Env env) {
+        TypedSpec known = read == null ? null : read.get();
+        TypedSpec value = known != null ? known : t.synthRecordField(key.value(), env);
         try {
             t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
         } catch (TypeInferenceException e) {

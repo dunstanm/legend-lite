@@ -228,11 +228,13 @@ public final class ClassSources {
     }
 
     /** {@code fn}, a mapping's or a class's, compiled and brought into the statement: each data product's access point
-     *  it reads served and inlined, as the statement's own are, before anything reads its shape. */
+     *  it reads served and inlined, and each call that picks the one value of a table answered by the table, as the
+     *  statement's own are, before anything reads its shape. */
     private CompiledFunction broughtIn(TypedFunction fn) {
         CompiledFunction cf = specs.compile(fn);
-        return served == null ? cf
-                : new CompiledFunction(cf.signature(), cf.body().stream().map(this::accessPointsInlined).toList());
+        return new CompiledFunction(cf.signature(), cf.body().stream()
+                .map(n -> served == null ? n : accessPointsInlined(n))
+                .map(com.legend.compiler.spec.UserCallInliner::tablesPicked).toList());
     }
 
     private TypedSpec accessPointsInlined(TypedSpec n) {
