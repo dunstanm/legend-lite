@@ -104,24 +104,111 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         }
     }
 
-    /** {@inheritDoc} Every setting a session of lite's sets is set another way, and a date and a date-time are shown in
-     *  another form. */
+    /** {@inheritDoc} The suite's session, given each setting and put back as it was. */
     @Override
     List<String> readAsAStranger(Project p, String zone, List<String> columns, String from) {
         Fixture asked = account();
-        asked.execute("ALTER SESSION SET TIMEZONE = '" + zone + "', WEEK_START = 7, WEEK_OF_YEAR_POLICY = 0,"
-                + " TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_LTZ', QUOTED_IDENTIFIERS_IGNORE_CASE = TRUE, JSON_INDENT = 2,"
-                + " STRICT_JSON_OUTPUT = FALSE, DATE_OUTPUT_FORMAT = 'DD/MM/YYYY', TIMESTAMP_NTZ_OUTPUT_FORMAT ="
-                + " 'DD/MM/YYYY HH24:MI'");
+        Map<String, String> set = strangers(zone);
+        asked.execute("ALTER SESSION SET " + String.join(", ", set.entrySet().stream().map(e -> e.getKey() + " = "
+                + e.getValue()).toList()));
         try {
             return asked.texts("SELECT " + String.join(", ", columns) + " FROM " + from + " ORDER BY 1").stream().map(r ->
                     String.join(",", r)).toList();
         } finally {
+            asked.execute("ALTER SESSION UNSET " + String.join(", ", set.keySet()));
             asked.execute("ALTER SESSION SET TIMEZONE = 'UTC', WEEK_START = 1, WEEK_OF_YEAR_POLICY = 1,"
                     + " TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ', QUOTED_IDENTIFIERS_IGNORE_CASE = FALSE, JSON_INDENT = 0,"
                     + " STRICT_JSON_OUTPUT = TRUE");
-            asked.execute("ALTER SESSION UNSET DATE_OUTPUT_FORMAT, TIMESTAMP_NTZ_OUTPUT_FORMAT");
         }
+    }
+
+    @Override
+    Map<String, String> strangers(String zone) {
+        Map<String, String> set = new java.util.LinkedHashMap<>();
+        set.put("TIMEZONE", "'" + zone + "'");
+        set.put("WEEK_START", "7");
+        set.put("WEEK_OF_YEAR_POLICY", "0");
+        set.put("TIMESTAMP_TYPE_MAPPING", "'TIMESTAMP_LTZ'");
+        set.put("TIMESTAMP_DAY_IS_ALWAYS_24H", "TRUE");
+        set.put("QUOTED_IDENTIFIERS_IGNORE_CASE", "TRUE");
+        set.put("DEFAULT_NULL_ORDERING", "'FIRST'");
+        set.put("JSON_INDENT", "2");
+        set.put("STRICT_JSON_OUTPUT", "FALSE");
+        // how a session reads a date's, a time's and a document's text, and writes one
+        set.put("DATE_INPUT_FORMAT", "'YYYY-DD-MM'");
+        set.put("TIME_INPUT_FORMAT", "'HH12:MI:SS AM'");
+        set.put("TIMESTAMP_INPUT_FORMAT", "'YYYY-DD-MM\"T\"HH24:MI:SS'");
+        set.put("TWO_DIGIT_CENTURY_START", "2000");
+        set.put("DATE_OUTPUT_FORMAT", "'DD/MM/YYYY'");
+        set.put("TIME_OUTPUT_FORMAT", "'HH12:MI AM'");
+        set.put("TIMESTAMP_OUTPUT_FORMAT", "'DD/MM/YYYY HH24:MI'");
+        set.put("TIMESTAMP_NTZ_OUTPUT_FORMAT", "'DD/MM/YYYY HH24:MI'");
+        set.put("TIMESTAMP_LTZ_OUTPUT_FORMAT", "'DD/MM/YYYY HH24:MI'");
+        set.put("TIMESTAMP_TZ_OUTPUT_FORMAT", "'DD/MM/YYYY HH24:MI'");
+        set.put("BINARY_INPUT_FORMAT", "'BASE64'");
+        set.put("BINARY_OUTPUT_FORMAT", "'BASE64'");
+        return set;
+    }
+
+    /** The session parameters of Snowflake's reference page (docs.snowflake.com, sql-reference/parameters), all 71. An
+     *  account lists others the page does not document, which come and go with Snowflake's releases (drivers' result
+     *  formats, switches of its tools and previews): those are not held here. */
+    private static final List<String> DOCUMENTED = List.of("""
+            ABORT_DETACHED_QUERY ACTIVE_PYTHON_PROFILER AUTOCOMMIT BINARY_INPUT_FORMAT BINARY_OUTPUT_FORMAT
+            CLIENT_ENABLE_LOG_INFO_STATEMENT_PARAMETERS CLIENT_MEMORY_LIMIT CLIENT_METADATA_REQUEST_USE_CONNECTION_CTX
+            CLIENT_METADATA_USE_SESSION_DATABASE CLIENT_PREFETCH_THREADS CLIENT_RESULT_CHUNK_SIZE
+            CLIENT_RESULT_COLUMN_CASE_INSENSITIVE CLIENT_SESSION_KEEP_ALIVE CLIENT_SESSION_KEEP_ALIVE_HEARTBEAT_FREQUENCY
+            CLIENT_TIMESTAMP_TYPE_MAPPING CSV_TIMESTAMP_FORMAT DATE_INPUT_FORMAT DATE_OUTPUT_FORMAT DEFAULT_NULL_ORDERING
+            ENABLE_GET_DDL_USE_DATA_TYPE_ALIAS ENABLE_UNHANDLED_EXCEPTIONS_REPORTING ENABLE_UNLOAD_PHYSICAL_TYPE_OPTIMIZATION
+            ERROR_ON_NONDETERMINISTIC_MERGE ERROR_ON_NONDETERMINISTIC_UPDATE GEOGRAPHY_OUTPUT_FORMAT GEOMETRY_OUTPUT_FORMAT
+            HYBRID_TABLE_LOCK_TIMEOUT ICEBERG_TIMESTAMP_DEFAULT_PRECISION JDBC_ENABLE_PUT_GET JDBC_TREAT_DECIMAL_AS_INT
+            JDBC_TREAT_TIMESTAMP_NTZ_AS_UTC JDBC_USE_SESSION_TIMEZONE JSON_INDENT JS_TREAT_INTEGER_AS_BIGINT LOCK_TIMEOUT
+            LOG_LEVEL LOG_EVENT_LEVEL METRIC_LEVEL MULTI_STATEMENT_COUNT NOORDER_SEQUENCE_AS_DEFAULT ODBC_TREAT_DECIMAL_AS_INT
+            OPT_OUT_ERROR_LOGGING PYTHON_PROFILER_TARGET_STAGE PYTHON_PROFILER_MODULES QUERY_TAG
+            QUOTED_IDENTIFIERS_IGNORE_CASE ROWS_PER_RESULTSET S3_STAGE_VPCE_DNS_NAME SEARCH_PATH
+            SIMULATED_DATA_SHARING_CONSUMER STATEMENT_QUEUED_TIMEOUT_IN_SECONDS STATEMENT_TIMEOUT_IN_SECONDS
+            STRICT_JSON_OUTPUT TIMESTAMP_DAY_IS_ALWAYS_24H TIMESTAMP_INPUT_FORMAT TIMESTAMP_LTZ_OUTPUT_FORMAT
+            TIMESTAMP_NTZ_OUTPUT_FORMAT TIMESTAMP_OUTPUT_FORMAT TIMESTAMP_TYPE_MAPPING TIMESTAMP_TZ_OUTPUT_FORMAT TIMEZONE
+            TIME_INPUT_FORMAT TIME_OUTPUT_FORMAT TRACE_LEVEL TRANSACTION_ABORT_ON_ERROR TRANSACTION_DEFAULT_ISOLATION_LEVEL
+            TWO_DIGIT_CENTURY_START UNSUPPORTED_DDL_ACTION USE_CACHED_RESULT WEEK_OF_YEAR_POLICY WEEK_START
+            """.strip().split("\\s+"));
+
+    /** {@inheritDoc} The documented ones: the stranger's own setting of each it has shows the account knows it. */
+    @Override
+    Map<String, String> settings(Project p) {
+        Map<String, String> all = new java.util.LinkedHashMap<>();
+        DOCUMENTED.forEach(name -> all.put(name, ""));
+        return all;
+    }
+
+    @Override
+    Map<String, List<String>> changeNoAnswer() {
+        return Map.of(
+                "what a client's driver does with rows, bound values and files, how many rows it is sent, and how its"
+                        + " session is kept", List.of(
+                        "CLIENT_ENABLE_LOG_INFO_STATEMENT_PARAMETERS", "CLIENT_MEMORY_LIMIT",
+                        "CLIENT_METADATA_REQUEST_USE_CONNECTION_CTX", "CLIENT_METADATA_USE_SESSION_DATABASE",
+                        "CLIENT_PREFETCH_THREADS", "CLIENT_RESULT_CHUNK_SIZE", "CLIENT_RESULT_COLUMN_CASE_INSENSITIVE",
+                        "CLIENT_SESSION_KEEP_ALIVE", "CLIENT_SESSION_KEEP_ALIVE_HEARTBEAT_FREQUENCY",
+                        "CLIENT_TIMESTAMP_TYPE_MAPPING", "JDBC_ENABLE_PUT_GET", "JDBC_TREAT_DECIMAL_AS_INT",
+                        "JDBC_TREAT_TIMESTAMP_NTZ_AS_UTC", "JDBC_USE_SESSION_TIMEZONE", "JS_TREAT_INTEGER_AS_BIGINT",
+                        "ODBC_TREAT_DECIMAL_AS_INT", "CSV_TIMESTAMP_FORMAT", "ROWS_PER_RESULTSET", "MULTI_STATEMENT_COUNT",
+                        "S3_STAGE_VPCE_DNS_NAME"),
+                "what a statement that changes data or makes an object does: a read does neither", List.of(
+                        "AUTOCOMMIT", "ERROR_ON_NONDETERMINISTIC_MERGE", "ERROR_ON_NONDETERMINISTIC_UPDATE",
+                        "NOORDER_SEQUENCE_AS_DEFAULT", "OPT_OUT_ERROR_LOGGING", "TRANSACTION_ABORT_ON_ERROR",
+                        "TRANSACTION_DEFAULT_ISOLATION_LEVEL", "UNSUPPORTED_DDL_ACTION", "ICEBERG_TIMESTAMP_DEFAULT_PRECISION",
+                        "ENABLE_UNLOAD_PHYSICAL_TYPE_OPTIMIZATION", "ENABLE_GET_DDL_USE_DATA_TYPE_ALIAS"),
+                "whether and how long a statement runs, and what is logged or kept of it: a read answers the same or fails",
+                List.of("ABORT_DETACHED_QUERY", "HYBRID_TABLE_LOCK_TIMEOUT", "LOCK_TIMEOUT",
+                        "STATEMENT_QUEUED_TIMEOUT_IN_SECONDS", "STATEMENT_TIMEOUT_IN_SECONDS", "USE_CACHED_RESULT", "QUERY_TAG",
+                        "LOG_LEVEL", "LOG_EVENT_LEVEL", "METRIC_LEVEL", "TRACE_LEVEL", "ENABLE_UNHANDLED_EXCEPTIONS_REPORTING",
+                        "ACTIVE_PYTHON_PROFILER", "PYTHON_PROFILER_TARGET_STAGE", "PYTHON_PROFILER_MODULES"),
+                "a text lite writes holds no geography and no geometry", List.of("GEOGRAPHY_OUTPUT_FORMAT",
+                        "GEOMETRY_OUTPUT_FORMAT"),
+                "a view's text names the schema of all it reads", List.of("SEARCH_PATH"),
+                "the account a shared view is read from, which a text lite writes does not ask", List.of(
+                        "SIMULATED_DATA_SHARING_CONSUMER"));
     }
 
     @Override

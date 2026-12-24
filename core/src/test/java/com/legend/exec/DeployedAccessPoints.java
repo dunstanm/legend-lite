@@ -95,10 +95,54 @@ abstract class DeployedAccessPoints {
         return "NULL";
     }
 
-    /** {@code columns} of {@code from}, each a text, read by a session none of whose settings is one a session of
-     *  lite's sets: another time zone, and whatever else its database lets a session say. */
-    List<String> readAsAStranger(Project p, String zone, List<String> columns, String from) {
-        return read(p, zone, "SELECT " + String.join(", ", columns) + " FROM " + from + " ORDER BY 1");
+    /** {@code columns} of {@code from}, each a text, in the order of the first, read by the stranger: a session that has
+     *  every one of {@link #strangers} as it says. */
+    abstract List<String> readAsAStranger(Project p, String zone, List<String> columns, String from);
+
+    /** What the stranger's session has set, each setting by its database's name for it with the value it is given:
+     *  another than a session of lite's has, and than a session that sets nothing has. */
+    abstract Map<String, String> strangers(String zone);
+
+    /** Every setting a session of this database can have, by the database's own list of them, each with the group its
+     *  database files it under ("" where it has none). */
+    abstract Map<String, String> settings(Project p) throws Exception;
+
+    /** The settings, and the groups of them, that change no answer of a text lite writes: each list of names under why. */
+    abstract Map<String, List<String>> changeNoAnswer();
+
+    /** The settings a view's text follows its reader in, each with what the register's row says of it; the stranger may
+     *  have one of them too, for all that the row does not name. */
+    Map<String, String> theReadersOwn() {
+        return Map.of();
+    }
+
+    /** A reader's session is not lite's: whatever its database lets a session set, an account, a database or a user's
+     *  profile may have set for it. So every setting the database itself lists is one the stranger has another way (and
+     *  each view the stranger reads answers as lite does), one that changes no answer, or one the register says a view
+     *  follows its reader in; a setting the database gains is on none of the three, and fails here until it is. */
+    @Test
+    void everySettingAReaderCanHaveIsAccountedFor() throws Exception {
+        Map<String, String> all = settings(new Project(database(), FIRST));
+        Set<String> noAnswer = new java.util.LinkedHashSet<>();
+        changeNoAnswer().values().forEach(noAnswer::addAll);
+        Set<String> stranger = strangers(UTC).keySet();
+        Set<String> own = theReadersOwn().keySet();
+        List<String> unsaid = new java.util.ArrayList<>();
+        all.forEach((name, group) -> {
+            int said = (stranger.contains(name) || own.contains(name) ? 1 : 0)
+                    + (noAnswer.contains(name) || noAnswer.contains(group) ? 1 : 0);
+            if (said != 1) {
+                unsaid.add(name + (group.isEmpty() ? "" : " (" + group + ")") + (said == 0 ? "" : ", said more than once"));
+            }
+        });
+        assertEquals(List.of(), unsaid, "a setting a reader's session can have: say that the stranger has it another way,"
+                + " that it changes no answer of a text lite writes and why, or that a view follows its reader in it");
+        Set<String> known = new java.util.LinkedHashSet<>(all.keySet());
+        known.addAll(all.values());
+        Set<String> named = new java.util.LinkedHashSet<>(noAnswer);
+        named.addAll(stranger);
+        named.addAll(own);
+        assertEquals(Set.of(), difference(named, known), "a setting named here that the database does not list");
     }
 
     /** A reader's own text of the time {@code column} with every digit its database keeps. */
@@ -488,10 +532,13 @@ abstract class DeployedAccessPoints {
         FOR_ANY_READER.values().forEach(columns::putAll);
         columns.put("DAY_TEXT", "$t.DAY->toOne()->toString()");
         columns.put("AFTER", "($t.SEEN->toOne() > %2026-12-20T09:00:00.5)->toString()");
+        // a sort: the earliest day, and the first venue, where one trade has none
+        String sorted = ", earliest: LH(|#I{%1$s::Trades.TRADE}#->latest()->sort(ascending(~DAY))->limit(1)->select(~[ID])),"
+                + " first_venue: LH(|#I{%1$s::Trades.TRADE}#->latest()->sort(ascending(~VENUE))->limit(1)->select(~[ID]))";
         // a date written in the model begins with the sign a model's own package is put in by
         Project p = new Project(database(), "times: LH(|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID, DAY, SEEN])->extend(~["
                 + String.join(", ", columns.entrySet().stream().map(c -> c.getKey() + ": t|" + c.getValue()).toList())
-                        .replace("%", "%%") + "]))");
+                        .replace("%", "%%") + "]))" + sorted);
         p.load(TRADES);
         p.deploy();
         List<String> names = new java.util.ArrayList<>(List.of("ID"));
@@ -508,6 +555,11 @@ abstract class DeployedAccessPoints {
         for (String zone : ZONES) {
             assertEquals(lites, readAsAStranger(p, zone, names.stream().map(n -> "COALESCE(CAST(" + n + " AS VARCHAR), '')")
                     .toList(), p.deployed("times")), zone);
+        }
+        for (String point : List.of("earliest", "first_venue")) {
+            List<String> lite = p.query("|#P{" + p.point(point) + "}#");
+            assertEquals(1, lite.size(), point);
+            assertEquals(lite, readAsAStranger(p, UTC, List.of("CAST(ID AS VARCHAR)"), p.deployed(point)), point);
         }
     }
 

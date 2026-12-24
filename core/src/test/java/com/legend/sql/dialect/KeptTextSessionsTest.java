@@ -31,12 +31,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>what a session of lite's sets, on each database it deploys views on, is written here with how a kept text does
  *       without it ({@link #SET_BY_LITE}): a setting added to a dialect fails this until that is said.</li>
  * </ul>
+ * What a READER's session can have set is each database's own list, not lite's: {@code exec.DeployedAccessPoints} holds
+ * every setting its database lists to one of three (set another way by the stranger that reads each view; changing no
+ * answer of a text lite writes; followed by a view, and said so in the register), on the database itself.
  */
 class KeptTextSessionsTest {
 
     /** The functions that answer the same in every session by what they are: arithmetic, text, lists, maps, documents,
-     *  comparisons. None reads a clock, a user, a time zone or a week, and none writes or reads a date or a time as a
-     *  session's settings say. */
+     *  comparisons. None reads a clock, a user, a time zone or a week, and none writes or reads a date, a time or a
+     *  Float as a session's settings say. */
     static final Set<SqlFn> FOLLOWS_NONE = EnumSet.of(
             SqlFn.AND, SqlFn.OR, SqlFn.NOT, SqlFn.EQUAL, SqlFn.NOT_EQUAL, SqlFn.LESS, SqlFn.LESS_EQUAL,
             SqlFn.GREATER, SqlFn.GREATER_EQUAL, SqlFn.PLUS, SqlFn.MINUS, SqlFn.TIMES, SqlFn.DIVIDE, SqlFn.MOD,
@@ -65,7 +68,7 @@ class KeptTextSessionsTest {
             SqlFn.LIST_BOOL_OR, SqlFn.IS_DISTINCT_FROM, SqlFn.ALL_DISTINCT, SqlFn.NULL_SAFE_EQUAL,
             SqlFn.NULL_SAFE_NOT_EQUAL, SqlFn.SAME_IN_ORDER, SqlFn.SAME_IN_ANY_ORDER, SqlFn.LIST_REVERSE,
             SqlFn.TYPEOF, SqlFn.ROUND_HALF_UP, SqlFn.ROUND_RAW, SqlFn.DECIMAL_RAW, SqlFn.ERROR, SqlFn.TO_VARIANT,
-            SqlFn.BOOL_TO_TEXT, SqlFn.DECIMAL_TO_TEXT, SqlFn.FLOAT_TO_TEXT, SqlFn.FLOAT_FULL_TEXT, SqlFn.VARIANT_ELEMENTS,
+            SqlFn.BOOL_TO_TEXT, SqlFn.DECIMAL_TO_TEXT, SqlFn.FLOAT_TO_TEXT, SqlFn.VARIANT_ELEMENTS,
             SqlFn.VARIANT_GET, SqlFn.JSON_TYPE, SqlFn.JSON_ARRAY_LENGTH, SqlFn.JSON_PRETTY);
 
     @Test

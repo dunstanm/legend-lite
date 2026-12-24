@@ -213,16 +213,30 @@ class AccessPointPlannerTest {
             assertTrue(Compiler.query(model(history, "p: LH(|" + rows + "->extend(~[X: t|parseDate($t.VENUE->toOne())]))"),
                     "|#P{t::Desk.p}#").plan("t::On").sql().contains("X"));
         }
-        String everyday = "p: LH(|" + rows + "->filter(t|$t.SEEN > %2026-12-20T09:00:00.5)"
+        String everyday = "p: LH(|" + rows + "->filter(t|($t.SEEN > %2026-12-20T09:00:00.5) && ($t.DAY >= %2026-12-10))"
                 + "->extend(~[AT: t|date($t.ID->toOne() + 2000, 1, 2, 3, 4, 5), HOURS: t|dateDiff($t.SEEN->toOne(),"
                 + " %2026-12-31T00:00:00, DurationUnit.HOURS), WEEK: t|$t.DAY->toOne()->weekOfYear()]))";
         String view = statements(AccessPointPlanner.deploy(model(ACCOUNT, everyday), "t::On")).stream().filter(s ->
                 s.contains("CREATE OR REPLACE VIEW")).findFirst().orElseThrow();
-        says(view, "> CAST('2026-12-20T09:00:00.5' AS TIMESTAMP_NTZ)", "TIMESTAMP_NTZ_FROM_PARTS(", "WEEKISO(",
-                "DATE_PART(EPOCH_MICROSECOND, CAST('2026-12-31T00:00:00' AS TIMESTAMP_NTZ))");
-        saysNo(view, "TIMESTAMP '", "TIMESTAMP_FROM_PARTS(");
+        // a date and a date-time written in the model say their format, which a reader's session would otherwise choose
+        says(view, "> TO_TIMESTAMP_NTZ('2026-12-20 09:00:00.500000000', 'YYYY-MM-DD HH24:MI:SS.FF9')", "TIMESTAMP_NTZ_FROM_PARTS(",
+                "WEEKISO(", "DATE_PART(EPOCH_MICROSECOND, TO_TIMESTAMP_NTZ('2026-12-31 00:00:00', 'YYYY-MM-DD HH24:MI:SS'))",
+                ">= TO_DATE('2026-12-10', 'YYYY-MM-DD')");
+        saysNo(view, "TIMESTAMP '", "TIMESTAMP_FROM_PARTS(", "DATE '", "CAST('");
         says(Compiler.query(model(ACCOUNT, everyday), "|#P{t::Desk.p}#").plan("t::On").sql(), "> TIMESTAMP '2026-12-20T09:00:00.5'",
-                "TIMESTAMP_FROM_PARTS(");
+                "TIMESTAMP_FROM_PARTS(", ">= DATE '2026-12-10'");
+    }
+
+    /** A sort in a view's text says its direction, which a reader's session may otherwise choose; lite's own does not. */
+    @Test
+    void aSortInAViewsTextSaysItsDirection() {
+        String sorted = "p: LH(|#I{t::Trades.TRADE}#->latest()->sort(ascending(~DAY))->limit(1)->select(~[ID]))";
+        for (String history : List.of(FILE, SERVER, ACCOUNT)) {
+            String view = statements(AccessPointPlanner.deploy(model(history, sorted), "t::On")).stream().filter(s ->
+                    s.contains("VIEW") && s.contains("ORDER BY")).findFirst().orElseThrow();
+            says(view, " ASC NULLS LAST");
+            saysNo(Compiler.query(model(history, sorted), "|#P{t::Desk.p}#").plan("t::On").sql(), " ASC");
+        }
     }
 
     /** The plan checks each name before it makes any, and answers last: what is made, what is left out, and what an

@@ -497,11 +497,68 @@ public class Snowflake extends AnsiSqlRenderer {
     // orchestrator's note, 2026-11-09, upstream fidelity: until then the finer digits were cut to a microsecond, and a
     // literal and its parameter answered apart).
 
-    /** {@inheritDoc} In a text the database keeps, the type by its own name: a reader's session may map TIMESTAMP to
-     *  another. */
+    /** {@inheritDoc} In a text the database keeps, the type by its own name and the text with its format: a reader's
+     *  session may map TIMESTAMP to another type, and reads a date-time's text by a format of its own. */
     @Override
     protected String timestampLit(String iso) {
-        return keptText() ? "CAST(" + stringLit(iso) + " AS TIMESTAMP_NTZ)" : super.timestampLit(iso);
+        if (!keptText()) {
+            return super.timestampLit(iso);
+        }
+        if (!plain(iso, "dddd-dd-dd?dd:dd:dd") || (iso.charAt(10) != 'T' && iso.charAt(10) != ' ')) {
+            throw new DialectCapability("the date-time " + iso + " in a view's or a function's text: its form is not one"
+                    + " this dialect writes with its format");
+        }
+        return "TO_TIMESTAMP_NTZ(" + stringLit(iso.substring(0, 10) + " " + nineDigits(iso.substring(11))) + ", "
+                + "'YYYY-MM-DD HH24:MI:SS" + (iso.length() > 19 ? ".FF9" : "") + "')";
+    }
+
+    /** {@inheritDoc} In a text the database keeps, with its format: a reader's session reads a date's text by its own. */
+    @Override
+    protected String dateLit(String iso) {
+        if (!keptText()) {
+            return super.dateLit(iso);
+        }
+        if (!plain(iso, "dddd-dd-dd") || iso.length() != 10) {
+            throw new DialectCapability("the date " + iso + " in a view's or a function's text: its form is not one this"
+                    + " dialect writes with its format");
+        }
+        return "TO_DATE(" + stringLit(iso) + ", 'YYYY-MM-DD')";
+    }
+
+    /** {@inheritDoc} In a text the database keeps, with its format: a reader's session reads a time's text by its own. */
+    @Override
+    protected String timeLit(String iso) {
+        if (!keptText()) {
+            return super.timeLit(iso);
+        }
+        if (!plain(iso, "dd:dd:dd")) {
+            throw new DialectCapability("the time " + iso + " in a view's or a function's text: its form is not one this"
+                    + " dialect writes with its format");
+        }
+        return "TO_TIME(" + stringLit(nineDigits(iso)) + ", 'HH24:MI:SS" + (iso.length() > 8 ? ".FF9" : "") + "')";
+    }
+
+    /** Whether {@code text} begins as {@code shape} says, a {@code d} a digit and a {@code ?} any character, and holds
+     *  after it nothing, or a point and one to nine digits. */
+    private static boolean plain(String text, String shape) {
+        if (text.length() < shape.length()) {
+            return false;
+        }
+        for (int i = 0; i < shape.length(); i++) {
+            char c = shape.charAt(i);
+            if (c == 'd' ? !Character.isDigit(text.charAt(i)) : c != '?' && c != text.charAt(i)) {
+                return false;
+            }
+        }
+        String fraction = text.substring(shape.length());
+        return fraction.isEmpty() || (fraction.length() >= 2 && fraction.length() <= 10 && fraction.charAt(0) == '.'
+                && fraction.chars().skip(1).allMatch(Character::isDigit));
+    }
+
+    /** {@code time} with the digits of its fraction, where it has one, made nine by zeros, which are no digit of it. */
+    private static String nineDigits(String time) {
+        int point = time.indexOf('.');
+        return point < 0 ? time : time + "0".repeat(9 - (time.length() - point - 1));
     }
 
     /** A Float literal's plain spelling; NaN and the infinities as FLOAT text (a bare {@code NaN} is no literal). */

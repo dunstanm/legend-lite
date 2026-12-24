@@ -748,7 +748,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     }
 
     protected SqlWriter sortKey(SqlWriter writer, SqlSelect.SortKey k) {
-        writer.expr(k.expr(), 0).append(k.ascending() ? "" : " DESC");
+        // a text the database keeps says its direction: a reader's session may sort the other way where none is said
+        writer.expr(k.expr(), 0).append(k.ascending() ? (keptText() ? " ASC" : "") : " DESC");
         if (k.nullOrder() != null) {
             return writer.append(k.nullOrder() == SqlSelect.SortKey.NullOrder.NULLS_FIRST
                     ? " NULLS FIRST" : " NULLS LAST");
