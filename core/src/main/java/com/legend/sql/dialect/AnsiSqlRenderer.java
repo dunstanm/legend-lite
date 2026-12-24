@@ -166,7 +166,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "DATE_TRUNC by WEEK", "DATE_TRUNC by DAY", "ADD_INTERVAL by YEAR", "ADD_INTERVAL by MONTH",
                     "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
                     "ADD_INTERVAL by SECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
-                    "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"));
+                    "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"),
+            java.util.Set.of("a Table", "a Subselect", "a Join INNER", "distinct rows", "a group", "a sort", "a limit"));
 
     /** {@code c} in a text the database keeps: refused by name where it holds an instant, which each session reads in
      *  its own time zone. */

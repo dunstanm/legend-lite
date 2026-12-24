@@ -55,8 +55,9 @@ final class DeployCommand {
             a date's parts, arithmetic and text, a member of a document, counts, sums, averages, the least and the
             most, sorts, limits, joins. An access point that holds anything else is refused by name: currentUserId(),
             parseDate, format, convertTimeZone, a list or a document made in it, a percentile among them.
-            One setting a view follows its reader in: on DuckDB default_collation, by which a reader has every text
-            compared another way.
+            On DuckDB a view answers as its reader's own queries do under settings the reader's own session changed
+            (default_collation, default_order, integer_division and the like): legend-lite's answer is the answer under
+            DuckDB's defaults. On Postgres and Snowflake a view follows no setting of its reader's.
             Prints, as CSV, a line for each access point: its path, the name it is deployed under, and view or function.
             One whose target is another engine is left out, and says so. A view or a function of an earlier deploy whose
             access point the model no longer has, or no longer has here, stays where it is, and is listed as left over; one

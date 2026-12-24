@@ -649,12 +649,14 @@ abstract class DeployedAccessPoints {
             read.addAll(forms.kinds());
             read.addAll(forms.casts());
             read.addAll(forms.units());
+            read.addAll(forms.shapes());
         }
         Set<Object> named = new java.util.LinkedHashSet<>(may.functions());
         named.addAll(may.aggregates());
         named.addAll(may.kinds());
         named.addAll(may.casts());
         named.addAll(may.units());
+        named.addAll(may.shapes());
         assertEquals(Set.of(), difference(named, read), "a form a view's text may hold that no stranger reads here");
     }
 

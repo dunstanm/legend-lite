@@ -324,6 +324,13 @@ class AccessPointPlannerTest {
                 + " t__Desk.P", "p: LH(|" + rows + "), P: LH(|" + rows + ")");
         refused(IllegalArgumentException.class, "the deployment t::On deploys no access point that DuckDB serves:"
                 + " [t::Desk.p (its target is Deephaven)]", "p: LH(Deephaven, |" + rows + ")");
+        // a shape no stranger has read: two tables' rows, one after the other
+        for (String history : List.of(FILE, SERVER, ACCOUNT)) {
+            String both = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
+                    history, "p: LH(|" + rows + "->concatenate(" + rows + "))"), "t::On")).getMessage());
+            says(both, "the access point t::Desk.p is not deployed on ", "a union", " in a view's or a function's text: not yet"
+                    + " shown to answer the same for a reader of other settings on ");
+        }
         // a unit no stranger has read a function of dates by
         String weeks = "p: LH(|" + rows + "->extend(~[W: t|$t.SEEN->toOne()->timeBucket(2, DurationUnit.WEEKS)]))";
         for (String history : List.of(FILE, SERVER, ACCOUNT)) {
