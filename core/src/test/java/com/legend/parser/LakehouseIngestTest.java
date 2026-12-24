@@ -179,7 +179,7 @@ class LakehouseIngestTest {
      *  records: the same records, spans aside (compared as their JSON without spans, which the emitter writes whole). */
     @Test
     void theRecordsGoToJsonAndTextAndBack() {
-        for (String text : List.of(LEGENDS, DESK, WRITTEN, OVERWRITTEN)) {
+        for (String text : List.of(LEGENDS, DESK, WRITTEN, LAID_OUT, OVERWRITTEN)) {
             for (Protocol.Element e : parse(text)) {
                 String json = ProtocolEmitter.emitElement(e);
                 Protocol.Element read = ModelReader.readElement(json);
@@ -225,18 +225,73 @@ class LakehouseIngestTest {
         assertEquals(new Protocol.PIngestReadMode("Delta", new Protocol.PIngestFormat("CSV"), null), ((Protocol.PIngest)
                 ModelReader.readElement(json.replace(said, "{\"_type\":\"CSV\",\"columnOverrides\":[],\"dateFormat\":null,"
                         + "\"timeZone\":null,\"timestampFormat\":null}"))).readMode());
-        for (String unread : List.of("{\"_type\":\"CSV\",\"headerRowsToSkipCount\":1}",
+        for (String unread : List.of("{\"_type\":\"CSV\",\"timeFormat\":\"HH\"}",
                 "{\"_type\":\"Parquet\",\"dateFormat\":\"yyyyMMdd\"}",
                 "{\"_type\":\"CSV\",\"columnOverrides\":[{\"dateFormat\":\"yyyyMMdd\"}]}",
                 "{\"_type\":\"CSV\",\"columnOverrides\":[{\"column\":\"DAY\",\"timeFormat\":\"HH\"}]}")) {
             assertThrows(IllegalArgumentException.class, () -> ModelReader.readElement(json.replace(said, unread)), unread);
         }
         for (String[] wrong : new String[][] {
-                {"CSV(timeFormat='HH')", "unknown CSV field 'timeFormat'"},
+                {"CSV(timeFormat='HH')", "the CSV setting timeFormat: lite does not read it yet"},
+                {"CSV(encoding='UTF-8')", "unknown CSV field 'encoding' (dateFormat, timestampFormat, timeZone, fieldDelimiter,"},
                 {"CSV(timeZone='UTC', timeZone='UTC')", "timeZone"},
                 {"CSV(columnOverrides=[ColumnOverride(timeZone='UTC')])", "a column override names its column"},
                 {"CSV(columnOverrides=[Override(column='DAY')])", "unknown column override 'Override'"},
                 {"Parquet(timeZone='UTC')", "expected GREATER_THAN"}}) {
+            String text = "###Lakehouse\nIngest test::I Delta<" + wrong[0] + "> [ T( DAY: StrictDate ); ]\n";
+            String message = String.valueOf(assertThrows(ParseException.class, () -> parse(text), text).getMessage());
+            assertTrue(message.contains(wrong[1]), wrong[1] + " in: " + message);
+        }
+    }
+
+    private static final String LAID_OUT = """
+            ###Lakehouse
+            Ingest test::LaidOut Snapshot<CSV(fieldDelimiter='\\t', recordDelimiter='\\n', headerRowsToSkipCount=2, parseHeader=false,
+              quoteCharacter='\\'', escapeCharacter='\\\\', replaceInvalidCharacters=false, dateFormat='yyyyMMdd')> writeMode=AppendOnly
+            [
+              TRADES( ID: BigInt, DAY: StrictDate );
+            ]
+            """;
+
+    /** How a CSV file is laid out, in the spec's own settings: read from its text and from Legend's JSON, where a setting
+     *  left out may be a null; a setting of the spec's that lite does not read yet is refused by its name where it says
+     *  something. */
+    @Test
+    void aFormatSaysHowItsFilesAreLaidOut() {
+        Protocol.PIngest written = ingest(LAID_OUT, "test::LaidOut");
+        Protocol.PIngestLayout layout = new Protocol.PIngestLayout("\t", "\n", 2L, false, "'", "\\", false);
+        assertEquals(new Protocol.PIngestFormat("CSV", layout, new Protocol.PIngestTimes("yyyyMMdd", null, null), List.of()),
+                java.util.Objects.requireNonNull(written.readMode()).format());
+        String json = SourceInformation.stripAll(ProtocolEmitter.emitElement(written));
+        String said = "{\"_type\":\"CSV\",\"dateFormat\":\"yyyyMMdd\",\"escapeCharacter\":\"\\\\\",\"fieldDelimiter\":\"\\t\","
+                + "\"headerRowsToSkipCount\":2,\"parseHeader\":false,\"quoteCharacter\":\"'\",\"recordDelimiter\":\"\\n\","
+                + "\"replaceInvalidCharacters\":false}";
+        assertTrue(json.contains(said), json);
+        // as legend-studio's own samples write one: every setting there, those that say nothing null
+        String studios = "{\"_type\":\"CSV\",\"fieldDelimiter\":\"|\",\"headerRowsToSkipCount\":0,\"quoteCharacter\":null,"
+                + "\"escapeCharacter\":null,\"recordDelimiter\":\"\\n\",\"parseHeader\":false,\"dateFormat\":null,"
+                + "\"timeFormat\":null,\"timestampFormat\":null,\"timeZone\":null,\"escapeUnquotedField\":null,"
+                + "\"preserveEmptyString\":null,\"replaceInvalidCharacters\":null,\"emptyStringAsNullForNonStringType\":null,"
+                + "\"columnOverrides\":[]}";
+        assertEquals(new Protocol.PIngestFormat("CSV", new Protocol.PIngestLayout("|", "\n", 0L, false, null, null, null),
+                new Protocol.PIngestTimes(null, null, null), List.of()), java.util.Objects.requireNonNull(((Protocol.PIngest)
+                        ModelReader.readElement(json.replace(said, studios))).readMode()).format());
+        for (String unread : List.of("timeFormat\":\"HH:mm", "escapeUnquotedField\":\"NONE", "preserveEmptyString\":true,\"x\":\"",
+                "emptyStringAsNullForNonStringType\":true,\"x\":\"")) {
+            String setting = unread.substring(0, unread.indexOf('"'));
+            String refused = String.valueOf(assertThrows(IllegalArgumentException.class, () -> ModelReader.readElement(
+                    json.replace(said, "{\"_type\":\"CSV\",\"" + unread + "\"}")), unread).getMessage());
+            assertTrue(refused.contains("the CSV setting " + setting + ": lite does not read it yet"), refused);
+        }
+        for (String[] wrong : new String[][] {
+                {"CSV(escapeUnquotedField='NONE')", "the CSV setting escapeUnquotedField: lite does not read it yet"},
+                {"CSV(preserveEmptyString=true)", "the CSV setting preserveEmptyString: lite does not read it yet"},
+                {"CSV(emptyStringAsNullForNonStringType=true)", "the CSV setting emptyStringAsNullForNonStringType: lite does"
+                        + " not read it yet"},
+                {"CSV(headerRowsToSkipCount=-1)", "expected INTEGER"},
+                {"CSV(parseHeader='true')", "expected true or false"},
+                {"CSV(fieldDelimiter='|', fieldDelimiter='|')", "fieldDelimiter"},
+                {"Parquet(fieldDelimiter='|')", "expected GREATER_THAN"}}) {
             String text = "###Lakehouse\nIngest test::I Delta<" + wrong[0] + "> [ T( DAY: StrictDate ); ]\n";
             String message = String.valueOf(assertThrows(ParseException.class, () -> parse(text), text).getMessage());
             assertTrue(message.contains(wrong[1]), wrong[1] + " in: " + message);

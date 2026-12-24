@@ -621,6 +621,7 @@ public final class DeploymentPlanner {
                 IngestDefinition ingest = deployed.ingest();
                 try {
                     WrittenTimes.check(ctx, ingest, com.legend.database.Databases.dialect(type).timestampColumnDigits());
+                    WrittenLayout.check(ingest, type);
                 } catch (IllegalArgumentException e) {
                     problems.add(where + "'s ingest " + ingest.qualifiedName() + ": " + e.getMessage());
                 }
@@ -664,6 +665,11 @@ public final class DeploymentPlanner {
             } catch (IllegalArgumentException | IllegalStateException e) {
                 problems.add(of + ": " + e.getMessage());
                 return;
+            }
+            if (WrittenLayout.said(ingest)) {
+                problems.add(of + " says how its files are laid out (fieldDelimiter, recordDelimiter,"
+                        + " headerRowsToSkipCount, parseHeader, quoteCharacter, escapeCharacter, replaceInvalidCharacters),"
+                        + " which a live target does not follow yet");
             }
             if (target != Target.TAB && WrittenTimes.said(ingest)) {
                 problems.add(of + " says how its files write their dates and times (dateFormat, timestampFormat,"

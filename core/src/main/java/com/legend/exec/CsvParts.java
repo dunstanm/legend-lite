@@ -16,7 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** A CSV file cut between its records, for a database that reads many files at once but each on one processor. Every part
- *  after the first begins with a copy of the file's first record, its header. Closed, it ends the reading of all of them. */
+ *  after the first begins with a copy of the file's header: the records at its top that are no rows. Closed, it ends the
+ *  reading of all of them. */
 final class CsvParts implements AutoCloseable {
 
     /** The file's bytes from {@code from} to {@code to}: the part's line {@code n} is the file's {@code after + n}. */
@@ -34,11 +35,17 @@ final class CsvParts implements AutoCloseable {
         this.all = List.copyOf(all);
     }
 
+    /** No byte: what stands for a character the format has not. */
+    private static final int NONE = 256;
+
     /** {@code file} in parts of at least {@code size} bytes, the last apart. In UTF-8 no byte of a longer character is an
-     *  ASCII one: a file whose delimiter or quote is not is one part. */
+     *  ASCII one: a file whose delimiter, quote or escape is not is one part. */
     static CsvParts of(Path file, DataRef.Csv csv, long size) throws IOException {
         long length = Files.size(file);
-        if (length <= size || csv.delimiter() > 127 || csv.quote() > 127) {
+        int delimiter = csv.delimiter();
+        int quote = csv.quote() == null ? NONE : csv.quote();
+        int escape = csv.escape() == null ? NONE : csv.escape();
+        if (length <= size || delimiter > 127 || quote != NONE && quote > 127 || escape != NONE && escape > 127) {
             return new CsvParts(file, new byte[0], List.of(new Part(0, length, 0)));
         }
         List<Part> all = new ArrayList<>();
@@ -46,8 +53,10 @@ final class CsvParts implements AutoCloseable {
         long lines = 0;
         long header = 0;
         long headerLines = 0;
+        int headerRecords = 0;
         Part next = new Part(0, length, 0);
         boolean quoted = false;
+        boolean escaped = false;
         boolean plain = false;   // a quote in a cell that did not begin with one is of its text
         byte[] read = new byte[1 << 16];
         try (InputStream in = Files.newInputStream(file)) {
@@ -58,15 +67,19 @@ final class CsvParts implements AutoCloseable {
                     if (b == '\n') {
                         lines++;
                     }
-                    if (quoted) {
-                        quoted = b != csv.quote();   // one doubled closes the cell and opens it again
-                    } else if (b == csv.quote()) {
+                    if (escaped) {
+                        escaped = false;
+                    } else if (quoted) {
+                        escaped = b == escape;
+                        quoted = b != quote;   // one doubled closes the cell and opens it again
+                    } else if (b == quote) {
                         quoted = !plain;
                     } else if (b != '\n') {
-                        plain = b != csv.delimiter();
+                        plain = b != delimiter;
                     } else {
                         plain = false;
-                        if (header == 0) {
+                        if (headerRecords < csv.header()) {
+                            headerRecords++;
                             header = at;
                             headerLines = lines;
                         } else if (at - next.from() >= size && at < length) {

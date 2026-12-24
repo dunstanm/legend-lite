@@ -65,6 +65,20 @@ class CsvPartsTest {
         assertEquals(List.of("ID|N\n'a\nb'|1\n", "ID|N\nb|2\n"), cut("ID|N\n'a\nb'|1\nb|2\n", new DataRef.Csv('|', '\''), 1, 6));
     }
 
+    /** As the file's format lays it out: no line at its top that is no row, or several; no quote; and an escape character,
+     *  after which a quote is of a cell's text. */
+    @Test
+    void aFileIsCutAsItIsLaidOut() throws IOException {
+        assertEquals(List.of("a|1\nb|2\n", "c|3\nd|4\n"), cut("a|1\nb|2\nc|3\nd|4\n", new DataRef.Csv('|', null, null, 0), 0,
+                5));
+        assertEquals(List.of("made by\nID,N\na,1\n", "made by\nID,N\nb,2\n"), cut("made by\nID,N\na,1\nb,2\n",
+                new DataRef.Csv(',', '"', null, 2), 2, 4));
+        // with no quote, one opens no cell
+        assertEquals(List.of("\"a,1\n", "b\",2\n"), cut("\"a,1\nb\",2\n", new DataRef.Csv(',', null, null, 0), 0, 2));
+        assertEquals(List.of("\"a\\\"\nb\",1\n", "\"c\\\\\",2\n", "d,3\n"), cut("\"a\\\"\nb\",1\n\"c\\\\\",2\nd,3\n",
+                new DataRef.Csv(',', '"', '\\', 0), 0, 4));
+    }
+
     /** What the database is to refuse, or read whole, it is given whole. */
     @Test
     void aFileIsNotCutWhereItsRecordsCannotBeTold() throws IOException {

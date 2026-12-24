@@ -342,6 +342,15 @@ abstract class HistoryIncrementals {
                 List.of("Delta<CSV>", "0,1,0", "1,9", "2,null", "3,null"));
     }
 
+    /** Laid out otherwise: a header that was read and is now only left out, in a file that then has no quote. */
+    @Test
+    void aFileTheModelLaysOutOtherwiseSinceNeedsAnId() throws Exception {
+        eachReadingSinceNeedsAnId(List.of("Delta<CSV>", "2,0,0", "1,9", "2,null", "3,null"),
+                List.of("Delta<CSV(headerRowsToSkipCount=1)>", "0,0,0", "1,9", "2,null", "3,null"),
+                // the first again, said in full
+                List.of("Delta<CSV(parseHeader=true, quoteCharacter='\"')>", "0,0,0", "1,9", "2,null", "3,null"));
+    }
+
     /** All there is, no longer some keys' rows: that alone is another reading. */
     @Test
     void aFileThatIsAllThereIsSinceNeedsAnId() throws Exception {

@@ -657,6 +657,79 @@ abstract class HistoryLoads {
                         + " VARCHAR) FROM t ORDER BY id"));
     }
 
+    /** A file laid out as its ingest says: what parts its values, what encloses one, and the lines at its top that are no
+     *  rows. A format that says any of it takes legend-studio's own default for the rest: no header, and no quote. */
+    @Test
+    void aFileIsLaidOutAsItsIngestSays() throws Exception {
+        Db database = database();
+        // as legend-studio's own samples have one: a bar between values, no header, no quote
+        Project bars = new Project(database, "t::Bars", "CSV(fieldDelimiter='|', headerRowsToSkipCount=0,"
+                + " recordDelimiter='\\n', replaceInvalidCharacters=false)", "[ BARS( ID: BigInt, NAME: String ); ]");
+        assertEquals(List.of("BARS,1,false,4,4,0,0"), bars.load(null, "BARS", "1|a,b\n2|5\" pipe\n3|\"quoted\"\n4|\n"));
+        assertEquals(List.of("1,a,b", "2,5\" pipe", "3,\"quoted\"", "4,null"), bars.rows("SELECT id, name FROM bars ORDER BY"
+                + " id"));
+        assertEquals(List.of("BARS,2,false,0,0,0,0"), bars.load(null, "BARS", ""), "a file of no rows has no line");
+
+        // one setting said: the comma is upstream's default too, and so are no header and no quote
+        Project commas = new Project(database, "t::Commas", "CSV(fieldDelimiter=',')", "[ COMMAS( ID: BigInt, NAME: String ); ]");
+        commas.load(null, "COMMAS", "1,\"a\"\n");
+        assertEquals(List.of("1,\"a\""), commas.rows("SELECT id, name FROM commas"));
+
+        int skipped = Math.min(2, mostHeaderLines());
+        Project tabs = new Project(database, "t::Tabs", "CSV(fieldDelimiter='\\t', quoteCharacter='\\'', headerRowsToSkipCount="
+                + skipped + ")", "[ TABS( ID: BigInt, NAME: String ); ]");
+        assertEquals(List.of("TABS,1,false,3,3,0,0"), tabs.load(null, "TABS", "any text, of any width\n".repeat(skipped)
+                + "1\t'it''s'\n2\t'a\tb'\n3\t\"c\"\n"));
+        assertEquals(List.of("1,it's", "2,a\tb", "3,\"c\""), tabs.rows("SELECT id, name FROM tabs ORDER BY id"));
+    }
+
+    /** The most lines at a file's top that this database's own reader leaves out. */
+    private int mostHeaderLines() {
+        return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).mostHeaderLines();
+    }
+
+    /** A header that is read is the columns' names in their order, as it is where the format says nothing; one that is
+     *  only left out is not read at all. More lines than a database's reader leaves out are refused by name. */
+    @Test
+    void aHeaderIsReadOrLeftOut() throws Exception {
+        Db database = database();
+        String seen = "[ SEEN( ID: BigInt, NAME: String ); ]";
+        for (String header : List.of("parseHeader=true", "parseHeader=true, headerRowsToSkipCount=1")) {
+            Project read = new Project(database, "t::Seen", "CSV(fieldDelimiter=';', " + header + ")", seen);
+            assertTrue(names(refused(header, () -> read.load(null, "SEEN", "NAME;ID\n1;a\n")), "SEEN"), header);
+            assertTrue(names(refused(header, () -> read.load(null, "SEEN", "1;a\n")), "SEEN"), header);
+            read.load(header, "SEEN", "ID;NAME\n1;a\n");
+        }
+        Project left = new Project(database, "t::Left", "CSV(headerRowsToSkipCount=1)", "[ LEFT_OUT( ID: BigInt, NAME: String ); ]");
+        left.load(null, "LEFT_OUT", "NAME,ID,and whatever else\n2,b\n");
+        assertEquals(List.of("1,a", "1,a"), left.rows("SELECT id, name FROM seen"));
+        assertEquals(List.of("2,b"), left.rows("SELECT id, name FROM left_out"));
+        if (mostHeaderLines() < 2) {
+            Project more = new Project(database, "t::More", "CSV(headerRowsToSkipCount=2)", "[ MORE( ID: BigInt ); ]");
+            String said = refused("two lines", () -> more.load(null, "MORE", "a\nb\n1\n"));
+            assertTrue(said.contains("its headerRowsToSkipCount=2: a " + type() + " database's own reader leaves out 1 at most"),
+                    said);
+        }
+    }
+
+    /** With an escape character a quote inside a value is written after it, and it before itself. Before any other
+     *  character one database keeps it and another drops it, and a quote written twice is read three ways: both refused. */
+    @Test
+    void anEscapeCharacterComesBeforeAQuoteOrItself() throws Exception {
+        Project p = new Project(database(), "t::One", "CSV(quoteCharacter='\"', escapeCharacter='\\\\', parseHeader=true)",
+                "[ T( ID: BigInt, NAME: String ); ]");
+        String header = "ID,NAME\n";
+        Map<String, String> otherwise = Map.of("1,\"a\\xb\"\n", "line 2 has its escape character before a character that is"
+                + " neither a quote nor itself", "1,ok\n2,\"a\"\"b\"\n", "line 3 has a quote written twice inside a value");
+        for (Map.Entry<String, String> file : otherwise.entrySet()) {
+            String said = refused(file.getKey(), () -> p.load(null, "T", header + file.getKey()));
+            assertTrue(says(said, file.getValue()), said);
+        }
+        assertEquals(List.of(), p.everything());
+        p.load(null, "T", header + "1,\"a\\\"b\"\n2,\"c\\\\d\"\n3,e\\f\n4,\"g,\nh\"\n");
+        assertEquals(List.of("1,a\"b", "2,c\\d", "3,e\\f", "4,g,\nh"), p.rows("SELECT id, name FROM t ORDER BY id"));
+    }
+
     /** A zone alone: the standard form is that zone's own clock, so a time that says another is refused. */
     @Test
     void aTimeIsItsZones() throws Exception {

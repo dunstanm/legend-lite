@@ -492,6 +492,11 @@ class DeploymentPlannerTest {
                 "Snapshot<CSV(timeZone='Asia/Tokyo')>") + deployment), "t::OnDeephaven");
         assertTrue(written.stream().anyMatch(p -> p.contains("says how its files write their dates and times")),
                 written.toString());
+        List<String> laidOut = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace("Snapshot<CSV>",
+                "Snapshot<CSV(fieldDelimiter='|')>") + deployment), "t::OnDeephaven");
+        assertTrue(laidOut.stream().anyMatch(p -> p.contains("says how its files are laid out (fieldDelimiter, recordDelimiter,"
+                + " headerRowsToSkipCount, parseHeader, quoteCharacter, escapeCharacter, replaceInvalidCharacters), which a"
+                + " live target does not follow yet")), laidOut.toString());
     }
 
     /** A field that marks a row deleted and is no column of its dataset: a live target reads the columns alone. */

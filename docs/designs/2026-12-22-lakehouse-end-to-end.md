@@ -195,6 +195,12 @@ and data only; exec opens the session and runs it.
   it says nothing they are ISO 8601's, in UTC. A value written any other way is refused, so a file means the same on
   every database. (Added 2026-12-22; the user: "Why not do it properly right now".) A time keeps nine digits of a second
   on Snowflake, and six on DuckDB and Postgres; one with more is refused, never cut. (Added 2026-12-23.)
+- *How a file is laid out* is its ingest's to say too, in the spec's own settings:
+  `Delta<CSV(fieldDelimiter='|', headerRowsToSkipCount=0)>`. A format that says none of them has a comma between values,
+  a double quote around one and a first line of its columns' names, as before. One that says any takes, for each it
+  leaves out, the default of legend-studio's own model of the format: no header and no quote. What the databases' own
+  readers do not read alike is refused by name (the register's `ingest-csv-layout`). (Added 2026-12-24, with step
+  2(f); put to the user with its pull request, the other choice being upstream's defaults for every format.)
 - *A document in a file* is JSON, in a column the model types `Variant`: a `VARIANT` on Snowflake, a `jsonb` on
   Postgres, a `JSON` on DuckDB. One that is not JSON is refused. Where rows are compared it is compared by what it says,
   not by its spaces or the order of its members. (Added 2026-12-23; the user's time series has its "data as variant".)
