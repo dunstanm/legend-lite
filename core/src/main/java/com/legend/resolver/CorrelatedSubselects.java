@@ -2016,6 +2016,12 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
             Map<String, Substitution.AssocSub> assocs, String hopPrefix) {
         Set<String> fqns = new LinkedHashSet<>();
         collectSubTypeFqns(top, fqns);
+        Set<String> tested = new LinkedHashSet<>();
+        top.eachNode(n -> {
+            if (isWhenSubType(n) && Type.asClassType(n.info().type()) instanceof Type.ClassType asked) {
+                tested.add(asked.fqn());
+            }
+        });
         for (String fqn : fqns) {
             if (fqn.equals(cs.classFqn())
                     || assocs.containsKey(Substitution.SUBTYPE_KEY + fqn)) {
@@ -2077,6 +2083,9 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
             }
             if (!sameSource) {
                 continue;
+            }
+            if (tested.contains(fqn)) {
+                throw unsaidRows(fqn);
             }
             assocs.put(Substitution.SUBTYPE_KEY + fqn,
                     new Substitution.AssocSub("", sub.rowVar(),
@@ -2265,6 +2274,35 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
                 new TypedFilter(nav, witnessPred(navCt, wKey, isNotEmpty),
                         nav.info(), TypedFilter.Stamp.NONE /* witness predicate */),
                 read, pa.info());
+    }
+
+    /** {@code whenSubType(@Sub)} answers an object where it is a {@code Sub}. Where {@code Sub}'s set reads the very
+     *  rows a superclass's plain set reads, nothing says which rows those are, and a cast there reads the subclass's
+     *  columns on every row: right for {@code subType}, which only casts, and refused for {@code whenSubType}. */
+    void refuseATypeTestOfUnsaidRows(TypedSpec n, StoreResolver.Context context,
+            Function<String, String> mappingOf) {
+        if (isWhenSubType(n) && n instanceof TypedNativeCall test
+                && Type.asClassType(test.info().type()) instanceof Type.ClassType asked
+                && Type.asClassType(test.args().get(0).info().type()) instanceof Type.ClassType of
+                && !asked.equals(of)) {
+            ClassSource read = castTarget(context, mappingOf, of);
+            if (read != null && sources.castsOnItsSuperclassRows(read.mappingFqn(), asked.fqn(), read.context())) {
+                throw unsaidRows(asked.fqn());
+            }
+        }
+    }
+
+    private static boolean isWhenSubType(TypedSpec n) {
+        return n instanceof TypedNativeCall test && !test.args().isEmpty()
+                && com.legend.builtin.NativeFn.SubtypeForm.of(test.callee().id()).orElse(null)
+                        == com.legend.builtin.NativeFn.SubtypeForm.WHEN_SUB_TYPE;
+    }
+
+    private static NotImplementedException unsaidRows(String asked) {
+        return new NotImplementedException(com.legend.error.CatalogFeature.POLYMORPHIC_QUERY, "whenSubType(@" + asked
+                + ") of objects whose rows do not say which of them are a " + asked + " (it is mapped over the rows"
+                + " a superclass's set reads, with no union or inheritance operation between them) is not supported"
+                + " yet");
     }
 
     /** The cast head's dispatch-resolved ClassSource — audit 23 A5: only

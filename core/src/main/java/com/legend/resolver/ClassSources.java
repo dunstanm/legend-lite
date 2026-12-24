@@ -1751,6 +1751,28 @@ public final class ClassSources {
         return false;
     }
 
+    /** Whether a cast to {@code subclass} can read rows that are not its objects: it has a set over the root table a
+     *  plain set of one of its superclasses reads, so a cast of that superclass's objects reads the subclass's
+     *  properties on every row, and nothing there says which rows are the subclass's. An operation's rows say their
+     *  own set, and so their class. */
+    boolean castsOnItsSuperclassRows(String mappingFqn, String subclass, StoreResolver.Context context) {
+        MappingDefinition mapping = ctx.findMapping(mappingFqn).orElse(null);
+        if (mapping == null || mapping.bindings().ofClass(subclass).isEmpty()) {
+            return false;
+        }
+        TypedSpec rows = get(mappingFqn, subclass, context).pipeline();
+        for (MappingDefinition.ClassBinding set : mapping.bindings()) {
+            if (set instanceof MappingDefinition.ClassBinding.Relational && !set.classFqn().equals(subclass)
+                    && ctx.subtree(set.classFqn()).contains(subclass)) {
+                TypedSpec above = get(mappingFqn, set.classFqn(), set.setId(), context).pipeline();
+                if (sameRootTable(rows, above) || sameRootTableUnderSubstitution(mapping, rows, above)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Both pipelines scan the SAME leftmost physical table. */
     private static boolean sameRootTable(TypedSpec a, TypedSpec b) {
         com.legend.compiler.spec.typed.TypedTableReference ra = rootTableOf(a);
