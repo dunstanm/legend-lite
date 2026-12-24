@@ -70,7 +70,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
         /** Where its tables are not keyed, a row can be there twice, as on a database that declares keys and enforces none. */
         Book(String seed, boolean keyed) throws Exception {
             TestBackend backend = LaneFloor.backend();
-            session = backend.openSession();
+            // a server's session has no place of its own for the seed's tables
+            session = backend.inProcess() ? backend.openSession() : backend.openWorkspaceSession();
             String made = model(backend, seed);
             model = keyed ? made : made.replaceAll("( [A-Z]+(\\(\\d+\\))?) PRIMARY KEY", "$1 NOT NULL");
             MODELS.run(model, "|#>{core_calendar::Store.CC_CALENDAR}#->size()", "pricing::SeededRuntime", session);
