@@ -45,10 +45,15 @@ unsorted query of the product streams so today. With DuckDB's `preserve_insertio
 ## The approach
 
 1. **The sort is deleted, not switched off.** A graph fetch's statement has an `ORDER BY` only where the program defines
-   the order: a sort in the query, or in the function its mapping reads.
+   the order: a sort in the query, or in the function its mapping reads, or a `concatenate` the query writes.
 2. **An order asked for holds.** `Person.all()->sortBy(p | $p.name)` is written once, by the envelope the objects are
    built in. Under a `take(n)` it is written twice, inside to choose the rows and outside to order them, as an inner
    order promises nothing outside.
+   - **Distinct objects.** The `distinct` is written under the sorts asked before it, as equal objects sort alike:
+     Postgres and H2 refuse a `SELECT DISTINCT` sorted by a value outside its list, which DuckDB and SQLite take.
+   - **Collections put together.** Pure's `concatenate` keeps the first's objects before the second's. Each branch of
+     the `UNION ALL` shows its number and, where a side is sorted, its rows' own. The sets of a mapping's union, and two
+     relations put together, have no order, so none is written.
 3. **The judges compare an array with no order of its own in any order, at every level of the document.** What has an
    order is `OrderView`'s to say, as it already is for rows; `UnorderedArrays` asks it of each array of a tree. The host
    judge compares such an array as a multiset. The database judge writes both sides' in one order, by the elements' own
@@ -74,6 +79,9 @@ unsorted query of the product streams so today. With DuckDB's `preserve_insertio
 - **Two of legend-engine's tests read an unordered fetch by place:** one picks object references by position, one joins a
   fetch's objects into a text. They pass because the test database answers in a stable order, as legend-engine's own runs
   of them do.
+- **Some orders asked for are still lost, as before this change:** a sort and a cut, then a filter or a `distinct`; a
+  sort by whether some linked object matches, then a `distinct`. The rows come from a subselect whose order nothing
+  outside it states. A follow-up.
 - **One statement grows**, by 33 characters: a `sortByReversed(...)->take(3)` over a table with no primary key, which
   had no order outside its limit and could answer its three rows in any.
 
@@ -81,7 +89,8 @@ unsorted query of the product streams so today. With DuckDB's `preserve_insertio
 
 - `GraphFetchOrderTest`: no fetch that asks for no order writes one, over every shape of tree (children, embedded, a
   subtype's, a union's, a model-to-model's, checked, with object references); one that asks is answered in it; a union
-  is sorted and cut as one.
+  is sorted and cut as one; collections put together come in turn, and distinct objects in the order asked for, by the
+  statement's own `ORDER BY`. On DuckDB, H2 and SQLite.
 - `FetchedArraysInAnyOrderTest`, `EqualityJsonOrderTest`: both judges, on DuckDB, H2 and SQLite, pass an array in any
   order, and fail one with a wrong, missing or repeated element, or a sorted one out of order. `UpstreamPrintsTest`: the
   host judge does through legend-engine's envelope and keys.
