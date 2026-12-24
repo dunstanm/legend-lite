@@ -134,6 +134,22 @@ class DeployCommandTest {
         // the user and the password are the values of the variables the model names
         refused(DeployCommand.REFUSED, "connection 'desk::Server' signs in with the environment variable LAKE_USER, which is"
                 + " not set", Map.of(), args("desk::OnServer"));
+        // what a view's text cannot say whoever reads it, in words that name the access point
+        file("model/desk/own.pure", """
+                ###Lakehouse
+                Deployment desk::OwnOnFile { deploys: [ desk::Own ]; history: desk::File; }
+
+                ###DataProduct
+                DataProduct desk::Own
+                {
+                  title: 'Own'
+                  accessPoints: [
+                    tables ('Its tables') [ mine: LH(|#I{desk::Trades.TRADES}#->extend(~[WHO: t|currentUserId()])) ]
+                  ]
+                }
+                """);
+        refused(DeployCommand.REFUSED, "the access point desk::Own.mine is not deployed on DuckDB: currentUserId() in a view's"
+                + " or a function's text is not built", Map.of(), args("desk::OwnOnFile"));
     }
 
     @Test

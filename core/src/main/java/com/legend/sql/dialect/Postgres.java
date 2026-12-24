@@ -887,7 +887,7 @@ public class Postgres extends AnsiSqlRenderer {
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");   // its own cast: SqlFn's javadoc
             case ERF -> writer.function("erf", c.args());
             case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT -> throw expandedFirst(c);
-            case CURRENT_USER_FN -> writer.append("current_user");
+            case CURRENT_USER_FN -> currentUser(writer, "current_user");
             // the hooks: this dialect's own (or the base's refusal)
             case BIT_AND, BIT_OR, BIT_XOR, BIT_SHIFT_LEFT, BIT_SHIFT_RIGHT -> bitOp(writer, c.fn(), c.args());
             case ROUND -> roundHalfEven(writer, c.args());
@@ -1566,6 +1566,10 @@ public class Postgres extends AnsiSqlRenderer {
     /** Composite casts other than DECIMAL are the collection carrier's (leg P4). */
     @Override
     protected SqlWriter variantAwareCast(SqlWriter writer, SqlExpr.Cast c) {
+        // a reader's DateStyle writes a date's text its own way, so a kept text says the digits itself
+        if (keptText() && c.target() == SqlType.Scalar.VARCHAR && typeOf(c.value()) == SqlType.Scalar.DATE) {
+            return writer.append("to_char(").piece(naive(c.value())).append(", 'YYYY-MM-DD')");
+        }
         // parseFloat: '0x10' read 16 and '1f' raised Postgres's own error (the probe, measured): legend-pure's grammar,
         // the f stripped before Postgres's cast, which reads NaN, Infinity and whitespace itself (Phase 8)
         if (isParseFloat(c)) {

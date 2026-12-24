@@ -1495,6 +1495,10 @@ public class Snowflake extends AnsiSqlRenderer {
         if (target == SqlType.Scalar.TEMPORAL_TEXT || target == SqlType.Scalar.DECIMAL_TEXT) {
             return super.variantAwareCast(writer, c);
         }
+        // a reader's DATE_OUTPUT_FORMAT writes a date's text its own way, so a kept text says the digits itself
+        if (keptText() && target == SqlType.Scalar.VARCHAR && typeOf(v) == SqlType.Scalar.DATE) {
+            return writer.append("TO_CHAR(").expr(v, 0).append(", 'YYYY-MM-DD')");
+        }
         // text parses into a VARIANT (DuckDB's CAST(text AS JSON)); any other value converts
         if (target == SqlType.Scalar.JSON) {
             return isText(v) ? writer.append("PARSE_JSON(").expr(v, 0).append(")")
@@ -1723,7 +1727,7 @@ public class Snowflake extends AnsiSqlRenderer {
             case RANDOM -> writer.append("(UNIFORM(0, 9007199254740991, RANDOM()) / 9007199254740992::FLOAT)");
             case FORMAT -> writer.piece(format(a));
             case JARO_WINKLER -> writer.piece(jaroWinkler(a.get(0), a.get(1)));
-            case CURRENT_USER_FN -> writer.append("CURRENT_USER()");
+            case CURRENT_USER_FN -> currentUser(writer, "CURRENT_USER()");
 
             // ---- temporal
             case NOW -> writer.append(keptText() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");

@@ -48,10 +48,12 @@ final class DeployCommand {
               SELECT * FROM trades__desk.trades_at('XLON')          on Snowflake: FROM TABLE(trades__desk.trades_at('XLON'))
             A function's parameter is one value or none of a String, an Integer, a Float, a Boolean, a StrictDate or a
             DateTime. On Snowflake an argument is written in its parameter's own type: 1.5::FLOAT, NULL::VARCHAR,
-            '2026-12-24 09:00:00'::TIMESTAMP_NTZ.
+            '2026-12-24 09:00:00'::TIMESTAMP_NTZ. An access point that reads currentUserId() is refused: a view would
+            answer whoever reads it, and a function its owner.
             Prints, as CSV, a line for each access point: its path, the name it is deployed under, and view or function.
             One whose target is another engine is left out, and says so. A view or a function of an earlier deploy whose
-            access point the model no longer has stays where it is, and is listed as left over.
+            access point the model no longer has, or no longer has here, stays where it is, and is listed as left over; one
+            of a data product the deployment no longer deploys stays too, and is not listed.
             Deploying again replaces each one. A view or a function of the same name that legend-lite did not deploy is
             refused, and left as it was. On DuckDB and Postgres a deploy happens whole or not at all; on Snowflake each
             view and function is replaced by itself, and running it again finishes one that broke.

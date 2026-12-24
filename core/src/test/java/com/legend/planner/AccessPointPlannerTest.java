@@ -172,6 +172,23 @@ class AccessPointPlannerTest {
                 .sql(), "WHEN ? = 0 THEN error(chr(31) || ('" + com.legend.sql.RaiseKind.token(1) + "') || chr(31))");
     }
 
+    /** A date's text is the same whoever reads it: a view's text writes its digits where a reader's session could write
+     *  them another way, and lite's own read is as it was. */
+    @Test
+    void aDatesTextIsWrittenTheSameWhoeverReads() {
+        String points = "days: LH(|#I{t::Trades.TRADE}#->latest()->select(~[ID, DAY])"
+                + "->extend(~[TEXT: t|$t.DAY->toOne()->toString()]))";
+        java.util.function.Function<String, String> view = history -> statements(AccessPointPlanner.deploy(model(history,
+                points), "t::On")).stream().filter(s -> s.contains("CREATE OR REPLACE VIEW")).findFirst().orElseThrow();
+        says(view.apply(SERVER), "to_char(CAST(\"t0\".day AS TIMESTAMP), 'YYYY-MM-DD') AS \"TEXT\"");
+        says(view.apply(ACCOUNT), "TO_CHAR(\"t0\".\"DAY\", 'YYYY-MM-DD') AS \"TEXT\"");
+        says(view.apply(FILE), "CAST(t0.DAY AS VARCHAR) AS TEXT");
+        says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
+                "CAST(\"t0\".day AS VARCHAR) AS \"TEXT\"");
+        says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
+                "CAST(\"t0\".\"DAY\" AS VARCHAR) AS \"TEXT\"");
+    }
+
     /** The plan checks each name before it makes any, and answers last: what is made, what is left out, and what an
      *  earlier deploy left that the model no longer has. */
     @Test
@@ -237,6 +254,18 @@ class AccessPointPlannerTest {
         assertTrue(bucket.startsWith("the access point t::Desk.p is not deployed on Snowflake: a time bucket of weeks in a view"
                 + " or a function on Snowflake"), bucket);
         assertEquals(6, statements(AccessPointPlanner.deploy(model(FILE, weeks), "t::On")).size());
+        // the user a view answers is its reader, and a function's its owner: neither is the one lite's own read answers
+        for (String history : List.of(FILE, SERVER, ACCOUNT)) {
+            for (String mine : List.of("p: LH(|" + rows + "->select(~[ID])->extend(~[WHO: t|currentUserId()]))",
+                    "p: LH(n: Integer[1]|" + rows + "->filter(t|$t.ID <= $n)->select(~[ID])->extend(~[WHO: t|currentUserId()]))")) {
+                String user = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(
+                        model(history, mine), "t::On")).getMessage());
+                says(user, "the access point t::Desk.p is not deployed on ", ": currentUserId() in a view's or a function's"
+                        + " text is not built");
+            }
+        }
+        assertTrue(Compiler.query(model(SERVER, "p: LH(|" + rows + "->select(~[ID])->extend(~[WHO: t|currentUserId()]))"),
+                "|#P{t::Desk.p}#").plan("t::On").sql().contains("current_user AS \"WHO\""));
         String said = String.valueOf(assertThrows(IllegalArgumentException.class, () -> AccessPointPlanner.deploy(model(FILE,
                 POINTS, LIVE), "t::On")).getMessage());
         assertTrue(said.contains("the deployment t::On has no history target"), said);

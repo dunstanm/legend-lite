@@ -80,9 +80,10 @@ public abstract class DeployedViews {
     }
 
     /** The statement that answers {@link #ANSWER}: a row for each of {@code made} and of {@code unmade}, in their
-     *  order, then one for each view and function {@code made}'s schemas hold whose comment ends in the mark of another
-     *  access point, which no deploy makes any more. */
-    public abstract String answer(List<Made> made, List<Unmade> unmade);
+     *  order, then one for each view and function {@code schemas} hold whose comment ends in the mark of an access
+     *  point that is none of {@code made}'s, which no deploy makes any more. {@code schemas}: every deployed product's,
+     *  one that holds nothing made here too, which the database may not have. */
+    public abstract String answer(List<Made> made, List<Unmade> unmade, List<String> schemas);
 
     // ---- what the three share
 

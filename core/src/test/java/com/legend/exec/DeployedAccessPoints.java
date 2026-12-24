@@ -117,7 +117,8 @@ abstract class DeployedAccessPoints {
     static final String FIRST = """
             trades ('Every trade, as it is now'): LH(|#I{%1$s::Trades.TRADE}#->latest()
               ->select(~[ID, VENUE, QTY, DAY, PX, SEEN, OK])
-              ->extend(~[TODAY: t|today(), MONDAY: t|$t.DAY->toOne()->firstDayOfWeek()])),
+              ->extend(~[TODAY: t|today(), MONDAY: t|$t.DAY->toOne()->firstDayOfWeek(),
+                DAYTEXT: t|$t.DAY->toOne()->toString()])),
             at ('The trades of a venue since a day'): LH({VENUE: String[0..1], since: StrictDate[1]|
               #I{%1$s::Trades.TRADE}#->latest()->filter(t|($t.VENUE == $VENUE) && ($t.DAY >= $since))
                 ->select(~[ID, VENUE, DAY])}),
@@ -157,13 +158,18 @@ abstract class DeployedAccessPoints {
         final ExecutionPlan.Target target;
 
         Project(Db database, String points) {
+            this(database, points, null);
+        }
+
+        /** {@code side}: the access points of a second data product the deployment deploys, or null for none. */
+        Project(Db database, String points, @com.legend.base.Nullable String side) {
             ctx = Compiler.compileModel("""
                     ###Lakehouse
                     Ingest %1$s::Trades Snapshot<CSV> writeMode=BatchMilestoned %2$s
                     [ TRADE( ID: BigInt[1], VENUE: Varchar(8), QTY: Double, DAY: StrictDate, PX: Decimal(18,4), SEEN: Timestamp,
                         OK: Boolean ) pk=[ ID ]; ]
                     Deployment %1$s::On
-                    { deploys: [ %1$s::Desk ]; history: %1$s::History keep [ appended: all, milestoned: versions ]; }
+                    { deploys: [ %1$s::Desk%5$s ]; history: %1$s::History keep [ appended: all, milestoned: versions ]; }
 
                     ###DataProduct
                     DataProduct %1$s::Desk
@@ -175,6 +181,7 @@ abstract class DeployedAccessPoints {
                         ]
                       ]
                     }
+                    %6$s
 
                     ###Relational
                     Database %1$s::DB ( )
@@ -182,7 +189,10 @@ abstract class DeployedAccessPoints {
                     ###Connection
                     RelationalDatabaseConnection %1$s::History { store: %1$s::DB; %4$s }
                     """.formatted(database.own(), database.group() == null ? "" : "datasetGroup=" + database.group(),
-                    points.formatted(database.own()).strip(), database.body()));
+                    points.formatted(database.own()).strip(), database.body(), side == null ? "" : ", " + database.own()
+                            + "::Side", side == null ? "" : "DataProduct " + database.own() + "::Side { title: 'Side'"
+                            + " accessPoints: [ tables ('Its tables') [ " + side.formatted(database.own()).strip()
+                            + " ] ] }"));
             this.database = database;
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan(deployment()).root()).sql()
                     .target();
@@ -260,11 +270,11 @@ abstract class DeployedAccessPoints {
         Project p = new Project(database(), FIRST);
         p.load(TRADES);
         assertEquals(p.lines(FIRST_SAID), p.deploy());
-        String columns = "ID, VENUE, DAY, TODAY, MONDAY";
+        String columns = "ID, VENUE, DAY, TODAY, MONDAY, DAYTEXT";
         List<String> lites = p.query("|#P{" + p.point("trades") + "}#->select(~[" + columns + "])->sort(ascending(~ID))");
         assertEquals(3, lites.size());
         String today = lites.getFirst().split(",")[3];
-        assertEquals("1,XLON,2026-12-24," + today + ",2026-12-21", lites.getFirst());
+        assertEquals("1,XLON,2026-12-24," + today + ",2026-12-21,2026-12-24", lites.getFirst());
         boolean anotherDay = false;
         for (String zone : ZONES) {
             assertEquals(lites, p.read(zone, columns, p.deployed("trades")), zone);
@@ -349,6 +359,28 @@ abstract class DeployedAccessPoints {
         // the one taken out is as it was
         assertEquals(List.of("1", "2", "3"), p.read(UTC, "ID", p.deployed("old")));
         assertEquals(p.deploy(), p.deploy());
+    }
+
+    /** What an earlier deploy made for a product whose access points are all left out now is listed too, and a product
+     *  that never had one made here has no schema to look in. */
+    @Test
+    void whatAProductNoLongerMakesHereIsListed() throws Exception {
+        String one = "one: LH(|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID]))";
+        Db database = database();
+        Project first = new Project(database, one, "only: LH(|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID, VENUE]))");
+        first.load(TRADES);
+        assertEquals(first.lines("%1$s::desk.one,%1$s__desk.one,view", "%1$s::side.only,%1$s__side.only,view"),
+                first.deploy());
+        String elsewhere = "only: LH(Deephaven, |#I{%1$s::Trades.TRADE}#->latest()->select(~[ID, VENUE]))";
+        Project p = new Project(database, one, elsewhere);
+        assertEquals(p.lines("%1$s::desk.one,%1$s__desk.one,view", "%1$s::side.only,,left out: its target is deephaven",
+                "%1$s::side.only,%1$s__side.only,left over view"), p.deploy());
+        assertEquals(List.of("1,XLON"), p.read(UTC, "ID, VENUE", database.own() + "__side.only WHERE ID = 1"));
+
+        Project never = new Project(database(), one, elsewhere);
+        never.load(TRADES);
+        assertEquals(never.lines("%1$s::desk.one,%1$s__desk.one,view", "%1$s::side.only,,left out: its target is deephaven"),
+                never.deploy());
     }
 
     /** A view of an access point's name that lite did not deploy is somebody else's: refused by name, and as it was. */

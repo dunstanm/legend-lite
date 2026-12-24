@@ -90,11 +90,11 @@ final class PostgresDeployedViews extends DeployedViews {
     }
 
     @Override
-    public String answer(List<Made> made, List<Unmade> unmade) {
+    public String answer(List<Made> made, List<Unmade> unmade, List<String> schemas) {
         List<String> rows = known(made, unmade, c -> c);
         String path = "substring(o.c from " + MARKED + ")";
         rows.add("SELECT " + rows.size() + ", " + path + ", o.s || '.' || o.n, 'left over ' || o.k FROM " + HELD
-                + " AS o WHERE o.s IN (" + schemas(made).stream().map(s -> literal(held(s))).collect(Collectors.joining(", "))
+                + " AS o WHERE o.s IN (" + schemas.stream().map(s -> literal(held(s))).collect(Collectors.joining(", "))
                 + ") AND o.c ~ " + MARKED + " AND " + path + " NOT IN (" + paths(made) + ")");
         return "SELECT a." + ANSWER.get(0) + ", a." + ANSWER.get(1) + ", a." + ANSWER.get(2) + " FROM ("
                 + String.join(" UNION ALL ", rows) + ") AS a ORDER BY a.ord, a." + ANSWER.get(1);

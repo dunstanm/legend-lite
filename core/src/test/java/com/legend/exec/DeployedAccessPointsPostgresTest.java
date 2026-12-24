@@ -111,6 +111,19 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         refused("permission denied for view trades", () -> read(p, reader, UTC, its));
     }
 
+    /** A reader whose session writes a date another way reads the text lite answers: the view's text says the digits. The
+     *  driver takes no session of another style, so the reader is a function that sets it for its own call. */
+    @Test
+    void aReaderWhoWritesDatesAnotherWayReadsLitesText() throws Exception {
+        Project p = new Project(database(), FIRST);
+        p.load(TRADES);
+        p.deploy();
+        p.change("CREATE FUNCTION t_reader() RETURNS TABLE (theirs text, lites text) LANGUAGE sql SET DateStyle = 'German, DMY'"
+                + " AS 'SELECT CAST(day AS VARCHAR), daytext FROM " + p.deployed("trades") + " ORDER BY id'");
+        assertEquals(List.of("24.12.2026,2026-12-24", "23.12.2026,2026-12-23", "20.12.2026,2026-12-20"), read(p, UTC,
+                "SELECT theirs, lites FROM t_reader()"));
+    }
+
     private static void refused(String words, org.junit.jupiter.api.function.Executable read) {
         String said = String.valueOf(assertThrows(DataError.class, read).getMessage());
         assertTrue(said.contains(words), said);

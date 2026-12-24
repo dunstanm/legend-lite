@@ -61,11 +61,11 @@ final class DuckDbDeployedViews extends DeployedViews {
     }
 
     @Override
-    public String answer(List<Made> made, List<Unmade> unmade) {
+    public String answer(List<Made> made, List<Unmade> unmade, List<String> schemas) {
         List<String> rows = known(made, unmade, c -> c);
         String path = "regexp_extract(o.c, " + MARKED + ", 1)";
         rows.add("SELECT " + rows.size() + ", " + path + ", o.s || '.' || o.n, 'left over ' || o.k FROM " + HELD
-                + " AS o WHERE lower(o.s) IN (" + schemas(made).stream().map(this::lower).collect(Collectors.joining(", "))
+                + " AS o WHERE lower(o.s) IN (" + schemas.stream().map(this::lower).collect(Collectors.joining(", "))
                 + ") AND regexp_matches(o.c, " + MARKED + ") AND " + path + " NOT IN (" + paths(made) + ")");
         return "SELECT a." + ANSWER.get(0) + ", a." + ANSWER.get(1) + ", a." + ANSWER.get(2) + " FROM ("
                 + String.join(" UNION ALL ", rows) + ") AS a ORDER BY a.ord, a." + ANSWER.get(1);

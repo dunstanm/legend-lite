@@ -122,28 +122,19 @@ final class SnowflakeDeployedViews extends DeployedViews {
             SqlType.Scalar.BIGINT, "NUMBER", SqlType.Scalar.DOUBLE, "FLOAT", SqlType.Scalar.BOOLEAN, "BOOLEAN",
             SqlType.Scalar.DATE, "DATE", SqlType.Scalar.TIMESTAMP, "TIMESTAMP_NTZ");
 
-    /** {@inheritDoc} Every schema's views and functions asked for first, the last schema's nearest. */
+    /** {@inheritDoc} What the schemas hold is read from the database's own catalog views, which answer nothing for a
+     *  schema that is not there, where {@code SHOW} refuses one. */
     @Override
-    public String answer(List<Made> made, List<Unmade> unmade) {
-        List<String> schemas = schemas(made);
+    public String answer(List<Made> made, List<Unmade> unmade, List<String> schemas) {
         List<String> rows = known(made, unmade, c -> "\"" + c + "\"");
-        StringBuilder asked = new StringBuilder();
-        for (int i = 0; i < schemas.size(); i++) {
-            String schema = schemas.get(i);
-            asked.append(views(schema)).append(" ->> ").append(functions(schema)).append(" ->> ");
-            int functions = 2 * (schemas.size() - i) - 1;
-            rows.add(left(rows.size(), schema, "comment", "view", functions + 1, made));
-            rows.add(left(rows.size(), schema, "description", "function", functions, made));
-        }
-        return asked + "SELECT a.\"" + ANSWER.get(0) + "\", a.\"" + ANSWER.get(1) + "\", a.\"" + ANSWER.get(2) + "\" FROM ("
+        String in = schemas.stream().map(s -> literal(held(s))).collect(Collectors.joining(", "));
+        String path = "REGEXP_SUBSTR(o.\"c\", " + MARKED + ", 1, 1, 'e', 1)";
+        rows.add("SELECT " + rows.size() + ", " + path + ", o.\"s\" || '.' || o.\"n\", 'left over ' || o.\"k\" FROM (SELECT"
+                + " TABLE_SCHEMA AS \"s\", TABLE_NAME AS \"n\", COMMENT AS \"c\", 'view' AS \"k\" FROM INFORMATION_SCHEMA.VIEWS"
+                + " WHERE TABLE_SCHEMA IN (" + in + ") UNION ALL SELECT FUNCTION_SCHEMA, FUNCTION_NAME, COMMENT, 'function'"
+                + " FROM INFORMATION_SCHEMA.FUNCTIONS WHERE FUNCTION_SCHEMA IN (" + in + ")) AS o WHERE " + path + " NOT IN ("
+                + paths(made) + ")");
+        return "SELECT a.\"" + ANSWER.get(0) + "\", a.\"" + ANSWER.get(1) + "\", a.\"" + ANSWER.get(2) + "\" FROM ("
                 + String.join(" UNION ALL ", rows) + ") AS a ORDER BY a.\"ord\", a.\"" + ANSWER.get(1) + "\"";
-    }
-
-    /** The rows of what {@code schema} holds of a {@code kind}, by the mark in its {@code comment}, that no access point
-     *  of {@code made} makes: read from the answer {@code back} statements before. */
-    private String left(int order, String schema, String comment, String kind, int back, List<Made> made) {
-        String path = "REGEXP_SUBSTR(\"" + comment + "\", " + MARKED + ", 1, 1, 'e', 1)";
-        return "SELECT " + order + ", " + path + ", " + literal(held(schema) + ".") + " || \"name\", " + literal("left over "
-                + kind) + " FROM $" + back + " WHERE " + path + " NOT IN (" + paths(made) + ")";
     }
 }

@@ -73,12 +73,14 @@ public final class AccessPointPlanner {
         List<DeployedViews.Made> made = new ArrayList<>();
         List<DeployedViews.Unmade> unmade = new ArrayList<>();
         List<SqlDdl> texts = new ArrayList<>();
+        List<String> schemas = new ArrayList<>();
         for (String name : new LinkedHashSet<>(ctx.findDeployment(deployment).orElseThrow().deployment().deploys())) {
             DataProductDefinition product = ctx.findDataProduct(name).orElse(null);
             if (product == null) {
                 continue;
             }
             String schema = names.schema(name);
+            schemas.add(schema);
             for (Protocol.PAccessPointGroup group : product.dataProduct().accessPointGroups()) {
                 for (Protocol.PLakehouseAccessPoint point : group.accessPoints()) {
                     String path = name + "." + point.id();
@@ -87,7 +89,8 @@ public final class AccessPointPlanner {
                         unmade.add(new DeployedViews.Unmade(path, "its target is " + served));
                         continue;
                     }
-                    texts.add(text(onHistory, deployment, dialect, names, name, schema, point));
+                    texts.add(written("the access point " + path, names.database, () -> text(onHistory, deployment,
+                            dialect, names, name, schema, point)));
                     made.add(made(path, texts.getLast()));
                 }
             }
@@ -103,34 +106,43 @@ public final class AccessPointPlanner {
         for (String schema : new LinkedHashSet<>(made.stream().map(DeployedViews.Made::schema).toList())) {
             steps.add(sent("a schema's making", dialect.render(new SqlDdl.CreateSchema(schema, false)), target));
         }
-        for (RenderedStatement refused : views.othersRefused(made)) {
+        String whole = "the deployment " + deployment;
+        for (RenderedStatement refused : written(whole, names.database, () -> views.othersRefused(made))) {
             steps.add(new ExecutionPlan.Check(PlanMaker.sql(refused, dialect, target)));
         }
         for (int i = 0; i < made.size(); i++) {
-            making(views, texts.get(i), made.get(i), names.database).forEach(statement -> steps.add(sent("a view's making",
-                    statement, target)));
+            SqlDdl text = texts.get(i);
+            DeployedViews.Made its = made.get(i);
+            written("the access point " + its.path(), names.database, () -> making(views, text, its)).forEach(statement ->
+                    steps.add(sent("a view's making", statement, target)));
         }
-        views.tidying(made).forEach(statement -> steps.add(sent("a view's dropping", statement, target)));
+        written(whole, names.database, () -> views.tidying(made)).forEach(statement -> steps.add(sent("a view's dropping",
+                statement, target)));
         steps.add(new ExecutionPlan.TdsResult(ExecutionPlan.TdsResult.Shape.RELATION, DeployedViews.ANSWER.stream().map(c ->
                 new ExecutionPlan.Column(c, "String", new ExecutionPlan.Multiplicity(0, 1), "VARCHAR", null, null, null))
-                .toList(), PlanMaker.sql(new RenderedStatement(views.answer(made, unmade), List.of()), dialect, target)));
+                .toList(), PlanMaker.sql(new RenderedStatement(written(whole, names.database, () -> views.answer(made, unmade,
+                        schemas)), List.of()), dialect, target)));
         return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(steps));
+    }
+
+    /** What {@code work} writes. What its dialect cannot write in a text any session reads is refused in the dialect's
+     *  words, naming {@code what}. */
+    private static <T> T written(String what, String database, java.util.function.Supplier<T> work) {
+        try {
+            return work.get();
+        } catch (DialectCapability refused) {
+            throw new NotImplementedException(what + " is not deployed on " + database + ": " + refused.getMessage());
+        }
     }
 
     private static ExecutionPlan.Node sent(String what, String statement, ExecutionPlan.Target target) {
         return new ExecutionPlan.Effect(PlanMaker.text(what, statement, target), null);
     }
 
-    /** The statements that make {@code text}, {@code made}: what its dialect cannot write in a text any session reads is
-     *  refused in its words, naming the access point. */
-    private static List<String> making(DeployedViews views, SqlDdl text, DeployedViews.Made made, String database) {
-        try {
-            return text instanceof SqlDdl.CreateFunction function ? views.making(function, made)
-                    : views.making((SqlDdl.CreateView) text, made);
-        } catch (DialectCapability refused) {
-            throw new NotImplementedException("the access point " + made.path() + " is not deployed on " + database + ": "
-                    + refused.getMessage());
-        }
+    /** The statements that make {@code text}, {@code made}. */
+    private static List<String> making(DeployedViews views, SqlDdl text, DeployedViews.Made made) {
+        return text instanceof SqlDdl.CreateFunction function ? views.making(function, made)
+                : views.making((SqlDdl.CreateView) text, made);
     }
 
     private static DeployedViews.Made made(String path, SqlDdl text) {

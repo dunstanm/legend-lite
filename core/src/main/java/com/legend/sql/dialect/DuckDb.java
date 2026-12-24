@@ -650,7 +650,7 @@ public class DuckDb extends AnsiSqlRenderer {
             case TODAY -> writer.append(keptText() ? "CAST(make_timestamp(epoch_us(now())) AS DATE)" : "current_date");
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DATE_TRUNC -> dateTruncArm(writer, c);
-            case CURRENT_USER_FN -> writer.append("current_user");
+            case CURRENT_USER_FN -> currentUser(writer, "current_user");
             case IS_DISTINCT_FROM, NULL_SAFE_NOT_EQUAL, NULL_SAFE_EQUAL -> nullSafe(writer, c);
             // its own list equality (item 3's S4: probed on 1.5.6 to agree with the portable form)
             case SAME_IN_ORDER, SAME_IN_ANY_ORDER -> sameLists(writer, c, "list_sort");

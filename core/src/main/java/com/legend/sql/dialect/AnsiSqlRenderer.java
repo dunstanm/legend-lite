@@ -133,6 +133,17 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         return kept != null;
     }
 
+    /** The user a statement runs as, {@code spelled}. Refused in a text the database keeps: a view would answer
+     *  whoever reads it and a function its owner, where a statement of a run answers the user it signs in as. */
+    protected final SqlWriter currentUser(SqlWriter writer, String spelled) {
+        if (kept != null) {
+            throw new DialectCapability("currentUserId() in a view's or a function's text is not built: a view would"
+                    + " answer whoever reads it and a function its owner, where legend-lite answers the user it signs in"
+                    + " as");
+        }
+        return writer.append(spelled);
+    }
+
     /** {@code body} as a text the database keeps: each parameter the argument of its name ({@link #argument}), each
      *  raise its words, a table named with no schema in {@link #keptSchema}. Refused where it would bind a value. */
     protected final String keptText(SqlQuery body, List<com.legend.sql.SqlDdl.Parameter> parameters,
