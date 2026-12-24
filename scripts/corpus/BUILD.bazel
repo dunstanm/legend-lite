@@ -344,6 +344,47 @@ _PARITY = [
     "features.tsv",
 ]
 
+# legend-engine's engine model integration tests (EMIT), the program's floor: the models at the pin listed with their
+# files, and their verdicts on lite (//compatibility/test-runner:emit_verdicts) as rows of their own
+_EMIT_ROWS = "emit-rows.tsv"
+
+py_binary(
+    name = "emit_models",
+    testonly = True,
+    srcs = ["emit_models.py"],
+    deps = ["@pypi//pyyaml"],
+)
+
+run_binary(
+    name = "emit_models_list",
+    testonly = True,
+    srcs = ["@legend_engine_src//:emit_models"],
+    outs = ["emit_models.tsv"],
+    args = [
+        "$(execpath emit_models.tsv)",
+        "$(execpaths @legend_engine_src//:emit_models)",
+    ],
+    tool = ":emit_models",
+    visibility = ["//compatibility/test-runner:__pkg__"],
+)
+
+run_binary(
+    name = "emit_rows",
+    testonly = True,
+    srcs = [
+        "emit_models.tsv",
+        "//compatibility/test-runner:emit_verdicts",
+    ],
+    outs = ["parity_out/" + _EMIT_ROWS],
+    args = [
+        "--write-emit",
+        "$(execpath parity_out/%s)" % _EMIT_ROWS,
+        "$(execpath emit_models.tsv)",
+        "$(execpath //compatibility/test-runner:emit_verdicts)",
+    ],
+    tool = ":parity_write",
+)
+
 py_binary(
     name = "parity_write",
     testonly = True,
@@ -371,7 +412,7 @@ write_source_files(
     name = "update_parity",
     testonly = True,
     diff_test_failure_message = "{{DEFAULT_MESSAGE}}\nThe parity rows moved (scripts/corpus/parity.py): in the diff, < is what the run gives now and > is the pinned line. A line that becomes `same` is the work: update the files. A line that LEAVES `same` is a test whose answer moved: fix it, or bring it to the user (AGENTS.md, the dev loop's step 6).",
-    files = {"parity/" + f: ":parity_out/" + f for f in _PARITY},
+    files = {"parity/" + f: ":parity_out/" + f for f in _PARITY + [_EMIT_ROWS]},
 )
 
 test_suite(
@@ -383,7 +424,7 @@ test_suite(
 py_binary(
     name = "parity",
     srcs = ["parity.py"],
-    data = ["parity/" + f for f in _PARITY],
+    data = ["parity/" + f for f in _PARITY + [_EMIT_ROWS]],
     main = "parity.py",
 )
 

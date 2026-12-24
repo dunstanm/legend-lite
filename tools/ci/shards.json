@@ -323,6 +323,7 @@
     "//pct:pct_sqlite_relation",
     "//scripts/corpus:update_parity_0_test",
     "//scripts/corpus:update_parity_1_test",
+    "//scripts/corpus:update_parity_2_test",
     "//third_party/teavm_classlib:tests"
    ]
   },
@@ -2307,7 +2308,8 @@
   "stress": [
    "//compatibility/test-runner:stress_suites_h2",
    "//scripts/corpus:update_parity_0_test",
-   "//scripts/corpus:update_parity_1_test"
+   "//scripts/corpus:update_parity_1_test",
+   "//scripts/corpus:update_parity_2_test"
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
