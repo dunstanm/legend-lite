@@ -294,6 +294,8 @@ own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.ja
 
 own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java	43
 
+own_corpus.matched:src/test/java/com/legend/integration/EnumerationUnderGroupByTest.java	10
+
 own_corpus.matched:src/test/java/com/legend/integration/FilterThroughJoinsTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/FloatToDecimalIntegrationTest.java	3
