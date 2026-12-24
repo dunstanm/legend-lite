@@ -21,8 +21,12 @@ import java.util.function.Supplier;
  */
 public final class SetBody extends AbstractList<ValueSpecification> implements RandomAccess {
 
-    /** One binding of the instance: a property and the value a row gives it. */
-    public record Line(String property, KeyExpression value) {
+    /**
+     * One binding of the instance: a property and the value a row gives it. {@code column} names the column of the
+     * set's own row the value reads, where the value is that read and nothing more ({@code one}: trusted to hold
+     * exactly one value); null for any other value.
+     */
+    public record Line(String property, KeyExpression value, @Nullable String column, boolean one) {
         public Line {
             Objects.requireNonNull(property, "property");
             Objects.requireNonNull(value, "value");
