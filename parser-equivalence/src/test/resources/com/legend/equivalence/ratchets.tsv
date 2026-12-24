@@ -274,6 +274,8 @@ own_corpus.matched:src/test/java/com/legend/integration/BindingMappingIntegratio
 
 own_corpus.matched:src/test/java/com/legend/integration/CalendarColumnIntegrationTest.java	6
 
+own_corpus.matched:src/test/java/com/legend/integration/ClassOrderFunctionsIntegrationTest.java	6
+
 own_corpus.matched:src/test/java/com/legend/integration/ComputedProjectIntegrationTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/integration/ConvertTimeZoneIntegrationTest.java	6
@@ -304,9 +306,13 @@ own_corpus.matched:src/test/java/com/legend/integration/EdgeSpellingHookTest.jav
 
 own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.java	9
 
+own_corpus.matched:src/test/java/com/legend/integration/EngineShiftTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java	43
 
 own_corpus.matched:src/test/java/com/legend/integration/EnumerationUnderGroupByTest.java	10
+
+own_corpus.matched:src/test/java/com/legend/integration/EqualityOfOptionalValuesIntegrationTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/integration/FilterThroughJoinsTest.java	5
 
@@ -325,6 +331,8 @@ own_corpus.matched:src/test/java/com/legend/integration/IncludeDataSpaceTest.jav
 own_corpus.matched:src/test/java/com/legend/integration/IncludedExtendingSetTest.java	8
 
 own_corpus.matched:src/test/java/com/legend/integration/InheritanceIntegrationTest.java	7
+
+own_corpus.matched:src/test/java/com/legend/integration/InheritanceSetsExpressionTest.java	8
 
 own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrationTest.java	6
 
@@ -401,6 +409,8 @@ own_corpus.matched:src/test/java/com/legend/integration/SQLiteIntegrationTest.ja
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestDocumentsTest.java	54
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestExecutionsTest.java	35
+
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestOwnRuntimeTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestParametersTest.java	17
 
