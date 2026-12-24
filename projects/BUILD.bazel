@@ -88,6 +88,8 @@ PROJECT_DEPS = {
     "pnl-attribution": ["position-keeping", "valuation-core"],
     "product-pricing": ["product-core", "valuation-core"],
     "regulatory-extract": ["client-core", "reference-data", "trade-capture"],
+    # how a curve reads between its points, and what a read moves with: functions alone, over market-data's knots
+    "market-model": ["market-data"],
     "risk-core": ["core-instrument", "core-price", "market-data"],
     "settlement-flow": ["cash-core", "settlement-core"],
     "static-distribution": ["reference-data", "static-core"],
@@ -99,7 +101,7 @@ PROJECT_DEPS = {
     "margin-calc": ["position-keeping", "risk-core"],
     "ops-control": ["custody-recon", "settlement-flow"],
     # payouts, booked cashflows, the business-day table, and what trades are worth: the same design
-    "pricing": ["core-book", "core-calendar", "core-instrument", "market-data", "risk-core", "trade-capture"],
+    "pricing": ["core-book", "core-calendar", "core-instrument", "market-data", "market-model", "risk-core", "trade-capture"],
     "product-catalogue": ["product-pricing", "static-distribution"],
     "trade-surveillance": ["order-execution", "trade-lifecycle"],
     # layer 4
