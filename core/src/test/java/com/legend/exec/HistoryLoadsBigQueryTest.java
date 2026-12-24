@@ -158,10 +158,10 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
                 .collect(Collectors.joining(" UNION ALL ")) + " ORDER BY 1");
     }
 
-    /** {@inheritDoc} Fewer: each takes seconds here. */
+    /** {@inheritDoc} Fewer: each takes many seconds here, and the longest case is to end within CI's time for a job. */
     @Override
     int sent(int random) {
-        return Math.min(random / 5 + 2, 11);
+        return Math.min(random / 5 + 1, 11);
     }
 
     @Override

@@ -486,7 +486,11 @@ genrule(
 
 junit_test(
     name = "guardrails",
-    memory_mb = 1536,
+    # 2560, from 1536 (2026-12-24, the history loads on BigQuery, pull request #566): its first shard ran out of heap
+    # twice in CI and once on a desk. Sampled every 20 s with 3 GB, it keeps 1.2 to 1.4 GB live by its end, on main as
+    # with that change (about 580 MB of it bytes); run with 2048 it passed with 1,523 MB live at its fullest. So 1536
+    # left it no room, and 2048 a quarter
+    memory_mb = 2560,
     # two shards (the CI clean sheet, 2026-12-08: 261 s by wall time; 328 methods, the longest 56 s, and no class
     # checks anything after all its methods ran)
     shard_count = 2,
