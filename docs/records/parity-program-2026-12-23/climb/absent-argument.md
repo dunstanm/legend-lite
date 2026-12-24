@@ -14,7 +14,7 @@ legend-engine on H2).
 null, and one that does not (SQLite, MariaDB, MySQL) reads the text without it. The clamp keeps a start that may be null
 where the text is not. The check asks whether the count is out of range. No SQL size pin rises.
 
-**What is left.** Databricks, Snowflake and MongoDB join the padding by a concatenation that skips a null, as read from
-their dialects; not run.
+**What is left.** BigQuery, ClickHouse, Databricks, Snowflake and MongoDB join the padding by a concatenation that skips a
+null, as read from their dialects; not run.
 
 **Tests.** `AbsentArgumentIntegrationTest`, and `AbsentArgumentPostgresTest` on the embedded Postgres.

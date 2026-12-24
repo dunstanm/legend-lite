@@ -19,7 +19,7 @@ class AbsentArgumentPostgresTest {
     @Test
     void answered() {
         assertEquals(List.of("[alpha, ab, null, alpha]", "[xwaGE=, YWI, null, null]", "[=hello, Ihello, null, =hello]",
-                "[64, 8, null, null]"), AbsentArgumentIntegrationTest.columns(TestBackends.of(DatabaseType.Postgres),
-                "decoded", "tail", "after", "left"));
+                "[64, 8, null, null]", "[waGE=, YWI, null, null]"), AbsentArgumentIntegrationTest.columns(TestBackends.of(DatabaseType.Postgres),
+                "decoded", "tail", "after", "left", AbsentArgumentIntegrationTest.PURE_SUBSTRING));
     }
 }

@@ -27,6 +27,8 @@ class AbsentArgumentIntegrationTest {
             Class a::R
             {
                id: Integer[1];
+               text: String[0..1];
+               from: Integer[0..1];
                decoded: String[0..1];
                tail: String[0..1];
                part: String[0..1];
@@ -35,7 +37,7 @@ class AbsentArgumentIntegrationTest {
                right: Integer[0..1];
             }
             ###Relational
-            Database a::DB ( Table T ( ID INTEGER PRIMARY KEY, S VARCHAR(20), N INTEGER, I INTEGER ) )
+            Database a::DB ( Table T ( ID INTEGER PRIMARY KEY, S VARCHAR(20), N BIGINT, I INTEGER ) )
             ###Mapping
             Mapping a::M
             (
@@ -43,6 +45,8 @@ class AbsentArgumentIntegrationTest {
                {
                   ~mainTable [a::DB]T
                   id: [a::DB]T.ID,
+                  text: [a::DB]T.S,
+                  from: [a::DB]T.N,
                   decoded: decodeBase64([a::DB]T.S),
                   tail: substring([a::DB]T.S, [a::DB]T.N),
                   part: substring([a::DB]T.S, [a::DB]T.N, 2),
@@ -56,6 +60,9 @@ class AbsentArgumentIntegrationTest {
             ###Runtime
             Runtime a::RT { mappings: [ a::M ]; connections: [ a::DB: [ c: a::C ] ]; }
             """;
+
+    /** Pure's own substring, from a 64-bit start. */
+    static final String PURE_SUBSTRING = "text->map(t|$r.from->map(f|$t->substring($f)))";
 
     private static String column(String property) {
         return columns(LaneFloor.backend(), property).get(0);
@@ -85,6 +92,7 @@ class AbsentArgumentIntegrationTest {
         assertEquals("[xwaGE=, YWI, null, null]", column("tail"));
         assertEquals("[xw, YW, null, null]", column("part"));
         assertEquals("[=hello, Ihello, null, =hello]", column("after"));
+        assertEquals("[waGE=, YWI, null, null]", column(PURE_SUBSTRING));
     }
 
     @Test
