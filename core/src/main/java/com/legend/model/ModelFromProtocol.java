@@ -109,18 +109,15 @@ public final class ModelFromProtocol {
 
     /** The char offset each line of {@code text} starts at (line 1 at index 0). */
     private static int[] lineStarts(String text) {
-        List<Integer> starts = new ArrayList<>();
-        starts.add(0);
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) == '\n') {
-                starts.add(i + 1);
+        int[] at = new int[Math.max(16, text.length() / 32)];
+        int n = 1;
+        for (int nl = text.indexOf('\n'); nl >= 0; nl = text.indexOf('\n', nl + 1)) {
+            if (n == at.length) {
+                at = java.util.Arrays.copyOf(at, n * 2);
             }
+            at[n++] = nl + 1;
         }
-        int[] out = new int[starts.size()];
-        for (int i = 0; i < out.length; i++) {
-            out[i] = starts.get(i);
-        }
-        return out;
+        return n == at.length ? at : java.util.Arrays.copyOf(at, n);
     }
 
     /**

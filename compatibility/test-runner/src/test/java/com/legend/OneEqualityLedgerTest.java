@@ -315,8 +315,9 @@ class OneEqualityLedgerTest {
             // filter (ListEncodings), 2026-11-29
             "lowering/EqDistinct.java", 110,
             // an enumeration mapped from a column compared by its source values, from lowering/EnumSourceValues.java
-            // (deleted), 2026-11-29
-            "lowering/EqEnum.java", 112);
+            // (deleted), 2026-11-29; 112 -> 107 (2026-12-24: only an enumeration's CASE is read as a decode, the side it
+            // compares worked out once)
+            "lowering/EqEnum.java", 107);
 
     @Test
     void whatMovedIntoTheEqualityClassesOnlyShrinks() throws IOException {
