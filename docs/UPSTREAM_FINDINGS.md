@@ -2798,6 +2798,17 @@ ERROR CsvRelMid
       The system is trying to get an element at offset 1 where the collection is of size 1
 ```
 
+## F141 — A `~distinct` set cannot be read through an embedded or inlined line, and forgets an embedded join
+
+A relational set with `~distinct` is read from an inner `select distinct` of its own columns, its computed values and the
+keys of its joins, and its joins are made outside it. A line inside an embedded mapping, or of a set inlined with
+`Inline[...]`, is left out of that inner select. So a query that reads the line fails in the database (`Values list
+"root" does not have a column named "KIND"` for `inner ( name: case(...) )` and for `inner() Inline[in1]`; `... named
+"FIRM"` for `inner ( kind: @PF | FIRM.NAME )` and for `firm (...) Otherwise([f1]: @PF)`), and a query that does not read
+it is distinct by less than the mapping says: two rows that differ by the embedded join's key are one. Lite counts the
+line and answers both. Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the model of
+`DistinctMappingIntegrationTest` (`d::Host`, `d::Inlined`) and two more with a join inside the embedded mapping.
+
 ## F160 — A nested Pure set's `~filter` is applied to its parent, or not at all
 
 **A wrong answer, silently, or an error.** Found 2026-12-24 by the model-to-model matrix (`scripts/corpus/m2m_cross.py`).
