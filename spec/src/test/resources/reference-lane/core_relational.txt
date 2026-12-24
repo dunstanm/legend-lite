@@ -5,7 +5,7 @@
 reference functions	12380
 our functions	16713
 our bodies typed	17818
-our bodies FAILED	940
+our bodies FAILED	934
 our sources DROPPED	4
 functions in both	12036
 reference only	344
@@ -819,14 +819,8 @@ meta::relational::tests::groupBy::testVariancePopulation__Boolean_1_
 meta::relational::tests::groupBy::testVarianceSample__Boolean_1_
 meta::relational::tests::json::testResultToJsonStream__Boolean_1_
 meta::relational::tests::mapping::enumeration::model::mapping::employeeTestMappingWithTransposeFunction$class$meta::relational::tests::mapping::enumeration::model::domain::Employee__Employee_MANY_
-meta::relational::tests::mapping::extend::primaryKey::AMappingWithGroupBy$class$meta::relational::tests::mapping::extend::model::A__A_MANY_
 meta::relational::tests::mapping::extend::primaryKey::BMappingWithDistinctAMappingWithGroupBy$class$meta::relational::tests::mapping::extend::model::B__B_MANY_
 meta::relational::tests::mapping::extend::primaryKey::BMappingWithGroupByAMappingWithDistinct$class$meta::relational::tests::mapping::extend::model::B__B_MANY_
-meta::relational::tests::mapping::extend::primaryKey::BMappingWithGroupByAMappingWithGroupBy$class$meta::relational::tests::mapping::extend::model::B__B_MANY_
-meta::relational::tests::mapping::extend::primaryKey::BMappingWithGroupByAMappingWithNothing$class$meta::relational::tests::mapping::extend::model::B__B_MANY_
-meta::relational::tests::mapping::extend::primaryKey::BMappingWithGroupByAMappingWithUserDefinedPrimaryKey$class$meta::relational::tests::mapping::extend::model::B__B_MANY_
-meta::relational::tests::mapping::extend::primaryKey::BMappingWithNothingAMappingWithGroupBy$class$meta::relational::tests::mapping::extend::model::B__B_MANY_
-meta::relational::tests::mapping::extend::primaryKey::BMappingWithUserDefinedPrimaryKeyAMappingWithGroupBy$class$meta::relational::tests::mapping::extend::model::B__B_MANY_
 meta::relational::tests::mapping::groupBy::model::mapping::mft::groupByUnionTestMapping$class$meta::pure::mft::tests::collection::Firm__Firm_MANY_
 meta::relational::tests::mapping::groupBy::model::mapping::mft::groupByUnionTestMapping$class$meta::pure::mft::tests::collection::Person__Person_MANY_
 meta::relational::tests::mapping::inheritance::relational::testFilteringOnColumnsNotInProjectSingleChildStructure__Boolean_1_
