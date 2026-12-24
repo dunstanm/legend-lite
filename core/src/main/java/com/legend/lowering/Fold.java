@@ -1514,6 +1514,15 @@ final class Fold {
 
     static SqlExpr jsonDateWrap(SqlExpr e,
             com.legend.compiler.element.type.Type t) {
+        if (e.type() instanceof com.legend.sql.TypeFact.Typed held
+                && held.type() instanceof com.legend.sql.SqlType.Array) {
+            // a list: each element written as one value is, and an absent list an empty one
+            SqlExpr element = SqlExpr.Column.param("_leaf", e);
+            SqlExpr each = jsonDateWrap(element, t);
+            SqlExpr list = each == element ? e
+                    : ListEncodings.map(e, new SqlExpr.Lambda(List.of("_leaf"), each), false, false, true, false);
+            return SqlExpr.Call.of(SqlFn.COALESCE, list, CanonicalRenderSql.emptyLike(list));
+        }
         if (t == com.legend.compiler.element.type.Type.Primitive.FLOAT) {
             // JUDGING_TWO_MODES §1: a Float-DECLARED JSON leaf converts to
             // DOUBLE once here, keyed by the declared type — the same rule
