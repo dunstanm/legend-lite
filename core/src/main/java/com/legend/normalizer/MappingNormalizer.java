@@ -2234,8 +2234,11 @@ public final class MappingNormalizer {
                 // property, which lite's edition refused at compile, a gap of lite's failing a compile)
                 continue;
             }
+            if (grouped && !(pm instanceof PropertyMapping.Join) && !p.groupedColumns.containsKey(pm.propertyName())) {
+                continue;   // neither a key nor an aggregate: the grouped row has no value of it
+            }
             CtorField cf = translatePmToField(pm, rowBind, tableScope, mainTable, p,
-                    rcm.className(), md, model, !rcm.groupBy().isEmpty());
+                    rcm.className(), md, model, grouped);
             again = putField(fields, again, rcm.propertyMappings(), pm, cf, rcm.className(), model);
         }
         return new RelationalParts(p.expr, rowBind, fields, again);
@@ -2416,11 +2419,11 @@ public final class MappingNormalizer {
                                                ModelBuilder model,
                                                boolean underGroupBy) {
         // Under ~groupBy, every PM (key-matching or aggregate) reads
-        // from the post-groupBy row by its own property name (the
-        // groupBy/agg ColSpec was named after the PM); an enumeration's
-        // holds its code, decoded here.
+        // from the post-groupBy row by its grouped column (a navigation
+        // by its slot); an enumeration's holds its code, decoded here.
         if (underGroupBy) {
-            ValueSpecification read = new AppliedProperty(rowBind, pm.propertyName());
+            ValueSpecification read = new AppliedProperty(rowBind,
+                    pipeline.groupedColumns.getOrDefault(pm.propertyName(), pm.propertyName()));
             return new CtorField(pm.propertyName(), switch (pm) {
                 case PropertyMapping.EnumeratedColumn ec -> translateEnumeratedSource(
                         ec.propertyName(), ec.enumMappingId(), read, md, ownerClassFqn, model);

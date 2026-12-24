@@ -7,5 +7,11 @@ supported under ~groupBy".
 now the code it reads, grouped as any other, and decoded above the grouping. So two codes of one value stay two groups, as
 in legend-engine 4.145.0.
 
-**Tests.** `EnumerationUnderGroupByTest`: a key, an aggregate (`max` of the codes), a key read through a join (legend-engine
-fails on that one), a filter on the value and on the aggregate.
+**One key, several lines.** A key's column was read by the first line that is the key; a second line of it (`code: T.K,
+kind: EnumerationMapping KM: T.K`), or a line that is no key, read a column the grouped row does not have, and the whole
+model failed to compile. Now every line that is the key reads its column, and a line that is neither a key nor an aggregate
+is not mapped: legend-engine compiles the mapping, and only a query of that property fails.
+
+**Tests.** `EnumerationUnderGroupByTest`: a key, an aggregate (`max` of the codes), a key read through a join (where
+legend-engine fails, whatever the set maps, and lite already answered a plain column), a filter on the value and on the
+aggregate, several lines of one key.

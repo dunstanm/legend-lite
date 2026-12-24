@@ -13,13 +13,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** An enumeration's property of a {@code ~groupBy} set: a group is of a code, so two codes of one value are two rows. The
- *  answers are legend-engine 4.145.0's, but the joined key's, which legend-engine fails on. */
+ *  answers are legend-engine 4.145.0's, but of a set grouped by a joined column, whatever it maps, where it fails. */
 class EnumerationUnderGroupByTest extends AbstractDatabaseTest {
 
     private static final String MODEL = """
             ###Pure
             Enum t::Kind { X, Y }
             Class t::T { kind: t::Kind[0..1]; total: Integer[0..1]; n: Integer[1]; top: t::Kind[0..1]; }
+            Class t::W { code: String[0..1]; kind: t::Kind[0..1]; again: String[0..1]; other: String[0..1]; total: Integer[0..1]; }
             Class t::U { kind: t::Kind[0..1]; total: Integer[0..1]; }
             ###Relational
             Database t::DB ( Table T (ID INTEGER PRIMARY KEY, K VARCHAR(5), V INTEGER, P INTEGER) Table P (ID INTEGER PRIMARY KEY, K VARCHAR(5)) Join TP(T.P = P.ID) )
@@ -28,6 +29,9 @@ class EnumerationUnderGroupByTest extends AbstractDatabaseTest {
             (
               *t::T: Relational { ~groupBy([t::DB]T.K) ~mainTable [t::DB]T
                 kind: EnumerationMapping KM: [t::DB]T.K, total: sum([t::DB]T.V), n: count([t::DB]T.ID), top: EnumerationMapping KM: max([t::DB]T.K) }
+              *t::W: Relational { ~groupBy([t::DB]T.K) ~mainTable [t::DB]T
+                code: [t::DB]T.K, kind: EnumerationMapping KM: [t::DB]T.K, again: [t::DB]T.K,
+                other: case(equal([t::DB]T.P, 1), 'one', 'other'), total: sum([t::DB]T.V) }
               *t::U: Relational { ~groupBy([t::DB]@TP | [t::DB]P.K) ~mainTable [t::DB]T kind: EnumerationMapping KM: [t::DB]@TP | [t::DB]P.K, total: sum([t::DB]T.V) }
               t::Kind: EnumerationMapping KM { X: ['A','B'], Y: ['C'] }
             )
@@ -94,5 +98,20 @@ class EnumerationUnderGroupByTest extends AbstractDatabaseTest {
     void aJoinedKey() {
         assertEquals("[[X, 33], [Y, 1], [null, 5]]",
                 rows("t::U.all()->project(~[k: x|$x.kind, t: x|$x.total])"));
+    }
+
+    /** Each line that is the key reads it; one that is neither the key nor an aggregate is not mapped, and refuses only
+     *  the query that reads it, never the model. */
+    @Test
+    void severalLinesOfOneKey() {
+        assertEquals("[[A, X, A, 11], [B, X, B, 20], [C, Y, C, null], [Z, null, Z, 3], [null, null, null, 5]]",
+                rows("t::W.all()->project(~[c: x|$x.code, k: x|$x.kind, a: x|$x.again, t: x|$x.total])"));
+        assertEquals("[[X], [X]]",
+                rows("t::W.all()->filter(x|$x.kind == t::Kind.X)->project(~[k: x|$x.kind])"));
+        assertEquals(List.of(), com.legend.Compiler.compileFailures(MODEL,
+                com.legend.compiler.spec.edition.Edition.LITE));
+        RuntimeException refused = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> rows("t::W.all()->project(~[o: x|$x.other])"));
+        org.junit.jupiter.api.Assertions.assertTrue(refused.getMessage().contains("'other'"), refused.getMessage());
     }
 }
