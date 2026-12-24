@@ -272,6 +272,8 @@ own_corpus.matched:src/test/java/com/legend/integration/CalendarColumnIntegratio
 
 own_corpus.matched:src/test/java/com/legend/integration/ComputedProjectIntegrationTest.java	14
 
+own_corpus.matched:src/test/java/com/legend/integration/ConvertTimeZoneIntegrationTest.java	6
+
 own_corpus.matched:src/test/java/com/legend/integration/CsvJsonColumnTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationTest.java	2
