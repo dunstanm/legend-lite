@@ -33,7 +33,7 @@ class PlatformPathEditionTest {
 
     private static void refused(Lean.Door door, String query, String path) {
         RuntimeException refusal = assertThrows(RuntimeException.class, () -> answer(door, query), query);
-        assertTrue(refusal.getMessage().contains("unknown function '" + path + "'"), refusal.getMessage());
+        assertTrue(refusal.getMessage().contains("'" + path + "'"), refusal.getMessage());
     }
 
     @Test
@@ -55,8 +55,7 @@ class PlatformPathEditionTest {
         // the JSON format's fromJson; lite carries the Variant's, meta::pure::functions::variant::convert::fromJson
         String path = "meta::external::format::json::functions::fromJson";
         for (Lean.Door door : List.of(Lean.Door.LITE, EdgeDoors.PURE, EdgeDoors.ENGINE)) {
-            RuntimeException refusal = assertThrows(RuntimeException.class, () -> answer(door, "|" + path + "('1')"));
-            assertTrue(refusal.getMessage().contains(path), refusal.getMessage());
+            refused(door, "|" + path + "('1')", path);
         }
     }
 

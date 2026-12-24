@@ -940,7 +940,7 @@ final class Typer {
         }
         AppliedFunction named = Calls.renamed(af, af.function().substring(af.function().lastIndexOf("::") + 2),
                 af.parameters());
-        return named.referents().isEmpty() ? af : named;
+        return com.legend.compiler.ResolvedNames.referents(named).isEmpty() ? af : named;
     }
 
     /**
