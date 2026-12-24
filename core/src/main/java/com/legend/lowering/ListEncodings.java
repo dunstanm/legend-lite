@@ -149,21 +149,6 @@ final class ListEncodings {
                 ValueCollections.isCollectionMapper(m.mapper()) || manyValued);
     }
 
-    /** {@code value}, what {@code branch} of {@code choice} answers, as a list where the {@code if} answers one: its one
-     *  value as a list of it, no value as none. */
-    static SqlExpr branch(com.legend.compiler.spec.typed.TypedIf choice,
-            com.legend.compiler.spec.typed.TypedSpec branch, SqlExpr value) {
-        if (!choice.info().multiplicity().isMany() || branch.info().multiplicity().isMany()
-                || !choice.info().type().equals(branch.info().type())) {
-            return value;
-        }
-        SqlExpr one = PureSql.asList(value, false);
-        return branch.info().multiplicity() instanceof com.legend.compiler.element.type.Multiplicity.Bounded b
-                && b.lower() == 0 && !(value instanceof SqlExpr.NullLit)
-                ? new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.IS_NULL, value),
-                        new SqlExpr.NullLit())), one, SqlExpr.Reason.CARRIER) : one;
-    }
-
     static SqlExpr map(SqlExpr src, SqlExpr lam, boolean srcOne,
             boolean srcNullable, boolean resultOne, boolean collectionMapper) {
         boolean alreadyList = src instanceof SqlExpr.ArrayLit

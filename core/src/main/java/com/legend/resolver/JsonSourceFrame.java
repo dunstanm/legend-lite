@@ -10,6 +10,7 @@ import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedCast;
+import com.legend.compiler.spec.typed.TypedCollection;
 import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedIf;
 import com.legend.compiler.spec.typed.TypedNativeCall;
@@ -171,8 +172,10 @@ final class JsonSourceFrame {
         return new TypedIf(new TypedNativeCall(fn(ctx, com.legend.builtin.Pure.IS_TRUE__BOOLEAN_01.qualifiedName(), 1),
                         List.of(isList), new ExprType(Type.Primitive.BOOLEAN, one)),
                 new TypedCast(json, element, many, com.legend.builtin.Pure.AT_VARIANT_CONVERT_TO_MANY.get(0)),
-                java.util.Optional.of(new TypedCast(json, element,
-                        new ExprType(element, Multiplicity.Bounded.ZERO_ONE), TypedCast.PURE_CAST)), many);
+                java.util.Optional.of(new TypedNativeCall(
+                        fn(ctx, com.legend.builtin.Pure.CONCATENATE__T_MANY__T_MANY.qualifiedName(), 2),
+                        List.of(new TypedCast(json, element, new ExprType(element, Multiplicity.Bounded.ZERO_ONE),
+                                TypedCast.PURE_CAST), new TypedCollection(List.of(), many)), many)), many);
     }
 
     private static TypedFunction fn(ModelContext ctx, String fqn, int arity) {

@@ -4671,9 +4671,9 @@ public final class Lowerer {
                 // MixedEncoding.lubCase — the mixed-kind discipline.
                 yield LeanRules.ofFlatCase(MixedEncoding.lubCase(i.info().type(), thenB, elseB,
                         asCondition(i.condition(), () -> scalar(i.condition(), columns)),
-                        ListEncodings.branch(i, thenB, scalar(thenB, columns)),
+                        scalar(thenB, columns),
                         elseB == null ? new SqlExpr.NullLit()
-                                : ListEncodings.branch(i, elseB, scalar(elseB, columns))));
+                                : scalar(elseB, columns)));
             }
 
             // An enum VALUE in scalar position renders as its name string

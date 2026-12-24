@@ -1972,7 +1972,8 @@ public final class MappingNormalizer {
         return Calls.platform("if", List.of(
                 Calls.platform("isTrue", List.of(Calls.exact(Pure.Lite.IS_KIND, List.of(json, new CString("list"))))),
                 new LambdaFunction(List.of(), List.of(Calls.platform("toMany", List.of(json, element)))),
-                new LambdaFunction(List.of(), List.of(Calls.platform("to", List.of(json, element))))));
+                new LambdaFunction(List.of(), List.of(Calls.platform("concatenate", List.of(
+                        Calls.platform("to", List.of(json, element)), new PureCollection(List.of())))))));
     }
 
     /** Whether {@code prop} holds a list of plain values (an object's are the walls' of a class-typed read). */
