@@ -51,9 +51,10 @@ final class GraphFetchChecker {
                 .findFirst().orElseThrow(() -> new TypeInferenceException(
                         "no registered 'graphFetchChecked' overload accepts "
                         + arity + " argument(s)"));
-        return new TypedGraphFetch(c.source(), c.tree(),
-                new ExprType(sig.returnType(), sig.returnMultiplicity()),
-                true);
+        Bindings b = new Bindings();
+        t.kernel().unify(sig.parameters().get(0).type(), c.source().info().type(), b);
+        Type answer = t.kernel().resolve(sig.returnType(), b);
+        return new TypedGraphFetch(c.source(), c.tree(), new ExprType(answer, sig.returnMultiplicity()), true);
     }
 
     static TypedSpec serialize(Typer t, AppliedFunction af, Env env) {
@@ -107,8 +108,7 @@ final class GraphFetchChecker {
         rootSubTypes(tree);
         // serialize over a CHECKED projection: the tree validates against
         // the FETCHED class (the Checked carrier is envelope-only)
-        Type srcType = source instanceof TypedGraphFetch gf && gf.checked()
-                ? gf.source().info().type() : source.info().type();
+        Type srcType = objectsOf(t, source.info().type());
         if (!(srcType instanceof Type.ClassType ct)) {
             throw new TypeInferenceException(fn + " requires a class-typed source, got "
                     + srcType.typeName());
@@ -121,6 +121,18 @@ final class GraphFetchChecker {
                     com.legend.error.CompileKind.MISSING, List.of("class", tree.className()));
         }
         return new Checked(source, validate(t, ct.fqn(), tree.subTrees(), tree.subTypeTrees(), fn, env));
+    }
+
+    /** The type of the objects in {@code fetched}: those of a checked graph fetch stand inside what it is declared to
+     *  answer, {@code Checked<T>}. */
+    private static Type objectsOf(Typer t, Type fetched) {
+        var checked = t.formCandidates(CoreFn.GRAPH_FETCH_CHECKED, 2).getFirst();
+        if (!(fetched instanceof Type.GenericType) || !t.kernel().accepts(checked.returnType(), fetched)) {
+            return fetched;
+        }
+        Bindings b = new Bindings();
+        t.kernel().unify(checked.returnType(), fetched, b);
+        return t.kernel().resolve(checked.parameters().get(0).type(), b);
     }
 
     /** A tree written as a VALUE ({@link com.legend.compiler.spec.typed.TypedGraphTreeValue}): legend-engine's
