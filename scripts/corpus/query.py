@@ -214,7 +214,7 @@ class Agg(tuple):
 
       args    the aggregate's arguments after the collection: `percentile(0.5)`, `joinStrings(',')`
       pair    a second source alias, for an aggregate over pairs: the map is `mapper($x.src, $x.pair)`
-      mapper  `rowMapper` or `wavgRowMapper` (meta::pure::functions::math::mathUtility), with `pair`
+      mapper  `rowMapper` or `wavgRowMapper` (emit._PAIR_MAPPERS), with `pair`
       then    steps (query.Apply's) applied to the aggregate's result: `->greaterThan(t)` compares an inexact one
       ret     the Pure type of the column, the last step's result
 
