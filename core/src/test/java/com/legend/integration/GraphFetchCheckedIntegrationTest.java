@@ -314,6 +314,27 @@ class GraphFetchCheckedIntegrationTest {
                 "a null to-one child is skipped: " + json);
     }
 
+    /** What a constraint says of itself is in its defect: its external id, level and message. */
+    @Test
+    void aDefectHasWhatItsConstraintSays() {
+        Lean.Result r = Lean.run(MODEL.replace("posInt: $this.sInt > 0,", """
+                posInt
+                (
+                  ~externalId: 'EDGE-1'
+                  ~function: $this.sInt > 0
+                  ~enforcementLevel: Warn
+                  ~message: 'edge ' + $this.id->toString() + ' is not positive'
+                ),
+                """), """
+                test::Edge.all()->filter(e | $e.id == 2)
+                    ->graphFetchChecked(#{test::Edge {id}}#)
+                    ->serialize(#{test::Edge {id}}#)
+                """, "test::RT", conn);
+        assertTrue(r.json().contains("{\"id\":\"posInt\",\"externalId\":\"EDGE-1\","
+                + "\"message\":\"edge 2 is not positive\",\"enforcementLevel\":\"Warn\","), r.json());
+        assertTrue(r.json().contains("{\"id\":\"nonEmptyStr\",\"externalId\":null,"), r.json());
+    }
+
     /** A to-many property with NO values serializes as Pure's empty list, {@code []} (legend-engine's graph fetch
      *  serialization of an empty to-many), never as {@code null}: the homework README §9's finding ('lite's JSON
      *  writes an absent to-many property as null'), probed here at track F (2026-10-29) -- firm 2 has no address. */

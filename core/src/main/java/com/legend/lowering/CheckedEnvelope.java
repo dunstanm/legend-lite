@@ -124,7 +124,7 @@ final class CheckedEnvelope {
                 new SqlExpr.StringLit("id"),
                 new SqlExpr.StringLit(cc.id()),
                 new SqlExpr.StringLit("externalId"),
-                new SqlExpr.NullLit(),
+                cc.externalId() == null ? new SqlExpr.NullLit() : new SqlExpr.StringLit(cc.externalId()),
                 new SqlExpr.StringLit("message"), msg,
                 new SqlExpr.StringLit("enforcementLevel"),
                 new SqlExpr.StringLit(cc.level()),
