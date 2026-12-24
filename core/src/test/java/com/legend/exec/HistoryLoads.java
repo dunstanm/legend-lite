@@ -1002,7 +1002,7 @@ abstract class HistoryLoads {
             return;
         }
         Db database = database();
-        String kept = "Snapshot<CSV> writeMode=BatchMilestoned";
+        String kept = "Snapshot<" + HEADED + "> writeMode=BatchMilestoned";
         new Project(database, "t::Snap", kept, "[ T( ID: BigInt[1], N: BigInt[1] ) pk=[ ID ]; ]", "").load(null, "T",
                 "ID,N\n1,1\n");
         Map<String, String> changed = Map.of(

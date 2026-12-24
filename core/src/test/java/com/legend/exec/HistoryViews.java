@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *  database computes, so a refresh lands what a load of a file of those rows would land. */
 abstract class HistoryViews {
 
-    private static final String FEED = "Snapshot<CSV> writeMode=BatchMilestoned";
+    private static final String FEED = "Snapshot<" + HistoryLoads.HEADED + "> writeMode=BatchMilestoned";
     private static final String OVERWRITE = " preprocessors=[ OverwriteOnSnapshot ]";
     private static final String OWN = "->select(~[P, ID, N, NAME, AT, PX])";
 

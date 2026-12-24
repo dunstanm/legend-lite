@@ -57,7 +57,7 @@ class DeployCommandTest {
         model = dir.resolve("model");
         file("model/desk/trades.pure", """
                 ###Lakehouse
-                Ingest desk::Trades Delta<CSV> writeMode=AppendOnly
+                Ingest desk::Trades Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=AppendOnly
                 [ TRADES( ID: Varchar(20)[1], VENUE: Varchar(8), QTY: BigInt ) pk=[ ID ]; ]
                 Deployment desk::OnFile { deploys: [ desk::Desk ]; history: desk::File; }
                 Deployment desk::OnServer { deploys: [ desk::Desk ]; history: desk::Server; }

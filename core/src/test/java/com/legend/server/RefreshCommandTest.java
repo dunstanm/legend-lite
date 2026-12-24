@@ -58,7 +58,7 @@ class RefreshCommandTest {
         model = dir.resolve("model");
         file("model/desk/trades.pure", """
                 ###Lakehouse
-                Ingest desk::Trades Delta<CSV> writeMode=AppendOnly
+                Ingest desk::Trades Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=AppendOnly
                 [ TRADES( ID: Varchar(20)[1], VENUE: Varchar(8), QTY: BigInt ) pk=[ ID ]; ]
                 Ingest desk::Views Snapshot<CSV>
                 [ BY_VENUE( |#I{desk::Trades.TRADES}#->groupBy(~VENUE, ~QTY: t | $t.QTY : q | $q->sum()) ) pk=[ VENUE ]

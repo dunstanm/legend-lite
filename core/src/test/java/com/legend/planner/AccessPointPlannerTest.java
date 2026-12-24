@@ -45,7 +45,7 @@ class AccessPointPlannerTest {
     private static ModelContext model(String history, String points, String deployment) {
         return Compiler.compileModel("""
                 ###Lakehouse
-                Ingest t::Trades Snapshot<CSV> writeMode=BatchMilestoned
+                Ingest t::Trades Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
                 [ TRADE( ID: BigInt[1], VENUE: Varchar(8), QTY: Double, DAY: StrictDate, SEEN: Timestamp ) pk=[ ID ]; ]
                 Deployment t::On { %s }
 

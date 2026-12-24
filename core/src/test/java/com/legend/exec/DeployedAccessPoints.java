@@ -220,10 +220,10 @@ abstract class DeployedAccessPoints {
         Project(Db database, String points, @com.legend.base.Nullable String side) {
             ctx = Compiler.compileModel("""
                     ###Lakehouse
-                    Ingest %1$s::Trades Snapshot<CSV> writeMode=BatchMilestoned %2$s
+                    Ingest %1$s::Trades Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned %2$s
                     [ TRADE( ID: BigInt[1], VENUE: Varchar(8), QTY: Double, DAY: StrictDate, PX: Decimal(18,4), SEEN: Timestamp,
                         OK: Boolean ) pk=[ ID ]; ]
-                    Ingest %1$s::Ticks Snapshot<CSV> writeMode=BatchMilestoned %2$s
+                    Ingest %1$s::Ticks Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned %2$s
                     [ TICK( TS: Timestamp[1], SYMBOL: Varchar(8)[1], DATA: Variant ) pk=[ TS, SYMBOL ]; ]
                     Deployment %1$s::On
                     { deploys: [ %1$s::Desk%5$s ]; history: %1$s::History keep [ appended: all, milestoned: versions ]; }
