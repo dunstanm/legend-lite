@@ -2180,17 +2180,29 @@ public final class MappingNormalizer {
         // the main table; slot-carrying distinct mappings stay the
         // H3-pending wall downstream.
         if (rcm.distinct()) {
-            // a line that computes its value is distinct by the value, not by the columns it is computed from: the
-            // values are computed beneath the distinct, and the constructor reads them back
-            Map<String, ValueSpecification> scope = new LinkedHashMap<>();
-            scope.put(mainTable, rowBind);
-            seedAliasScope(scope, p, rowBind, mainTable);
             List<ColSpec> values = new ArrayList<>();
-            distinctValues(rcm.propertyMappings(), scope, rowBind, p, values);
-            Set<String> mappedCols = new LinkedHashSet<>(joinKeys);
+            Set<String> mappedCols = new LinkedHashSet<>();
             boolean plainColumns = p.aliasToTargetTable.isEmpty();
-            for (PropertyMapping pm : rcm.propertyMappings()) {
-                plainColumns &= collectMappedColumns(pm, mappedCols);
+            if (grouped) {
+                // the grouped row holds each line's value under its property's name, and a join's key under its key's
+                Map<String, String> keys = GroupBySynthesis.groupedKeyColumnNames(rcm, mainTable);
+                joinKeys.forEach(key -> mappedCols.add(keys.getOrDefault(key, key)));
+                for (PropertyMapping pm : rcm.propertyMappings()) {
+                    if (!(pm instanceof PropertyMapping.Join)) {
+                        mappedCols.add(pm.propertyName());
+                    }
+                }
+            } else {
+                // a line that computes its value is distinct by the value, not by the columns it is computed from: the
+                // values are computed beneath the distinct, and the constructor reads them back
+                Map<String, ValueSpecification> scope = new LinkedHashMap<>();
+                scope.put(mainTable, rowBind);
+                seedAliasScope(scope, p, rowBind, mainTable);
+                distinctValues(rcm.propertyMappings(), scope, rowBind, p, values);
+                mappedCols.addAll(joinKeys);
+                for (PropertyMapping pm : rcm.propertyMappings()) {
+                    plainColumns &= collectMappedColumns(pm, mappedCols);
+                }
             }
             if (values.isEmpty() && plainColumns && !mappedCols.isEmpty()) {
                 List<ColSpec> cols = mappedCols.stream()

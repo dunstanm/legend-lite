@@ -12,6 +12,9 @@ enumeration counts by its code: two codes of one value are two rows.
 
 **What changed.** The values are computed beneath the distinct and read back above it. The joins' keys are in it.
 
+**What is refused more.** A set one of whose lines lite cannot compute is refused at every query of it, not only where the
+line is read: without the value, which rows are one is not known.
+
 **What is left.** Legend-engine refuses a graph fetch of such a set ("Store distinct not allowed in graph fetch flow"); lite
 answers it, as before.
 

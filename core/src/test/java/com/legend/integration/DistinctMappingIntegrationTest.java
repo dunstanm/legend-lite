@@ -135,6 +135,19 @@ class DistinctMappingIntegrationTest {
     }
 
     @Test
+    @DisplayName("a grouped set is distinct by its groups' values")
+    void byAGroupsValues() {
+        String grouped = MODEL.replace("FILTER", "").replace("*d::Person: Relational {  ~distinct ~mainTable [d::DB]PERSON"
+                + " id: [d::DB]PERSON.GRP,\n    name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') }",
+                "*d::Person: Relational { ~distinct ~groupBy([d::DB]PERSON.KIND) ~mainTable [d::DB]PERSON"
+                + " id: count([d::DB]PERSON.ID), name: max([d::DB]PERSON.KIND) }");
+        org.junit.jupiter.api.Assertions.assertTrue(grouped.contains("~groupBy"));
+        assertEquals("[[1, D], [1, E], [1, EX], [1, null], [2, C]]", Lean.run(grouped,
+                "d::Person.all()->project(~[id: x|$x.id, name: x|$x.name])", "d::RT", connection).rows().stream()
+                .map(String::valueOf).sorted().toList().toString());
+    }
+
+    @Test
     @DisplayName("an association read from either end is distinct by its key too")
     void byAnAssociationsKey() {
         assertEquals("[[other, Acme], [other, Bolt], [other, Bolt], [other, null], [staff, Acme]]",
