@@ -27,7 +27,6 @@ class ServiceTestStoresTest {
             Database local::Firms
             (
                 Table FIRM (ID INTEGER PRIMARY KEY, LEGAL VARCHAR(32))
-                %s
             )
             ###Mapping
             Mapping local::M
@@ -45,36 +44,37 @@ class ServiceTestStoresTest {
             Runtime local::RT { mappings: [ local::M ]; connections: [ local::People: [ people: local::PeopleConn ],
                 local::Firms: [ firms: local::FirmsConn ] ]; }
             ###Service
+            Service local::Up
+            {
+              pattern: '/Up'; documentation: '';
+              execution: Single
+              {
+                query: |local::Person.all()->graphFetch(#{ local::Person { name, firm { legal } } }#)->serialize(#{ local::Person { name, firm { legal } } }#);
+                mapping: local::M; runtime: local::RT;
+              }
+              testSuites: [ s: {
+                data: [ connections: [
+                  people: Relational #{ default.PERSON: 'ID,NAME,FIRM\\n1,Ann,1\\n2,Bob,\\n3,Cy,1\\n4,Di,9\\n5,Ed,2\\n'; }#,
+                  firms: Relational #{ default.FIRM: 'ID,LEGAL\\n1,Acme\\n2,\\n3,Idle\\n'; }# ] ]
+                tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{
+                  contentType: 'application/json'; data: '[{"name":"Ann","firm":{"legal":"Acme"}},{"name":"Bob","firm":null},{"name":"Cy","firm":{"legal":"Acme"}},{"name":"Di","firm":null},{"name":"Ed","firm":{"legal":null}}]'; }#; }# ] } ] } ]
+            }
+            Service local::Down
+            {
+              pattern: '/Down'; documentation: '';
+              execution: Single
+              {
+                query: |local::Firm.all()->graphFetch(#{ local::Firm { id, staff { name } } }#)->serialize(#{ local::Firm { id, staff { name } } }#);
+                mapping: local::M; runtime: local::RT;
+              }
+              testSuites: [ s: {
+                data: [ connections: [
+                  firms: Relational #{ default.FIRM: 'ID,LEGAL\\n1,Acme\\n2,\\n3,Idle\\n'; }#,
+                  people: Relational #{ default.PERSON: 'ID,NAME,FIRM\\n1,Ann,1\\n2,Bob,\\n3,Cy,1\\n4,Di,9\\n5,Ed,2\\n'; }# ] ]
+                tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{
+                  contentType: 'application/json'; data: '[{"id":1,"staff":[{"name":"Ann"},{"name":"Cy"}]},{"id":2,"staff":[{"name":"Ed"}]},{"id":3,"staff":[]}]'; }#; }# ] } ] } ]
+            }
             """;
-
-    private static final String PEOPLE =
-            "people: Relational #{ default.PERSON: 'ID,NAME,FIRM\\n1,Ann,1\\n2,Bob,\\n3,Cy,1\\n4,Di,9\\n5,Ed,2\\n'; }#";
-    private static final String FIRMS = "firms: Relational #{ default.FIRM: 'ID,LEGAL\\n1,Acme\\n2,\\n3,Idle\\n'; }#";
-
-    private static final String UP = service("Up", "local::Person", "name, firm { legal }", PEOPLE + ", " + FIRMS,
-            "[{\"name\":\"Ann\",\"firm\":{\"legal\":\"Acme\"}},{\"name\":\"Bob\",\"firm\":null},"
-                    + "{\"name\":\"Cy\",\"firm\":{\"legal\":\"Acme\"}},{\"name\":\"Di\",\"firm\":null},"
-                    + "{\"name\":\"Ed\",\"firm\":{\"legal\":null}}]");
-    private static final String DOWN = service("Down", "local::Firm", "id, staff { name }", FIRMS + ", " + PEOPLE,
-            "[{\"id\":1,\"staff\":[{\"name\":\"Ann\"},{\"name\":\"Cy\"}]},{\"id\":2,\"staff\":[{\"name\":\"Ed\"}]},"
-                    + "{\"id\":3,\"staff\":[]}]");
-
-    private static String service(String name, String root, String tree, String data, String expected) {
-        return """
-                Service local::%s
-                {
-                  pattern: '/%s'; documentation: '';
-                  execution: Single
-                  {
-                    query: |%s.all()->graphFetch(#{ %s { %s } }#)->serialize(#{ %s { %s } }#);
-                    mapping: local::M; runtime: local::RT;
-                  }
-                  testSuites: [ s: { data: [ connections: [ %s ] ]
-                    tests: [ t: { serializationFormat: PURE; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{
-                      contentType: 'application/json'; data: '%s'; }#; }# ] } ] } ]
-                }
-                """.formatted(name, name, root, root, tree, root, tree, data, expected);
-    }
 
     private static List<String> verdicts(String model, ServiceTestRunner.Sessions sessions) {
         try (ServiceTestRunner runner = new ServiceTestRunner(Compiler.compileModel(model),
@@ -86,17 +86,19 @@ class ServiceTestStoresTest {
 
     @Test
     void eachStoreIsReadFromItsOwnData() {
-        String model = MODEL.formatted("") + UP + DOWN;
         for (ServiceTestRunner.Sessions sessions : ServiceTestRunner.Sessions.values()) {
-            assertEquals(List.of("local::Up", "local::Down"), verdicts(model, sessions));
+            assertEquals(List.of("local::Up", "local::Down"), verdicts(MODEL, sessions));
         }
     }
 
     @Test
     void aTableTwoOfTheStoresDeclareIsRefused() {
-        String model = MODEL.formatted("Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(32))") + UP;
-        assertEquals(List.of("local::Up: refused by name: the test data of local::People holds the table default.PERSON,"
-                + " which local::Firms declares too: the test runtime keeps both stores in one database"),
+        String model = MODEL.replace("Table FIRM (", "Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) Table FIRM (");
+        assertEquals(List.of(
+                "local::Up: refused by name: the test data of local::People holds the table default.PERSON, which"
+                        + " local::Firms declares too: the test runtime keeps both stores in one database",
+                "local::Down: refused by name: the test data of local::People holds the table default.PERSON, which"
+                        + " local::Firms declares too: the test runtime keeps both stores in one database"),
                 verdicts(model, ServiceTestRunner.Sessions.FRESH_PER_TEST));
     }
 }
