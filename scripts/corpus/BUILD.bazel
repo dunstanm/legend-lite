@@ -7,10 +7,10 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//core:stress.bzl", "LINKED_PROJECTS", "STRESS_GENERATED")
 load("//tools/guards:defs.bzl", "guards_package")
 
-# THE STRESS-CORPUS GENERATORS (spike S5). Twenty-five committed files in
+# THE STRESS-CORPUS GENERATORS (spike S5). Twenty-six committed files in
 # core/src/test/resources/stress are their outputs (core/stress.bzl's STRESS_GENERATED);
 # //core:update_stress_corpus writes them back and diff-tests them. Every input is declared: the
-# hand-written stress sources (//core:stress_sources -- the generated twenty-five excluded), the
+# hand-written stress sources (//core:stress_sources -- the generated twenty-six excluded), the
 # linked projects, and the hand-written queries 92 is generated from.
 
 # Every corpus module: the gates' library (the generators run on their own closures, below). Stdlib only, except
@@ -62,6 +62,7 @@ py_library(
         "taxonomy.py",
         "tomany.py",
         "unreached.py",
+        "view_cross.py",
         "views.py",
         "vocab.py",
     ],
@@ -119,6 +120,7 @@ _BUILD_MODULES = [
     "taxonomy",
     "tomany",
     "unreached",
+    "view_cross",
     "views",
     "vocab",
 ]

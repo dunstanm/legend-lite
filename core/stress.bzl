@@ -34,6 +34,7 @@ STRESS_GENERATED = {
     "99-trader-services.pure": "stress",
     "99-typed-services.pure": "stress",
     "99-unreached-services.pure": "stress",
+    "99-view-cross-services.pure": "stress",
     "99-vocab-services.pure": "stress",
 }
 

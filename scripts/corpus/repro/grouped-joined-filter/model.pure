@@ -1,0 +1,423 @@
+// A `~groupBy` beside a `~filter` that goes through a join.
+//
+// legend-engine 4.145.0 (F164): the GROUP BY is not written, and the database refuses the statement ("Column "root.KIND"
+// must be in the GROUP BY list"): GroupedJoined, a view, and GroupedClassJoined, a class mapping. With an (INNER) join
+// both pass, and so do the same filter without a group (Filtered) and a group with a filter of its own table (Grouped).
+// Navigating, a view whose filter reads the join in its condition, fails at plan generation: "BRANCH not found in
+// unionBase, root, subselect".
+Class demo::KindTotal
+{
+  kind: String[1];
+  total: Integer[0..1];
+}
+
+###Relational
+Database demo::DB
+(
+  Table ACCOUNT (ID VARCHAR(8) PRIMARY KEY, KIND VARCHAR(8), BALANCE INTEGER, STATUS VARCHAR(8), BRANCH VARCHAR(8))
+  Table BRANCH (ID VARCHAR(8) PRIMARY KEY, CITY VARCHAR(16))
+  Join Account_Branch (ACCOUNT.BRANCH = BRANCH.ID)
+  Filter Open (ACCOUNT.STATUS = 'OPEN')
+  Filter InParis (BRANCH.CITY = 'Paris')
+  Filter AcrossTheJoin ((@Account_Branch | BRANCH.CITY) = 'Paris')
+  View Filtered
+  (
+    ~filter [demo::DB]@Account_Branch | [demo::DB]InParis
+    id: ACCOUNT.ID PRIMARY KEY,
+    kind: ACCOUNT.KIND,
+    total: ACCOUNT.BALANCE
+  )
+  View Grouped
+  (
+    ~filter [demo::DB]Open
+    ~groupBy (ACCOUNT.KIND)
+    kind: ACCOUNT.KIND PRIMARY KEY,
+    total: sum(ACCOUNT.BALANCE)
+  )
+  View GroupedJoined
+  (
+    ~filter [demo::DB]@Account_Branch | [demo::DB]InParis
+    ~groupBy (ACCOUNT.KIND)
+    kind: ACCOUNT.KIND PRIMARY KEY,
+    total: sum(ACCOUNT.BALANCE)
+  )
+  View GroupedJoinedInner
+  (
+    ~filter [demo::DB](INNER) @Account_Branch | [demo::DB]InParis
+    ~groupBy (ACCOUNT.KIND)
+    kind: ACCOUNT.KIND PRIMARY KEY,
+    total: sum(ACCOUNT.BALANCE)
+  )
+  View Navigating
+  (
+    ~filter [demo::DB]AcrossTheJoin
+    id: ACCOUNT.ID PRIMARY KEY,
+    kind: ACCOUNT.KIND,
+    total: ACCOUNT.BALANCE
+  )
+)
+
+###Mapping
+Mapping demo::FilteredMapping
+(
+  *demo::KindTotal: Relational
+  {
+    ~primaryKey ([demo::DB]Filtered.id)
+    ~mainTable [demo::DB]Filtered
+    kind: [demo::DB]Filtered.kind,
+    total: [demo::DB]Filtered.total
+  }
+)
+
+Mapping demo::GroupedMapping
+(
+  *demo::KindTotal: Relational
+  {
+    ~primaryKey ([demo::DB]Grouped.kind)
+    ~mainTable [demo::DB]Grouped
+    kind: [demo::DB]Grouped.kind,
+    total: [demo::DB]Grouped.total
+  }
+)
+
+Mapping demo::GroupedJoinedMapping
+(
+  *demo::KindTotal: Relational
+  {
+    ~primaryKey ([demo::DB]GroupedJoined.kind)
+    ~mainTable [demo::DB]GroupedJoined
+    kind: [demo::DB]GroupedJoined.kind,
+    total: [demo::DB]GroupedJoined.total
+  }
+)
+
+Mapping demo::GroupedJoinedInnerMapping
+(
+  *demo::KindTotal: Relational
+  {
+    ~primaryKey ([demo::DB]GroupedJoinedInner.kind)
+    ~mainTable [demo::DB]GroupedJoinedInner
+    kind: [demo::DB]GroupedJoinedInner.kind,
+    total: [demo::DB]GroupedJoinedInner.total
+  }
+)
+
+Mapping demo::NavigatingMapping
+(
+  *demo::KindTotal: Relational
+  {
+    ~primaryKey ([demo::DB]Navigating.id)
+    ~mainTable [demo::DB]Navigating
+    kind: [demo::DB]Navigating.kind,
+    total: [demo::DB]Navigating.total
+  }
+)
+
+Mapping demo::GroupedClassJoinedMapping
+(
+  *demo::KindTotal: Relational
+  {
+    ~filter [demo::DB]@Account_Branch | [demo::DB]InParis
+    ~groupBy ([demo::DB]ACCOUNT.KIND)
+    ~primaryKey ([demo::DB]ACCOUNT.KIND)
+    ~mainTable [demo::DB]ACCOUNT
+    kind: [demo::DB]ACCOUNT.KIND,
+    total: sum([demo::DB]ACCOUNT.BALANCE)
+  }
+)
+
+Mapping demo::GroupedClassJoinedInnerMapping
+(
+  *demo::KindTotal: Relational
+  {
+    ~filter [demo::DB](INNER) @Account_Branch | [demo::DB]InParis
+    ~groupBy ([demo::DB]ACCOUNT.KIND)
+    ~primaryKey ([demo::DB]ACCOUNT.KIND)
+    ~mainTable [demo::DB]ACCOUNT
+    kind: [demo::DB]ACCOUNT.KIND,
+    total: sum([demo::DB]ACCOUNT.BALANCE)
+  }
+)
+
+###Connection
+RelationalDatabaseConnection demo::Conn
+{
+  store: demo::DB;
+  type: H2;
+  specification: LocalH2 { };
+  auth: DefaultH2;
+}
+
+###Runtime
+Runtime demo::FilteredRuntime
+{
+  mappings: [ demo::FilteredMapping ];
+  connections: [ demo::DB: [ env: demo::Conn ] ];
+}
+
+Runtime demo::GroupedRuntime
+{
+  mappings: [ demo::GroupedMapping ];
+  connections: [ demo::DB: [ env: demo::Conn ] ];
+}
+
+Runtime demo::GroupedJoinedRuntime
+{
+  mappings: [ demo::GroupedJoinedMapping ];
+  connections: [ demo::DB: [ env: demo::Conn ] ];
+}
+
+Runtime demo::GroupedJoinedInnerRuntime
+{
+  mappings: [ demo::GroupedJoinedInnerMapping ];
+  connections: [ demo::DB: [ env: demo::Conn ] ];
+}
+
+Runtime demo::NavigatingRuntime
+{
+  mappings: [ demo::NavigatingMapping ];
+  connections: [ demo::DB: [ env: demo::Conn ] ];
+}
+
+Runtime demo::GroupedClassJoinedRuntime
+{
+  mappings: [ demo::GroupedClassJoinedMapping ];
+  connections: [ demo::DB: [ env: demo::Conn ] ];
+}
+
+Runtime demo::GroupedClassJoinedInnerRuntime
+{
+  mappings: [ demo::GroupedClassJoinedInnerMapping ];
+  connections: [ demo::DB: [ env: demo::Conn ] ];
+}
+
+###Data
+Data demo::Seed
+{
+  Relational
+  #{
+    default.ACCOUNT:
+      'ID,KIND,BALANCE,STATUS,BRANCH\n' +
+      'A1,CASH,10,OPEN,P\n' +
+      'A2,CASH,5,SHUT,P\n' +
+      'A3,CASH,7,OPEN,L\n' +
+      'A4,BOND,20,OPEN,P\n' +
+      'A5,BOND,1,OPEN,L\n' +
+      'A6,REPO,9,OPEN,L\n';
+    default.BRANCH:
+      'ID,CITY\n' +
+      'P,Paris\n' +
+      'L,London\n';
+  }#
+}
+
+###Service
+Service demo::FilteredService
+{
+  pattern: '/Filtered';
+  documentation: '';
+  execution: Single
+  {
+    query: |demo::KindTotal.all()->project([x|$x.kind, x|$x.total], ['kind', 'total'])->sort([asc('kind'), asc('total')]);
+    mapping: demo::FilteredMapping;
+    runtime: demo::FilteredRuntime;
+  }
+  testSuites:
+  [
+    FilteredSuite:
+    {
+      data: [ connections: [ env: Reference #{ demo::Seed }# ] ]
+      tests:
+      [
+        t:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{ "kind": "BOND", "total": 20 }, { "kind": "CASH", "total": 5 }, { "kind": "CASH", "total": 10 }]'; }#; }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service demo::GroupedService
+{
+  pattern: '/Grouped';
+  documentation: '';
+  execution: Single
+  {
+    query: |demo::KindTotal.all()->project([x|$x.kind, x|$x.total], ['kind', 'total'])->sort([asc('kind'), asc('total')]);
+    mapping: demo::GroupedMapping;
+    runtime: demo::GroupedRuntime;
+  }
+  testSuites:
+  [
+    GroupedSuite:
+    {
+      data: [ connections: [ env: Reference #{ demo::Seed }# ] ]
+      tests:
+      [
+        t:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{ "kind": "BOND", "total": 21 }, { "kind": "CASH", "total": 17 }, { "kind": "REPO", "total": 9 }]'; }#; }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service demo::GroupedJoinedService
+{
+  pattern: '/GroupedJoined';
+  documentation: '';
+  execution: Single
+  {
+    query: |demo::KindTotal.all()->project([x|$x.kind, x|$x.total], ['kind', 'total'])->sort([asc('kind'), asc('total')]);
+    mapping: demo::GroupedJoinedMapping;
+    runtime: demo::GroupedJoinedRuntime;
+  }
+  testSuites:
+  [
+    GroupedJoinedSuite:
+    {
+      data: [ connections: [ env: Reference #{ demo::Seed }# ] ]
+      tests:
+      [
+        t:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{ "kind": "BOND", "total": 20 }, { "kind": "CASH", "total": 15 }]'; }#; }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service demo::GroupedJoinedInnerService
+{
+  pattern: '/GroupedJoinedInner';
+  documentation: '';
+  execution: Single
+  {
+    query: |demo::KindTotal.all()->project([x|$x.kind, x|$x.total], ['kind', 'total'])->sort([asc('kind'), asc('total')]);
+    mapping: demo::GroupedJoinedInnerMapping;
+    runtime: demo::GroupedJoinedInnerRuntime;
+  }
+  testSuites:
+  [
+    GroupedJoinedInnerSuite:
+    {
+      data: [ connections: [ env: Reference #{ demo::Seed }# ] ]
+      tests:
+      [
+        t:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{ "kind": "BOND", "total": 20 }, { "kind": "CASH", "total": 15 }]'; }#; }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service demo::NavigatingService
+{
+  pattern: '/Navigating';
+  documentation: '';
+  execution: Single
+  {
+    query: |demo::KindTotal.all()->project([x|$x.kind, x|$x.total], ['kind', 'total'])->sort([asc('kind'), asc('total')]);
+    mapping: demo::NavigatingMapping;
+    runtime: demo::NavigatingRuntime;
+  }
+  testSuites:
+  [
+    NavigatingSuite:
+    {
+      data: [ connections: [ env: Reference #{ demo::Seed }# ] ]
+      tests:
+      [
+        t:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{ "kind": "BOND", "total": 20 }, { "kind": "CASH", "total": 5 }, { "kind": "CASH", "total": 10 }]'; }#; }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service demo::GroupedClassJoinedService
+{
+  pattern: '/GroupedClassJoined';
+  documentation: '';
+  execution: Single
+  {
+    query: |demo::KindTotal.all()->project([x|$x.kind, x|$x.total], ['kind', 'total'])->sort([asc('kind'), asc('total')]);
+    mapping: demo::GroupedClassJoinedMapping;
+    runtime: demo::GroupedClassJoinedRuntime;
+  }
+  testSuites:
+  [
+    GroupedClassJoinedSuite:
+    {
+      data: [ connections: [ env: Reference #{ demo::Seed }# ] ]
+      tests:
+      [
+        t:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{ "kind": "BOND", "total": 20 }, { "kind": "CASH", "total": 15 }]'; }#; }#
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Service demo::GroupedClassJoinedInnerService
+{
+  pattern: '/GroupedClassJoinedInner';
+  documentation: '';
+  execution: Single
+  {
+    query: |demo::KindTotal.all()->project([x|$x.kind, x|$x.total], ['kind', 'total'])->sort([asc('kind'), asc('total')]);
+    mapping: demo::GroupedClassJoinedInnerMapping;
+    runtime: demo::GroupedClassJoinedInnerRuntime;
+  }
+  testSuites:
+  [
+    GroupedClassJoinedInnerSuite:
+    {
+      data: [ connections: [ env: Reference #{ demo::Seed }# ] ]
+      tests:
+      [
+        t:
+        {
+          serializationFormat: PURE_TDSOBJECT;
+          asserts:
+          [
+            a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{ "kind": "BOND", "total": 20 }, { "kind": "CASH", "total": 15 }]'; }#; }#
+          ]
+        }
+      ]
+    }
+  ]
+}
