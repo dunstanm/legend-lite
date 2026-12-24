@@ -27,7 +27,7 @@ for phase 2. Revised twice, after sceptical reviews: what changed is marked **(r
    passes there because its step is a join of one row.
 
 The evidence below was measured on the Swaps desk (`datacube/demo/swaps/`), in the tab, on DuckDB-WASM, on the
-prototype branch `spike/desk-fit`: five curves, 96 quoted swaps, two markets.
+prototype (the series' branch `fit/3-desk`): five curves, 96 quoted swaps, two markets.
 
 ## The rulings it rests on
 
@@ -97,13 +97,14 @@ The solver takes equations of one form. Each is a sum of terms that must come to
      with two differences. Its four dates may be stated as they stand (a future, a dated FRA) or from the market's
      day: `SPOT_LAG_DAYS`, `START_TENOR` and `TENOR`, exactly one of the two ways, the other refused by name. And
      `QUOTED` says which of its numbers the quote fills, `FIXED_RATE` or `SPREAD`, on exactly one payout of the quote.
-2. **A quote's contract at a market's day is worked, never stored.** `pricing::quotes::terms(markets)` answers rows of
-   `PR_RATE_PAYOUT`'s shape for each quote: the dates from the market's day by the calendar table, the quoted number
-   from `MD_QUOTE`. The library's own expansion then rolls them as it rolls a trade's. So a quote can be seen and
+2. **A quote's contract at a market's day is worked, never stored.** `pricing::quotes::dated` works each quote's
+   start, end and last day from the market's day by the calendar table, and `pricing::quotes::payouts` answers the
+   columns `pricing::terms::payouts` answers for a contract on file. The library's own `pricing::terms::legs`,
+   periods and parts then roll them as they roll a trade's. So a quote can be seen and
    priced as of any day; a holiday announced later moves its dates with no row rewritten; and no factory books a
-   contract a quote a day. It needs the expansion to take terms as rows, with no trade: the library change in
-   question 2. **(review)** The prototype instead books each quoted swap as a trade in a book of its own, made
-   outside the database each day, and every reader of `TC_TRADE` must leave that book out.
+   contract a quote a day. **(built)** The prototype does this with no change to the library: the fit reads no trade. It
+   still books the same swaps as trades, for one purpose: the pricing run values them at the fitted curves, as a check
+   that does not share the fit's code. What it leaves out is in "What it will not do".
    - **Its cost is version 1's static half, no more.** Version 1 works what depends on dates once for each valuation
      date and market, and only what depends on rates again for each scenario. A quote's dates from the market's day
      are date work: done once for a market's day, shared by every scenario and every round of a fit, and done again
@@ -194,6 +195,10 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
   refused.
 - **Volatility.** A surface's fit is not of this form; see question 3.
 - **Change `pricing::valued`'s answers,** or raise its SQL size pins.
+- **The prototype's quote terms are a part of the design's.** Dates from the market's day alone (no future, no dated
+  FRA); the fixed rate as the quoted number (no spread); one calendar and one convention for every date of a payout;
+  a schedule that turns on its start's day of the month; no history on the terms; and of the library's checks of a
+  payout's terms only a missing binding, calendar or convention is named (the rest want question 2's split).
 
 ## Considered, and not chosen
 
@@ -208,7 +213,8 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
   would not.
 - **Quote risk by bumping each quote and fitting again.** It agrees (below) and costs a fit and a pricing run a quote.
 - **The fitter in `market-model`.** The cycle above.
-- **Quotes and nodes in one table,** as the prototype has. A model's wiring would be written again in every market.
+- **Quotes and nodes in one table,** as the first prototype had. A model's wiring would be written again in every
+  market.
 - **A quote's contract booked in `PR_TERMS`, under an `INSTRUMENT_ID` of its own like a trade's.** The terms tables
   could hold it: a quote's contract differs from a trade's only in dates that move with the day. Not chosen, for
   three reasons. `PR_TERMS` states dates as they stand, so either a contract is booked a quote a day, or every
@@ -222,7 +228,10 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
 - **Already run, on the prototype** (`//datacube:swaps_desk_test`, `//datacube:verify_swaps_desk_test`):
   - **A fitted curve reprices its quotes, by the pricing run.** `pricing::results` values each of 96 quoted swaps of
     a million, in two markets, struck at the open's quote. Each is within 2.6e-8 of (quote − struck) times its annuity:
-    nothing at the open.
+    nothing at the open. The fit read the quotes' terms and the pricing run the trades, so the two agree only if the
+    library dated each quote's contract as the desk's own calendar did.
+  - **Where each point sits:** all 96, worked in Pure from the quote's terms, are on the day the desk's own calendar
+    arithmetic gives.
   - **Quote risk against a bump and a fit again,** one basis point:
 
     | Quote | By the Jacobian | By a refit |
@@ -237,9 +246,10 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
   - **The two ways agree:** after two quotes move 5 basis points, a statement a round and `recurse` take the same
     rounds and give zero rates within 4e-15 and inverses within 5e-21.
   - **Nothing is refused** of the desk's 96.
-  - **(review) A block that cannot be fitted is refused:** a quote said to be of another point leaves one point with
-    two quotes and one with none; both are named, the block's fit says so by `recurse` and by statements alike, its
-    knots stay as they were, and it fits again once put back.
+  - **(review) A block that cannot be fitted is refused:** a quote gone from the market leaves its point with none
+    (`UNQUOTED_POINT`); a quote wired to two points gives two equations that are one (`SHARED_QUOTE`). Each is
+    named, the block's fit says so by `recurse` and by statements alike, its knots stay as they were, and it fits
+    again once put back. The node table's key leaves a point no second quote, so `DUPLICATE_QUOTE` cannot arise there.
 - **Shown before this prototype, and not through the library's expansion:** an earlier spike of the same form, its
   terms written by hand for each instrument, matched QuantLib to 3e-14 on six cases of curves fitted together and on
   3,567 quote sensitivities (dunstanm's branches, not rerun for this page). It says the form and the solver carry
@@ -288,4 +298,5 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
    a term-rate curve so its last rate's end does not pass it. That pad is arbitrary. Should the date be the
    contract's last relevant date by rule (its last payment or rate end, whichever is later), worked each day from
    the quote's terms, or a column on the node?
-5. **The names:** `MD_QUOTE`, `MD_CURVE_NODE`, `PR_QUOTE_TERMS`, `PR_QUOTE_RATE_PAYOUT`, `market-model`, `pricing::fit`, `market_model::solver`.
+5. **The names:** `MD_QUOTE`, `MD_CURVE_NODE`, `PR_QUOTE_TERMS`, `PR_QUOTE_RATE_PAYOUT`, `market-model`,
+   `pricing::fit`, `pricing::quotes`, `market_model::solver`.

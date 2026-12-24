@@ -20,7 +20,7 @@ Each pull request is small, stands on the one below, and lands on `main`. The wh
 | 0 | The design and this record | 2 (a design) | none: no code |
 | 1 | A `market-model` project: version 1's interpolation and weights moved into it unchanged | 1 | no answer moves; the size pins hold |
 | 2 | `MD_QUOTE`, `MD_CURVE_NODE` and a quote's terms stated once (`PR_QUOTE_TERMS`), its contract worked at the market's day; the solver in `market-model`; `pricing::fit`; QuantLib's fitted curves frozen beside the code | 1 | each quoted swap reprices to zero; fitted points and quote risk match QuantLib; every refusal has a case; runs by recursion on DuckDB and by a statement a round on Postgres and SQLite |
-| 3 | The Swaps desk's Fit sheet, reading step 2 | 1 | the desk's tests of #479 |
+| 3 | The Swaps desk's Fit sheet, reading step 2. Built as a prototype with step 2's functions still in the demo: quotes, nodes and quote terms in, no trade read | 1 | the desk's tests |
 | 4 | A basis swap as a quote, and the fit's time beside the record's bootstrap | 1 | as step 2 |
 | core | `recurse` with a bound, planned as a statement a round where the user rules it may be (the design's PR 0) | 2 | the owner's |
 
