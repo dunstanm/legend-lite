@@ -2279,7 +2279,7 @@ final class Scalars {
                     throw new NotImplementedException(
                             "convertTimeZone needs a LITERAL format string");
                 }
-                return zonedText(args.get(1), DateFormats.quotingT(fmt.value()), args.get(0));
+                return zonedText(args.get(1), DateFormats.quotingT(fmt.value()), args.get(0), fmt.value());
             });
         }
         // sqlNull() — the relational store's NULL literal dynafunction
@@ -3419,12 +3419,12 @@ final class Scalars {
                     new SqlExpr.FormatLit(DateFormats.javaDateToParts(pattern)));
         }
         int zb = pattern.indexOf(']');
-        return zonedText(new SqlExpr.StringLit(pattern.substring(1, zb)), pattern.substring(zb + 1), arg);
+        return zonedText(new SqlExpr.StringLit(pattern.substring(1, zb)), pattern.substring(zb + 1), arg, pattern);
     }
 
-    /** {@code arg}, an instant in UTC, as {@code pat} writes its wall time in {@code zone}. */
-    private static SqlExpr zonedText(SqlExpr zone, String pat, SqlExpr arg) {
-        String pattern = pat;
+    /** {@code arg}, an instant in UTC, as {@code pat} writes its wall time in {@code zone}; {@code written}: the pattern
+     *  as the query writes it, for a refusal. */
+    private static SqlExpr zonedText(SqlExpr zone, String pat, SqlExpr arg, String written) {
         // the offset is an UNQUOTED Z: a quoted one is text, as in pure (C5-J item 5, 2026-11-15)
         boolean offsetSuffix = pat.endsWith("Z") && DateFormats.unquoted(pat, 'Z').contains(pat.length() - 1);
         if (offsetSuffix) {
@@ -3434,7 +3434,7 @@ final class Scalars {
             // a construct not implemented, refused by name as DateFormats refuses an unsupported token (the C4 final fix
             // round's B4, 2026-11-14: until then a bare IllegalStateException, which the server answered 500 as a bug)
             throw new NotImplementedException(
-                    "a zone-shifted date pattern supports Z only as a suffix, and no X: " + pattern);
+                    "a zone-shifted date pattern supports Z only as a suffix: " + written + " (and no X)");
         }
         SqlExpr wall = SqlExpr.Call.of(SqlFn.TIMEZONE, zone,
                 SqlExpr.Call.of(SqlFn.TIMEZONE, new SqlExpr.StringLit("UTC"), arg));
