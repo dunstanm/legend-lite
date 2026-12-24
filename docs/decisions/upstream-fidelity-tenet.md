@@ -38,3 +38,24 @@ lost, a NULL where Pure raises. Core presentation is one product spelling
 per type (program text by the database's cheapest native expression; returned
 typed values by the result writer, which never changes them); upstream's
 spellings and legend-engine's departures from Pure belong to the edge.
+
+## Amended 2026-12-24: a difference that is no bug is the edition's
+
+The user, 2026-12-24, in the parity program's coordinating session, told that the program's pull requests change
+lite's answer in every edition and not only in the `engine` edition: "Yeah we should fix bugs in engine but otherwise
+stick to each editions answers unless it's a bug that doesn't make sense".
+
+Where legend-engine's answer differs from Pure's, the case is still posted to the user before it lands. What the
+difference is decides where it lives:
+
+- **A bug of legend-engine's:** lite answers Pure's way in every edition, and the difference is a register row, as
+  before.
+- **Not a bug:** it is legend-engine's meaning. Code of the `engine` edition keeps legend-engine's answer, held in the
+  edition (the type-checker's `compiler.spec.edition`, as [the edition's ruling](six-tenets-and-the-edition.md) says);
+  code of the `lite` and `pure` editions keeps Pure's.
+
+Rows ruled before this date stand.
+
+The first cases under it: a calculation over a navigation that reaches nothing (#524) is a bug, so Pure's answer in
+every edition; a built-in called under a platform package that is not its own (#511) is not, so the `engine` edition is
+to accept it (not built yet).
