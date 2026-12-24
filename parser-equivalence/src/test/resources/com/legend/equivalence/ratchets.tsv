@@ -316,6 +316,8 @@ own_corpus.matched:src/test/java/com/legend/integration/M2MIntegrationTest.java	
 
 own_corpus.matched:src/test/java/com/legend/integration/M2MRefusedTransformTest.java	10
 
+own_corpus.matched:src/test/java/com/legend/integration/MapOverNoElementIntegrationTest.java	7
+
 own_corpus.matched:src/test/java/com/legend/integration/MappingFidelityIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/MappingSuitesTest.java	5
