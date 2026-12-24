@@ -9,19 +9,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Integration tests for JSON-source M2M (Model-to-Model) transforms.
- *
- * These tests verify the FULL JSON→M2M execution path:
- *   JsonModelConnection → variantIdentity mapping → TypeChecker → PlanGenerator
- *   → inline JSON subquery in FROM → PlanExecutor (single SELECT) → result
- *
- * Unlike standard M2M tests (which have a relational mapping for the source class),
- * these tests have NO database tables at all — data comes from inline JSON via
- * {@code data:application/json,...} URIs in the runtime's JsonModelConnection.
+ * A model-to-model mapping whose source class a runtime's {@code JsonModelConnection} gives, with no database table:
+ * the data is the runtime's own JSON.
  */
 @DisplayName("JSON Source M2M Integration Tests")
 @org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
@@ -262,8 +256,8 @@ class JsonM2MIntegrationTest {
         assertFilters("$p.words->isEmpty()", "[{\"n\":\"b\"}]");
     }
 
-    /** What {@code query} answers of each document, through the set a declared runtime's document makes and through
-     *  the frame a second runtime's is read by, which agree; its error's text where it raises. */
+    /** What {@code query} answers of the document under each of two runtimes over one mapping, the other's document
+     *  empty, which agree; its error's text where it raises. */
     private String bounded(String multiplicity, String type, String document, String query) {
         String model = """
                 ###Pure
@@ -345,5 +339,105 @@ class JsonM2MIntegrationTest {
 
     private static void assertRaises(String words, String answer) {
         assertTrue(answer.contains(words), answer);
+    }
+
+    @Test
+    @DisplayName("two runtimes that bind one mapping each read their own JSON, the source class itself too")
+    void eachRuntimeReadsItsOwnJson() {
+        String model = CLASSES + BASE + runtime("One", "m::Base") + runtime("Two", "m::Base");
+        assertEquals("[{\"fullName\":\"One X\",\"age\":30}]", people(model, "m::One"));
+        assertEquals("[{\"fullName\":\"Two X\",\"age\":30}]", people(model, "m::Two"));
+        assertEquals(List.of(List.of("One")), firstNames(model, "m::One"));
+        assertEquals(List.of(List.of("Two")), firstNames(model, "m::Two"));
+    }
+
+    @Test
+    @DisplayName("a runtime may bind a mapping, and another one that includes it")
+    void aMappingAndOneThatIncludesItAreEachBound() {
+        String model = CLASSES + BASE + "Mapping m::Top ( include mapping m::Base )\n"
+                + runtime("One", "m::Base") + runtime("Two", "m::Top");
+        assertEquals("[{\"fullName\":\"One X\",\"age\":30}]", people(model, "m::One"));
+        assertEquals("[{\"fullName\":\"Two X\",\"age\":30}]", people(model, "m::Two"));
+        assertEquals(List.of(List.of("Two")), firstNames(model, "m::Two"));
+    }
+
+    @Test
+    @DisplayName("a set of the source class answers a query of that class; the set that names it as its source reads the"
+            + " JSON")
+    void aSetOfTheSourceClassIsReadOnlyWhereItIsAskedFor() {
+        for (String mappings : List.of(
+                // the mapping's own, and an included mapping's
+                "Mapping m::Uses (" + SOURCE_SET + PERSON_SET + ")\n",
+                "Mapping m::Source (" + SOURCE_SET + ")\nMapping m::Uses ( include mapping m::Source" + PERSON_SET
+                        + ")\n")) {
+            String model = CLASSES + "###Mapping\n" + mappings + runtime("One", "m::Uses");
+            assertEquals("[{\"fullName\":\"One X\",\"age\":30}]", people(model, "m::One"), mappings);
+            assertEquals(List.of(List.of("mapped One")), firstNames(model, "m::One"), mappings);
+        }
+    }
+
+    @Test
+    @DisplayName("a transform reads through an object nested in the JSON, absent or not")
+    void aTransformReadsThroughANestedObject() {
+        String model = CLASSES + """
+                Class m::Address { street: String[1]; }
+                Class m::Firm { name: String[1]; address: m::Address[0..1]; }
+                Class m::Order { id: Integer[1]; firm: m::Firm[0..1]; }
+                Class m::Line { id: Integer[1]; firm: String[0..1]; street: String[0..1]; }
+                ###Mapping
+                Mapping m::Lines ( m::Line: Pure { ~src m::Order
+                  id: $src.id, firm: $src.firm.name, street: $src.firm.address.street } )
+                """ + runtime("R", "m::Lines", "m::Order", "[{\"id\":1,\"firm\":{\"name\":\"F\",\"address\":"
+                + "{\"street\":\"S\"}}},{\"id\":2,\"firm\":{\"name\":\"G\"}},{\"id\":3}]");
+        assertEquals(List.of(java.util.Arrays.asList(1L, "F", "S"), java.util.Arrays.asList(2L, "G", null),
+                java.util.Arrays.asList(3L, null, null)), Lean.run(model,
+                "m::Line.all()->project(~[id: x|$x.id, firm: x|$x.firm, street: x|$x.street])", "m::R", connection)
+                .rows());
+    }
+
+    private static final String CLASSES = """
+            ###Pure
+            Class m::RawPerson { firstName: String[1]; lastName: String[1]; age: Integer[1]; }
+            Class m::Person { fullName: String[1]; age: Integer[1]; }
+            """;
+
+    private static final String SOURCE_SET = """
+             m::RawPerson: Pure { ~src m::RawPerson
+              firstName: 'mapped ' + $src.firstName, lastName: $src.lastName, age: $src.age }
+            """;
+
+    private static final String PERSON_SET = """
+             m::Person: Pure { ~src m::RawPerson
+              fullName: $src.firstName + ' ' + $src.lastName, age: $src.age }
+            """;
+
+    private static final String BASE = "###Mapping\nMapping m::Base (" + PERSON_SET + ")\n";
+
+    /** The runtime {@code m::<name>}, which gives one person whose first name is its own name. */
+    private static String runtime(String name, String mapping) {
+        return runtime(name, mapping, "m::RawPerson",
+                "[{\"firstName\":\"" + name + "\",\"lastName\":\"X\",\"age\":30}]");
+    }
+
+    private static String runtime(String name, String mapping, String sourceClass, String json) {
+        return """
+                ###Relational
+                Database m::%1$sDb ()
+                ###Connection
+                RelationalDatabaseConnection m::%1$sConnection
+                { store: m::%1$sDb; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                ###Runtime
+                Runtime m::%1$s { mappings: [ %2$s ]; connections: [ m::%1$sDb: [ env: m::%1$sConnection ],
+                  ModelStore: [ json: #{ JsonModelConnection { class: %3$s; url: 'data:application/json,%4$s'; } }# ] ]; }
+                """.formatted(name, mapping, sourceClass, json);
+    }
+
+    private String people(String model, String runtime) {
+        return Lean.run(model, "m::Person.all()->graphFetch(#{m::Person{fullName, age}}#)"
+                + "->serialize(#{m::Person{fullName, age}}#)", runtime, connection).json();
+    }
+
+    private java.util.List<java.util.List<Object>> firstNames(String model, String runtime) {
+        return Lean.run(model, "m::RawPerson.all()->project(~[n: x|$x.firstName])", runtime, connection).rows();
     }
 }

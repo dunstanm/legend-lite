@@ -35,8 +35,7 @@ import java.util.Map;
  * reading (every property binds as a typed variant extraction over the
  * {@code data} cell: registered {@code get} + the {@code to(@T)} cast +
  * {@code toOne}). The CLASS DECLARATION is the schema (model-driven DDL
- * discipline); class-typed properties contribute nothing (reads through them
- * keep their own walls).
+ * discipline).
  */
 final class JsonSourceFrame {
 
@@ -80,10 +79,10 @@ final class JsonSourceFrame {
      *  read of a record's {@code data} cell. */
     static ClassSource frame(ModelContext ctx, String mappingFqn,
             String classFqn, String url, StoreResolver.Context context) {
-        String prefix = "data:application/json,";
-        if (!url.startsWith(prefix)) {
+        boolean payload = url.startsWith("data:application/json,");
+        if (!payload && !url.startsWith("file:")) {
             throw new NotImplementedException("JsonModelConnection url for '"
-                    + classFqn + "' is not a data:application/json literal —"
+                    + classFqn + "' is not a data:application/json literal or a file —"
                     + " remote/parameterized sources are not supported yet");
         }
         var cls = ctx.findClass(classFqn).orElseThrow(() ->
@@ -100,12 +99,12 @@ final class JsonSourceFrame {
         // property: excluded from bindings, so no serialize leaf or query
         // read ever sees it. The payload's records are the planner's cut
         // (DataSources), loaded by the plan: never rows in the statement.
-        Type.RelationType rowType = new Type.RelationType(List.of(
-                new Type.Column("data", variant, one),
-                new Type.Column(FRAME_ORDINAL, Type.Primitive.INTEGER, one)));
+        Type.Column record = new Type.Column("data", variant, one);
+        Type.RelationType rowType = new Type.RelationType(payload
+                ? List.of(record, new Type.Column(FRAME_ORDINAL, Type.Primitive.INTEGER, one)) : List.of(record));
         ExprType rowInfo = new ExprType(rowType, one);
         TypedSpec pipeline = new TypedSourceUrl(url,
-                new ExprType(Type.relation(rowType), one), true);
+                new ExprType(Type.relation(rowType), one), payload);
         String rowVar = "src_json";
         TypedSpec data = new TypedPropertyAccess(
                 new TypedVariable(rowVar, rowInfo), "data",
@@ -125,17 +124,12 @@ final class JsonSourceFrame {
                 com.legend.builtin.Pure.Lite.TRUST_ONE, 1);
         Map<String, TypedSpec> bindings = new LinkedHashMap<>();
         for (var p : cls.properties()) {
-            // Variant IS a column carrier; other class-typed properties
-            // contribute nothing (reads through them keep their own walls)
-            if (Type.asClassType(p.type()) instanceof Type.ClassType ct
-                    && !PlatformTypes.isVariant(ct)) {
-                continue;
-            }
             TypedSpec v = new TypedNativeCall(getFn, List.of(data,
                     new TypedCString(p.name(),
                             new ExprType(Type.Primitive.STRING, one))),
                     new ExprType(variant, zeroOne));
-            if (p.multiplicity().isMany()) {
+            boolean object = Type.asClassType(p.type()) instanceof Type.ClassType ct && !PlatformTypes.isVariant(ct);
+            if (p.multiplicity().isMany() && !object) {
                 Type any = new Type.ClassType(PlatformTypes.ANY);
                 bindings.put(p.name(), new TypedNativeCall(fn(ctx, com.legend.builtin.Pure.Lite.VALUES_IN, 3),
                         List.of(v, new TypedTypeRef(p.type(), ExprType.one(p.type())),
@@ -158,7 +152,7 @@ final class JsonSourceFrame {
         }
         if (bindings.isEmpty()) {
             throw new NotImplementedException("JSON-sourced class '" + classFqn
-                    + "' declares no scalar properties — nothing to realize");
+                    + "' declares no properties — nothing to realize");
         }
         return new ClassSource(mappingFqn, classFqn, "json", pipeline,
                 rowVar, bindings, rowType, false, context);
