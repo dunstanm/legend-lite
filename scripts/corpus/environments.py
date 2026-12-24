@@ -11,8 +11,10 @@ computes nothing new:
        mapping and stress::DenseMapping, which mean the same (unreached.py's DMF_ and DMD_ pairs), so one query
        answers one set of rows through either.
 
-Probed on the pinned release first (4.145.0): its test runner fails on `get` of a written key and on grouped keys
-(`get($master, $sub)`), so none is here; lite answers both (ServiceTestOwnRuntimeTest).
+Not here, since legend-engine (4.145.0) has no answer of its own to compare with: a `get` of a written key or of a
+group. Its test runner fails on some, runs others over other data than the test's, and does not compile the rest
+(register: service-test-environment-by-written-key, service-test-group-data-by-master-key,
+multi-execution-written-environment-key). Lite answers them (ServiceTestOwnRuntimeTest).
 """
 from __future__ import annotations
 
