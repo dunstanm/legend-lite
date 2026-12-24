@@ -1235,6 +1235,8 @@ public final class Pipelines {
                             rewriteRowReads(td.source(), rowVar, prefixes,
                                     stripped, varRewrite),
                             td.columns(), td.info());
+            case com.legend.compiler.spec.typed.TypedSort ts -> new com.legend.compiler.spec.typed.TypedSort(
+                    rewriteRowReads(ts.source(), rowVar, prefixes, stripped, varRewrite), ts.keys(), ts.info());
             case TypedProject tp -> new TypedProject(
                     rewriteRowReads(tp.source(), rowVar, prefixes, stripped,
                             varRewrite),

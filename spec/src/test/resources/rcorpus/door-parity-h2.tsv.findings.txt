@@ -357,7 +357,7 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::relational::tests::query::routing::multipleexpressions::testPlatformExpressionDependencyOnAFromExpression2
     meta::relational::tests::query::routing::testCompositionInMultiStatementPureExpressions
     meta::relational::tests::query::routing::testRoutingOfSimpleQualifiedProperty
-13	DOOR_REFUSES	DialectCapability: LIST_FILTER reached a dialect without a list encoding
+14	DOOR_REFUSES	DialectCapability: LIST_FILTER reached a dialect without a list encoding
     meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::testCrossMappingJsonToDB
     meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::testCrossMappingJsonToDBWithNoLocalProperties
     meta::pure::graphFetch::tests::XStore::ordered::testSimpleOrderedCrossStoreGraphFetchMissingProperty
@@ -368,6 +368,7 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::pure::graphFetch::tests::XStoreUnion::inMemoryAndRelational::testNestedUnionOnMultipleSetsCrossStore
     meta::pure::graphFetch::tests::XStoreUnion::inMemoryAndRelational::testSimpleUnionCrossStore
     meta::pure::graphFetch::tests::XStoreUnion::inMemoryAndRelational::testSimpleUnionOnMultipleSetsCrossStore
+    meta::relational::graphFetch::tests::simple::testCheckedOneComplexProperty
     meta::relational::graphFetch::tests::simple::testSimpleGraphFetchCheckedWithPrimitivesOnly
     meta::relational::tests::projection::filter::testChainedFiltersGet
     meta::relational::tests::query::function::distinct::testCollectionDistinctFunction
@@ -413,12 +414,6 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::pure::executionPlan::tests::datetime::testPlanForDateTimeVariableESTTimeZone
     meta::pure::executionPlan::tests::datetime::testPlanForDateTimeVariableNoTimeZone
     meta::relational::tests::functions::sqlstring::testToSQLStringWithAbs
-5	DOOR_REFUSES	DialectCapability: nested checked defects reached a dialect without list lambdas
-    meta::relational::graphFetch::tests::milestoning::testDatePropagationFromMilestonedRootToMilestonedProperty_Checked
-    meta::relational::graphFetch::tests::simple::testCheckedOneComplexProperty
-    meta::relational::graphFetch::tests::simple::testCheckedWithCircularConstraints
-    meta::relational::graphFetch::tests::simple::testGraphFetchCheckedWithSize
-    meta::relational::graphFetch::tests::subType::RootSubTypeWithSubtypeLevelPropertyUnionMappingChecked
 5	DOOR_REFUSES	NotImplementedException: scalar match: the arm collection has a non-literal prefix (extension-contributed arms) that did not fold to [] — the lowering has no runtime arm list
     meta::relational::metamodel::execute::tests::testConnectionEqualityAllButOnePropertySame
     meta::relational::metamodel::execute::tests::testConnectionEqualityAllSameStatic
@@ -464,6 +459,8 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
 2	DOOR_REFUSES	TypeInferenceException: in function 'meta::relational::functions::toPostgresModel::convertSemiStructuredArrayFlatten': expected meta::external::query::sql::metamodel::QuerySpecification, got meta::ext
     meta::relational::functions::toPostgresModel::tests::testConvertJoinTreeNode
     meta::relational::functions::toPostgresModel::tests::testConvertSelectSQLQuery
+1	DOOR_REFUSES	DialectCapability: nested checked defects reached a dialect without list lambdas
+    meta::relational::graphFetch::tests::simple::testCheckedWithCircularConstraints
 1	DOOR_REFUSES	MappingResolutionException: association 'meta::relational::tests::mapping::modelJoin::domain::Person_Firm' is not mapped in mapping 'meta::relational::tests::mapping::modelJoin::advanced::NestedModelJ
     meta::relational::tests::mapping::modelJoin::advanced::testNestedModelJoinCompoundInnerCondition
 1	DOOR_REFUSES	MappingResolutionException: class 'meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::T_Trade' is not mapped in mapping 'meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::crossM
