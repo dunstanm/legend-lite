@@ -279,6 +279,12 @@ public final class ClassSources {
         MappingDefinition mapping = ctx.findMapping(mappingFqn).orElseThrow(() ->
                 new MappingResolutionException(
                         "unknown mapping '" + mappingFqn + "'", mappingFqn));
+        String subclass = setId == null ? null : subclassOfSet(mapping, classFqn, setId);
+        if (subclass != null) {
+            ClassSource read = asItsSuperclass(get(mappingFqn, subclass, setId, context), classFqn);
+            memo.put(asked, read);
+            return read;
+        }
         MappingDefinition.ClassBinding set = findSet(mapping, classFqn, setId);
         // one source a set, asked for by its id or as its class's root
         Asked own = new Asked(mappingFqn, classFqn, set == null ? null : setIdOf(set), context);
@@ -288,6 +294,40 @@ public final class ClassSources {
         }
         memo.put(asked, source);
         return source;
+    }
+
+    /** The subclass of {@code classFqn} whose set {@code setId} names, where it names none of the class's own: a
+     *  property's line may name one, {@code owner[e]} with {@code owner} a Person and {@code e} an Employee's set. */
+    private @com.legend.base.Nullable String subclassOfSet(MappingDefinition mapping, String classFqn, String setId) {
+        if (writesSet(mapping, classFqn, setId)) {
+            return null;
+        }
+        return ctx.subtree(classFqn).stream().filter(sub -> writesSet(mapping, sub, setId)).findFirst().orElse(null);
+    }
+
+    private boolean writesSet(MappingDefinition mapping, String classFqn, String setId) {
+        return findBinding(mapping, classFqn, setId, new LinkedHashSet<>()) != null
+                || withheld(mapping, classFqn, setId, new LinkedHashSet<>()).isPresent();
+    }
+
+    /** {@code set}, a set of a subclass of {@code classFqn}, read as {@code classFqn}'s: its rows, their properties by
+     *  their own names, and by the names a cast to the subclass, or to a class between the two, reads them. */
+    private ClassSource asItsSuperclass(ClassSource set, String classFqn) {
+        Map<String, TypedSpec> bindings = new LinkedHashMap<>(set.bindings());
+        java.util.Set<String> below = ctx.subtree(classFqn);
+        for (String cast : below) {
+            if (cast.equals(set.classFqn()) || ctx.subtree(cast).contains(set.classFqn())) {
+                set.bindings().forEach((property, read) -> {
+                    if (!com.legend.model.ClassMapping.isSubTypeColumn(property)) {
+                        bindings.putIfAbsent(com.legend.model.ClassMapping.subTypeColumn(cast, property), read);
+                    }
+                });
+            }
+        }
+        ClassSource read = new ClassSource(set.mappingFqn(), classFqn, set.setId(), set.pipeline(), set.rowVar(), bindings,
+                set.rowType(), set.over(), set.composedPrefix(), set.castGate(), set.context());
+        stacks.alias(set, read);
+        return read;
     }
 
     private ClassSource built(Asked key, MappingDefinition mapping,
@@ -536,7 +576,7 @@ public final class ClassSources {
             String cls = step.target() instanceof TypedGetAll ga ? ga.classFqn() : classFqn;
             return routedUnionSource(mappingFqn, cls, step.routes(), source.context());
         }
-        return get(mappingFqn, classFqn, lineSet(step, classFqn), source.context());
+        return get(mappingFqn, classFqn, lineSet(step), source.context());
     }
 
     /** Whether the class {@code step}, a navigate step of {@code source}, goes to is bound where the step finds it. */
@@ -544,12 +584,11 @@ public final class ClassSources {
         return step.target() instanceof TypedGetAll ga && binds(source.mappingOf(step), ga.classFqn());
     }
 
-    /** The id of the set an un-routed step's line goes to; null where {@code classFqn} is not the class the step
-     *  navigates to (a cast below it). */
+    /** The id of the set an un-routed step's line goes to: the class the step navigates to has it, or
+     *  a subclass. */
     static @com.legend.base.Nullable String lineSet(
-            com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedNavigate step, String classFqn) {
-        return step != null && step.target() instanceof TypedGetAll all && all.classFqn().equals(classFqn)
-                ? all.setId() : null;
+            com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedNavigate step) {
+        return step != null && step.target() instanceof TypedGetAll all ? all.setId() : null;
     }
 
     /** The one union builder (the union heads fold their branches onto it). */

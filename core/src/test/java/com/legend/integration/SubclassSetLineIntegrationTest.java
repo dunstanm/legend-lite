@@ -1,0 +1,131 @@
+package com.legend.integration;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.legend.exec.Sessions;
+import com.legend.testbackend.Fixture;
+import com.legend.testing.Lean;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** A property's line that names a set of a SUBCLASS of the property's class ({@code staff[e]}, an Employee's set for a
+ *  Person): its rows are that set's, never the class's root set's. The answers are legend-engine 4.145.0's. */
+class SubclassSetLineIntegrationTest extends AbstractDatabaseTest {
+
+    private static final String MODEL = """
+            ###Pure
+            Class t::Person { id: Integer[1]; name: String[1]; }
+            Class t::Employee extends t::Person { grade: String[0..1]; boss: t::Person[0..1]; }
+            Class t::Manager extends t::Employee { level: Integer[0..1]; }
+            Class t::Thing { id: Integer[1]; }
+            Class t::Special extends t::Thing { tag: String[0..1]; }
+            Class t::Desk { id: Integer[1]; staff: t::Person[*]; thing: t::Thing[0..1]; lead: t::Person[0..1]; }
+            Association t::DeskSitter { sitter: t::Person[0..1]; desks: t::Desk[*]; }
+            ###Relational
+            Database t::DB
+            (
+              Table DESK (ID INTEGER PRIMARY KEY, EMP INTEGER)
+              Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(20))
+              Table EMPLOYEE (ID INTEGER PRIMARY KEY, NAME VARCHAR(20), GRADE VARCHAR(9), DESK INTEGER, LEVEL INTEGER, BOSS INTEGER)
+              Join DeskEmp(DESK.EMP = EMPLOYEE.ID)
+              Join DeskStaff(DESK.ID = EMPLOYEE.DESK)
+              Join Boss(EMPLOYEE.BOSS = {target}.ID)
+              Filter HasLevel(EMPLOYEE.LEVEL is not null)
+            )
+            ###Mapping
+            Mapping t::People
+            (
+              *t::Person[p]: Relational { ~mainTable [t::DB]PERSON id: [t::DB]PERSON.ID, name: [t::DB]PERSON.NAME }
+              *t::Employee[e]: Relational { ~mainTable [t::DB]EMPLOYEE id: [t::DB]EMPLOYEE.ID, name: [t::DB]EMPLOYEE.NAME, grade: [t::DB]EMPLOYEE.GRADE, boss[e]: [t::DB]@Boss }
+              *t::Manager[m]: Relational { ~filter [t::DB]HasLevel ~mainTable [t::DB]EMPLOYEE id: [t::DB]EMPLOYEE.ID, name: [t::DB]EMPLOYEE.NAME, grade: [t::DB]EMPLOYEE.GRADE, level: [t::DB]EMPLOYEE.LEVEL }
+              *t::Special[s]: Relational { ~mainTable [t::DB]EMPLOYEE id: [t::DB]EMPLOYEE.ID, tag: [t::DB]EMPLOYEE.GRADE }
+            )
+            Mapping t::M
+            (
+              include t::People
+              *t::Desk[d]: Relational { ~mainTable [t::DB]DESK id: [t::DB]DESK.ID, staff[e]: [t::DB]@DeskStaff, thing[s]: [t::DB]@DeskEmp, lead[m]: [t::DB]@DeskEmp }
+              t::DeskSitter: Relational { AssociationMapping ( sitter[d, e]: [t::DB]@DeskEmp, desks[e, d]: [t::DB]@DeskEmp ) }
+            )
+            ###Connection
+            RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            ###Runtime
+            Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+            """;
+
+    @BeforeEach
+    void setUp() {
+        connection = backend().openSession();
+        try (Fixture f = Fixture.on(connection)) {
+            f.seed(com.legend.Compiler.parseModel(MODEL).elements(), Map.of(
+                    "DESK", List.of(List.of("1", "10"), List.of("2", "11"), Arrays.asList("3", null), List.of("4", "12")),
+                    "PERSON", List.of(List.of("10", "p-ten"), List.of("11", "p-eleven"), List.of("13", "p-thirteen")),
+                    "EMPLOYEE", List.of(List.of("10", "e-ten", "A", "1", "3", "12"),
+                            Arrays.asList("12", "e-twelve", null, "1", null, "10"),
+                            Arrays.asList("13", "e-13", "B", "2", "1", null))));
+        }
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (connection != null && !Sessions.closed(connection)) {
+            connection.close();
+        }
+    }
+
+    private String rows(String query) {
+        return Lean.run(MODEL, query, "t::RT", connection).rows().toString();
+    }
+
+    /** A to-one line whose set filters its rows: desk 4's employee is no manager. */
+    @Test
+    void toOne_andACastToTheSubclass() {
+        assertEquals("[[1, e-ten, 3], [2, null, null], [3, null, null], [4, null, null]]",
+                rows("t::Desk.all()->project(~[id: x|$x.id, n: x|$x.lead.name, l: x|$x.lead->subType(@t::Manager).level])"
+                        + "->sort(~id->ascending())"));
+        assertEquals("[[1, A], [2, null], [3, null], [4, null]]",
+                rows("t::Desk.all()->project(~[id: x|$x.id, g: x|$x.lead->subType(@t::Employee).grade])"
+                        + "->sort(~id->ascending())"));
+    }
+
+    @Test
+    void toMany() {
+        assertEquals("[[1, e-ten], [1, e-twelve], [2, e-13], [3, null], [4, null]]",
+                rows("t::Desk.all()->project(~[id: x|$x.id, n: x|$x.staff.name])"
+                        + "->sort([~id->ascending(), ~n->ascending()])"));
+        assertEquals("[[2]]", rows("t::Desk.all()->filter(x|$x.staff->exists(s|$s.name == 'e-13'))"
+                + "->project(~[id: x|$x.id])"));
+    }
+
+    @Test
+    void anAssociationsLine() {
+        assertEquals("[[1, e-ten], [2, null], [3, null], [4, e-twelve]]",
+                rows("t::Desk.all()->project(~[id: x|$x.id, n: x|$x.sitter.name])->sort(~id->ascending())"));
+        assertEquals("[[1]]", rows("t::Desk.all()->filter(x|$x.sitter.name == 'e-ten')->project(~[id: x|$x.id])"));
+        assertEquals("[[2], [3]]", rows("t::Desk.all()->filter(x|$x.sitter->isEmpty())->project(~[id: x|$x.id])"
+                + "->sort(~id->ascending())"));
+    }
+
+    /** The subclass's own property, itself a line of the same kind, read through the cast. */
+    @Test
+    void aNavigationOfTheSubclass() {
+        assertEquals("[[1, e-twelve], [2, null], [3, null], [4, e-ten]]",
+                rows("t::Desk.all()->project(~[id: x|$x.id, n: x|$x.sitter->subType(@t::Employee).boss.name])"
+                        + "->sort(~id->ascending())"));
+        assertEquals("[[10, e-twelve, e-ten], [12, e-ten, e-twelve], [13, null, null]]",
+                rows("t::Employee.all()->project(~[id: x|$x.id, n: x|$x.boss.name,"
+                        + " b: x|$x.boss->subType(@t::Employee).boss.name])->sort(~id->ascending())"));
+    }
+
+    @Test
+    void aGraphFetch_andTheClassItself() {
+        assertEquals("[[{\"id\":1,\"sitter\":{\"name\":\"e-ten\"},\"staff\":[{\"id\":10},{\"id\":12}]}]]",
+                rows("t::Desk.all()->filter(x|$x.id == 1)->graphFetch(#{t::Desk{id,sitter{name},staff{id}}}#)"
+                        + "->serialize(#{t::Desk{id,sitter{name},staff{id}}}#)"));
+        assertEquals("[[10, p-ten], [11, p-eleven], [13, p-thirteen]]",
+                rows("t::Person.all()->project(~[id: x|$x.id, n: x|$x.name])->sort(~id->ascending())"));
+    }
+}
