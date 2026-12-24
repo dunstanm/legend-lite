@@ -43,15 +43,15 @@ class RelationToOneGuardEdgeTest {
 
     private static final String MODEL = """
             ###Pure
-            Class nd::Deal { k: String[1]; }
+            Class edge::Trade { k: String[1]; }
             ###Relational
-            Database nd::DB ( Table T ( K VARCHAR(8) PRIMARY KEY ) )
+            Database edge::DB ( Table T ( K VARCHAR(8) PRIMARY KEY ) )
             ###Mapping
-            Mapping nd::M ( nd::Deal: Relational { ~mainTable [nd::DB]T k: [nd::DB]T.K } )
+            Mapping edge::M ( edge::Trade: Relational { ~mainTable [edge::DB]T k: [edge::DB]T.K } )
             ###Connection
-            RelationalDatabaseConnection nd::Conn { store: nd::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            RelationalDatabaseConnection edge::Conn { store: edge::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
-            Runtime nd::RT { mappings: [ nd::M ]; connections: [ nd::DB: [ env: nd::Conn ] ]; }
+            Runtime edge::RT { mappings: [ edge::M ]; connections: [ edge::DB: [ env: edge::Conn ] ]; }
             """;
 
     /** An upstream's code writes its own {@code toOne()} inside a store query, which is a {@code toOne()} still. */
@@ -64,23 +64,23 @@ class RelationToOneGuardEdgeTest {
                 seed.seed(com.legend.Compiler.parseModel(MODEL).elements(),
                         java.util.Map.of("T", List.of(List.of("a"), List.of("b"), List.of("c"))));
             }
-            for (String table : List.of("nd::Deal.all()->project([d|$d.k], ['k'])", "nd::Deal.all()->project(~[k: d|$d.k])")) {
+            for (String table : List.of("edge::Trade.all()->project([d|$d.k], ['k'])", "edge::Trade.all()->project(~[k: d|$d.k])")) {
                 assertEquals("[[a], [b], [c]]", rows(table + "->toOne()", session), table);
                 assertEquals("[[a], [b], [c]]", rows(table + "->first()->toOne()", session), table);
             }
             // and in the query a test body executes, which is read once by itself and again in the body
-            String executed = "{|let r = execute(|nd::Deal.all()->project([d|$d.k], ['k'])%s, nd::M, nd::RT.runtimeValue, []);"
+            String executed = "{|let r = execute(|edge::Trade.all()->project([d|$d.k], ['k'])%s, edge::M, edge::RT.runtimeValue, []);"
                     + " assertSize($r.values->at(0).rows, 3);}";
-            assertTrue(com.legend.testing.EdgeProgram.run(MODEL, executed.formatted("->toOne()"), "nd::RT", session).passed());
+            assertTrue(com.legend.testing.EdgeProgram.run(MODEL, executed.formatted("->toOne()"), "edge::RT", session).passed());
             String words = com.legend.edge.PureMessages.compile(assertThrows(Exception.class, () -> com.legend.testing.EdgeProgram.run(
-                    MODEL, "{|let r = execute(|nd::Deal.all()->project([d|$d.k], ['k']).rows->toOne(), nd::M,"
-                    + " nd::RT.runtimeValue, []); assertSize($r.values, 1);}", "nd::RT", session)));
+                    MODEL, "{|let r = execute(|edge::Trade.all()->project([d|$d.k], ['k']).rows->toOne(), edge::M,"
+                    + " edge::RT.runtimeValue, []); assertSize($r.values, 1);}", "edge::RT", session)));
             assertTrue(words.contains("Cannot cast a collection of size "), words);
         }
     }
 
     private static String rows(String query, Sessions.Session session) {
-        return com.legend.testing.EdgeProgram.last(MODEL, "{|" + query + "}", "nd::RT", session,
+        return com.legend.testing.EdgeProgram.last(MODEL, "{|" + query + "}", "edge::RT", session,
                 com.legend.testing.EdgeProgram.upstream()).rows().toString();
     }
 }

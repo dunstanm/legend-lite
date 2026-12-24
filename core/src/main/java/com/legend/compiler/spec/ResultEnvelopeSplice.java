@@ -97,9 +97,18 @@ public final class ResultEnvelopeSplice {
             // frame's own from-envelope (its mapping / runtime context — the
             // connection zone the side's literals spell in, the table
             // renames, the facts every reader of a from carries)
-            return chain instanceof TypedFrom fr
-                    ? fr.withSource(ref, fr.info())
-                    : ref;
+            return inPlaceOf(chain, ref);
+        }
+
+        private static TypedSpec inPlaceOf(TypedSpec chain, TypedSpec ref) {
+            return switch (chain) {
+                case TypedFrom fr -> fr.withSource(ref, fr.info());
+                // the rows of the frame's table are the rows of its reference
+                case TypedPropertyAccess rows when rows.property().equals(PlatformTypes.ROWS_MARKER)
+                        && Type.isRelation(rows.source().info().type()) ->
+                        new TypedPropertyAccess(inPlaceOf(rows.source(), ref), rows.property(), rows.info());
+                default -> ref;
+            };
         }
     }
 
@@ -249,8 +258,8 @@ public final class ResultEnvelopeSplice {
         // the Typer's `.rows` MARKER (identity over a relation value):
         // it exists so the arms below can tell a REAL row index
         // ($r.values.rows->at(k)) from the Result envelope
-        // ($r.values->at(k)); it stays until every pick of the rows is
-        // read (UserCallInliner.tablesPicked).
+        // ($r.values->at(k)); it stays until nothing more is inlined
+        // (UserCallInliner.rowsAsTheirTables).
         if (n instanceof TypedPropertyAccess rp
                 && rp.property().equals("rows")) {
             TypedSpec src = rewrite(rp.source(), frames);

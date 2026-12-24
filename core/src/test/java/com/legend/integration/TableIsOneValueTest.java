@@ -117,7 +117,7 @@ class TableIsOneValueTest {
         }
     }
 
-    /** A query an {@code execute} runs is read once by itself and again where it stands: its rows' picks stay rows'. */
+    /** A query an {@code execute} runs is inlined by itself and again where it stands: its rows are rows in both. */
     @Test
     void itsRowsPicksStayRowsInAQueryThatIsExecuted() {
         String model = MODEL + GENERIC;
@@ -125,7 +125,9 @@ class TableIsOneValueTest {
         for (String table : TABLES) {
             for (String several : List.of("execute(|" + table + ".rows->toOne()" + run, "execute(|" + table + ".rows->nd::one()" + run,
                     "{|let r = execute(|" + table + ".rows->toOne()" + run + "; $r;}", "execute(|nd::row()" + run,
-                    "execute(nd::query()" + run)) {
+                    "execute(nd::query()" + run, "execute(|" + table + ".rows" + run + "->nd::one()",
+                    "{|let r = execute(|" + table + ".rows" + run + "; $r->nd::one();}",
+                    "{|let r = execute(|" + table + ".rows" + run + "; $r->toOne();}")) {
                 RuntimeException raised = assertThrows(RuntimeException.class, () -> rows(model, several), several);
                 assertTrue(raised.getMessage().contains("to multiplicity [1]"), raised.getMessage());
             }
@@ -133,6 +135,11 @@ class TableIsOneValueTest {
             assertThrows(com.legend.error.NotImplementedException.class,
                     () -> rows(model, "execute(|" + table + ".rows->last()" + run), table);
             assertEquals("[[b]]", rows(model, "execute(|" + table + ".rows->at(1)" + run), table);
+            String executed = "{|let r = execute(|" + table + ".rows" + run + "; $r";
+            assertEquals("[[a], [b], [c]]", rows(model, executed + ";}"), table);
+            assertEquals("[[a]]", rows(model, executed + "->first();}"), table);
+            assertEquals("[[a]]", rows(model, executed + "->nd::pick();}"), table);
+            assertEquals("[[b]]", rows(model, executed + "->at(1);}"), table);
         }
     }
 
