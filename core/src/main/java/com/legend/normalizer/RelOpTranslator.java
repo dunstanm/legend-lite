@@ -5,7 +5,6 @@ import com.legend.builtin.DynaFn;
 import com.legend.builtin.Pure;
 import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
-import com.legend.protocol.TypeExpression;
 import com.legend.model.ComparisonOp;
 import com.legend.model.JoinChainElement;
 import com.legend.model.LogicalOp;
@@ -19,7 +18,6 @@ import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.EnumValue;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.PureCollection;
-import com.legend.protocol.spec.TypeAnnotation;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 import java.util.LinkedHashMap;
@@ -74,13 +72,12 @@ final class RelOpTranslator {
          *  compile, so it is a gap. */
         boolean expandsMapping();
 
-        /** Outside any pipeline, in a mapping's expansion: nothing is ambiguous, no slots exist. */
-        PipelineView NONE = none(true);
+        /** The section the translated text is written in: the mapping's, or in the view lift the view's database's. */
+        SynthesizedNames.Section names();
 
-        /** Outside any pipeline, in the view lift (a view's join conditions). */
-        PipelineView LIFT = none(false);
-
-        private static PipelineView none(boolean mapping) {
+        /** Outside any pipeline, in a mapping's expansion ({@code mapping}) or in the view lift (a view's join
+         *  conditions): nothing is ambiguous, no slots exist. */
+        static PipelineView outside(boolean mapping, SynthesizedNames.Section names) {
             return new PipelineView() {
                 @Override public boolean targetHasColumn(
                         @com.legend.base.Nullable String alias, String column) {
@@ -101,6 +98,9 @@ final class RelOpTranslator {
                 }
                 @Override public boolean expandsMapping() {
                     return mapping;
+                }
+                @Override public SynthesizedNames.Section names() {
+                    return names;
                 }
             };
         }
@@ -218,8 +218,7 @@ final class RelOpTranslator {
     /** {@code cast(v, @String)} — the SQL VARCHAR coercion emission. */
     private static ValueSpecification strCast(ValueSpecification v) {
         return Calls.platform("cast", List.of(v,
-                new TypeAnnotation.Named(
-                        new TypeExpression.NameRef("String"))));
+                Calls.type("String")));
     }
 
     /** The SQL type name in {@code extractFromSemiStructured}'s third
@@ -427,8 +426,7 @@ final class RelOpTranslator {
                             toOne(a1),
                             Calls.infixRun("minus", List.of(
                                     Calls.platform("cast", List.of(toOne(a2),
-                                            new TypeAnnotation.Named(
-                                                    new TypeExpression.NameRef("Integer")))),
+                                            Calls.type("Integer"))),
                                     new CInteger(1L)))));
             }
             case RelationalOperation.FunctionCall call
@@ -506,8 +504,7 @@ final class RelOpTranslator {
                 for (ValueSpecification step : SemiStructuredPath.steps(path)) {
                     value = Calls.platform("get", List.of(value, step));
                 }
-                yield Calls.platform("to", List.of(value, new TypeAnnotation.Named(
-                        new TypeExpression.NameRef(pureTypeFor(sqlType, pipeline)))));
+                yield Calls.platform("to", List.of(value, Calls.type(pureTypeFor(sqlType, pipeline))));
             }
             // written any other way (two arguments, a path or a type that is no string): legend-engine compiles it, and
             // lite writes no Pure for it yet
@@ -630,10 +627,13 @@ final class RelOpTranslator {
             // in the 'position' toOne idiom (typing-level trust; the
             // lowering's erasure keeps SQL identical, and [1] args are
             // unaffected).
-            case RelationalOperation.FunctionCall call -> operatorCall(
-                    dynaFnName(call), dynaFnCandidates(call),
-                    toOneAll(translateArgs(call, tableScope, targetVarOrNull,
-                            rowBindOrNull, pipeline)));
+            case RelationalOperation.FunctionCall call -> {
+                // named before its arguments are read: an unsupported dynafunction is refused first
+                String name = dynaFnName(call);
+                yield functionCall(call, name,
+                        toOneAll(translateArgs(call, tableScope, targetVarOrNull,
+                                rowBindOrNull, pipeline)), pipeline);
+            }
             case RelationalOperation.Comparison cmp -> {
                 // a RELATIONAL comparison over a column has SQL null
                 // semantics BY DEFINITION — conform by EMISSION (toOne;
@@ -840,6 +840,19 @@ final class RelOpTranslator {
     static List<String> dynaFnCandidates(RelationalOperation.FunctionCall call) {
         DynaFn d = dyna(call);
         return d != null && d.resolution() == DynaFn.Resolution.PURE ? d.fqns() : List.of();
+    }
+
+    /** A database function's call. One the registry gives no declarations (no dynafunction of the engine's, or one
+     *  that passes through bare) is a Pure function the text names: its section's names decide it. */
+    private static AppliedFunction functionCall(RelationalOperation.FunctionCall call, String name,
+            List<ValueSpecification> args, PipelineView pipeline) {
+        DynaFn d = dyna(call);
+        List<String> candidates = dynaFnCandidates(call);
+        if (candidates.isEmpty() && (d == null || d.resolution() == DynaFn.Resolution.PURE)) {
+            com.legend.compiler.NameResolver.CallNames named = pipeline.names().call(name, args.size());
+            return Calls.among(named.function(), named.referents(), args);
+        }
+        return operatorCall(name, candidates, args);
     }
 
     /** The engine's arithmetic dynaFn IS the infix operator: its call is
