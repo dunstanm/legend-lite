@@ -3,17 +3,17 @@
 
 == coverage
 reference functions	12380
-our functions	16837
-our bodies typed	17943
+our functions	16836
+our bodies typed	17942
 our bodies FAILED	941
 our sources DROPPED	4
-functions in both	12108
-reference only	272
+functions in both	12107
+reference only	273
 ours only	4729
 reference typed, we FAILED	803
 
 == buckets
-AGREE	81071
+AGREE	81069
 OVERLOAD	70
 PACKAGE	18
 DRIFT	0
