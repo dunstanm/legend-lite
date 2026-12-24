@@ -178,6 +178,34 @@ abstract class HistorySnapshots {
         tab.close();
     }
 
+    /** A read as of a batch shows its rows as they stood then: each was open, whatever batch has closed it since. So the
+     *  same read gives the same rows before and after a later batch, under latest() and under a filter written by hand. */
+    @Test
+    void aReadAsOfABatchShowsItsRowsAsOpenAsTheyWere() throws Exception {
+        HistoryLoads.Project p = project("[ T( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]");
+        p.load(null, "T", "ID,N\n1,10\n2,20\n");
+        String at = "|#I{t::Snap.T}#" + HistoryLoads.at("t__Snap", 1);
+        java.util.Map<String, List<String>> before = new java.util.LinkedHashMap<>();
+        List<String> reads = List.of(at + "->latest()->select(~[ID, N])->sort(~ID->ascending())",
+                "|#I{t::Snap.T}#->latest()" + HistoryLoads.at("t__Snap", 1) + "->select(~[ID, N])->sort(~ID->ascending())",
+                at + "->filter(r|$r.LAKE_OUT_ID == 999999999)->select(~[ID, N])->sort(~ID->ascending())",
+                at + "->select(~[ID, N, LAKE_IN_ID, LAKE_OUT_ID])->sort(~ID->ascending())");
+        for (String read : reads) {
+            before.put(read, p.query(read));
+        }
+        assertEquals(List.of("ID,N", "1,10", "2,20"), before.get(reads.get(0)));
+        assertEquals(List.of("ID,N,LAKE_IN_ID,LAKE_OUT_ID", "1,10,1,999999999", "2,20,1,999999999"),
+                before.get(reads.get(3)));
+        p.load(null, "T", "ID,N\n1,11\n");
+        for (String read : reads) {
+            assertEquals(before.get(read), p.query(read), read + ", after a later batch");
+        }
+        assertEquals(List.of("ID,N,LAKE_IN_ID,LAKE_OUT_ID", "1,11,2,999999999"),
+                p.query("|#I{t::Snap.T}#" + HistoryLoads.at("t__Snap", 2) + "->select(~[ID, N, LAKE_IN_ID, LAKE_OUT_ID])"));
+        assertEquals(List.of("ID,LAKE_OUT_ID", "1,1", "1,999999999", "2,1"), p.query("|#I{t::Snap.T}#->select(~[ID,"
+                + " LAKE_OUT_ID])->sort([~ID->ascending(), ~LAKE_OUT_ID->ascending()])"), "the plain read, every version");
+    }
+
     static final String OPEN = "lake_out_id = 999999999";
 
     /** The query of a dataset's rows that {@code which} keeps, its own columns, in the order of its key. */

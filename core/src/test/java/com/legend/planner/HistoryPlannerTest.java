@@ -335,8 +335,9 @@ class HistoryPlannerTest {
         for (String on : KEEPING) {
             ModelContext ctx = model(KEPT, "t::Log, t::Trades", on);
             String trades = "|#I{t::Trades.TRADES}#";
-            assertEquals(sql(ctx, trades + "->filter(r|($r.LAKE_IN_ID <= 102) && ($r.LAKE_OUT_ID >= 102))"),
-                    sql(ctx, trades + AT), on);
+            assertEquals("select t0.id as id, t0.qty as qty, t0.lake_digest as lake_digest, t0.lake_in_id as lake_in_id,"
+                    + " 999999999 as lake_out_id\nfrom trades as t0\nwhere t0.lake_in_id <= 102 and t0.lake_out_id >= 102",
+                    sql(ctx, trades + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", ""), on);
             assertEquals(sql(ctx, trades + AT), sql(ctx, "|#>{t::Trades.TRADES}#" + AT), on);
             assertEquals(sql(ctx, trades + AT), sql(ctx, "|meta::lakehouse::forVectorJSON(#I{t::Trades.TRADES}#,"
                     + " '{\"t__Trades\": {\"batchId\": 102}}')"), on);

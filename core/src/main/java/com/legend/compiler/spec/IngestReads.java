@@ -15,7 +15,9 @@ import com.legend.compiler.spec.typed.TypedAccessPointRead;
 import com.legend.compiler.spec.typed.TypedCInteger;
 import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedCast;
+import com.legend.compiler.spec.typed.TypedExtend;
 import com.legend.compiler.spec.typed.TypedFilter;
+import com.legend.compiler.spec.typed.TypedFuncCol;
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedLet;
@@ -176,7 +178,7 @@ final class IngestReads {
                         + ", which its relation reads: it names " + batches.keySet() + ", and " + ingest + " is written \""
                         + key + "\"");
             }
-            return batch;
+            return new TypedCInteger(batch, ExprType.one(Type.Primitive.INTEGER));
         });
     }
 
@@ -207,17 +209,21 @@ final class IngestReads {
         return batches;
     }
 
-    /** The batch to read an ingest's datasets at, by the ingest's full name; one it has none for is its to refuse. */
+    /** The batch to read an ingest's datasets at, by the ingest's full name: one Integer, a number written in the query
+     *  or a value its plan holds; an ingest it has none for is its to refuse. */
     @FunctionalInterface
     interface BatchOf {
-        long of(String ingest);
+        TypedSpec of(String ingest);
     }
 
     /**
      * THE RULE THAT READS A TABLE AS OF A BATCH: {@code relation} with each dataset's table it reads replaced by the
      * rows that were current at {@code batch} of its ingest, {@code LAKE_IN_ID <= batch} and {@code LAKE_OUT_ID >=
      * batch}, on a milestoned table and an appended one alike. An appended dataset's read shows neither column, so its
-     * table is read here as a history target keeps it, the two after its own, and its own are then selected.
+     * table is read here as a history target keeps it, the two after its own, and its own are then selected. A
+     * milestoned dataset's read shows both, each as it stood at the batch: every row current then was open, so its
+     * {@code LAKE_OUT_ID} reads {@code 999999999} whatever batch has closed it since, and {@code latest()} over the
+     * read keeps every row of it.
      *
      * <p>Only a read written in {@code relation} is reached. What could bring rows from elsewhere is refused by name:
      * a function of the model, a data product's access point, a class, a relation held in a variable, a table no
@@ -271,9 +277,9 @@ final class IngestReads {
         String dataset = model.findOwnTableDefinition(ingest.qualifiedName(), table.table()).orElseThrow().name();
         Protocol.PIngestDataset declared = ingest.ingest().datasets().stream().filter(d -> d.name().equals(dataset))
                 .findFirst().orElseThrow();
-        long at = batch.of(ingest.qualifiedName());
+        TypedSpec at = batch.of(ingest.qualifiedName());
         if ("batch_milestoned".equals(ingest.writeModeOf(declared))) {
-            return filter(table.readingHistoryOf(table.table()), row, current(model, row, at));
+            return open(filter(table.readingHistoryOf(table.table()), row, current(model, row, at)), row);
         }
         // an appended table as a history target keeps it: no key, since a later batch may bring one again
         List<Type.Column> kept = new ArrayList<>(row.columns());
@@ -296,8 +302,28 @@ final class IngestReads {
                 row.columns().stream().map(Type.Column::name).toList(), ExprType.one(Type.relation(row)));
     }
 
+    /** {@code current}, a milestoned table's rows that were current at a batch, each shown open, as it then was: the
+     *  column a later batch closes a row by, the table's last, is the open batch's number in its place. */
+    private static TypedSpec open(TypedFilter current, Type.RelationType row) {
+        List<Type.Column> columns = row.columns();
+        Type.Column closedBy = columns.get(columns.size() - 1);
+        ExprType integer = ExprType.one(Type.Primitive.INTEGER);
+        if (!closedBy.name().equals(IngestWords.LAKE_OUT_ID) || !closedBy.type().equals(integer.type())
+                || !closedBy.multiplicity().equals(integer.multiplicity())) {
+            throw new IllegalStateException("a milestoned table's last column is " + IngestWords.LAKE_OUT_ID
+                    + ", one Integer: " + columns);
+        }
+        Type.RelationType others = new Type.RelationType(columns.subList(0, columns.size() - 1));
+        TypedLambda stillOpen = new TypedLambda(List.of("r"), List.of(new TypedCInteger(IngestWords.OPEN_BATCH_ID,
+                integer)), ExprType.one(new Type.FunctionType(List.of(new Type.Param(others, Multiplicity.Bounded.ONE)),
+                        new Type.Param(integer.type(), integer.multiplicity()))));
+        return new TypedExtend(new TypedSelect(current, others.columns().stream().map(Type.Column::name).toList(),
+                ExprType.one(Type.relation(others))), List.of(new TypedFuncCol(IngestWords.LAKE_OUT_ID, stillOpen)),
+                ExprType.one(Type.relation(row)));
+    }
+
     /** Whether the row {@code r} was current at {@code batch}: it had come in, and no batch before had closed it. */
-    private static TypedSpec current(ModelContext model, Type.RelationType row, long batch) {
+    private static TypedSpec current(ModelContext model, Type.RelationType row, TypedSpec batch) {
         ExprType yes = ExprType.one(Type.Primitive.BOOLEAN);
         TypedVariable r = new TypedVariable("r", ExprType.one(row));
         TypedSpec cameIn = compared(model, Pure.LESS_THAN_EQUAL__NUMBER_1__NUMBER_1, r, IngestWords.LAKE_IN_ID, batch);
@@ -308,9 +334,8 @@ final class IngestReads {
     }
 
     private static TypedSpec compared(ModelContext model, NativeFunctionDefinition by, TypedVariable r, String column,
-            long batch) {
-        ExprType integer = ExprType.one(Type.Primitive.INTEGER);
+            TypedSpec batch) {
         return new TypedNativeCall(CallNodes.platformFunction(model, by), List.of(new TypedPropertyAccess(r, column,
-                integer), new TypedCInteger(batch, integer)), ExprType.one(Type.Primitive.BOOLEAN), null);
+                ExprType.one(Type.Primitive.INTEGER)), batch), ExprType.one(Type.Primitive.BOOLEAN), null);
     }
 }
