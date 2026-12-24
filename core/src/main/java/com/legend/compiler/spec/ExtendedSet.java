@@ -16,10 +16,9 @@ import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.model.FunctionDefinition;
 import com.legend.model.MappingDefinition;
+import com.legend.model.SetBody;
 import com.legend.model.SynthHat;
 import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.NewInstance;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.HashMap;
@@ -34,8 +33,8 @@ import java.util.Map;
  * <p>A set that extends another takes its parent's lines, and its parent's table and joins, and adds a filter or
  * lines of its own. Its function is written whole, so most of it is its parent's function again: the same rows read,
  * the same value for each inherited property. Those parts type the same in both functions, since a part's typing
- * follows from its code and the type of the row it reads. {@link #shared} finds them by comparing the two functions
- * as they are written, and the type-checker types the child's function with each standing as the parent's function
+ * follows from its code and the type of the row it reads. {@link #shared} finds them by comparing the two sets'
+ * records ({@link SetBody}), and the type-checker types the child's function with each standing as the parent's function
  * typed it ({@code Typer.withPretyped}). Everything else of the child's function is typed as any function's is: its
  * filter, its own lines, and its construction against its own class. A child that maps rows of another type than
  * its parent's (a grouping of its own) takes nothing: it is typed whole.
@@ -80,17 +79,15 @@ final class ExtendedSet {
     }
 
     /**
-     * The nodes of {@code child}'s body that {@code parent}'s body holds too, each to the parent's typing of it
+     * The nodes of {@code c}, the child's record, that its parent's holds too, each to the parent's typing of it
      * ({@code typedParent}) with identities of the child's own: the parent's rows, where the child reads them, or
      * reads rows it makes of them; and the value of each property both write alike. A value is the child's only where
      * the child maps rows of the parent's type, which {@link #sameRows} tells once the child is typed. Empty where
-     * either function is not rows mapped to one construction.
+     * the parent's function is not held as a set's record.
      */
-    static Map<ValueSpecification, TypedSpec> shared(TypedFunction child, TypedFunction parent,
+    static Map<ValueSpecification, TypedSpec> shared(SetBody c, TypedFunction parent,
             CompiledFunction typedParent) {
-        Written c = written(child);
-        Written p = written(parent);
-        if (c == null || p == null || !c.mapper.parameters().equals(p.mapper.parameters())
+        if (!(parent.body().orElse(null) instanceof SetBody p) || !c.row().equals(p.row())
                 || typedParent.body().size() != 1 || !(typedParent.body().get(0) instanceof TypedMap map)
                 || map.mapper().body().size() != 1
                 || !(map.mapper().body().get(0) instanceof TypedNewInstance made)) {
@@ -99,23 +96,23 @@ final class ExtendedSet {
         Own own = new Own();
         Map<ValueSpecification, TypedSpec> shared = new IdentityHashMap<>();
         // the child's rows are its parent's, or steps of its own over them: each step's source is its first argument
-        ValueSpecification rows = c.rows;
-        while (rows != null && !rows.equals(p.rows)) {
+        ValueSpecification rows = c.rows();
+        while (rows != null && !rows.equals(p.rows())) {
             rows = rows instanceof AppliedFunction step && !step.parameters().isEmpty()
                     ? step.parameters().get(0) : null;
         }
         if (rows != null) {
             own.to(shared, rows, map.source());
         }
-        Map<String, NewInstance.KeyBinding> parentLines = new HashMap<>();
-        for (NewInstance.KeyBinding line : p.made.properties()) {
-            parentLines.put(line.key(), line);
+        Map<String, SetBody.Line> parentLines = new HashMap<>();
+        for (SetBody.Line line : p.lines()) {
+            parentLines.put(line.property(), line);
         }
-        for (NewInstance.KeyBinding line : c.made.properties()) {
-            NewInstance.KeyBinding parentLine = parentLines.get(line.key());
-            TypedSpec value = made.properties().get(line.key());
-            if (parentLine != null && value != null && line.expression().equals(parentLine.expression())) {
-                own.to(shared, line.expression().value(), value);
+        for (SetBody.Line line : c.lines()) {
+            SetBody.Line parentLine = parentLines.get(line.property());
+            TypedSpec value = made.properties().get(line.property());
+            if (parentLine != null && value != null && line.value().equals(parentLine.value())) {
+                own.to(shared, line.value().value(), value);
             }
         }
         return shared;
@@ -137,26 +134,6 @@ final class ExtendedSet {
     private static @com.legend.base.Nullable List<Type.Param> rowsOf(TypedMap map) {
         return map.mapper().info().type() instanceof Type.GenericType function && function.arguments().size() == 1
                 && function.arguments().get(0) instanceof Type.FunctionType signature ? signature.params() : null;
-    }
-
-    /** A set's function as it is written: rows mapped to one construction ({@code rows->map(row | ^Class(...))}). */
-    private record Written(ValueSpecification rows, LambdaFunction mapper, NewInstance made) {
-    }
-
-    /** {@code fn}'s body read as a set's function is written; null where it is written another way. Read by its
-     *  shape, never by a function's name: what a part types as follows from its code alone, and {@link #sameRows}
-     *  tells whether the whole is a map of the parent's rows. */
-    private static @com.legend.base.Nullable Written written(TypedFunction fn) {
-        List<ValueSpecification> body = fn.body().orElse(null);
-        if (body == null || body.size() != 1 || !(body.get(0) instanceof AppliedFunction mapped)
-                || mapped.parameters().size() != 2
-                || !(mapped.parameters().get(1) instanceof LambdaFunction mapper) || mapper.body().size() != 1
-                || !(mapper.body().get(0) instanceof AppliedFunction construction)
-                || construction.parameters().size() != 2
-                || !(construction.parameters().get(1) instanceof NewInstance made)) {
-            return null;
-        }
-        return new Written(mapped.parameters().get(0), mapper, made);
     }
 
     /** Typed parts of the parent's function as the child's own: each identity in them replaced by one of the
