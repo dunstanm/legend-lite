@@ -366,10 +366,10 @@ class JsonMappingIntegrationTest {
                     Order: Relational {
                         ~mainTable [OrderDB] T_ORDERS
                         id: [OrderDB] T_ORDERS.ID,
-                        value: %s
+                        value: [OrderDB] T_ORDERS.DATA
                     }
                 )
-                """.formatted(expression) + CONNECTION + RUNTIME;
+                """.replace("[OrderDB] T_ORDERS.DATA", expression) + CONNECTION + RUNTIME;
         return Lean.run(pureModel, "model::Order.all()->sortBy(o | $o.id)"
                 + "->project([o | $o.value], ['value'])", "test::TestRuntime", connection)
                 .rows().stream().map(r -> r.get(0)).toList();
@@ -536,8 +536,6 @@ class JsonMappingIntegrationTest {
         @Test
         @DisplayName("reads the same in a view's column, a store's filter and at the end of a join")
         void inAViewAFilterAndAJoin() {
-            String hops = "array_to_string(extractFromSemiStructured(T_ORDERS.DATA, 'legs[*].hop', 'VARCHAR[]'), ',')";
-            String legs = "array_size(extractFromSemiStructured(T_ORDERS.DATA, 'legs[*]', 'SEMISTRUCTURED[]'))";
             String model = """
                     ###Pure
                     Class model::Order { id: Integer[1]; hops: String[0..1]; }
@@ -548,8 +546,11 @@ class JsonMappingIntegrationTest {
                         Table T_ORDERS (ID INTEGER PRIMARY KEY, DATA JSON)
                         Table T_ORDER_ITEMS (ID INTEGER PRIMARY KEY, ORDER_ID INTEGER NOT NULL,
                             PRODUCT_NAME VARCHAR(100), QUANTITY INTEGER, PRICE DECIMAL(10,2))
-                        View V (ID: T_ORDERS.ID PRIMARY KEY, HOPS: %1$s)
-                        Filter HasLegs(%2$s > 0)
+                        View V (ID: T_ORDERS.ID PRIMARY KEY,
+                            HOPS: array_to_string(extractFromSemiStructured(T_ORDERS.DATA, 'legs[*].hop',
+                                'VARCHAR[]'), ','))
+                        Filter HasLegs(array_size(extractFromSemiStructured(T_ORDERS.DATA, 'legs[*]',
+                            'SEMISTRUCTURED[]')) > 0)
                         Join LineOrder(T_ORDER_ITEMS.ORDER_ID = T_ORDERS.ID)
                     )
                     ###Mapping
@@ -558,17 +559,19 @@ class JsonMappingIntegrationTest {
                         *model::Order: Relational {
                             ~filter [OrderDB] HasLegs
                             ~mainTable [OrderDB] T_ORDERS
-                            id: [OrderDB] T_ORDERS.ID, hops: %1$s
+                            id: [OrderDB] T_ORDERS.ID,
+                            hops: array_to_string(extractFromSemiStructured([OrderDB] T_ORDERS.DATA, 'legs[*].hop',
+                                'VARCHAR[]'), ',')
                         }
                         *model::Line: Relational {
                             ~mainTable [OrderDB] T_ORDER_ITEMS
                             id: [OrderDB] T_ORDER_ITEMS.ID, order: [OrderDB] @LineOrder,
-                            hops: [OrderDB] @LineOrder | %1$s
+                            hops: [OrderDB] @LineOrder | array_to_string(extractFromSemiStructured(T_ORDERS.DATA,
+                                'legs[*].hop', 'VARCHAR[]'), ',')
                         }
                         *model::Seen: Relational { ~mainTable [OrderDB] V id: [OrderDB] V.ID, hops: [OrderDB] V.HOPS }
                     )
-                    """.formatted(hops, legs).replace("hops: array_to_string(extractFromSemiStructured(T_ORDERS",
-                            "hops: array_to_string(extractFromSemiStructured([OrderDB] T_ORDERS") + CONNECTION + RUNTIME;
+                    """ + CONNECTION + RUNTIME;
             assertEquals("[[1, HP-2,HP-1], [5, HP-1]]", rows(model, "model::Order.all()->sortBy(o|$o.id)->project([o|$o.id, o|$o.hops], "
                     + "['id', 'v'])"));
             assertEquals("[[1, HP-2,HP-1], [2, null], [3, null], [4, null], [5, HP-1]]", rows(model,
