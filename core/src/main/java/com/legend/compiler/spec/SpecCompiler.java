@@ -50,6 +50,9 @@ public final class SpecCompiler {
     /** The functions whose body holds a property the typer refused ({@link #refusals}). */
     private final java.util.Set<TypedFunction> refusing =
             java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    /** Of each function whose body holds a node for a rule the compile check walks a body for, which
+     *  ({@link BodyScan}). */
+    private final Map<TypedFunction, Integer> walkedRules = new IdentityHashMap<>();
     /** The set functions whose typing raised when a set that extends theirs asked for it ({@link #checkSet}): asked
      *  once, however many sets extend one. */
     private final java.util.Set<TypedFunction> raised =
@@ -178,7 +181,10 @@ public final class SpecCompiler {
         // a comparison across types the door's setting left as its marker in this body (lite's: the one equality
         // inside a function's and a mapping's code, the edition program's step 4, 2026-11-26): the function's compile
         // error, raised here, once its body is typed whole -- never where the comparison is typed
-        CrossTypeComparisons.refuse(cf.body());
+        int held = BodyScan.scan(cf.body());
+        if (held != 0) {
+            walkedRules.put(fn, held);
+        }
         // a set function's refused properties (typed.TypedRefusal, left where they are, at use): each error in the
         // function's frame, the words its whole body's error had. A body is walked for them only where the typer
         // refused one while it was typed (every function's was walked, on every route, until the timings of
@@ -699,12 +705,17 @@ public final class SpecCompiler {
                         refusedAny = true;
                     } else {
                         typedAny = true;
-                        if (engineOnlyToo) {
+                        int held = engineOnlyToo ? walkedRules.getOrDefault(tf, 0) : 0;
+                        if (held != 0) {
                             // legend-engine's rule of in() and the quantified comparisons over a relation, and of a
                             // milestoned association end read with no date
                             refusalOf(tf.id().qualified(), walls, everyFunction, () -> {
-                                RelationQuantifierChecks.check(compiled.body(), this);
-                                ends.check(compiled.body());
+                                if ((held & BodyScan.QUANTIFIED) != 0) {
+                                    RelationQuantifierChecks.check(compiled.body(), this);
+                                }
+                                if ((held & BodyScan.CLASS_READ) != 0) {
+                                    ends.check(compiled.body());
+                                }
                             });
                         }
                     }
