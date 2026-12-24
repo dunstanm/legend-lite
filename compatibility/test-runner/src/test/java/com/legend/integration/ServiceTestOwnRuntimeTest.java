@@ -57,6 +57,10 @@ class ServiceTestOwnRuntimeTest {
                 "parameters: [ env = '" + key + "' ]");
     }
 
+    private static String multi(String query) {
+        return service("Multi", "Multi { query: " + query + "; }", query.contains("env:") ? "parameters: [ env = 'UAT' ]" : "");
+    }
+
     private static List<String> verdicts(String services) {
         String model = MODEL.replace("type: H2;", "type: " + LaneFloor.backend().type() + ";") + services;
         try (ServiceTestRunner runner = new ServiceTestRunner(Compiler.compileModel(model),
@@ -127,6 +131,45 @@ class ServiceTestOwnRuntimeTest {
                     com.legend.error.NotImplementedException.featureOf(refused), from);
             assertTrue(String.valueOf(refused.getMessage()).contains(words), refused.getMessage());
         });
+    }
+
+    /** A multi execution's key is the variable its query reads the environment by, in legend-engine's code alone: its
+     *  compile refuses any other, where lite's own code answers (register: multi-execution-written-environment-key). */
+    @Test
+    void aMultiExecutionsKeyIsAVariableInLegendEnginesCode() {
+        String rows = "ex::P.all()" + ROWS;
+        // legend-engine 4.145.0 compiles none of these
+        for (String query : List.of("|" + rows + "->from(ex::Env->get('UAT'))", "{|" + rows + "->from(ex::Env->get('UAT'))}",
+                rows + "->from(ex::Env->get('UAT'))", "env: String[1]|" + rows + "->from(ex::Env->get('UAT'))",
+                "env: String[1]|" + rows + "->from(ex::Grouped->get('QA', $env))",
+                "env: String[1]|" + rows + "->from(ex::Env->get('U' + 'AT'))",
+                "env: String[1]|" + rows + "->from(ex::Env->get($env + ''))",
+                "env: String[1]|ex::P.all()->project(~[n: x|$x.name])->from(ex::Env->get('UAT'))->sort(~n->ascending())",
+                "{|let e = ex::Env; " + rows + "->from($e->get('UAT'));}",
+                "{env: String[1]|let e = ex::Env; let f = $e; " + rows + "->from($f->get('UAT'));}",
+                "{env: String[1]|let r = ex::Env->get('UAT'); " + rows + "->from($r);}",
+                "{env: String[1]|let u = ex::Env->get('UAT'); " + rows + "->from(ex::Env->get($env));}",
+                "env: String[1]|" + rows + "->from(ex::Env->toOne()->get('UAT'))",
+                "env: String[1]|" + rows + "->from([ex::Env]->get('UAT'))")) {
+            String multi = MODEL + multi(query);
+            List<RuntimeException> refused = Compiler.compileFailures(multi, Edition.ENGINE);
+            assertEquals(1, refused.size(), query + refused);
+            assertTrue(refused.get(0).getMessage().contains("the key is not a variable"), refused.get(0).getMessage());
+            assertEquals(List.of(), Compiler.compileFailures(multi, Edition.LITE), query);
+            assertEquals(List.of(), Compiler.compileFailures(multi, Edition.PURE), query);
+        }
+        // and it compiles these
+        for (String query : List.of("env: String[1]|" + rows + "->from(ex::Env->get($env))",
+                "env: String[1]|" + rows + "->from(ex::Grouped->get($env, 'two'))",
+                "{|let k = 'UAT'; " + rows + "->from(ex::Env->get($k));}",
+                "{env: String[1]|let e = ex::Env; " + rows + "->from($e->get($env));}",
+                "{env: String[1]|let m = newMap([pair('k', 'QA')]); let k = $m->get('k'); " + rows
+                        + "->from(ex::Env->get($env));}")) {
+            assertEquals(List.of(), Compiler.compileFailures(MODEL + multi(query), Edition.ENGINE), query);
+        }
+        // a single execution names its key as it likes
+        assertEquals(List.of(), Compiler.compileFailures(MODEL + single("Single", "->from(ex::Env->get('UAT'))"),
+                Edition.ENGINE));
     }
 
     @Test

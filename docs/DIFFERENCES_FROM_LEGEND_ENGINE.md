@@ -782,14 +782,14 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   test data of its own is refused by name.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
 
-### 57. A `Multi` service whose environment key is written compiles (the parity program, 2026-12-24; ruled by the user, register `multi-execution-written-environment-key`)
+### 57. A `Multi` service whose environment key is written compiles in lite's own code (the parity program, 2026-12-24; ruled by the user, register `multi-execution-written-environment-key`)
 - **You write** a `Multi` service whose query gives `get`'s first key as a text: `->from(env->get('UAT'))`, or
   `->from(env->get('QA', $env))`.
 - **legend-engine** does not compile the service ("Cast exception: InstanceValue cannot be cast to
   VariableExpression"). The same query in a `Single` compiles.
-- **Lite** compiles it, and its compatibility test runner runs its tests: the written key chooses the execution, and in
-  `get('QA', $env)` the parameter chooses the group's member.
-- **To come:** for code of legend-engine's edition a refusal when it is compiled is ruled and not built yet.
+- **Lite** compiles it in lite's own code and in Pure's: the written key chooses the execution, and in
+  `get('QA', $env)` the parameter chooses the group's member. In code of legend-engine's edition its compile refuses
+  the service, and says what to write instead.
 - **To write a service both take,** give `get` the service's parameter as its first key, or make the service a `Single`.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
 

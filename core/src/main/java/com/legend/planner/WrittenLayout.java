@@ -77,10 +77,15 @@ final class WrittenLayout {
      *  {@code type} cannot. */
     static void check(IngestDefinition ingest, ConnectionDefinition.DatabaseType type) {
         BatchLanding.Layout layout = of(ingest);
-        int most = HistoryPlanner.landingOn(type).mostHeaderLines();
+        BatchLanding landing = HistoryPlanner.landingOn(type);
+        int most = landing.mostHeaderLines();
         if (layout.header() > most) {
             throw new IllegalArgumentException("its headerRowsToSkipCount=" + layout.header() + ": a " + type
                     + " database's own reader leaves out " + most + " at most");
+        }
+        if (layout.escape() != null && !landing.readsAnEscape()) {
+            throw new IllegalArgumentException("its escapeCharacter " + shown(String.valueOf(layout.escape())) + ": a "
+                    + type + " database's own reader reads none, and a quote inside a value written twice");
         }
     }
 

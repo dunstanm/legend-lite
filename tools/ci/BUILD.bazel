@@ -217,6 +217,7 @@ _HEAVY_GROUPS = [
     "nightly_scale",
     "cloud_databricks",
     "cloud_bigquery",
+    "cloud_bigquery_history",
     "cloud_snowflake",
     "cloud_snowflake_history",
     "cloud_snowflake_ts",
