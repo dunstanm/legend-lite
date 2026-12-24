@@ -277,7 +277,7 @@ final class ClassWrites {
                     + " write needs a direct mapping, docs/WRITES_DESIGN_2026_10_18.md §4, L2)", cs.classFqn());
         }
         return new TypedTableReference(t.store(), t.table(), t.info(), true, null, t.quotedColumns(), false,
-                t.storedTypes(), t.quotedTable(), t.quotedSchema());
+                t.storedTypes(), t.quotedTable(), t.quotedSchema()).onConnectionOf(t.connectedStore());
     }
 
     /** The class's one key column: its primary-key pseudo-binding (the mapping's {@code ~primaryKey}, else the main
