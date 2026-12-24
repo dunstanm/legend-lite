@@ -4,6 +4,7 @@ package com.legend.normalizer;
 
 import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
 import com.legend.model.PropertyMapping;
@@ -34,6 +35,44 @@ final class GroupBySynthesis {
     private GroupBySynthesis() {
     }
 
+    /** The columns of the grouped row: each key's, by its place, and the one each property's line reads. */
+    record Columns(List<String> keys, Map<String, String> read) {
+    }
+
+    /** The first line that is a key's operation names its column, and every other line that is reads the same one; an
+     *  aggregate has a column of its own name. A line that is neither a key nor an aggregate has none: legend-engine
+     *  compiles the mapping, and a query that reads the property fails; here the typer refuses the property. */
+    static Columns columnsOf(ClassMapping.Relational rcm) {
+        List<RelationalOperation> keyOps = rcm.groupBy();
+        List<String> keys = new ArrayList<>();
+        for (int i = 0; i < keyOps.size(); i++) {
+            String base = keyBaseName(keyOps.get(i));
+            keys.add(base != null ? "k" + i + "__" + base : "k" + i);
+        }
+        Set<Integer> named = new HashSet<>();
+        Map<String, String> read = new LinkedHashMap<>();
+        for (PropertyMapping pm : rcm.propertyMappings()) {
+            if (isAggregatePm(pm)) {
+                read.put(pm.propertyName(), pm.propertyName());
+                continue;
+            }
+            RelationalOperation line = pm instanceof PropertyMapping.Join ? null : pmAsRelationalOp(pm);
+            int key = -1;
+            for (int i = 0; line != null && i < keyOps.size(); i++) {
+                if (groupByOpsMatch(line, keyOps.get(i)) && (key < 0 || named.contains(key) && !named.contains(i))) {
+                    key = i;
+                }
+            }
+            if (key >= 0) {
+                if (named.add(key)) {
+                    keys.set(key, pm.propertyName());
+                }
+                read.put(pm.propertyName(), keys.get(key));
+            }
+        }
+        return new Columns(keys, read);
+    }
+
     /**
      * The grouped relation's OUTPUT name for each ColumnRef ~groupBy key
      * of the main table — the SAME naming applyGroupBy projects (a key a
@@ -43,33 +82,12 @@ final class GroupBySynthesis {
     static Map<String, String> groupedKeyColumnNames(
             ClassMapping.Relational rcm, String mainTable) {
         List<RelationalOperation> keyOps = rcm.groupBy();
-        String[] keyNames = new String[keyOps.size()];
-        for (int i = 0; i < keyOps.size(); i++) {
-            String base = keyBaseName(keyOps.get(i));
-            keyNames[i] = base != null ? "k" + i + "__" + base : "k" + i;
-        }
-        Set<Integer> claimed = new HashSet<>();
-        for (PropertyMapping pm : rcm.propertyMappings()) {
-            if (pm instanceof PropertyMapping.Join || isAggregatePm(pm)) {
-                continue;
-            }
-            RelationalOperation pmOp = pmAsRelationalOp(pm);
-            if (pmOp == null) {
-                continue;
-            }
-            for (int i = 0; i < keyOps.size(); i++) {
-                if (!claimed.contains(i) && groupByOpsMatch(pmOp, keyOps.get(i))) {
-                    claimed.add(i);
-                    keyNames[i] = pm.propertyName();
-                    break;
-                }
-            }
-        }
+        List<String> keyNames = columnsOf(rcm).keys();
         Map<String, String> out = new LinkedHashMap<>();
         for (int i = 0; i < keyOps.size(); i++) {
             if (keyOps.get(i) instanceof RelationalOperation.ColumnRef cr
                     && (cr.table() == null || cr.table().equals(mainTable))) {
-                out.put(cr.column(), keyNames[i]);
+                out.put(cr.column(), keyNames.get(i));
             }
         }
         return out;
@@ -138,67 +156,35 @@ final class GroupBySynthesis {
         MappingNormalizer.seedAliasScope(scope, p, rowBind, mainTable);
 
         List<RelationalOperation> keyOps = rcm.groupBy();
-        String[] keyNames = new String[keyOps.size()];
-        for (int i = 0; i < keyOps.size(); i++) {
-            String base = keyBaseName(keyOps.get(i));
-            keyNames[i] = base != null ? "k" + i + "__" + base : "k" + i;
-        }
-        // Walk PMs once: align non-agg PMs to keys by structural
-        // equality, collect aggregate PMs, reject orphan formulas.
-        Set<Integer> claimedKeys = new HashSet<>();
+        Columns columns = columnsOf(rcm);
+        p.groupedColumns.putAll(columns.read());
+        // A JOIN PM (class-typed navigation) is not part of the grouped ROW: the engine navigates a grouped set
+        // through the join machinery, never the grouped projection.
         List<PropertyMapping> aggPms = new ArrayList<>();
         for (PropertyMapping pm : rcm.propertyMappings()) {
-            if (isAggregatePm(pm)) { aggPms.add(pm); continue; }
-            // A JOIN PM (class-typed navigation) is not part of the grouped
-            // ROW — the engine navigates grouped sets through the join
-            // machinery, never the grouped projection. Stage 1 (audit-17
-            // bucket analysis): WITHHOLD the property instead of sinking
-            // the whole class mapping — queries that never touch it run;
-            // touching it raises the ordinary not-mapped error, loud.
-            if (pm instanceof PropertyMapping.Join) {
-                continue;
-            }
-            RelationalOperation pmOp = pmAsRelationalOp(pm);
-            if (pmOp == null) {
+            if (isAggregatePm(pm)) {
+                aggPms.add(pm);
+            } else if (!(pm instanceof PropertyMapping.Join) && pmAsRelationalOp(pm) == null) {
                 throw new NotImplementedException(
-                        "PropertyMapping '" + pm.getClass().getSimpleName()
+                        CatalogFeature.GROUP_BY, "PropertyMapping '" + pm.getClass().getSimpleName()
                       + "' for property '" + pm.propertyName()
-                      + "' is not supported under ~groupBy (only Column, Expression, "
-                      + "JoinTerminalColumn, and aggregate Expression PMs are allowed). "
-                      + "Mapping=" + md.qualifiedName());
+                      + "' is not supported under ~groupBy (only a column, an expression, a join's column, an "
+                      + "enumeration of one, and an aggregate are). Mapping=" + md.qualifiedName());
             }
-            int matchIdx = -1;
-            for (int i = 0; i < keyOps.size(); i++) {
-                if (!claimedKeys.contains(i) && groupByOpsMatch(pmOp, keyOps.get(i))) {
-                    matchIdx = i; break;
-                }
-            }
-            if (matchIdx < 0) {
-                // a PER-ROW PM outside the key list (id: ABC.id under
-                // ~groupBy(ABC.aName)): the engine's compiler ACCEPTS the
-                // mapping (the extends/primaryKey corpus fixtures are
-                // written this way) and only the query that reads the
-                // property fails, on the database. Same stage-1 rule as
-                // the Join PM above: WITHHOLD the property, keep the set
-                // — a read raises the ordinary not-mapped wall, loud.
-                continue;
-            }
-            claimedKeys.add(matchIdx);
-            keyNames[matchIdx] = pm.propertyName();
         }
         // Build key ColSpecs.
         List<ColSpec> keyCols = new ArrayList<>(keyOps.size());
         for (int i = 0; i < keyOps.size(); i++) {
             ValueSpecification keyValue = RelOpTranslator.translate(keyOps.get(i), scope, null,
                     rowBind, p.view());
-            keyCols.add(new ColSpec(keyNames[i],
+            keyCols.add(new ColSpec(columns.keys().get(i),
                     new LambdaFunction(List.of(rowBind), List.of(keyValue)), null));
         }
         // Build aggregate ColSpecs with fn1 (selector) + fn2 (aggregate).
         List<ColSpec> aggCols = new ArrayList<>(aggPms.size());
         for (PropertyMapping pm : aggPms) {
             RelationalOperation.FunctionCall fc = (RelationalOperation.FunctionCall)
-                    ((PropertyMapping.Expression) pm).expression();
+                    Objects.requireNonNull(pmAsRelationalOp(pm));
             if (fc.args().size() != 1) {
                 throw new NotImplementedException(
                         "Aggregate PM '" + pm.propertyName() + "' uses '" + fc.name()
@@ -261,11 +247,7 @@ final class GroupBySynthesis {
 
 
     static boolean isAggregatePm(PropertyMapping pm) {
-        if (pm instanceof PropertyMapping.Expression expr
-                && expr.expression() instanceof RelationalOperation.FunctionCall fc) {
-            return isGroupReducer(fc);
-        }
-        return false;
+        return pmAsRelationalOp(pm) instanceof RelationalOperation.FunctionCall fc && isGroupReducer(fc);
     }
 
     static @com.legend.base.Nullable RelationalOperation pmAsRelationalOp(PropertyMapping pm) {
@@ -273,6 +255,13 @@ final class GroupBySynthesis {
             return new RelationalOperation.ColumnRef(col.database(), col.table(), col.column());
         }
         if (pm instanceof PropertyMapping.Expression expr) {
+            return expr.expression();
+        }
+        // an enumeration's line is its code here: a group is of a code, decoded above the grouping
+        if (pm instanceof PropertyMapping.EnumeratedColumn col) {
+            return new RelationalOperation.ColumnRef(col.database(), col.table(), col.column());
+        }
+        if (pm instanceof PropertyMapping.EnumeratedExpression expr) {
             return expr.expression();
         }
         if (pm instanceof PropertyMapping.JoinTerminalColumn jtc) {

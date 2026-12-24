@@ -46,6 +46,10 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         }
     }
 
+    /** What the rows of a large table lie together by: the values of {@code column}, or, of a time, their {@code day}. */
+    public record Part(SqlDdl.Column column, boolean day) {
+    }
+
     /** {@code column}, which holds the {@link #md5} of each row's columns {@code of}. */
     public record Digest(SqlDdl.Column column, List<SqlDdl.Column> of) {
         public Digest {
@@ -103,7 +107,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     }
 
     /** How a file writes a column's dates or times, said in {@code words}: by {@code format}, or as ISO 8601 has them
-     *  where that is null, a time to the microsecond, which is what a column keeps. A time is {@code zone}'s, or UTC where
+     *  where that is null, a time with the digits of a second its column keeps. A time is {@code zone}'s, or UTC where
      *  that is null, when a time in ISO's form may say an offset of its own. */
     public record Written(String words, @Nullable List<Field> format, @Nullable String zone) {
         public Written {
@@ -116,7 +120,6 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     }
 
     private static final String ISO_DAY = "[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])";
-    private static final String ISO_TIME = "[ T]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9]([.][0-9]{1,6}0*)?)?";
     private static final String ISO_OFFSET = "(Z|[+-](0[0-9]|1[0-4])(:?[0-5][0-9])?)?";
 
     /** {@code c}'s value from its {@code text} in {@code file}, where the database's own reader would take a text the file
@@ -135,6 +138,11 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         };
     }
 
+    /** A time of day as ISO 8601 writes it, of no more digits of a second than a column keeps but for zeros. */
+    private String isoTime() {
+        return "[ T]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9]([.][0-9]{1," + dialect.timestampColumnDigits() + "}0*)?)?";
+    }
+
     /** A date's or a time's value where its text is exactly as the file writes one. A database's own conversion takes many
      *  more, and each its own way, so the text is asked first: against ISO's pattern, or, where the file has a format of
      *  its own, against the value written back by it. */
@@ -145,8 +153,8 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         String asWritten;
         String value;
         if (written.format() == null) {
-            asWritten = matches(text, "^" + ISO_DAY + (day ? "" : "(" + ISO_TIME + (zone == null ? ISO_OFFSET : "") + ")?")
-                    + "$");
+            asWritten = matches(text, "^" + ISO_DAY + (day ? "" : "(" + isoTime() + (zone == null ? ISO_OFFSET : "")
+                    + ")?") + "$");
             value = iso(text, day, zone == null);
         } else {
             String read = read(text, written.format());
@@ -161,7 +169,8 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
             value = inUtc(value, literal(zone));
         }
         String within = value + (day ? " BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'"
-                : " BETWEEN TIMESTAMP '0001-01-01 00:00:00' AND TIMESTAMP '9999-12-31 23:59:59.999999'");
+                : " BETWEEN TIMESTAMP '0001-01-01 00:00:00' AND TIMESTAMP '9999-12-31 23:59:59."
+                        + "9".repeat(dialect.timestampColumnDigits()) + "'");
         return either("CASE WHEN " + text + " IS NULL THEN true WHEN " + asWritten + " THEN " + within + " ELSE false END",
                 value, c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, written.words());
     }
@@ -181,8 +190,8 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
             case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
                 case VARCHAR -> quoted(c);
                 case FLOAT, DOUBLE, REAL -> digits(name(c));
-                case BIGINT, INTEGER, SMALLINT, TINYINT, BIT, DATE, TIMESTAMP -> asText(c);
-                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, OTHER, DISTINCT, ARRAY, OBJECT ->
+                case BIGINT, INTEGER, SMALLINT, TINYINT, BIT, DATE, TIMESTAMP, JSON -> asText(c);
+                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
                         throw new IllegalStateException("no dataset has a column of the type " + p.kind());
             };
         }).toList()) + ")";

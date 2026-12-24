@@ -41,8 +41,8 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         record Header(Sent sent) implements Act {
         }
 
-        /** The file's rows read into a table of the session's own, each with its digest. */
-        record Staged(Sent sent, Digest digest) implements Act {
+        /** The file's rows read into a table of the session's own, each with its digest where they are compared. */
+        record Staged(Sent sent, @Nullable Digest digest) implements Act {
         }
 
         /** The file's rows read straight into {@code table}, each with the values {@code beside} them. */
@@ -53,9 +53,12 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         record Own(SqlDdl.CreateTable table) implements Act {
         }
 
-        /** A dataset's table, made where it is missing, the batch refused where its columns are another's. {@code open}:
-         *  how the rows a batch looks for in it are told from those that ended, or null where it looks for none. */
-        record Kept(SqlDdl.CreateTable table, @Nullable OpenRows open) implements Act {
+        /** A dataset's table, made where it is missing, the batch refused where its columns are another's.
+         *  {@code sorted}: what it is kept sorted by, or none. */
+        record Kept(SqlDdl.CreateTable table, List<Part> sorted) implements Act {
+            public Kept {
+                sorted = List.copyOf(sorted);
+            }
         }
 
         record Changed(SqlDml rows) implements Act {

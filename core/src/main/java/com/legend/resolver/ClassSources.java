@@ -31,10 +31,12 @@ import com.legend.compiler.spec.typed.TypedRefusal;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import com.legend.model.MappingDefinition;
 import com.legend.model.MappingInclude;
+import com.legend.model.Withheld;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -97,6 +99,9 @@ public final class ClassSources {
     /** The classes this resolution made through a model-to-model mapping (the stamp's: a qualified property a graph
      *  fetch reads off such a class is the audience's own Java's, as its transforms are). */
     private final java.util.Set<String> composedClasses = new java.util.HashSet<>();
+    /** The subclasses whose properties a source built here binds on a superclass's own rows, where nothing says which
+     *  rows are the subclass's objects. */
+    private final java.util.Set<String> castOnParentRows = new java.util.HashSet<>();
 
     void setConstructedRows(
             java.util.function.Function<String, Map<String, List<List<String>>>> rows,
@@ -119,7 +124,7 @@ public final class ClassSources {
                 rows.isEmpty() ? built.pipeline()
                         : inlineStoreLeaves(built.pipeline(), rows, constructedParameters.apply(scope)),
                 built.rowVar(), built.bindings(), built.rowType(), built.over(),
-                built.composedPrefix(), built.castGate(), context);
+                built.composedPrefix(), built.castGate(), built.merged(), context);
         // a stack's leaf registry follows its scoped copy
         stacks.alias(built, copy);
         return copy;
@@ -279,6 +284,12 @@ public final class ClassSources {
         MappingDefinition mapping = ctx.findMapping(mappingFqn).orElseThrow(() ->
                 new MappingResolutionException(
                         "unknown mapping '" + mappingFqn + "'", mappingFqn));
+        String subclass = setId == null ? null : subclassOfSet(mapping, classFqn, setId);
+        if (subclass != null) {
+            ClassSource read = asItsSuperclass(get(mappingFqn, subclass, setId, context), classFqn);
+            memo.put(asked, read);
+            return read;
+        }
         MappingDefinition.ClassBinding set = findSet(mapping, classFqn, setId);
         // one source a set, asked for by its id or as its class's root
         Asked own = new Asked(mappingFqn, classFqn, set == null ? null : setIdOf(set), context);
@@ -288,6 +299,40 @@ public final class ClassSources {
         }
         memo.put(asked, source);
         return source;
+    }
+
+    /** The subclass of {@code classFqn} whose set {@code setId} names, where it names none of the class's own: a
+     *  property's line may name one, {@code owner[e]} with {@code owner} a Person and {@code e} an Employee's set. */
+    private @com.legend.base.Nullable String subclassOfSet(MappingDefinition mapping, String classFqn, String setId) {
+        if (writesSet(mapping, classFqn, setId)) {
+            return null;
+        }
+        return ctx.subtree(classFqn).stream().filter(sub -> writesSet(mapping, sub, setId)).findFirst().orElse(null);
+    }
+
+    private boolean writesSet(MappingDefinition mapping, String classFqn, String setId) {
+        return findBinding(mapping, classFqn, setId, new LinkedHashSet<>()) != null
+                || withheld(mapping, classFqn, setId, new LinkedHashSet<>()).isPresent();
+    }
+
+    /** {@code set}, a set of a subclass of {@code classFqn}, read as {@code classFqn}'s: its rows, their properties by
+     *  their own names, and by the names a cast to the subclass, or to a class between the two, reads them. */
+    private ClassSource asItsSuperclass(ClassSource set, String classFqn) {
+        Map<String, TypedSpec> bindings = new LinkedHashMap<>(set.bindings());
+        java.util.Set<String> below = ctx.subtree(classFqn);
+        for (String cast : below) {
+            if (cast.equals(set.classFqn()) || ctx.subtree(cast).contains(set.classFqn())) {
+                set.bindings().forEach((property, read) -> {
+                    if (!com.legend.model.ClassMapping.isSubTypeColumn(property)) {
+                        bindings.putIfAbsent(com.legend.model.ClassMapping.subTypeColumn(cast, property), read);
+                    }
+                });
+            }
+        }
+        ClassSource read = new ClassSource(set.mappingFqn(), classFqn, set.setId(), set.pipeline(), set.rowVar(), bindings,
+                set.rowType(), set.over(), set.composedPrefix(), set.castGate(), set.merged(), set.context());
+        stacks.alias(set, read);
+        return read;
     }
 
     private ClassSource built(Asked key, MappingDefinition mapping,
@@ -328,11 +373,12 @@ public final class ClassSources {
         // a union of mixed kinds has no binding: its class finds it, whatever its id; its members have theirs
         String mappingFqn = mapping.qualifiedName();
         List<String> mixed = root == null ? ctx.mixedUnionMembers(mappingFqn, classFqn) : null;
-        java.util.Optional<String> reason = mixed != null && !mixed.contains(setId) ? java.util.Optional.empty()
+        java.util.Optional<Withheld> reason = mixed != null && !mixed.contains(setId) ? java.util.Optional.empty()
                 : withheld(mapping, classFqn, setId, new LinkedHashSet<>());
         if (reason.isPresent() || mixed != null && mixed.contains(setId)) {
-            throw new MappingResolutionException("class '" + classFqn + "' set '" + setId + "' is not mapped in mapping '"
-                    + mappingFqn + "'" + reason.map(r -> " (" + r + ")").orElse(""), classFqn);
+            throw Withheld.refusing(new MappingResolutionException("class '" + classFqn + "' set '" + setId
+                    + "' is not mapped in mapping '" + mappingFqn + "'"
+                    + reason.map(r -> " (" + r.reason() + ")").orElse(""), classFqn), reason.orElse(null));
         }
         return root;
     }
@@ -380,9 +426,9 @@ public final class ClassSources {
     }
 
     /** Why {@code mapping}, or one it includes, writes the set of {@code setId} and does not realize it. */
-    private java.util.Optional<String> withheld(MappingDefinition mapping, String classFqn, String setId,
+    private java.util.Optional<Withheld> withheld(MappingDefinition mapping, String classFqn, String setId,
             LinkedHashSet<String> visited) {
-        java.util.Optional<String> reason = ctx.mappingSetPoison(mapping.qualifiedName(), classFqn, setId);
+        java.util.Optional<Withheld> reason = ctx.mappingSetPoison(mapping.qualifiedName(), classFqn, setId);
         visited.add(mapping.qualifiedName());
         for (MappingInclude inc : mapping.includes()) {
             if (reason.isEmpty() && !visited.contains(inc.mappingPath())) {
@@ -536,7 +582,7 @@ public final class ClassSources {
             String cls = step.target() instanceof TypedGetAll ga ? ga.classFqn() : classFqn;
             return routedUnionSource(mappingFqn, cls, step.routes(), source.context());
         }
-        return get(mappingFqn, classFqn, lineSet(step, classFqn), source.context());
+        return get(mappingFqn, classFqn, lineSet(step), source.context());
     }
 
     /** Whether the class {@code step}, a navigate step of {@code source}, goes to is bound where the step finds it. */
@@ -544,12 +590,11 @@ public final class ClassSources {
         return step.target() instanceof TypedGetAll ga && binds(source.mappingOf(step), ga.classFqn());
     }
 
-    /** The id of the set an un-routed step's line goes to; null where {@code classFqn} is not the class the step
-     *  navigates to (a cast below it). */
+    /** The id of the set an un-routed step's line goes to: the class the step navigates to has it, or
+     *  a subclass. */
     static @com.legend.base.Nullable String lineSet(
-            com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedNavigate step, String classFqn) {
-        return step != null && step.target() instanceof TypedGetAll all && all.classFqn().equals(classFqn)
-                ? all.setId() : null;
+            com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedNavigate step) {
+        return step != null && step.target() instanceof TypedGetAll all ? all.setId() : null;
     }
 
     /** The one union builder (the union heads fold their branches onto it). */
@@ -596,6 +641,7 @@ public final class ClassSources {
                 ? stacks.leafSetIds(mapping, classFqn) : null;
         List<StackBuilder.Arm> arms = new ArrayList<>();
         List<StackBuilder.Extra> deadKeys = new ArrayList<>();
+        boolean merges = false;
         for (var r : routes) {
             String sid = routeSetId(mapping, r.target());
             if (rootLeaves != null && sid != null && !rootLeaves.contains(sid)) {
@@ -610,6 +656,7 @@ public final class ClassSources {
                 continue;
             }
             ClassSource m = routeTarget(mappingFqn, classFqn, r.target(), context);
+            merges |= m.merged();
             List<ClassSource> leaves = stacks.leavesOf(m);
             for (ClassSource leaf0 : leaves != null ? leaves : List.of(m)) {
                 // a stack's registered leaves are its arms as built; the arm
@@ -626,7 +673,8 @@ public final class ClassSources {
                     + "' pins a set outside the class's root under mapping '" + mappingFqn
                     + "'", classFqn);
         }
-        return stacks.stackOf(mappingFqn, classFqn, mapping, arms, deadKeys, true, context);
+        ClassSource union = stacks.stackOf(mappingFqn, classFqn, mapping, arms, deadKeys, true, context);
+        return merges ? stacks.merging(union) : union;
     }
 
     /** The set id a route's target names (its set's function), or null for
@@ -1000,9 +1048,10 @@ public final class ClassSources {
                 return JsonSourceFrame.frame(ctx, mappingFqn, classFqn,
                         jsonUrl, context);
             }
-            throw new MappingResolutionException("class '" + classFqn
+            @com.legend.base.Nullable Withheld withheld = ctx.mappingPoison(mappingFqn, classFqn).orElse(null);
+            throw Withheld.refusing(new MappingResolutionException("class '" + classFqn
                     + "' is not mapped in mapping '" + mappingFqn + "'"
-                    + ctx.mappingPoison(mappingFqn, classFqn).map(r -> " (" + r + ")").orElse(""), classFqn);
+                    + (withheld == null ? "" : " (" + withheld.reason() + ")"), classFqn), withheld);
         }
 
         // the set the normalizer made of a runtime's JSON connection holds that runtime's document: another one the
@@ -1128,6 +1177,9 @@ public final class ClassSources {
                             sub.pipeline(), pipeline)) {
                 continue;
             }
+            if (!cb.classFqn().equals(classFqn)) {
+                castOnParentRows.add(cb.classFqn());
+            }
             java.util.Set<String> subSlots =
                     Pipelines.slotAliases(sub.pipeline());
             String pfx = com.legend.model.ClassMapping
@@ -1211,7 +1263,7 @@ public final class ClassSources {
         }
 
         return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
-                pipeline, mapper.parameters().get(0), bindings, rowType, context);
+                pipeline, mapper.parameters().get(0), bindings, rowType, false, context);
     }
 
     /** {@code n}, a set's own rows, each table read on the connection of the store the mapping substitutes for its
@@ -1304,7 +1356,16 @@ public final class ClassSources {
                     composedPipeline.info(), TypedFilter.Stamp.NONE /* composed pipeline body */);
         }
         Map<String, TypedSpec> composed = new LinkedHashMap<>();
+        List<String> mappedAgain = binding instanceof MappingDefinition.ClassBinding.Pure set
+                ? set.mappedAgain() : List.of();
         for (Map.Entry<String, TypedSpec> e : ctor.properties().entrySet()) {
+            if (mappedAgain.contains(e.getKey())) {
+                composed.put(e.getKey(), new TypedRefusal(e.getKey(), classFqn, new NotImplementedException(
+                        CatalogFeature.M2M_TRANSFORM,
+                        "its model-to-model set in '" + mappingFqn + "' maps it by more than one line, whose values"
+                                + " together are the property's"), e.getValue().info()));
+                continue;
+            }
             if (readsUnmapped(e.getValue(), srcVar, inner)) {
                 continue;   // as unmapped as the property it passes on
             }
@@ -1358,7 +1419,7 @@ public final class ClassSources {
         // class (jsonSources key); two sets sharing it share the frame
         return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
                 composedPipeline, inner.rowVar(), composed, inner.rowType(),
-                inner, context);
+                inner, inner.merged(), context);
     }
 
     /** Whether {@code transform} passes on, as it is, a stored property of the source that the source's own mapping
@@ -1470,7 +1531,8 @@ public final class ClassSources {
                             pa.property(), pa.info());
                 }
                 boolean association = ctx.findAssociationOf(inner.classFqn(), pa.property()).isPresent();
-                throw new NotImplementedException("model-to-model binding of '"
+                CatalogFeature feature = transformOver(pa);
+                throw new NotImplementedException(feature, "model-to-model binding of '"
                         + classFqn + "' in '" + mappingFqn + "' navigates '$"
                         + srcVar + "." + pa.property() + "' — "
                         + (association ? "an association of source class '" + inner.classFqn()
@@ -1493,7 +1555,7 @@ public final class ClassSources {
                     yield new TypedVariable(inner.rowVar(),
                             ExprType.one(new Type.ClassType(inner.classFqn())));
                 }
-                throw new NotImplementedException("model-to-model binding of '"
+                throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM, "model-to-model binding of '"
                         + classFqn + "' uses the whole source instance '$"
                         + srcVar + "' — not supported yet (H5b)");
             }
@@ -1539,19 +1601,31 @@ public final class ClassSources {
                                     false)).toList(),
                             ma.sweep(), ma.info());
             case TypedNativeCall c ->
-                    c.withChildren(c.args().stream().map(a -> substituteSourceReads(a,
-                                    srcVar, inner, classFqn, mappingFqn, false)).toList());
-            case TypedCollection c -> c.withChildren(c.elements().stream().map(a -> substituteSourceReads(a,
-                                    srcVar, inner, classFqn, mappingFqn, false)).toList());
+                    c.withChildren(c.args().stream().map(a -> DocumentInstance.usedIn(c, substituteSourceReads(a,
+                                    srcVar, inner, classFqn, mappingFqn, false))).toList());
+            case TypedCollection c -> c.withChildren(c.elements().stream().map(a -> DocumentInstance.usedIn(c,
+                                    substituteSourceReads(a, srcVar, inner, classFqn, mappingFqn, false))).toList());
             case TypedIf i ->
                     new TypedIf(
                             substituteSourceReads(i.condition(), srcVar, inner,
                                     classFqn, mappingFqn, false),
-                            substituteSourceReads(i.thenBranch(), srcVar, inner,
-                                    classFqn, mappingFqn, false),
-                            i.elseBranch().map(e2 -> substituteSourceReads(e2,
-                                    srcVar, inner, classFqn, mappingFqn, false)),
+                            DocumentInstance.usedIn(i, substituteSourceReads(i.thenBranch(), srcVar, inner,
+                                    classFqn, mappingFqn, false)),
+                            i.elseBranch().map(e2 -> DocumentInstance.usedIn(i, substituteSourceReads(e2,
+                                    srcVar, inner, classFqn, mappingFqn, false))),
                             i.info());
+            case TypedUserCall call -> throw notComposed(
+                    com.legend.model.DerivedPropertyNames.split(call.callee().qualifiedName()) != null
+                            ? CatalogFeature.M2M_DERIVED_SOURCE_PROPERTY : CatalogFeature.M2M_TRANSFORM, n);
+            case TypedMap m -> {
+                overNoList(m, srcVar);
+                yield new TypedMap(
+                        substituteSourceReads(m.source(), srcVar, inner,
+                                classFqn, mappingFqn, false),
+                        (TypedLambda) substituteSourceReads(m.mapper(), srcVar, inner,
+                                classFqn, mappingFqn, false),
+                        m.info());
+            }
             case TypedLambda l -> {
                 if (l.parameters().contains(srcVar)) {
                     yield l;   // shadowing: substitution stops (capture rule)
@@ -1561,15 +1635,15 @@ public final class ClassSources {
                 // binding's row reads — loud, never silently mis-scoped.
                 if (l.parameters().contains(inner.rowVar())
                         && readsVar(l, srcVar)) {
-                    throw new NotImplementedException("model-to-model binding of '"
+                    throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM, "model-to-model binding of '"
                             + classFqn + "' in '" + mappingFqn + "' has a lambda"
                             + " parameter named '" + inner.rowVar() + "' shadowing"
                             + " the upstream mapping's row variable — rename the"
                             + " parameter");
                 }
                 yield new TypedLambda(l.parameters(),
-                        l.body().stream().map(b -> substituteSourceReads(b,
-                                srcVar, inner, classFqn, mappingFqn, false)).toList(),
+                        l.body().stream().map(b -> DocumentInstance.usedIn(l, substituteSourceReads(b,
+                                srcVar, inner, classFqn, mappingFqn, false))).toList(),
                         l.info());
             }
             case TypedCString ignored -> n;
@@ -1580,11 +1654,38 @@ public final class ClassSources {
             case TypedCDate ignored -> n;
             case com.legend.compiler.spec.typed.TypedCTime ignored -> n;
             case TypedEnumValue ignored -> n;
-            default -> throw new NotImplementedException(
-                    "model-to-model binding node "
-                            + n.getClass().getSimpleName()
-                            + " is not substitutable yet (H5 vocabulary)");
+            case TypedNewInstance ignored -> throw notComposed(CatalogFeature.M2M_TARGET_INSTANTIATION, n);
+            default -> throw notComposed(CatalogFeature.M2M_TRANSFORM, n);
         };
+    }
+
+    /** {@code map}, refused unless it makes one value of one value and reads no list of the source's: the join that
+     *  reads a list has multiplied the rows, so the map read in place would be worked out once for each value. */
+    private static void overNoList(TypedMap map, String srcVar) {
+        if (map.info().multiplicity().isMany() || map.source().info().multiplicity().isMany()
+                || map.anyNode(r -> r instanceof TypedPropertyAccess && r.info().multiplicity().isMany()
+                        && readsVar(r, srcVar))) {
+            throw notComposed(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, map);
+        }
+    }
+
+    /** The refusal of a model-to-model transform that holds {@code n}, a node lite does not compose one over yet. */
+    private static NotImplementedException notComposed(CatalogFeature feature, TypedSpec n) {
+        return new NotImplementedException(feature, "model-to-model binding node " + n.getClass().getSimpleName()
+                + " is not substitutable yet (H5 vocabulary)");
+    }
+
+    /** The feature a transform that reads {@code read} is of: legend-engine's catalog holds one over a to-many apart. */
+    private static CatalogFeature transformOver(TypedSpec read) {
+        return read.info().multiplicity().isMany()
+                ? CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY : CatalogFeature.M2M_TRANSFORM;
+    }
+
+    /** The feature a class-typed model-to-model property is of: the source's object passed on as it is, or mapped to
+     *  another class by that class's set. */
+    static CatalogFeature classProperty(@com.legend.base.Nullable TypedNewInstanceCast cast) {
+        return cast == null || cast.source().info().type().equals(cast.info().type())
+                ? CatalogFeature.M2M_COMPLEX_PROPERTY : CatalogFeature.M2M_NESTED_SET;
     }
 
     /** Whether any {@code $var} read occurs in {@code n}'s subtree. */
@@ -1668,6 +1769,12 @@ public final class ClassSources {
         return false;
     }
 
+    /** Whether a source built so far reads {@code subclass}'s properties on a superclass's own rows: a cast there reads
+     *  them on every row, the subclass's or not. */
+    boolean castsOnParentRows(String subclass) {
+        return castOnParentRows.contains(subclass);
+    }
+
     /** Both pipelines scan the SAME leftmost physical table. */
     private static boolean sameRootTable(TypedSpec a, TypedSpec b) {
         com.legend.compiler.spec.typed.TypedTableReference ra = rootTableOf(a);
@@ -1709,7 +1816,7 @@ public final class ClassSources {
         }
         return new ClassSource(cs.mappingFqn(), cs.classFqn(), cs.setId(), tr.withFrame(frame),
                 cs.rowVar(), cs.bindings(), cs.rowType(), cs.over(),
-                cs.composedPrefix(), cs.castGate(), cs.context());
+                cs.composedPrefix(), cs.castGate(), cs.merged(), cs.context());
     }
 
     static com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedTableReference
@@ -1900,6 +2007,7 @@ public final class ClassSources {
             // walking includes (the poisoned set may live in an included
             // mapping). A 2-binder error is ambiguity, not poisoning.
             StringBuilder why = new StringBuilder();
+            @com.legend.base.Nullable Withheld first = null;
             if (binders.isEmpty()) {
                 java.util.Set<String> seen = new java.util.LinkedHashSet<>();
                 java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(rt.mappings());
@@ -1908,18 +2016,21 @@ public final class ClassSources {
                     if (!seen.add(m)) {
                         continue;
                     }
-                    ctx.mappingPoison(m, classFqn).ifPresent(reason ->
-                            why.append("; '").append(m).append("' failed to normalize "
-                                    + "this class: ").append(reason));
+                    @com.legend.base.Nullable Withheld withheld = ctx.mappingPoison(m, classFqn).orElse(null);
+                    if (withheld != null) {
+                        why.append("; '").append(m).append("' failed to normalize this class: ")
+                                .append(withheld.reason());
+                        first = first == null ? withheld : first;
+                    }
                     ctx.findMapping(m).ifPresent(def -> def.includes().forEach(inc ->
                             queue.add(inc.mappingPath())));
                 }
             }
-            throw new MappingResolutionException("runtime '" + runtimeFqn
+            throw Withheld.refusing(new MappingResolutionException("runtime '" + runtimeFqn
                     + "' has " + binders.size() + " mappings binding class '"
                     + classFqn + "' (of " + rt.mappings().size()
                     + " candidates); class-query dispatch needs exactly one" + why,
-                    classFqn);
+                    classFqn), first);
         }
         return binders.get(0);
     }

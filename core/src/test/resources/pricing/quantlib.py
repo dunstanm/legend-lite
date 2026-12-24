@@ -179,7 +179,16 @@ def leg(p, over, projects):
         return paid(ql.FixedRateLeg(dayCount=count, couponRates=[float(p["FIXED_RATE"])], paymentAdjustment=move, **terms))
     terms.update(index=index(p["RATE_INDEX"], projects), paymentDayCounter=count, paymentConvention=move, spreads=[float(p["SPREAD"] or 0)])
     if p["FIXING_OFFSET_DAYS"] is None:
-        return paid(ql.OvernightLeg(**terms))
+        back = int(p["LOOKBACK_DAYS"]) if p["IS_OBSERVATION_SHIFT"] == "1" else 0
+        if back == 0:
+            return paid(ql.OvernightLeg(**terms))
+        # a shifted period, over the days that weigh it.  From a closed day QuantLib's own shift counts a start back from the last
+        # open day and an end from the next, so two periods share days; ISDA counts both from the day itself
+        ix = terms["index"]
+        days = ql.Schedule([ix.fixingCalendar().advance(d, -back, ql.Days) for d in boundaries(p)])
+        weighed = ql.OvernightLeg(**dict(terms, schedule=days, paymentDayCounter=ix.dayCounter(), spreads=[0.0]))
+        return [(c.date(), lambda c=c, w=w: c.nominal() * c.accrualPeriod() * (w.rate() + float(p["SPREAD"])))
+                for c, w in zip(map(ql.as_overnight_indexed_coupon, ql.OvernightLeg(**terms)), map(ql.as_overnight_indexed_coupon, weighed))]
     # the rate over the index's own period, not over the coupon's
     coupons = ql.IborLeg(fixingDays=[int(p["FIXING_OFFSET_DAYS"])], withIndexedCoupons=True, **terms)
     if p["PAYMENT_TIMING"] == "PERIOD_END":
@@ -192,6 +201,28 @@ def leg(p, over, projects):
         return c.nominal() * years * (rate - float(p["FIXED_RATE"])) / (1 + years * rate)
     return [(terms["paymentCalendar"].advance(c.accrualStartDate(), terms["paymentLag"], ql.Days, move), lambda c=c: settles(c))
             for c in map(ql.as_floating_rate_coupon, coupons)]
+
+
+def booked_legs(key):
+    legs = {}
+    for c in rows("PR_CASHFLOW", **key):
+        legs.setdefault((c["LEG_ID"], c["CCY"]), []).append(c)
+    return legs
+
+
+def amount(c, today, model, market, csa):
+    """What a cashflow another system booked pays: at its fixed rate, or at its index's, over the days it says itself."""
+    rate = float(c["FIXED_RATE"]) + float(c["SPREAD"])
+    if c["RATE_INDEX"]:
+        fixes, name = day(c["FIXING_DATE"] or c["OBS_START_DATE"]), one("MD_INDEX_BINDING", MODEL_ID=model, CSA=csa, RATE_INDEX=c["RATE_INDEX"])["PROJ_CURVE_ID"]
+        p = curve(model, market, name).discount
+        if index(c["RATE_INDEX"]).hasHistoricalFixing(fixes):
+            rate += index(c["RATE_INDEX"]).fixing(fixes)
+        elif fixes < day(today):
+            raise ValueError("no fixing of %s on %s" % (c["RATE_INDEX"], fixes))
+        else:
+            rate += (p(day(c["OBS_START_DATE"])) / p(day(c["OBS_END_DATE"])) - 1) / float(c["OBS_DCF"])
+    return float(c["NOTIONAL"]) * float(c["PAY_RECEIVE"]) * float(c["DCF"]) * rate
 
 
 def values(valuation, model):
@@ -226,6 +257,9 @@ def values(valuation, model):
                         ccy, flows = a["CCY"], leg(a, max(boundaries(x)[-1] for x in legs), bound and curve(model, market, bound))
                     worth = sum(amount() * discount(ccy)(d) for d, amount in flows if d > today)
                     yield valuation, model, t["TRADE_ID"], "PAYOUT", p["PAYOUT_ID"], ccy, held * int(p["DIRECTION"]) * worth + 0.0
+                for (leg_id, ccy), flows in booked_legs(key).items():
+                    worth = sum(amount(c, iso, model, market, csa) * discount(ccy)(day(c["PAY_DATE"])) for c in flows if c["PAY_DATE"] > iso)
+                    yield valuation, model, t["TRADE_ID"], "PAYOUT", leg_id, ccy, held * worth + 0.0
             for p in in_force("TC_TRADE_PAYMENT", iso, time, TRADE_ID=t["TRADE_ID"]):
                 if p["PAY_DATE"] > iso:
                     yield valuation, model, t["TRADE_ID"], "PAYMENT", p["PAYMENT_ID"], p["CCY"], float(p["AMOUNT"]) * discount(p["CCY"])(day(p["PAY_DATE"]))
