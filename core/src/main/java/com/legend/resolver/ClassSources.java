@@ -1281,7 +1281,15 @@ public final class ClassSources {
                     composedPipeline.info(), TypedFilter.Stamp.NONE /* composed pipeline body */);
         }
         Map<String, TypedSpec> composed = new LinkedHashMap<>();
+        List<String> mappedAgain = binding instanceof MappingDefinition.ClassBinding.Pure set
+                ? set.mappedAgain() : List.of();
         for (Map.Entry<String, TypedSpec> e : ctor.properties().entrySet()) {
+            if (mappedAgain.contains(e.getKey())) {
+                composed.put(e.getKey(), new TypedRefusal(e.getKey(), classFqn, new NotImplementedException(
+                        "its model-to-model set in '" + mappingFqn + "' maps it by more than one line, whose values"
+                                + " together are the property's"), e.getValue().info()));
+                continue;
+            }
             if (readsUnmapped(e.getValue(), srcVar, inner)) {
                 continue;   // as unmapped as the property it passes on
             }
