@@ -58,6 +58,7 @@ COMPAT_TEST_SRCS = [
     "src/test/java/com/legend/integration/RelationToOneGuardEdgeTest.java",
     "src/test/java/com/legend/integration/ServiceTestParametersTest.java",
     "src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java",
+    "src/test/java/com/legend/integration/ServiceTestStoresTest.java",
     "src/test/java/com/legend/integration/ServiceTestSubstringTest.java",
     "src/test/java/com/legend/integration/ServiceTestUnjudgedAssertionTest.java",
     # a service's test opens the database legend-engine's style declares (F09, the one-edition program's L4, 2026-12-03)

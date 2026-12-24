@@ -222,7 +222,14 @@ class CoreContractLedgerTest {
     // (LegacyMappingDefinition#tests and its suites; a suite's id, query and tests; a test's id, assertions and its
     // stores' data, each its store and value; 10); an EqualTo's value (1); and a graph fetch's answer with no envelope,
     // the format they are answered in (PureV1Writer#rawObjects, 1)
-    static final int CONTRACT_MEMBERS = 1408;
+    // 1,408 -> 1,407 (2026-12-23, a table typed once, the model compile's timing work; a shrink):
+    // ModelContext#findTable out -- it answers a table as a reference to it is typed, and the test planner's CSV load
+    // reads its columns' names from the table's definition it already holds, where it looked the table up a second
+    // time by its bare name
+    // 1,407 -> 1,412 (2026-12-24, the parity program's climb, climb/several-stores.md beside that record): the service
+    // test runner keeps a test's stores in one database, so it asks which table names each declares (the reviews of PR
+    // #481): a database's includes, schemas and tables, a schema's tables, a table's name
+    static final int CONTRACT_MEMBERS = 1412;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and
