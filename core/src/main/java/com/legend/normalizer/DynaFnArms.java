@@ -34,15 +34,16 @@ public final class DynaFnArms {
     /** Every engine dynafunction with a translator arm. */
     public static final Set<DynaFn> ARMS = Collections.unmodifiableSet(EnumSet.of(
             DynaFn.ADD, DynaFn.ADJUST, DynaFn.AND, DynaFn.CASE,
+            DynaFn.COALESCE,
             DynaFn.CONCAT, DynaFn.CONVERT_DATE,
             DynaFn.CONVERT_DATE_TIME, DynaFn.CONVERT_TIME_ZONE,
             DynaFn.CONVERT_VARCHAR128, DynaFn.DAY_OF_WEEK,
             DynaFn.DAY_OF_WEEK_NUMBER, DynaFn.EXTRACT_FROM_SEMI_STRUCTURED,
             DynaFn.GROUP, DynaFn.IF, DynaFn.INDEX_OF,
             DynaFn.IS_NOT_NULL, DynaFn.IS_NULL,
-            DynaFn.MD5, DynaFn.OR,
-            DynaFn.PARSE_DATE, DynaFn.POSITION,
-            DynaFn.SHA1, DynaFn.SHA256, DynaFn.SPLIT_PART, DynaFn.SUB,
+            DynaFn.MD5, DynaFn.MONTH, DynaFn.MONTH_NAME, DynaFn.OR,
+            DynaFn.PARSE_DATE, DynaFn.POSITION, DynaFn.QUARTER,
+            DynaFn.SHA1, DynaFn.SHA256, DynaFn.SPLIT_PART, DynaFn.SQL_NULL, DynaFn.SUB,
             DynaFn.SUBSTRING, DynaFn.TO_TIMESTAMP));
 
     /** The Lite identities the format arms land on. */
