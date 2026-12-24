@@ -52,6 +52,7 @@ import com.legend.compiler.spec.typed.TypedSort;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import com.legend.model.RuntimeDefinition;
@@ -3402,7 +3403,8 @@ public final class StoreResolver {
             case TypedGroupBy gb -> new TypedGroupBy(base,
                     gb.keys().stream().map(k -> new TypedGroupBy.GroupKey(k.column(),
                             Optional.of(sub.apply(k.fn().orElseThrow(() ->
-                                    new NotImplementedException("class-source groupBy"
+                                    new NotImplementedException(
+                                            CatalogFeature.QUERY_GROUP_BY, "class-source groupBy"
                                             + " key '" + k.column() + "' without an"
                                             + " extraction lambda is not supported"
                                             + " yet")))))).toList(),

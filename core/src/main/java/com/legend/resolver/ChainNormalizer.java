@@ -10,8 +10,10 @@ import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedCInteger;
 import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedCast;
+import com.legend.compiler.spec.typed.TypedDrop;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedPackageableRef;
@@ -66,6 +68,14 @@ public final class ChainNormalizer {
                         List.of(flipped), c.info());
             }
         }
+        if (r instanceof TypedNativeCall c && Pure.AT_COLLECTION_TAIL.contains(c.callee().id())
+                && isAnExtentsChain(c.args().get(0))) {
+            return withoutFirst(c.args().get(0), c.info());
+        }
+        if (r instanceof TypedNativeCall c && Pure.AT_COLLECTION_INIT.contains(c.callee().id())
+                && isAnExtentsChain(c.args().get(0))) {
+            return withoutLast(c.args().get(0), c.info());
+        }
         if (r instanceof TypedNativeCall c && c.args().size() == 2
                 && Comparisons.EQUAL.contains(c.callee().id())) {
             TypedSpec a = c.args().get(0);
@@ -79,6 +89,32 @@ public final class ChainNormalizer {
             }
         }
         return r;
+    }
+
+    private static boolean isAnExtentsChain(TypedSpec n) {
+        return Type.asClassType(n.info().type()) != null
+                && n.anyNode(k -> k instanceof com.legend.compiler.spec.typed.TypedGetAll);
+    }
+
+    private static TypedSpec withoutFirst(TypedSpec chain, ExprType info) {
+        return new TypedDrop(chain, new TypedCInteger(1L, ExprType.one(Type.Primitive.INTEGER)), info);
+    }
+
+    /** The objects of a sorted chain but the last: the first of the chain sorted the other way dropped, and the rest put
+     *  back in order. A chain in no order has no last one. */
+    private static TypedSpec withoutLast(TypedSpec chain, ExprType info) {
+        TypedSortBy asSort = ClassSorts.classSortOf(chain);
+        TypedSpec sorted = asSort == null ? chain : asSort;
+        TypedSpec under = sorted;
+        while (under instanceof TypedFilter f) {
+            under = f.source();
+        }
+        TypedSpec flipped = flipNearestSort(sorted);
+        if (flipped == null || !(under instanceof TypedSortBy sb)) {
+            throw new com.legend.error.NotImplementedException("init() of a class's objects is supported straight after"
+                    + " a sort, or a filter of one: without an order none of them is the last");
+        }
+        return new TypedSortBy(withoutFirst(flipped, info), sb.key(), sb.ascending(), sb.keyAlias(), info);
     }
 
     /** {@code n} with its nearest sortBy (through filter / cast) reversed;
