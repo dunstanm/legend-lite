@@ -6279,7 +6279,7 @@ stress::XVAX_ValuationadjCreditValuationAdjustment / XVAX_ValuationadjCreditValu
 stress::XVAX_ValuationadjDebitValuationAdjustment / XVAX_ValuationadjDebitValuationAdjustment_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::XVAX_ValuationadjFundingValuationAdjustment / XVAX_ValuationadjFundingValuationAdjustment_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::XVAX_WrongWayRiskAdjustment / XVAX_WrongWayRiskAdjustment_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
-stress::rules::tradesByStatus / testSuite_1 / executed	same	refused	the test runner: a function's tests	
-stress::rules::tradesByStatus / testSuite_1 / nearMiss	same	refused	the test runner: a function's tests	
-stress::rules::tradesByStatus / testSuite_1 / noneAtAll	same	refused	the test runner: a function's tests	
-stress::rules::tradesByStatus / testSuite_1 / settled	same	refused	the test runner: a function's tests	
+stress::rules::tradesByStatus / testSuite_1 / executed	same	same		
+stress::rules::tradesByStatus / testSuite_1 / nearMiss	same	same		
+stress::rules::tradesByStatus / testSuite_1 / noneAtAll	same	same		
+stress::rules::tradesByStatus / testSuite_1 / settled	same	same		

@@ -1415,17 +1415,16 @@ public final class ElementParser implements TokenStreamCursor {
         int headEnd = pos - 1;
         if (peek() == TokenType.COLON) {
             advance();
-            com.legend.protocol.Protocol.PTestPayload payload = parseTestPayload();
+            com.legend.protocol.Protocol.PEmbeddedDataValue payload = parseTestPayload();
             expect(TokenType.SEMI_COLON);
             // a relationAccessor's WRAPPER span runs through the entry semicolon
             // (probe "pf relation island data")
-            if (payload instanceof com.legend.protocol.Protocol.PTestPayload
-                    .RelationElements re) {
+            if (payload instanceof com.legend.protocol.Protocol.PRelationData re) {
                 // the accessor wrapper's end lands TWO past the entry ';' — the same
                 // walker length quirk as single-line assertion blocks (corpus #58 +
                 // probe "pf relation island data": ';' col 9, wire col 11)
-                payload = new com.legend.protocol.Protocol.PTestPayload.RelationElements(
-                        re.elements(), new com.legend.protocol.SourceInfo("",
+                payload = new com.legend.protocol.Protocol.PRelationData(
+                        re.relationElements(), new com.legend.protocol.SourceInfo("",
                                 com.legend.protocol.SourceInfo.parsed(re.sourceInformation()).startLine(),
                                 com.legend.protocol.SourceInfo.parsed(re.sourceInformation()).startColumn(),
                                 tokens.endLine(pos - 1), tokens.endColumn(pos - 1) + 2));
@@ -1445,7 +1444,7 @@ public final class ElementParser implements TokenStreamCursor {
     /** {@code (JSON) '...'} | {@code some::Reference} | {@code Relation #{...}#}
      *  (probes "pf test store data", "pf reference test data", "pf relation island
      *  data"). */
-    private com.legend.protocol.Protocol.PTestPayload parseTestPayload() {
+    private com.legend.protocol.Protocol.PEmbeddedDataValue parseTestPayload() {
         if (peek() == TokenType.PAREN_OPEN) {
             int fmtStart = pos;
             advance();
@@ -1456,7 +1455,7 @@ public final class ElementParser implements TokenStreamCursor {
             }
             String raw = text();
             advance();
-            return new com.legend.protocol.Protocol.PTestPayload.ExternalFormat(
+            return new com.legend.protocol.Protocol.PExternalFormatData(
                     formatContentType(fmt),
                     TokenStreamCursor.unquoteAndUnescape(raw, this),
                     spanOf(fmtStart, pos - 1));
@@ -1475,17 +1474,16 @@ public final class ElementParser implements TokenStreamCursor {
             }
             String refPath = reconstructText(embStart, pos).trim();
             expect(TokenType.ISLAND_END);
-            return new com.legend.protocol.Protocol.PTestPayload.Reference(
-                    com.legend.protocol.Protocol.unquotePath(refPath),
-                    "DATASPACE", spanOf(kindTok, pos - 1));
+            return dataReference("DATASPACE", com.legend.protocol.Protocol.unquotePath(refPath),
+                    spanOf(kindTok, pos - 1));
         }
         if ("Relation".equals(peekText(0)) && peek(1) == TokenType.ISLAND_OPEN) {
             advance();                              // 'Relation'
-            List<com.legend.protocol.Protocol.PTestPayload.RelationElement> els =
+            List<com.legend.protocol.Protocol.PRelationElement> els =
                     parseRelationIslandElements();
             com.legend.protocol.SourceInfo first = els.isEmpty()
                     ? spanOf(pos - 1, pos - 1) : els.get(0).sourceInformation();
-            return new com.legend.protocol.Protocol.PTestPayload.RelationElements(
+            return new com.legend.protocol.Protocol.PRelationData(
                     els, first);
         }
         if ("ModelStore".equals(peekText(0)) && peek(1) == TokenType.ISLAND_OPEN) {
@@ -1496,8 +1494,14 @@ public final class ElementParser implements TokenStreamCursor {
         }
         int refStart = pos;
         String ref = parseQualifiedName();
-        return new com.legend.protocol.Protocol.PTestPayload.Reference(
-                ref, spanOf(refStart, pos - 1));
+        return dataReference("DATA", ref, spanOf(refStart, pos - 1));
+    }
+
+    /** A reference to a data element or a data space's test data, the pointer's span the reference's own. */
+    private static com.legend.protocol.Protocol.PDataReference dataReference(String type, String path,
+            com.legend.protocol.SourceInfo span) {
+        return new com.legend.protocol.Protocol.PDataReference(
+                new com.legend.protocol.Protocol.PPointer(type, path, span), span);
     }
 
     /** Format keyword &rarr; contentType (probe "pf mixed suites xml": XML rides the
@@ -1517,14 +1521,14 @@ public final class ElementParser implements TokenStreamCursor {
      * modelEmbeddedData spans its FQN..inner {@code }#}; the externalFormat spans
      * {@code ExternalFormat}..inner {@code }#}.
      */
-    private com.legend.protocol.Protocol.PTestPayload.ModelStoreData parseModelStoreIsland() {
+    private com.legend.protocol.Protocol.PModelStoreData parseModelStoreIsland() {
         int kw = pos;
         advance();                                  // 'ModelStore'
         int outerOpen = pos;
         expect(TokenType.ISLAND_OPEN);
         // island content arrives as coarse chunks — walk the token structure for the
         // NESTED islands, the chars for everything else
-        List<com.legend.protocol.Protocol.PTestPayload.ModelEmbedded> models =
+        List<com.legend.protocol.Protocol.PModelData> models =
                 new ArrayList<>();
         String source = tokens.source();
         while (!atEnd() && peek() != TokenType.ISLAND_END) {
@@ -1574,8 +1578,8 @@ public final class ElementParser implements TokenStreamCursor {
             int innerEndTok = pos;
             expect(TokenType.ISLAND_END);
             String[] kv = parseExternalFormatKv(inner.toString());
-            models.add(new com.legend.protocol.Protocol.PTestPayload.ModelEmbedded(model,
-                    new com.legend.protocol.Protocol.PTestPayload.ExternalFormat(
+            models.add(new com.legend.protocol.Protocol.PModelEmbeddedData(model,
+                    new com.legend.protocol.Protocol.PExternalFormatData(
                             kv[0], kv[1], new com.legend.protocol.SourceInfo("",
                                     tokens.lineOf(efStart), tokens.columnOf(efStart),
                                     tokens.endLine(innerEndTok), tokens.endColumn(innerEndTok))),
@@ -1589,7 +1593,7 @@ public final class ElementParser implements TokenStreamCursor {
             }
         }
         expect(TokenType.ISLAND_END);
-        return new com.legend.protocol.Protocol.PTestPayload.ModelStoreData(models,
+        return new com.legend.protocol.Protocol.PModelStoreData(models,
                 spanOf(kw, pos - 1));
     }
 
@@ -1655,7 +1659,7 @@ public final class ElementParser implements TokenStreamCursor {
      * {@code schema.table:}..the last value literal (the ';' excluded); values are the
      * '+'-concatenated unescaped strings.
      */
-    private com.legend.protocol.Protocol.PTestPayload.RelationalCsv
+    private com.legend.protocol.Protocol.PRelationalCsvData
             parseRelationalCsvIsland() {
         int kw = pos;
         advance();                                  // 'Relational'
@@ -1667,7 +1671,7 @@ public final class ElementParser implements TokenStreamCursor {
         String source = tokens.source();
         int from = tokens.end(openTok);
         int to = tokens.start(endTok);
-        List<com.legend.protocol.Protocol.PTestPayload.CsvTable> tables = new ArrayList<>();
+        List<com.legend.protocol.Protocol.PRelationalCsvTable> tables = new ArrayList<>();
         int i = from;
         while (i < to) {
             char c = source.charAt(i);
@@ -1719,12 +1723,12 @@ public final class ElementParser implements TokenStreamCursor {
                 valEnd = close;
                 i = close + 1;
             }
-            tables.add(new com.legend.protocol.Protocol.PTestPayload.CsvTable(
+            tables.add(new com.legend.protocol.Protocol.PRelationalCsvTable(
                     schema, table, values.toString(), new com.legend.protocol.SourceInfo("",
                             tokens.lineOf(tStart), tokens.columnOf(tStart),
                             tokens.lineOf(valEnd), tokens.columnOf(valEnd))));
         }
-        return new com.legend.protocol.Protocol.PTestPayload.RelationalCsv(tables,
+        return new com.legend.protocol.Protocol.PRelationalCsvData(tables,
                 spanOf(kw, pos - 1));
     }
 
@@ -1784,13 +1788,13 @@ public final class ElementParser implements TokenStreamCursor {
         expect(TokenType.PAREN_CLOSE);
         expect(TokenType.EQUAL);
         expect(TokenType.GREATER_THAN);
-        com.legend.protocol.Protocol.PAssertion assertion;
+        com.legend.protocol.Protocol.PTestAssertion assertion;
         if (peek() == TokenType.PAREN_OPEN) {
             // => (JSON) '...' — equalToJson (probe "pf fmt expected and data")
-            com.legend.protocol.Protocol.PTestPayload.ExternalFormat fmt =
-                    (com.legend.protocol.Protocol.PTestPayload.ExternalFormat)
+            com.legend.protocol.Protocol.PExternalFormatData fmt =
+                    (com.legend.protocol.Protocol.PExternalFormatData)
                             parseTestPayload();
-            assertion = new com.legend.protocol.Protocol.PAssertion.EqualToJson(
+            assertion = new com.legend.protocol.Protocol.PTestAssertion("default",
                     fmt, fmt.sourceInformation());
         } else if (peek(1) == TokenType.ISLAND_OPEN
                 && !"Relation".equals(peekText(0))
@@ -1804,13 +1808,13 @@ public final class ElementParser implements TokenStreamCursor {
             // => Relation #{...}# — equalToRelation spanning Relation..}#
             int relStart = pos;
             advance();
-            List<com.legend.protocol.Protocol.PTestPayload.RelationElement> els =
+            List<com.legend.protocol.Protocol.PRelationElement> els =
                     parseRelationIslandElements(true);
             if (els.size() != 1) {
                 throw error("an equalTo Relation assertion needs exactly one block,"
                         + " got " + els.size());
             }
-            assertion = new com.legend.protocol.Protocol.PAssertion.EqualToRelation(
+            assertion = new com.legend.protocol.Protocol.PTestAssertion("default",
                     els.get(0), spanOf(relStart, pos - 1));
         } else {
             int eStart = pos;
@@ -1826,8 +1830,10 @@ public final class ElementParser implements TokenStreamCursor {
                         || t == TokenType.BRACE_CLOSE) depth--;
                 advance();
             }
-            assertion = new com.legend.protocol.Protocol.PAssertion.EqualTo(
-                    SpecParser.parseTestValue(tokens.slice(eStart, pos), dialect), spanOf(eStart, pos - 1));
+            assertion = new com.legend.protocol.Protocol.PTestAssertion("default",
+                    new com.legend.protocol.Protocol.PEqualToValue(
+                            SpecParser.parseTestValue(tokens.slice(eStart, pos), dialect)),
+                    spanOf(eStart, pos - 1));
         }
         expect(TokenType.SEMI_COLON);
         return new com.legend.protocol.Protocol.PFunctionTest(testId,
@@ -1849,7 +1855,7 @@ public final class ElementParser implements TokenStreamCursor {
      * header-only. Every cell serializes as a STRING; a block's span runs first
      * char..its terminating {@code ;}.
      */
-    private List<com.legend.protocol.Protocol.PTestPayload.RelationElement>
+    private List<com.legend.protocol.Protocol.PRelationElement>
             parseRelationIslandElements() {
         return parseRelationIslandElements(false);
     }
@@ -1887,7 +1893,7 @@ public final class ElementParser implements TokenStreamCursor {
      * (probe ZAssertSpanProbe, all 8 geometries). DATA-position islands keep
      * real coordinates.
      */
-    private List<com.legend.protocol.Protocol.PTestPayload.RelationElement>
+    private List<com.legend.protocol.Protocol.PRelationElement>
             parseRelationIslandElements(boolean assertionSpans) {
         int openTok = pos;
         expect(TokenType.ISLAND_OPEN);
@@ -1899,7 +1905,7 @@ public final class ElementParser implements TokenStreamCursor {
         int to = tokens.start(endTok);
         com.legend.protocol.SourceInfo assertSpan = assertionSpans
                 ? islandReparseSpan(source, from, to, openTok) : null;
-        List<com.legend.protocol.Protocol.PTestPayload.RelationElement> out =
+        List<com.legend.protocol.Protocol.PRelationElement> out =
                 new ArrayList<>();
         int blockStart = from;
         boolean inQuotes = false;
@@ -2003,7 +2009,7 @@ public final class ElementParser implements TokenStreamCursor {
     /** One relation block over {@code source[a, semi]}; the span includes the ';'.
      *  A non-null {@code assertSpan} (assertion position) REPLACES the real
      *  coordinates — see {@link #islandReparseSpan}. */
-    private com.legend.protocol.Protocol.PTestPayload.RelationElement relationBlock(
+    private com.legend.protocol.Protocol.PRelationElement relationBlock(
             String source, int a, int semi,
             @com.legend.base.Nullable com.legend.protocol.SourceInfo assertSpan) {
         String body = source.substring(a, semi);
@@ -2042,7 +2048,7 @@ public final class ElementParser implements TokenStreamCursor {
                 : new com.legend.protocol.SourceInfo("", tokens.lineOf(a),
                         tokens.columnOf(a), tokens.lineOf(semi),
                         tokens.columnOf(semi));
-        return new com.legend.protocol.Protocol.PTestPayload.RelationElement(
+        return new com.legend.protocol.Protocol.PRelationElement(
                 columns, paths, rows, span);
     }
 

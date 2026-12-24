@@ -7,7 +7,6 @@ import com.legend.Compiler;
 import com.legend.compat.ServiceTestRunner;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.spec.edition.Edition;
-import com.legend.model.FunctionDefinition;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PackageableElement;
 import com.legend.model.PersistenceDefinition;
@@ -98,8 +97,6 @@ public final class EmitTool {
                     .forEach(t -> row(model, of + " / legacy / " + t.name(), "notrun", "a mapping's legacy test"));
             case ServiceDefinition s when s.test() != null ->
                     row(model, of + " / legacy", "notrun", "a service's legacy test");
-            case FunctionDefinition f -> f.testSuites().forEach(suite -> suite.tests()
-                    .forEach(t -> row(model, of + " / " + suite.id() + " / " + t.id(), "notrun", "a function's test")));
             case PersistenceDefinition p when p.protocol() != null && p.protocol().tests() != null ->
                     p.protocol().tests()
                             .forEach(t -> row(model, of + " / " + t.id(), "notrun", "a persistence's test"));
