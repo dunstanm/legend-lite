@@ -23,7 +23,7 @@ share one compiler, so the product got it too. On DuckDB, over 3 million objects
 | the whole answer | 1,019 ms | 570 ms |
 
 A database must read every row before it can sort, so nothing streams until then. legend-engine writes no such sort
-(`relationalGraphFetch.pure`, 4.145.0), so removing it brings lite closer to upstream and adds no difference.
+(`relationalGraphFetch.pure`, 4.145.0), so removing it brings lite closer to upstream.
 
 ## The rulings it rests on
 
@@ -43,12 +43,16 @@ A database must read every row before it can sort, so nothing streams until then
 3. **The judges compare an array with no order of its own in any order, at every level of the document.** What has an
    order is `OrderView`'s to say, as it already is for rows; `UnorderedArrays` asks it of each array of a tree. The host
    judge compares such an array as a multiset. The database judge writes both sides' in one order, by the elements' own
-   text, and compares the texts. An array with an order still compares in it.
+   text, and compares the texts. An array with an order still compares in it. The host judge finds the array in the text
+   legend-engine's door writes too: inside its envelope, and under its spelling of a key that calls a property.
 4. **The same sort leaves joined texts over a union mapping.** A `joinStrings` over a mapping's several sets numbered
    and sorted their rows. It stays where the query itself writes a `concatenate`, whose order Pure defines.
 
 ## What it leaves, each for the user to see
 
+- **A union sorted or cut before a graph fetch answers now.** It failed with an internal error, the added sort reading a
+  column the cut had dropped. legend-engine sorts and cuts each set of the union apart, a bug of its own (F103), so this
+  is a new difference: register `union-cut-before-a-graph-fetch`, for the user to rule.
 - **A checked fetch's arrays compare strictly.** A defect names its element by its place (`addresses[1]`), so moving
   elements would move what it says. Place and array are read from one array, so they agree at every run.
 - **A constraint over a to-many still picks one row by primary key** (`GraphEmission.firstOf`), where its predicate has
@@ -58,23 +62,31 @@ A database must read every row before it can sort, so nothing streams until then
   SQLite have one. The host judge compares on all.
 - **There is no way to ask for a sorted child array** but a mapping whose function sorts. Before, every child came by
   key; a program that leaned on that has nothing to write in its place yet. A follow-up.
-- **The objects of two class queries put together by `concatenate`** come left side first because the databases answer
-  so, not because the SQL says it, as tables and values did already.
+- **Two of legend-engine's tests read an unordered fetch by place:** one picks object references by position, one joins a
+  fetch's objects into a text. They pass because the test database answers in a stable order, as legend-engine's own runs
+  of them do.
 - **One statement grows**, by 33 characters: a `sortByReversed(...)->take(3)` over a table with no primary key, which
   had no order outside its limit and could answer its three rows in any.
 
 ## The proof
 
 - `GraphFetchOrderTest`: no fetch that asks for no order writes one, over every shape of tree (children, embedded, a
-  subtype's, a union's, a model-to-model's, checked, with object references); one that asks is answered in it.
+  subtype's, a union's, a model-to-model's, checked, with object references); one that asks is answered in it; a union
+  is sorted and cut as one.
 - `FetchedArraysInAnyOrderTest`, `EqualityJsonOrderTest`: both judges, on DuckDB, H2 and SQLite, pass an array in any
-  order, and fail one with a wrong, missing or repeated element, or a sorted one out of order.
-- legend-engine's whole relational corpus, on both databases, by both judges: no verdict moves.
-- Lite's own tests had the key's order written into their goldens in sixteen places. Each asks for its order now, or
+  order, and fail one with a wrong, missing or repeated element, or a sorted one out of order. `UpstreamPrintsTest`: the
+  host judge does through legend-engine's envelope and keys.
+- legend-engine's whole relational corpus, by the host judge, on DuckDB and on H2: no verdict moves.
+- The same corpus on DuckDB with every array and every fetch that has no order delivered backwards, by a change this
+  pull request does not hold: nine more tests fail than forwards, none for a graph fetch's array compared in an order it
+  does not have. They are the two that read by place, one checked fetch, and six over a table's rows written as JSON,
+  which this change does not touch (four of the six fail only because one other does).
+- The stress corpus, 7,035 tests: one moves, from refused to right, the union's cut.
+- Sixteen of lite's own tests had the key's order written into their expected answers. Each asks for its order now, or
   compares in any.
 - The size pins: every graph fetch's SQL gets shorter, but the statement above.
 
 ## Tier and landing
 
 Tier 2, one pull request, with `run-cloud` on its last commit: a graph fetch runs on Snowflake in
-`LookedUpRowsTest`. The user's word is above.
+`LookedUpRowsTest`. The user's word for the change is above; the union's row waits for theirs.
