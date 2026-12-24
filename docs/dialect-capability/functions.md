@@ -1334,7 +1334,7 @@ Database types planned with it: DuckDB.
 | `BIT_AND` | spelled | `an operator (&)` | `via DuckDb.bitOp` | 16 |
 | `BIT_OR` | spelled | `an operator (\|)` | `via DuckDb.bitOp` | 16 |
 | `BIT_XOR` | spelled | `xor` | `via DuckDb.bitOp` | 16 |
-| `BIT_SHIFT_LEFT` | spelled | `an operator (<<)` | `via DuckDb.bitOp` | 10 |
+| `BIT_SHIFT_LEFT` | emulated | `shiftLeft` | `via DuckDb.bitOp` | 10 |
 | `BIT_SHIFT_RIGHT` | spelled | `an operator (>>)` | `via DuckDb.bitOp` | 10 |
 | `BIT_NOT` | emulated | `bitNot` |  | 15 |
 | `REGEXP_EXTRACT` | spelled | `regexp_extract` |  | 45 |

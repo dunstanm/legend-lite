@@ -43,7 +43,7 @@ input).
 | Trino ([functions](functions.md#trino), [aggregates](aggregates.md#trino)) | Trino | 86 | 130 | 6 | 18 | 50 |
 | BigQuery ([functions](functions.md#bigquery), [aggregates](aggregates.md#bigquery)) | BigQuery | 73 | 135 | 13 | 19 | 46 |
 | Databricks ([functions](functions.md#databricks), [aggregates](aggregates.md#databricks)) | Databricks | 100 | 113 | 8 | 19 | 47 |
-| DuckDb ([functions](functions.md#duckdb), [aggregates](aggregates.md#duckdb)) | DuckDB | 149 | 71 | 0 | 20 | 55 |
+| DuckDb ([functions](functions.md#duckdb), [aggregates](aggregates.md#duckdb)) | DuckDB | 148 | 72 | 0 | 20 | 55 |
 | ClickHouse ([functions](functions.md#clickhouse), [aggregates](aggregates.md#clickhouse)) | ClickHouse | 68 | 146 | 8 | 18 | 48 |
 | SQLite ([functions](functions.md#sqlite), [aggregates](aggregates.md#sqlite)) | SQLite | 60 | 153 | 8 | 19 | 49 |
 | MariaDb ([functions](functions.md#mariadb), [aggregates](aggregates.md#mariadb)) | MariaDB | 56 | 156 | 9 | 19 | 48 |
@@ -128,7 +128,7 @@ input).
 | `BIT_AND` | R | E | S | S | S | E | S | S | S | E | E | E· | R |
 | `BIT_OR` | R | E | S | S | S | E | S | S | S | E | E | E· | R |
 | `BIT_XOR` | R | E | S | S | S | E | S | S | E | E | E | E· | R |
-| `BIT_SHIFT_LEFT` | R | E | S | S | S | E | S | S | S | E | E | E· | R |
+| `BIT_SHIFT_LEFT` | R | E | S | S | S | E | E | S | S | E | E | E· | R |
 | `BIT_SHIFT_RIGHT` | R | E | S | S | E | E | S | S | S | E | E | E· | R |
 | `BIT_NOT` | R | E | S | E | E | E | E | E | E | E | E | E· | R |
 | `REGEXP_EXTRACT` | E | E | E | E | E | E | S | E | E | E | E | E· | R |
