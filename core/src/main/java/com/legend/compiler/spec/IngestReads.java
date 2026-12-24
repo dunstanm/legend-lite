@@ -231,25 +231,28 @@ final class IngestReads {
     static TypedSpec asOf(ModelContext model, TypedSpec relation, BatchOf batch) {
         Set<String> outside = FreeVars.of(relation);
         if (!outside.isEmpty()) {
-            throw new NotImplementedException(REACHES + "$" + outside.iterator().next() + " was made outside it, and what"
-                    + " it holds was not read as of the batch" + APPLY);
+            throw unreached("$" + outside.iterator().next() + " was made outside it, and what it holds was not read as of"
+                    + " the batch");
         }
         return reached(model, relation, batch);
     }
 
-    private static final String REACHES = "forVectorJSON reads each dataset as it was at a batch where the read is written"
-            + " in its relation, #I{ingest.DATASET}#: ";
-    private static final String APPLY = ": apply forVectorJSON to the dataset's read itself, and write the rest after it";
+    /** The refusal of {@code what}, which a read as of a batch does not see into. */
+    private static NotImplementedException unreached(String what) {
+        return new NotImplementedException("forVectorJSON reads each dataset as it was at a batch where the read is written"
+                + " in its relation, #I{ingest.DATASET}#: " + what + ": apply forVectorJSON to the dataset's read itself,"
+                + " and write the rest after it");
+    }
 
     private static TypedSpec reached(ModelContext model, TypedSpec n, BatchOf batch) {
         return switch (n) {
             case TypedTableReference table -> asOf(model, table, batch);
-            case TypedUserCall call -> throw new NotImplementedException(REACHES + "what the function "
-                    + call.callee().qualifiedName() + " reads is not reached" + APPLY);
-            case TypedAccessPointRead point -> throw new NotImplementedException(REACHES + "what the access point "
-                    + point.product() + "." + point.accessPoint() + " reads is not reached" + APPLY);
-            case TypedGetAll all -> throw new NotImplementedException(REACHES + "the class " + all.classFqn()
-                    + " is read through its mapping, which is not reached" + APPLY);
+            case TypedUserCall call -> throw unreached("what the function " + call.callee().qualifiedName()
+                    + " reads is not reached");
+            case TypedAccessPointRead point -> throw unreached("what the access point " + point.product() + "."
+                    + point.accessPoint() + " reads is not reached");
+            case TypedGetAll all -> throw unreached("the class " + all.classFqn()
+                    + " is read through its mapping, which is not reached");
             default -> n.mapChildren(child -> reached(model, child, batch));
         };
     }
