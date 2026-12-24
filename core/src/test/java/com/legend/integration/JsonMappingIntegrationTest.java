@@ -517,6 +517,14 @@ class JsonMappingIntegrationTest {
         }
 
         @Test
+        @DisplayName("gives a transform's lambda each document, one with no member among them, and joins dates")
+        void transformsDocuments() {
+            answers("HP-2,HP-1,none,none", null, "array_to_string(array_transform(" + array("legs", "SEMISTRUCTURED")
+                    + ", d | coalesce(extractFromSemiStructured($d, 'hop', 'VARCHAR'), 'none')), ',')", "String");
+            answers("2024-06-03,2023-01-02", null, "array_to_string(" + array("days", "DATE") + ", ',')", "String");
+        }
+
+        @Test
         @DisplayName("keeps a lambda's parameter apart from a wildcard's inside it")
         void aParameterNamedAsAWildcards() {
             answers("x|y;z", null, "array_to_string(array_transform(" + array("legs", "SEMISTRUCTURED")
@@ -596,6 +604,11 @@ class JsonMappingIntegrationTest {
                     {"array_sort(" + array("nums", "INTEGER") + ")", "answers an array here, where one value is read"},
                     {"array_to_string(array_transform(" + legs + ", x | extractFromSemiStructured($x, 'tags', "
                             + "'VARCHAR[]')), ';')", "answers an array here, where one value is read"},
+                    {"array_to_string(array_transform(" + array("legs[*].hop", "VARCHAR") + ", x | coalesce($x, 'none')), ',')",
+                            "array_transform over an array of values"},
+                    {"array_to_string(array_transform(array_filter(" + array("legs[*].hop", "VARCHAR")
+                            + ", x | isNull($x)), y | 'k'), ',')", "array_transform over an array of values"},
+                    {"array_to_string(" + array("nums", "BOOLEAN") + ", ',')", "array_to_string over an array of Boolean"},
                     {"array_to_string(" + legs + ", ',')", "array_to_string over an array of documents"},
                     {"array_max(" + array("words", "VARCHAR") + ")", "array_max over an array of String"},
                     {"array_first(" + array("words", "VARCHAR") + ")", "'array_first' is not supported"},

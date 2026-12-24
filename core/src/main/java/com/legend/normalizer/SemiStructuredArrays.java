@@ -110,7 +110,7 @@ final class SemiStructuredArrays {
         }
         if (TRANSFORM.equals(call.name()) && lambdaOfOne(call) instanceof RelationalOperation.Lambda each) {
             // (a body that yields an array makes an array of arrays, which no Pure collection is: `one` refuses it)
-            return new Elements(map(array(call.args().get(0), scope),
+            return new Elements(map(transformed(array(call.args().get(0), scope)),
                     lambda(each, scope, inside -> values.of(each.body(), inside))), extractedType(each.body()));
         }
         DynaFn fn = RelOpTranslator.dyna(call);
@@ -144,7 +144,7 @@ final class SemiStructuredArrays {
                 && each.body() instanceof FunctionCall body) {
             FunctionCall yielded = RelationalArrayRules.withoutWildcards(body);
             if (arrayExtraction(yielded)) {
-                return new Elements(map(array(inner.args().get(0), scope),
+                return new Elements(map(transformed(array(inner.args().get(0), scope)),
                         lambda(each, scope, inside -> array(yielded, inside).collection())), elementType(yielded));
             }
         }
@@ -196,6 +196,16 @@ final class SemiStructuredArrays {
         return read;
     }
 
+    /** {@code from}, the array of documents a transform maps. Legend-engine gives its lambda a null among values, as it
+     *  counts one ({@link #counted}): a transform of values is refused for the same reason. */
+    private static Elements transformed(Elements from) {
+        if (!PlatformTypes.VARIANT.equals(from.type())) {
+            throw RelOpTranslator.gap("array_transform over an array of values, a null of which legend-engine transforms"
+                    + " and Pure does not hold, is not supported by this platform yet");
+        }
+        return from;
+    }
+
     /** {@code read}, whose elements {@code call} compares: values, never documents. */
     private static Elements ofValues(FunctionCall call, Elements read) {
         if (PlatformTypes.VARIANT.equals(read.type())) {
@@ -215,6 +225,9 @@ final class SemiStructuredArrays {
         }
         if (PlatformTypes.VARIANT.equals(read.type())) {
             throw overDocuments("array_to_string");
+        }
+        if ("Boolean".equals(read.type())) {
+            throw RelOpTranslator.gap("array_to_string over an array of Boolean is not supported by this platform yet");
         }
         Variable element = new Variable("array_element");
         return map(read, new LambdaFunction(List.of(element),

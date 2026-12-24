@@ -16,8 +16,9 @@ with no element, where Pure's `sum` answers 0 and its `joinStrings` the empty st
 
 **What is left, each refused by name.**
 
-- `array_size` over an array of values, and `array_position`: legend-engine counts an element whose member is null or
+- `array_size` and `array_transform` over an array of values, and `array_position`: legend-engine counts an element whose member is null or
   absent (4 for four legs of which two have a hop), and a Pure collection does not hold one (2). The owner's to rule.
+- `array_to_string` over an array of Boolean: lite casts no Boolean to a String.
 - `array_first`, `array_last`, `array_init`, `array_tail`, `array_slice`, `array_take`, `array_drop`, `array_reduce`:
   the same null, which lite's own `last`, `init` and `fold` over a mapped list still count.
 - An array mapped as it is, which legend-engine answers as one text (its issue 5099).
