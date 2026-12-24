@@ -201,13 +201,13 @@ public final class RelationalArrayRules {
 
     /** {@code written} as the engine holds it once read: a {@code [*]} extraction is its transforms. */
     private static RelationalOperation compiled(RelationalOperation written) {
-        if (written instanceof RelationalOperation.FunctionCall call) {
-            String path = wildcardPath(call);
-            if (path != null) {
-                return withoutWildcards(call, path);
-            }
-        }
-        return written;
+        return written instanceof RelationalOperation.FunctionCall call ? withoutWildcards(call) : written;
+    }
+
+    /** {@code call} with a {@code [*]} path written as the transforms it means; any other call as it is. */
+    public static RelationalOperation.FunctionCall withoutWildcards(RelationalOperation.FunctionCall call) {
+        String path = wildcardPath(call);
+        return path == null ? call : withoutWildcards(call, path);
     }
 
     private static void holds(String type) {
@@ -255,7 +255,7 @@ public final class RelationalArrayRules {
      * {@code array_transform} a wildcard, each level but the last yielding documents and flattened, the last carrying
      * the type written; a path ending in {@code [*]} flattens its last level too.
      */
-    private static RelationalOperation withoutWildcards(RelationalOperation.FunctionCall call, String path) {
+    private static RelationalOperation.FunctionCall withoutWildcards(RelationalOperation.FunctionCall call, String path) {
         if (!(call.args().get(2) instanceof RelationalOperation.Literal l && l.value() instanceof String declared)) {
             throw refused(CompileKind.WILDCARD_EXTRACTION_TYPE);
         }
@@ -276,7 +276,7 @@ public final class RelationalArrayRules {
         }
         int last = parts.size() - 1;
         String documents = SEMISTRUCTURED + ARRAY_SUFFIX;
-        RelationalOperation current = extract(call.args().get(0), parts.get(0),
+        RelationalOperation.FunctionCall current = extract(call.args().get(0), parts.get(0),
                 last == 0 ? (trailing ? leaf + ARRAY_SUFFIX : leaf) : documents);
         for (int i = 1; i <= last; i++) {
             boolean isLast = i == last;
@@ -292,7 +292,7 @@ public final class RelationalArrayRules {
         return current;
     }
 
-    private static RelationalOperation extract(RelationalOperation from, String path, String type) {
+    private static RelationalOperation.FunctionCall extract(RelationalOperation from, String path, String type) {
         return new RelationalOperation.FunctionCall(EXTRACT, List.of(from, RelationalOperation.Literal.string(path),
                 RelationalOperation.Literal.string(type)));
     }

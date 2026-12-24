@@ -217,6 +217,7 @@ meta::relational::graphFetch::tests::isolation::testIsolationOfPropertyTargetFil
 meta::relational::graphFetch::tests::milestoning::testBiTemporalProperty	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::milestoning::testBiTemporalRoot	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::milestoning::testDatePropagationFromMilestonedRootToMilestonedProperty	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
+meta::relational::graphFetch::tests::milestoning::testDatePropagationFromMilestonedRootToMilestonedProperty_Checked	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::milestoning::testDatePropagationFromMilestonedRootToMilestonedProperty_WithPropertyAliasing	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::milestoning::testDateTimeInQuery	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::milestoning::testInnerJoinIsolationAtChild	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
@@ -251,6 +252,7 @@ meta::relational::graphFetch::tests::resultSourcing::testSourcingJsonResultToQue
 meta::relational::graphFetch::tests::resultSourcing::testSourcingJsonResultToQueryWithFiltersInMapping	0	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::graphFetch::tests::resultSourcing::testSourcingJsonResultToQueryWithParametersInUrl	0	meta::pure::functions::asserts::assertSameElements	PASS
 meta::relational::graphFetch::tests::resultSourcing::testSourcingJsonResultToQueryWithPureDateAsParam	0	meta::pure::functions::asserts::assertSameElements	PASS
+meta::relational::graphFetch::tests::simple::testGraphFetchCheckedWithSize	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::simple::testGraphFetchDataTypes	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::simple::testGraphFetchWithGroupByViewAtChild	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::simple::testGraphFetchWithManyMultiplicityPrimitiveProperty	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
@@ -276,6 +278,7 @@ meta::relational::graphFetch::tests::simple::testToManyComplexProperty	0	meta::p
 meta::relational::graphFetch::tests::subType::RootSubTypeWithRootPropertyUnion	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::subType::RootSubTypeWithSubtypeLevelAndRootLevelPropertyUnionMapping	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::subType::RootSubTypeWithSubtypeLevelPropertyUnionMapping	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
+meta::relational::graphFetch::tests::subType::RootSubTypeWithSubtypeLevelPropertyUnionMappingChecked	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::subType::subTypeWithQualifiedPropertyUnionMapping	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::subType::testCommonPropertyAtRootLevelWithSubTypeSpecificMapping	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS
 meta::relational::graphFetch::tests::subType::testCommonPropertyAtSubTypeLevelWithSubTypeSpecificMapping	0	meta::pure::functions::asserts::assertJsonStringsEqual	PASS

@@ -123,7 +123,7 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::fi
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnSourceToBridgeMapping	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithConstantParameter	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithVariableParameter	same	refused	a model-to-model query over a source association
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeFlat	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeFlat	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeFlatChecked	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNested	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedChecked	same	refused	a model-to-model query over a source association
@@ -132,8 +132,8 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::si
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::testJsonModelConnectionPriorityOverModelChainConnection	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnOptionalFieldCanFail	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnOptionalFieldCanSucceed	same	refused	a graph fetch leaf that is a derived property over more than its own columns
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeFieldCanFail	same	refused	a graph fetch leaf that is a derived property over more than its own columns
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeFieldCanSucceed	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeFieldCanFail	same	refused	unnamed: NotImplementedException: isDistinct by a tree of N leaves — N to N supported (one leaf: isDistinct o
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeFieldCanSucceed	same	refused	unnamed: NotImplementedException: isDistinct by a tree of N leaves — N to N supported (one leaf: isDistinct o
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeViaQualifiedPropertyCanCompile	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredFieldCanFail	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredFieldCanSucceed	same	refused	a graph fetch leaf that is a derived property over more than its own columns
@@ -141,11 +141,11 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::test
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsDistinctConstraint	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsDistinctConstraintWithPrimitiveValues	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsEqualConstraint	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnSourceTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnSourceTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWhenRelatedTargetPropertiesAreNotSpecifiedOnGraphFetchTree	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWithNew	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWithNewPropertyAssociation	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWithNewPropertyAssociation	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testTargetConstraintsWhenRequiredPropertiesAreNotSpecifiedOnGraphFetchTree	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::canDefineConstraintAndInheritFromAClassThatDoesNotDefineConstraintsAndFailForInvalidData	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::canDefineConstraintAndInheritFromAClassThatDoesNotDefineConstraintsAndPassForValidData	same	wrong	a checked fetch leaves out the source record
@@ -158,8 +158,8 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::cons
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsFailForInvalidDataTwoDefects	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassForValidData	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassWhenUsingGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnSourceWhenConstraintsSuppressed	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnTargetWhenConstraintsSuppressed	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnSourceWhenConstraintsSuppressed	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnTargetWhenConstraintsSuppressed	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedToAccomodateImplicitConstraintPropertiesOnSource	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedToAccomodateImplicitConstraintPropertiesOnTarget	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedfForInheritedConstraintWithQualifier	same	wrong	a checked fetch leaves out the source record
@@ -170,7 +170,7 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::retu
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForMultiplicityConstructionViolationOnSource	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithoutDefectForConstraintViolationOnSourceWhenConstraintsSuppressed	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithoutDefectForConstraintViolationOnTargetWhenConstraintsSuppressed	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::testWordCountForM2MNonRecursiveFunction	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::testWordCountForM2MNonRecursiveFunction	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesCauseDefects	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesViaQualifierCauseDefects	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testBasicExplosion	same	refused	a model-to-model explosion (property*)
@@ -179,15 +179,15 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testEx
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelWithNullResult	same	refused	a graph fetch child mapped by an embedded or model-to-model property
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionWithEnums	same	refused	a model-to-model explosion (property*)
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithExplosionAtPropertyLevel	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithSetsUsingAndNotUsingExplosion	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithSetsUsingAndNotUsingExplosion	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMultiplePropertyExplosion	same	refused	a model-to-model explosion (property*)
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testTargetConstraintsViolatedWithExplosion	same	refused	a model-to-model explosion (property*)
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyInput	same	refused	a model-to-model transform lite cannot compose yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyValue	same	refused	a model-to-model transform lite cannot compose yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyInput	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyValue	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyValue	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canExecuteFilterAtSetLevel	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMapping	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMapping	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMappingChecked	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMappingOnChildObjects	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::FilterOnEnum	same	refused	a query called through a function value
@@ -202,17 +202,17 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::testPartia
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::testSimplemerge	same	refused	all() over a class mapped by several sets
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersions	same	refused	a milestoned property in a model-to-model transform
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersionsInRange	same	refused	a milestoned property in a model-to-model transform
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSource	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithAllVersions	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSource	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithAllVersions	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedManyMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndMilestonedSource	same	refused	unnamed: TypeInferenceException: in function 'meta::pure::mapping::modelToModel::test::alloy::milestoning::mo
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedOptionalMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndMilestonedSource	same	refused	a milestoned property in a model-to-model transform
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndNonMilestonedSource	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithProcessingTemporalTargetAndNonMilestonedSource	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndNonMilestonedSource	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithProcessingTemporalTargetAndNonMilestonedSource	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::multiStep::testMultiLevelModelToModelTransformation	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::multiStep::testMultiLevelModelToModelTransformationChecked	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::TargetClassInstantiation	same	refused	a function lite does not have
@@ -221,29 +221,29 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandle
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleNilWhileMapping	same	refused	a name two imported packages hold
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleNonNilWhileMapping	same	refused	a name two imported packages hold
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandleSimplePropertyMappedToNil	same	refused	a name two imported packages hold
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapBetweenClassesWithTheSameName	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapBetweenClassesWithTheSameName	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapBetweenClassesWithTheSameNameChecked	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapToAnEnumerationName	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapToAnEnumerationName	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canNavigateSourceAssociationToClassNotSeparatelyMapped	same	refused	unnamed: NotImplementedException: property 'names' of 'meta::pure::mapping::modelToModel::test::alloy::simple
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumInMapping	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumInMapping	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMapping	same	refused	a model-to-model transform lite cannot compose yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMappingFilter	same	refused	a model-to-model transform lite cannot compose yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseFunctionsInAMapping	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::ignoresUnwantedValues	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::ignoresUnwantedValues	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapFunction::simpleM2MUsingMap	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapSourceToTargetBasedOnNameAndType	same	refused	unnamed: MappingResolutionException: property 'name' of class 'meta::pure::mapping::modelToModel::test::alloy
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityManyIsSupportedForOneValue	same	wrong	a value differs
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityOneIsSupportedForOneValue	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityZeroOneIsSupportedForOneValue	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityOneIsSupportedForOneValue	same	same	
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityZeroOneIsSupportedForOneValue	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithAssociations	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithoutAssociations	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleGraphFetchAndSerialize	same	refused	unnamed: AssertFailed: assertEquals (sql-text, rows underivable — NotImplementedException: a data: source's p
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingEpochDateInMicrosecondsToDate	same	wrong	the database raises
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingUsingExplicitAssert	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingUsingImplicitAssert	same	refused	a function lite does not have
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeMissingProperty	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeMissingProperty	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfMultipleObjects	same	same	
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObject	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObject	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultiLevelInheritance	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultipleSubTypes	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultipleSubTypesForAutoMapping	same	refused	a function lite does not have
@@ -255,7 +255,7 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSer
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeSameNameFullyQualifiedSerialize	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeWithNestedAssosiationChecked	same	refused	a model-to-model transform lite cannot compose yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeWithoutAssoc	same	refused	a JSON source class with no plain property of its own
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOneObjectReverse	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOneObjectReverse	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimeNoSubsecondsSerializedWithNanoseconds	same	refused	a serialize option lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimePartialNoMinutesSerializedWithNanoseconds	same	refused	a serialize option lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimePartialNoSecondsSerializedWithNanoseconds	same	refused	a serialize option lite does not have
@@ -334,8 +334,8 @@ model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSer
 model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSupportForEmptyValues	same	refused	out of the program's scope: XML, a later family
 model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSupportForPrimitivesAndEnumerations	same	refused	out of the program's scope: XML, a later family
 model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSupportForReplacementUnsupportedCharactersInNames	same	refused	out of the program's scope: XML, a later family
-semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionInFilter	same	refused	the store functions over arrays (array_max and the like)
-semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionsInMapping	same	refused	the store functions over arrays (array_max and the like)
+semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionInFilter	same	refused	a store function over an array of values, a null of which legend-engine counts
+semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionsInMapping	same	refused	a store function over an array of values, a null of which legend-engine counts
 semi-structured	meta::relational::tests::semistructured::chain::testComplexChainInStoreLanguage	same	refused	the store functions over arrays (array_max and the like)
 semi-structured	meta::relational::tests::semistructured::composition::testEmbeddedMappingSemiStructuredAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::composition::testSemiStructuredThenDerivedPrimitivePropertyAccess	same	same	
@@ -356,7 +356,7 @@ semi-structured	meta::relational::tests::semistructured::explode::testSimplePrim
 semi-structured	meta::relational::tests::semistructured::extract::testAllDataTypesAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::extract::testArrayElementNoFlattenAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::extract::testDotAndBracketNotationAccess	same	same	
-semi-structured	meta::relational::tests::semistructured::extract::testExtractEnumProperty	same	wrong	a value differs
+semi-structured	meta::relational::tests::semistructured::extract::testExtractEnumProperty	same	wrong	the expected text is the database's stored codes, printed before the enumeration is applied
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexing	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexingFollowedBySubType	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlattening	same	refused	a navigation of several steps into a document
@@ -431,49 +431,49 @@ semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiS
 semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredRelOpWithJoinPropertyAccessFromMultipleBindingMapping	same	same	
 semi-structured	meta::relational::tests::semistructured::nested::testNestedExplode	same	refused	the store function explodeSemiStructured
 semi-structured	meta::relational::tests::semistructured::parseJson::testParseJsonInMapping	same	refused	a model connection of objects as the source
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithEnumConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithStringConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithWithIfElseLogicEnum	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterWithSemiStructuredProperty	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByOnEnumProperty	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByWithSemiStructuredProperty	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIfElseLogicOnEnumProperties	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPropertyAccessAfterAt	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccessCombined	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testNestedSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccessCombined	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testNestedSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredArrayElementAccessComplex	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredArrayElementAccessPrimitive	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredDifferentDataTypePropertyAccess	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSingleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccessParallel	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSingleSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccessParallel	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithEnumConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithStringConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::testFilterOnEnumPropertyWithWithIfElseLogicEnum	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::testFilterWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testFilterWithSemiStructuredProperty	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testFilterWithSemiStructuredPropertyAccessAtNestedProperty	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::simple::testGroupByOnEnumProperty	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::testGroupByWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testGroupByWithSemiStructuredProperty	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testIfElseLogicOnEnumProperties	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testIsEmptyCheckOnSemiStructuredPropertyAccessAfterAt	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccessCombined	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
-semi-structured	meta::relational::tests::semistructured::simple::testNestedSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccess	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccessCombined	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::testNestedSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredArrayElementAccessComplex	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredArrayElementAccessPrimitive	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredDifferentDataTypePropertyAccess	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredPropertyAccessAtNestedProperty	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredPropertyAccessAtNestedPropertyWithProjectFunctions	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::simple::testSingleSemiStructuredPropertyAccess	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testSingleSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testSortByOnEnumProperty	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::testSortByWithSemiStructuredProperty	same	refused	unnamed: DataError: the table PERSON_SCHEMA.PERSON_TABLE's column MANAGERID is INTEGER, and its data holds 'n
+semi-structured	meta::relational::tests::semistructured::simple::testSortByWithSemiStructuredProperty	same	same	
 semi-structured	meta::relational::tests::semistructured::typeFunctions::relationFunctionMapping::testSemiStructuredTypeNameFunctionUsageAfterArrayElementAccess	same	refused	typeName of a semi-structured value
 semi-structured	meta::relational::tests::semistructured::typeFunctions::relationFunctionMapping::testSemiStructuredTypeNameFunctionUsageAfterFlattenColSpec	same	refused	typeName of a semi-structured value
 semi-structured	meta::relational::tests::semistructured::typeFunctions::relationFunctionMapping::testSemiStructuredTypeNameFunctionUsageAfterFlattenFunction	same	refused	typeName of a semi-structured value
@@ -489,4 +489,4 @@ semi-structured	meta::relational::tests::semistructured::typeFunctions::testSemi
 semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBinding	same	refused	unnamed: MappingResolutionException: operation 'test::model::Person' names member set 'Type_A', which mapping
 semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBindingAndFilter	same	refused	unnamed: MappingResolutionException: operation 'test::model::Person' names member set 'Type_A', which mapping
 semi-structured	meta::relational::tests::semistructured::unionFlatten::testSemiStructuredUnionFlattenWithAssociation	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::wildcard::testWildcardPathInStoreLanguage	same	refused	the store functions over arrays (array_max and the like)
+semi-structured	meta::relational::tests::semistructured::wildcard::testWildcardPathInStoreLanguage	same	refused	a store function over an array of values, a null of which legend-engine counts
