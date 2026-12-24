@@ -238,7 +238,10 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
     /** Each file of the readers' own lands as it is written, or is refused by its name. */
     @Test
     void itsReaderLandsTheReadersOwnAsWrittenOrRefusesThem() throws Exception {
-        Set<String> refused = Set.of("\uFEFFID,N\na,1\n", "ID,N\n\na,1\n", "ID,N\na,1,\n", "ID,N\na,1.0\n");
+        // the last two are a quote that is not a value's first or last character, and a blank after one: its loader
+        // reads each its own way, so lite gives it only files written by the rule
+        Set<String> refused = Set.of("\uFEFFID,N\na,1\n", "ID,N\n\na,1\n", "ID,N\na,1,\n", "ID,N\na,1.0\n",
+                "ID,N\n5\",1\n6\",2\n", "ID,N\n\"a\" ,1\n");
         for (var file : READERS_OWN.entrySet()) {
             if (refused.contains(file.getKey())) {
                 String said = String.valueOf(assertThrows(DataError.class, () -> readersOwn(file.getKey()), file.getKey())

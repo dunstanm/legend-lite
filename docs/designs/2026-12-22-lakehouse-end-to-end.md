@@ -303,6 +303,90 @@ the program as shipped.)
   letter where it cannot read one. The loader keeps no order of lines, so a header that is read (`parseHeader=true`)
   is told by its values: a file with a row that is its header again is refused.
 - *How a file is laid out* is told to that loader as the ingest's format says it: what parts the values, the quote,
+  none where the format names none, and how many lines at the top to leave out, any number. What it does not read as
+  the others do is refused by name. It has no escape character, a quote inside a value being written twice, so a
+  format that names one is refused on a BigQuery target. And three things it reads its own way with no error, so lite
+  refuses them as the file's bytes pass, in the one reader that already holds Postgres's rules: a byte-order mark,
+  which it takes for text of the first value, where the first line is a row; a carriage return inside a value in
+  quotes, which it lands as a line feed, and one that no line feed follows, which it takes for a line's end; and a
+  quote that is not a value's first or last character or written twice inside it, since it opens a value in quotes
+  after a blank of its own choosing and reads past one after it. So BigQuery, like Postgres, is given only files
+  written by the rule. (Added 2026-12-24, when step 2(f) landed. Tried by hand on the loader first: a bar, a tab and
+  U+0001 between values, no quote and a single quote, one to three lines left out in sixty generated files, a mark
+  before a row and in a line left out, an empty file. The carriage return and the blanks were found by this change's
+  review, each on the real loader. Then generated files of risky bytes were read by DuckDB's reader, as lite reads
+  them, and by BigQuery's loader side by side: of 400, the 62 that both landed otherwise each held a carriage return
+  inside a value in quotes; and of 600 more, with every kind of blank around quotes, lite's reader accepted 378 for
+  BigQuery, of which both landed the same rows for 367, both refused 4, DuckDB alone refused 7 (a line feed inside
+  quotes in a file of CRLF lines, which BigQuery lands as written), and none landed as other rows.)
+- *All that follows the files is one text,* which Snowflake runs as one transaction by itself. It finishes or undoes the
+  batch whatever becomes of the program that sent it, so a load that dies holds up no other. The tables are made before
+  the transaction, since a statement that makes one ends the one it is in: a first batch refused after that, an empty
+  snapshot say, leaves them behind, with no rows.
+- *Each ingest has a lock of its own,* a table `batch_lock_` and its path, with its last batch's number, since an update
+  there locks its whole table. Loads of one ingest take turns for the last step. Loads of different ones wait for each
+  other only as they commit, since all of them write a row to `batch_metadata`: a second or two, with eight at once.
+- *A cluster key:* a table whose rows are compared is made `CLUSTER BY` its partition columns, then `LAKE_OUT_ID`, so
+  that each partition's rows lie together, and among them its current ones. Closing and adding 10,000 rows among 27
+  million took 4 seconds with a key and 8 without. Downside: Snowflake sorts the table again after loads, and bills for
+  that. (Amended 2026-12-23; this said `LAKE_OUT_ID` alone, and that sorting then mixed the days of a time series. After
+  a month of daily loads into a billion rows, one day was spread over 124 to 347 of Snowflake's files; sorted by day
+  first, over 4 to 8.)
+- *A large table partitioned by day* (the user: "that one we want to try at massive scale because that is how our time
+  series gets into lakehouse"). A load names its file's days to Snowflake beside its keys. A key that is new is in none
+  of the table's files, and Snowflake would read them all to find that out; with the days named it reads only theirs. So
+  a load costs what its own days cost, not what the table holds: a new day of a million rows took 16 seconds in a table
+  of ten billion rows, as in one of a billion (30 seconds with the days not named). Downside: Snowflake rewrites every
+  file that holds a row a load closes. A new day with 31,000 corrections to 13 older days took 24 seconds. 101,000
+  corrections spread over all 1,010 days of a billion rows took over two and a half minutes, and nearly all of the table
+  was written again. (Added 2026-12-23; measured on a Small warehouse, with the program as shipped.)
+- *What a table is sorted by* is the model's to say, in Legend's own setting. With
+  `storageLayoutClusterColumns=[ TS, SYMBOL ]` a table is made `CLUSTER BY` the day of `TS`, then `SYMBOL`, in place of
+  the key above. The rows of every batch then arrive in that order, an append-only table's too, which takes them through
+  the private table. A load names its file's own values of those columns wherever each row it looks for shares them.
+  What the setting means to Legend's own lakehouse is not public. It changes nothing on DuckDB and Postgres, and
+  `storageLayoutPartitionColumns` changes nothing anywhere. Downsides: Snowflake bills for keeping an append-only table
+  in order too, and a table made before the model said so keeps its own order until its owner changes it. (Added
+  2026-12-23.)
+- *A time series's corrections* cost the files they fall in, not the rows they change: to change one row Snowflake
+  writes its whole file again, some 600,000 rows. (Added 2026-12-23, from a trial the user asked for: files of three
+  million rows, "the worst case you can think of where we know nothing about the incoming data at all".) A file whose
+  corrections fell in the last seven days took 59 seconds into one billion rows, with one million of them as with three,
+  and 82 into ten billion. A million corrections of random days and symbols took 8 minutes and 71: nearly every file of
+  the table was written again; a thousand of them still took 4 and 7. So a series whose corrections fall in a few days
+  is an incremental dataset, sorted by day and symbol. One whose corrections fall on hundreds of days at once is best
+  only added to: an append-only dataset, where a correction is one more row of its key with a later update time, and an
+  access point of its data product that shows each key's newest row. The same random file then took 25 seconds into one
+  billion rows and 24 into ten. One symbol's rows of one day were read in under a second either way. Downsides of only
+  adding: a read of the whole table has to find the newest rows first (98 seconds at one billion rows, 3 where they were
+  corrected in place); everyone reads through the access point; a correction needs a later update time, and a row taken
+  back comes as one marked so.
+- *A refusal* by Snowflake's own conversion is in its words, with the file, the line and the column. The name of a file's
+  later part says which line of the file it begins after.
+- *An old file* of a partitioned snapshot rewritten in full is judged before it is read, by the partitions of the rows
+  its batch added. Where that batch still compared, and left some rows as they were, the file is refused once any
+  partition has changed, not only its own.
+- *Signing in* is by key: the model names the user (`auth: SnowflakePublic`), and the command reads the private key and
+  its pass phrase from the environment, as it reads a password.
+- *The driver,* Snowflake's own, is about 100 MB, so it is not part of the program. Whoever loads there puts its jar on
+  the class path, and a load without it is refused in those words.
+- *Time,* with the program as shipped, its start and its signing in included: two rows took 11 to 15 seconds. A million
+  rows of four columns took 15 to 17 appended, and 20 to 21 as a snapshot, the first or one with 1% changed; of 50
+  columns (495 MB), 23 appended, 30 as a first snapshot and 26 as a later one. Eight loads of eight ingests, sent at the
+  same moment by one running program, were all in after 14 seconds, where the first version took 76. A load killed in
+  its last step was finished by Snowflake, and the next one took its usual time.
+
+**On BigQuery** the same deliveries leave the same rows, sent in the way BigQuery is quick at and bills least for.
+(Added 2026-12-24, with its loads. A first version sent Postgres's steps there, one statement at a time: two rows took
+28 to 32 seconds (measured 2026-12-23). Tried by hand on the test account before it was built, and measured after with
+the program as shipped.)
+- *The files* are each loaded into a table of the session's own whose columns are texts, by a job of BigQuery's own
+  loader, which costs nothing. That loader converts a value its own way and cannot say which batch a row came in, so no
+  file is read straight into a dataset's table: a statement converts the texts, with lite's checks, into a second table
+  of the session's. Lite checks that each file is the one planned and that it is UTF-8, since BigQuery puts another
+  letter where it cannot read one. The loader keeps no order of lines, so a header that is read (`parseHeader=true`)
+  is told by its values: a file with a row that is its header again is refused.
+- *How a file is laid out* is told to that loader as the ingest's format says it: what parts the values, the quote,
   none where the format names none, and how many lines at the top to leave out, any number. Three things it does not
   read as the others do, each refused by name: it has no escape character, a quote inside a value being written twice,
   so a format that names one is refused on a BigQuery target; it takes a byte-order mark for text of the first value,

@@ -41,8 +41,7 @@ class CsvAsWrittenTest {
         return read(csv, strict, text.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** What a reader that makes every line's end a line feed, and takes a byte-order mark for text, says of
-     *  {@code text}. */
+    /** What a strict reader that makes every line's end a line feed says of {@code text}. */
     private static String lineFeeds(DataRef.Csv csv, String text) throws IOException {
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         try (InputStream in = CsvAsWritten.lineFeeds("f.csv", csv, new ByteArrayInputStream(bytes))) {
@@ -147,17 +146,19 @@ class CsvAsWrittenTest {
         assertEquals("the file 'f.csv': line 1 has its escape character before a character that is neither a quote nor"
                 + " itself: one database keeps the escape character there, and another drops it",
                 read(ESCAPED, false, "\uFEFF\"a\\xb\",1\n"));
-        // a reader that takes the mark for text and is not strict
+        // the other strict reader takes the mark for text too, and does not stop at a line that is only \.
         DataRef.Csv quoted = new DataRef.Csv(',', '"', null, false, 0);
         assertEquals(starts, lineFeeds(quoted, "\uFEFF\"a\",1\n"));
         assertEquals("", lineFeeds(DataRef.Csv.DEFAULT, "\uFEFFA,B\nx,1\n"));
         assertEquals("", lineFeeds(one, "\uFEFFany, title\n\"x\",1\n"));
-        assertEquals("", lineFeeds(quoted, "a\"b,1\n\\.\nx,\uFEFF2\n"));
+        assertEquals("", lineFeeds(quoted, "a,1\n\\.\nx,\uFEFF2\n"));
     }
 
     /** A reader that makes every line's end a line feed lands a carriage return inside a value in quotes as one, and
-     *  takes one that no line feed follows for a line's end: both are refused, wherever its own reading opens a value
-     *  in quotes; a carriage return before a line's line feed is that line's end to every reader. */
+     *  takes one that no line feed follows for a line's end: both are refused. Where a value in quotes begins is not
+     *  left to that reader, which opens one after a blank of its own choosing: it is strict, so a quote stands only at
+     *  a value's start, at its end, or twice inside it. A carriage return before a line's line feed is that line's end
+     *  to every reader. */
     @Test
     void aCarriageReturnIsOnlyOfALinesEndToAReaderThatWritesLineFeeds() throws IOException {
         DataRef.Csv quoted = new DataRef.Csv(',', '"', null, false, 0);
@@ -165,14 +166,25 @@ class CsvAsWrittenTest {
                 + " another lands what is written";
         String alone = "has a carriage return that no line feed follows: its database's reader takes it for a line's end,"
                 + " where another reads on past it";
+        String misplaced = "has a quote inside a value that is not in quotes: the value is written in quotes, and the quote"
+                + " twice";
+        String after = "has text after a value's closing quote: the whole value is written in quotes, and a quote in it twice";
         assertEquals("the file 'f.csv': line 1 " + inside, lineFeeds(quoted, "1,\"c\r\nd\"\r\n2,b\r\n"));
         assertEquals("the file 'f.csv': line 2 " + inside, lineFeeds(quoted, "1,a\n2,\"c\rd\"\n"));
-        assertEquals("the file 'f.csv': line 1 " + inside, lineFeeds(quoted, "1,  \"c\r\nd\"\n"));
         assertEquals("the file 'f.csv': line 1 " + inside, lineFeeds(quoted, "\"a\"\"\r\",1\n"));
         assertEquals("the file 'f.csv': line 1 " + alone, lineFeeds(quoted, "1,a\r2,b\n"));
         assertEquals("the file 'f.csv': line 2 " + alone, lineFeeds(quoted, "1,a\n2,b\r"));
         assertEquals("the file 'f.csv': line 1 " + alone, lineFeeds(BARE, "a\rb|1\n"));
-        assertEquals("", lineFeeds(quoted, "1,a\r\n2,\"b\nc\"\r\n3,d\"e\r\n4, f \"g\r\n"));
+        // a blank before a value's opening quote, which that reader reads past: a space, a tab, a vertical tab, a form
+        // feed, with a carriage return in the value or none
+        for (String blank : List.of(" ", "  ", "\t", "\u000b", "\f", "\u00a0")) {
+            assertEquals("the file 'f.csv': line 1 " + misplaced, lineFeeds(quoted, "1," + blank + "\"c\r\nd\"\n"), blank);
+            assertEquals("the file 'f.csv': line 1 " + misplaced, lineFeeds(quoted, "1," + blank + "\"a\"\n"), blank);
+        }
+        assertEquals("the file 'f.csv': line 1 " + misplaced, lineFeeds(quoted, "1,d\"e\n"));
+        assertEquals("the file 'f.csv': line 1 " + after, lineFeeds(quoted, "\"a\" ,1\n"));
+        assertEquals("the file 'f.csv': line 1 " + after, lineFeeds(quoted, "\"a\"b,1\n"));
+        assertEquals("", lineFeeds(quoted, "1,a\r\n2,\"b\nc\"\r\n3,\"d\"\"e\"\r\n4, f g\t\r\n\"\",\r\n"));
         assertEquals("", lineFeeds(BARE, "a\"b|1\r\nc|2\r\n"));
         // the other readers land what is written: nothing is asked of their files
         byte[] bytes = "1,\"c\r\nd\"\r\n".getBytes(StandardCharsets.UTF_8);
