@@ -625,7 +625,7 @@ final class AssociationSynthesis {
                 List.of(), List.of(), List.of(pA, pB),
                 new TypeExpression.NameRef("meta::pure::metamodel::type::Boolean"),
                 Multiplicity.Concrete.PURE_ONE,
-                List.of(SetNodes.pure(body)),
+                List.of(PureWriter.pure(body)),
                 List.of(), List.of())
                 .withSynthesizedFrom(new FunctionDefinition.Synthesized(
                         SynthHat.ASSOC, md.qualifiedName(), am.associationName(),

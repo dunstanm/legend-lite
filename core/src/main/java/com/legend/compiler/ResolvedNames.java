@@ -30,7 +30,11 @@ public final class ResolvedNames {
     /** Whether the call is written with a full name, which is its own one referent: what a read asked of every
      *  call the typer types tests, so that it reads the name in place and makes no list of it. */
     public static boolean full(AppliedFunction af) {
-        return af.function().contains("::");
+        return full(af.function());
+    }
+
+    private static boolean full(String function) {
+        return function.contains("::");
     }
 
     /** Whether the call names a declared native among its referents — not a form with no signature, a user
@@ -58,7 +62,7 @@ public final class ResolvedNames {
 
     /** {@link #names(AppliedFunction, String)} of a call known by its names alone. */
     public static boolean names(String function, List<String> referents, String fqn) {
-        return function.contains("::") ? function.equals(fqn) : referents.contains(fqn);
+        return full(function) ? function.equals(fqn) : referents.contains(fqn);
     }
 
     /** The language form a call IS (build rebuild Phase 3): the form owning a full name the call resolves to (its
@@ -72,7 +76,7 @@ public final class ResolvedNames {
 
     /** {@link #form(AppliedFunction)} of a call known by its names alone. */
     public static java.util.Optional<com.legend.platform.CoreFn> form(String function, List<String> referents) {
-        if (function.contains("::")) {
+        if (full(function)) {
             // a full name is its own one referent
             java.util.Optional<com.legend.platform.CoreFn> owner = com.legend.platform.CoreFn.owning(function);
             if (owner.isPresent()) {

@@ -1042,11 +1042,11 @@ public final class MappingNormalizer {
         // order silently decided the outcome), so no map-driven pre-rewrite
         // happens here.
         List<ValueSpecification> body = switch (cm) {
-            case ClassMapping.Pure pcm       -> List.of(SetNodes.pure(synthM2M(md, pcm, model)));
+            case ClassMapping.Pure pcm       -> List.of(PureWriter.pure(synthM2M(md, pcm, model)));
             case ClassMapping.Relational rcm -> synthRelational(md, rcm, model, ledger);
-            case ClassMapping.Union u        -> List.of(SetNodes.pure(UnionSynthesis.synthUnion(md, u, model, ledger)));
+            case ClassMapping.Union u        -> List.of(PureWriter.pure(UnionSynthesis.synthUnion(md, u, model, ledger)));
             case ClassMapping.Inheritance ih -> UnionSynthesis.synthInheritance(md, ih, model, ledger);
-            case ClassMapping.RelationFunction rf -> List.of(SetNodes.pure(synthRelationFunction(md, rf, model)));
+            case ClassMapping.RelationFunction rf -> List.of(PureWriter.pure(synthRelationFunction(md, rf, model)));
         };
         return new FunctionDefinition(
                 classFunctionFqn(md.qualifiedName(), cm, setDiscriminated),
@@ -1147,7 +1147,7 @@ public final class MappingNormalizer {
             }
             // a ROW-EXPRESSION binding (explicit-src form) rebinds $src to THIS row
             SetNode read = c.expr() != null
-                    ? new SetNode.Pure(ClassMapping.RelationFunction.Col.bindSrc(c.expr(), SetNodes.variable(row)))
+                    ? new SetNode.Pure(ClassMapping.RelationFunction.Col.bindSrc(c.expr(), PureWriter.variable(row)))
                     : new SetNode.Read(row, java.util.Objects.requireNonNull(
                             c.column(), "column read on an embedded ~func col"));
             if (c.enumMappingId() != null) {
@@ -1588,7 +1588,7 @@ public final class MappingNormalizer {
         // RuntimeDefinition's JsonModelConnection. mainTable is null;
         // sourceUrl carries the inline VARIANT subquery source.
         if (rcm.sourceUrl() != null) {
-            return List.of(SetNodes.pure(synthJsonSourceMapping(md, rcm, model)));
+            return List.of(PureWriter.pure(synthJsonSourceMapping(md, rcm, model)));
         }
         if (rcm.mainTable() == null) {
             // the model told, so one table's name under two databases is told one table from two (exact, as upstream);
@@ -2051,7 +2051,7 @@ public final class MappingNormalizer {
         SetNode value = one ? ((SetNode.Call) key.value()).parameters().get(0) : key.value();
         boolean read = !key.isLocal() && value instanceof SetNode.Read column
                 && column.receiver() instanceof SetNode.Row of && of.name().equals(row.name());
-        return new com.legend.model.SetBody.Line(name, SetNodes.key(key),
+        return new com.legend.model.SetBody.Line(name, PureWriter.key(key),
                 read ? ((SetNode.Read) value).property() : null, read && one);
     }
 
@@ -2067,10 +2067,10 @@ public final class MappingNormalizer {
         Map<String, SetNode.Bound> again = parts.again();
         List<com.legend.model.SetBody.Line> lines = new ArrayList<>(declared.size() + again.size());
         declared.forEach((name, key) -> lines.add(line(name, key, parts.rowBind(), trusted.contains(name))));
-        again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, SetNodes.key(key), null,
+        again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, PureWriter.key(key), null,
                 false)));
-        ValueSpecification rows = SetNodes.pure(parts.pipeline());
-        Variable row = SetNodes.variable(parts.rowBind());
+        ValueSpecification rows = PureWriter.pure(parts.pipeline());
+        Variable row = PureWriter.variable(parts.rowBind());
         return new com.legend.model.SetBody(classFqn, rows, row, lines, () -> written(classFqn, rows, row, lines));
     }
 
