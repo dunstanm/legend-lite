@@ -78,25 +78,34 @@ The solver takes equations of one form. Each is a sum of terms that must come to
 - **(review) One coefficient reads the curve:** an overnight period that starts or ends on a closed day is split by a
   share that reads its rate. Measured on the desk's 96 swaps: making the equations again at the fit found, and fitting
   again, moved the check below by nothing (2.5e-8 on a million both times, which is rounding).
-- **(review) The quote is the rate of one named payout of the contract** (`QUOTED_PAYOUT`): its fixed leg's rate, or a
+- **(review) The quote is the rate of one named payout of the contract** (`QUOTED` in the quote's terms; `QUOTED_PAYOUT` in the prototype): its fixed leg's rate, or a
   floating leg's spread for a basis swap. There the quote stands in for the rate on file (`C1`); every other payout is
   worth what it is on file (`C0`), an amount paid (`PR_AMOUNT_PAYOUT`) among them. The prototype's quoted swaps all
   name their fixed leg.
 
 ### What it builds
 
-1. **Two tables in `market-data`** **(review: split, and keyed as signed)**:
-   - `MD_QUOTE (MARKET_ID, QUOTE_ID, QUOTE_VALUE)`: a market's snapshot and nothing else. Names follow
-     `MD~IR~USD~SOFR-SWAP@5Y`.
-   - `MD_CURVE_NODE (MODEL_ID, CURVE_ID, LAYER_ID, PILLAR, QUOTE_ID, INSTRUMENT_ID, CSA, QUOTED_PAYOUT, SOLVED_WITH)`:
-     the curve model's wiring, which does not change with the day: which quote sets which point, the contract it is
-     the rate of, and the curves found together.
-2. **Quoted swaps as contracts** (`PR_TERMS`, `PR_RATE_PAYOUT`), with no trade. **(review)** The prototype books them
-   as trades in a book of their own, and every reader of `TC_TRADE` must then leave that book out. The fitter instead
-   asks the expansion by contract and CSA, which needs the library change in question 2.
+1. **Three tables** **(review: split, keyed as signed, and a quote's terms stated once)**:
+   - `MD_QUOTE (MARKET_ID, QUOTE_ID, QUOTE_VALUE)` in `market-data`: a market's snapshot and nothing else. Names
+     follow `MD~IR~USD~SOFR-SWAP@5Y`.
+   - `MD_CURVE_NODE (MODEL_ID, CURVE_ID, LAYER_ID, PILLAR, QUOTE_ID, CSA, SOLVED_WITH)` in `market-data`: the curve
+     model's wiring, which does not change with the day: which quote sets which point, under which collateral terms,
+     and the curves found together.
+   - `PR_QUOTE_TERMS` and `PR_QUOTE_RATE_PAYOUT` in `pricing`, keyed by `QUOTE_ID` with Legend's two date pairs: what
+     contract a quote is the rate of, stated once and not once a day. A payout's row has `PR_RATE_PAYOUT`'s columns,
+     with two differences. Its four dates may be stated as they stand (a future, a dated FRA) or from the market's
+     day: `SPOT_LAG_DAYS`, `START_TENOR` and `TENOR`, exactly one of the two ways, the other refused by name. And
+     `QUOTED` says which of its numbers the quote fills, `FIXED_RATE` or `SPREAD`, on exactly one payout of the quote.
+2. **A quote's contract at a market's day is worked, never stored.** `pricing::quotes::terms(markets)` answers rows of
+   `PR_RATE_PAYOUT`'s shape for each quote: the dates from the market's day by the calendar table, the quoted number
+   from `MD_QUOTE`. The library's own expansion then rolls them as it rolls a trade's. So a quote can be seen and
+   priced as of any day; a holiday announced later moves its dates with no row rewritten; and no factory books a
+   contract a quote a day. It needs the expansion to take terms as rows, with no trade: the library change in
+   question 2. **(review)** The prototype instead books each quoted swap as a trade in a book of its own, made
+   outside the database each day, and every reader of `TC_TRADE` must leave that book out.
 3. **`pricing::fit::equations`:** each contract asked, as terms of the form above. What it cannot take is one row that
    says `WHY`: a trade or leg the library refuses, with the library's own reason; `UNSUPPORTED_QUOTE` for an FRA
-   period settled at its start, or a contract with no payout named as the quoted one; `UNSUPPORTED_CURVE` as above.
+   period settled at its start, or a quote with no payout marked as the quoted one, or two; `UNSUPPORTED_CURVE` as above.
    **(review)** A block needs one equation a point. A point with two quotes (`DUPLICATE_QUOTE`) or none
    (`UNQUOTED_POINT`) is named, and its block is refused, never fitted round it.
 4. **`market_model::solver`:**
@@ -256,12 +265,14 @@ becomes an instrument; the node's contract does. The scheme is the one put on #4
    calibration DuckDB's alone, and refused by name elsewhere?
 2. **The expansion asked by contract, and once.** `pricing::fit::equations` repeats the first 45 lines of
    `pricing::valued`, which does not answer its periods and factors, and it can only ask by trade. Would you split
-   `valued` so both read one function, and let it be asked for (contract, CSA) with no trade?
+   `valued` so both read one function, and let it be asked for terms given as rows under a CSA, with no trade and
+   no row in `PR_TERMS`? A quote's contract at a market's day is such rows.
 3. **A function passed to a function.** A volatility fit's equations are not of the form above, so its solver would
    take "what the equations are out by" from its caller. The planner runs it today; `ProtocolEmitter` has no rule for
    a function-typed parameter, so listing the model's elements fails. Not asked for now: it waits for the second
    caller that proves the interface.
 4. **Where a fitted curve's point sits.** The prototype puts it on the last day the swap pays, plus five open days on
    a term-rate curve so its last rate's end does not pass it. That pad is arbitrary. Should the date be the
-   contract's last relevant date by rule (its last payment or rate end, whichever is later), or a column on the node?
-5. **The names:** `MD_QUOTE`, `MD_CURVE_NODE`, `market-model`, `pricing::fit`, `market_model::solver`.
+   contract's last relevant date by rule (its last payment or rate end, whichever is later), worked each day from
+   the quote's terms, or a column on the node?
+5. **The names:** `MD_QUOTE`, `MD_CURVE_NODE`, `PR_QUOTE_TERMS`, `PR_QUOTE_RATE_PAYOUT`, `market-model`, `pricing::fit`, `market_model::solver`.
