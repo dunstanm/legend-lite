@@ -251,8 +251,8 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
                 schedule, owner, datasetGroup, writeMode, datasets, c.spanOf(h.declStart(), c.pos() - 1));
     }
 
-    /** {@code CSV}, or {@code CSV(dateFormat='dd/MM/yyyy', columnOverrides=[ColumnOverride(column='AT',
-     *  timeZone='Asia/Tokyo')])}. */
+    /** {@code CSV}, or {@code CSV(fieldDelimiter='|', headerRowsToSkipCount=0, dateFormat='dd/MM/yyyy',
+     *  columnOverrides=[ColumnOverride(column='AT', timeZone='Asia/Tokyo')])}. */
     private static Protocol.PIngestFormat parseFormat(TokenStreamCursor c) {
         String type = c.parseIdentifier();
         if (!com.legend.protocol.IngestWords.FORMATS.contains(type)) {
@@ -262,31 +262,56 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
             return new Protocol.PIngestFormat(type);
         }
         List<Protocol.PIngestColumnOverride> overrides = new ArrayList<>();
-        Protocol.PIngestTimes times = parseTimes(c, type, "columnOverrides", () -> {
-            c.expect(TokenType.BRACKET_OPEN);
-            while (c.peek() != TokenType.BRACKET_CLOSE) {
-                String kind = c.parseIdentifier();
-                if (!kind.equals("ColumnOverride")) {
-                    throw c.error("unknown column override '" + kind + "' (ColumnOverride)");
+        java.util.Map<String, Object> layout = new java.util.HashMap<>();
+        Protocol.PIngestTimes times = parseTimes(c, type, com.legend.protocol.IngestWords.CSV_SETTINGS, key -> {
+            switch (key) {
+                case "fieldDelimiter", "recordDelimiter", "quoteCharacter", "escapeCharacter" ->
+                        layout.put(key, SectionParse.stringValue(c));
+                case "parseHeader", "replaceInvalidCharacters" -> layout.put(key, SectionParse.booleanValue(c));
+                case "headerRowsToSkipCount" -> layout.put(key, c.consumeLong());
+                case "columnOverrides" -> {
+                    c.expect(TokenType.BRACKET_OPEN);
+                    while (c.peek() != TokenType.BRACKET_CLOSE) {
+                        String kind = c.parseIdentifier();
+                        if (!kind.equals("ColumnOverride")) {
+                            throw c.error("unknown column override '" + kind + "' (ColumnOverride)");
+                        }
+                        List<String> column = new ArrayList<>();
+                        Protocol.PIngestTimes its = parseTimes(c, kind, List.of("column"), k -> {
+                            if (k.equals("column")) {
+                                column.add(SectionParse.stringValue(c));
+                            }
+                            return k.equals("column");
+                        });
+                        if (column.isEmpty()) {
+                            throw c.error("a column override names its column (column='...')");
+                        }
+                        overrides.add(new Protocol.PIngestColumnOverride(column.getFirst(), its));
+                        if (c.peek() != TokenType.BRACKET_CLOSE) {
+                            c.expect(TokenType.COMMA);
+                        }
+                    }
+                    c.expect(TokenType.BRACKET_CLOSE);
                 }
-                List<String> column = new ArrayList<>();
-                Protocol.PIngestTimes its = parseTimes(c, kind, "column", () -> column.add(SectionParse.stringValue(c)));
-                if (column.isEmpty()) {
-                    throw c.error("a column override names its column (column='...')");
-                }
-                overrides.add(new Protocol.PIngestColumnOverride(column.getFirst(), its));
-                if (c.peek() != TokenType.BRACKET_CLOSE) {
-                    c.expect(TokenType.COMMA);
+                default -> {
+                    if (com.legend.protocol.IngestWords.CSV_SETTINGS_UNREAD.contains(key)) {
+                        throw c.error("the CSV setting " + key + ": lite does not read it yet");
+                    }
+                    return false;
                 }
             }
-            c.expect(TokenType.BRACKET_CLOSE);
+            return true;
         });
-        return new Protocol.PIngestFormat(type, times, overrides);
+        return new Protocol.PIngestFormat(type, new Protocol.PIngestLayout((String) layout.get("fieldDelimiter"),
+                (String) layout.get("recordDelimiter"), (Long) layout.get("headerRowsToSkipCount"),
+                (Boolean) layout.get("parseHeader"), (String) layout.get("quoteCharacter"),
+                (String) layout.get("escapeCharacter"), (Boolean) layout.get("replaceInvalidCharacters")), times, overrides);
     }
 
-    /** {@code (dateFormat='...', timestampFormat='...', timeZone='...')}, and the one field {@code of} has besides, whose
-     *  value {@code read} reads. */
-    private static Protocol.PIngestTimes parseTimes(TokenStreamCursor c, String of, String besides, Runnable read) {
+    /** {@code (dateFormat='...', timestampFormat='...', timeZone='...')}, and the fields {@code of} has {@code besides},
+     *  each of which {@code read} reads the value of, and says whether it has. */
+    private static Protocol.PIngestTimes parseTimes(TokenStreamCursor c, String of, List<String> besides,
+            java.util.function.Predicate<String> read) {
         String dateFormat = null;
         String timestampFormat = null;
         String timeZone = null;
@@ -301,11 +326,10 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
                 case "timestampFormat" -> timestampFormat = SectionParse.stringValue(c);
                 case "timeZone" -> timeZone = SectionParse.stringValue(c);
                 default -> {
-                    if (!key.equals(besides)) {
+                    if (!read.test(key)) {
                         throw c.error("unknown " + of + " field '" + key + "' (dateFormat, timestampFormat, timeZone, "
-                                + besides + ")");
+                                + String.join(", ", besides) + ")");
                     }
-                    read.run();
                 }
             }
             if (c.peek() != TokenType.PAREN_CLOSE) {

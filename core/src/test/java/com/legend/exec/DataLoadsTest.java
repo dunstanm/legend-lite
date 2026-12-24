@@ -349,6 +349,9 @@ class DataLoadsTest {
         // mixed line breaks: DuckDB refuses them (S184, ruled)
         pins.put("Firstname,Lastname,Age\r\nJoe,Bloggs,21\nJill,Smith,31", java.util.Map.of("upstream", two,
                 "duckdb", "refused"));
+        // a header is its reader's own to read and drop, whatever it holds: a line break in quotes, a quote in a name
+        pins.put("\"First\nname\",Lastname,Age\nJoe,Bloggs,21\nJill,Smith,31", java.util.Map.of("upstream", two));
+        pins.put("5\" name,Lastname,Age\nJoe,Bloggs,21\nJill,Smith,31", java.util.Map.of("upstream", two));
         pins.put("Firstname,Lastname,Age", java.util.Map.of("upstream", "[]"));
         pins.put("Firstname,Lastname,Age\n", java.util.Map.of("upstream", "[]"));
         pins.put("", java.util.Map.of("upstream", "[]"));
