@@ -1,0 +1,78 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.integration;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.legend.exec.Sessions;
+import com.legend.testing.LaneFloor;
+import com.legend.testing.Lean;
+import java.util.List;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+/** {@code whenSubType(@Sub)} over stored objects reads the subtype's own properties, absent on an object of another
+ *  type: Pure's answer, and what {@code subType(@Sub)} answers there. */
+@org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
+class WhenSubTypeIntegrationTest {
+
+    private static final String MODEL = """
+            ###Pure
+            Class w::Vehicle { k: Integer[1]; label: String[0..1]; }
+            Class w::Car extends w::Vehicle { doors: Integer[0..1]; }
+            Class w::Truck extends w::Vehicle { payload: Integer[0..1]; }
+            Class w::Garage { id: Integer[1]; vehicles: w::Vehicle[*]; }
+            ###Relational
+            Database w::DB
+            (
+              Table CAR (K INTEGER PRIMARY KEY, LABEL VARCHAR(9), DOORS INTEGER, GID INTEGER)
+              Table TRUCK (K INTEGER PRIMARY KEY, LABEL VARCHAR(9), PAYLOAD INTEGER, GID INTEGER)
+              Table GARAGE (ID INTEGER PRIMARY KEY)
+              Join GC(GARAGE.ID = CAR.GID) Join GT(GARAGE.ID = TRUCK.GID)
+            )
+            ###Mapping
+            Mapping w::M
+            (
+              *w::Car[car]: Relational { ~mainTable [w::DB] CAR k: [w::DB] CAR.K, label: [w::DB] CAR.LABEL, doors: [w::DB] CAR.DOORS }
+              *w::Truck[truck]: Relational { ~mainTable [w::DB] TRUCK k: [w::DB] TRUCK.K, label: [w::DB] TRUCK.LABEL, payload: [w::DB] TRUCK.PAYLOAD }
+              *w::Vehicle[root]: Operation { meta::pure::router::operations::inheritance_OperationSetImplementation_1__SetImplementation_MANY_() }
+              *w::Garage[g]: Relational { ~mainTable [w::DB] GARAGE id: [w::DB] GARAGE.ID, vehicles[car]: [w::DB] @GC, vehicles[truck]: [w::DB] @GT }
+            )
+            ###Connection
+            RelationalDatabaseConnection w::C
+            {
+              store: w::DB; type: H2; auth: DefaultH2;
+              specification: LocalH2 { testDataSetupCSV: 'default\\nCAR\\nK,LABEL,DOORS,GID\\n1,c1,2,10\\n2,c2,4,10\\n3,,,20\\n-\\ndefault\\nTRUCK\\nK,LABEL,PAYLOAD,GID\\n7,t7,900,10\\n8,t8,,30\\n-\\ndefault\\nGARAGE\\nID\\n10\\n20\\n30\\n40\\n-'; };
+            }
+            ###Runtime
+            Runtime w::R { mappings: [ w::M ]; connections: [ w::DB: [ c: w::C ] ]; }
+            """;
+
+    private static List<String> rows(String query) {
+        try (Sessions.Session session = LaneFloor.backend().openSession()) {
+            return Lean.established(MODEL.replace("type: H2;", "type: " + LaneFloor.backend().type() + ";"), query, "w::R", session)
+                    .rows().stream().map(String::valueOf).sorted().toList();
+        }
+    }
+
+    /** Each query with {@code whenSubType} and with {@code subType}: the rows legend-engine answers for both. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "w::Vehicle.all()->project([x~$x.k, x~$x->F(@w::Car).doors], ['k', 'd'])           | [1, 2];[2, 4];[3, null];[7, null];[8, null]",
+            "w::Vehicle.all()->project(#[k:x~$x.k, d:x~$x->F(@w::Car).doors])                  | [1, 2];[2, 4];[3, null];[7, null];[8, null]",
+            "w::Vehicle.all()->project([x~$x.k, x~$x->F(@w::Truck).label, x~$x->F(@w::Truck).payload], ['k', 'l', 'p']) | [1, null, null];[2, null, null];[3, null, null];[7, t7, 900];[8, t8, null]",
+            "w::Vehicle.all()->project([x~$x.k, x~$x->F(@w::Vehicle).label], ['k', 'l'])       | [1, c1];[2, c2];[3, null];[7, t7];[8, t8]",
+            "w::Vehicle.all()->filter(x~$x->F(@w::Car).doors > 2)->project([x~$x.k], ['k'])    | [2]",
+            "w::Vehicle.all()->filter(x~$x->F(@w::Car).doors->isEmpty())->project([x~$x.k], ['k']) | [3];[7];[8]",
+            "w::Vehicle.all()->groupBy([x~$x->F(@w::Car).doors->isNotEmpty()], [agg(x~$x.k, y~$y->count())], ['c', 'n']) | [false, 3];[true, 2]",
+            "w::Garage.all()->project([g~$g.id, g~$g.vehicles->F(@w::Car).doors], ['id', 'd']) | [10, 2];[10, 4];[20, null];[30, null];[40, null]",
+            "w::Garage.all()->project([g~$g.id, g~$g.vehicles->F(@w::Truck).payload->sum()], ['id', 'p']) | [10, 900];[20, null];[30, null];[40, null]",
+            "w::Garage.all()->filter(g~$g.vehicles->F(@w::Car)->exists(c~$c.doors > 2))->project([g~$g.id], ['id']) | [10]",
+            "w::Garage.all()->filter(g~$g.vehicles->F(@w::Truck)->isNotEmpty())->project([g~$g.id], ['id']) | [10];[30]"})
+    void aSubtypesPropertyIsAbsentOnAnObjectOfAnotherType(String query, String rows) {
+        String written = "|" + query.replace('~', '|').replace("#[", "~[");
+        assertEquals(List.of(rows.split(";")), rows(written.replace("->F(", "->whenSubType(")));
+        assertEquals(List.of(rows.split(";")), rows(written.replace("->F(", "->subType(")));
+    }
+}
