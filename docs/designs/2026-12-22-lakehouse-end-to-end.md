@@ -196,8 +196,12 @@ and data only; exec opens the session and runs it.
   every database. (Added 2026-12-22; the user: "Why not do it properly right now".) A time keeps nine digits of a second
   on Snowflake, and six on DuckDB and Postgres; one with more is refused, never cut. (Added 2026-12-23.)
 - *A document in a file* is JSON, in a column the model types `Variant`: a `VARIANT` on Snowflake, a `jsonb` on
-  Postgres, a `JSON` on DuckDB. One that is not JSON is refused. Where rows are compared it is compared by what it says,
-  not by its spaces or the order of its members. (Added 2026-12-23; the user's time series has its "data as variant".)
+  Postgres, a `JSON` on DuckDB. One that is not JSON is refused, but for what a database's own reader takes (a comma
+  after a list's last element, `NaN` and `Infinity`, on DuckDB and Snowflake). Where rows are compared a document is
+  compared as its database keeps it. Snowflake and Postgres keep what it says, so its spaces and the order of its
+  members are no change. DuckDB keeps its text, and has no function that orders a document's members without rounding
+  its numbers, so there a document written another way is a new version. A document is never a key, a partition or what
+  a table is sorted by. (Added 2026-12-23; the user's time series has its "data as variant".)
 
 **On Snowflake** the same deliveries leave the same rows, sent in the way Snowflake is fast at. (Added 2026-12-23. A
 first version sent Postgres's steps there, some 30 statements, with one lock for all of a schema: two rows took 16
