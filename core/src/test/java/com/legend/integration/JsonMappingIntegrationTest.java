@@ -420,6 +420,23 @@ class JsonMappingIntegrationTest {
         }
 
         @Test
+        @DisplayName("a JSON null read as text is absent; the word null, a number and a boolean are their text")
+        void readsANullAsNothing() {
+            String model = DATABASE_ITEM_JSON + CONNECTION
+                    + "###Runtime\nRuntime test::R { mappings: []; connections: [ store::OrderDB: [ c: store::TestConnection ] ]; }";
+            try (Sessions.Session own = LaneFloor.backend().openSession(); Fixture tables = Fixture.on(own)) {
+                tables.seed(com.legend.Compiler.parseModel(DATABASE_ITEM_JSON).elements(), java.util.Map.of("T_ORDERS", java.util.List.of(), "T_ORDER_ITEMS",
+                        java.util.List.of(java.util.List.of("1", "1", "{\"v\": null}"),
+                                java.util.List.of("2", "1", "{\"v\": \"null\"}"), java.util.List.of("3", "1", "{}"),
+                                java.util.List.of("4", "1", "{\"v\": 7}"), java.util.List.of("5", "1", "{\"v\": true}"))));
+                assertEquals("[[null, none], [null, null], [null, none], [7, 7], [true, true]]", Lean.run(model,
+                        "|#>{store::OrderDB.T_ORDER_ITEMS}#->sort(ascending(~ID))->project(~["
+                                + "v: r|$r.DATA->get('v')->to(@String), w: r|$r.DATA->get('v')->to(@String)->coalesce('none')])",
+                        "test::R", own).rows().toString());
+            }
+        }
+
+        @Test
         @DisplayName("refuses a path legend-engine cannot read")
         void refusesAPathItCannotRead() {
             for (String path : java.util.List.of("legs[x]", "legs[0", "legs[0]hop", "legs[-1]")) {
