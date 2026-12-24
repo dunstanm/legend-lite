@@ -108,10 +108,12 @@ final class CheckedEnvelope {
                         new SqlExpr.Lambda(List.of("x"),
                                 SqlExpr.Call.of(SqlFn.IS_NOT_NULL,
                                         SqlExpr.Column.derived(null, "x"))));
+        // legend-engine goes on to an object's children by their property names' order
         // checked CHILDREN hoist through the semantic node — spelled by the
         // dialect strategy (CheckedDefectsToLists); absent, the own list stands
         SqlExpr defects = SqlExpr.Call.of(SqlFn.TO_VARIANT,
-                hoists.isEmpty() ? own : new SqlExpr.CheckedDefects(own, hoists));
+                hoists.isEmpty() ? own : new SqlExpr.CheckedDefects(own, hoists.stream()
+                        .sorted(java.util.Comparator.comparing(h -> String.join("\0", h.path()))).toList()));
         return new SqlExpr.JsonObject(List.of(
                 new SqlExpr.StringLit("defects"), defects,
                 new SqlExpr.StringLit("value"), obj));

@@ -285,7 +285,7 @@ public final class Pipelines {
         return narrowed == cs.pipeline() ? cs
                 : new ClassSource(cs.mappingFqn(), cs.classFqn(), cs.setId(),
                         narrowed, cs.rowVar(), cs.bindings(), cs.rowType(),
-                        cs.over(), cs.context());
+                        cs.over(), cs.merged(), cs.context());
     }
 
     /**
@@ -1171,6 +1171,9 @@ public final class Pipelines {
                         + pa.property() + "' (the demand scan and the rewrite disagreed)");
             }
         }
+        if (overAList(n)) {
+            return n.mapChildren(c -> rewriteRowReads(c, rowVar, prefixes, stripped, varRewrite));
+        }
         return switch (n) {
             case TypedVariable v when v.name().equals(rowVar) -> varRewrite.apply(v);
             case TypedVariable v -> v;
@@ -1190,6 +1193,11 @@ public final class Pipelines {
                             i.elseBranch().map(e ->
                                     rewriteRowReads(e, rowVar, prefixes, stripped, varRewrite)),
                             i.info());
+            // a model-to-model transform's map over a value of the row
+            case TypedMap m -> new TypedMap(
+                    rewriteRowReads(m.source(), rowVar, prefixes, stripped, varRewrite),
+                    (TypedLambda) rewriteRowReads(m.mapper(), rowVar, prefixes, stripped, varRewrite),
+                    m.info());
             case TypedLambda l -> l.parameters().contains(rowVar)
                     ? l   // shadowing stops the rewrite (plain capture rule)
                     : new TypedLambda(l.parameters(),
@@ -1227,6 +1235,8 @@ public final class Pipelines {
                             rewriteRowReads(td.source(), rowVar, prefixes,
                                     stripped, varRewrite),
                             td.columns(), td.info());
+            case com.legend.compiler.spec.typed.TypedSort ts -> new com.legend.compiler.spec.typed.TypedSort(
+                    rewriteRowReads(ts.source(), rowVar, prefixes, stripped, varRewrite), ts.keys(), ts.info());
             case TypedProject tp -> new TypedProject(
                     rewriteRowReads(tp.source(), rowVar, prefixes, stripped,
                             varRewrite),
@@ -1295,6 +1305,25 @@ public final class Pipelines {
         return null;
     }
 
+    /** Whether {@code n} is a collection function over a list the row holds (an array read out of a document): each
+     *  child is the row's to rewrite, where the source of the same function over a relation is not. */
+    private static boolean overAList(TypedSpec n) {
+        return switch (n) {
+            case com.legend.compiler.spec.typed.TypedMap map -> valueList(map.source());
+            case TypedFilter filter -> valueList(filter.source());
+            case com.legend.compiler.spec.typed.TypedSort sort -> valueList(sort.source());
+            case com.legend.compiler.spec.typed.TypedDistinct distinct -> valueList(distinct.source());
+            case com.legend.compiler.spec.typed.TypedConcatenate both -> valueList(both.left()) && valueList(both.right());
+            default -> false;
+        };
+    }
+
+    private static boolean valueList(TypedSpec source) {
+        return source.info().type() instanceof Type.Primitive
+                || Type.asClassType(source.info().type()) instanceof Type.ClassType of
+                        && com.legend.compiler.element.type.PlatformTypes.isVariant(of);
+    }
+
     /**
      * Rewrite a TARGET-class binding for use on the JOINED row: every
      * {@code $targetRow.COL} read becomes {@code varRewrite($targetRow)}
@@ -1313,6 +1342,9 @@ public final class Pipelines {
                 && v.name().equals(rowVar)) {
             return new TypedPropertyAccess(varRewrite.apply(v),
                     colPrefix + pa.property(), pa.info());
+        }
+        if (overAList(n)) {
+            return n.mapChildren(c -> prefixColumns(c, rowVar, colPrefix, varRewrite));
         }
         return switch (n) {
             case TypedVariable v when v.name().equals(rowVar) ->

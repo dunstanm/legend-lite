@@ -148,7 +148,7 @@ final class NavigateChecker {
         }
         // each route on its own row type
         record Typed(TypedSpec target, TypedSpec rows, TypedLambda cond,
-                List<String> reads, Type.RelationType row, String shape) {}
+                List<String> reads, Type.RelationType row, TypedSpec shape) {}
         List<Typed> typed = new java.util.ArrayList<>();
         for (var v : list.values()) {
             if (!(v instanceof AppliedFunction r)
@@ -175,12 +175,12 @@ final class NavigateChecker {
             List<String> reads = new java.util.ArrayList<>();
             collectReads(cond.body().get(cond.body().size() - 1),
                     cond.parameters().get(1), reads);
-            String shape = String.valueOf(eraseReads(cond.body().get(cond.body().size() - 1),
-                    cond.parameters().get(1), cond.parameters().get(0)));
+            TypedSpec shape = eraseReads(cond.body().get(cond.body().size() - 1),
+                    cond.parameters().get(1), cond.parameters().get(0));
             typed.add(new Typed(rTarget, rRows, cond, reads, row, shape));
         }
         // key names by shape (routes of one shape share their keys)
-        List<String> shapes = new java.util.ArrayList<>();
+        List<TypedSpec> shapes = new java.util.ArrayList<>();
         List<Type.Column> keyCols = new java.util.ArrayList<>();
         List<TypedNavigate.Route> routes = new java.util.ArrayList<>();
         for (Typed r : typed) {
@@ -209,12 +209,13 @@ final class NavigateChecker {
                 .stream().filter(f -> f.parameters().size() == 2).findFirst()
                 .orElseThrow(() -> new TypeInferenceException("no 2-argument boolean::or"));
         TypedSpec or = null;
-        java.util.Set<String> done = new java.util.HashSet<>();
+        List<TypedSpec> done = new java.util.ArrayList<>();
         for (int i = 0; i < typed.size(); i++) {
             Typed r = typed.get(i);
-            if (!done.add(r.shape())) {
+            if (done.contains(r.shape())) {
                 continue;   // one disjunct per shape
             }
+            done.add(r.shape());
             TypedSpec body = r.cond().body().get(r.cond().body().size() - 1);
             TypedSpec re = repointReads(body, r.cond().parameters().get(1), "u", uInfo,
                     r.reads(), routes.get(i).keyNames(), urow);

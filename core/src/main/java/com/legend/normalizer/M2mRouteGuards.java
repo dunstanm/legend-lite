@@ -69,6 +69,26 @@ final class M2mRouteGuards {
         return pb.targetSetId() != null ? pb.targetSetId() : com.legend.model.SetId.defaultFor(classFqn);
     }
 
+    /** The properties a Pure set maps by more than one line, by their storage keys ({@link #declaredKey}: a milestoned
+     *  property and its all-versions sweep are one): a union of the lines' values, which the constructor of its
+     *  function has one place for, so a query that reads one is refused ({@code resolver.ClassSources}). */
+    static java.util.List<String> mappedAgain(ClassMapping cm, ModelBuilder model) {
+        java.util.List<String> again = new java.util.ArrayList<>();
+        if (cm instanceof ClassMapping.Pure pcm) {
+            ClassDefinition tgt = MappingReferences.linesClass(pcm.className(), model);
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
+                String key = pb.local() ? pb.propertyName()
+                        : declaredKey(pb, tgt, name -> model.knowledge().propertyType(tgt, name) != null);
+                // a line of no property of the class is refused by the record
+                if (key != null && !seen.add(key)) {
+                    again.add(key);
+                }
+            }
+        }
+        return again;
+    }
+
     private M2mRouteGuards() {
     }
 

@@ -99,6 +99,9 @@ public final class ClassSources {
     /** The classes this resolution made through a model-to-model mapping (the stamp's: a qualified property a graph
      *  fetch reads off such a class is the audience's own Java's, as its transforms are). */
     private final java.util.Set<String> composedClasses = new java.util.HashSet<>();
+    /** The subclasses whose properties a source built here binds on a superclass's own rows, where nothing says which
+     *  rows are the subclass's objects. */
+    private final java.util.Set<String> castOnParentRows = new java.util.HashSet<>();
 
     void setConstructedRows(
             java.util.function.Function<String, Map<String, List<List<String>>>> rows,
@@ -121,7 +124,7 @@ public final class ClassSources {
                 rows.isEmpty() ? built.pipeline()
                         : inlineStoreLeaves(built.pipeline(), rows, constructedParameters.apply(scope)),
                 built.rowVar(), built.bindings(), built.rowType(), built.over(),
-                built.composedPrefix(), built.castGate(), context);
+                built.composedPrefix(), built.castGate(), built.merged(), context);
         // a stack's leaf registry follows its scoped copy
         stacks.alias(built, copy);
         return copy;
@@ -327,7 +330,7 @@ public final class ClassSources {
             }
         }
         ClassSource read = new ClassSource(set.mappingFqn(), classFqn, set.setId(), set.pipeline(), set.rowVar(), bindings,
-                set.rowType(), set.over(), set.composedPrefix(), set.castGate(), set.context());
+                set.rowType(), set.over(), set.composedPrefix(), set.castGate(), set.merged(), set.context());
         stacks.alias(set, read);
         return read;
     }
@@ -638,6 +641,7 @@ public final class ClassSources {
                 ? stacks.leafSetIds(mapping, classFqn) : null;
         List<StackBuilder.Arm> arms = new ArrayList<>();
         List<StackBuilder.Extra> deadKeys = new ArrayList<>();
+        boolean merges = false;
         for (var r : routes) {
             String sid = routeSetId(mapping, r.target());
             if (rootLeaves != null && sid != null && !rootLeaves.contains(sid)) {
@@ -652,6 +656,7 @@ public final class ClassSources {
                 continue;
             }
             ClassSource m = routeTarget(mappingFqn, classFqn, r.target(), context);
+            merges |= m.merged();
             List<ClassSource> leaves = stacks.leavesOf(m);
             for (ClassSource leaf0 : leaves != null ? leaves : List.of(m)) {
                 // a stack's registered leaves are its arms as built; the arm
@@ -668,7 +673,8 @@ public final class ClassSources {
                     + "' pins a set outside the class's root under mapping '" + mappingFqn
                     + "'", classFqn);
         }
-        return stacks.stackOf(mappingFqn, classFqn, mapping, arms, deadKeys, true, context);
+        ClassSource union = stacks.stackOf(mappingFqn, classFqn, mapping, arms, deadKeys, true, context);
+        return merges ? stacks.merging(union) : union;
     }
 
     /** The set id a route's target names (its set's function), or null for
@@ -1171,6 +1177,9 @@ public final class ClassSources {
                             sub.pipeline(), pipeline)) {
                 continue;
             }
+            if (!cb.classFqn().equals(classFqn)) {
+                castOnParentRows.add(cb.classFqn());
+            }
             java.util.Set<String> subSlots =
                     Pipelines.slotAliases(sub.pipeline());
             String pfx = com.legend.model.ClassMapping
@@ -1254,7 +1263,7 @@ public final class ClassSources {
         }
 
         return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
-                pipeline, mapper.parameters().get(0), bindings, rowType, context);
+                pipeline, mapper.parameters().get(0), bindings, rowType, false, context);
     }
 
     /** {@code n}, a set's own rows, each table read on the connection of the store the mapping substitutes for its
@@ -1347,7 +1356,16 @@ public final class ClassSources {
                     composedPipeline.info(), TypedFilter.Stamp.NONE /* composed pipeline body */);
         }
         Map<String, TypedSpec> composed = new LinkedHashMap<>();
+        List<String> mappedAgain = binding instanceof MappingDefinition.ClassBinding.Pure set
+                ? set.mappedAgain() : List.of();
         for (Map.Entry<String, TypedSpec> e : ctor.properties().entrySet()) {
+            if (mappedAgain.contains(e.getKey())) {
+                composed.put(e.getKey(), new TypedRefusal(e.getKey(), classFqn, new NotImplementedException(
+                        CatalogFeature.M2M_TRANSFORM,
+                        "its model-to-model set in '" + mappingFqn + "' maps it by more than one line, whose values"
+                                + " together are the property's"), e.getValue().info()));
+                continue;
+            }
             if (readsUnmapped(e.getValue(), srcVar, inner)) {
                 continue;   // as unmapped as the property it passes on
             }
@@ -1401,7 +1419,7 @@ public final class ClassSources {
         // class (jsonSources key); two sets sharing it share the frame
         return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
                 composedPipeline, inner.rowVar(), composed, inner.rowType(),
-                inner, context);
+                inner, inner.merged(), context);
     }
 
     /** Whether {@code transform} passes on, as it is, a stored property of the source that the source's own mapping
@@ -1583,19 +1601,31 @@ public final class ClassSources {
                                     false)).toList(),
                             ma.sweep(), ma.info());
             case TypedNativeCall c ->
-                    c.withChildren(c.args().stream().map(a -> substituteSourceReads(a,
-                                    srcVar, inner, classFqn, mappingFqn, false)).toList());
-            case TypedCollection c -> c.withChildren(c.elements().stream().map(a -> substituteSourceReads(a,
-                                    srcVar, inner, classFqn, mappingFqn, false)).toList());
+                    c.withChildren(c.args().stream().map(a -> DocumentInstance.usedIn(c, substituteSourceReads(a,
+                                    srcVar, inner, classFqn, mappingFqn, false))).toList());
+            case TypedCollection c -> c.withChildren(c.elements().stream().map(a -> DocumentInstance.usedIn(c,
+                                    substituteSourceReads(a, srcVar, inner, classFqn, mappingFqn, false))).toList());
             case TypedIf i ->
                     new TypedIf(
                             substituteSourceReads(i.condition(), srcVar, inner,
                                     classFqn, mappingFqn, false),
-                            substituteSourceReads(i.thenBranch(), srcVar, inner,
-                                    classFqn, mappingFqn, false),
-                            i.elseBranch().map(e2 -> substituteSourceReads(e2,
-                                    srcVar, inner, classFqn, mappingFqn, false)),
+                            DocumentInstance.usedIn(i, substituteSourceReads(i.thenBranch(), srcVar, inner,
+                                    classFqn, mappingFqn, false)),
+                            i.elseBranch().map(e2 -> DocumentInstance.usedIn(i, substituteSourceReads(e2,
+                                    srcVar, inner, classFqn, mappingFqn, false))),
                             i.info());
+            case TypedUserCall call -> throw notComposed(
+                    com.legend.model.DerivedPropertyNames.split(call.callee().qualifiedName()) != null
+                            ? CatalogFeature.M2M_DERIVED_SOURCE_PROPERTY : CatalogFeature.M2M_TRANSFORM, n);
+            case TypedMap m -> {
+                overNoList(m, srcVar);
+                yield new TypedMap(
+                        substituteSourceReads(m.source(), srcVar, inner,
+                                classFqn, mappingFqn, false),
+                        (TypedLambda) substituteSourceReads(m.mapper(), srcVar, inner,
+                                classFqn, mappingFqn, false),
+                        m.info());
+            }
             case TypedLambda l -> {
                 if (l.parameters().contains(srcVar)) {
                     yield l;   // shadowing: substitution stops (capture rule)
@@ -1612,8 +1642,8 @@ public final class ClassSources {
                             + " parameter");
                 }
                 yield new TypedLambda(l.parameters(),
-                        l.body().stream().map(b -> substituteSourceReads(b,
-                                srcVar, inner, classFqn, mappingFqn, false)).toList(),
+                        l.body().stream().map(b -> DocumentInstance.usedIn(l, substituteSourceReads(b,
+                                srcVar, inner, classFqn, mappingFqn, false))).toList(),
                         l.info());
             }
             case TypedCString ignored -> n;
@@ -1624,13 +1654,19 @@ public final class ClassSources {
             case TypedCDate ignored -> n;
             case com.legend.compiler.spec.typed.TypedCTime ignored -> n;
             case TypedEnumValue ignored -> n;
-            case TypedMap m -> throw notComposed(transformOver(m.source()), n);
-            case com.legend.compiler.spec.typed.TypedUserCall call -> throw notComposed(
-                    com.legend.model.DerivedPropertyNames.split(call.callee().qualifiedName()) != null
-                            ? CatalogFeature.M2M_DERIVED_SOURCE_PROPERTY : CatalogFeature.M2M_TRANSFORM, n);
             case TypedNewInstance ignored -> throw notComposed(CatalogFeature.M2M_TARGET_INSTANTIATION, n);
             default -> throw notComposed(CatalogFeature.M2M_TRANSFORM, n);
         };
+    }
+
+    /** {@code map}, refused unless it makes one value of one value and reads no list of the source's: the join that
+     *  reads a list has multiplied the rows, so the map read in place would be worked out once for each value. */
+    private static void overNoList(TypedMap map, String srcVar) {
+        if (map.info().multiplicity().isMany() || map.source().info().multiplicity().isMany()
+                || map.anyNode(r -> r instanceof TypedPropertyAccess && r.info().multiplicity().isMany()
+                        && readsVar(r, srcVar))) {
+            throw notComposed(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, map);
+        }
     }
 
     /** The refusal of a model-to-model transform that holds {@code n}, a node lite does not compose one over yet. */
@@ -1733,6 +1769,12 @@ public final class ClassSources {
         return false;
     }
 
+    /** Whether a source built so far reads {@code subclass}'s properties on a superclass's own rows: a cast there reads
+     *  them on every row, the subclass's or not. */
+    boolean castsOnParentRows(String subclass) {
+        return castOnParentRows.contains(subclass);
+    }
+
     /** Both pipelines scan the SAME leftmost physical table. */
     private static boolean sameRootTable(TypedSpec a, TypedSpec b) {
         com.legend.compiler.spec.typed.TypedTableReference ra = rootTableOf(a);
@@ -1774,7 +1816,7 @@ public final class ClassSources {
         }
         return new ClassSource(cs.mappingFqn(), cs.classFqn(), cs.setId(), tr.withFrame(frame),
                 cs.rowVar(), cs.bindings(), cs.rowType(), cs.over(),
-                cs.composedPrefix(), cs.castGate(), cs.context());
+                cs.composedPrefix(), cs.castGate(), cs.merged(), cs.context());
     }
 
     static com.legend.compiler.spec.typed.@com.legend.base.Nullable TypedTableReference

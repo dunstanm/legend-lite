@@ -692,7 +692,7 @@ final class InnerDemand {
             // leaf (stc_<Sub>___<leaf>), exactly as the substitution's
             // own inlining reads it (one funnel, batch 107)
             if (am.source() instanceof com.legend.compiler.spec.typed.TypedNativeCall sc
-                    && com.legend.builtin.NativeFn.SubtypeForm.of(sc.callee().id()).orElse(null) == com.legend.builtin.NativeFn.SubtypeForm.SUB_TYPE
+                    && com.legend.builtin.NativeFn.SubtypeForm.isDowncast(sc.callee().id())
                     && !sc.args().isEmpty()
                     && Substitution.pathOf(sc.args().get(0), userVar) != null) {
                 for (com.legend.compiler.spec.typed.TypedSpec mb : am.mapper().body()) {
@@ -712,37 +712,6 @@ final class InnerDemand {
             java.util.List<String> full = new java.util.ArrayList<>(prefix);
             full.addAll(bp);
             out.add(full);
-        }
-    }
-
-    /** tdsContains fn lambdas bind the OUTER object: hand each lambda
-     * body + its own param to the caller's scanner (the shadow stop in
-     * both path walkers would otherwise drop them — task #78). */
-    static void scanTdsContainsFns(com.legend.compiler.spec.typed.TypedSpec n,
-            String userVar,
-            java.util.function.BiConsumer<com.legend.compiler.spec.typed
-                    .TypedSpec, String> each) {
-        if (!(n instanceof com.legend.compiler.spec.typed.TypedNativeCall tdc)
-                || !com.legend.builtin.Comparisons.TDS_CONTAINS.contains(tdc.callee().id())
-                || tdc.args().size() < 2
-                || !(tdc.args().get(0) instanceof
-                        com.legend.compiler.spec.typed.TypedVariable ov)
-                || !ov.name().equals(userVar)) {
-            return;
-        }
-        com.legend.compiler.spec.typed.TypedSpec fns = tdc.args().get(1);
-        java.util.List<com.legend.compiler.spec.typed.TypedSpec> fl =
-                fns instanceof com.legend.compiler.spec.typed
-                        .TypedCollection tcl
-                ? tcl.elements() : java.util.List.of(fns);
-        for (com.legend.compiler.spec.typed.TypedSpec f : fl) {
-            if (f instanceof com.legend.compiler.spec.typed.TypedLambda lam2
-                    && lam2.parameters().size() == 1) {
-                for (com.legend.compiler.spec.typed.TypedSpec b
-                        : lam2.body()) {
-                    each.accept(b, lam2.parameters().get(0));
-                }
-            }
         }
     }
 
@@ -876,8 +845,6 @@ final class InnerDemand {
                 }
             }
         }
-        scanTdsContainsFns(n, userVar,
-                (b, pv) -> memberScan(b, pv, cs, out, isToManyAssocHead));
         // FILTER-POSITION to-many aggregate (audit 9's join-explosion
         // hazard): the node routes through the AGG DEMAND SCAN (the same
         // parent-copy grouped-subselect machinery as projection position —

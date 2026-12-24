@@ -177,7 +177,7 @@ def _tests(spec: Spec, payload) -> str:
     list of (test id, {parameter: value}, payload). A parameter a case leaves out is absent:
     the test binds nothing for it, which is how an optional parameter is given no value.
     """
-    fmt = "" if spec.graph else "          serializationFormat: PURE_TDSOBJECT;\n"
+    fmt = "" if spec.graph is not None else "          serializationFormat: PURE_TDSOBJECT;\n"
     if spec.cases:
         tests = []
         for test_id, params, case_payload in payload:
@@ -919,6 +919,12 @@ def _multi_execution(spec: Spec) -> str:
     return "\n".join(body)
 
 
+def _query(spec: Spec) -> str:
+    if spec.text is not None:
+        return f"        query: |{spec.text};"
+    return graph_text(spec) if spec.graph else query_text(spec)
+
+
 def service(spec: Spec, expected, note: str) -> str:
     """`expected` is the rows, or for a spec with parameter cases (test id, params, rows) per
     case."""
@@ -926,7 +932,7 @@ def service(spec: Spec, expected, note: str) -> str:
         exec_block = f"    execution: Multi\n    {{\n{_multi_execution(spec)}\n    }}"
     else:
         exec_block = (f"    execution: Single\n    {{\n"
-                      f"{graph_text(spec) if spec.graph else query_text(spec)}\n"
+                      f"{_query(spec)}\n"
                       f"        mapping: {spec.mapping or MAPPING};\n"
                       f"        runtime: {spec.runtime or RUNTIME};\n    }}")
     return f"""Service {spec.name}
