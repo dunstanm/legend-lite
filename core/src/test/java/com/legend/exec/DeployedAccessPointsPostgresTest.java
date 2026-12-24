@@ -78,8 +78,13 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         String stranger = "t_stranger_" + Long.toHexString(System.nanoTime());
         StringBuilder sets = new StringBuilder();
         strangers(zone).forEach((name, value) -> sets.append(" SET ").append(name).append(" = ").append(value));
+        // a function takes a hundred arguments at most: the columns are joined fifty at a time
+        List<String> joined = new ArrayList<>();
+        for (int i = 0; i < columns.size(); i += 50) {
+            joined.add("concat_ws(',', " + String.join(", ", columns.subList(i, Math.min(i + 50, columns.size()))) + ")");
+        }
         p.change("CREATE FUNCTION " + stranger + "() RETURNS SETOF text LANGUAGE sql" + sets + " AS $f$ SELECT concat_ws(',', "
-                + String.join(", ", columns) + ") FROM " + from + " ORDER BY 1 $f$");
+                + String.join(", ", joined) + ") FROM " + from + " ORDER BY 1 $f$");
         return read(p, zone, "SELECT * FROM " + stranger + "()");
     }
 
