@@ -30,6 +30,7 @@ JsonMappingIntegrationTest$ArrayTests#transformsDocuments	measured 2026-12-24: c
 AggregateUnderAScalarIntegrationTest#aParameterAsAnArgument	measured 2026-12-24: a joinStrings separator from a query's parameter reached H2, which reads the separator before the parameter has its value
 AbsentArgumentIntegrationTest#decodeBase64	measured 2026-12-24: decodeBase64 reached H2, which has no from_base64()
 AbsentArgumentIntegrationTest#shift	measured 2026-12-24: BIT_SHIFT_LEFT reached a dialect without bit-op support
+ConvertTimeZoneIntegrationTest#anAbsentTimeOrZone	measured 2026-12-24 (lite's H2 dialect writes no zone shift of a mapped column that may be absent; the query's form answers): Cannot parse "TIMESTAMP WITH TIME ZONE" constant "UTC" [22007-252]
 ListWithoutEmptyIntegrationTest#emptiness	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 ListWithoutEmptyIntegrationTest#ends	measured 2026-12-24: LIST_GET reached a dialect without a list encoding
 ListWithoutEmptyIntegrationTest#flattened	measured 2026-12-24: LIST_GET reached a dialect without a list encoding
@@ -125,6 +126,12 @@ JsonM2MChainIntegrationTest$FileSource#testUnstructuredGraphFetch	measured 2026-
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredProject	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHop	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHopFilter	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
+JsonM2MIntegrationTest#testFilterOverTheElementsOfAList	measured 2026-12-24: collection membership reached a dialect without a list encoding [collection: Case]
+JsonM2MIntegrationTest#testFilterOverTheSizeOfAList	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
+JsonM2MIntegrationTest#testListOfBooleans	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
+JsonM2MIntegrationTest#testListOfPlainValues	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
+JsonM2MIntegrationTest#testListOfPlainValuesInItsBounds	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
+JsonM2MIntegrationTest#testListsConcatenated	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
 JsonMappingIntegrationTest$AssociationWithJsonTests#testFilterOnAssociationScalarProjectJson	measured 2026-11-05 (H2 2.5.252): All should be Alice ==> expected: <true> but was: <false>
 JsonMappingIntegrationTest$AssociationWithJsonTests#testMixedScalarFilterAssociationJsonProjection	measured 2026-11-05 (H2 2.5.252): All results should be Alice ==> expected: <true> but was: <false>
 JsonMappingIntegrationTest$AssociationWithJsonTests#testProjectThroughAssociation	measured 2026-11-05 (H2 2.5.252): Alice should appear twice (has 2 items) ==> expected: <2> but was: <0>

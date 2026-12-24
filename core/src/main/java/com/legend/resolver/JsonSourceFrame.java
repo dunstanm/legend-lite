@@ -15,6 +15,7 @@ import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSourceUrl;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedTypeRef;
 import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.error.NotImplementedException;
 
@@ -134,6 +135,14 @@ final class JsonSourceFrame {
                     new TypedCString(p.name(),
                             new ExprType(Type.Primitive.STRING, one))),
                     new ExprType(variant, zeroOne));
+            if (p.multiplicity().isMany()) {
+                Type any = new Type.ClassType(PlatformTypes.ANY);
+                bindings.put(p.name(), new TypedNativeCall(fn(ctx, com.legend.builtin.Pure.Lite.VALUES_IN, 3),
+                        List.of(v, new TypedTypeRef(p.type(), ExprType.one(p.type())),
+                                new TypedTypeRef(any, new ExprType(any, p.multiplicity()))),
+                        new ExprType(p.type(), p.multiplicity())));
+                continue;
+            }
             if (!PlatformTypes.isVariant(p.type())) {
                 // the platform's own to(@T) seam: -> becomes ->> + CAST
                 v = new TypedCast(v, p.type(),

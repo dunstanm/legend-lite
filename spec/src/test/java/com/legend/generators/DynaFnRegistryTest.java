@@ -112,8 +112,8 @@ class DynaFnRegistryTest {
      *  (langExtension.pure:25, its one rule the coalesce it is upstream), which a model's derived properties call.
      *  141 -> 139 (2026-12-20, the user: "1 yes", to declaring the upstream functions lite lacks by their signatures,
      *  their bodies withheld): encodeUrl and decodeUrl's one-argument forms (PreludeGenerator's
-     *  ENGINE_DECLARED_FUNCTIONS). */
-    static final int UNDECLARED_ENGINE_IDS_MAX = 139;
+     *  ENGINE_DECLARED_FUNCTIONS). 139 -> 138 (2026-12-24): convertTimeZone declared and lowered. */
+    static final int UNDECLARED_ENGINE_IDS_MAX = 138;
 
     /** The compiler extensions' handler ids the platform declares nowhere: shrink-only, a census of its own beside
      *  Handlers.java's. 45 when the extensions' handlers joined the registry lite reads (2026-12-20: legend-engine's
