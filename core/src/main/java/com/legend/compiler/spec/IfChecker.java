@@ -50,8 +50,13 @@ final class IfChecker {
             return multiIf(t, new com.legend.protocol.spec.PureCollection(
                     List.of(args.get(0))), args.get(1), env);
         }
-        TypedSpec cond = t.synth(args.get(0), env);
-        var ifSigs = t.functionCandidates(af);
+        TypedSpec cond = condition(t, t.synth(args.get(0), env), t.functionCandidates(af));
+        TypedSpec thenBranch = thunkBody(t, args.get(1), env);
+        return of(t, cond, thenBranch, args.size() > 2 ? Optional.of(thunkBody(t, args.get(2), env)) : Optional.empty());
+    }
+
+    /** {@code cond}, checked to be the one Boolean an {@code if} of the signatures {@code ifSigs} tests. */
+    static TypedSpec condition(Typer t, TypedSpec cond, List<com.legend.compiler.element.TypedFunction> ifSigs) {
         if (ifSigs.isEmpty()) {
             throw new TypeInferenceException("no registered signature for 'if'");
         }
@@ -64,9 +69,11 @@ final class IfChecker {
             throw new TypeInferenceException("if condition must be Boolean[1], got multiplicity "
                     + cond.info().multiplicity());
         }
-        TypedSpec thenBranch = thunkBody(t, args.get(1), env);
-        Optional<TypedSpec> elseBranch = args.size() > 2
-                ? Optional.of(thunkBody(t, args.get(2), env)) : Optional.empty();
+        return cond;
+    }
+
+    /** {@code if(cond, |thenBranch, |elseBranch)} of a condition checked ({@link #condition}) and its branches. */
+    static TypedIf of(Typer t, TypedSpec cond, TypedSpec thenBranch, Optional<TypedSpec> elseBranch) {
         Type result = elseBranch
                 .map(e -> t.kernel().commonSupertype(thenBranch.info().type(), e.info().type()))
                 .orElse(thenBranch.info().type());

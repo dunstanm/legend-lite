@@ -104,6 +104,8 @@ final class Typer {
     /** The arguments of the generic calls being inlined, each by its own node, as their calls typed them; and the
      *  sources of the legacy TDS calls being typed, as their forms typed them first ({@link #typingOnce}). */
     private final java.util.IdentityHashMap<ValueSpecification, TypedSpec> pretyped = new java.util.IdentityHashMap<>();
+    private final java.util.IdentityHashMap<com.legend.model.SetNode, TypedSpec> pretypedNodes =
+            new java.util.IdentityHashMap<>();
     /** The sources of the legacy TDS calls being typed that their forms have not met yet ({@link #typingOnce}), each to
      *  the call's table of them. */
     private final java.util.IdentityHashMap<ValueSpecification, LegacyTdsColumns.Sources> unmet =
@@ -684,6 +686,14 @@ final class Typer {
         TypedSpec pre = pretyped.isEmpty() ? null : pretyped.get(vs);
         if (pre != null) {
             return pre;
+        }
+        // a node of a set's record, typed as the node where a rule types it: its Pure is typed only where none does
+        com.legend.model.SetNode origin = env.origin(vs);
+        if (origin != null) {
+            TypedSpec direct = SetTyper.direct(this, origin, env);
+            if (direct != null) {
+                return direct;
+            }
         }
         // a legacy TDS call's source, met by its form for the first time: typed once, kept for the call (typingOnce)
         LegacyTdsColumns.Sources source = unmet.isEmpty() ? null : unmet.remove(vs);
@@ -1316,36 +1326,7 @@ final class Typer {
             // one-argument forms, castAsDeclared(value) and
             // typeAsDeclared(value), are a String target's own overloads,
             // given their function by the code's edition (below).
-            case TYPE_AS_DECLARED, CAST_AS_DECLARED -> {
-                Application ta = checkGeneric(af, env);
-                if (ta.args().size() == 1) {
-                    // the String target, castAsDeclared(value) or typeAsDeclared(value) (the honest-verdicts build's
-                    // part 2 and its confirming audit's S4, 2026-12-05): a call of its own overload, which the code's
-                    // edition gives its function (doorsOwn); the node is the function chosen
-                    // (CastChecker.declaredText)
-                    ExprType text = new ExprType(com.legend.compiler.element.type.Type.Primitive.STRING,
-                            ta.args().get(0).info().multiplicity());
-                    yield CastChecker.declaredText(this, ta.args().get(0), doorsOwn(
-                            new com.legend.compiler.spec.typed.TypedNativeCall(ta.chosen(), ta.args(), text)), af);
-                }
-                if (ta.args().size() != 2
-                        || !(ta.args().get(1) instanceof
-                                com.legend.compiler.spec.typed.TypedTypeRef tr)) {
-                    throw new TypeInferenceException(
-                            af.function() + " expects (value, @Type)");
-                }
-                ExprType out = new ExprType(tr.target(),
-                        ta.args().get(0).info().multiplicity());
-                if (com.legend.builtin.Pure.Lite.CAST_AS_DECLARED.equals(af.function())) {
-                    // a WIRE-flagged cast: every TypedCast consumer rides
-                    // it unchanged; only the lowering treats it specially
-                    yield new com.legend.compiler.spec.typed.TypedCast(
-                            ta.args().get(0), tr.target(), out, ta.chosen().id());
-                }
-                yield new com.legend.compiler.spec.typed.TypedNativeCall(
-                        ta.chosen(),
-                        List.of(ta.args().get(0)), out);
-            }
+            case TYPE_AS_DECLARED, CAST_AS_DECLARED -> asDeclared(af.function(), checkGeneric(af, env), af.pos());
             case MATCH -> MatchChecker.check(this, af, env);
             case EVAL -> EvalChecker.check(this, af, env);
             case TDS -> TdsChecker.check(this, af, env);
@@ -2296,12 +2277,97 @@ final class Typer {
         if (!one) {
             return read;
         }
+        return trusted(read);
+    }
+
+    /** {@code value} trusted to hold exactly one value: the call of {@code trustOne} over it, as the general typing
+     *  of that call makes it. Null where the model does not hold the one function of that name. */
+    @com.legend.base.Nullable TypedSpec trusted(TypedSpec value) {
         List<com.legend.compiler.element.TypedFunction> trusts = ctx.findFunction(com.legend.builtin.Pure.Lite.TRUST_ONE);
         if (trusts.size() != 1) {
             return null;
         }
-        return CallNodes.mint(ctx.implementations(), trusts.get(0), List.of(read),
-                new ExprType(read.info().type(), com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
+        return CallNodes.mint(ctx.implementations(), trusts.get(0), List.of(value),
+                new ExprType(value.info().type(), com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
+    }
+
+    /** A value as its property declares it, {@code typeAsDeclared} or {@code castAsDeclared} ({@code function})
+     *  applied as {@code ta}: the value with the declared type, by a cast where the function is the cast. */
+    TypedSpec asDeclared(String function, Application ta, com.legend.protocol.@com.legend.base.Nullable SourceInfo pos) {
+        // a String property's value, from a column whose type lite cannot state as a Pure type: the column's text
+        if (ta.args().size() == 1) {
+            ExprType text = new ExprType(com.legend.compiler.element.type.Type.Primitive.STRING,
+                    ta.args().get(0).info().multiplicity());
+            return CastChecker.declaredText(this, ta.args().get(0), doorsOwn(
+                    new com.legend.compiler.spec.typed.TypedNativeCall(ta.chosen(), ta.args(), text)), pos);
+        }
+        if (ta.args().size() != 2
+                || !(ta.args().get(1) instanceof
+                        com.legend.compiler.spec.typed.TypedTypeRef tr)) {
+            throw new TypeInferenceException(
+                    function + " expects (value, @Type)");
+        }
+        ExprType out = new ExprType(tr.target(),
+                ta.args().get(0).info().multiplicity());
+        if (com.legend.builtin.Pure.Lite.CAST_AS_DECLARED.equals(function)) {
+            return new com.legend.compiler.spec.typed.TypedCast(
+                    ta.args().get(0), tr.target(), out, ta.chosen().id());
+        }
+        return new com.legend.compiler.spec.typed.TypedNativeCall(
+                ta.chosen(),
+                List.of(ta.args().get(0)), out);
+    }
+
+    /** {@link Overloads#resolveTyped}. */
+    @com.legend.base.Nullable Application resolveTyped(String function, List<String> referents, List<TypedSpec> args) {
+        return overloads.resolveTyped(function, referents, args);
+    }
+
+    /** The functions a call that names {@code function} may mean. */
+    List<TypedFunction> functionCandidates(String function, List<String> referents) {
+        return overloads.candidatesOf(function, referents);
+    }
+
+    /** Whether a call that names {@code function} is typed by the generic rule alone where it passes values only:
+     *  it names none of the names the typing of a call reads before that rule. {@code function} names no form. */
+    boolean genericName(String function, List<String> referents) {
+        return !com.legend.builtin.TdsLegacy.names(function, referents)
+                && com.legend.builtin.NativeFn.RowGetter.of(function).isEmpty()
+                && !TdsDesugars.rowCellRead(function)
+                && !com.legend.builtin.NativeFn.TyperForm.EXTRACT_ENUM_VALUE.matches(function)
+                && !function.endsWith("toMultiplicity")
+                && !com.legend.compiler.ResolvedNames.names(function, referents,
+                        com.legend.compiler.element.type.PlatformTypes.INSTANCE_OF);
+    }
+
+    /** {@link Overloads#applyGenericTyped}. */
+    @com.legend.base.Nullable TypedSpec applyGenericTyped(String function, List<String> referents,
+            List<TypedSpec> args, Env env) {
+        return overloads.applyGenericTyped(function, referents, args, env);
+    }
+
+    /** The typing a set's node stands typed with ({@link #withPretypedNodes}); null for a node typed here. */
+    @com.legend.base.Nullable TypedSpec pretypedNode(com.legend.model.SetNode node) {
+        return pretypedNodes.isEmpty() ? null : pretypedNodes.get(node);
+    }
+
+    /** While {@code body} runs, each of {@code typed}'s set nodes types as it was typed: a set's parts that are its
+     *  parent's ({@link ExtendedSet}). */
+    <R> R withPretypedNodes(java.util.Map<com.legend.model.SetNode, TypedSpec> typed,
+            java.util.function.Supplier<R> body) {
+        java.util.IdentityHashMap<com.legend.model.SetNode, TypedSpec> before = new java.util.IdentityHashMap<>();
+        typed.forEach((node, typing) -> before.put(node, pretypedNodes.put(node, typing)));
+        try {
+            return body.get();
+        } finally {
+            before.forEach((node, was) -> {
+                if (was == null) {
+                    pretypedNodes.remove(node);
+                } else {
+                    pretypedNodes.put(node, was);
+                }
+            });
+        }
     }
 
     /**
@@ -2347,14 +2413,31 @@ final class Typer {
                             ctx.findProperty(elCls, ev.value()).orElseThrow().multiplicity());
             return new TypedPropertyAccess(elRef, ev.value(), pt);
         }
-        var en = ctx.findEnum(ev.fullPath()).orElseThrow(() -> new TypeInferenceException(
-                "unknown enumeration '" + ev.fullPath() + "'"));
-        if (!en.values().contains(ev.value())) {
-            throw new TypeInferenceException("enumeration " + ev.fullPath()
-                    + " has no value '" + ev.value() + "'");
+        TypedSpec value = enumValue(ev.fullPath(), ev.value());
+        if (value == null) {
+            throw new TypeInferenceException("unknown enumeration '" + ev.fullPath() + "'");
         }
-        return new TypedEnumValue(ev.fullPath(), ev.value(),
-                ExprType.one(new Type.EnumType(ev.fullPath())));
+        return value;
+    }
+
+    /** The value {@code value} of the enumeration {@code fullPath}; null where the model holds no enumeration of
+     *  that name. */
+    @com.legend.base.Nullable TypedSpec enumValue(String fullPath, String value) {
+        var en = ctx.findEnum(fullPath).orElse(null);
+        if (en == null) {
+            return null;
+        }
+        if (!en.values().contains(value)) {
+            throw new TypeInferenceException("enumeration " + fullPath
+                    + " has no value '" + value + "'");
+        }
+        return new TypedEnumValue(fullPath, value, ExprType.one(new Type.EnumType(fullPath)));
+    }
+
+    /** {@code @name} used as a value: a prototype of the type {@code name} names. */
+    TypedSpec typeRef(String name) {
+        Type target = annotations.namedType(name);
+        return new TypedTypeRef(target, ExprType.one(target));
     }
 
     /**

@@ -48,19 +48,29 @@ final class TableReferenceChecker {
                     "tableReference expects (database, ['SCHEMA',] 'TABLE'); got "
                     + af.parameters());
         }
+        TypedSpec rows = table(t, dbRef.fullPath(), n == 3 ? ((CString) af.parameters().get(1)).value() : null,
+                tableName.value(), true);
+        return java.util.Objects.requireNonNull(rows, "rows");
+    }
+
+    /** The rows of the table {@code tableName} of the database {@code database}, in the schema {@code schema}, or
+     *  where {@code schema} is null in the one its name says. {@code orView}: a view lite lifted stands for a table
+     *  of its name, as the call of its function; without it null is returned for one. */
+    static @com.legend.base.Nullable TypedSpec table(Typer t, String database, @com.legend.base.Nullable String schema,
+            String tableName, boolean orView) {
+        int n = schema == null ? 2 : 3;
         // The names as the MODEL keeps them: bare, the quotes a spelling. The #>{db."my s"."my t"}#
         // desugar carries its parts as written (upstream keeps them quoted and compares the text);
         // they are read here as relational identifiers, as the Database declared them.
         // (a name with no quote in it is its own parts, each bare as written)
-        String tableBare = n == 3 ? com.legend.model.RelationalIdentifier.bare(tableName.value())
-                : tableName.value().indexOf('"') < 0 ? tableName.value()
-                : String.join(".", com.legend.model.RelationalIdentifier.parts(tableName.value()).stream()
+        String tableBare = n == 3 ? com.legend.model.RelationalIdentifier.bare(tableName)
+                : tableName.indexOf('"') < 0 ? tableName
+                : String.join(".", com.legend.model.RelationalIdentifier.parts(tableName).stream()
                         .map(com.legend.model.RelationalIdentifier::bare).toList());
         String name = tableBare;
         boolean strictDefault = false;
-        if (n == 3) {
-            String schemaName = com.legend.model.RelationalIdentifier.bare(
-                    ((CString) af.parameters().get(1)).value());
+        if (schema != null) {
+            String schemaName = com.legend.model.RelationalIdentifier.bare(schema);
             if (schemaName.isEmpty() || "default".equals(schemaName)) {
                 // ENGINE: schema('default') = TOP-LEVEL tables only
                 // (audit 22b F4 — the bare-name lookup fell back to ANY
@@ -83,7 +93,7 @@ final class TableReferenceChecker {
 
         final String resolvedName = name;
         java.util.Optional<com.legend.compiler.element.TypedTable> table =
-                t.model().findTable(dbRef.fullPath(), resolvedName);
+                t.model().findTable(database, resolvedName);
         if (table.isEmpty()) {
             // #>{db.View}# — a VIEW is a lifted zero-arg relation function
             // (E.5, docs/VIEWS_COMPILED_ONCE_HOMEWORK_2026_09_22.md §7): its
@@ -94,8 +104,11 @@ final class TableReferenceChecker {
             // function is named by the OWNING database).
             String viewName = strictDefault ? tableBare : resolvedName;
             java.util.Optional<com.legend.compiler.element.TypedFunction> lifted =
-                    t.model().findViewFunction(dbRef.fullPath(), viewName);
+                    t.model().findViewFunction(database, viewName);
             if (lifted.isPresent()) {
+                if (!orView) {
+                    return null;
+                }
                 // a CALL to the lifted function, typed from its DECLARED
                 // signature like every call (the view's relation type, read
                 // off store facts by the lift — ViewSignatures; the compiler
@@ -106,21 +119,21 @@ final class TableReferenceChecker {
                         lifted.get(), List.of(), new ExprType(
                                 lifted.get().returnType(), lifted.get().returnMultiplicity()));
             }
-            if (!t.model().isDatabase(dbRef.fullPath())) {
+            if (!t.model().isDatabase(database)) {
                 // the database itself is missing: said so, not as one of its tables. legend-engine words a mapping's
                 // table reference so (HelperRelationalBuilder.getDatabase: "Can't find database"), but a query's
                 // accessor #>{db.T}# as a missing STORE (PureModel.getStore, PureModel.java:1241; its REPL's
                 // TestCompleter.java:77). Both reach this one checker, which cannot tell them apart: the accessor's
                 // words stay a known difference (stage B's B1 audit, 2026-11-20; register S391, PROPOSED), to fix where the
                 // reference's origin is known
-                throw new TypeInferenceException(com.legend.error.CompileKind.MISSING, java.util.List.of("database", dbRef.fullPath()));
+                throw new TypeInferenceException(com.legend.error.CompileKind.MISSING, java.util.List.of("database", database));
             }
             throw new TypeInferenceException(
-                    "unknown table '" + resolvedName + "' in database '" + dbRef.fullPath() + "'");
+                    "unknown table '" + resolvedName + "' in database '" + database + "'");
         }
         com.legend.compiler.element.TypedTable typed = table.get();
         String carried = strictDefault ? tableBare : resolvedName;
-        return new TypedTableReference(dbRef.fullPath(), carried,
+        return new TypedTableReference(database, carried,
                 // the literal IS the store accessor (upstream: RelationStoreAccessor<T>
                 // extends Relation<T>) — every Relation<T> formal admits it through the
                 // declared hierarchy, and write's RelationElementAccessor<T> demands it
@@ -130,7 +143,7 @@ final class TableReferenceChecker {
                 // a TABULAR FUNCTION is read as a call; the table's and its schema's names declared quoted are
                 // carried to the scan as data (NameQuoting); its declared primary key (KeyedCounts)
                 n == 2, null, typed.quotedColumns(), typed.function(), typed.storedTypes(), typed.quoted(),
-                typed.schemaQuoted(), typed.key(), dbRef.fullPath());
+                typed.schemaQuoted(), typed.key(), database);
     }
 
     /**

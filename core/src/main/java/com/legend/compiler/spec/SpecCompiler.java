@@ -224,12 +224,12 @@ public final class SpecCompiler {
             raised.add(parent);
             return check(fn, refused, true);
         }
-        Map<ValueSpecification, TypedSpec> shared = ExtendedSet.shared(set, parent, typedParent);
+        Map<com.legend.model.SetNode, TypedSpec> shared = ExtendedSet.shared(set, parent, typedParent);
         if (shared.isEmpty()) {
             return check(fn, refused, true);
         }
         List<TypedRefusal> met = new ArrayList<>();
-        CompiledFunction typed = typer.withPretyped(shared, () -> check(fn, met, true));
+        CompiledFunction typed = typer.withPretypedNodes(shared, () -> check(fn, met, true));
         if (!ExtendedSet.sameRows(typed, typedParent)) {
             return check(fn, refused, true);
         }
@@ -419,8 +419,10 @@ public final class SpecCompiler {
 
         Env scope = scopeOf(fn, refused);
         if (fromRecord && body instanceof com.legend.model.SetBody set) {
-            TypedSpec rows = typeBody(set.rows(), scope, Expected.infer());
-            return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, scope))));
+            Env ofSet = scope.withSet(set);
+            TypedSpec direct = SetTyper.direct(typer, set.rows(), ofSet);
+            TypedSpec rows = direct != null ? direct : typeBody(set.written().rows(), ofSet, Expected.infer());
+            return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, ofSet))));
         }
 
         List<TypedSpec> typed = new ArrayList<>(body.size());

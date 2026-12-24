@@ -33,7 +33,7 @@ public final class ResolvedNames {
         return full(af.function());
     }
 
-    private static boolean full(String function) {
+    public static boolean full(String function) {
         return function.contains("::");
     }
 

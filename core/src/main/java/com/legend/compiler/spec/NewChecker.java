@@ -135,7 +135,8 @@ final class NewChecker {
         String classFqn = ni.className();
         Map<String, TypedSpec> properties = new LinkedHashMap<>();
         requireClass(t, classFqn);
-        ni.properties().forEach(kb -> bind(t, classFqn, kb.key(), kb.expression(), null, properties, env));
+        ni.properties().forEach(kb -> bind(t, classFqn, kb.key(), kb.expression().isLocal(),
+                () -> kb.expression().value(), null, properties, env));
         return made(t, classFqn, ni.typeArguments(), properties,
                 com.legend.compiler.spec.typed.Evaluation.of(ni), env);
     }
@@ -147,10 +148,12 @@ final class NewChecker {
         String classFqn = set.classFqn();
         Map<String, TypedSpec> properties = new LinkedHashMap<>();
         requireClass(t, classFqn);
-        for (com.legend.model.SetBody.Line line : set.lines()) {
-            String column = line.column();
-            bind(t, classFqn, line.property(), line.value(), column == null || t.pretyped(line.value().value())
-                    ? null : () -> t.declaredColumn(set.row().name(), row, column, line.one()), properties, env);
+        for (int i = 0; i < set.lines().size(); i++) {
+            com.legend.model.SetBody.Line line = set.lines().get(i);
+            int at = i;
+            // the line's value typed as the node it is; its Pure is written only where no rule types the node
+            bind(t, classFqn, line.property(), line.local(), () -> set.written().values().get(at).value(),
+                    () -> SetTyper.direct(t, line.value(), env), properties, env);
         }
         return made(t, classFqn, java.util.List.of(), properties,
                 com.legend.compiler.spec.typed.Evaluation.of(set.construction()), env);
@@ -164,15 +167,17 @@ final class NewChecker {
 
     /** One binding of a construction of {@code classFqn}, typed and put among {@code properties}. {@code read}: the
      *  value's typing where its writer knows it without its Pure, or null where the Pure is typed. */
-    private static void bind(Typer t, String classFqn, String name, com.legend.protocol.spec.KeyExpression key,
+    private static void bind(Typer t, String classFqn, String name, boolean local,
+            java.util.function.Supplier<com.legend.protocol.spec.ValueSpecification> written,
             java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read,
             Map<String, TypedSpec> properties, Env env) {
-        if (key.isLocal()) {
+        if (local) {
             // mapping-LOCAL property (+id: Integer[1]: COL): owned by
             // the MAPPING, not the class (engine local-property
             // semantics) — no class property to validate against; the
             // value's own type stands (the normalizer emitted both)
-            properties.put(name, t.synthRecordField(key.value(), env));
+            TypedSpec known = read == null ? null : read.get();
+            properties.put(name, known != null ? known : t.synthRecordField(written.get(), env));
             return;
         }
         java.util.Optional<Property> declared = t.model().findProperty(classFqn, name)
@@ -192,7 +197,7 @@ final class NewChecker {
                 new TypeInferenceException("class '" + classFqn + "' has no property '" + name + "'"));
         TypedSpec value;
         try {
-            value = conforming(t, classFqn, name, prop, key, read, env);
+            value = conforming(t, classFqn, name, prop, written, read, env);
         } catch (TypeInferenceException | com.legend.error.NotImplementedException refused) {
             // a RELATIONAL SET FUNCTION's constructor (Env#setFunction): the value the typer refuses is left in
             // its place as a refusal, typed as the property is declared -- the refusal lands on its property, at
@@ -319,14 +324,14 @@ final class NewChecker {
     }
 
     private static TypedSpec conforming(Typer t, String classFqn, String name, Property prop,
-            com.legend.protocol.spec.KeyExpression key,
+            java.util.function.Supplier<com.legend.protocol.spec.ValueSpecification> written,
             java.util.function.@com.legend.base.Nullable Supplier<@com.legend.base.Nullable TypedSpec> read, Env env) {
         TypedSpec known = read == null ? null : read.get();
-        TypedSpec value = known != null ? known : t.synthRecordField(key.value(), env);
+        TypedSpec value = known != null ? known : t.synthRecordField(written.get(), env);
         try {
             t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
         } catch (TypeInferenceException e) {
-            String v = String.valueOf(key.value());
+            String v = String.valueOf(written.get());
             throw new TypeInferenceException("property '" + name + "' of '"
                     + classFqn + "': " + e.getMessage()
                     + " (value: " + (v.length() > 400 ? v.substring(0, 400) : v)

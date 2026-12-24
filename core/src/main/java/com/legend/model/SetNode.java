@@ -23,6 +23,7 @@ public sealed interface SetNode {
             case Pure ignored -> List.of();
             case Call call -> call.parameters();
             case Read read -> List.of(read.receiver());
+            case Trusted trusted -> List.of(trusted.value());
             case Row ignored -> List.of();
             case Lambda lambda -> lambda.body();
             case Text ignored -> List.of();
@@ -60,6 +61,7 @@ public sealed interface SetNode {
             case Pure ignored -> this;
             case Call call -> call.withParameters(children);
             case Read read -> new Read(children.get(0), read.property());
+            case Trusted ignored -> new Trusted(children.get(0));
             case Row ignored -> this;
             case Lambda lambda -> new Lambda(lambda.parameters(), children);
             case Text ignored -> this;
@@ -145,6 +147,14 @@ public sealed interface SetNode {
         public Read {
             Objects.requireNonNull(receiver, "receiver");
             Objects.requireNonNull(property, "property");
+        }
+    }
+
+    /** {@code value}, trusted to hold exactly one value where its type says it may hold none or many: what a column
+     *  bound to a property declared {@code [1]} is. */
+    record Trusted(SetNode value) implements SetNode {
+        public Trusted {
+            Objects.requireNonNull(value, "value");
         }
     }
 

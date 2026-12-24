@@ -144,13 +144,7 @@ final class Overloads {
         if (shadow != null) {
             return shadow;
         }
-        TypedSpec call = rawGridOrSelf(CallNodes.mint(ctx.implementations(), a.chosen(), a.args(), a.out(), af.pos()),
-                env);
-        // the one equality (B3 step 5, the user's ruling of 2026-11-24): a comparison across types is what the door's
-        // comparison setting says it is (CrossTypeRule; the edition program's step 2b, 2026-11-26) -- lite's the marker
-        // its planner refuses, a compatibility door's the database's comparison or Pure's answer; in code the setting
-        // does not read (an island's translation, a planning-time frame, a mapping's operation) it is the call
-        return t.compared(call, a.chosen(), a.args(), af.pos());
+        return applied(a.chosen(), a.args(), a.out(), af.pos(), env);
     }
 
     /** Leg 6a — the receiver's OWN qualified property SHADOWS an
@@ -747,10 +741,80 @@ final class Overloads {
             throw UpstreamOverloads.refusalOrGap(ctx, af, upstreamArgs(args), noneAccepts);
         }
         // (a Float literal written into a Decimal's sum, difference or product is the Decimal its digits write)
+        return application(r, args);
+    }
+
+    /** The application of the overload {@code r} chose to {@code args}. */
+    private Application application(InferenceKernel.Resolution r, List<TypedSpec> args) {
         List<TypedSpec> typedArgs = NumberLiterals.inExactArithmetic(r.chosen(), Typer.withOperatorRun(r.chosen(),
                 args));
         return new Application(r.chosen(), typedArgs, NumberKinds.refine(r.chosen(), typedArgs,
                 refineParseDate(r.chosen(), typedArgs, refineDecimalCarrier(r.chosen(), r.output()))));
+    }
+
+    /**
+     * The call of the function {@code function} names over {@code args}, typed already, none a function written in
+     * place: what {@link #applyGeneric} makes of the same call written as Pure, where that is a native's call and
+     * nothing more. Null where it is anything else (no overload takes the arguments, the function's body is typed
+     * into its call, the call is re-written before it is typed): the call's Pure is typed then.
+     */
+    @com.legend.base.Nullable TypedSpec applyGenericTyped(String function, List<String> referents,
+            List<TypedSpec> args, Env env) {
+        Application a = resolveTyped(function, referents, args);
+        if (a == null) {
+            return null;
+        }
+        TypedFunction chosen = a.chosen();
+        if (com.legend.compiler.element.type.PlatformTypes.FORMAT.equals(chosen.qualifiedName())
+                || requiresNormalization(chosen) && storedLambdas.isEmpty() || ownedByReceiver(chosen, args)) {
+            return null;
+        }
+        return applied(chosen, a.args(), a.out(), null, env);
+    }
+
+    /** The overload of {@code function} that takes {@code args}, typed already, applied to them
+     *  ({@link #checkGenericTyped}); null where none does. */
+    @com.legend.base.Nullable Application resolveTyped(String function, List<String> referents, List<TypedSpec> args) {
+        List<TypedFunction> candidates = candidatesOf(function, referents);
+        boolean arity = false;
+        for (TypedFunction candidate : candidates) {
+            arity |= candidate.parameters().size() == args.size();
+        }
+        if (!arity) {
+            return null;
+        }
+        List<ExprType> argTypes = new ArrayList<>(args.size());
+        for (TypedSpec arg : args) {
+            argTypes.add(arg.info());
+        }
+        InferenceKernel.Resolution r;
+        try {
+            r = kernel.resolveOverload(candidates, argTypes, null);
+        } catch (TypeInferenceException noneAccepts) {
+            return null;
+        }
+        return application(r, args);
+    }
+
+    /** Whether the receiver of a call of {@code chosen} may own a property that stands before it
+     *  ({@link #derivedShadow}): a native that takes anything first, given an instance of a class. */
+    private static boolean ownedByReceiver(TypedFunction chosen, List<TypedSpec> args) {
+        return chosen.isNative() && !args.isEmpty() && !chosen.parameters().isEmpty()
+                && com.legend.compiler.element.type.PlatformTypes.isAny(chosen.parameters().get(0).type())
+                && (args.get(0).info().type() instanceof Type.ClassType
+                        || args.get(0).info().type() instanceof Type.GenericType);
+    }
+
+    /** The call of {@code chosen} with {@code args} as typed and {@code out} its value: the node every generic call
+     *  of a native ends in, compared as every call is. */
+    private TypedSpec applied(TypedFunction chosen, List<TypedSpec> args, ExprType out,
+            com.legend.protocol.@com.legend.base.Nullable SourceInfo pos, Env env) {
+        TypedSpec call = rawGridOrSelf(CallNodes.mint(ctx.implementations(), chosen, args, out, pos), env);
+        // the one equality (B3 step 5, the user's ruling of 2026-11-24): a comparison across types is what the door's
+        // comparison setting says it is (CrossTypeRule; the edition program's step 2b, 2026-11-26) -- lite's the marker
+        // its planner refuses, a compatibility door's the database's comparison or Pure's answer; in code the setting
+        // does not read (an island's translation, a planning-time frame, a mapping's operation) it is the call
+        return t.compared(call, chosen, args, pos);
     }
 
     /** parseDate over a LITERAL refines its abstract Date output to the
@@ -1506,14 +1570,17 @@ final class Overloads {
     }
 
     private List<TypedFunction> candidatesOf(AppliedFunction af) {
+        return candidatesOf(af.function(), af.referents());
+    }
+
+    List<TypedFunction> candidatesOf(String function, List<String> referents) {
         // THE RECORD IS THE ONLY SOURCE (L7 "resolve once"): a full name is its own referent, a bare call carries
         // the names the resolver or the builder recorded; a bare call with no record is one nothing declares, and
         // the caller reports it so. No lookup from the spelling.
         // one name's candidates are the model's own list: nothing to join, and every call asks
-        if (com.legend.compiler.ResolvedNames.full(af)) {
-            return functionCandidates(af.function());
+        if (com.legend.compiler.ResolvedNames.full(function)) {
+            return functionCandidates(function);
         }
-        List<String> referents = af.referents();
         if (referents.size() == 1) {
             return functionCandidates(referents.get(0));
         }

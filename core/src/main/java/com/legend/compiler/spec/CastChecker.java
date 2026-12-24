@@ -103,7 +103,8 @@ final class CastChecker {
      *       2026-12-05.)</li>
      * </ul>
      */
-    static TypedSpec declaredText(Typer t, TypedSpec value, TypedSpec own, AppliedFunction af) {
+    static TypedSpec declaredText(Typer t, TypedSpec value, TypedSpec own,
+            com.legend.protocol.@com.legend.base.Nullable SourceInfo pos) {
         if (!(own instanceof com.legend.compiler.spec.typed.TypedNativeCall call)) {
             throw new IllegalStateException("type-checker bug: a declared String's own function is no call: " + own);
         }
@@ -120,7 +121,7 @@ final class CastChecker {
             var toString = t.model().findFunctionById(com.legend.model.FunctionId.of(
                     com.legend.builtin.Pure.TO_STRING__ANY_1).qualified());
             return new com.legend.compiler.spec.typed.TypedNativeCall(toString.get(0), java.util.List.of(value),
-                    call.info(), af.pos());
+                    call.info(), pos);
         }
         throw new TypeInferenceException("a String property mapped to a column of type "
                 + source.typeName() + " has no text by a cast: map it to a column that holds text, or declare the"

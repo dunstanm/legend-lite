@@ -729,6 +729,12 @@ final class TdsDesugars {
      * over the same read is the column count. Only a single-row PICK
      * receiver diverts here — the bare {@code .values} flatten (whole-row
      * list compares) keeps its identity in the property arm. */
+    /** Whether {@code function} is one {@link #tdsRowCellIndexRead} reads over a row's cells. */
+    static boolean rowCellRead(String function) {
+        return ROW_CELL_AT_FNS.contains(function) || ROW_CELL_SORT_FNS.contains(function)
+                || ROW_CELL_SIZE_FNS.contains(function);
+    }
+
     @com.legend.base.Nullable TypedSpec tdsRowCellIndexRead(
             AppliedFunction af, Env env) {
         boolean isAt = ROW_CELL_AT_FNS.contains(af.function());

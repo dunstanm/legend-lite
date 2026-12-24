@@ -164,7 +164,7 @@ final class RelOpTranslator {
                     SetNode t = translate(a, tableScope,
                             targetVarOrNull, rowBindOrNull, pipeline);
                     return isScalar(a, targetVarOrNull, rowBindOrNull)
-                            ? SetNodes.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(t)) : t;
+                            ? new SetNode.Trusted(t) : t;
                 })
                 .toList();
     }
@@ -181,7 +181,7 @@ final class RelOpTranslator {
      * lowering's erasure makes toOne free) — ONE spelling for every
      * dyna emission whose pure counterpart is strict [1]. */
     private static SetNode toOne(SetNode v) {
-        return SetNodes.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(v));
+        return new SetNode.Trusted(v);
     }
 
     private static List<SetNode> toOneAll(List<SetNode> vs) {
@@ -580,10 +580,10 @@ final class RelOpTranslator {
                     // (SQL null-propagates; erasure makes toOne free); A3 (PR1): SQL's position by name, lite's
                     // sqlPosition
                     SetNodes.exact(com.legend.builtin.Pure.Lite.SQL_POSITION, List.of(
-                            SetNodes.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(
+                            new SetNode.Trusted(
                                     translate(call.args().get(1), tableScope,
                                             targetVarOrNull, rowBindOrNull,
-                                            pipeline))),
+                                            pipeline)),
                             translate(call.args().get(0), tableScope,
                                     targetVarOrNull, rowBindOrNull, pipeline)));
             case RelationalOperation.FunctionCall call
@@ -657,7 +657,7 @@ final class RelOpTranslator {
                     SetNode t = translate(o, tableScope,
                             targetVarOrNull, rowBindOrNull, pipeline);
                     return isScalar(o, targetVarOrNull, rowBindOrNull)
-                            ? SetNodes.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(t)) : t;
+                            ? new SetNode.Trusted(t) : t;
                 };
                 yield SetNodes.platform(comparisonFn(cmp.op()),
                         List.of(side.apply(cmp.left()), side.apply(cmp.right())));

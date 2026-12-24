@@ -2048,10 +2048,10 @@ public final class MappingNormalizer {
      *  row and does nothing more: what the type-checker types without reading the value's Pure. {@code one}: the
      *  value is its property's declaration's wrap ({@link #declaredValues}) of the value read here. */
     private static com.legend.model.SetBody.Line line(String name, SetNode.Bound key, SetNode.Row row, boolean one) {
-        SetNode value = one ? ((SetNode.Call) key.value()).parameters().get(0) : key.value();
+        SetNode value = one ? ((SetNode.Trusted) key.value()).value() : key.value();
         boolean read = !key.isLocal() && value instanceof SetNode.Read column
                 && column.receiver() instanceof SetNode.Row of && of.name().equals(row.name());
-        return new com.legend.model.SetBody.Line(name, PureWriter.key(key),
+        return new com.legend.model.SetBody.Line(name, key.value(), key.isLocal(),
                 read ? ((SetNode.Read) value).property() : null, read && one);
     }
 
@@ -2067,11 +2067,10 @@ public final class MappingNormalizer {
         Map<String, SetNode.Bound> again = parts.again();
         List<com.legend.model.SetBody.Line> lines = new ArrayList<>(declared.size() + again.size());
         declared.forEach((name, key) -> lines.add(line(name, key, parts.rowBind(), trusted.contains(name))));
-        again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, PureWriter.key(key), null,
-                false)));
-        ValueSpecification rows = PureWriter.pure(parts.pipeline());
-        Variable row = PureWriter.variable(parts.rowBind());
-        return new com.legend.model.SetBody(classFqn, rows, row, lines, () -> written(classFqn, rows, row, lines));
+        again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, key.value(), key.isLocal(),
+                null, false)));
+        return new com.legend.model.SetBody(classFqn, parts.pipeline(), parts.rowBind(), lines,
+                () -> PureWriter.written(classFqn, parts.pipeline(), parts.rowBind(), lines));
     }
 
 
@@ -3325,18 +3324,6 @@ public final class MappingNormalizer {
         return SetNodes.made(fqnNN, bounds);
     }
 
-    /** A set's record written as Pure, of the parts the record holds: {@code rows->map(row | ^Class(lines))}. */
-    private static ValueSpecification written(String classFqn, ValueSpecification rows, Variable row,
-            List<com.legend.model.SetBody.Line> lines) {
-        List<NewInstance.KeyBinding> bindings = new ArrayList<>(lines.size());
-        for (com.legend.model.SetBody.Line line : lines) {
-            bindings.add(new NewInstance.KeyBinding(line.property(), line.value()));
-        }
-        return Calls.platform("map", List.of(rows, new LambdaFunction(List.of(row), List.of(
-                Calls.carrier(AppliedFunction.NEW, List.of(new PackageableElementPtr(classFqn),
-                        new NewInstance(classFqn, List.of(), bindings)))))));
-    }
-
     /**
      * {@link #buildNewInstance(String, Map)} for STORE-backed emissions
      * (relational columns, variant/JSON reads): values bound to a
@@ -3439,7 +3426,7 @@ public final class MappingNormalizer {
             }
             SetNode value = v;
             wrapped.put(name, toOneDeclared && !exempt
-                    ? new SetNode.Bound(name, SetNodes.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(value)),
+                    ? new SetNode.Bound(name, new SetNode.Trusted(value),
                             key.isLocal())
                     : new SetNode.Bound(name, value, key.isLocal()));
         });

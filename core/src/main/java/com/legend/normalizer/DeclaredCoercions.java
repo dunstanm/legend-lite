@@ -259,7 +259,7 @@ final class DeclaredCoercions {
                 // parse natives are strict String[1]; the column read is
                 // SQL-lane [0..1] — the toOne trust wrap (audit slice 2)
                 return SetNodes.platform(parseFn, List.of(
-                        SetNodes.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(read))));
+                        new SetNode.Trusted(read)));
             }
         }
         return read;

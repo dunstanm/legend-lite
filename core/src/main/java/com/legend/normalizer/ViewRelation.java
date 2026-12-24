@@ -275,7 +275,7 @@ final class ViewRelation {
     private static SetNode declaredOne(java.util.Set<String> ones, String column,
             SetNode value) {
         return ones.contains(column)
-                ? SetNodes.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(value))
+                ? new SetNode.Trusted(value)
                 : value;
     }
 

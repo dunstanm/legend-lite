@@ -234,7 +234,7 @@ final class SemiStructuredArrays {
     }
 
     private SetNode one(RelationalOperation op, Map<String, SetNode> scope) {
-        return SetNodes.exact(Pure.Lite.TRUST_ONE, List.of(values.of(op, scope)));
+        return new SetNode.Trusted(values.of(op, scope));
     }
 
     /** The document's value at the path of {@code call}, an extraction of an array. */
