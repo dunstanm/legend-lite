@@ -6,6 +6,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//core:stress.bzl", "LINKED_PROJECTS", "STRESS_GENERATED")
 load("//tools/guards:defs.bzl", "guards_package")
+load("//tools/jars:defs.bzl", "file_list")
 
 # THE STRESS-CORPUS GENERATORS (spike S5). Twenty-three committed files in
 # core/src/test/resources/stress are their outputs (core/stress.bzl's STRESS_GENERATED);
@@ -344,6 +345,58 @@ _PARITY = [
     "features.tsv",
 ]
 
+# legend-engine's engine model integration tests (EMIT), the program's floor: the models at the pin listed with their
+# files, and their verdicts on lite (//compatibility/test-runner:emit_verdicts) as rows of their own
+_EMIT_ROWS = "emit-rows.tsv"
+
+py_binary(
+    name = "emit_models",
+    testonly = True,
+    srcs = ["emit_models.py"],
+    deps = ["@pypi//pyyaml"],
+)
+
+# the models' files by their paths, in a file: on a command line they pass Windows' 32,767 characters
+file_list(
+    name = "emit_files",
+    testonly = True,
+    srcs = ["@legend_engine_src//:emit_models"],
+    exec_paths = True,
+)
+
+run_binary(
+    name = "emit_models_list",
+    testonly = True,
+    srcs = [
+        ":emit_files",
+        "@legend_engine_src//:emit_models",
+    ],
+    outs = ["emit_models.tsv"],
+    args = [
+        "$(execpath emit_models.tsv)",
+        "$(execpath :emit_files)",
+    ],
+    tool = ":emit_models",
+    visibility = ["//compatibility/test-runner:__pkg__"],
+)
+
+run_binary(
+    name = "emit_rows",
+    testonly = True,
+    srcs = [
+        "emit_models.tsv",
+        "//compatibility/test-runner:emit_verdicts",
+    ],
+    outs = ["parity_out/" + _EMIT_ROWS],
+    args = [
+        "--write-emit",
+        "$(execpath parity_out/%s)" % _EMIT_ROWS,
+        "$(execpath emit_models.tsv)",
+        "$(execpath //compatibility/test-runner:emit_verdicts)",
+    ],
+    tool = ":parity_write",
+)
+
 py_binary(
     name = "parity_write",
     testonly = True,
@@ -371,12 +424,13 @@ write_source_files(
     name = "update_parity",
     testonly = True,
     diff_test_failure_message = "{{DEFAULT_MESSAGE}}\nThe parity rows moved (scripts/corpus/parity.py): in the diff, < is what the run gives now and > is the pinned line. A line that becomes `same` is the work: update the files. A line that LEAVES `same` is a test whose answer moved: fix it, or bring it to the user (AGENTS.md, the dev loop's step 6).",
-    files = {"parity/" + f: ":parity_out/" + f for f in _PARITY},
+    files = {"parity/" + f: ":parity_out/" + f for f in _PARITY + [_EMIT_ROWS]},
 )
 
 test_suite(
     name = "parity_test",
     tests = [
+        ":refusals_test",
         ":update_parity_tests",
         ":update_pure_tests_tests",
     ],
@@ -386,7 +440,7 @@ test_suite(
 py_binary(
     name = "parity",
     srcs = ["parity.py"],
-    data = ["parity/" + f for f in _PARITY],
+    data = ["parity/" + f for f in _PARITY + [_EMIT_ROWS]],
     main = "parity.py",
 )
 
@@ -532,6 +586,21 @@ py_test(
 
 # every quarantine and hang entry names a testable of the corpus (quarantine.stale_keys), and the engine's feed of the
 # corpus holds nothing only lite reads (run.engine_feed; no engine is run)
+# every feature a refusal of lite's may name is one of the catalog's
+py_test(
+    name = "refusals_test",
+    size = "small",
+    srcs = ["refusals_test.py"],
+    args = [
+        "$(rootpath //core:src/main/java/com/legend/error/CatalogFeature.java)",
+        "$(rootpath parity/features.tsv)",
+    ],
+    data = [
+        "parity/features.tsv",
+        "//core:src/main/java/com/legend/error/CatalogFeature.java",
+    ],
+)
+
 py_test(
     name = "quarantine_test",
     size = "small",
