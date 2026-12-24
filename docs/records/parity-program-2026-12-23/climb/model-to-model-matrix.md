@@ -16,7 +16,7 @@ a filtered to-many end (F43), 13 a value computed on an object that is not there
 a filter through a link to a filtered class (F161, new), 2 a source's derived property in a graph (F84), and one each of F87 and
 F163 (new). 31 of the 108 are wrong answers with no error.
 
-**Lite.** 44 pass, 168 are refused by name, none is wrong. The refusals are three: a projection through a
-model-to-model property over an association of its source (131, the to-many `views` among them), a transform that
-navigates inside an expression (34), and a graph fetch's children reached so (3). One change closes them: a query over
-a mapped class planned as a query over its source (the design page, unsigned).
+**Lite.** 39 pass, 173 are refused by name, none is wrong. The refusals are of three kinds: a projection through a
+model-to-model property over an association of its source (the to-many `views` among them), a transform that navigates
+or calls a function inside an expression, and a graph fetch's children reached so. One change closes them: a query over
+a mapped class planned as a query over its source (`docs/designs/2026-12-23-model-to-model-as-source-queries.md`).
