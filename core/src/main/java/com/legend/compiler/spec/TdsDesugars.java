@@ -261,11 +261,12 @@ final class TdsDesugars {
      * The SCHEMA-computing legacy TDS spellings (engine tds.pure host-graph
      * bodies), desugared to modern natives or folded to literals; null when
      * none applies — the caller continues down the ordinary dispatch.
+     * {@code legacyTds}: whether the call names a legacy TDS function at all ({@code TdsLegacy.names}).
      */
-    @com.legend.base.Nullable TypedSpec tdsSchemaDesugars(AppliedFunction af, Env env) {
+    @com.legend.base.Nullable TypedSpec tdsSchemaDesugars(AppliedFunction af, Env env, boolean legacyTds) {
         // renameColumn(tds,'a','b') / renameColumns(tds, pair('a','b')...)
         // — desugar to the modern rename native (STATIC pair literals only)
-        if (com.legend.builtin.TdsLegacy.RENAME_COLUMN.matches(af) && af.parameters().size() == 3
+        if (legacyTds && com.legend.builtin.TdsLegacy.RENAME_COLUMN.matches(af) && af.parameters().size() == 3
                 && af.parameters().get(1) instanceof CString ro
                 && af.parameters().get(2) instanceof CString rn) {
             // a legacy TDS call names its columns by strings: a missing one is a legacy TDS's (LegacyTdsColumns),
@@ -275,7 +276,7 @@ final class TdsDesugars {
                     new ColSpec(stripQuotes(ro.value()), null, null),
                     new ColSpec(stripQuotes(rn.value()), null, null))), env));
         }
-        if (com.legend.builtin.TdsLegacy.RENAME_COLUMNS.matches(af) && af.parameters().size() == 2) {
+        if (legacyTds && com.legend.builtin.TdsLegacy.RENAME_COLUMNS.matches(af) && af.parameters().size() == 2) {
             return LegacyTdsColumns.typed(t, af, 1, () -> renameColumnsDesugar(af, env));
         }
         // TDSColumn-metadata computations over `.columns` fold to literals
@@ -296,14 +297,14 @@ final class TdsDesugars {
         // IS project over the filtered column list. Two spellings:
         // (src, [col(fn,'name')...], [subsetNames]) and
         // (src, [lambdas], [allNames], [subsetNames]).
-        if (com.legend.builtin.TdsLegacy.PROJECT_WITH_COLUMN_SUBSET.matches(af)) {
+        if (legacyTds && com.legend.builtin.TdsLegacy.PROJECT_WITH_COLUMN_SUBSET.matches(af)) {
             AppliedFunction pcs = projectWithColumnSubsetDesugar(af);
             if (pcs != null) {
                 return LegacyTdsColumns.typed(t, af, 1, () -> synth(pcs, env));
             }
         }
         // window cols in PROJECT position — the OLAP col overloads
-        if (com.legend.builtin.TdsLegacy.PROJECT.matches(af)) {
+        if (legacyTds && com.legend.builtin.TdsLegacy.PROJECT.matches(af)) {
             AppliedFunction wcd = windowColsProjectDesugar(af);
             if (wcd != null) {
                 return synth(wcd, env);
@@ -324,7 +325,7 @@ final class TdsDesugars {
         }
         // olapGroupBy — the legacy TDS OLAP spellings; the modern construct
         // IS the windowed extend (see olapGroupByDesugar)
-        if (com.legend.builtin.TdsLegacy.OLAP_GROUP_BY.matches(af)) {
+        if (legacyTds && com.legend.builtin.TdsLegacy.OLAP_GROUP_BY.matches(af)) {
             AppliedFunction olap = olapGroupByDesugar(af);
             if (olap != null) {
                 return LegacyTdsColumns.typed(t, af, 1, () -> synth(olap, env));
@@ -346,7 +347,7 @@ final class TdsDesugars {
             return synth(Calls.platform("distinct", List.of(acc)), env);
         }
         // columnValues(tds,'c') — the rows-mapped cell read
-        if (com.legend.builtin.TdsLegacy.COLUMN_VALUES.matches(af) && af.parameters().size() == 2
+        if (legacyTds && com.legend.builtin.TdsLegacy.COLUMN_VALUES.matches(af) && af.parameters().size() == 2
                 && af.parameters().get(1) instanceof CString cvCol) {
             return LegacyTdsColumns.typed(t, af, 1, () -> synth(Calls.platform("map", List.of(
                     new AppliedProperty(af.parameters().get(0), "rows"),
