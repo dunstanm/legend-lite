@@ -18,7 +18,8 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** A mapping's {@code and}, {@code or} and {@code indexOf} take a column that may be null, as its other functions do. */
+/** A mapping's {@code and}, {@code or}, {@code case} and {@code indexOf} take a value that may be null, as its other
+ *  functions do. */
 @ExtendWith(LaneFloor.class)
 class NullableColumnInAMappingIntegrationTest {
 
@@ -32,9 +33,12 @@ class NullableColumnInAMappingIntegrationTest {
                three: Boolean[0..1];
                named: String[0..1];
                at: Integer[0..1];
+               joined: Boolean[0..1];
+               grouped: Boolean[0..1];
+               asked: String[0..1];
             }
             ###Relational
-            Database c::DB ( Table T ( ID INTEGER PRIMARY KEY, A BIT, B BIT, S VARCHAR(20) ) )
+            Database c::DB ( Table T ( ID INTEGER PRIMARY KEY, A BIT, B BIT, S VARCHAR(20) ) Join Next(T.ID = {target}.ID) )
             ###Mapping
             Mapping c::M
             (
@@ -46,7 +50,10 @@ class NullableColumnInAMappingIntegrationTest {
                   either: or([c::DB]T.A, equal([c::DB]T.S, 'xyz')),
                   three: or([c::DB]T.A, [c::DB]T.B, equal([c::DB]T.S, 'xyz')),
                   named: case(and([c::DB]T.A, [c::DB]T.B), 'yes', 'no'),
-                  at: indexOf([c::DB]T.S, 'y')
+                  at: indexOf([c::DB]T.S, 'y'),
+                  joined: and([c::DB]@Next | T.A, [c::DB]T.B),
+                  grouped: or(group([c::DB]T.A), [c::DB]T.B),
+                  asked: case([c::DB]T.A, 'yes', 'no')
                }
             )
             ###Connection
@@ -66,6 +73,9 @@ class NullableColumnInAMappingIntegrationTest {
                             + " [false, false, null, no, 0]]",
                     Lean.run(MODEL, "|c::R.all()->sortBy(r|$r.id)->project(~[b: r|$r.both, e: r|$r.either,"
                             + " t: r|$r.three, n: r|$r.named, a: r|$r.at])", "c::RT", connection).rows().toString());
+            assertEquals("[[true, true, yes], [null, true, no], [false, null, no], [false, null, no]]",
+                    Lean.run(MODEL, "|c::R.all()->sortBy(r|$r.id)->project(~[j: r|$r.joined, g: r|$r.grouped,"
+                            + " a: r|$r.asked])", "c::RT", connection).rows().toString());
         }
     }
 }

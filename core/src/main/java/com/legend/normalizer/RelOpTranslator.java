@@ -184,13 +184,19 @@ final class RelOpTranslator {
                 .toList();
     }
 
-    /** An operand of a mapping's {@code and} or {@code or}: a Boolean column that may be NULL stands in it as it is, as
-     *  SQL reads it. */
+    /** A Boolean a mapping's {@code and}, {@code or}, {@code case} or {@code if} asks: one that may be NULL stands there
+     *  as it is, as SQL reads it. */
     private static ValueSpecification condition(RelationalOperation operand, Map<String, ValueSpecification> tableScope,
             @com.legend.base.Nullable ValueSpecification targetVarOrNull,
             @com.legend.base.Nullable Variable rowBindOrNull, PipelineView pipeline) {
+        if (operand instanceof RelationalOperation.Group g) {
+            return condition(g.inner(), tableScope, targetVarOrNull, rowBindOrNull, pipeline);
+        }
         ValueSpecification read = translate(operand, tableScope, targetVarOrNull, rowBindOrNull, pipeline);
-        return operand instanceof RelationalOperation.ColumnRef ? toOne(read) : read;
+        // (a comparison is a Boolean already, and a join's readers split its condition by them)
+        return operand instanceof RelationalOperation.Comparison || operand instanceof RelationalOperation.BooleanOp
+                || operand instanceof RelationalOperation.IsNull || operand instanceof RelationalOperation.IsNotNull
+                ? read : toOne(read);
     }
 
     /** {@code cast(v, @String)} — the SQL VARCHAR coercion emission. */
@@ -419,7 +425,7 @@ final class RelOpTranslator {
                             call.args().get(call.args().size() - 1),
                             tableScope, targetVarOrNull, rowBindOrNull, pipeline);
                     for (int i = call.args().size() - 3; i >= 0; i -= 2) {
-                        ValueSpecification cond = translate(call.args().get(i),
+                        ValueSpecification cond = condition(call.args().get(i),
                                 tableScope, targetVarOrNull, rowBindOrNull, pipeline);
                         ValueSpecification then = translate(call.args().get(i + 1),
                                 tableScope, targetVarOrNull, rowBindOrNull, pipeline);
@@ -568,7 +574,7 @@ final class RelOpTranslator {
             case RelationalOperation.FunctionCall call
                     when dyna(call) == DynaFn.IF && call.args().size() == 3 ->
                     Calls.platform("if", List.of(
-                            translate(call.args().get(0), tableScope, targetVarOrNull,
+                            condition(call.args().get(0), tableScope, targetVarOrNull,
                                     rowBindOrNull, pipeline),
                             new LambdaFunction(List.of(), List.of(
                                     translate(call.args().get(1), tableScope, targetVarOrNull,
