@@ -321,7 +321,8 @@ the program as shipped.)
   rows spread over all 1,000 days took 13 seconds and 11.7 GB, and 10,000 so spread 9 seconds and 11.6 GB. So a
   scattered batch is not slow there, as it is on Snowflake: it is billed for the table. Partitioned by day as well, the
   ten recent days read 0.2 GB. With the program as shipped, 100,000 rows of two days into five million of fifty read, to
-  close its rows, 81 MB of the 296 MB the columns it compares hold: a small table has few blocks to leave out.
+  close its rows, 21 to 81 MB (three such loads, one after another) of the some 300 MB the columns it compares hold: a
+  small table has few blocks to leave out.
 - *A model's delete values* are read as a file's would be: BigQuery compares a text with nothing but a text. And it
   reads only `true` and `false` as a Boolean, so lite reads there the words every database here takes: `true`, `t`,
   `yes`, `y`, `1` and `false`, `f`, `no`, `n`, `0`, in any case.
