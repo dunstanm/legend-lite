@@ -682,6 +682,23 @@ class DeploymentPlannerTest {
                 + " the deployment t::InTabDeployment does not load it");
     }
 
+    /** A table's key is a fact of the table as its target keeps it. A tab's table of an appended dataset is made with
+     *  the dataset's key, so a count of the rows of one key is 1 there and is written so. A Deephaven server's table
+     *  holds each row as it came, a key twice where it came twice: there the rows are counted. */
+    @Test
+    void anAppendedDatasetsKeyHoldsOnlyWhereItsTableIsMadeWithIt() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT + QUERIED
+                + RUNTIMES.substring(RUNTIMES.indexOf("Runtime t::OnServer\n"), RUNTIMES.indexOf("Runtime t::OnTab")));
+        String counted = "|#I{t::Feed.TRADES}#->extend(over(~ID), ~n:{p,w,r|1}:y|$y->count())";
+        for (String on : List.of("t::InTabDeployment", "t::OnTab")) {
+            assertTrue(planOn(ctx, counted, on).contains("t0.DAY AS DAY, 1 AS n\\nFROM TRADES AS t0"), on);
+        }
+        for (String on : List.of("t::TapeOnServer", "t::OnServer")) {
+            String plan = planOn(ctx, counted, on);
+            assertTrue(plan.contains("aggregations") && plan.contains("groupByColumns"), on + ": " + plan);
+        }
+    }
+
     /** A mapping whose store is substituted by the deployment's reads the datasets the deployment loads. */
     @Test
     void aSubstitutedStoresTablesAreTheDeploymentsDatasets() {

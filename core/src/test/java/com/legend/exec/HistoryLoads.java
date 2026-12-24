@@ -390,6 +390,8 @@ abstract class HistoryLoads {
         String counted = "->extend(over(~ID), ~n:{p,w,r|1}:y|$y->count())->sort(~ID->ascending())";
         assertEquals(List.of("ID,n", "1,2", "1,2", "2,1", "3,1"), p.query("|#I{t::One.T}#" + at("t__One", 3) + counted),
                 "a key a later batch brought again is counted twice");
+        assertEquals(List.of("ID,n", "1,2", "1,2", "2,1", "3,1"), p.query("|#I{t::One.T}#" + counted),
+                "and in a plain read: the dataset's key is no key of the table a history target keeps");
     }
 
     /** The call that reads a relation's datasets as they were at {@code batch} of the ingest a vector writes

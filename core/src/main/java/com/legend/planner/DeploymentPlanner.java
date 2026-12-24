@@ -415,6 +415,14 @@ public final class DeploymentPlanner {
         return platform ? Target.TAB : null;
     }
 
+    /** Whether the table lite makes of an appended dataset on {@code connection}'s database keeps the dataset's key: a
+     *  database lite runs a host's loads on makes it with that key, so a key that comes again is refused there. A
+     *  server whose tables its loader makes appends each row as it comes, and a history target keeps the table with no
+     *  key, since a later batch may bring one again; a connection the model does not declare keeps none. */
+    static boolean keepsAnAppendedKey(ModelContext ctx, String connection) {
+        return ctx.findConnection(connection).map(c -> targetOf(c) == Target.TAB).orElse(false);
+    }
+
     /** The one Kafka connection {@code d}'s sources bind {@code store} to, if there is exactly one. */
     private static Optional<ConnectionSpecification.Kafka> kafka(ModelContext ctx, Protocol.PDeployment d, String store) {
         List<ConnectionSpecification.Kafka> found = kafkas(ctx, d, store);

@@ -230,8 +230,7 @@ public final class BodyPlanner {
         List<TypedSpec> resolved = resolver.resolve(body, env.runtimeFqn());
         // C2.2: stores bound to DIFFERENT connections cannot share
         // the one session connection — wall, never wrong-database rows
-        CrossStoreGuard.check(resolved, env.ctx(), env.runtimeFqn());
-        return resolved;
+        return CrossStoreGuard.check(resolved, env.ctx(), env.runtimeFqn());
     }
 
     /** A statement's body PREPARED over {@code env} (already routed: {@link SystemRoutes}): framed by the execute call
