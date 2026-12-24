@@ -540,8 +540,7 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
                  *  reads as a property of the set's class; null for any other column */
                 Pure.@com.legend.base.Nullable LocalType localType,
                 /** the external-format Binding the value is read through ({@code firm: Binding b : FIRM}, legend-engine's
-                 *  transformer; legend-pure's grammar has none), or null: lite reads through none yet, so the set's
-                 *  function leaves the property out and a query that reads it is refused, as a relational line's
+                 *  transformer; legend-pure's grammar has none), or null: a relational line's, read alike
                  *  ({@link PropertyMapping#binding()}) */
                 @com.legend.base.Nullable String binding) {
             public Col {

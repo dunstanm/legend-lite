@@ -9,6 +9,7 @@ package com.legend.error;
  * refusal names it ({@link NotImplementedException}); {@code //scripts/corpus:refusals_test} holds each id to the catalog.
  */
 public enum CatalogFeature {
+    BINDING("a9-binding-transformer"),
     DYNAFUNCTION("a3-dynafunction"),
     FILTER_VIA_JOIN("b3-filter-via-join"),
     GROUP_BY("b5-groupby"),

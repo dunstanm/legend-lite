@@ -1190,6 +1190,11 @@ public final class Pipelines {
                             i.elseBranch().map(e ->
                                     rewriteRowReads(e, rowVar, prefixes, stripped, varRewrite)),
                             i.info());
+            // a model-to-model transform's map over a value of the row
+            case TypedMap m -> new TypedMap(
+                    rewriteRowReads(m.source(), rowVar, prefixes, stripped, varRewrite),
+                    (TypedLambda) rewriteRowReads(m.mapper(), rowVar, prefixes, stripped, varRewrite),
+                    m.info());
             case TypedLambda l -> l.parameters().contains(rowVar)
                     ? l   // shadowing stops the rewrite (plain capture rule)
                     : new TypedLambda(l.parameters(),

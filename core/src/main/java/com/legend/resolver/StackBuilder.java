@@ -656,9 +656,10 @@ final class StackBuilder {
 
     /** The embedded distribution: dotted ctor path -> projectable leaves,
      * path -> the ctor class the stack rebuilds, the top properties, and
-     * path -> class-typed same-name reads (navigations the lifts serve). */
+     * path -> class-typed same-name reads (navigations the lifts serve), and
+     * the paths an arm reads out of a document ({@link DocumentInstance}). */
     record Embedded(Map<String, LinkedHashSet<String>> subs, Map<String, String> inner,
-            LinkedHashSet<String> tops, Map<String, LinkedHashSet<String>> navSubs) {
+            LinkedHashSet<String> tops, Map<String, LinkedHashSet<String>> navSubs, Set<String> documents) {
     }
 
     private Embedded collectEmbedded(String classFqn, List<ClassSource> arms) {
@@ -667,6 +668,7 @@ final class StackBuilder {
         Map<String, LinkedHashSet<String>> pathClasses = new LinkedHashMap<>();
         Map<String, LinkedHashSet<String>> navSubs = new LinkedHashMap<>();
         Set<String> poisoned = new LinkedHashSet<>();
+        Set<String> documents = new LinkedHashSet<>();
         for (ClassSource a : arms) {
             for (var e : a.bindings().entrySet()) {
                 if (ctx.findProperty(classFqn, e.getKey()).isEmpty()) {
@@ -674,7 +676,7 @@ final class StackBuilder {
                 }
                 if (Pipelines.unwrapToOne(e.getValue()) instanceof TypedNewInstance ni) {
                     collectLeaves(e.getKey(), e.getKey(), ni, a.rowVar(), subs, inner, poisoned,
-                            pathClasses, navSubs);
+                            pathClasses, navSubs, documents);
                 }
             }
         }
@@ -728,20 +730,23 @@ final class StackBuilder {
         for (String k : navSubs.keySet()) {
             tops.add(k.contains(".") ? k.substring(0, k.indexOf('.')) : k);
         }
-        return new Embedded(subs, inner, tops, navSubs);
+        return new Embedded(subs, inner, tops, navSubs, documents);
     }
 
     private void collectLeaves(String top, String path, TypedNewInstance ni, String rowVar,
             Map<String, LinkedHashSet<String>> subs, Map<String, String> inner, Set<String> poisoned,
             Map<String, LinkedHashSet<String>> pathClasses,
-            Map<String, LinkedHashSet<String>> navSubs) {
+            Map<String, LinkedHashSet<String>> navSubs, Set<String> documents) {
         inner.putIfAbsent(path, ni.classFqn());
+        if (DocumentInstance.is(ni)) {
+            documents.add(path);
+        }
         pathClasses.computeIfAbsent(path, k -> new LinkedHashSet<>()).add(ni.classFqn());
         for (var pe : ni.properties().entrySet()) {
             TypedSpec v = Pipelines.unwrapToOne(pe.getValue());
             if (v instanceof TypedNewInstance sub) {
                 collectLeaves(top, path + "." + pe.getKey(), sub, rowVar, subs, inner, poisoned,
-                        pathClasses, navSubs);
+                        pathClasses, navSubs, documents);
                 continue;
             }
             Property p = ctx.findProperty(ni.classFqn(), pe.getKey()).orElse(null);
@@ -828,7 +833,8 @@ final class StackBuilder {
                 fields.put(k.substring(path.length() + 1), rebuildCtor(k, emb, row));
             }
         }
-        return new TypedNewInstance(innerFqn, fields, new ExprType(new Type.ClassType(innerFqn), one));
+        return new TypedNewInstance(innerFqn, fields, new ExprType(new Type.ClassType(innerFqn),
+                emb.documents().contains(path) ? optional : one));
     }
 
     // ------------------------------------------------------------------

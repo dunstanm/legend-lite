@@ -302,7 +302,7 @@ public final class Lowerer {
         return SqlSelect.starOf(new SqlSource.Cte(cte.name(), nextAlias(), cte.outputs()));
     }
 
-    /** The equalities standing as POSITIVE CONDITIONS ({@link #asCondition}), by node, while their condition is
+    /** The comparisons standing as POSITIVE CONDITIONS ({@link #asCondition}), by node, while their condition is
      *  lowered. */
     private final java.util.Set<TypedSpec> positiveConditions =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -358,11 +358,12 @@ public final class Lowerer {
         }
     }
 
-    /** The equalities reached from {@code condition} through {@code &&} and {@code ||} alone, each with how many
+    /** The comparisons reached from {@code condition} through {@code &&} and {@code ||} alone, each with how many
      *  times it is so reached. */
     private void countPositive(TypedSpec condition, java.util.IdentityHashMap<TypedSpec, int[]> out) {
         if (condition instanceof TypedNativeCall n) {
-            if (isFamily(n, com.legend.builtin.Comparisons.EQUAL) && n.args().size() == 2) {
+            if (isFamily(n, com.legend.builtin.Comparisons.EQUAL) && n.args().size() == 2
+                    || isFamily(n, NullSemantics.GUARDED)) {
                 out.computeIfAbsent(n, k -> new int[1])[0]++;
             } else if (isFamily(n, Pure.AT_BOOLEAN_AND) || isFamily(n, Pure.AT_BOOLEAN_OR)) {
                 n.args().forEach(a -> countPositive(a, out));
@@ -400,7 +401,8 @@ public final class Lowerer {
      * Here, because every position passes here: a window's column and a reducer's input never pass {@link #scalar}.
      */
     private SqlExpr written(TypedNativeCall call, List<SqlExpr> args) {
-        SqlExpr e = Scalars.lower(call, args, implementations);
+        SqlExpr e = Scalars.lower(positiveConditions.contains(call) && isFamily(call, NullSemantics.GUARDED)
+                ? NullSemantics.asTheirRowsHold(call) : call, args, implementations);
         if (e instanceof SqlExpr.Call erf && erf.fn() == SqlFn.ERF && !targetFor("erf").erf()) {
             return ErfFormula.of(erf.args().getFirst(), this::nextAlias);
         }

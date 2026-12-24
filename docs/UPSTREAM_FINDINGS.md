@@ -410,6 +410,13 @@ Quarantined as `stress::F8_SettlementTradeDerived`.
 
 ---
 
+**The model-to-model matrix (2026-12-24).** A Pure set's transform that does not read its value from the source alone, `if($src.notional > x, |'large',
+|'small')` or the constant `'deal'`, is computed for an object that is not there: `$x.view.kind` through a link that
+reaches nothing, or an object its set's `~filter` leaves out, answers `'deal'` where Pure has no object to transform.
+Pinned by five `stress::MXC_Band_*` and `MXC_Kind_*` services (quarantined); `KeptLinkKind` in
+`scripts/corpus/repro/m2m-nested-filter/` is the smallest.
+
+
 ## F9 — a table whose name is a reserved SQL word generates unquoted DDL
 
 **Severity: bug.** Legend accepts `Table ORDER` and the generated `CREATE TABLE` does not
@@ -1534,6 +1541,10 @@ do, so the parents with children are not reduced at all, and the parent with non
 
 `repro/collection-over-tomany/`.
 
+**The model-to-model matrix (2026-12-24).** `$x.views->filter(v|...)->size()` over a class mapped by a Pure set fails as it does over a relational one,
+for every way of computing the property the filter reads: thirteen `stress::MXC_*_Counted_*` services (quarantined).
+
+
 ## F44 — The projection spelling decides which database the query runs on
 
 One model, one mapping, one seed, one date, one connection declaring `type: DuckDB`:
@@ -1905,6 +1916,10 @@ a project had just been linked into the executable corpus, which changed what wa
 Repro: `repro/qualified-property-broken-chain/`,
 `scripts/corpus/probe_qualified_broken_chain.py`.
 
+**The model-to-model matrix (2026-12-24).** A Pure set's transform that adds text, `ref: $src.dealId + ':' + $src.currency`, answers `':'` for an object
+that is not there. Pinned by five `stress::MXC_Ref_*` and `MXC_Tag_*` services (quarantined).
+
+
 ## F55 — `graphFetch` of a sub-object mapped in an INCLUDED mapping dies at initialisation
 
     Mapping down::M ( include up::M   ... down::Root ... )
@@ -2233,6 +2248,11 @@ query, concatenate `left(1)` with `substr(1)`), `[$v, 7]->greatest()` and `least
 `VN_ToLowerFirstCharacter`, `VN_Greatest`, `VN_Least` and `VN_Between` (quarantined); each function's `VP_` and `VF_`
 over the required property pass.
 
+**The model-to-model matrix (2026-12-24).** The same through a model-to-model property: `$x.view.partyName->map(v|$v + '?')` answers `'?'` where the
+view, or its party, is absent. Pinned by `stress::MXC_PartyName_Compute_Plain_Same1`, `MXC_Status_Compute_Routed_Link1`
+and `MXC_DeskName_Project_Kept_Link2` (quarantined).
+
+
 ## F69 — On DuckDB, `regexpIndexOf` reports where the matched text first occurs, not where the match is
 
 **A wrong answer, silently.** Found 2026-10-28 by the improvement plan's Phase 4 adjudication. legend-engine defines
@@ -2405,6 +2425,11 @@ F6. Pinned by `stress::VC_MapSumTrades` (quarantined), whose six books with no t
 trades agree. Repro: `scripts/corpus/repro/sum-over-empty-to-many/` (`IsEmpty` passes; `MapSum` and `PathSum` fail on
 the parent with no children).
 
+**The model-to-model matrix (2026-12-24).** A transform `sliced: $src.slices.qty->sum()` answers null for a source with no slices, and a second layer's
+`$src.sliced + 1.0` stays null, so a total over it misses that 1. Pinned by four `stress::MXC_Sliced_*` services
+(quarantined).
+
+
 ## F83 — A literal list in a relational property mapping or join fails at test setup
 
 **Not a wrong answer: a construct that cannot execute.** Found 2026-10-29 by the improvement plan's Phase 7, which
@@ -2444,6 +2469,11 @@ which may be where the transform's read misses; that is observed, not traced in 
 `scripts/corpus/repro/m2m-derived-source-graphfetch/` (`DerivedTds` and `InlineGraph` pass; `DerivedGraph` answers
 null; `DerivedGraphInteger` fails).
 
+**The model-to-model matrix (2026-12-24).** A source's derived property that takes an argument, `tripled: $src.scaled(3.0)`, does not compile there: the
+Java legend-engine writes for the transform calls `src.getScaled(3.0)`, which the fetched source's class does not have
+("cannot find symbol"). Pinned by `stress::MXC_Tripled_Tree_KeptByDesk_Link1` (quarantined).
+
+
 ## F85 — In an M2M transform, `^Class(prop = a + b).prop` answers `a`
 
 **A wrong answer, silently.** Found 2026-10-30 by the improvement plan's Phase 5. A transform may instantiate a class
@@ -2471,6 +2501,10 @@ ModelChainConnection's not supported yet!"), so a merge over relational data has
 `stress::MX_PartyProfileTree` (quarantined), a merge of two Pure sets over two source classes of COUNTERPARTY joined
 on their key. Repro: `scripts/corpus/repro/m2m-merge-chain/` (`OneSet`, one of the sets alone, passes; `Merged` fails).
 
+**The model-to-model matrix (2026-12-24).** A union of two Pure sets over a `ModelChainConnection`, its own or one layer below, fails the same way in all 33
+services of the matrix's `Union` shape (quarantined).
+
+
 ## F87 — Projected over a ModelChainConnection, an M2M enumeration transform of an absent code answers ''
 
 **A wrong answer, silently.** Found 2026-10-30 by the improvement plan's Phase 5. An M2M enumeration transform,
@@ -2481,6 +2515,10 @@ transform into the source's SQL) answers the empty string. An unmapped code answ
 graph fetch raises ("Unmapped value: X"). Pinned by `stress::MX_PartyGrade` (quarantined), whose counterparty CP-0004
 has no rating; `MX_PartyGradeTree`, the same transform fetched, passes. Repro: `scripts/corpus/repro/m2m-absent-enum-tds/`
 (`RelationalTds` and `M2mGraph` pass; `M2mTds` answers '' for T3).
+
+**The model-to-model matrix (2026-12-24).** An object that is not there answers `''` for it too, not only an absent code
+(`stress::MXC_Role_Distinct_KeptByDesk_Link2`, quarantined).
+
 
 ## F88 — A relation-API projection over a class mapped from a grouped relation fails
 
@@ -2654,3 +2692,63 @@ PASS  CsvTdsMid / s / t
 ERROR CsvRelMid
       The system is trying to get an element at offset 1 where the collection is of size 1
 ```
+
+## F160 — A nested Pure set's `~filter` is applied to its parent, or not at all
+
+**A wrong answer, silently, or an error.** Found 2026-12-24 by the model-to-model matrix (`scripts/corpus/m2m_cross.py`).
+A class-typed property mapped with the parent's own source, `view: $src`, targets a Pure set that has a `~filter`.
+legend-pure answers no `view` for a parent whose source the filter leaves out, and keeps the parent; legend-engine does
+so in a graph fetch. Projected over a `ModelChainConnection`, legend-engine 4.145.0 writes the filter where it does
+not belong:
+
+- **A filter on the source's own columns** goes into the statement's `WHERE`, over the parent's row: `select "root".ID,
+  "root".ID as "v" from DEAL as "root" where "root".STATUS = 'DONE'`. The parents it leaves out disappear, and
+  `->filter(x|$x.view.id->isEmpty())`, which asks for exactly those, answers none.
+- **A filter through a link of the source** (`$src.desk.currency == 'USD'`) becomes a join back to the source with the
+  filter inside, and the columns are still read from the parent's row, so the filter does nothing: every parent has
+  its `view`. A constant transform is answered likewise through a to-one or a to-many link. Asked for `isEmpty()`,
+  through a comparison, in a group or a sort, it fails: "RootJoinTreeNode cannot be cast to JoinTreeNode", "Found 0
+  nodes to find", or a column of a join the statement does not have (`Column "desk_0.CURRENCY" not found`).
+
+Through a to-one or a to-many link to another source the first form is right: the filter is in the join. Pinned by 24
+`stress::MXC_*` services of the shapes `Kept`, `Routed` and `KeptByDesk` (quarantined). Repro:
+`scripts/corpus/repro/m2m-nested-filter/`, 24 services, 16 of which pass; its header lists the others.
+
+
+## F161 — A filter through a link to a class with a `~filter` drops the rows whose link reaches nothing
+
+**A wrong answer, silently.** Found 2026-12-24 by the model-to-model matrix, and there without one. `Deal.party` is a
+`[0..1]` association to a class whose relational set has a `~filter`. `Deal.all()->filter(x|$x.party.name != 'A')` keeps a
+deal with no party in legend-pure (`[] == 'A'` is false), and legend-engine 4.145.0 agrees when the class has no
+`~filter`. When it has one, the join is written without it and the filter goes beside the comparison: `... left outer
+join PARTY as "party_0" on ("root".PARTY = "party_0".ID) where "party_0".GONE = 'N' and "party_0".NAME is distinct from
+'A'`, which no row without a party passes. `!($x.party.name == 'A')` is written alike. `$x.party.name->isEmpty()` keeps
+the filter in the join and is right, but not when the name is a model-to-model transform over the link. Projected, the
+same comparison answers `true` for the row. Pinned by `stress::MXC_PartyName_Differs_Routed_Link1` and
+`MXC_PartyName_Absent_Included_Root1` (quarantined). Repro: `scripts/corpus/repro/filtered-link-not-equals/`, the same
+nine questions of an unfiltered class, which all pass, and of a filtered one, of which seven fail.
+
+
+## F162 — A count or a sum inside a model-to-model transform is written with no GROUP BY
+
+**A wrong answer, silently, or an error.** Found 2026-12-24 by the model-to-model matrix. A transform that counts or
+sums a to-many end of its source, `count: $src.slices->size()` or `total: $src.slices.qty->sum()`. legend-engine 4.145.0
+answers one form of it: the sum, read from the class itself (and null, not 0, over no slices: F82). The count, even
+there, and either of them through a to-one or a to-many link, is written as a plain aggregate over the whole
+statement: the database refuses it beside another column ("must be in the GROUP BY list"), in a filter ("Invalid use of
+aggregate function") or in a group, and alone it answers ONE row, the count or the sum over every object:
+`Ticket.all()->project([x|$x.view.count], ['v'])` answers 4 where three tickets have 2, 1 and 0. Some filters fail
+before the database ("no columns found when processing IsEmpty or IsNotEmpty"). Pinned by 15 `stress::MXC_Slices_*` and
+`MXC_Sliced_*` services (quarantined). Repro: `scripts/corpus/repro/m2m-aggregate-transform/`, 18 services, of which
+one passes.
+
+
+## F163 — Text added twice to a value read through a link fails
+
+**Not a wrong answer: a query that cannot run.** Found 2026-12-24 by the model-to-model matrix, and there without one.
+`$x.desk.name->map(n|$n + '!')->map(v|$v + '?')` fails at plan generation: "Execution error at (resource:
+/core_relational/relational/pureToSQLQuery/pureToSQLQuery.pure line:1656 column:56), Cannot cast a collection of size 0
+to multiplicity [1]" (`resolveTableAliasColumn`). So does the second addition over a derived property or a
+model-to-model transform that already added text to the name. One addition passes, and so do two over a column of the
+row itself. Pinned by `stress::MXC_DeskName_Compute_KeptByDesk_Link2` (quarantined). Repro:
+`scripts/corpus/repro/concat-of-concat-over-link/`, ten services, of which four fail.
