@@ -31,6 +31,7 @@ class DistinctMappingIntegrationTest {
             Class d::Joined { name: String[0..1]; firm: String[0..1]; }
             Class d::Host { id: Integer[1]; inner: d::Inner[0..1]; }
             Class d::Inner { name: String[0..1]; }
+            Class d::HostOfAJoin { name: String[0..1]; inner: d::Inner[0..1]; }
             Class d::Firm { fid: Integer[1]; firmName: String[0..1]; }
             Class d::Worker { name: String[0..1]; firm: d::Firm[0..1]; }
             Class d::ThroughAJoin { name: String[0..1]; }
@@ -90,6 +91,8 @@ class DistinctMappingIntegrationTest {
               d::Site[s2]: Relational { ~mainTable [d::DB]FIRM sid: [d::DB]FIRM.ID }
               *d::Routed: Relational { ~distinct ~mainTable [d::DB]PERSON
                 name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other'), sites[s1]: [d::DB]@PF, sites[s2]: [d::DB]@PI }
+              *d::HostOfAJoin: Relational { ~distinct ~mainTable [d::DB]PERSON
+                name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other'), inner ( name: [d::DB]@PF | [d::DB]FIRM.NAME ) }
               *d::Inlined: Relational { ~distinct ~mainTable [d::DB]PERSON name: concat([d::DB]PERSON.KIND, 'x'), inner() Inline[in1] }
               d::Inner[in1]: Relational { ~mainTable [d::DB]PERSON name: [d::DB]PERSON.KIND }
               d::Kind: EnumerationMapping K { STAFF: ['E', 'EX'], OTHER: ['C', 'D'] }
@@ -160,6 +163,43 @@ class DistinctMappingIntegrationTest {
         assertEquals("[[Cx], [Dx], [EXx], [Ex], [x]]", answer("d::Inlined.all()->project(~[name: x|$x.name])"));
         assertEquals("[[Cx, C], [Dx, D], [EXx, EX], [Ex, E], [x, null]]",
                 answer("d::Inlined.all()->project(~[name: x|$x.name, k: x|$x.inner.name])"));
+    }
+
+    /** Legend-engine answers two rows, other and staff, and cannot run the second query (register
+     *  distinct-embedded-line). */
+    @Test
+    @DisplayName("a join inside an embedded mapping counts by its key")
+    void byAnEmbeddedLinesJoin() {
+        assertEquals("[[other], [other], [other], [other], [staff]]",
+                answer("d::HostOfAJoin.all()->project(~[name: x|$x.name])"));
+        assertEquals("[[other, Acme], [other, Bolt], [other, Bolt], [other, null], [staff, Acme]]",
+                answer("d::HostOfAJoin.all()->project(~[name: x|$x.name, firm: x|$x.inner.name])"));
+    }
+
+    /** Legend-engine refuses each: "Store distinct not allowed in graph fetch flow" (register
+     *  distinct-set-graph-fetch). */
+    @Test
+    @DisplayName("a graph fetch gives an object for each distinct row, at the root and below it")
+    void fetchedAsObjects() {
+        assertEquals("[[{\"id\":100,\"name\":\"other\"}], [{\"id\":100,\"name\":\"staff\"}], [{\"id\":300,\"name\":\"other\"}]]",
+                fetched("d::Plain", "{id,name}"));
+        for (String[] owner : List.of(new String[] {"d::Worker", "firm"}, new String[] {"d::Person", "boss"})) {
+            String firm = "\"" + owner[1] + "\":";
+            assertEquals("[[{\"name\":\"other\"," + firm + "null}], [{\"name\":\"other\"," + firm + "{\"firmName\":\"Acme\"}}], "
+                    + "[{\"name\":\"other\"," + firm + "{\"firmName\":\"Bolt\"}}], [{\"name\":\"other\"," + firm
+                    + "{\"firmName\":\"Bolt\"}}], [{\"name\":\"staff\"," + firm + "{\"firmName\":\"Acme\"}}]]",
+                    fetched(owner[0], "{name," + owner[1] + "{firmName}}"), owner[0]);
+        }
+        assertEquals(3, Lean.run(MODEL, fetch("d::Firm", "{fid,staff{name}}"), "d::RT", connection).rows().size());
+    }
+
+    private String fetched(String type, String tree) {
+        return answer(fetch(type, tree));
+    }
+
+    private static String fetch(String type, String tree) {
+        String whole = "#{" + type + tree + "}#";
+        return type + ".all()->graphFetch(" + whole + ")->serialize(" + whole + ")";
     }
 
     @Test
