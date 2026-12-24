@@ -1,17 +1,29 @@
 package com.legend.compiler.spec;
 
+import com.legend.error.NotImplementedException;
+import com.legend.error.CompileKind;
 import com.legend.error.TypeInferenceException;
+import com.legend.model.ServiceDefinition;
 
+import com.legend.builtin.NativeFn;
+import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.PlatformTypes;
+import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.ExecutionContext;
+import com.legend.compiler.spec.typed.TypedCString;
+import com.legend.compiler.spec.typed.TypedEval;
 import com.legend.compiler.spec.typed.TypedFrom;
+import com.legend.compiler.spec.typed.TypedLambda;
+import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedPackageableRef;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.protocol.spec.AppliedFunction;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 /**
  * {@code from} (engine {@code FromChecker}) &mdash; binds a value to an execution
@@ -66,6 +78,11 @@ final class FromChecker {
         for (int i = 1; i < a.args().size(); i++) {
             if (a.args().get(i) instanceof TypedPackageableRef ref) {
                 refs.add(ref);
+                continue;
+            }
+            if (LetChecker.values(t, env).apply(a.args().get(i)) instanceof TypedNativeCall get
+                    && NativeFn.ResolverForm.of(get.callee().id()).orElse(null) == NativeFn.ResolverForm.ENVIRONMENT_GET) {
+                refs.addAll(ofEnvironment(t, get, LetChecker.values(t, env)));
                 continue;
             }
             if (a.args().get(i).info().type()
@@ -133,6 +150,59 @@ final class FromChecker {
             mapping = Optional.of(wmRef[0]);
         }
         return new TypedFrom(src, bound.withMapping(mapping).withRuntime(runtime), held, a.out());
+    }
+
+    /** What an execution environment holds under the key {@code get} reads, {@code environment->get(key)} or
+     *  {@code environment->get(masterKey, subKey)}: its mapping and its runtime (legend-engine's
+     *  {@code meta::legend::service::get}, in its words where the key names none). */
+    private static List<TypedPackageableRef> ofEnvironment(Typer t, TypedNativeCall get, UnaryOperator<TypedSpec> lets) {
+        if (!(lets.apply(get.args().get(0)) instanceof TypedPackageableRef named)) {
+            throw new NotImplementedException("an execution environment that is not named where it is read is not"
+                    + " supported yet");
+        }
+        List<ServiceDefinition.KeyedExecution> executions = t.model().findExecutionEnvironment(named.fullPath())
+                .orElseThrow().executions();
+        boolean grouped = !executions.isEmpty() && executions.get(0).masterKey() != null;
+        if (grouped != (get.args().size() == 3)) {
+            throw new TypeInferenceException(grouped ? CompileKind.ENVIRONMENT_SUBKEY_UNREAD
+                    : CompileKind.ENVIRONMENT_SUBKEY_UNKNOWN, List.of(named.fullPath()));
+        }
+        if (grouped) {
+            String master = key(get.args().get(1), named, lets);
+            executions = executions.stream().filter(e -> master.equals(e.masterKey())).toList();
+            if (executions.isEmpty()) {
+                throw new TypeInferenceException(CompileKind.ENVIRONMENT_KEY_UNKNOWN,
+                        List.of("master key", master, named.fullPath()));
+            }
+        }
+        String key = key(get.args().get(get.args().size() - 1), named, lets);
+        ServiceDefinition.KeyedExecution execution = executions.stream().filter(e -> key.equals(e.keyValue()))
+                .findFirst().orElseThrow(() -> new TypeInferenceException(CompileKind.ENVIRONMENT_KEY_UNKNOWN,
+                        List.of(grouped ? "sub key" : "key", key, named.fullPath())));
+        if (execution.mapping() == null || execution.runtime() == null) {
+            throw new NotImplementedException("the execution environment " + named.fullPath() + " gives '" + key
+                    + "' its runtime in place or by components, which is not supported yet");
+        }
+        return List.of(
+                new TypedPackageableRef(execution.mapping(), ExprType.one(new Type.ClassType(PlatformTypes.MAPPING))),
+                new TypedPackageableRef(execution.runtime(),
+                        ExprType.one(new Type.ClassType(PlatformTypes.PACKAGEABLE_RUNTIME))));
+    }
+
+    /** The key {@code written} is: a String, itself, through its let, or as a parameter's value bound at its declared
+     *  type ({@code {p: String[1]|$p}->eval('QA')}). */
+    private static String key(TypedSpec written, TypedPackageableRef environment, UnaryOperator<TypedSpec> lets) {
+        TypedSpec value = lets.apply(written);
+        while (value instanceof TypedEval eval && eval.args().size() == 1 && eval.fn() instanceof TypedLambda same
+                && same.body().size() == 1 && same.body().get(0) instanceof TypedVariable itself
+                && same.parameters().equals(List.of(itself.name()))) {
+            value = lets.apply(eval.args().get(0));
+        }
+        if (value instanceof TypedCString key) {
+            return key.value();
+        }
+        throw new NotImplementedException("the execution environment " + environment.fullPath()
+                + " is read by a key that is not a written String, which is not supported yet");
     }
 
     /** The reader of a runtime written over {@code model}'s functions and declared runtimes. */
