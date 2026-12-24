@@ -1599,6 +1599,10 @@ final class Typer {
             return new TypedPackageableRef(ref.fullPath(), ExprType.one(new Type.ClassType(
                     com.legend.compiler.element.type.PlatformTypes.PACKAGEABLE_RUNTIME)));
         }
+        if (ctx.findExecutionEnvironment(ref.fullPath()).isPresent()) {
+            return new TypedPackageableRef(ref.fullPath(), ExprType.one(new Type.ClassType(
+                    com.legend.compiler.element.type.PlatformTypes.EXECUTION_ENVIRONMENT)));
+        }
         // a CONNECTION element stays Any[1] — the prelude carries no
         // PackageableConnection; its typing is owed with the connection natives
         if (ctx.isExecutionContextElement(ref.fullPath())) {

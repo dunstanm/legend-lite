@@ -3,13 +3,13 @@
 
 == coverage
 reference functions	12380
-our functions	16713
-our bodies typed	17818
-our bodies FAILED	940
+our functions	16712
+our bodies typed	17816
+our bodies FAILED	941
 our sources DROPPED	4
 functions in both	12036
 reference only	344
-ours only	4677
+ours only	4676
 reference typed, we FAILED	804
 
 == buckets
@@ -149,6 +149,7 @@ meta::json::toJsonBeta_Any_MANY__String_1_
 meta::json::toJsonNative_Any_MANY__JSONSerializationConfig_1__String_1_
 meta::json::toPrettyJSONString_JSONElement_1__Integer_1__String_1_
 meta::legend::service::assignValueInFunctionDefinitionForKey_FunctionDefinition_1__String_1__FunctionDefinition_1_
+meta::legend::service::metamodel::SingleExecutionParameters$prop$rebuildRuntime_SingleExecutionParameters_1__String_1__Runtime_1_
 meta::protocols::pure::v1_18_0::invocation::execution::execute::processCSV_M2M_String_1__Class_1__JSONObject_1__Pair_1_
 meta::protocols::pure::v1_18_0::transformation::fromPureGraph::buildBasePureModelFromMappingStr_String_1__Extension_MANY__String_1_
 meta::protocols::pure::v1_18_0::transformation::fromPureGraph::buildBasePureModelFromPackageStr_String_1__Extension_MANY__String_1_

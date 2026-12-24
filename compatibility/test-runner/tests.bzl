@@ -57,6 +57,7 @@ COMPAT_TEST_SRCS = [
     "src/test/java/com/legend/integration/RelationToOneGuardEdgeTest.java",
     "src/test/java/com/legend/integration/ServiceTestDocumentsTest.java",
     "src/test/java/com/legend/integration/ServiceTestExecutionsTest.java",
+    "src/test/java/com/legend/integration/ServiceTestOwnRuntimeTest.java",
     "src/test/java/com/legend/integration/ServiceTestParametersTest.java",
     "src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java",
     "src/test/java/com/legend/integration/ServiceTestRelationRowsTest.java",
