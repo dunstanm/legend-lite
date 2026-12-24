@@ -11,7 +11,11 @@ executions by key runs a test over each execution whose key the test names, and 
 legend-engine's `ServiceTestRunner` does; the test's one result is the first run that does not pass, its key in the
 reason. Legend-engine reports a result a key; a test passes in lite where all of its pass there.
 
-**Refused by name.** Keys that name no execution (legend-engine runs nothing and reports nothing), and a service whose
+A suite's data is taken by the id the runtime gives the connection, or by the connection's own name. An id the runtime
+does not have is another execution's data and is left alone, as legend-engine leaves it; before, a runtime of one
+connection took it in place of its own.
+
+**Refused by name.** A suite that gives data to none of the runtime's connections. Keys that name no execution (legend-engine runs nothing and reports nothing), and a service whose
 executions are an execution environment's.
 
 **Tests.** `ServiceTestExecutionsTest`, its verdicts legend-engine's.

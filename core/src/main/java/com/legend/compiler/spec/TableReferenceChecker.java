@@ -51,7 +51,9 @@ final class TableReferenceChecker {
         // The names as the MODEL keeps them: bare, the quotes a spelling. The #>{db."my s"."my t"}#
         // desugar carries its parts as written (upstream keeps them quoted and compares the text);
         // they are read here as relational identifiers, as the Database declared them.
+        // (a name with no quote in it is its own parts, each bare as written)
         String tableBare = n == 3 ? com.legend.model.RelationalIdentifier.bare(tableName.value())
+                : tableName.value().indexOf('"') < 0 ? tableName.value()
                 : String.join(".", com.legend.model.RelationalIdentifier.parts(tableName.value()).stream()
                         .map(com.legend.model.RelationalIdentifier::bare).toList());
         String name = tableBare;
@@ -134,7 +136,7 @@ final class TableReferenceChecker {
                 // a TABULAR FUNCTION is read as a call; the table's and its schema's names declared quoted are
                 // carried to the scan as data (NameQuoting); its declared primary key (KeyedCounts)
                 n == 2, null, typed.quotedColumns(), typed.function(), typed.storedTypes(), typed.quoted(),
-                typed.schemaQuoted(), typed.key());
+                typed.schemaQuoted(), typed.key(), dbRef.fullPath());
     }
 
     /**
