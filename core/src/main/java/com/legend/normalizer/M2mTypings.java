@@ -399,10 +399,11 @@ final class M2mTypings {
                 }
                 continue;
             }
-            // a line read through a Binding: the set's function leaves the property out (MappingNormalizer
-            // .putRelationCols), so this program alone reads its column, whatever the property is (an association's
+            // a line whose Binding lite does not read through: the set's function leaves the property out
+            // (MappingNormalizer.putRelationCols), so this program alone reads its column, whatever the property is (an association's
             // end too: legend-engine's MappingValidator checks every line's multiplicity, a transformer's included)
-            boolean ownRead = c.binding() != null;
+            boolean ownRead = c.binding() != null
+                    && BoundDocument.readClass(ownerFqn, c.property(), c.binding(), model) == null;
             Multiplicity mult = ownRead ? multiplicity(owner, c.property(), model)
                     : model.knowledge().propertyMultiplicity(owner, c.property());
             if (!(mult instanceof Multiplicity.Concrete declared)) {
