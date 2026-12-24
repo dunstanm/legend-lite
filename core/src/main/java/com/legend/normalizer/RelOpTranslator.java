@@ -437,10 +437,9 @@ final class RelOpTranslator {
             @com.legend.base.Nullable Variable rowBindOrNull,
             PipelineView pipeline) {
         return switch (op) {
-            // coalesce([a, b]) is coalesce(a, b), a list holding no absent value; so are the greatest and the least
+            // coalesce([a, b]) is coalesce(a, b): a list holds no absent value, so it cannot be written as one
             case RelationalOperation.FunctionCall call
-                    when (dyna(call) == DynaFn.COALESCE || dyna(call) == DynaFn.GREATEST
-                            || dyna(call) == DynaFn.LEAST) && call.args().size() == 1
+                    when dyna(call) == DynaFn.COALESCE && call.args().size() == 1
                     && call.args().get(0) instanceof RelationalOperation.ArrayLiteral list ->
                     translate(new RelationalOperation.FunctionCall(call.name(), list.elements()), tableScope,
                             targetVarOrNull, rowBindOrNull, pipeline);
