@@ -44,9 +44,8 @@ final class BoundDocument {
         if (binding == null || !model.isJsonBinding(binding)) {
             return null;
         }
-        ClassDefinition declaring = MissProbe.knownMiss(model.knowledge().hierarchyClass(owner));
-        ClassDefinition.PropertyDefinition p = declaring == null ? null
-                : model.knowledge().propertyDef(declaring, property);
+        ClassDefinition.PropertyDefinition p = model.knowledge().propertyDef(
+                model.knowledge().lineage(owner).get(0), property);
         return p != null && toOne(p) && p.type() instanceof TypeExpression.NameRef type
                 && model.findClass(type.name()).isPresent()
                 && !keys(type.name(), new CString(""), new HashSet<>(), model).isEmpty() ? type.name() : null;
