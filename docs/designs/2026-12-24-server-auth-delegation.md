@@ -165,7 +165,8 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
    token, and a page has to get the token and carry it. *Or Kerberos first:* a browser sends the ticket by itself, a
    Postgres of one's own takes it, and it is legend-engine's own way. Downside: Postgres only; the server needs a key
    and the right to be delegated to; because the browser sends it by itself, the server's list of pages is all that
-   keeps another page from using it; its test needs a Kerberos server in the build, a test-only jar.
+   keeps another page from using it; its test needs a Kerberos server in the build (a test-only jar) and another
+   Postgres than the tests' own, which is built without Kerberos.
 2. **A token is checked by the database alone** (recommended). Downside: a bad token costs a refused sign-in, not a
    cheap refusal at the server; routes that reach no database (compile, plan, saved queries) stay as open as they are,
    and their user stays `anonymous`. *Or lite checks it first,* against the single sign-on's keys: every route is
@@ -195,7 +196,8 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 ## What it will not do
 
 - **Sign in as a shared account,** or switch a shared session to a user. **Decide who may read what:** the database's
-  own grants and views do. **Say what a deployed view or function writes** for `currentUserId()`: step 3's page does.
+  own grants and views do. **Say what a deployed view or function writes** for `currentUserId()`: that is step 3's
+  to say, and until its page does, `deploy` refuses one by name.
 - **Check, make or renew a token, or show a sign-in page.** A page or a script brings its token.
 - **Turn a ticket into a token.** A company on Kerberos alone reaches Postgres; for Snowflake, BigQuery and Databricks
   its people bring a token.
@@ -229,7 +231,8 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
   - the token is in no plan, no line of the query log and no error.
 - **How the two users sign in there.** With tokens: each user's token is her password, as on a managed Postgres, and
   nothing new is needed. With tickets: a Kerberos server started by the test (a test-only jar, on the user's word),
-  and a Postgres built with Kerberos, which the one here is and the tests' own has yet to be shown to be.
+  and a Postgres built with Kerberos. The one on this machine is; the tests' own is not (looked: its program holds no
+  Kerberos code), so that test needs another build of Postgres as well.
 - **What a cloud test account with one user can show:** on BigQuery, that a statement runs as its token's account and
   that BigQuery refuses a bad token (both seen today). On Snowflake as it is, nothing of a token's sign-in: the test
   role has no right to make an integration (looked, 2026-12-24). With one integration, which Snowflake lets name a test
@@ -248,6 +251,8 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 5. **The Snowflake test account** may be given one integration and a second user by its administrator: assumed no until
    said, and phase 3 waits for it.
 6. **Where a page gets its token:** assumed from whatever hosts the page, which hands it over; lite builds no sign-in.
+7. **A deployed view or function** refuses `currentUserId()` by name today (#562). Assumed from your words above: it
+   is to answer its reader. That is step 3's to build, by an amendment of its own page; no phase of this page does it.
 
 ## Tier and landing
 
