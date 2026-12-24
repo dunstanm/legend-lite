@@ -2807,6 +2807,17 @@ it is distinct by less than the mapping says: two rows that differ by the embedd
 line and answers both. Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the model of
 `DistinctMappingIntegrationTest` (`d::Host`, `d::Inlined`) and two more with a join inside the embedded mapping.
 
+## F142 — In a union, a set reads the line it replaced of the set it extends
+
+**A wrong answer, silently.** A set that `extends` another and maps a property its parent maps replaces the parent's
+line (legend-pure's `allPropertyMappings`), and legend-engine 4.145.0 answers so for the set on its own. In a union that
+also holds the parent, or another set that inherits the parent's line, the set reads both lines. With `[xBase]` mapping
+`site[site1]: @Person_Firm2`, `[x1] extends [xBase]` mapping `site[site2]: @Person_Firm` and the class's root
+`union(x1, xBase)`, the rows of `x1` are 1 London, 2 Paris, 4 London (its own line) and 1 Bond, 2 Acme, 3 Bond (its
+parent's). In a union beside an unrelated set its own line stands alone. Run on 2026-12-24 by
+`//tools/engine-runner:testable` at the pin, on the model of `ExtendedSetOverridesTest`. Lite's own line stands alone in
+each (register: childs-line-in-a-union).
+
 ## F160 — A nested Pure set's `~filter` is applied to its parent, or not at all
 
 **A wrong answer, silently, or an error.** Found 2026-12-24 by the model-to-model matrix (`scripts/corpus/m2m_cross.py`).
