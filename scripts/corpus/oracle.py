@@ -375,7 +375,9 @@ def _value(c: Corpus, data, row, root: str, path: list[str], args=(), func=None,
             prefix, _t = c.owner_hops(root, path[:-1])
             base = walk(c, data, row, prefix)
         # As a call nested in another is: one rule for an ARRAY argument, spread for coalesce alone
-        return _arg_value(c, data, base, owner, path[-1], ("call", (fn, fnargs)))
+        value = _arg_value(c, data, base, owner, path[-1], ("call", (fn, fnargs)))
+        mapping = c.enum_props.get((owner, path[-1]))
+        return c.enum_maps[mapping].get(value) if mapping and value is not None else value
     chain = c.chains.get((owner, path[-1]))
     if chain is not None:
         return _chain_value(c, data, row, root, path, chain)
@@ -1099,6 +1101,11 @@ IMPL = {
     "isNotNull": lambda vals: vals[0] is not None,
     "isEmpty": lambda vals: vals[0] is None,
     "isNotEmpty": lambda vals: vals[0] is not None,
+    # The arm the first true condition chooses, else the last. A value only where its arm is chosen, so the store's
+    # sqlNull(), an arm like any other, answers nothing there.
+    "sqlNull": lambda vals: None,
+    "if": lambda vals: vals[1] if vals[0] else vals[2],
+    "case": lambda vals: next((v for w, v in zip(vals[0:-1:2], vals[1:-1:2]) if w), vals[-1]),
     "coalesce": lambda vals: next((v for v in vals if v is not None), None),
 
     # ---- boolean ---------------------------------------------------------------------

@@ -138,6 +138,17 @@ final class RelOpTranslator {
         return new AppliedProperty(base, column);
     }
 
+    /** A value a property maps to, or one a {@code case} or an {@code if} chooses. The store's {@code sqlNull()} is no
+     *  value there, Pure's {@code []}: read as the instance of a class it is declared to answer, it gives the choice no
+     *  type but {@code Any}, whose value is a document and whose null is one too. */
+    static ValueSpecification value(RelationalOperation op, Map<String, ValueSpecification> tableScope,
+            @com.legend.base.Nullable ValueSpecification targetVarOrNull,
+            @com.legend.base.Nullable Variable rowBindOrNull, PipelineView pipeline) {
+        return op instanceof RelationalOperation.FunctionCall call && dyna(call) == DynaFn.SQL_NULL
+                ? new PureCollection(List.of())
+                : translate(op, tableScope, targetVarOrNull, rowBindOrNull, pipeline);
+    }
+
     /**
      * DYNA-WIDE MULTIPLICITY CONVENTION: inside a dynafunction call's
      * ARGUMENTS, a column reference is an SQL scalar — nullable and
@@ -148,17 +159,6 @@ final class RelOpTranslator {
      * Comparisons/logical ops do NOT route here — their optionality
      * semantics are their own.
      */
-    /** A value a {@code case} or an {@code if} chooses. The store's {@code sqlNull()} is no value there, Pure's
-     *  {@code []}: read as the instance of a class it is declared to answer, it gave the choice no type but {@code Any},
-     *  whose value is a document and whose null is one too. */
-    private static ValueSpecification branch(RelationalOperation op, Map<String, ValueSpecification> tableScope,
-            @com.legend.base.Nullable ValueSpecification targetVarOrNull,
-            @com.legend.base.Nullable Variable rowBindOrNull, PipelineView pipeline) {
-        return op instanceof RelationalOperation.FunctionCall call && dyna(call) == DynaFn.SQL_NULL
-                ? new PureCollection(List.of())
-                : translate(op, tableScope, targetVarOrNull, rowBindOrNull, pipeline);
-    }
-
     private static List<ValueSpecification> translateArgs(
             RelationalOperation.FunctionCall call,
             Map<String, ValueSpecification> tableScope,
@@ -417,13 +417,13 @@ final class RelOpTranslator {
                     // the relational 'case' dynafunction:
                     // case(c1, v1 [, c2, v2 ...], default) — pure spells it
                     // as nested if(cond, {|then}, {|else})
-                    ValueSpecification tail = branch(
+                    ValueSpecification tail = value(
                             call.args().get(call.args().size() - 1),
                             tableScope, targetVarOrNull, rowBindOrNull, pipeline);
                     for (int i = call.args().size() - 3; i >= 0; i -= 2) {
                         ValueSpecification cond = translate(call.args().get(i),
                                 tableScope, targetVarOrNull, rowBindOrNull, pipeline);
-                        ValueSpecification then = branch(call.args().get(i + 1),
+                        ValueSpecification then = value(call.args().get(i + 1),
                                 tableScope, targetVarOrNull, rowBindOrNull, pipeline);
                         tail = Calls.platform("if", List.of(cond,
                                 new LambdaFunction(List.of(), List.of(then)),
@@ -576,10 +576,10 @@ final class RelOpTranslator {
                             translate(call.args().get(0), tableScope, targetVarOrNull,
                                     rowBindOrNull, pipeline),
                             new LambdaFunction(List.of(), List.of(
-                                    branch(call.args().get(1), tableScope, targetVarOrNull,
+                                    value(call.args().get(1), tableScope, targetVarOrNull,
                                             rowBindOrNull, pipeline))),
                             new LambdaFunction(List.of(), List.of(
-                                    branch(call.args().get(2), tableScope, targetVarOrNull,
+                                    value(call.args().get(2), tableScope, targetVarOrNull,
                                             rowBindOrNull, pipeline)))));
             case RelationalOperation.FunctionCall call
                     when (dyna(call) == DynaFn.OR || dyna(call) == DynaFn.AND)

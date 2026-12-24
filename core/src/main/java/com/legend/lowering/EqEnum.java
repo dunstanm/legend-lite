@@ -28,6 +28,10 @@ final class EqEnum {
             com.legend.compiler.spec.typed.TypedSpec ta,
             com.legend.compiler.spec.typed.TypedSpec tb,
             SqlExpr a, SqlExpr b) {
+        if (!enumeration(ta) && !enumeration(tb)) {
+            // a String's own CASE, of a decode's shape: its value is what it answers, never the column it reads
+            return null;
+        }
         SqlExpr lit = b instanceof SqlExpr.StringLit ? b
                 : a instanceof SqlExpr.StringLit ? a : null;
         if (lit != null) {
@@ -86,6 +90,10 @@ final class EqEnum {
             }
         }
         return match != null ? match : new SqlExpr.BoolLit(false);
+    }
+
+    private static boolean enumeration(com.legend.compiler.spec.typed.TypedSpec t) {
+        return t.info().type() instanceof com.legend.compiler.element.type.Type.EnumType;
     }
 
     /** Same (source literal -> name) rows, in order — one enum mapping

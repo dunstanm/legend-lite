@@ -17,7 +17,8 @@ while nothing could detect it behaving wrongly (report §3's ○ rows, §8's unu
              chain; and the merge operation, projected. legend-engine's router reads a merge as its sets, a
              union's way (router_operations.pure), each row absent where its own set maps nothing; it merges
              instances only in an M2M graph fetch, and a graph fetch over these relational sets fails at plan
-             generation, so none is written. The classes reached carry a profile of the corpus's own.
+             generation, so none is written; and a case's arm that is the store's sqlNull() (UO_Arm*). The classes reached carry a
+             profile of the corpus's own.
   UJ_        the joins no mapping used (report §8), each mapped and followed: both ends of the products' and the
              counterparty's associations (declared and never mapped), of new ones over the back office's, the OTC
              trades' and core-fx's joins (89-join-links.pure), an issuer's country through the hop HIER_COUNTRY was
@@ -28,7 +29,7 @@ while nothing could detect it behaving wrongly (report §3's ○ rows, §8's unu
 from __future__ import annotations
 
 import dense_mapping
-from query import Pred, Proj, Spec, apply_temporal
+from query import DateArg, EnumArg, Pred, Proj, Spec, apply_temporal
 
 DENSE_MAPPING = "stress::DenseMapping"
 # store -> (the flat side's mapping and runtime, DenseMapping's runtime, the connection id, its ###Data): the corpus
@@ -71,6 +72,7 @@ def dense_pairs(c, tables) -> list[tuple[Spec, Spec]]:
 
 # (mapping, runtime) of each Operation form's services
 OPERATIONS = "surface::OperationSurface", "surface::OpRT"
+ARMS = "surface::ArmSurface", "surface::ArmRT"
 INHERITANCE = "surface::InheritanceSurface", "surface::InheritanceRT"
 MERGE = "surface::LastSurface", "surface::LastRT"
 # database -> (its ###Data element, the connection id its runtimes give it): written into 99-unreached-services.pure
@@ -121,6 +123,36 @@ def downcasts() -> list[Spec]:
     return out
 
 
+# a kind of value -> what its two properties, `<kind>Else` and `<kind>Then`, are compared with
+ARM_VALUES = {"num": 10, "note": "alpha", "day": DateArg("2024-01-02"), "kind": EnumArg("surface::OpArmKind", "CHOSEN")}
+
+
+def arms() -> list[Spec]:
+    """A `case` or an `if` whose arm is the store's sqlNull(): absent where that arm is chosen, as any other absent
+    value is, whichever arm it is and whatever kind the other holds -- read, tested, compared, sorted and grouped."""
+    cls, db = "surface::OpArm", "surface::OpDB"
+    both = [k + arm for k in ARM_VALUES for arm in ("Else", "Then")]
+    every = ["k"] + both + ["numIf", "numNested", "never"]
+    out = [_op("ArmAll", "sqlNull() in the last arm and in the first, over a number, a text, a date and an "
+                         "enumeration; in an `if`; in a nested case; and a property that is always sqlNull().", cls,
+               ARMS, db, every),
+           _op("ArmAllTds", "The same columns as a TDS.", cls, ARMS, db, every, paradigm="tds")]
+    for prop in both:
+        short, value = prop[0].upper() + prop[1:], ARM_VALUES[prop[:-4]]
+        what = f"{prop} (a value in one arm, sqlNull() in the other)"
+        empty = _op(f"Arm{short}Empty", f"The rows whose {what} is absent.", cls, ARMS, db, ["k"],
+                    filters=[Pred([prop], "isEmpty")])
+        equal = _op(f"Arm{short}Equal", f"The rows whose {what} equals one value.", cls, ARMS, db, ["k"],
+                    filters=[Pred([prop], "==", value)])
+        group = _op(f"Arm{short}Group", f"The rows counted by {what}: the absent ones one group.", cls, ARMS, db,
+                    ["k", prop])
+        group.group_by, group.aggs = [prop], [("rows", "k", "count")]
+        ordered = _op(f"Arm{short}Sort", f"The rows sorted by {what}.", cls, ARMS, db, ["k", prop])
+        ordered.sort = [(prop, False), ("k", False)]
+        out += [empty, equal, group, ordered]
+    return out
+
+
 def operations() -> list[Spec]:
     op, vehicle, code, link, merged = ("surface::Op", "surface::OpVehicle", "surface::OpCode", "surface::OpLink",
                                        "surface::MergeTgt")
@@ -140,6 +172,7 @@ def operations() -> list[Spec]:
         _op("InheritanceTree", "inheritance(), fetched as a graph.", vehicle, INHERITANCE, ops_db,
             ["k", "label"], graph=True),
         *downcasts(),
+        *arms(),
         _op("LiteralListCoalesce", "A literal list as coalesce's one argument, `coalesce([V, K])`: the key where "
                                    "the value is absent.", code, OPERATIONS, ops_db, ["k", "firstOf"]),
         _op("LiteralListIn", "A literal list `in` tests against, `in(K, ['OB-0001', 'OB-0004'])`.", code, OPERATIONS,
