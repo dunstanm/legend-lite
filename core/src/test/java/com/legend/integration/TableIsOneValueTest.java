@@ -25,7 +25,6 @@ class TableIsOneValueTest {
     private static final String MODEL = """
             ###Pure
             Class nd::Deal { k: String[1]; }
-            function nd::pick<T>(x: T[*]): T[0..1] { $x->first() }
             ###Relational
             Database nd::DB ( Table T ( K VARCHAR(8) PRIMARY KEY ) )
             ###Mapping
@@ -58,8 +57,18 @@ class TableIsOneValueTest {
         }
     }
 
+    /** A generic function, apart from the model: legend-engine's grammar reads no type parameter on a function. */
+    private static final String PICK = """
+            ###Pure
+            function nd::pick<T>(x: T[*]): T[0..1] { $x->first() }
+            """;
+
     private String rows(String query) {
-        return Lean.run(MODEL, query, "nd::RT", connection).rows().toString();
+        return rows(MODEL, query);
+    }
+
+    private String rows(String model, String query) {
+        return Lean.run(model, query, "nd::RT", connection).rows().toString();
     }
 
     @Test
@@ -98,12 +107,12 @@ class TableIsOneValueTest {
     @Test
     void itIsTheTableHoweverTheCallIsReached() {
         for (String table : TABLES) {
-            assertEquals("[[a], [b], [c]]", rows(table + "->nd::pick()"), table);
+            assertEquals("[[a], [b], [c]]", rows(MODEL + PICK, table + "->nd::pick()"), table);
             assertEquals("[[a], [b], [c]]", rows("{|let i = 0; " + table + "->at($i);}"), table);
             assertEquals("[[a], [b], [c]]", rows("{|let t = " + table + "; $t->first();}"), table);
         }
         // and its rows' first is one row, reached the same ways
-        assertEquals("[[a]]", rows(TABLES.get(0) + ".rows->nd::pick()"));
+        assertEquals("[[a]]", rows(MODEL + PICK, TABLES.get(0) + ".rows->nd::pick()"));
         assertEquals("[[a]]", rows("{|let r = " + TABLES.get(0) + ".rows; $r->first();}"));
         assertEquals("[[b]]", rows("{|let i = 1; " + TABLES.get(0) + ".rows->at($i);}"));
     }
