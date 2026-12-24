@@ -51,7 +51,8 @@ final class MappingClosures {
     private final ModelBuilder model;
     private final Map<String, LegacyMappingDefinition> surfaces = new HashMap<>();
     private final Map<String, Closure> closures = new HashMap<>();
-    private @com.legend.base.Nullable List<RuntimeDefinition> jsonRuntimes;
+    /** The runtimes that bind a JSON connection, in the model's order: read once for every mapping's surface. */
+    private final List<RuntimeDefinition> jsonRuntimes;
 
     /** An include naming a mapping the model has not: the model's error, in legend-engine's words
      *  ({@code PureModel.getMapping}). */
@@ -62,6 +63,7 @@ final class MappingClosures {
 
     private MappingClosures(ModelBuilder model) {
         this.model = model;
+        this.jsonRuntimes = model.runtimes().filter(rd -> !rd.jsonConnections().isEmpty()).toList();
     }
 
     static MappingClosures of(ModelBuilder model) {
@@ -96,19 +98,9 @@ final class MappingClosures {
         return model.findLegacyMapping(path).map(this::surface);
     }
 
-    /** The runtimes that bind a JSON connection, in the model's order: read once for every mapping's surface. */
-    private List<RuntimeDefinition> jsonRuntimes() {
-        List<RuntimeDefinition> known = jsonRuntimes;
-        if (known == null) {
-            known = model.runtimes().filter(rd -> !rd.jsonConnections().isEmpty()).toList();
-            jsonRuntimes = known;
-        }
-        return known;
-    }
-
     private LegacyMappingDefinition withJsonIdentitySets(LegacyMappingDefinition md) {
         List<ClassMapping> updated = null;
-        for (RuntimeDefinition rd : jsonRuntimes()) {
+        for (RuntimeDefinition rd : jsonRuntimes) {
             if (!rd.mappings().contains(md.qualifiedName())) {
                 continue;
             }
