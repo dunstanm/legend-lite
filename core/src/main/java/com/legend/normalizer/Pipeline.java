@@ -73,20 +73,24 @@ final class Pipeline {
     /** The lifted view bodies every hop onto a view reads (E.5, LiftedViews). */
     final LiftedViews views;
 
-    Pipeline(ValueSpecification expr, MappingLedger ledger, LiftedViews views) {
-        this(expr, ledger, false, views);
+    /** The section the pipeline's text is written in: the mapping's, or a view's database's. */
+    final SynthesizedNames.Section names;
+
+    Pipeline(ValueSpecification expr, MappingLedger ledger, LiftedViews views, SynthesizedNames.Section names) {
+        this(expr, ledger, false, views, names);
     }
 
     private Pipeline(ValueSpecification expr, @com.legend.base.Nullable MappingLedger ledger,
-            boolean view, LiftedViews views) {
+            boolean view, LiftedViews views, SynthesizedNames.Section names) {
         this.expr = expr;
         this.ledgerOrNull = view ? null : java.util.Objects.requireNonNull(ledger, "ledger");
         this.views = java.util.Objects.requireNonNull(views, "views");
+        this.names = java.util.Objects.requireNonNull(names, "names");
     }
 
     /** A VIEW's relation pipeline: physical hops only, no ledger. */
-    static Pipeline forView(ValueSpecification expr, LiftedViews views) {
-        return new Pipeline(expr, null, true, views);
+    static Pipeline forView(ValueSpecification expr, LiftedViews views, SynthesizedNames.Section names) {
+        return new Pipeline(expr, null, true, views, names);
     }
 
     MappingLedger ledger() {
@@ -125,6 +129,9 @@ final class Pipeline {
             @Override public boolean expandsMapping() {
                 // a mapping's pipeline carries its ledger; a view's (the lift, E.5) none
                 return ledgerOrNull != null;
+            }
+            @Override public SynthesizedNames.Section names() {
+                return names;
             }
         };
     }
