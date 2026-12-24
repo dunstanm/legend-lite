@@ -392,6 +392,22 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
+    @DisplayName("an object nested in the JSON is empty where the record has none and where it is null")
+    void aNestedObjectThatIsNullIsEmpty() {
+        String model = """
+                ###Pure
+                Class m::Firm { name: String[1]; }
+                Class m::Order { id: Integer[1]; firm: m::Firm[0..1]; }
+                Class m::Line { id: Integer[1]; none: Boolean[1]; some: Boolean[1]; }
+                ###Mapping
+                Mapping m::Lines ( m::Line: Pure { ~src m::Order
+                  id: $src.id, none: $src.firm->isEmpty(), some: $src.firm->isNotEmpty() } )
+                """ + runtime("R", "m::Lines", "m::Order", "[{\"id\":1,\"firm\":{\"name\":\"F\"}},{\"id\":2,\"firm\":null},{\"id\":3}]");
+        assertEquals(List.of(List.of(1L, false, true), List.of(2L, true, false), List.of(3L, true, false)), Lean.run(model,
+                "m::Line.all()->project(~[id: x|$x.id, none: x|$x.none, some: x|$x.some])", "m::R", connection).rows());
+    }
+
+    @Test
     @DisplayName("a transform that reads through a list of objects in the JSON is refused by name, at any depth")
     void aReadThroughAListOfObjectsIsRefused() {
         String model = """

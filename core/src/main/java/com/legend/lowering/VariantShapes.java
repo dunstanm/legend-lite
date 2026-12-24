@@ -3,6 +3,8 @@
 
 package com.legend.lowering;
 
+import com.legend.compiler.element.type.ExprType;
+import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedCast;
@@ -65,7 +67,7 @@ final class VariantShapes {
     /** {@code $x.payload->get('person')->to(@Person)->isEmpty()}: EMPTINESS of a
      *  class conversion of a VARIANT. The conversion never materializes — the
      *  value is empty exactly when the JSON node is NULL (a missing key, a JSON
-     *  null); the engine's DuckDB adapter passes these (PCT composition tests).
+     *  null), which is when it has no text; the engine's DuckDB adapter passes these (PCT composition tests).
      *  The materialized to(@Class) VALUE stays its verbatim refusal (CastPolicy). */
     static boolean emptinessOverClassCast(com.legend.compiler.spec.typed.TypedNativeCall n) {
         return (Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY) || Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_NOT_EMPTY))
@@ -78,7 +80,8 @@ final class VariantShapes {
             java.util.function.Function<TypedSpec, SqlExpr> scalar) {
         TypedCast vc = (TypedCast) n.args().get(0);
         return SqlExpr.Call.of(Lowerer.isFamily(n, com.legend.builtin.Pure.AT_COLLECTION_IS_EMPTY) ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL,
-                scalar.apply(vc.source()));
+                scalar.apply(new TypedCast(vc.source(), Type.Primitive.STRING,
+                        new ExprType(Type.Primitive.STRING, Multiplicity.Bounded.ZERO_ONE), TypedCast.PURE_CAST)));
     }
 
     static @com.legend.base.Nullable TypedCast variantCastBase(TypedSpec spec) {
