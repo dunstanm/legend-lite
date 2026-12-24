@@ -12,7 +12,8 @@ ruling of 2026-11-28, "Yes fix all map family"); a navigation to many was left o
 `map-over-no-value`).
 
 **What is left.** A map over the objects themselves (`$x.tasks->map(t|'a ' + $t.title->toOne())`, `$x.tasks->map(t|1)`)
-still answers for a person with no tasks, and the second answers one row for two tasks. So does
+still answers for a person with no tasks, and the second answers one row for two tasks,
+where legend-engine answers two. So does
 a map over `distinct()` of a navigation.
 
 **Test.** `MapOverNoElementIntegrationTest`.
