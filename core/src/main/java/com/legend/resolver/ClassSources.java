@@ -1005,6 +1005,16 @@ public final class ClassSources {
                     + ctx.mappingPoison(mappingFqn, classFqn).map(r -> " (" + r + ")").orElse(""), classFqn);
         }
 
+        // the set the normalizer made of a runtime's JSON connection holds that runtime's document: another one the
+        // context gives the class is read in its place
+        if (binding instanceof MappingDefinition.ClassBinding.Relational set
+                && set.source() instanceof MappingDefinition.RelationalSource.Json made) {
+            String jsonUrl = jsonConnection(classFqn, context);
+            if (jsonUrl != null && !jsonUrl.equals(made.url())) {
+                return JsonSourceFrame.frame(ctx, mappingFqn, classFqn, jsonUrl, context);
+            }
+        }
+
         // an OPERATION with several arms: the binding's FACT names them (the
         // set ids its body concatenates) — the stack builder composes the
         // source from the arms (design §11); nothing reads the body. An

@@ -191,4 +191,22 @@ class JsonM2MIntegrationTest {
         assertEquals(java.util.List.of(java.util.List.of("Bob Jones"), java.util.List.of("John Smith")),
                 Lean.run(named, query, "test::TestRuntime", connection).rows());
     }
+
+    @Test
+    @DisplayName("a query of the source class reads its own runtime's document, not another's over the same mapping")
+    void testSourceClassReadsItsRuntimesDocument() {
+        String beside = PURE_MODEL + """
+                ###Connection
+                JsonModelConnection test::Other { class: model::RawPerson; url: 'data:application/json,[{"firstName":"Olga","lastName":"Other","age":5}]'; }
+                ###Runtime
+                Runtime test::Beside
+                {
+                    mappings: [ model::PersonM2MMapping ];
+                    connections: [ store::TestDb: [ env: store::TestConnection ], ModelStore: [ json: test::Other ] ];
+                }
+                """;
+        String query = "model::RawPerson.all()->project(~[n:x|$x.firstName])->sort(~n->ascending())";
+        assertEquals(java.util.List.of(java.util.List.of("Olga")), Lean.run(beside, query, "test::Beside", connection).rows());
+        assertEquals(3, Lean.run(beside, query, "test::TestRuntime", connection).rows().size());
+    }
 }

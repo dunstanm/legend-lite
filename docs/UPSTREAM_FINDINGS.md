@@ -2623,3 +2623,18 @@ ERROR MinByDoubledValue_suite / pure
 The statements, as DuckDB's errors quote them: `select "root".SYM as "sym", MIN_BY(datediff('second',TIMESTAMP
 '1970-01-01 00:00:00...` (`MinByEpoch`; `MaxByEpoch` the same with `MAX_BY`) and `select "root".SYM as "sym",
 MIN_BY(("root".PX * 2.0)) as "first" from T as "root" group...` (`MinByDoubledValue`).
+
+## F130 — A mapping test that gives the model store several classes' documents has the first one's alone
+
+`ModelStoreTestConnectionFactory.buildModelStoreConnectionsForStore` walks a `ModelStore #{ ... }#`'s classes and returns
+from inside the loop, so the first class's document gets a connection and the others none. A mapping test whose data is
+`ModelStore: ModelStore #{ a::In: ..., a::Other: ... }#` passes where its query reads a class mapped from `a::In` and
+errors where it reads one mapped from `a::Other`: "No connection available for source class - Other"
+(`modelToModel.pure`). Swapping the two documents swaps the two verdicts. Lite refuses such data by name in a mapping's
+test (`ServiceTestDocumentsTest`). Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin:
+
+```
+PASS  s1 / first
+ERROR s2 / second
+      "No connection available for source class - Other"
+```

@@ -696,7 +696,7 @@ public final class ServiceTestRunner implements AutoCloseable {
                 if (stores != null) {
                     given.add(cd.id());
                     if (stores.contains(MODEL_STORE)) {
-                        out.documents().add(document(cd, runtime));
+                        out.documents().add(document(cd, connections, runtime));
                     } else {
                         addProvision(out, stores, cd.data());
                     }
@@ -708,8 +708,9 @@ public final class ServiceTestRunner implements AutoCloseable {
                             + runtime.qualifiedName() + "'");
                 }
             });
-            if (out.documents().isEmpty() && !ctx.jsonConnections(runtime.qualifiedName()).isEmpty()) {
-                throw new Refused("the suite gives data, and no document to the JSON connection of runtime '"
+            if (out.documents().isEmpty()
+                    && modelConnections(connections) > ctx.modelChains(runtime.qualifiedName()).size()) {
+                throw new Refused("the suite gives data, and none to the JSON or XML connection of runtime '"
                         + runtime.qualifiedName() + "'");
             }
         }
@@ -784,6 +785,10 @@ public final class ServiceTestRunner implements AutoCloseable {
         // not implemented yet, by name
         String feature = "a service test's data for the store " + String.join(", ", stores);
         if (stores.contains(MODEL_STORE) && value instanceof Protocol.PModelStoreData models) {
+            if (models.modelData().size() > 1) {
+                throw new Refused("the test gives the model store documents of several classes, and legend-engine reads"
+                        + " the first one's alone");
+            }
             for (Protocol.PModelData m : models.modelData()) {
                 if (!(m instanceof Protocol.PModelEmbeddedData e)) {
                     throw new com.legend.error.NotImplementedException(notImplemented(models, feature));
@@ -831,12 +836,18 @@ public final class ServiceTestRunner implements AutoCloseable {
         }).toList(), data.sourceInformation());
     }
 
-    /** The document {@code given} is, for the class {@code runtime}'s one JSON connection reads. */
-    private JsonModelConnection document(Protocol.PServiceTestSuite.PSuiteConnData given, RuntimeDefinition runtime) {
+    private static long modelConnections(Map<String, List<String>> connections) {
+        return connections.values().stream().filter(stores -> stores.contains(MODEL_STORE)).count();
+    }
+
+    /** The document {@code given} is, for the class {@code runtime}'s JSON connection reads: the one connection of the
+     *  model store the runtime has, since an id does not tell which of several it is. */
+    private JsonModelConnection document(Protocol.PServiceTestSuite.PSuiteConnData given,
+            Map<String, List<String>> connections, RuntimeDefinition runtime) {
         List<JsonModelConnection> bound = ctx.jsonConnections(runtime.qualifiedName());
-        if (bound.size() != 1) {
-            throw new Refused("the test's document is for the runtime's one JSON connection, and "
-                    + runtime.qualifiedName() + " binds " + bound.size());
+        if (bound.size() != 1 || modelConnections(connections) != 1) {
+            throw new Refused("the suite's document is for a runtime of one JSON connection and no other of the model"
+                    + " store, which " + runtime.qualifiedName() + " is not");
         }
         String feature = "a service test's data for the store " + MODEL_STORE;
         return read(bound.get(0).className(), document(given.data(), feature), feature);
@@ -858,7 +869,7 @@ public final class ServiceTestRunner implements AutoCloseable {
 
     /** The connection that reads {@code document}'s objects of {@code classFqn}. */
     private static JsonModelConnection read(String classFqn, Protocol.PExternalFormatData document, String feature) {
-        if (!"application/json".equalsIgnoreCase(document.contentType())) {
+        if (!"application/json".equals(document.contentType())) {
             throw new com.legend.error.NotImplementedException(notImplemented(document, feature));
         }
         return new JsonModelConnection(classFqn, "data:application/json," + document.data());
