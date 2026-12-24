@@ -401,6 +401,8 @@ own_corpus.matched:src/test/java/com/legend/integration/RelationCellsSortTest.ja
 
 own_corpus.matched:src/test/java/com/legend/integration/RelationMappingWindowSeamTest.java	6
 
+own_corpus.matched:src/test/java/com/legend/integration/RelationToOneGuardEdgeTest.java	5
+
 own_corpus.matched:src/test/java/com/legend/integration/RelationalMappingCompositionTest.java	41
 
 own_corpus.matched:src/test/java/com/legend/integration/RelationalMappingIntegrationTest.java	347
@@ -435,7 +437,7 @@ own_corpus.matched:src/test/java/com/legend/integration/StreamingIntegrationTest
 
 own_corpus.matched:src/test/java/com/legend/integration/SubclassSetLineIntegrationTest.java	13
 
-own_corpus.matched:src/test/java/com/legend/integration/TableIsOneValueTest.java	9
+own_corpus.matched:src/test/java/com/legend/integration/TableIsOneValueTest.java	4
 
 own_corpus.matched:src/test/java/com/legend/integration/TdsContainsIntegrationTest.java	5
 

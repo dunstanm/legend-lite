@@ -65,6 +65,9 @@ class TableIsOneValueTest {
             function nd::cnt<T>(x: T[*]): Integer[1] { $x->first()->size() }
             function nd::one<T>(x: T[*]): T[1] { $x->toOne() }
             function nd::rowsof(x: meta::pure::tds::TabularDataSet[1]): meta::pure::tds::TDSRow[*] { $x.rows }
+            function nd::row(): meta::pure::tds::TDSRow[1] { nd::Deal.all()->project([d|$d.k], ['k']).rows->toOne() }
+            function nd::query(): meta::pure::metamodel::function::FunctionDefinition<{->Any[*]}>[1]
+            { {|nd::Deal.all()->project([d|$d.k], ['k']).rows->toOne()} }
             """;
 
     private String rows(String query) {
@@ -117,10 +120,7 @@ class TableIsOneValueTest {
     /** A query an {@code execute} runs is read once by itself and again where it stands: its rows' picks stay rows'. */
     @Test
     void itsRowsPicksStayRowsInAQueryThatIsExecuted() {
-        String model = MODEL + GENERIC + """
-                function nd::row(): meta::pure::tds::TDSRow[1] { nd::Deal.all()->project([d|$d.k], ['k']).rows->toOne() }
-                function nd::query(): meta::pure::metamodel::function::FunctionDefinition<{->Any[*]}>[1] { {|nd::Deal.all()->project([d|$d.k], ['k']).rows->toOne()} }
-                """;
+        String model = MODEL + GENERIC;
         String run = ", nd::M, nd::RT.runtimeValue, []).values";
         for (String table : TABLES) {
             for (String several : List.of("execute(|" + table + ".rows->toOne()" + run, "execute(|" + table + ".rows->nd::one()" + run,
