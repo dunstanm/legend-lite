@@ -85,6 +85,9 @@ Its row of `batch_metadata` says what it was computed from: `{"function": "5f1câ
   transaction, the ingest's lock and number, the record in `batch_metadata`, a command and no web address, and a
   snapshot's history only in a dataset declared `BatchMilestoned`.
 - **Reading the past** (step 2e, being built): a view's read as of a batch is that step's rule, not a second one.
+- **Watermarks** (step 6, `docs/designs/2026-12-24-barriers-and-availability.md`, not yet signed): a batch for each
+  ingest, published once each has a new one and no rule has a break. Nothing there runs by itself: `load`, `refresh`,
+  `check` and `publish` are what a scheduler calls. Choice 8 below is the one question the two pages share.
 - **The execution tenet:** the planner writes a refresh, SQL and data only; exec opens the session and sends it.
 
 ## How a refresh works
@@ -111,7 +114,8 @@ Its row of `batch_metadata` says what it was computed from: `{"function": "5f1câ
    reads, so its rows and its place land together or not at all.
 7. **The same refresh twice lands once.** A view whose function is the one its last record names, and none of whose
    sources has had a batch since, is left as it is, and the answer says which batch that was. So a scheduler may run
-   `refresh` as often as it likes.
+   `refresh` as often as it likes. It ends as `load` does: with 0 where its views are current, 1 where it is refused or
+   fails, 2 where its command line is wrong.
 8. **Every batch of a view can be worked out again:** it is the function, as a query, read as of the batches its record
    names (`forVectorJSON`). And the view itself is read as of any of its batches, as any dataset is.
 
@@ -186,6 +190,16 @@ Each is written above as recommended here.
    it could not be worked out again. Downside: such a view is refused by name until it is asked for.
 7. **An incremental view is for a history target alone.** The tab and Deephaven keep no batches to read, so one is
    refused by name there. Downside: a model with such a view does not deploy to them.
+8. **A view reads the last batch each ingest has landed, whether or not a watermark has it.** So a view can be
+   recomputed, and judged by a rule, before its watermark is published, and this step does not wait for step 6.
+   Downside: a batch that a rule then holds back from readers is already in the view. A view recomputed whole drops it
+   when the corrected batch lands; an incremental one keeps what it took, but for the keys that batch brings again.
+   *The other way:* `refresh` reads at a watermark. A held batch then never reaches a view, and a view is never newer
+   than the last watermark: the order becomes load, publish, refresh, and a reader who wants datasets and views in one
+   picture needs a second watermark, over the views. It changes one thing in this design, which batch is named for
+   each ingest, so it can be added later as an option of `refresh`. Either way, a watermark that names a view's ingest
+   beside the ingests it reads is one picture only where the view's batch read the batches that watermark names. The
+   view's record says which, for `publish` to check.
 
 ## What it will not do
 
