@@ -770,6 +770,10 @@ final class Substitution {
             return pathOf(inlineParam(m.mapper().body().get(0),
                     m.mapper().parameters().get(0), m.source()), userVar);
         }
+        // an enumeration value's own property (its name) is read of the value, and is no step of a path of objects
+        if (n instanceof TypedPropertyAccess of && of.source().info().type() instanceof Type.EnumType) {
+            return null;
+        }
         // a MILESTONED property function ($o.product(%d)) is a property
         // step whose temporal arguments the demand scan collects separately
         if (n instanceof TypedMilestonedAccess ma) {

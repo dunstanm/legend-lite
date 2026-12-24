@@ -637,11 +637,21 @@ final class SourceQueries {
         return new Mapped(base, set);
     }
 
-    /** {@code extent}, the source's, read at the dates {@code g} reads the class at. */
-    private static TypedSpec dated(TypedSpec extent, TypedGetAll g) {
+    /** {@code extent}, the source's, read at the dates {@code g} reads the class at; a source that keeps no dates
+     *  has the one version, whatever the date. */
+    private TypedSpec dated(TypedSpec extent, TypedGetAll g) {
         return switch (extent) {
-            case TypedGetAll s -> new TypedGetAll(s.classFqn(), g.milestoning(), g.versionSweep(), g.forEachDate(),
-                    s.info(), s.setId());
+            case TypedGetAll s -> {
+                var kept = com.legend.compiler.element.Temporal.strategyOf(sources.ctx(), s.classFqn());
+                if (kept == null) {
+                    yield s;
+                }
+                if (kept != com.legend.compiler.element.Temporal.strategyOf(sources.ctx(), g.classFqn())) {
+                    throw new Cannot("a source that keeps other dates than its class");
+                }
+                yield new TypedGetAll(s.classFqn(), g.milestoning(), g.versionSweep(), g.forEachDate(), s.info(),
+                        s.setId());
+            }
             case TypedFilter f -> new TypedFilter(dated(f.source(), g), f.predicate(), f.info(), f.stamp());
             default -> throw new Cannot("a dated extent over " + extent.getClass().getSimpleName());
         };
