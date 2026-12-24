@@ -268,13 +268,16 @@ final class CollectionLanes {
      * for anything else: its slots are dropped before it is compared.
      */
     static boolean holdsNoEmptySlot(TypedSpec spec) {
+        if (documentsOwn(spec)) {
+            return true;
+        }
         return switch (spec) {
             case TypedCollection c -> c.elements().stream().allMatch(e -> exactlyOne(e)
                     && !(e instanceof TypedCollection));
             case com.legend.compiler.spec.typed.TypedMap m -> exactlyOne(m.mapper().functionType().result()
                     .multiplicity()) && holdsNoEmptySlot(m.source());
             case com.legend.compiler.spec.typed.TypedFilter f -> holdsNoEmptySlot(f.source());
-            case com.legend.compiler.spec.typed.TypedCast c -> documentsOwn(c) || holdsNoEmptySlot(c.source());
+            case com.legend.compiler.spec.typed.TypedCast c -> holdsNoEmptySlot(c.source());
             // (what keeps, reorders or joins the elements it is given adds no empty slot: left to the default they
             // were compacted over clean sources, a list filter each -- review 7 of step 6B's slice 3, on SQL size)
             case com.legend.compiler.spec.typed.TypedSort o -> holdsNoEmptySlot(o.source());
@@ -290,14 +293,29 @@ final class CollectionLanes {
     }
 
     /** Whether {@code list} is a document's own elements, each a Variant ({@code toMany(@Variant)}, a Variant read as
-     *  many): a JSON null among them is an element, a value as any other, and no empty slot (a database whose lists
-     *  are JSON holds an empty slot as a JSON null too, and would drop the element for one). */
+     *  many), or those thinned, reordered or joined: a JSON null among them is an element, a value as any other, and
+     *  no empty slot (a database whose lists are JSON holds an empty slot as a JSON null too, and would drop the
+     *  element for one). */
     private static boolean documentsOwn(TypedSpec list) {
-        return list instanceof TypedCast elements
-                && com.legend.compiler.element.type.PlatformTypes.isVariant(elements.info().type())
-                && com.legend.compiler.element.type.PlatformTypes.isVariant(elements.source().info().type())
-                && elements.info().multiplicity().requireBounded("lowering").isMany()
-                && !elements.source().info().multiplicity().requireBounded("lowering").isMany();
+        return switch (list) {
+            case TypedCast elements -> com.legend.compiler.element.type.PlatformTypes.isVariant(elements.info().type())
+                    && com.legend.compiler.element.type.PlatformTypes.isVariant(elements.source().info().type())
+                    && elements.info().multiplicity().requireBounded("lowering").isMany()
+                    && !elements.source().info().multiplicity().requireBounded("lowering").isMany();
+            case com.legend.compiler.spec.typed.TypedFilter f -> documentsOwn(f.source());
+            case com.legend.compiler.spec.typed.TypedSort o -> documentsOwn(o.source());
+            case com.legend.compiler.spec.typed.TypedSortBy o -> documentsOwn(o.source());
+            case com.legend.compiler.spec.typed.TypedDistinct o -> documentsOwn(o.source());
+            case com.legend.compiler.spec.typed.TypedLimit o -> documentsOwn(o.source());
+            case com.legend.compiler.spec.typed.TypedDrop o -> documentsOwn(o.source());
+            case com.legend.compiler.spec.typed.TypedSlice o -> documentsOwn(o.source());
+            case com.legend.compiler.spec.typed.TypedConcatenate o -> documentsOwn(o.left()) && documentsOwn(o.right());
+            // (a function of the elements, or one element that is always there, beside the lists it is given)
+            case TypedNativeCall call when KEEPS_SLOTS.contains(call.callee().id()) ->
+                    call.args().stream().anyMatch(CollectionLanes::documentsOwn) && call.args().stream()
+                            .allMatch(arg -> documentsOwn(arg) || exactlyOne(arg));
+            default -> false;
+        };
     }
 
     private static boolean exactlyOne(TypedSpec e) {

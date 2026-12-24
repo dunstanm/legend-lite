@@ -556,6 +556,15 @@ class JsonMappingIntegrationTest {
                     mapped("array_size(" + array("legs[*]", "SEMISTRUCTURED") + ")", "Integer"));
             assertEquals(java.util.Arrays.asList("HP-2,HP-1", null, null, null, "HP-1"),
                     mapped("array_to_string(" + array("legs[*].hop", "VARCHAR") + ", ',')", "String"));
+            // the null stays a document through what thins, reorders or joins the array (the fifth order's legs)
+            String legs = array("legs", "SEMISTRUCTURED");
+            for (var counted : java.util.Map.of(
+                    "array_filter(" + legs + ", d | isNull(extractFromSemiStructured($d, 'hop', 'VARCHAR')))", 1L,
+                    "array_reverse(" + legs + ")", 2L,
+                    "array_concatenate(" + legs + ", " + legs + ")", 4L).entrySet()) {
+                assertEquals(counted.getValue(), mapped("array_size(" + counted.getKey() + ")", "Integer").get(4),
+                        counted.getKey());
+            }
         }
 
         @Test
