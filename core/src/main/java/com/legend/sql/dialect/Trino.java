@@ -1110,7 +1110,7 @@ public class Trino extends AnsiSqlRenderer {
             case SPLIT -> writer.append("split(").expr(a.get(0), 0).append(", ").expr(a.get(1), 0).append(")");
             case TRIM, LTRIM, RTRIM -> trim(writer, c);
             case ENCODE_BASE64 -> writer.append("to_base64(to_utf8(").expr(a.get(0), 0).append("))");
-            case DECODE_BASE64 -> writer.append("from_utf8(from_base64(").expr(a.get(0), 0).append("))");
+            case DECODE_BASE64 -> writer.append("from_utf8(from_base64(").piece(paddedBase64(a.get(0))).append("))");
             case MD5 -> writer.append("lower(to_hex(md5(to_utf8(").expr(a.get(0), 0).append("))))");
             case SHA1 -> writer.append("lower(to_hex(sha1(to_utf8(").expr(a.get(0), 0).append("))))");
             case SHA256 -> writer.append("lower(to_hex(sha256(to_utf8(").expr(a.get(0), 0).append("))))");
