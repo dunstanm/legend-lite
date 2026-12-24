@@ -1339,10 +1339,23 @@ public class DuckDb extends AnsiSqlRenderer {
             case BIT_AND -> writer.append("(").expr(a.get(0), 6).append(" & ").expr(a.get(1), 6).append(")");
             case BIT_OR -> writer.append("(").expr(a.get(0), 6).append(" | ").expr(a.get(1), 6).append(")");
             case BIT_XOR -> writer.function("xor", a);
-            case BIT_SHIFT_LEFT -> writer.append("(").expr(a.get(0), 6).append(" << ").expr(a.get(1), 6).append(")");
+            case BIT_SHIFT_LEFT -> shiftLeft(writer, a.get(0), a.get(1));
             case BIT_SHIFT_RIGHT -> writer.append("(").expr(a.get(0), 6).append(" >> ").expr(a.get(1), 6).append(")");
             default -> throw new IllegalStateException("not a bit op: " + fnName);
         };
+    }
+
+    /** DuckDB raises on a left shift of a negative number. A value that may be one is multiplied by the power of two,
+     *  which is the shift; by a count the row holds, its size is shifted and its sign put back, so that DuckDB still
+     *  answers and raises for a count past 62 as it does for a value that is not negative. */
+    private static SqlWriter shiftLeft(SqlWriter writer, SqlExpr x, SqlExpr bits) {
+        boolean negative = !(x instanceof SqlExpr.Cast c && c.value() instanceof SqlExpr.IntLit i && i.value() >= 0);
+        if (negative && bits instanceof SqlExpr.IntLit n && n.value() >= 0 && n.value() <= 62) {
+            return writer.append("(").expr(x, 6).append(" * " + (1L << n.value()) + ")");
+        }
+        return negative && !(bits instanceof SqlExpr.IntLit)
+                ? writer.append("(sign(").expr(x, 0).append(") * (abs(").expr(x, 0).append(") << ").expr(bits, 6).append("))")
+                : writer.append("(").expr(x, 6).append(" << ").expr(bits, 6).append(")");
     }
 
     @Override

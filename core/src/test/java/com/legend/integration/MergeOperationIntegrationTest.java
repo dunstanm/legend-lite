@@ -174,21 +174,79 @@ class MergeOperationIntegrationTest {
                 answer("g::Apart.all()->project([p|$p.id, p|$p.ts.k], ['id', 'k'])->sort(asc('id'))"));
     }
 
+    /** {@code g::ByLine} with {@code g::T}'s two sets under a union instead. */
+    private static final String UNION = MODEL.replace("""
+
+              g::T[all]: Operation
+              {
+                meta::pure::router::operations::merge_OperationSetImplementation_1__SetImplementation_MANY_
+                ([one, two], {x: g::T[1], y: g::T[1] | $x.k == $y.k})
+              }
+            """, """
+
+              g::T[all]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(one, two) }
+            """);
+
+    /** {@code model} with {@code g::T.n}, an object {@code g::ByLine}'s first set reaches, and its second when
+     *  {@code both}. */
+    private static String withN(String model, boolean both) {
+        String n = ", n: [g::DB] @AB }";
+        String one = "*g::T[one]: Relational { ~mainTable [g::DB] A k: [g::DB] A.K, a: [g::DB] A.A";
+        String two = "g::T[two]: Relational { ~mainTable [g::DB] A k: [g::DB] A.K, b: [g::DB] A.B";
+        return model.replace("b: String[0..1]; }", "b: String[0..1]; n: g::N[0..1]; } Class g::N { nid: String[1]; }")
+                .replace("Join PB(P.K = B.K)", "Join PB(P.K = B.K)\n  Join AB(A.K = B.K)")
+                .replace(one + " }", one + n)
+                .replace(two + " }", two + (both ? n : " }"))
+                .replace("*g::Q: Relational", "*g::N: Relational { ~mainTable [g::DB] B nid: [g::DB] B.K }\n  *g::Q: Relational");
+    }
+
+    /** {@code model} with {@code g::T.m}, an object embedded in {@code g::ByLine}'s two sets: its {@code x} in both, its
+     *  {@code y} in the first, and in the second when {@code both}. */
+    private static String withM(String model, boolean both) {
+        String one = "*g::T[one]: Relational { ~mainTable [g::DB] A k: [g::DB] A.K, a: [g::DB] A.A";
+        String two = "g::T[two]: Relational { ~mainTable [g::DB] A k: [g::DB] A.K, b: [g::DB] A.B";
+        return model.replace("b: String[0..1]; }", "b: String[0..1]; m: g::E[0..1]; } Class g::E { x: String[0..1]; y: String[0..1]; }")
+                .replace(one + " }", one + ", m ( x: [g::DB] A.K, y: [g::DB] A.A ) }")
+                .replace(two + " }", two + (both ? ", m ( x: [g::DB] A.K, y: [g::DB] A.A ) }" : ", m ( x: [g::DB] A.K ) }"));
+    }
+
+    /** {@code model} with {@code g::ByLine}'s operation the set {@code g::T} is read by. */
+    private static String atTheRoot(String model) {
+        return model.replace("*g::T[one]: Relational { ~mainTable [g::DB] A", "g::T[one]: Relational { ~mainTable [g::DB] A")
+                .replace("\n  g::T[all]: Operation", "\n  *g::T[all]: Operation");
+    }
+
     /** Each {@code g::P}'s id, and {@code c} after it where it breaks {@code constraint} over its merged {@code ts}. */
     private String defects(String constraint, String tree) {
-        String model = MODEL.replace("g::P {", "g::P [ c: " + constraint + " ] {");
-        String json = Lean.run(model, "g::P.all()->sortBy(p|$p.id)->graphFetchChecked(#{" + tree + "}#)->serialize(#{"
-                + tree + "}#)", "g::LineRT", connection).json();
-        StringBuilder out = new StringBuilder();
+        return defects(MODEL, "g::P", "id", constraint, tree);
+    }
+
+    /** Each {@code cls} of {@code model} by its {@code key}, in the keys' order, and {@code c} after it where it breaks
+     *  {@code constraint}. */
+    private String defects(String model, String cls, String key, String constraint, String tree) {
+        String constrained = model.replaceFirst("(Class " + cls + "( extends [\\w:]+)?) \\{",
+                "$1 [ c: " + java.util.regex.Matcher.quoteReplacement(constraint) + " ] {");
+        String json = Lean.run(constrained, cls + ".all()->graphFetchChecked(#{" + tree + "}#)->serialize(#{" + tree
+                + "}#)", "g::LineRT", connection).json();
+        List<String> out = new java.util.ArrayList<>();
         for (Object o : (List<?>) com.legend.sql.Json.parse(json)) {
             Map<?, ?> object = (Map<?, ?>) o;
-            out.append(((Map<?, ?>) object.get("value")).get("id")).append(':');
+            StringBuilder said = new StringBuilder().append(((Map<?, ?>) object.get("value")).get(key)).append(':');
             for (Object d : (List<?>) object.get("defects")) {
-                out.append(((Map<?, ?>) d).get("id"));
+                said.append(((Map<?, ?>) d).get("id"));
             }
-            out.append(' ');
+            out.add(said.toString());
         }
-        return out.toString().strip();
+        java.util.Collections.sort(out);
+        return String.join(" ", out);
+    }
+
+    private void leftOut(String model, String cls, String constraint, String property, String set) {
+        String key = cls.equals("g::P") ? "id" : "k";
+        String said = assertThrows(RuntimeException.class,
+                () -> defects(model, cls, key, constraint, cls + "{" + key + "}"), constraint).getMessage();
+        assertTrue(said.contains("an expression over 'g::T' reads '" + property + "', which its set '" + set
+                + "' does not map"), constraint + ": " + said);
     }
 
     @Test
@@ -197,16 +255,105 @@ class MergeOperationIntegrationTest {
         assertEquals("k1:c k4:", defects("$this.ts->size() < 2", "g::P{id}"));
         assertEquals("k1: k4:c", defects("$this.ts->exists(t|$t.k == 'k1')", "g::P{id}"));
         assertEquals("k1:c k4:", defects("$this.ts->forAll(t|$t.k != 'k1')", "g::P{id}"));
+        assertEquals("k1:c k4:", defects("$this.ts->filter(t|$t.k == 'k1')->size() < 1", "g::P{id}"));
     }
 
     @Test
     @DisplayName("a constraint that reads what one of its sets leaves out is refused, and so is the merge fetched beside it")
     void aConstraintOverWhatASetLeavesOut() {
-        String leftOut = assertThrows(RuntimeException.class,
-                () -> defects("$this.ts->exists(t|$t.a->isNotEmpty() && $t.b->isNotEmpty())", "g::P{id}")).getMessage();
-        assertTrue(leftOut.contains("a predicate over 'g::T' reads 'a', which its set 'two' does not map"), leftOut);
+        for (String model : List.of(MODEL, UNION)) {
+            leftOut(model, "g::P", "$this.ts->exists(t|$t.a->isNotEmpty() && $t.b->isNotEmpty())", "a", "two");
+            leftOut(model, "g::P", "$this.ts->forAll(t|$t.b->isEmpty())", "b", "one");
+            leftOut(model, "g::P", "$this.ts->filter(t|$t.b->isNotEmpty())->size() < 1", "b", "one");
+            leftOut(model, "g::P", "$this.ts->filter(t|$t.b->isNotEmpty())->isEmpty()", "b", "one");
+            leftOut(model, "g::P", "$this.ts->filter(t|$t.b->isNotEmpty())->exists(t|$t.k == 'k1')", "b", "one");
+            leftOut(model, "g::P", "$this.ts.b->size() < 1", "b", "one");
+        }
         String fetched = assertThrows(RuntimeException.class,
                 () -> defects("$this.ts->size() < 2", "g::P{id,ts{k}}")).getMessage();
         assertTrue(fetched.contains("a merge operation merges"), fetched);
+    }
+
+    @Test
+    @DisplayName("an object one of its sets does not reach is refused, in the constraint of the class above and in its own")
+    void aConstraintOverAnObjectASetLeavesOut() {
+        for (String model : List.of(MODEL, UNION)) {
+            String one = withN(model, false);
+            leftOut(one, "g::P", "$this.ts->forAll(t|$t.n->isNotEmpty())", "n", "two");
+            leftOut(one, "g::P", "$this.ts->exists(t|$t.n->exists(x|$x.nid == 'k1'))", "n", "two");
+            leftOut(one, "g::P", "$this.ts->exists(t|$t.n.nid == 'k1')", "n", "two");
+        }
+        String union = atTheRoot(withN(UNION, false));
+        leftOut(union, "g::T", "$this.b->isNotEmpty()", "b", "one");
+        leftOut(union, "g::T", "$this.n->isNotEmpty()", "n", "two");
+        leftOut(union, "g::T", "$this.n->isEmpty()", "n", "two");
+        leftOut(union, "g::T", "$this.n.nid == 'k1'", "n", "two");
+    }
+
+    @Test
+    @DisplayName("a property of an embedded object that one of its sets leaves out is refused")
+    void aConstraintOverAnEmbeddedObjectsProperty() {
+        for (String model : List.of(MODEL, UNION)) {
+            String one = withM(model, false);
+            leftOut(one, "g::P", "$this.ts->forAll(t|$t.m.y->isNotEmpty())", "m.y", "two");
+            leftOut(one, "g::P", "$this.ts->filter(t|$t.m.y == 'a1')->size() == 2", "m.y", "two");
+        }
+    }
+
+    @Test
+    @DisplayName("a derived property that filters by an embedded object's property one set leaves out is refused")
+    void aDerivedPropertyOverAnEmbeddedObjectsProperty() {
+        String filtered = "$this.ts->filter(t|$t.m.y->isEmpty())";
+        String model = withN(UNION, true)
+                .replace("n: g::N[0..1]; }", "n: g::N[0..1]; m: g::E[0..1]; } Class g::E { x: String[0..1]; y: String[0..1]; }")
+                .replace("a: [g::DB] A.A, n: [g::DB] @AB }", "a: [g::DB] A.A, n: [g::DB] @AB, m ( x: [g::DB] A.K, y: [g::DB] A.A ) }")
+                .replace("b: [g::DB] A.B, n: [g::DB] @AB }", "b: [g::DB] A.B, n: [g::DB] @AB, m ( x: [g::DB] A.K ) }")
+                .replace("g::P { id: String[1]; ts: g::T[*]; }", "g::P { id: String[1]; ts: g::T[*]; pk() { "
+                        + filtered + "->first().k }: String[0..1]; pts() { " + filtered + " }: g::T[*]; psz() { " + filtered
+                        + "->size() }: Integer[1]; pn() { " + filtered + ".n }: g::N[*]; }");
+        for (String tree : List.of("g::P{id,pk}", "g::P{id,pts{k}}", "g::P{id,psz}", "g::P{id,pn{nid}}")) {
+            String said = assertThrows(RuntimeException.class, () -> Lean.run(model,
+                    "g::P.all()->graphFetch(#{" + tree + "}#)->serialize(#{" + tree + "}#)", "g::LineRT", connection).json(),
+                    tree).getMessage();
+            assertTrue(said.contains("an expression over 'g::T' reads 'm.y', which its set 'two' does not map"),
+                    tree + ": " + said);
+        }
+    }
+
+    @Test
+    @DisplayName("a derived property that reads what one of a union's sets leaves out is refused")
+    void aDerivedPropertyOverWhatASetLeavesOut() {
+        String model = UNION.replace("b: String[0..1]; }", "b: String[0..1]; hasB() { $this.b->isNotEmpty() }: Boolean[1]; }")
+                .replace("g::P { id: String[1]; ts: g::T[*]; }", "g::P { id: String[1]; ts: g::T[*]; "
+                        + "firstWithout() { $this.ts->filter(t|$t.b->isEmpty())->first().k }: String[0..1]; }");
+        for (String tree : List.of("g::P{id,ts{k,hasB}}", "g::P{id,firstWithout}")) {
+            String said = assertThrows(RuntimeException.class, () -> Lean.run(model,
+                    "g::P.all()->graphFetch(#{" + tree + "}#)->serialize(#{" + tree + "}#)", "g::LineRT", connection).json(),
+                    tree).getMessage();
+            assertTrue(said.contains("an expression over 'g::T' reads 'b', which its set 'one' does not map"),
+                    tree + ": " + said);
+        }
+    }
+
+    @Test
+    @DisplayName("what every set maps is read: an object below the merged ones, and a union's own key, as legend-engine does")
+    void aConstraintOverWhatEverySetMaps() {
+        for (String model : List.of(MODEL, UNION)) {
+            String both = withN(model, true);
+            assertEquals("k1: k4:", defects(both, "g::P", "id", "$this.ts->forAll(t|$t.n->isNotEmpty())", "g::P{id}"));
+            assertEquals("k1: k4:c",
+                    defects(both, "g::P", "id", "$this.ts->exists(t|$t.n->exists(x|$x.nid == 'k1'))", "g::P{id}"));
+        }
+        for (String model : List.of(MODEL, UNION)) {
+            String both = withM(model, true);
+            assertEquals("k1: k4:", defects(both, "g::P", "id", "$this.ts->forAll(t|$t.m.y->isNotEmpty())", "g::P{id}"));
+            assertEquals("k1: k4:c",
+                    defects(both, "g::P", "id", "$this.ts->filter(t|$t.m.y == 'a1')->size() == 2", "g::P{id}"));
+            assertEquals("k1: k4:", defects(withM(model, false), "g::P", "id",
+                    "$this.ts->forAll(t|$t.m.x->isNotEmpty())", "g::P{id}"));
+        }
+        assertEquals("k1:c k4:", defects(UNION, "g::P", "id", "$this.ts->filter(t|$t.k == 'k1')->size() < 1", "g::P{id}"));
+        assertEquals("k1: k1: k2:c k2:c",
+                defects(atTheRoot(withN(UNION, false)), "g::T", "k", "$this.k == 'k1'", "g::T{k}"));
     }
 }

@@ -128,7 +128,7 @@ input).
 | `BIT_AND` | R | E | S | S | S | E | S | S | S | E | E | E· | R |
 | `BIT_OR` | R | E | S | S | S | E | S | S | S | E | E | E· | R |
 | `BIT_XOR` | R | E | S | S | S | E | S | S | E | E | E | E· | R |
-| `BIT_SHIFT_LEFT` | R | E | S | S | S | E | S | S | S | E | E | E· | R |
+| `BIT_SHIFT_LEFT` | R | E | S | S | S | E | E | S | S | E | E | E· | R |
 | `BIT_SHIFT_RIGHT` | R | E | S | S | E | E | S | S | S | E | E | E· | R |
 | `BIT_NOT` | R | E | S | E | E | E | E | E | E | E | E | E· | R |
 | `REGEXP_EXTRACT` | E | E | E | E | E | E | S | E | E | E | E | E· | R |

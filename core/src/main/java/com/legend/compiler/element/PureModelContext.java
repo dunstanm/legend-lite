@@ -611,6 +611,11 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public java.util.Optional<com.legend.model.ExecutionEnvironmentDefinition> findExecutionEnvironment(String fqn) {
+        return model.findExecutionEnvironment(fqn);
+    }
+
+    @Override
     public java.util.Optional<com.legend.model.DataDefinition> findData(String fqn) {
         Objects.requireNonNull(fqn, "fqn");
         return model.findData(fqn);

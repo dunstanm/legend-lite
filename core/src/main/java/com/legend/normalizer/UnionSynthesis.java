@@ -622,7 +622,7 @@ final class UnionSynthesis {
      * so the shared-property projection over the base owner is exactly the
      * engine's router semantics.
      */
-    static ValueSpecification synthInheritance(ResolvedMapping md,
+    static List<ValueSpecification> synthInheritance(ResolvedMapping md,
             ClassMapping.Inheritance ih, ModelBuilder model, MappingLedger ledger) {
         // ENGINE ALGORITHM (router_operations.pure getMappedLeafTypes) —
         // the ordered member enumeration is SHARED with route
@@ -651,7 +651,7 @@ final class UnionSynthesis {
         // the Car member — engine dispatches inheritance navigation per
         // member pair; testGetAllFilterWithAssociation)
         recordKeyThreadsOf(md, ih.className(), members, model, ledger);
-        return stackBody(md, ih, members, ledger);
+        return List.of(stackBody(md, ih, members, ledger));
     }
 
     /** The primary-key threads fact of an operation's row ({@code

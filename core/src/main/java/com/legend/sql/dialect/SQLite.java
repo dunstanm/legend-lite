@@ -1119,6 +1119,25 @@ public class SQLite extends AnsiSqlRenderer {
         });
     }
 
+    /** Whether the lambda keeps the elements that are there: {@code x -> x IS NOT NULL}. */
+    private static boolean keepsThePresent(SqlExpr.Lambda l) {
+        return l.params().size() == 1 && l.body() instanceof SqlExpr.Call c && c.fn() == SqlFn.IS_NOT_NULL
+                && c.args().get(0) instanceof SqlExpr.Column x && x.table() == null
+                && x.name().equals(l.params().get(0));
+    }
+
+    /** The written Variants that are there, each tested before it is an element: in a JSON array an absent one and a
+     *  JSON null are the same. */
+    private SqlWriter.Piece presentOf(List<SqlExpr> written) {
+        return w -> {
+            w.append("(SELECT json_group_array(json(column2) ORDER BY column1) FROM (VALUES ");
+            for (int i = 0; i < written.size(); i++) {
+                w.append((i == 0 ? "(" : ", (") + i + ", ").expr(written.get(i), 0).append(")");
+            }
+            w.append(") WHERE column2 IS NOT NULL)");
+        };
+    }
+
     /** {@code (SELECT agg(e) FROM elements)}: a list reduced as rows (an empty or NULL list reduces over no rows).
      *  MODE is the most frequent non-NULL element, the first to occur among ties (DuckDB's list_mode). */
     private SqlWriter.Piece overRows(SqlExpr xs, SqlAgg.Fn fn, List<SqlExpr> extras) {
@@ -1732,6 +1751,12 @@ public class SQLite extends AnsiSqlRenderer {
                 && c.args().stream().anyMatch(SQLite::holdsADecimal)) {
             throw new DialectCapability("a Decimal's arithmetic (" + c.fn() + ") reached SQLite, which holds no exact"
                     + " decimal (a decimal is a REAL there): refused, never approximated");
+        }
+        if (c.fn() == SqlFn.LIST_FILTER && c.args().get(0) instanceof SqlExpr.ArrayLit written
+                && !written.elements().isEmpty()
+                && written.elements().stream().allMatch(x -> typeOf(x) == SqlType.Scalar.JSON)
+                && keepsThePresent(lambdaOf(c.args().get(1), c.fn()))) {
+            return writer.piece(presentOf(written.elements()));
         }
         if (REPEATING.contains(c.fn()) && c.args().stream().anyMatch(SQLite::bindable)) {
             return writer.piece(over(c.args(), refs -> w -> calls(w, (SqlExpr.Call) c.withChildren(refs), 0)));

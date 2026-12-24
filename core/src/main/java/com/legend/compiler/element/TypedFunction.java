@@ -121,7 +121,8 @@ public record TypedFunction(
                 ? List.of() : List.copyOf(parameters);
         this.returnType = returnType;
         this.returnMultiplicity = returnMultiplicity;
-        this.body = body == null ? Optional.empty() : body.map(List::copyOf);
+        this.body = body == null ? Optional.empty()
+                : body.map(b -> b instanceof com.legend.model.SetBody ? b : List.copyOf(b));
         this.isNative = isNative;
         this.definition = definition;
         this.id = id;
