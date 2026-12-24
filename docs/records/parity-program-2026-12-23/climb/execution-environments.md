@@ -10,7 +10,7 @@ of one table.
 | `->from(environment->get($key))` in a Multi, the key a test's parameter: root, child, filter, groupBy both ways, graph fetch | answers | refused | the same |
 | `->from(environment->get('QA'))` in a Single, the key written (or both keys of a group); the suite gives connection data | its test runner fails in its set-up (`this.keys` is null); with no connection data it passes | skipped | the environment's answer |
 | `->from(environment->get($master, 'sub'))` in a Multi, a group by its master key | runs over the runtime's own connection: the suite's data is not put in its place | refused | the environment's answer, over the suite's data |
-| `->from(environment->get('QA'))` or `->get('QA', $sub)` in a Multi, the first key written | does not compile (`InstanceValue cannot be cast to VariableExpression`: a Multi's key is the parameter `get` is given) | refused | the environment's answer |
+| `->from(environment->get('QA'))` or `->get('QA', $sub)` in a Multi, the first key written | does not compile (`InstanceValue cannot be cast to VariableExpression`: a Multi's key is the parameter `get` is given) | refused | refused by the compile of legend-engine's code; the environment's answer in lite's own |
 | a key of no execution | a null pointer | refused | refused in `get`'s own words |
 | an execution given by `runtimeComponents` | its test runner fails (no runtime) | refused | refused by name |
 
