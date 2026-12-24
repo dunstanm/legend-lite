@@ -1,0 +1,22 @@
+one: NotImplementedException: graph child 'main' of class 'demo::Tgt' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
+many: NotImplementedException: graph child 'firms' of class 'demo::Tgt' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
+deep: NotImplementedException: graph child 'firms' of class 'demo::Tgt' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
+calc: NotImplementedException: graph child 'firms' of class 'demo::Tgt' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
+kept: NotImplementedException: property 'firms' of 'demo::Tgt' is not supported: model-to-model binding node TypedFilter is not substitutable yet (H5 vocabulary)
+childFilter: NotImplementedException: graph child 'firms' of class 'demo::Tgt' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
+rootFilter: NotImplementedException: graph child 'firms' of class 'demo::Tgt' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
+count: NotImplementedException: graph child 'firms' of class 'demo::Tgt' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
+flat: [{"k":"a","mainName":"M","names":["F","G"]},{"k":"b","mainName":null,"names":[]}]
+nullOne: NotImplementedException: graph child 'main' of class 'demo::Tgt' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
+sameRecords: NotImplementedException: graph child 'firms' of class 'demo::Tgt' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
+sameElements: NotImplementedException: graph child 'firms' of class 'demo::Tgt' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
+absentList: ModelException: The type demo::Firm is not supported yet!
+firstOf: NotImplementedException: graph child 'main' of class 'demo::Tgt' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
+mainStaff: [{"k":"a","names":["w0"]},{"k":"b","names":[]}]
+deepNames: [{"k":"a","names":["w1","w2"]},{"k":"b","names":[]}]
+existsIn: ModelException: The type demo::Firm is not supported yet!
+deepExists: ModelException: The type demo::Person is not supported yet!
+emptyMain: [{"k":"b"}]
+sorted: NotImplementedException: property 'names' of 'demo::Tgt' is not supported: model-to-model binding node TypedSortBy is not substitutable yet (H5 vocabulary)
+joined: [{"k":"a","mainName":"F+G"},{"k":"b","mainName":""}]
+chain: NotImplementedException: graph child 'firms' of class 'demo::Top' is mapped as an embedded/join-slot/otherwise/M2M binding ? only association children are supported yet (H4b/H5c)
