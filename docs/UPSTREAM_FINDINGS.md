@@ -2623,3 +2623,34 @@ ERROR MinByDoubledValue_suite / pure
 The statements, as DuckDB's errors quote them: `select "root".SYM as "sym", MIN_BY(datediff('second',TIMESTAMP
 '1970-01-01 00:00:00...` (`MinByEpoch`; `MaxByEpoch` the same with `MAX_BY`) and `select "root".SYM as "sym",
 MIN_BY(("root".PX * 2.0)) as "first" from T as "root" group...` (`MinByDoubledValue`).
+
+## F130 — A mapping test that gives the model store several classes' documents has the first one's alone
+
+`ModelStoreTestConnectionFactory.buildModelStoreConnectionsForStore` walks a `ModelStore #{ ... }#`'s classes and returns
+from inside the loop, so the first class's document gets a connection and the others none. A mapping test whose data is
+`ModelStore: ModelStore #{ a::In: ..., a::Other: ... }#` passes where its query reads a class mapped from `a::In` and
+errors where it reads one mapped from `a::Other`: "No connection available for source class - Other"
+(`modelToModel.pure`). Swapping the two documents swaps the two verdicts. Written as two entries, `ModelStore: ModelStore
+#{ a::In: ... }#, ModelStore: ModelStore #{ a::Other: ... }#`, both queries error. Lite refuses such data by name in a mapping's
+test (`ServiceTestDocumentsTest`). Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin:
+
+```
+PASS  s1 / first
+ERROR s2 / second
+      "No connection available for source class - Other"
+```
+
+## F131 — A blank line between test data's rows fails a test of the relation API alone
+
+A service test's data is loaded on DuckDB where the query is of the relation API and on H2 where it is not
+(`RelationalConnectionFactory.buildRelationalTestConnection`, `hints.isRelation()`). The DuckDB loader reads a blank line as a
+row of one cell and asks it for the second: "The system is trying to get an element at offset 1 where the collection is of
+size 1" (`toDDL.pure`). So the same data passes under `project([x|$x.id], ['id'])` and errors under `project(~[id: x|$x.id])`,
+given as a table's CSV or as a relation's rows. Lite skips the line in both (`ServiceTestRelationRowsTest`). Run on
+2026-12-24 by `//tools/engine-runner:testable` at the pin, `ID,NAME`, `1,Ann`, a blank line, `2,Bob`:
+
+```
+PASS  CsvTdsMid / s / t
+ERROR CsvRelMid
+      The system is trying to get an element at offset 1 where the collection is of size 1
+```
