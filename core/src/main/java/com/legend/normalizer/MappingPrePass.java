@@ -222,12 +222,9 @@ final class MappingPrePass {
         ClassMapping.Relational flatParent = parentRcm.extendsSetId() != null
                 ? flattenExtends(parentRcm, bySetId, chain, md, model)
                 : parentRcm;
-        // Parent PMs first (declaration order), child overrides by property
-        // IDENTITY = (name, targetSetId): a routed property's per-set
-        // duplicates (employees[set1], employees[set2]) are DISTINCT
-        // mappings — merging by name alone silently dropped all but the
-        // last route (audit 11: the extends-of-union-Firm corpus family
-        // then navigated one member only).
+        // The parent's lines first, in their order, each route of a property its own line (employees[set1],
+        // employees[set2]); the child's lines of a property then stand for it alone, whatever set the parent's went
+        // to: legend-pure inherits only the lines of a property the child has none of (allPropertyMappings).
         // A SECOND LINE OF A DATA TYPE'S PROPERTY replaces nothing, the parent's own or the child's own: both lines
         // reach the set's function, as the two lines of a set that extends none do, and the property is bound
         // twice there (MappingNormalizer.putField: refused where a query reads it). Until 2026-12-18 the last
@@ -240,12 +237,15 @@ final class MappingPrePass {
         }
         Set<String> own = new HashSet<>();
         for (PropertyMapping pm : child.propertyMappings()) {
-            String identity = UnionSynthesis.pmIdentity(pm);
-            List<PropertyMapping> lines = merged.computeIfAbsent(identity, k -> new ArrayList<>());
-            if (own.add(identity)) {
-                lines.clear();
+            if (own.add(pm.propertyName())) {
+                for (List<PropertyMapping> inherited : merged.values()) {
+                    if (!inherited.isEmpty() && inherited.get(0).propertyName().equals(pm.propertyName())) {
+                        inherited.clear();
+                    }
+                }
             }
-            mergeLine(lines, pm, child.className(), model);
+            mergeLine(merged.computeIfAbsent(UnionSynthesis.pmIdentity(pm), k -> new ArrayList<>()), pm,
+                    child.className(), model);
         }
         // prop[setId] routes do NOT inherit: the parent's set ids name the
         // PARENT mapping's sets — a child that re-unions its own members
