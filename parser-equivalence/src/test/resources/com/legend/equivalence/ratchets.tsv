@@ -313,6 +313,8 @@ own_corpus.matched:src/test/java/com/legend/integration/EnumerationUnderGroupByT
 
 own_corpus.matched:src/test/java/com/legend/integration/EqualityOfOptionalValuesIntegrationTest.java	6
 
+own_corpus.matched:src/test/java/com/legend/integration/ExtendedSetOverridesTest.java	16
+
 own_corpus.matched:src/test/java/com/legend/integration/FilterThroughJoinsTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/FloatToDecimalIntegrationTest.java	3
