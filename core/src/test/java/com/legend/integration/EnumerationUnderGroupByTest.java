@@ -23,6 +23,7 @@ class EnumerationUnderGroupByTest extends AbstractDatabaseTest {
             Class t::T { kind: t::Kind[0..1]; total: Integer[0..1]; n: Integer[1]; top: t::Kind[0..1]; }
             Class t::W { code: String[0..1]; kind: t::Kind[0..1]; again: String[0..1]; other: String[0..1]; total: Integer[0..1]; }
             Class t::Both { code: String[0..1]; other: String[0..1]; }
+            Class t::First { other: t::Kind[0..1]; total: Integer[0..1]; }
             Class t::U { kind: t::Kind[0..1]; total: Integer[0..1]; }
             ###Relational
             Database t::DB ( Table T (ID INTEGER PRIMARY KEY, K VARCHAR(5), V INTEGER, P INTEGER) Table P (ID INTEGER PRIMARY KEY, K VARCHAR(5)) Join TP(T.P = P.ID) )
@@ -39,6 +40,8 @@ class EnumerationUnderGroupByTest extends AbstractDatabaseTest {
               t::Both[g]: Relational { ~groupBy([t::DB]T.K) ~mainTable [t::DB]T
                 code: [t::DB]T.K, other: case(equal([t::DB]T.P, 1), 'one', 'other') }
               t::Both[plain]: Relational { ~mainTable [t::DB]P code: [t::DB]P.K, other: [t::DB]P.K }
+              *t::First: Relational { ~groupBy(substring([t::DB]T.K, 1, 1)) ~mainTable [t::DB]T
+                other: EnumerationMapping KM: substring([t::DB]T.K, 1, 1), total: sum([t::DB]T.V) }
               *t::U: Relational { ~groupBy([t::DB]@TP | [t::DB]P.K) ~mainTable [t::DB]T kind: EnumerationMapping KM: [t::DB]@TP | [t::DB]P.K, total: sum([t::DB]T.V) }
               t::Kind: EnumerationMapping KM { X: ['A','B'], Y: ['C'] }
             )
@@ -115,13 +118,14 @@ class EnumerationUnderGroupByTest extends AbstractDatabaseTest {
         assertEquals("[[X], [X]]", rows("t::W.all()->filter(x|$x.kind == t::Kind.X)->project(~[k: x|$x.kind])"));
     }
 
-    /** A line that is neither the key nor an aggregate is refused by every reader of it, on the set and through a union
+    /** A line that is neither the key column nor an aggregate, an expression's too, is refused by every reader of it, on the set and through a union
      *  of it, never read as absent; lite's edition reports it at compile. */
     @Test
     void aLineThatIsNoKey() {
         for (String query : List.of("t::W.all()->project(~[o: x|$x.other])",
                 "t::W.all()->filter(x|$x.other->isEmpty())->project(~[c: x|$x.code])",
                 "t::W.all()->graphFetch(#{t::W{code,other}}#)->serialize(#{t::W{code,other}}#)",
+                "t::First.all()->project(~[o: x|$x.other, t: x|$x.total])",
                 "t::Both.all()->project(~[c: x|$x.code, o: x|$x.other])",
                 "t::Both.all()->filter(x|$x.other->isEmpty())->project(~[c: x|$x.code])")) {
             RuntimeException refused = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
@@ -129,7 +133,7 @@ class EnumerationUnderGroupByTest extends AbstractDatabaseTest {
             org.junit.jupiter.api.Assertions.assertTrue(refused.getMessage().contains("'other'"), refused.getMessage());
         }
         List<?> failures = com.legend.Compiler.compileFailures(MODEL, Edition.LITE);
-        assertEquals(2, failures.size(), failures.toString());
+        assertEquals(3, failures.size(), failures.toString());
         for (Object failure : failures) {
             org.junit.jupiter.api.Assertions.assertTrue(failure.toString().contains("'other'"), failure.toString());
         }
