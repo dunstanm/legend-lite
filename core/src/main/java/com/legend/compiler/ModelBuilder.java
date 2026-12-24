@@ -417,13 +417,17 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         // Phase 2b: each ingest's database, made from its datasets once the stores they read are indexed above (a
         // dataset made by a read of another store's table takes that table's columns). An ingest that cannot make
         // one is recorded and registers no database; the integrity pass throws its reason.
+        // every ingest known by its name first: what one makes is asked of what it declares, whichever is made first
         for (PackageableElement el : fresh) {
             if (el instanceof com.legend.model.IngestDefinition ing) {
-                int id = intern(ing.qualifiedName());
-                putAtId(ingests, id, ing);
+                putAtId(ingests, intern(ing.qualifiedName()), ing);
+            }
+        }
+        for (PackageableElement el : fresh) {
+            if (el instanceof com.legend.model.IngestDefinition ing) {
                 try {
                     ingestDatabase(ing.database((db, schema, table) -> findTablePart(db, schema, table,
-                            new java.util.HashSet<>())));
+                            new java.util.HashSet<>()), read -> ingestMakes(read.database(), read.name())));
                 } catch (IllegalArgumentException e) {
                     ingestErrors.put(ing.qualifiedName(), e.getMessage());
                 }
@@ -1616,34 +1620,14 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** The TABLE {@code name} reached from {@code dbFqn} through the include
      *  closure (own first), with its declared columns — the one lookup behind
      *  every store fact read off a column (a view's signature, a column's
-     *  relational type). */
+     *  relational type). The table of the store that has the name
+     *  ({@link #findDatasetOwner}): none where that is an ingest's materialized view, which has no table, whatever a
+     *  later store declares by the name. */
     @Override
     public Optional<DatabaseDefinition.TableDefinition> findTableDefinition(String dbFqn,
             String name) {
-        return findTableDefinition(dbFqn, name, null);
-    }
-
-    private Optional<DatabaseDefinition.TableDefinition> findTableDefinition(String dbFqn,
-            String name, java.util.@com.legend.base.Nullable Set<String> seen) {
-        if (seen != null && !seen.add(dbFqn)) {
-            return Optional.empty();
-        }
-        DatabaseDefinition db = findDatabase(dbFqn).orElse(null);
-        if (db == null) {
-            return Optional.empty();
-        }
         Optional<DatabaseDefinition.TableDefinition> own = findOwnTableDefinition(dbFqn, name);
-        if (own.isPresent() || db.includes().isEmpty()) {
-            return own;
-        }
-        java.util.Set<String> walked = walking(dbFqn, seen);
-        for (String inc : db.includes()) {
-            Optional<DatabaseDefinition.TableDefinition> hit = findTableDefinition(inc, name, walked);
-            if (hit.isPresent()) {
-                return hit;
-            }
-        }
-        return Optional.empty();
+        return own.isPresent() ? own : findDatasetOwner(dbFqn, name).flatMap(owner -> findOwnTableDefinition(owner, name));
     }
 
     /** The table named by its bare parts ({@link TableIndex#find(String, String)}) reached from {@code dbFqn}
