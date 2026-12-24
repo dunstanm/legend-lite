@@ -331,6 +331,8 @@ abstract class HistoryLoads {
                 "b,é ünï,-9223372036854775808,0,0,0,-0.25,1000.0,-0.01,0.000,2026-12-22T14:00:00.000000000Z,"
                         + "2026-02-28,false",
                 "c,,,,,,,,,,,,"), p.query("|#I{t::Every.EVERY}#->sort(~ID->ascending())"));
+        assertEquals(p.query("|#I{t::Every.EVERY}#->sort(~ID->ascending())"), p.query("|#I{t::Every.EVERY}#"
+                + at("t__Every", 1) + "->sort(~ID->ascending())"), "as of its batch");
         assertEquals(List.of("EVERY,2,false,0,0,0,0"), p.load(null, "EVERY", header + "\n"), "a file of no rows");
     }
 

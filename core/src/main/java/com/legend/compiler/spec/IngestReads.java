@@ -14,6 +14,7 @@ import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedAccessPointRead;
 import com.legend.compiler.spec.typed.TypedCInteger;
 import com.legend.compiler.spec.typed.TypedCString;
+import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedLambda;
@@ -34,11 +35,7 @@ import com.legend.protocol.IngestWords;
 import com.legend.protocol.Protocol;
 import com.legend.protocol.PureComposer;
 import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.AppliedProperty;
-import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.IngestAccessor;
-import com.legend.protocol.spec.ValueSpecification;
-import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -82,12 +79,12 @@ final class IngestReads {
         TypedSpec rows = TableReferenceChecker.check(t, Calls.tableReference(read.ingest(),
                 group == null ? read.dataset() : group + "." + read.dataset(), read.pos()), env);
         // legend-studio types a dataset's milestoned rows as its rows, and lite keeps one table a dataset
-        return of == IngestAccessor.Qualifier.METADATA ? batchRecords(t, ingest, (TypedTableReference) rows, env) : rows;
+        return of == IngestAccessor.Qualifier.METADATA ? batchRecords(t, ingest, (TypedTableReference) rows) : rows;
     }
 
     /** The rows of the record of batches that are of {@code rows}' dataset: every column of the record, none of them
      *  sure to hold a value, as legend-studio types them. */
-    private static TypedSpec batchRecords(Typer t, IngestDefinition ingest, TypedTableReference rows, Env env) {
+    private static TypedSpec batchRecords(Typer t, IngestDefinition ingest, TypedTableReference rows) {
         DatabaseDefinition.TableDefinition record = IngestDefinition.BATCH_RECORDS;
         TypedTable typed = StoreCompiler.table(new DatabaseDefinition.TableDefinition(record.name(), record.columns()
                 .stream().map(c -> new DatabaseDefinition.ColumnDefinition(c.name(), c.dataType(), false, false))
@@ -97,19 +94,27 @@ final class IngestReads {
                 : group + "." + record.name(), new ExprType(new Type.GenericType(PlatformTypes.RELATION_STORE_ACCESSOR,
                         List.of(typed.rows())), rows.info().multiplicity()), true, null, typed.quotedColumns(), false,
                 typed.storedTypes(), false, rows.quotedSchema(), List.of(), rows.connectedStore(), rows.table());
-        String dataset = t.model().findOwnTableDefinition(ingest.qualifiedName(), rows.table()).orElseThrow().name();
-        Variable row = new Variable("r");
-        ValueSpecification of = Calls.platform("and", List.of(
-                recorded(row, IngestDefinition.RECORDED_INGEST, ingest.qualifiedName()),
-                recorded(row, IngestDefinition.RECORDED_DATASET, dataset)));
-        return filter(table, typed.rows(), t.synth(of, env.with(row.name(), ExprType.one(typed.rows()))));
+        ModelContext model = t.model();
+        String dataset = model.findOwnTableDefinition(ingest.qualifiedName(), rows.table()).orElseThrow().name();
+        TypedVariable r = new TypedVariable("r", ExprType.one(typed.rows()));
+        return filter(table, typed.rows(), new TypedNativeCall(CallNodes.platformFunction(model,
+                Pure.AND__BOOLEAN_1__BOOLEAN_1), List.of(recorded(model, r, IngestDefinition.RECORDED_INGEST,
+                        ingest.qualifiedName()), recorded(model, r, IngestDefinition.RECORDED_DATASET, dataset)),
+                ExprType.one(Type.Primitive.BOOLEAN), null));
     }
 
-    /** Whether a batch record says that its table holds {@code value}'s rows. */
-    private static ValueSpecification recorded(Variable row, String member, String value) {
-        return Calls.platform("equal", List.of(Calls.platform("to", List.of(Calls.platform("get", List.of(
-                new AppliedProperty(row, "additional_metadata"), new CString(member))), Calls.type("String"))),
-                new CString(value)));
+    /** Whether the batch record {@code r} says that its table holds {@code value}'s rows: {@code
+     *  $r.additional_metadata->get(member)->to(@String) == value}. */
+    private static TypedSpec recorded(ModelContext model, TypedVariable r, String member, String value) {
+        ExprType text = ExprType.one(Type.Primitive.STRING);
+        ExprType document = new ExprType(new Type.ClassType(PlatformTypes.VARIANT), Multiplicity.Bounded.ZERO_ONE);
+        TypedSpec said = new TypedNativeCall(CallNodes.platformFunction(model, Pure.GET__VARIANT_0_1__STRING_1),
+                List.of(new TypedPropertyAccess(r, "additional_metadata", document), new TypedCString(member, text)),
+                document, null);
+        TypedSpec name = new TypedCast(said, text.type(), new ExprType(text.type(), Multiplicity.Bounded.ZERO_ONE),
+                com.legend.model.FunctionId.of(Pure.TO__VARIANT_0_1__T_0_1));
+        return new TypedNativeCall(CallNodes.platformFunction(model, Pure.EQUAL__ANY_MANY__ANY_MANY),
+                List.of(name, new TypedCString(value, text)), ExprType.one(Type.Primitive.BOOLEAN), null);
     }
 
     /** {@code relation}'s rows of which {@code keeps} holds, {@code keeps} written over the row {@code r}. */
@@ -179,13 +184,10 @@ final class IngestReads {
     private static Map<String, Long> vector(String written) {
         String shape = "forVectorJSON's vector is a JSON object that gives each ingest its batch, {\"pkg__Ingest\":"
                 + " {\"batchId\": 102}}: ";
-        Object read;
-        try {
-            read = com.legend.sql.Json.parse(written);
-        } catch (RuntimeException e) {
-            throw new TypeInferenceException(shape + "'" + written + "' is not JSON", e);
+        if (!TdsChecker.isValidJson(written)) {
+            throw new TypeInferenceException(shape + "'" + written + "' is not JSON");
         }
-        if (!(read instanceof Map<?, ?> ingests)) {
+        if (!(com.legend.sql.Json.parse(written) instanceof Map<?, ?> ingests)) {
             throw new TypeInferenceException(shape + "'" + written + "' is no object");
         }
         Map<String, Long> batches = new LinkedHashMap<>();
@@ -195,9 +197,10 @@ final class IngestReads {
                 throw new TypeInferenceException(shape + "what it gives \"" + ingest.getKey() + "\" is not {\"batchId\":"
                         + " a whole number}");
             }
-            if (batch < 1) {
+            if (batch < 1 || batch >= IngestWords.OPEN_BATCH_ID) {
                 throw new TypeInferenceException("forVectorJSON's vector gives \"" + ingest.getKey() + "\" the batch "
-                        + batch + ": an ingest's batches are numbered from 1");
+                        + batch + ": an ingest's batches are numbered from 1, and " + IngestWords.OPEN_BATCH_ID
+                        + " marks a row no batch has closed");
             }
             batches.put(String.valueOf(ingest.getKey()), batch);
         }

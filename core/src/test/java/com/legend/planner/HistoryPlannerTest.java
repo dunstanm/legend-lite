@@ -367,6 +367,7 @@ class HistoryPlannerTest {
             refusedRead(ctx, log + at("{\"t__Log\": " + given + "}"), shape, "what it gives \"t__Log\" is not");
         }
         refusedRead(ctx, log + at("{\"t__Log\": {\"batchId\": 0}}"), "the batch 0", "numbered from 1");
+        refusedRead(ctx, log + at("{\"t__Log\": {\"batchId\": 999999999}}"), "the batch 999999999", "no batch has closed");
         refusedRead(ctx, "{v: String[1]|#I{t::Log.LOG}#->forVectorJSON($v)}", "where they are written", "in a variable");
         // what the rule does not reach (a function's, a class's and a plain table's: parser.IngestAccessorTest)
         refusedRead(ctx, "{|let rows = #I{t::Log.LOG}#->filter(r|$r.ID > 1); $rows" + AT + ";}", "where the read is"
