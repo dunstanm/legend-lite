@@ -160,6 +160,11 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     }
 
     @Override
+    boolean readsPastAByteOrderMark() {
+        return true;
+    }
+
+    @Override
     boolean keepsADocumentsText() {
         return false;
     }

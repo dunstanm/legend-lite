@@ -12,7 +12,9 @@ import java.io.InputStream;
 
 /**
  * A CSV FILE'S BYTES, UNCHANGED, refused at what one database's reader takes, without an error, for other rows than
- * another's. In a line at the file's top that is left out: a line's end but its own, or a quote that does not open a value
+ * another's. A byte-order mark at the file's start, which one reader reads past and another takes for text of the first
+ * value: refused for that one where the first line is a row, and no part of that line to the rest. In a line at the
+ * file's top that is left out: a line's end but its own, or a quote that does not open a value
  * at the value's start and close it at its end, since each reader ends such a line, and so begins the rows, at a byte of
  * its own. In a file whose format names an escape character: one written before a character that is neither the quote nor
  * itself, which one reader keeps and another drops, and a quote written twice inside a value, which each reads its own
@@ -28,6 +30,9 @@ final class CsvAsWritten extends FilterInputStream {
 
     /** No byte: what stands for a character the format has not. */
     private static final int NONE = 256;
+
+    /** UTF-8's byte-order mark. */
+    private static final byte[] MARK = {(byte) 0xef, (byte) 0xbb, (byte) 0xbf};
 
     private final String name;
     private final int delimiter;
@@ -47,6 +52,12 @@ final class CsvAsWritten extends FilterInputStream {
     private int top;
     /** Whether the byte before this one, in a line left out, was a carriage return: a line feed is to follow it. */
     private boolean returned;
+    /** Whether the file's first line is a header its reader reads. */
+    private final boolean headed;
+    /** How many of the file's first bytes are a byte-order mark's so far; -1 once they are known to be one or not. */
+    private int mark;
+    /** Whether the byte before this one ended a byte-order mark, in a line left out. */
+    private boolean marked;
 
     private CsvAsWritten(String name, DataRef.Csv csv, InputStream bytes, boolean strict, int noQuote) {
         super(bytes);
@@ -58,6 +69,7 @@ final class CsvAsWritten extends FilterInputStream {
         this.never = csv.quote() == null && noQuote != NONE;
         this.rows = strict || escape != NONE;
         this.top = csv.skipped();
+        this.headed = csv.header();
     }
 
     /** {@code bytes}, the file {@code name}'s, refused where a line left out at its top, or its escape character, is read
@@ -83,6 +95,9 @@ final class CsvAsWritten extends FilterInputStream {
         int read = super.read(into, from, length);
         int to = from + read;
         int i = from;
+        while (i < to && mark >= 0) {
+            first(into[i++]);
+        }
         while (i < to && top > 0) {
             leftOut(into[i++]);
         }
@@ -94,10 +109,55 @@ final class CsvAsWritten extends FilterInputStream {
         return read;
     }
 
+    /** One of the file's first three bytes. A byte-order mark there is read past by a reader that is not strict, so it
+     *  is no part of the first value; a strict one takes it for text, which changes no row where the first line is left
+     *  out, makes a header it reads another header, which it refuses itself, and is refused here where the line is a row. */
+    private void first(byte b) {
+        if (b == MARK[mark]) {
+            if (++mark < MARK.length) {
+                return;
+            }
+            mark = -1;
+            marked = top > 0;
+            if (!strict || top > 0) {
+                return;
+            }
+            if (!headed) {
+                throw refused("starts with a byte-order mark, which its database's reader takes for text of the first"
+                        + " value, where another reads past it");
+            }
+            for (byte marks : MARK) {
+                pass(marks);
+            }
+            return;
+        }
+        int held = mark;
+        mark = -1;
+        for (int k = 0; k < held; k++) {
+            next(MARK[k]);
+        }
+        next(b);
+    }
+
+    private void next(byte b) {
+        if (top > 0) {
+            leftOut(b);
+        } else if (rows) {
+            pass(b);
+        }
+    }
+
     /** A byte of a line at the file's top that is left out. The line holds no line's end but its own, and a quote in it
      *  opens a value at the value's start and closes it at its end: a reader that counts lines, one that counts quotes
      *  and one that reads values then all end it at its end, whatever else it holds. */
     private void leftOut(byte b) {
+        if (marked) {
+            marked = false;
+            if (b == quote && !never) {
+                throw refused("is left out, and has a quote right after the file's byte-order mark: one database then"
+                        + " reads no row of the file");
+            }
+        }
         if (returned && b != '\n') {
             throw refused("is left out, and has a carriage return that no line feed follows: one database reads on past"
                     + " it, and another takes it for a line's end");

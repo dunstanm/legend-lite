@@ -61,6 +61,11 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
     }
 
     @Override
+    boolean readsPastAByteOrderMark() {
+        return false;
+    }
+
+    @Override
     boolean keepsADocumentsText() {
         return false;
     }

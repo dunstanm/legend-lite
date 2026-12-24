@@ -745,9 +745,13 @@ abstract class HistoryLoads {
             String said = refused(top.getKey(), () -> titled.load(null, "TITLED", top.getKey() + "1,a\n2,b\n"));
             assertTrue(said.contains("the file 'TITLED-") && said.contains(top.getValue()), said);
         }
-        // what else the line holds is its own: it is not read
+        // nor does one database read a row after a quote that follows a byte-order mark
+        String marked = refused("a mark", () -> titled.load(null, "TITLED", "\uFEFF\"NAME\",\"N\"\n1,a\n"));
+        assertTrue(marked.contains("line 1 is left out, and has a quote right after the file's byte-order mark"), marked);
+        // what else the line holds is its own, a byte-order mark before its text too: it is not read
         titled.load(null, "TITLED", "\"C:\\temp\",\"made \\\"by\\\"\",and whatever else\n1,a\n2,b\n");
-        assertEquals(List.of("1,a", "2,b"), titled.rows("SELECT id, name FROM titled ORDER BY id"));
+        titled.load(null, "TITLED", "\uFEFFNAME,N\n3,c\n");
+        assertEquals(List.of("1,a", "2,b", "3,c"), titled.rows("SELECT id, name FROM titled ORDER BY id"));
         // a header that is read is its database's to read, in quotes or not
         Project quoted = new Project(database, "t::Quoted", "CSV(quoteCharacter='\"', parseHeader=true)",
                 "[ QUOTED( ID: BigInt, NAME: String ); ]");
@@ -784,6 +788,22 @@ abstract class HistoryLoads {
                 "[ BARE( A: String, B: String ); ]");
         bare.load(null, "BARE", "a\\\\b,1\nc\\,d\ne,f\\\n");
         assertEquals(List.of("a\\\\b,1", "c\\,d", "e,f\\"), bare.rows("SELECT a, b FROM bare ORDER BY a"));
+    }
+
+    /** A byte-order mark at a file's start is read past by one database's reader, and is text of the first value to
+     *  another's. Where the first line is a row the file lands without the mark or is refused by name, never with it. */
+    @Test
+    void aByteOrderMarkIsNoTextOfAFilesFirstValue() throws Exception {
+        Project p = new Project(database(), "t::One", "CSV(quoteCharacter='\"')", "[ T( ID: String, N: BigInt ); ]");
+        String file = "\uFEFF\"a\",1\nb,2\n";
+        if (readsPastAByteOrderMark()) {
+            p.load(null, "T", file);
+            assertEquals(List.of("a,1,1", "b,2,1"), p.rows("SELECT id, n, length(id) FROM t ORDER BY id"));
+        } else {
+            String said = refused("a mark", () -> p.load(null, "T", file));
+            assertTrue(says(said, "line 1 starts with a byte-order mark"), said);
+            assertEquals(List.of(), p.everything());
+        }
     }
 
     /** A zone alone: the standard form is that zone's own clock, so a time that says another is refused. */
@@ -976,4 +996,7 @@ abstract class HistoryLoads {
 
     /** Whether the reader takes a document that is no JSON: a comma after a list's last element, NaN, Infinity. */
     abstract boolean takesALooseDocument();
+
+    /** Whether the reader reads past a byte-order mark at a file's start, so that it is no text of the first value. */
+    abstract boolean readsPastAByteOrderMark();
 }

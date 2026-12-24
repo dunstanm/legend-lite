@@ -99,6 +99,32 @@ class CsvAsWrittenTest {
         assertEquals("the file 'f.csv': line 1" + returned, read(bare, false, "made\rby\na|b\n"));
     }
 
+    /** A byte-order mark at the file's start: a strict reader takes it for text, so it is refused where the first line is
+     *  a row, left to that reader's own check of a header it reads, and of no account in a line left out; to the other
+     *  readers it is no part of the first value. A quote right after it, in a line left out, loses one reader its rows. */
+    @Test
+    void aByteOrderMarkIsTextToOneReaderAndNoneToAnother() throws IOException {
+        String starts = "the file 'f.csv': line 1 starts with a byte-order mark, which its database's reader takes for text"
+                + " of the first value, where another reads past it";
+        assertEquals(starts, read(new DataRef.Csv(',', '"', null, false, 0), true, "\uFEFFx,1\n"));
+        assertEquals(starts, read(BARE, true, "\uFEFF"));
+        assertEquals("", read(BARE, true, "x|\uFEFF1\n\uFEFFy|2\n"));
+        assertEquals("", read(BARE, true, new byte[] {(byte) 0xef, (byte) 0xbb, 'x', '|', '1', '\n'}));
+        assertEquals("", read(DataRef.Csv.DEFAULT, true, "\uFEFFA,B\nx,1\n"));
+        DataRef.Csv one = new DataRef.Csv(',', '"', null, false, 1);
+        for (boolean strict : new boolean[] {false, true}) {
+            assertEquals("", read(one, strict, "\uFEFFany, title\n\"x\",1\n"));
+            assertEquals("", read(one, strict, "\uFEFF\n\"x\",1\n"));
+            assertEquals("the file 'f.csv': line 1 is left out, and has a quote right after the file's byte-order mark: one"
+                    + " database then reads no row of the file", read(one, strict, "\uFEFF\"A\",\"B\"\nx,1\n"));
+        }
+        // to a reader that reads past it, the first value begins after it: its quote opens it, and its escapes are checked
+        assertEquals("", read(ESCAPED, false, "\uFEFF\"a\\\"b\",1\n"));
+        assertEquals("the file 'f.csv': line 1 has its escape character before a character that is neither a quote nor"
+                + " itself: one database keeps the escape character there, and another drops it",
+                read(ESCAPED, false, "\uFEFF\"a\\xb\",1\n"));
+    }
+
     /** An escape character stands before a quote or itself, inside a value in quotes; outside one it is a character. */
     @Test
     void anEscapeCharacterIsReadAlikeOrRefused() throws IOException {
