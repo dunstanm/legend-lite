@@ -996,7 +996,7 @@ final class TemporalFrame {
                         instanceof com.legend.compiler.spec.typed.TypedGetAll g)) {
             return null;
         }
-        TypedSpec lb = sources.navTarget(cs, g.classFqn(), navSteps.get(alias), alias)
+        TypedSpec lb = sources.navTarget(cs, g.classFqn(), navSteps.get(alias), nav.property())
                 .bindings().get(leaf.property());
         lb = lb == null ? null : unwrapToOne(lb);
         return lb instanceof TypedPropertyAccess pb
@@ -1084,7 +1084,7 @@ final class TemporalFrame {
             }
             TypedTableReference rt = rootTable(aj != null
                     ? aj.targetPipeline()
-                    : sources.navTarget(cs, hopClass, ClassSources.stepOf(cs, real), real).pipeline());
+                    : sources.stepTarget(cs, hopClass, ClassSources.stepOf(cs, real)).pipeline());
             var ms = rt == null ? null
                     : ctx.findTableMilestoning(rt.store(), rt.table())
                             .orElse(null);
@@ -1696,7 +1696,7 @@ final class TemporalFrame {
                     // :279 result1 carries all four windows on the ON,
                     // :291 result4 the mixed literal+outer pair).
                     ClassSource navTarget =
-                            sources.navTarget(cs, navClass, ClassSources.stepOf(cs, bare), bare);
+                            sources.stepTarget(cs, navClass, ClassSources.stepOf(cs, bare));
                     if (navTarget != null && temporalStrategy(navClass)
                             == MilestoningStrategy.BITEMPORAL) {
                         TypedSpec biRight = temporalTargetPipe(cs, navTarget,
@@ -1742,7 +1742,7 @@ final class TemporalFrame {
                 j.userCondition() /* rebuild */);
                     }
                     filtered = temporalTargetPipe(cs,
-                            sources.navTarget(cs, navClass, ClassSources.stepOf(cs, bare), bare),
+                            sources.stepTarget(cs, navClass, ClassSources.stepOf(cs, bare)),
                             chainHead, right);
                 } else {
                     // PHYSICAL joinslot target: every milestoned table alias
@@ -1770,6 +1770,9 @@ final class TemporalFrame {
             case TypedProject pr -> new TypedProject(
                     applyJoinTemporalFilters(pr.source(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
                     pr.columns(), pr.info());
+            case com.legend.compiler.spec.typed.TypedGroupBy g -> new com.legend.compiler.spec.typed.TypedGroupBy(
+                    applyJoinTemporalFilters(g.source(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
+                    g.keys(), g.aggs(), g.info());
             case TypedConcatenate cc ->
                     new TypedConcatenate(
                             applyJoinTemporalFilters(cc.left(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
@@ -1806,7 +1809,7 @@ final class TemporalFrame {
             @com.legend.base.Nullable String fromCol,
             @com.legend.base.Nullable String thruCol, @com.legend.base.Nullable String snapCol) {
         Type.RelationType row = Type.relationSchema(pipe.info().type());
-        if (row == null) {
+        if (row == null || grouped(pipe)) {
             return false;
         }
         Predicate<String> has = name -> name != null
@@ -1814,6 +1817,19 @@ final class TemporalFrame {
                         .anyMatch(c -> c.name().equalsIgnoreCase(name));
         return snapCol != null ? has.test(snapCol)
                 : has.test(fromCol) && has.test(thruCol);
+    }
+
+    /** Whether {@code pipe} groups its scan's rows: a column of the groups may bear a milestoning column's name, and is
+     *  an aggregate all the same. */
+    private static boolean grouped(TypedSpec pipe) {
+        TypedSpec at = pipe;
+        while (!(at instanceof com.legend.compiler.spec.typed.TypedGroupBy)) {
+            if (at instanceof TypedConcatenate || at.children().isEmpty()) {
+                return false;
+            }
+            at = at.children().get(0);
+        }
+        return true;
     }
 
     /** Rebuild {@code pipe} with its deepest LEFT-spine scan wrapped. */
@@ -1830,6 +1846,10 @@ final class TemporalFrame {
                             replaceScan(d.source(), wrap), d.columns(), d.info());
             case TypedProject pr -> new TypedProject(replaceScan(pr.source(), wrap),
                     pr.columns(), pr.info());
+            // a grouped set: the versions the date selects are what it groups
+            case com.legend.compiler.spec.typed.TypedGroupBy g ->
+                    new com.legend.compiler.spec.typed.TypedGroupBy(
+                            replaceScan(g.source(), wrap), g.keys(), g.aggs(), g.info());
             case TypedJoin j ->
                     new TypedJoin(
                             replaceScan(j.left(), wrap),

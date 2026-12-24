@@ -1367,6 +1367,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     }
 
 
+    /** The Json or Xml model connection {@code fqn} names, if any. */
+    public Optional<com.legend.model.ModelConnectionDefinition> findModelConnection(String fqn) {
+        return Optional.ofNullable(modelConnections.get(fqn));
+    }
+
     /** The named Json and Xml model connections, in registration order. */
     public java.util.Collection<com.legend.model.ModelConnectionDefinition> modelConnections() {
         return Collections.unmodifiableCollection(modelConnections.values());
@@ -1459,6 +1464,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return modelConnections.containsKey(fqn)
                 || modelChainConnections.containsKey(fqn)
                 || foreignConnections.contains(fqn);
+    }
+
+    public java.util.Optional<com.legend.model.ModelChainConnectionDefinition> findModelChainConnection(String fqn) {
+        return java.util.Optional.ofNullable(modelChainConnections.get(fqn));
     }
 
     /**

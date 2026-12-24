@@ -5,8 +5,6 @@ package com.legend.integration;
 
 import com.legend.Compiler;
 import com.legend.exec.Sessions;
-import com.legend.model.DatabaseDefinition;
-import com.legend.setup.Ddl;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
@@ -126,11 +124,7 @@ class AssociationLinesTest {
     void setUp() {
         conn = LaneFloor.backend().openSession();
         try (Fixture s = Fixture.on(conn)) {
-            for (DatabaseDefinition.TableDefinition table : ((DatabaseDefinition) Compiler.parseModel(STORE).elements()
-                    .get(0)).tables()) {
-                s.execute(LaneFloor.backend().dialect().render(Ddl.createTable(table, null)));
-                s.load(table, java.util.Objects.requireNonNull(ROWS.get(table.name())));
-            }
+            s.seed(Compiler.parseModel(STORE).elements(), ROWS);
         }
     }
 

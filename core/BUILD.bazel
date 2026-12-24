@@ -266,7 +266,9 @@ legend_java_library(
     # //duckdb: DuckDB read through its C library, the binding's sessions (the serving path's step 8, D16, 2026-12-14):
     # a runtime library of the product's own, reaching //base alone, never a planning one
     deps = ["//base", "//duckdb", "//json", ":cache", ":diagnostics", ":error", ":execution_plan", ":result", ":sql",
-            ":values"],
+            ":values",
+            # the pool exec keeps things in (docs/designs/2026-12-20-commons-pool.md)
+            "@commons_pool2//jar"],
 )
 # (THE PROGRAM RUNNER, :exec_program, its own target since 2026-11-08: folded into :exec, step 9's S8, 2026-11-30 -- it
 # is exec's one walker, the product's plans of several steps run by it too)
@@ -746,6 +748,11 @@ legend_java_library(
             # a server database's pool on Postgres is :server_pool_postgres_test's alone (the serving path's step 6,
             # pooling, 2026-12-13): the embedded Postgres in its runfiles
             "src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
+            "src/test/java/com/legend/server/SilentNetworkPostgresTest.java",
+            # exec's pool, Commons Pool's, on its own target
+            "src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
+            # every driver on a server that never answers: :driver_timeouts_test's alone, the drivers its own
+            "src/test/java/com/legend/exec/DriverTimeoutsTest.java",
             # the legend-engine door's test-data route on Postgres is :pure_meaning_postgres_test's alone (A3, 2026-11-20)
             "src/test/java/com/legend/edge/PureMeaningPostgresTest.java",
             "src/test/java/com/legend/integration/SqlParityTest.java",
@@ -799,6 +806,9 @@ legend_java_library(
             # a guarded raise in a lambda on ClickHouse is :clickhouse_lambda_raise_test's (2026-11-20): it needs the
             # embedded ClickHouse in its runfiles
             "src/test/java/com/legend/integration/ClickHouseLambdaRaiseServerTest.java",
+            # an absent argument on Postgres runs in :window_read_through_a_list_postgres_test, which holds the
+            # embedded Postgres already
+            "src/test/java/com/legend/integration/AbsentArgumentPostgresTest.java",
             # a window's column read through a list operation on Postgres is :window_read_through_a_list_postgres_test's
             # (the H11 record's P1, 2026-11-19)
             "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
@@ -1753,21 +1763,76 @@ junit_test(
 # A server database's pool on Postgres (the serving path's step 6, pooling; PR #276): a connection set up once as it
 # opens, lite's own query leaving nothing on it, one a program's own SQL ran on closed, a killed one not lent, a full
 # pool's busy answer, the lifetime and the idle close
+# No driver waits forever: each database reached over a network, on a server that accepts and never answers. Its time is
+# mostly spent waiting, on threads of its own.
+junit_test(
+    name = "driver_timeouts_test",
+    memory_mb = 512,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/exec/ConnectorsTest.java",
+        "src/test/java/com/legend/exec/DriverTimeoutsTest.java",
+        "src/test/java/com/legend/exec/JdbcDecodeCases.java",
+    ],
+    select = ["--select-class=com.legend.exec.DriverTimeoutsTest"],
+    runtime_deps = [
+        ":drivers",
+        "@mariadb_jdbc//jar",
+        "@snowflake_jdbc//jar",
+        "@trino_jdbc//jar",
+    ],
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# EXEC'S POOL (docs/designs/2026-12-20-commons-pool.md): Commons Pool's keyed pool, on the in-process database and on
+# stand-ins of no JDBC
+junit_test(
+    name = "commons_connection_pool_test",
+    memory_mb = 512,
+    size = "small",
+    srcs = ["src/test/java/com/legend/exec/CommonsConnectionPoolTest.java"],
+    select = ["--select-class=com.legend.exec.CommonsConnectionPoolTest"],
+    runtime_deps = [":drivers"],
+    deps = [
+        ":core",
+        ":test_backends",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
 junit_test(
     name = "server_pool_postgres_test",
     memory_mb = 768,
     size = "medium",
-    srcs = ["src/test/java/com/legend/exec/ServerPoolPostgresTest.java"],
+    srcs = [
+        "src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
+        "src/test/java/com/legend/server/Served.java",
+        "src/test/java/com/legend/server/SilentNetworkPostgresTest.java",
+    ],
     data = [
         "@embedded_postgres//:pg/PG_ROOT",
         "@embedded_postgres//:postgres",
     ],
-    jvm_flags = ["-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)"],
-    select = ["--select-class=com.legend.exec.ServerPoolPostgresTest"],
+    jvm_flags = [
+        "-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
+        # the account a connection that names no user signs in as: the server's own
+        "-Duser.name=postgres",
+    ],
+    select = [
+        "--select-class=com.legend.exec.ServerPoolPostgresTest",
+        "--select-class=com.legend.server.SilentNetworkPostgresTest",
+    ],
     runtime_deps = [":drivers"],
     target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
     deps = [
         ":core",
+        ":jetty_transport",
         # lite's own query on Postgres's backend, run as the server runs it (testing/Lean)
         ":test_backends",
         ":test_cases",
@@ -3110,6 +3175,7 @@ junit_test(
     memory_mb = 768,
     size = "medium",
     srcs = [
+        "src/test/java/com/legend/integration/AbsentArgumentPostgresTest.java",
         "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
     ],
     data = [
@@ -3117,7 +3183,10 @@ junit_test(
         "@embedded_postgres//:postgres",
     ],
     jvm_flags = ["-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)"],
-    select = ["--select-class=com.legend.integration.WindowReadThroughAListPostgresTest"],
+    select = [
+        "--select-class=com.legend.integration.AbsentArgumentPostgresTest",
+        "--select-class=com.legend.integration.WindowReadThroughAListPostgresTest",
+    ],
     runtime_deps = [":drivers"],
     target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
     deps = [
@@ -4092,6 +4161,12 @@ stress_layout(
 
 # the committed layout (core/stress.bzl as JSON), read by the corpus generators; and the files legend-lite builds no
 # model from, which //scripts/corpus:trading_model leaves out as StressCorpus does
+# the features a refusal may name, held to the parity catalog by //scripts/corpus:refusals_test
+exports_files(
+    ["src/main/java/com/legend/error/CatalogFeature.java"],
+    visibility = ["//scripts/corpus:__pkg__"],
+)
+
 exports_files(
     [
         "src/test/java/com/legend/integration/StressExclusions.java",
@@ -4279,12 +4354,13 @@ legend_java_library(
     ],
     # core's sources import the four modules below core (null annotations, the JSON codec, the Arrow IPC
     # framer -- track A, 2026-10-29: the result package's ArrowWriter -- and DuckDB's binding, the serving path's
-    # step 8, 2026-12-14: exec's DuckDB sessions)
+    # step 8, 2026-12-14: exec's DuckDB sessions) and Commons Pool, exec's pool
     deps = [
         "//arrow_ipc",
         "//base",
         "//duckdb",
         "//json",
+        "@commons_pool2//jar",
     ],
     resources = glob(
         ["src/main/resources/**"],

@@ -651,21 +651,24 @@
     "//pct:pct_duckdb_unclassified",
     "//pct:pct_edge_net_planted_test",
     "//pct:pct_postgres_standard",
+    "//scripts/corpus:refusals_test",
     "//scripts/corpus:update_parity_0_test",
     "//scripts/corpus:update_parity_1_test",
+    "//scripts/corpus:update_parity_2_test",
+    "//scripts/corpus:update_pure_tests_test",
     "//test-runner:runner_tests_integration",
     "//test-runner:runner_tests_testplan"
    ]
   },
   {
    "key": "shard-11",
-   "title": "shard-11: core 7, pct_channel_b 3, pct_h2 3, pct_duckdb 1, perf 1",
+   "title": "shard-11: core 10, pct_channel_b 3, pct_h2 3, pct_duckdb 1, perf 1",
    "stage": "early",
    "noc": true,
-   "est_s": 156,
+   "est_s": 216,
    "waits_for": [],
    "lanes": {
-    "core": 7,
+    "core": 10,
     "pct_channel_b": 3,
     "pct_h2": 3,
     "pct_duckdb": 1,
@@ -674,10 +677,12 @@
    "targets": [
     "//compatibility/test-runner:tests",
     "//core:arrow_scorecard_heap_test",
+    "//core:commons_connection_pool_test",
     "//core:core_edge_tests_integration_sqlite",
     "//core:core_tests_model",
     "//core:core_tests_protocol",
     "//core:cypher_parity_postgres_test",
+    "//core:driver_timeouts_test",
     "//core:postgres_arm_test",
     "//core:server_pool_postgres_test",
     "//pct:pct_channel_b_essential",
@@ -1418,6 +1423,7 @@
    "//compatibility/test-runner:tests_integration_h2",
    "//compatibility/test-runner:tests_integration_sqlite",
    "//core:arrow_writer_test",
+   "//core:commons_connection_pool_test",
    "//core:core_edge_tests",
    "//core:core_edge_tests_integration_h2",
    "//core:core_edge_tests_integration_sqlite",
@@ -1453,6 +1459,7 @@
    "//core:cypher_parity_test",
    "//core:data_loads_postgres_test",
    "//core:deephaven_messages_test",
+   "//core:driver_timeouts_test",
    "//core:history_loads_postgres_test",
    "//core:history_loads_test",
    "//core:instance_extreme_postgres_test",
@@ -1876,8 +1883,11 @@
   ],
   "stress": [
    "//compatibility/test-runner:stress_suites_h2",
+   "//scripts/corpus:refusals_test",
    "//scripts/corpus:update_parity_0_test",
-   "//scripts/corpus:update_parity_1_test"
+   "//scripts/corpus:update_parity_1_test",
+   "//scripts/corpus:update_parity_2_test",
+   "//scripts/corpus:update_pure_tests_test"
   ],
   "ui": [
    "//engine-client:arrow_ipc_test",
@@ -1951,8 +1961,10 @@
  "unmeasured": [
   "//core:arrow_scorecard_heap_test",
   "//core:arrow_scorecard_test",
+  "//core:commons_connection_pool_test",
   "//core:core_tests_deephaven",
   "//core:deephaven_messages_test",
+  "//core:driver_timeouts_test",
   "//core:history_loads_postgres_test",
   "//core:history_loads_test",
   "//core:pricing_postgres_test",

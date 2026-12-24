@@ -956,7 +956,7 @@ public class Postgres extends AnsiSqlRenderer {
             // Postgres' base64 wraps lines at 76 characters
             case ENCODE_BASE64 -> writer.append("replace(encode(convert_to(").expr(a.get(0), 0)
                     .append(", 'UTF8'), 'base64'), chr(10), '')");
-            case DECODE_BASE64 -> writer.append("convert_from(decode(").expr(a.get(0), 0)
+            case DECODE_BASE64 -> writer.append("convert_from(decode(").piece(paddedBase64(a.get(0)))
                     .append(", 'base64'), 'UTF8')");
             // sha256 is bytea here; the reference is lowercase hex text
             case SHA256 -> writer.append("encode(sha256(convert_to(").expr(a.get(0), 0).append(", 'UTF8')), 'hex')");

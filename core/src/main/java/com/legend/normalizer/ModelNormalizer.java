@@ -124,11 +124,11 @@ public final class ModelNormalizer {
         // E.5 FIRST: the store views as lifted functions — ONE owner of every
         // view's body, read by the mapping normalizer's expansion sites and by
         // the accessor's checker alike (LiftedViews)
-        LiftedViews views = new LiftedViews(parsed, model);
-        views.liftAll(wallSink);
-        // E.6, once a normalization: the mapping functions resolve through it where they are written (now, or when a
-        // waiting mapping is expanded), the views below
+        // the names a mapping's or a view's own text is written in, once a normalization: what this phase writes is
+        // born resolved (now, or when a waiting mapping is expanded)
         SynthesizedNames names = new SynthesizedNames(parsed);
+        LiftedViews views = new LiftedViews(parsed, model, names);
+        views.liftAll(wallSink);
         NormalizedModel normalized = MappingNormalizer.normalize(parsed, model, wallSink, views, names);
         List<FunctionDefinition> lifted = new ArrayList<>();
         liftDerivedProperties(parsed, lifted);  // E.2
@@ -136,9 +136,9 @@ public final class ModelNormalizer {
         liftDefaults(parsed, lifted);           // E.3b
         liftFunctionConstraints(parsed, lifted); // E.3c
         liftServiceQueries(parsed, lifted);     // E.4
-        // E.5: a view's relation is a body this phase WRITES, resolved like text (E.6); the bodies lifted above are
-        // the user's parsed text, which phase D resolved with the model (SynthesizedNames)
-        lifted.addAll(names.resolve(views.functions()));
+        // E.5: a view's relation is a body this phase WRITES, born resolved (SynthesizedNames); the bodies lifted
+        // above are the user's parsed text, which phase D resolved with the model
+        lifted.addAll(views.functions());
         List<PackageableElement> elements =
                 new ArrayList<>(normalized.elements().size() + lifted.size());
         elements.addAll(normalized.elements());

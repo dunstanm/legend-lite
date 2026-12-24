@@ -302,12 +302,12 @@ public final class DuckStatement implements AutoCloseable {
      * {@code SimpleBufferedData::ExecuteTaskInternal} reads the flag {@code Executor::PushError} sets for a worker's
      * failure, and throws before the failure is asked for; measured 2026-12-15 under load: 68 of 1,500 streamed
      * runs, none of 1,500 run whole, none of 1,500 streamed on one thread). The streamed answer holds no other
-     * message. A SELECT outside a transaction is run again, whole, where DuckDB answers the failure itself, and
-     * that failure is the statement's. Any other statement fails by name without DuckDB's message: one that writes
-     * is never sent twice, and a transaction DuckDB ended for the failure answers nothing more.
+     * message. A SELECT outside a transaction of the caller's is run again, whole, where DuckDB answers the failure
+     * itself, and that failure is the statement's. Any other statement fails by name without DuckDB's message: one
+     * that writes is never sent twice, and a transaction DuckDB ended for the failure answers nothing more.
      */
     DuckException failureOfStreamedRun(DuckResult streamed, DuckException interrupt) {
-        if (statementType() == Duck.STATEMENT_SELECT && !connection.inTransaction()) {
+        if (statementType() == Duck.STATEMENT_SELECT && !connection.inCallersTransaction()) {
             streamed.close();
             try (DuckResult whole = execute()) {
                 // it answers this time: what failed the first run is not known
@@ -345,10 +345,22 @@ public final class DuckStatement implements AutoCloseable {
         if (state != 0) {
             DuckException failure = answer.failure("DuckDB could not run the statement");
             answer.close();
+            try {
+                connection.statementEnded(true);
+            } catch (DuckException e) {
+                failure.addSuppressed(e);
+            }
             throw failure;
         }
         if (streamed) {
             connection.streamOpened(answer);
+            return answer;
+        }
+        try {
+            connection.statementEnded(false);
+        } catch (DuckException e) {
+            answer.close();
+            throw e;
         }
         return answer;
     }

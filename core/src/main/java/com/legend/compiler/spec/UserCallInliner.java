@@ -191,11 +191,11 @@ public final class UserCallInliner {
             java.util.function.@com.legend.base.Nullable BiFunction<TypedSpec, java.util.Set<String>, TypedSpec> hook,
             java.util.function.@com.legend.base.Nullable Consumer<
                     com.legend.compiler.spec.typed.TypedAccessPointRead> served,
-            boolean verdictSource) {
+            boolean literalArmsAtRoot) {
         this.specs = Objects.requireNonNull(specs, "specs");
         this.hook = hook;
         this.served = served;
-        this.verdictSource = verdictSource;
+        this.literalArmsAtRoot = literalArmsAtRoot;
     }
 
     // (ofTestBody, an inliner placing a test body's own code outside any store query around its frames, with its
@@ -203,12 +203,13 @@ public final class UserCallInliner {
     // placed by one rule read from its shape (stampedIfStoreFree), its frames' boundary marked in the typed tree)
 
     /** Inline every user call in a query body (statements = lets + result). */
-    /** The quantified verdict's SOURCE collection reduced with the literal
-     * arms ON (a user-authored statement keeps its shape everywhere else —
-     * engine parity): {@code DatabaseType->enumValues()->filter(e | $e->in(
-     * [...]))} is its literal elements for the unroll; the unroll compares,
-     * never computes — the elements were already spelled. */
-    private final boolean verdictSource;
+    /** The literal arms are ON at the root too, for what is no part of a
+     * statement's SQL (a user-authored statement keeps its shape everywhere
+     * else — engine parity): a runtime written as a value, and a quantified
+     * verdict's SOURCE collection — {@code DatabaseType->enumValues()
+     * ->filter(e | $e->in([...]))} is its literal elements for the unroll;
+     * the unroll compares, never computes — the elements were already spelled. */
+    private final boolean literalArmsAtRoot;
 
     /** An inliner whose literal arms are ON at the root — for the
      * quantified verdict's SOURCE only (see {@link #reduceVerdictSource}). */
@@ -216,6 +217,12 @@ public final class UserCallInliner {
             java.util.function.@com.legend.base.Nullable BiFunction<TypedSpec,
                     java.util.Set<String>, TypedSpec> hook) {
         return new UserCallInliner(specs, hook, null, true);
+    }
+
+    /** An inliner of a runtime written as a value: its literal arms are ON at the root, so what the value holds is
+     *  spelled out. */
+    static UserCallInliner ofRuntimes(SpecCompiler specs) {
+        return new UserCallInliner(specs, null, null, true);
     }
 
     public TypedSpec reduceVerdictSource(TypedSpec source, List<TypedSpec> letPrefix) {
@@ -1461,7 +1468,7 @@ public final class UserCallInliner {
             }
         }
         if (!quotedFrames.isEmpty()
-                || (stack.isEmpty() && accessPointsDissolving.isEmpty() && !verdictSource)) {
+                || (stack.isEmpty() && accessPointsDissolving.isEmpty() && !literalArmsAtRoot)) {
             return Optional.empty();
         }
         return switch (n) {
@@ -1719,6 +1726,14 @@ public final class UserCallInliner {
         return LiteralUnroll.fold(r, specs.ctx());
     }
 
+    /** {@code f} with the model connections of {@code runtime}, its runtime written as a value, read into its context:
+     *  here, where the functions that value calls stand in it and each parameter it is given by is bound. */
+    private TypedSpec readRuntime(com.legend.compiler.spec.typed.TypedFrom f, TypedSpec runtime) {
+        TypedSpec value = ofRuntimes(specs).inlineBody(List.of(runtime)).get(0);
+        return FromChecker.reader(specs.ctx()).read(((com.legend.compiler.spec.typed.TypedFrom)
+                f.withRuntimeValue(null).mapChildren(this::rewrite)).withRuntimeValue(value));
+    }
+
     private TypedSpec rewriteSwitch(TypedSpec n) {
         Optional<TypedSpec> quotedOrUnrolled = literalArms(n);
         if (quotedOrUnrolled.isPresent()) {
@@ -1946,6 +1961,8 @@ public final class UserCallInliner {
                 }
                 yield rebuilt;
             }
+            case com.legend.compiler.spec.typed.TypedFrom f when f.runtimeValue() != null && quotedFrames.isEmpty() ->
+                    readRuntime(f, f.runtimeValue());
             // Resolver OUTPUT vocabulary — never present pre-H; fails loud
             // here on a pipeline reordering rather than silently rebuilding.
             case TypedSerializeGraph sg -> throw new IllegalStateException(
