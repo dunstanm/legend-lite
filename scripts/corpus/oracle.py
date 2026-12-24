@@ -4742,6 +4742,10 @@ def _node_kind(c: Corpus, owner: str, node) -> str:
     raise Unsupported(f"cannot type dynafunction argument {tag!r}")
 
 
+# The store's sqlNull(), as a dynafunction node.
+SQL_NULL = ("call", ("sqlNull", []))
+
+
 def _dyna_kind(c: Corpus, owner: str, dyn) -> str:
     fn, args = dyn
     ret = DYNA_RETURN.get(fn)
@@ -4757,6 +4761,10 @@ def _dyna_kind(c: Corpus, owner: str, dyn) -> str:
         if inner[0] == "call" and inner[1][0] == "extractFromSemiStructured" and inner[1][1][2][0] == "lit":
             return _SEMI_KIND[inner[1][1][2][1].upper().removesuffix("[]")]
         raise Unsupported(f"{fn} over {inner[0]!r}: the oracle types it from an extraction's element type")
+    if fn in ("case", "if"):
+        # an arm's kind, never a condition's: the first arm that is a value (sqlNull() has none)
+        arms = args[1:] if fn == "if" else args[1::2] + args[-1:]
+        return _node_kind(c, owner, next(a for a in arms if a != SQL_NULL))
     if not args:
         raise Unsupported(f"{fn}() takes no arguments, so its result cannot be typed")
     return _node_kind(c, owner, args[0])
@@ -4837,6 +4845,9 @@ def _kinds_of_projections(c: Corpus, spec: Spec) -> dict[str, str]:
             out[p.alias] = _JSON_KIND[c.classes[owner].props[p.path[-1]].type]
             continue
         dyn = c.dyna.get((c.owner_of(root, p.path), p.path[-1]))
+        if dyn is not None and ("call", dyn) == SQL_NULL:
+            out[p.alias] = _JSON_KIND[c.classes[owner].props[p.path[-1]].type]     # no value to type: its class's
+            continue
         if dyn is not None:
             out[p.alias] = _dyna_kind(c, c.owner_of(root, p.path), dyn)
             continue

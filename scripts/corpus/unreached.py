@@ -123,8 +123,9 @@ def downcasts() -> list[Spec]:
     return out
 
 
-# a kind of value -> what its two properties, `<kind>Else` and `<kind>Then`, are compared with
-ARM_VALUES = {"num": 10, "note": "alpha", "day": DateArg("2024-01-02"), "kind": EnumArg("surface::OpArmKind", "CHOSEN")}
+# a kind of value -> what its two properties, `<kind>Else` and `<kind>Then`, are compared with: a value each holds
+ARM_VALUES = {"num": (10, 20), "note": ("alpha", "alpha"), "day": (DateArg("2024-01-02"), DateArg("2024-01-03")),
+              "kind": (EnumArg("surface::OpArmKind", "CHOSEN"), EnumArg("surface::OpArmKind", "OTHER"))}
 
 
 def arms() -> list[Spec]:
@@ -138,7 +139,7 @@ def arms() -> list[Spec]:
                ARMS, db, every),
            _op("ArmAllTds", "The same columns as a TDS.", cls, ARMS, db, every, paradigm="tds")]
     for prop in both:
-        short, value = prop[0].upper() + prop[1:], ARM_VALUES[prop[:-4]]
+        short, value = prop[0].upper() + prop[1:], ARM_VALUES[prop[:-4]][prop.endswith("Then")]
         what = f"{prop} (a value in one arm, sqlNull() in the other)"
         empty = _op(f"Arm{short}Empty", f"The rows whose {what} is absent.", cls, ARMS, db, ["k"],
                     filters=[Pred([prop], "isEmpty")])
@@ -147,7 +148,8 @@ def arms() -> list[Spec]:
         group = _op(f"Arm{short}Group", f"The rows counted by {what}: the absent ones one group.", cls, ARMS, db,
                     ["k", prop])
         group.group_by, group.aggs = [prop], [("rows", "k", "count")]
-        ordered = _op(f"Arm{short}Sort", f"The rows sorted by {what}.", cls, ARMS, db, ["k", prop])
+        ordered = _op(f"Arm{short}Sort", f"The rows that have {what}, sorted by it.", cls, ARMS, db, ["k", prop],
+                      filters=[Pred([prop], "isNotEmpty")])
         ordered.sort = [(prop, False), ("k", False)]
         out += [empty, equal, group, ordered]
     return out
