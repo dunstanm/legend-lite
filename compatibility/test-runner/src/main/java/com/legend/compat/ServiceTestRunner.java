@@ -34,9 +34,11 @@ import com.legend.test.PureTestRunner;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -559,7 +561,12 @@ public final class ServiceTestRunner implements AutoCloseable {
         for (Protocol.PServiceTestSuite suite : java.util.Objects.requireNonNull(svc.testSuites())) {
             for (Protocol.PServiceTestSuite.PSuiteTest test : suite.tests()) {
                 if (suite.id().equals(suiteId) && test.id().equals(testId)) {
-                    Test p = tests(svc, suite, test).get(0);
+                    List<Test> runs = tests(svc, suite, test);
+                    if (runs.size() != 1) {
+                        throw new IllegalArgumentException("test " + suiteId + "." + testId + " in "
+                                + svc.qualifiedName() + " runs over several executions: it has no one plan");
+                    }
+                    Test p = runs.get(0);
                     PureModelContext ctx = fixture ? p.rt().seedCtx() : p.rt().ctx();
                     String runtimeFqn = fixture ? p.rt().seedRuntimeFqn() : p.rt().runtimeFqn();
                     if (ctx == null || runtimeFqn == null) {
@@ -654,20 +661,23 @@ public final class ServiceTestRunner implements AutoCloseable {
         if (data == null) {
             return out;
         }
-        for (Protocol.PServiceTestSuite.PSuiteConnData cd : data.connectionsTestData()) {
-            // by the id the runtime gives the connection of a store, or the connection's own name, which stands for the
-            // id where the runtime lists the stores under it; data for another connection is another execution's
-            List<String> stores = runtime.connectionIds().containsKey(cd.id())
-                    ? List.of(java.util.Objects.requireNonNull(runtime.connectionIds().get(cd.id())))
-                    : runtime.connectionBindings().entrySet().stream().filter(e -> e.getValue().contains(cd.id()))
-                            .map(Map.Entry::getKey).toList();
-            for (String store : stores) {
-                addProvision(out, store, cd.data());
+        if (!data.connectionsTestData().isEmpty()) {
+            Map<String, String> stores = connections(runtime);
+            Set<String> given = new HashSet<>();
+            for (Protocol.PServiceTestSuite.PSuiteConnData cd : data.connectionsTestData()) {
+                // data for a connection the runtime does not have is another execution's
+                String store = stores.get(cd.id());
+                if (store != null) {
+                    given.add(cd.id());
+                    addProvision(out, store, cd.data());
+                }
             }
-        }
-        if (out.isEmpty() && !data.connectionsTestData().isEmpty()) {
-            throw new Refused("the suite gives data to none of the connections of runtime '" + runtime.qualifiedName()
-                    + "'");
+            stores.forEach((id, store) -> {
+                if (!given.contains(id) && ctx.findDatabase(store).isPresent()) {
+                    throw new Refused("the suite gives data, and none to the connection '" + id + "' of runtime '"
+                            + runtime.qualifiedName() + "'");
+                }
+            });
         }
         if (data.serviceTestData() != null) {
             for (Protocol.PServiceTestSuite.PResolverData rd : data.serviceTestData()) {
@@ -682,6 +692,18 @@ public final class ServiceTestRunner implements AutoCloseable {
                 }
             }
         }
+        return out;
+    }
+
+    /** The store of each of {@code runtime}'s connections, by what a suite's data names it: the id the runtime gives it,
+     *  or its own name where the runtime lists its stores under it ({@code connectionStores}), which gives it none. */
+    private static Map<String, String> connections(RuntimeDefinition runtime) {
+        Map<String, String> out = new LinkedHashMap<>(runtime.connectionIds());
+        runtime.connectionBindings().forEach((store, names) -> {
+            if (!runtime.connectionIds().containsValue(store)) {
+                names.forEach(name -> out.put(name, store));
+            }
+        });
         return out;
     }
 
@@ -779,7 +801,9 @@ public final class ServiceTestRunner implements AutoCloseable {
             return cached;
         }
         if (provisions.isEmpty()) {
-            TestRuntime plain = new TestRuntime(ctx, runtime.qualifiedName(), List.of());
+            TestRuntime plain = ctx.findRuntime(runtime.qualifiedName())
+                    .filter(r -> r.mappings().equals(runtime.mappings())).isPresent()
+                    ? new TestRuntime(ctx, runtime.qualifiedName(), List.of()) : overMapping(runtime);
             runtimes.put(key, plain);
             return plain;
         }
@@ -838,6 +862,16 @@ public final class ServiceTestRunner implements AutoCloseable {
                 ctx.withExecutionOverlay(seedRt, seedConn), seedName);
         runtimes.put(key, built);
         return built;
+    }
+
+    /** {@code runtime}, a runtime of the model over a mapping of its execution's, on its own connections. */
+    private TestRuntime overMapping(RuntimeDefinition runtime) {
+        String name = runtime.qualifiedName() + "$test$" + runtimes.size();
+        return new TestRuntime(ctx.withExecutionOverlay(
+                new RuntimeDefinition(name, runtime.mappings(), runtime.connectionBindings(), runtime.jsonConnections(),
+                        runtime.inlineConnections(), runtime.connectionIds()),
+                new ConnectionDefinition(name + "$conn", name, sessionType, ConnectionSpecification.carryingTestData(null),
+                        new AuthenticationSpec.TestAuth())), name, List.of());
     }
 
     private com.legend.exec.Sessions.Session shared(com.legend.test.Audience door, TestRuntime rt) {
