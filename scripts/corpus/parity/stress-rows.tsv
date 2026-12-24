@@ -419,8 +419,8 @@ stress::CMDX_QualityAdjustmentItem / CMDX_QualityAdjustmentItem_suite / expected
 stress::CMDX_StorageContract / CMDX_StorageContract_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
 stress::CMDX_TransportCapacityContract / CMDX_TransportCapacityContract_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
 stress::CMDX_WtiCrudeFuture / CMDX_WtiCrudeFuture_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
-stress::CM_Case_Distinct / CM_Case_Distinct_suite / expected_rows	same	wrong	a different number of rows	cm-property-case cm-rows-distinct
-stress::CM_Case_Distinct_Totals_Relation / CM_Case_Distinct_Totals_Relation_suite / expected_rows	same	wrong	a value differs	cm-form-relation cm-property-case cm-rows-distinct cm-then-totals
+stress::CM_Case_Distinct / CM_Case_Distinct_suite / expected_rows	same	same		cm-property-case cm-rows-distinct
+stress::CM_Case_Distinct_Totals_Relation / CM_Case_Distinct_Totals_Relation_suite / expected_rows	same	same		cm-form-relation cm-property-case cm-rows-distinct cm-then-totals
 stress::CM_Case_Reached / CM_Case_Reached_suite / expected_rows	F97	wrong	a value differs	cm-asks-reached cm-property-case
 stress::CM_Chained_Absent_Drop_Graph / CM_Chained_Absent_Drop_Graph_suite / expected_rows	same	same		cm-asks-absent cm-form-graph cm-property-chained cm-then-drop
 stress::CM_Distinct_Grouped / CM_Distinct_Grouped_suite / expected_rows	F96	same		cm-asks-group cm-rows-distinct
@@ -6529,7 +6529,7 @@ stress::VF_Between / VF_Between_suite / expected_rows	same	same		b6-primarykey q
 stress::VF_BitAnd / VF_BitAnd_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
 stress::VF_BitNot / VF_BitNot_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
 stress::VF_BitOr / VF_BitOr_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
-stress::VF_BitShiftLeft / VF_BitShiftLeft_suite / expected_rows	F78	wrong	the database raises	b6-primarykey q-projection q-query-filter q4-function-in-a-filter
+stress::VF_BitShiftLeft / VF_BitShiftLeft_suite / expected_rows	F78	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
 stress::VF_BitShiftRight / VF_BitShiftRight_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
 stress::VF_BitXor / VF_BitXor_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
 stress::VF_Cbrt / VF_Cbrt_suite / expected_rows	same	same		b6-primarykey q-projection q-query-filter q4-function-in-a-filter
@@ -6729,7 +6729,7 @@ stress::VN_Between / VN_Between_suite / expected_rows	F68	same		b6-primarykey q-
 stress::VN_BitAnd / VN_BitAnd_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_BitNot / VN_BitNot_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_BitOr / VN_BitOr_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
-stress::VN_BitShiftLeft / VN_BitShiftLeft_suite / expected_rows	F78	wrong	the database raises	b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
+stress::VN_BitShiftLeft / VN_BitShiftLeft_suite / expected_rows	F78	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_BitShiftRight / VN_BitShiftRight_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_BitXor / VN_BitXor_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_Cbrt / VN_Cbrt_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-chain q4-function-in-a-projection q4-function-through-map
@@ -6847,7 +6847,7 @@ stress::VP_Between / VP_Between_suite / expected_rows	same	same		b6-primarykey q
 stress::VP_BitAnd / VP_BitAnd_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_BitNot / VP_BitNot_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_BitOr / VP_BitOr_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
-stress::VP_BitShiftLeft / VP_BitShiftLeft_suite / expected_rows	F78	wrong	the database raises	b6-primarykey q-projection q4-function-in-a-projection
+stress::VP_BitShiftLeft / VP_BitShiftLeft_suite / expected_rows	F78	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_BitShiftRight / VP_BitShiftRight_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_BitXor / VP_BitXor_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection
 stress::VP_Cbrt / VP_Cbrt_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-chain q4-function-in-a-projection

@@ -350,6 +350,7 @@ corpus_lane(
     visibility = ["//scripts/corpus:__pkg__"],
     deps = [":spec_tests_lib"],
 ) for name, families in {
+    "mapping_feature_verdicts": ["mapping-feature"],
     "semi_structured_verdicts": ["semi-structured"],
     "model_to_model_verdicts": [
         "model-to-model",

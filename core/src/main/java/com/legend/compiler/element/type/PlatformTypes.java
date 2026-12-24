@@ -506,6 +506,8 @@ public final class PlatformTypes {
      * {@code runtimeValue} is the Runtime): what a runtime reference types as
      * — from(T[m], PackageableRuntime[1]) takes it as declared (batch 5). */
     public static final String PACKAGEABLE_RUNTIME = "meta::pure::runtime::PackageableRuntime";
+    /** An {@code ExecutionEnvironment} ELEMENT is upstream's ExecutionEnvironmentInstance. */
+    public static final String EXECUTION_ENVIRONMENT = "meta::legend::service::metamodel::ExecutionEnvironmentInstance";
     /** An {@code ###ExternalFormat} Binding ELEMENT: what a binding reference types as (internalize and externalize
      *  take one). */
     public static final String BINDING = "meta::external::format::shared::binding::Binding";

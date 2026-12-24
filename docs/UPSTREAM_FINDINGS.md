@@ -2757,6 +2757,14 @@ a Relation, over a relation (`~func`) mapping: "Missing an EnumerationMapping fo
 (`pureToSQLQuery.pure` line 8607), though the property has one. A filter on the property before the projection runs, and
 so does this one over a relational mapping. Pinned by `stress::CM_Func_Enum_Kept`.
 
+## F120 — A projected `==` or `in` over an absent value answers nothing, not false
+
+**A wrong answer, silently.** Found 2026-12-24 by comparing each function over an absent value, a column's and a
+navigation's that reaches no row. legend-pure's `[] == 7` and `[]->in([7])` are false. legend-engine 4.145.0 projects
+them bare, so `project([x|$x.id, x|$x.i->in([7])], ...)`, `$x.i == 7` and `today() == $x.day` answer SQL's NULL for a row
+whose `i` or `day` is absent, a group by them makes a group of nothing, and `!($x.i->in([7]) || $x.id == 1)` in a filter
+drops the row (F64). A filter by the comparison alone, or by its negation, keeps the rows Pure keeps. Lite answers false.
+
 ## F178 — A projection over a JSON model connection is refused
 
 `|to::Group.all()->project([x | $x.id, x | $x.main.name], ['id', 'leaf'])`, or the same to a Relation, over a
@@ -2803,6 +2811,17 @@ PASS  CsvTdsMid / s / t
 ERROR CsvRelMid
       The system is trying to get an element at offset 1 where the collection is of size 1
 ```
+
+## F141 — A `~distinct` set cannot be read through an embedded or inlined line, and forgets an embedded join
+
+A relational set with `~distinct` is read from an inner `select distinct` of its own columns, its computed values and the
+keys of its joins, and its joins are made outside it. A line inside an embedded mapping, or of a set inlined with
+`Inline[...]`, is left out of that inner select. So a query that reads the line fails in the database (`Values list
+"root" does not have a column named "KIND"` for `inner ( name: case(...) )` and for `inner() Inline[in1]`; `... named
+"FIRM"` for `inner ( kind: @PF | FIRM.NAME )` and for `firm (...) Otherwise([f1]: @PF)`), and a query that does not read
+it is distinct by less than the mapping says: two rows that differ by the embedded join's key are one. Lite counts the
+line and answers both. Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the model of
+`DistinctMappingIntegrationTest` (`d::Host`, `d::Inlined`) and two more with a join inside the embedded mapping.
 
 ## F160 — A nested Pure set's `~filter` is applied to its parent, or not at all
 
@@ -2876,3 +2895,28 @@ calls for the objects below are made from `$typeInfo.properties`, the class's ow
 taken with its supertypes'. Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the model of
 `GraphFetchCheckedIntegrationTest.anObjectBelowAnInheritedPropertyIsChecked`. Lite reports the defects (register:
 checked-below-inherited-property).
+
+## F112 — what a set of a union, a merge or an inheritance leaves out: fails in a constraint, and is answered from another set's row elsewhere
+
+Where the objects of a class come from several sets and one set leaves out a property that an expression reads,
+legend-engine does one of three things, none of them Pure's (the object of that set has no such value).
+
+- **A constraint fails.** A value: "Property \"b\" is not mapped in the set: \"one\"" (`relationalGraphFetch.pure` line
+  668), whatever reads it (`exists`, `forAll`, a `filter`, a count of `$this.ts.b`), over a union, a merge or an
+  inheritance alike; a property of an embedded object: "Cannot find a mapping for property 'y' in an embedded mapping".
+  An object, in the class's own constraint: "The system is trying to get an element at offset 0 where the collection is
+  of size 0" (`pureToSQLQuery.pure` line 1909).
+- **An object below another object is given to every set's object of the same row.** Two sets of a class read the same
+  table under a union (or a merge), and only the first maps the class-typed `n`: `P{id, ts{k, n{nid}}}` answers
+  `ts: [{k: k1, n: {nid: k1}}, {k: k1, n: {nid: k1}}]`. A constraint is checked over that graph, so
+  `$this.ts->forAll(t|$t.n->isNotEmpty())` holds.
+- **A derived property is answered from another set, or fails.** Over that union, `hasB() { $this.b->isNotEmpty() }` is
+  true of both objects of the row, the one whose set leaves `b` out included. Over an inheritance whose subclasses read
+  different tables, `rv() { $this.v->isNotEmpty() }` is true of every object of the subclass whose set leaves `v` out
+  (the other set's column, read by its name on this set's table), and `rd() { $this.o.nid }` fails
+  ("meta::pure::router::store::routing::Void not supported!"). A subtype's derived property under `->subType(@X)` is
+  answered as Pure means where X's own set maps what it reads, whatever its sibling's set leaves out.
+
+Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the models of `MergeOperationIntegrationTest` (with
+a union in the merge's place too) and `InheritanceSetsExpressionTest`. Lite refuses by name a constraint's or a derived
+property's read of what a set it runs over leaves out, and answers the subtype's.
