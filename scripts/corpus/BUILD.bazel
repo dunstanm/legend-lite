@@ -377,6 +377,7 @@ write_source_files(
 test_suite(
     name = "parity_test",
     tests = [
+        ":refusals_test",
         ":update_parity_tests",
         ":update_pure_tests_tests",
     ],
@@ -532,6 +533,21 @@ py_test(
 
 # every quarantine and hang entry names a testable of the corpus (quarantine.stale_keys), and the engine's feed of the
 # corpus holds nothing only lite reads (run.engine_feed; no engine is run)
+# every feature a refusal of lite's may name is one of the catalog's
+py_test(
+    name = "refusals_test",
+    size = "small",
+    srcs = ["refusals_test.py"],
+    args = [
+        "$(rootpath //core:src/main/java/com/legend/error/CatalogFeature.java)",
+        "$(rootpath parity/features.tsv)",
+    ],
+    data = [
+        "parity/features.tsv",
+        "//core:src/main/java/com/legend/error/CatalogFeature.java",
+    ],
+)
+
 py_test(
     name = "quarantine_test",
     size = "small",

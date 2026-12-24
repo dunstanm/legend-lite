@@ -4,6 +4,7 @@ package com.legend.normalizer;
 
 import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
 import com.legend.model.PropertyMapping;
@@ -165,7 +166,7 @@ final class GroupBySynthesis {
                 aggPms.add(pm);
             } else if (!(pm instanceof PropertyMapping.Join) && pmAsRelationalOp(pm) == null) {
                 throw new NotImplementedException(
-                        "PropertyMapping '" + pm.getClass().getSimpleName()
+                        CatalogFeature.GROUP_BY, "PropertyMapping '" + pm.getClass().getSimpleName()
                       + "' for property '" + pm.propertyName()
                       + "' is not supported under ~groupBy (only a column, an expression, a join's column, an "
                       + "enumeration of one, and an aggregate are). Mapping=" + md.qualifiedName());

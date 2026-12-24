@@ -321,6 +321,7 @@
     "//pct:pct_mariadb_relation",
     "//pct:pct_mysql_essential",
     "//pct:pct_sqlite_relation",
+    "//scripts/corpus:refusals_test",
     "//scripts/corpus:update_parity_0_test",
     "//scripts/corpus:update_parity_1_test",
     "//scripts/corpus:update_pure_tests_test",
@@ -2307,6 +2308,7 @@
   ],
   "stress": [
    "//compatibility/test-runner:stress_suites_h2",
+   "//scripts/corpus:refusals_test",
    "//scripts/corpus:update_parity_0_test",
    "//scripts/corpus:update_parity_1_test",
    "//scripts/corpus:update_pure_tests_test"

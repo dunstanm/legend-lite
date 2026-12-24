@@ -247,7 +247,9 @@ class CoreContractLedgerTest {
     // 1,453 -> 1,460 (2026-12-24, the parity program's climb, climb/relation-rows.md beside that record): test data given
     // as relations' rows is the CSV data it stands for: a relation's path, columns and rows, the relations and where
     // they are written (5), and the CSV data and table made of them (2)
-    static final int CONTRACT_MEMBERS = 1460;
+    // 1,460 -> 1,461 (2026-12-24, the parity program's climb, climb/refusals.md beside that record): a test's result carries
+    // the feature the product refused it for (NotImplementedException#featureOf)
+    static final int CONTRACT_MEMBERS = 1461;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and
