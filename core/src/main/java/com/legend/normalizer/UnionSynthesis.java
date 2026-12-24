@@ -661,6 +661,16 @@ final class UnionSynthesis {
     }
 
 
+    /** Whether the rows of {@code cm} are a merge operation's: its own, or those of one an inheritance reads. */
+    static boolean merges(ResolvedMapping md, ClassMapping cm, ModelBuilder model) {
+        if (cm instanceof ClassMapping.Inheritance ih) {
+            Set<ClassMapping> members = new LinkedHashSet<>();
+            collectInheritanceMembers(md, ih.className(), model, members);
+            return members.stream().anyMatch(member -> member instanceof ClassMapping.Union u && u.merge());
+        }
+        return cm instanceof ClassMapping.Union u && u.merge();
+    }
+
     /** The engine's leaf-most-root member selection for an inheritance op. */
     static void collectInheritanceMembers(ResolvedMapping md,
             String base, ModelBuilder model, Set<ClassMapping> chosen) {

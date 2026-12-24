@@ -26,14 +26,19 @@ class MergeOperationIntegrationTest {
 
     private static final String MODEL = """
             ###Pure
-            Class g::T { k: String[1]; a: String[0..1]; b: String[0..1]; }
+            Class g::S { k: String[1]; }
+            Class g::T extends g::S { a: String[0..1]; b: String[0..1]; }
             Class g::Flat { k: String[1]; }
+            Class g::Either { k: String[1]; }
+            Class g::P { id: String[1]; ts: g::T[*]; }
 
             ###Relational
             Database g::DB
             (
               Table A (K VARCHAR(9) PRIMARY KEY, A VARCHAR(9), B VARCHAR(9))
               Table B (K VARCHAR(9) PRIMARY KEY, A VARCHAR(9), B VARCHAR(9))
+              Table P (K VARCHAR(9) PRIMARY KEY)
+              Join PA(P.K = A.K)
             )
 
             ###Mapping
@@ -47,6 +52,24 @@ class MergeOperationIntegrationTest {
                 ([one, two], {x: g::T[1], y: g::T[1] | $x.k == $y.k})
               }
               *g::Flat: Pure { ~src g::T k: $src.k }
+              *g::S: Operation { meta::pure::router::operations::inheritance_OperationSetImplementation_1__SetImplementation_MANY_() }
+              *g::P: Relational { ~mainTable [g::DB] P id: [g::DB] P.K }
+              g::Either[merged]: Pure { ~src g::T k: $src.k }
+              g::Either[plain]: Pure { ~src g::P k: $src.id }
+              *g::Either[either]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(merged, plain) }
+            )
+
+            Mapping g::ByLine
+            (
+              *g::T[one]: Relational { ~mainTable [g::DB] A k: [g::DB] A.K, a: [g::DB] A.A }
+              g::T[two]: Relational { ~mainTable [g::DB] A k: [g::DB] A.K, b: [g::DB] A.B }
+              g::T[all]: Operation
+              {
+                meta::pure::router::operations::merge_OperationSetImplementation_1__SetImplementation_MANY_
+                ([one, two], {x: g::T[1], y: g::T[1] | $x.k == $y.k})
+              }
+              *g::P: Relational { ~mainTable [g::DB] P id: [g::DB] P.K, ts[all]: [g::DB] @PA }
+              *g::Flat: Pure { ~src g::T k: $src.k }
             )
 
             ###Connection
@@ -54,11 +77,13 @@ class MergeOperationIntegrationTest {
 
             ###Runtime
             Runtime g::RT { mappings: [ g::M ]; connections: [ g::DB: [ c: g::Conn ] ]; }
+            Runtime g::LineRT { mappings: [ g::ByLine ]; connections: [ g::DB: [ c: g::Conn ] ]; }
             """;
 
     private static final Map<String, List<List<String>>> ROWS = Map.of(
             "A", List.of(List.of("k1", "a1", "x"), Arrays.asList("k2", null, "x")),
-            "B", List.of(List.of("k1", "y", "b1"), List.of("k3", "y", "b3")));
+            "B", List.of(List.of("k1", "y", "b1"), List.of("k3", "y", "b3")),
+            "P", List.of(List.of("k1"), List.of("k4")));
 
     private Sessions.Session connection;
 
@@ -78,7 +103,11 @@ class MergeOperationIntegrationTest {
     }
 
     private String answer(String query) {
-        return Lean.run(MODEL, query, "g::RT", connection).rows().toString();
+        return answer(query, "g::RT");
+    }
+
+    private String answer(String query, String runtime) {
+        return Lean.run(MODEL, query, runtime, connection).rows().toString();
     }
 
     @Test
@@ -92,12 +121,31 @@ class MergeOperationIntegrationTest {
     }
 
     @Test
-    @DisplayName("a graph fetch, which would make one object of those it matches, is refused")
+    @DisplayName("a graph fetch, which would make one object of those it matches, is refused, however the merge is reached")
     void aGraphFetchIsRefused() {
-        for (String type : List.of("T", "Flat")) {
-            String refusal = String.valueOf(assertThrows(RuntimeException.class, () -> answer("g::" + type
-                    + ".all()->graphFetch(#{g::" + type + "{k}}#)->serialize(#{g::" + type + "{k}}#)")).getMessage());
-            assertTrue(refusal.contains("a merge operation merges"), refusal);
+        // itself, through a model-to-model set, through an inheritance that reads it, and as a union's member
+        for (String type : List.of("T", "Flat", "S", "Either")) {
+            refused("g::" + type + ".all()", "g::" + type + "{k}", "g::RT");
         }
+        // by a line that names it, where it is not its class's root
+        refused("g::P.all()", "g::P{id,ts{k}}", "g::LineRT");
+    }
+
+    private void refused(String from, String tree, String runtime) {
+        String refusal = String.valueOf(assertThrows(RuntimeException.class, () -> answer(from + "->graphFetch(#{" + tree
+                + "}#)->serialize(#{" + tree + "}#)", runtime), from).getMessage());
+        assertTrue(refusal.contains("a merge operation merges"), from + ": " + refusal);
+    }
+
+    @Test
+    @DisplayName("what does not read the merge is fetched as before, and the merge is projected however it is reached")
+    void theOthersAnswer() {
+        assertEquals("[[{\"id\":\"k1\"}], [{\"id\":\"k4\"}]]",
+                answer("g::P.all()->sortBy(p|$p.id)->graphFetch(#{g::P{id}}#)->serialize(#{g::P{id}}#)"));
+        assertEquals("[[{\"k\":\"k1\"}], [{\"k\":\"k2\"}]]",
+                answer("g::Flat.all()->sortBy(f|$f.k)->graphFetch(#{g::Flat{k}}#)->serialize(#{g::Flat{k}}#)", "g::LineRT"));
+        assertEquals("[[k1], [k1], [k2], [k3]]", answer("g::S.all()->project([s|$s.k], ['k'])->sort(asc('k'))"));
+        assertEquals("[[k1, k1], [k1, k1], [k4, null]]",
+                answer("g::P.all()->project([p|$p.id, p|$p.ts.k], ['id', 'k'])->sort(asc('id'))", "g::LineRT"));
     }
 }

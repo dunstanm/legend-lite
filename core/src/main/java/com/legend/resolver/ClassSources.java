@@ -349,16 +349,9 @@ public final class ClassSources {
         }
     }
 
-    /** Whether {@code source}'s rows are a merge operation's, its own or those it is composed over. */
+    /** Whether rows of {@code source} are a merge operation's ({@link StackBuilder#merges}). */
     boolean merges(ClassSource source) {
-        MappingDefinition mapping = ctx.findMapping(source.mappingFqn()).orElse(null);
-        if (mapping != null && findBinding(mapping, source.classFqn(), new LinkedHashSet<>())
-                instanceof MappingDefinition.ClassBinding.Operation op && op.merge()
-                && (source.setId() == null || source.setId().equals(ClassSource.UNION_SET_ID)
-                        || source.setId().equals(com.legend.model.SetId.of(op)))) {
-            return true;
-        }
-        return source.over() != null && merges(source.over());
+        return stacks.merges(source);
     }
 
     /** Whether {@code source} has the lines of the set {@code setId}: that set, one that extends it, or a union one of
@@ -608,6 +601,7 @@ public final class ClassSources {
                 ? stacks.leafSetIds(mapping, classFqn) : null;
         List<StackBuilder.Arm> arms = new ArrayList<>();
         List<StackBuilder.Extra> deadKeys = new ArrayList<>();
+        boolean merges = false;
         for (var r : routes) {
             String sid = routeSetId(mapping, r.target());
             if (rootLeaves != null && sid != null && !rootLeaves.contains(sid)) {
@@ -622,6 +616,7 @@ public final class ClassSources {
                 continue;
             }
             ClassSource m = routeTarget(mappingFqn, classFqn, r.target(), context);
+            merges |= stacks.merges(m);
             List<ClassSource> leaves = stacks.leavesOf(m);
             for (ClassSource leaf0 : leaves != null ? leaves : List.of(m)) {
                 // a stack's registered leaves are its arms as built; the arm
@@ -638,7 +633,8 @@ public final class ClassSources {
                     + "' pins a set outside the class's root under mapping '" + mappingFqn
                     + "'", classFqn);
         }
-        return stacks.stackOf(mappingFqn, classFqn, mapping, arms, deadKeys, true, context);
+        ClassSource union = stacks.stackOf(mappingFqn, classFqn, mapping, arms, deadKeys, true, context);
+        return merges ? stacks.merging(union) : union;
     }
 
     /** The set id a route's target names (its set's function), or null for
