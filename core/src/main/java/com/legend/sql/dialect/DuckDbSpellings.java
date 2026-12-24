@@ -41,7 +41,7 @@ public final class DuckDbSpellings {
     /** decode(blob): a CAST of the blob to VARCHAR ESCAPES quotes and non-printables (\x22), never the text itself
      *  (batch 72b). */
     public static SqlWriter decodeBase64(SqlWriter writer, List<SqlExpr> a) {
-        return writer.append("decode(from_base64(").expr(a.get(0), 0).append("))");
+        return writer.append("decode(from_base64(").piece(AnsiSqlRenderer.paddedBase64(a.get(0))).append("))");
     }
 
     /** make_timestamp wants DOUBLE seconds; (part, value) otherwise. */
