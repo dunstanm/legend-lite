@@ -5955,8 +5955,8 @@ stress::UO_JoinChain / UO_JoinChain_suite / expected_rows	same	same		a2-join-cha
 stress::UO_JoinChainExpression / UO_JoinChainExpression_suite / expected_rows	same	same		a2-join-chain a3-dynafunction q-projection
 stress::UO_LiteralListCoalesce / UO_LiteralListCoalesce_suite / expected_rows	F83	same		a3-dynafunction q-projection
 stress::UO_LiteralListIn / UO_LiteralListIn_suite / expected_rows	F83	same		a3-dynafunction q-projection
-stress::UO_Merge / UO_Merge_suite / expected_rows	same	refused	u2-router-union	e6-operation-union q-projection
-stress::UO_MergeTds / UO_MergeTds_suite / expected_rows	same	refused	u2-router-union	e6-operation-union q-projection
+stress::UO_Merge / UO_Merge_suite / expected_rows	same	same		e6-operation-union q-projection
+stress::UO_MergeTds / UO_MergeTds_suite / expected_rows	same	same		e6-operation-union q-projection
 stress::UO_RouterUnion / UO_RouterUnion_suite / expected_rows	same	same		e6-operation-union q-projection
 stress::UO_RouterUnionTds / UO_RouterUnionTds_suite / expected_rows	same	same		e6-operation-union q-projection
 stress::UO_RouterUnionTree / UO_RouterUnionTree_suite / expected_rows	same	same		e6-operation-union q-graph-fetch
