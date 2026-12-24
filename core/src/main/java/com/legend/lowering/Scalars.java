@@ -243,7 +243,7 @@ final class Scalars {
                 if (chain != null) {
                     return chain;
                 }
-                return emptyAs(SqlFn.LIST_SUM, Numerics.numList(args.get(0)), n, 0);
+                return emptyAs(sum(args.get(0)), n, 0);
             });
         }
         for (com.legend.model.FunctionId f : Pure.AT_MATH_TIMES) {
@@ -265,7 +265,7 @@ final class Scalars {
                 if (n.info().type() == Type.Primitive.INTEGER) {
                     return integerProduct(Numerics.numList(args.get(0)));
                 }
-                return emptyAs(SqlFn.LIST_PRODUCT, Numerics.numList(args.get(0)), n, 1);
+                return emptyAs(SqlExpr.Call.of(SqlFn.LIST_PRODUCT, Numerics.numList(args.get(0))), n, 1);
             });
         }
         for (com.legend.model.FunctionId f : Pure.AT_MATH_TIMES) {
@@ -980,6 +980,14 @@ final class Scalars {
                         : makeString(n, own, cell);
             });
         }
+        // the store's array_to_string and array_sum: nothing over no element, as the database aggregates
+        for (com.legend.model.FunctionId f : Pure.AT_LEGEND_LITE_ARRAY_TO_STRING) {
+            RULES.put(f, (n, args) -> new SqlExpr.ReduceCollection(SqlAgg.Fn.STRING_AGG,
+                    PureSql.typedList(args.get(0), n.args().get(0).info().type()), List.of(args.get(1))));
+        }
+        for (com.legend.model.FunctionId f : Pure.AT_LEGEND_LITE_ARRAY_SUM) {
+            RULES.put(f, (n, args) -> sum(args.get(0)));
+        }
         // joinStrings over a LIST value: (list), (list, sep), or
         // (list, prefix, sep, suffix).
         for (com.legend.model.FunctionId f : com.legend.model.FunctionId.all(Pure.AT_STRING_JOIN_STRINGS, Pure.AT_RELATION_JOIN_STRINGS)) {
@@ -1234,7 +1242,7 @@ final class Scalars {
         for (com.legend.model.FunctionId f : Pure.AT_MATH_SUM) {
             RULES.put(f, (n, args) -> isToOne(n.args().get(0))
                     ? args.get(0)
-                    : emptyAs(SqlFn.LIST_SUM, Numerics.numList(args.get(0)), n, 0));
+                    : emptyAs(sum(args.get(0)), n, 0));
         }
         // round(Number[1]) RETURNS Integer (real pure) — banker's round,
         // then the integral cast the signature promises; round(x, scale)
@@ -3598,17 +3606,22 @@ final class Scalars {
                                         SqlExpr.Column.param("_tb", list)))), SqlExpr.Reason.OPERATOR);
     }
 
-    private static SqlExpr emptyAs(SqlFn agg, SqlExpr list, TypedNativeCall n, long unit) {
+    /** A list's sum, nothing over no element. */
+    private static SqlExpr sum(SqlExpr list) {
+        return SqlExpr.Call.of(SqlFn.LIST_SUM, Numerics.numList(list));
+    }
+
+    private static SqlExpr emptyAs(SqlExpr reduced, TypedNativeCall n, long unit) {
         if (!(n.info().type() instanceof Type.Primitive p) || !p.isNumeric()) {
             // numeric returns only (E8); the string form of plus has its own path
-            return SqlExpr.Call.of(agg, list);
+            return reduced;
         }
         SqlExpr zero = n.info().type() == Type.Primitive.FLOAT
                 ? new SqlExpr.FloatLit(unit)
                 : n.info().type() == Type.Primitive.DECIMAL
                         ? new SqlExpr.DecimalLit(java.math.BigDecimal.valueOf(unit))
                         : new SqlExpr.IntLit(unit);
-        return SqlExpr.Call.of(SqlFn.COALESCE, SqlExpr.Call.of(agg, list), zero);
+        return SqlExpr.Call.of(SqlFn.COALESCE, reduced, zero);
     }
 
     static boolean isToOne(TypedSpec arg) {

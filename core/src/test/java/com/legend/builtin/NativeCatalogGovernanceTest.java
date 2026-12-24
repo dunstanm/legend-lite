@@ -227,7 +227,11 @@ class NativeCatalogGovernanceTest {
         // the slot join (internal IR). IN — the four *Format date shims. The
         // membership is now DERIVED-VERIFIED against the dynafunction registry
         // (DynaFnRegistryTest: SHIM rows + the translator's declared landings).
-        assertTrue(Pure.ENGINE_VOCAB_SHIMS.size() <= 12,
+        // 12 -> 14 (2026-12-24, the parity program's time-and-functions lane): arraySum and arrayToString, the engine's
+        // array_sum and array_to_string, which answer nothing over an array with no element where Pure's sum answers 0
+        // and its joinStrings the empty string; written with Pure's own functions and a test of emptiness, the SQL
+        // would read the document twice
+        assertTrue(Pure.ENGINE_VOCAB_SHIMS.size() <= 14,
                 "ENGINE_VOCAB_SHIMS grew: " + Pure.ENGINE_VOCAB_SHIMS);
         // +2 2026-09-11 (USER, upstream boundary batch 5 leg 5d): joinWithPrefix /
         // asOfJoinWithPrefix — the relation join with a right-column PREFIX, a
