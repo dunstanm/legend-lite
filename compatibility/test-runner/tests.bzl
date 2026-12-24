@@ -60,6 +60,7 @@ COMPAT_TEST_SRCS = [
     "src/test/java/com/legend/integration/ServiceTestExecutionsTest.java",
     "src/test/java/com/legend/integration/ServiceTestParametersTest.java",
     "src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java",
+    "src/test/java/com/legend/integration/ServiceTestRelationRowsTest.java",
     "src/test/java/com/legend/integration/ServiceTestStoresTest.java",
     "src/test/java/com/legend/integration/ServiceTestSubstringTest.java",
     "src/test/java/com/legend/integration/ServiceTestUnjudgedAssertionTest.java",
