@@ -188,7 +188,7 @@ public final class KnowledgeLayer {
                 // (a metamodel probe): it contributes itself and nothing above
                 hierarchyClass(cur).ifPresent(cd -> work.addAll(superClassesBelowAny(cd)));
             } else {
-                work.addAll(superClassesBelowAny(superClass(cur)));
+                work.addAll(superClassesBelowAny(superClass(out, cur)));
             }
         }
         return out;
@@ -240,7 +240,7 @@ public final class KnowledgeLayer {
      * an unknown class is a real model gap. */
     public List<ClassDefinition> lineage(String cls) {
         List<ClassDefinition> out = new ArrayList<>();
-        java.util.Set<String> seen = new java.util.HashSet<>();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
         java.util.ArrayDeque<String> work = new java.util.ArrayDeque<>();
         work.add(cls);
         while (!work.isEmpty()) {
@@ -248,7 +248,7 @@ public final class KnowledgeLayer {
             if (!seen.add(cur)) {
                 continue;
             }
-            ClassDefinition cd = superClass(cur);
+            ClassDefinition cd = cur.equals(cls) ? walked(cur) : superClass(seen, cur);
             out.add(cd);
             work.addAll(superClassesBelowAny(cd));
         }
@@ -267,7 +267,7 @@ public final class KnowledgeLayer {
      * the order met; a class that extends itself ends the walk.
      */
     public List<ClassDefinition> resolutionOrder(String cls) {
-        return resolutionOrder(superClass(cls), new java.util.HashSet<>());
+        return resolutionOrder(walked(cls), new java.util.HashSet<>());
     }
 
     /** {@code above}: the classes the walk is inside. */
@@ -277,7 +277,7 @@ public final class KnowledgeLayer {
         }
         List<ClassDefinition> supers = new ArrayList<>();
         for (String sup : superClassesBelowAny(cd)) {
-            supers.add(superClass(sup));
+            supers.add(superClass(cd, sup));
         }
         List<java.util.ArrayDeque<ClassDefinition>> lists = new ArrayList<>();
         lists.add(new java.util.ArrayDeque<>(List.of(cd)));
@@ -333,12 +333,51 @@ public final class KnowledgeLayer {
     // Properties over the hierarchy
     // ====================================================================
 
-    /** The class behind a superclass FQN met on a hierarchy walk — LOUD
-     * when unresolved: a superclass the index cannot answer is a real
-     * model gap, never a silently empty answer (F7.8). */
-    private ClassDefinition superClass(String fqn) {
+    /** The class a hierarchy walk starts at — LOUD when unresolved: a walk asked about a class the index cannot
+     * answer is a bug of its caller, never a silently empty answer (F7.8). */
+    private ClassDefinition walked(String fqn) {
         return hierarchyClass(fqn).orElseThrow(() -> new IllegalStateException(
                 "class unresolved on a hierarchy walk (a real model gap): " + fqn));
+    }
+
+    /** The class behind {@code supertype}, which {@code sub} extends. Where the model has no such class it is the
+     * model's error, about {@code sub}: a walk can meet a class before its own check does. */
+    private ClassDefinition superClass(ClassDefinition sub, String supertype) {
+        return hierarchyClass(supertype).orElseThrow(() -> noSuchSuperClass(sub, supertype));
+    }
+
+    /** {@link #superClass(ClassDefinition, String)} where the walk holds the names it has met, not the class that
+     * extends {@code supertype}: that class is one of {@code met}. */
+    private ClassDefinition superClass(Iterable<String> met, String supertype) {
+        Optional<ClassDefinition> found = hierarchyClass(supertype);
+        if (found.isPresent()) {
+            return found.get();
+        }
+        for (String name : met) {
+            Optional<ClassDefinition> sub = hierarchyClass(name);
+            if (sub.isPresent() && superClassesBelowAny(sub.get()).contains(supertype)) {
+                throw noSuchSuperClass(sub.get(), supertype);
+            }
+        }
+        return walked(supertype);
+    }
+
+    /** {@code sub} extends {@code supertype}, which the model has no class for: its own check's error
+     * ({@code PureModelContext.checkSuperTypes}), which a walk can meet before that check runs. Where the check
+     * passes, the index itself is wrong. */
+    private RuntimeException noSuchSuperClass(ClassDefinition sub, String supertype) {
+        com.legend.compiler.element.PureModelContext.checkSuperTypes(sub, model);
+        return new IllegalStateException("class unresolved on a hierarchy walk (a real model gap): " + supertype);
+    }
+
+    /** The class a set of the mapping {@code mappingFqn} maps. Where the model has no such class it is that
+     * mapping's own check's error ({@code PureModelContext.checkMappedClass}): what reads a mapping's sets can meet
+     * one before that check runs, and from a mapping that includes it. */
+    public ClassDefinition mappedClass(String mappingFqn, String classFqn) {
+        return hierarchyClass(classFqn).orElseThrow(() -> {
+            com.legend.compiler.element.PureModelContext.checkMappedClass(mappingFqn, classFqn, model);
+            return new IllegalStateException("class unresolved on a hierarchy walk (a real model gap): " + classFqn);
+        });
     }
 
     /** The declared type of property {@code name} as seen from
@@ -376,7 +415,7 @@ public final class KnowledgeLayer {
             if (sup == null) {
                 continue;
             }
-            TypeExpression inherited = propertyType(superClass(sup), name, climbed);
+            TypeExpression inherited = propertyType(superClass(cd, sup), name, climbed);
             if (inherited != null) {
                 return inherited;
             }
@@ -425,7 +464,7 @@ public final class KnowledgeLayer {
             if (sup == null) {
                 continue;
             }
-            ClassDefinition.PropertyDefinition inherited = propertyDef(superClass(sup), name, climbed);
+            ClassDefinition.PropertyDefinition inherited = propertyDef(superClass(cd, sup), name, climbed);
             if (inherited != null) {
                 return inherited;
             }
@@ -471,7 +510,7 @@ public final class KnowledgeLayer {
             if (sup == null) {
                 continue;
             }
-            DerivedPropertyDefinition r = derivedInline(superClass(sup), name, climbed);
+            DerivedPropertyDefinition r = derivedInline(superClass(cd, sup), name, climbed);
             if (r != null) {
                 return r;
             }
