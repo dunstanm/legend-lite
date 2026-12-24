@@ -22,7 +22,7 @@ import java.util.List;
  * {@code #P{product.accessPoint}#}, a data product's access point read as a relation
  * (docs/designs/2026-12-18-querying-data-products.md, item 1): the product found by its full name, the access point
  * by its id in any of its groups ({@link #find}); its function typed by the typer at each read, as a
- * function's body is typed on demand (AGENTS.md invariant 6; {@code Typer.accessPointFunction}); and the read made of
+ * function's body is typed on demand (AGENTS.md invariant 6; {@code Typer.readFunction}); and the read made of
  * it ({@link #read}): that function applied to the read's values, which phase G&frac12; inlines as it inlines any call
  * ({@link TypedAccessPointRead}), its type the function's relation type. What the function reads
  * ({@code #>{db.table}#} over the ingest's database) lowers as it does in any query.
@@ -97,12 +97,12 @@ public final class AccessPointReads {
         return values == 0 ? "no values" : values == 1 ? "1 value" : values + " values";
     }
 
-    /** An access point's function, {@code body} typed over {@code parameters}: one returning other than a relation is
-     *  refused. */
-    static TypedLambda function(List<String> names, List<Type.Param> parameters, TypedSpec body) {
+    /** The function of an access point or of a materialized view ({@code what}), {@code body} typed over
+     *  {@code parameters}: one returning other than a relation is refused. */
+    static TypedLambda function(List<String> names, List<Type.Param> parameters, TypedSpec body, String what) {
         if (!Type.isRelation(body.info().type())) {
             throw new TypeInferenceException("its function returns " + body.info().type().typeName()
-                    + ", not a relation: an access point is read as a relation");
+                    + ", not a relation: " + (what.startsWith("a") ? "an " : "a ") + what + " is read as a relation");
         }
         return new TypedLambda(names, List.of(body), ExprType.one(new Type.FunctionType(parameters,
                 new Type.Param(body.info().type(), body.info().multiplicity()))));
