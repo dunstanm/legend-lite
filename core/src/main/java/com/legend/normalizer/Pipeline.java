@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 /**
  * Pipeline state: accumulated AST plus aliases for hops that have
  * been emitted. Each alias corresponds to a sub-row (clean
@@ -118,7 +119,8 @@ final class Pipeline {
             }
             @Override public boolean targetHasColumn(
                     @com.legend.base.Nullable String alias, String column) {
-                for (String c : aliasToTargetColumns.getOrDefault(alias, Set.of())) {
+                Supplier<Set<String>> columns = aliasToTargetColumns.get(alias);
+                for (String c : columns == null ? Set.<String>of() : columns.get()) {
                     if (c.equalsIgnoreCase(column)) {
                         return true;
                     }
@@ -138,5 +140,5 @@ final class Pipeline {
     /** Column names of each hoisted chain slot's TARGET relation (table
      * or view), recorded beside {@link #aliasToTargetTable} — the
      * terminal-column rebase reads them. */
-    final Map<String, Set<String>> aliasToTargetColumns = new LinkedHashMap<>();
+    final Map<String, Supplier<Set<String>>> aliasToTargetColumns = new LinkedHashMap<>();
 }

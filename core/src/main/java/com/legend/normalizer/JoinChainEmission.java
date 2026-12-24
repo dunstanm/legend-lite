@@ -447,8 +447,9 @@ final class JoinChainEmission {
                         List.of(p.expr, slot, condLambda));
             }
             p.aliasToTargetTable.put(slotAlias, targetTable);
+            String columnsOfView = viewTarget;
             p.aliasToTargetColumns.put(slotAlias,
-                    targetColumnNames(hopDb, targetTable, viewTarget, model));
+                    () -> targetColumnNames(hopDb, targetTable, columnsOfView, model));
             if (!emitNavigate) {
                 p.pathToSlot.put(pathKey, slotAlias);
                 p.joined.put(slotAlias, joined);
