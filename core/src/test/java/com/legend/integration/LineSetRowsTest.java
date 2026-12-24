@@ -413,7 +413,8 @@ class LineSetRowsTest {
         answers("[[1, own:b], [2, own:f]]", model, ids);
         answers("[[2]]", model, "t::T.all()->filter(x|$x.e.id == 'own:f')->project(~[k: x|$x.k])");
         // a set with a filter of its own has not every row
-        answers("[[1, own:b], [2, null]]", model.replace("~src t::Up id", "~src t::Up ~filter $src.name == 'b' id"), ids);
+        answers("[[1, own:b], [2, null]]",
+                model.replace("~src t::Up id", "~src t::Up ~filter $src.name == 'b' id"), ids);
     }
 
     @Test
@@ -441,8 +442,8 @@ class LineSetRowsTest {
                 + k.e("t::E[e_one]", "one", null) + k.e("*t::E[e_two]", "two", null) + "*" + k.g("t::G", "own"));
         for (String query : List.of("t::T.all()->project(~[id: x|$x.e.id])",
                 "t::T.all()->graphFetch(#{t::T{e{id}}}#)->serialize(#{t::T{e{id}}}#)")) {
-            refuses("property 'e' of 't::T' is not supported: its model-to-model set in 't::M' gives it an object", model,
-                    query);
+            refuses("property 'e' of 't::T' is not supported: its model-to-model set in 't::M' gives it an object",
+                    model, query);
         }
     }
 }

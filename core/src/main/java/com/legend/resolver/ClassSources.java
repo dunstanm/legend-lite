@@ -848,7 +848,8 @@ public final class ClassSources {
     private java.util.function.@com.legend.base.Nullable BiFunction<PureSet, StoreResolver.Context, ClassSource>
             pureSource;
 
-    private final java.util.Set<ClassSource> pureRows = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final java.util.Set<ClassSource> pureRows =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     /** Whether {@code source} is a set mapped in Pure, as its rows. */
     boolean rowsOfAPureSet(ClassSource source) {
@@ -996,8 +997,8 @@ public final class ClassSources {
     record Derived(String thisVar, List<String> params, TypedSpec body) {}
 
     @com.legend.base.Nullable Derived derived(String classFqn, String property, int args) {
-        if (!(ctx.findProperty(classFqn, property).orElse(null) instanceof com.legend.compiler.element.Property.Derived d)
-                || d.parameters().size() != args) {
+        if (!(ctx.findProperty(classFqn, property).orElse(null)
+                instanceof com.legend.compiler.element.Property.Derived d) || d.parameters().size() != args) {
             return null;
         }
         CompiledFunction cf = compileSynthFn(d.bodyFunctionFqn());
@@ -1029,7 +1030,8 @@ public final class ClassSources {
     }
 
     private TypedSpec callsInlined(TypedSpec n) {
-        return n instanceof TypedUserCall uc && uc.callee().body().isPresent() ? inlined(n) : n.mapChildren(this::callsInlined);
+        return n instanceof TypedUserCall uc && uc.callee().body().isPresent()
+                ? inlined(n) : n.mapChildren(this::callsInlined);
     }
 
     /** The context a set's source class is read in; null where a JSON connection gives it. */

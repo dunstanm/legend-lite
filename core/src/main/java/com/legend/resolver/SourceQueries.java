@@ -49,12 +49,22 @@ final class SourceQueries {
 
     /** What this cannot write over the source: a refusal, once a class mapped in Pure is known to be read. */
     private static final class Cannot extends RuntimeException {
-        Cannot(String why) {
-            super(why, null, false, false);
+        private final CatalogFeature feature;
+        private final String what;
+
+        Cannot(String what) {
+            this(CatalogFeature.M2M_TRANSFORM, what);
+        }
+
+        Cannot(CatalogFeature feature, String what) {
+            super(what, null, false, false);
+            this.feature = feature;
+            this.what = what;
         }
     }
 
-    /** The query reads an association between sets, which joins the sets' rows: the sets are read as rows. */
+    /** The query reads what the sets' rows answer: an association between sets, which joins them, or a property with
+     *  no transform, which has no binding there. */
     private static final class AsRows extends RuntimeException {
         AsRows() {
             super(null, null, false, false);
@@ -85,6 +95,7 @@ final class SourceQueries {
     private final BiFunction<TypedFrom, StoreResolver.Context, StoreResolver.Context> fromContext;
     private final IntSupplier fresh;
     private final java.util.function.Function<ClassSource, String> held;
+    private final BiFunction<StoreResolver.Context, String, String> dispatch;
     private StoreResolver.Context context = StoreResolver.Context.NONE;
     private StoreResolver.@com.legend.base.Nullable Context sourceContext;
     private boolean inMapping;
@@ -92,8 +103,10 @@ final class SourceQueries {
 
     SourceQueries(ClassSources sources,
             BiFunction<TypedFrom, StoreResolver.Context, StoreResolver.Context> fromContext, IntSupplier fresh,
-            java.util.function.Function<ClassSource, String> held) {
+            java.util.function.Function<ClassSource, String> held,
+            BiFunction<StoreResolver.Context, String, String> dispatch) {
         this.held = held;
+        this.dispatch = dispatch;
         this.sources = sources;
         this.fromContext = fromContext;
         this.fresh = fresh;
@@ -121,15 +134,47 @@ final class SourceQueries {
             if (sourceContext == null) {
                 return null;   // no class mapped in Pure is read
             }
-            throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM, "a query over a class mapped in Pure, '"
-                    + root.classFqn() + "', reads " + why.getMessage() + ", which is not supported yet");
+            throw new NotImplementedException(why.feature, "a query over a class mapped in Pure, '"
+                    + root.classFqn() + "', reads " + why.what + ", which is not supported yet");
+        }
+    }
+
+    /** The properties of {@code classFqn} a query over it in {@code in} reads; null where no one Pure set is the
+     *  class's there. */
+    @com.legend.base.Nullable List<String> readable(String classFqn, StoreResolver.Context in) {
+        context = in;
+        sourceContext = null;
+        TypedGetAll all = new TypedGetAll(classFqn, List.of(), false, false,
+                new ExprType(new Type.ClassType(classFqn), Multiplicity.Bounded.ZERO_MANY), null);
+        if (!(extent(all) instanceof Mapped m)) {
+            return null;
+        }
+        List<String> read = new ArrayList<>();
+        for (String property : m.set().ctor().properties().keySet()) {
+            if (reads(m, property)) {
+                read.add(property);
+            }
+        }
+        return read;
+    }
+
+    private boolean reads(Mapped m, String property) {
+        try {
+            read(m, property);
+            return true;
+        } catch (Cannot | AsRows | NotImplementedException | MappingResolutionException refused) {
+            return false;
         }
     }
 
     /** The refusal of {@code property}, whose transform reads what {@code why} names. */
     private static NotImplementedException refused(ClassSources.PureSet set, String property, String why) {
-        return new NotImplementedException(CatalogFeature.M2M_TRANSFORM, "property '" + property + "' of '"
-                + set.classFqn() + "' is not supported: its transform in '" + set.mappingFqn() + "' reads " + why);
+        return refused(set, property, new Cannot(why));
+    }
+
+    private static NotImplementedException refused(ClassSources.PureSet set, String property, Cannot why) {
+        return new NotImplementedException(why.feature, "property '" + property + "' of '" + set.classFqn()
+                + "' is not supported: its transform in '" + set.mappingFqn() + "' reads " + why.what);
     }
 
     /** {@code e}, the transform of {@code property}; null where it only passes on a property its source's own set
@@ -484,7 +529,7 @@ final class SourceQueries {
             try {
                 return new Transforms(set, v).of(e);
             } catch (Cannot why) {
-                throw refused(set, t.property(), why.getMessage());
+                throw refused(set, t.property(), why);
             }
         }
         ClassSources.Derived d = sources.derived(set.classFqn(), t.property(), t.args().size());
@@ -549,7 +594,8 @@ final class SourceQueries {
         TypedSpec there = and(m.when(), there(m.base()));
         TypedSpec out = c.withChildren(args);
         if (toOne(m.base()) && args.size() == 1 && Set.of("isNotEmpty", "isEmpty").contains(simple)) {
-            TypedSpec is = there == null ? new com.legend.compiler.spec.typed.TypedCBoolean(true, ExprType.one(Type.Primitive.BOOLEAN)) : there;
+            TypedSpec is = there == null ? new com.legend.compiler.spec.typed.TypedCBoolean(true,
+                    ExprType.one(Type.Primitive.BOOLEAN)) : there;
             return new Plain(simple.equals("isNotEmpty") ? is : not(is));
         }
         if (m.when() != null) {
@@ -567,7 +613,7 @@ final class SourceQueries {
         if (g.setId() != null && g.setId().startsWith("\u0000")) {
             return new Plain(g);
         }
-        String mapping = sources.dispatch(context, g.classFqn());
+        String mapping = dispatch.apply(context, g.classFqn());
         ClassSources.PureSet set = sources.pureSet(mapping, g.classFqn(), g.setId(), context);
         if (set == null) {
             return new Plain(g);
@@ -614,20 +660,15 @@ final class SourceQueries {
     private Val read(Mapped m, String property) {
         TypedSpec e = m.set().ctor().properties().get(property);
         if (e == null) {
-            if (sources.ctx().findAssociationOf(m.set().classFqn(), property).isPresent()) {
-                throw new AsRows();
-            }
-            throw new Cannot("property " + property + " has no transform");
+            throw new AsRows();   // an association between sets joins their rows; any other has no binding there
         }
         if (mapped(m.set(), property, e) == null) {
-            throw new MappingResolutionException("property '" + property + "' of class '" + m.set().classFqn()
-                    + "' is unmapped in mapping '" + m.set().mappingFqn() + "': its transform passes on a property"
-                    + " its source's own mapping leaves out", m.set().classFqn());
+            throw new AsRows();   // it passes on a property its source's own mapping leaves out: unmapped there
         }
         try {
             return read(m, e);
         } catch (Cannot why) {
-            throw refused(m.set(), property, why.getMessage());
+            throw refused(m.set(), property, why);
         }
     }
 
@@ -721,8 +762,9 @@ final class SourceQueries {
             return v;
         }
         if (v instanceof Mapped m) {
-            return new Mapped(m.base(), m.set(), and(when, m.when()), new TypedFilter(m.child(),
-                    typed("_w" + fresh.getAsInt(), m.child(), List.of(when)), m.child().info(), TypedFilter.Stamp.NONE));
+            TypedLambda kept = typed("_w" + fresh.getAsInt(), m.child(), List.of(when));
+            return new Mapped(m.base(), m.set(), and(when, m.when()),
+                    new TypedFilter(m.child(), kept, m.child().info(), TypedFilter.Stamp.NONE));
         }
         TypedSpec value = ((Plain) v).n();
         return new Plain(new TypedIf(when, value, java.util.Optional.empty(), new ExprType(value.info().type(),
@@ -774,7 +816,10 @@ final class SourceQueries {
                 ClassSources.PureSet to = sources.pureSet(java.util.Objects.requireNonNull(set).mappingFqn(),
                         cast.classFqn(), cast.targetSetId(), context);
                 if (to == null) {
-                    throw new Cannot("a target set that is not mapped in Pure: " + cast.classFqn());
+                    // the source's object passed on as it is, or one mapped to another class by a set of sets
+                    throw new Cannot(cast.source().info().type().equals(cast.info().type())
+                            ? CatalogFeature.M2M_COMPLEX_PROPERTY : CatalogFeature.M2M_NESTED_SET,
+                            "a target set that is not mapped in Pure: " + cast.classFqn());
                 }
                 if (Type.asClassType(p.n().info().type()) instanceof Type.ClassType from
                         && !sources.ctx().isSubtype(from.fqn(), to.from().fqn())) {

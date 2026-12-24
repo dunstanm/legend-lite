@@ -2501,8 +2501,8 @@ ModelChainConnection's not supported yet!"), so a merge over relational data has
 `stress::MX_PartyProfileTree` (quarantined), a merge of two Pure sets over two source classes of COUNTERPARTY joined
 on their key. Repro: `scripts/corpus/repro/m2m-merge-chain/` (`OneSet`, one of the sets alone, passes; `Merged` fails).
 
-**The model-to-model matrix (2026-12-24).** A union of two Pure sets over a `ModelChainConnection`, its own or one layer below, fails the same way in all 33
-services of the matrix's `Union` shape (quarantined).
+**The model-to-model matrix (2026-12-24).** A union of two Pure sets over a `ModelChainConnection`, its own or one layer below, fails the same way in 33 of
+the 35 services of the matrix's `Union` shape (quarantined); the other two, graph fetches, pass.
 
 
 ## F87 — Projected over a ModelChainConnection, an M2M enumeration transform of an absent code answers ''

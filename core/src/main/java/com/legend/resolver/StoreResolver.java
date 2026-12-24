@@ -477,10 +477,11 @@ public final class StoreResolver {
                 .map(com.legend.builtin.NativeFn.ResolverForm::classWrite).orElse(false)) {
             return resolveNode(classWrite(cw, context), context);
         }
-        if (!n.children().isEmpty() && anchors.spaceOf(n) == Space.ANCHORED
-                && objectSpace(n.children().get(0) instanceof TypedGraphFetch gf0 ? gf0.source() : n.children().get(0))) {
+        TypedSpec over = n.children().isEmpty() ? null : n.children().get(0);
+        if (over != null && anchors.spaceOf(n) == Space.ANCHORED
+                && objectSpace(over instanceof TypedGraphFetch gf0 ? gf0.source() : over)) {
             SourceQueries.Written w = new SourceQueries(sources, this::fromContext, () -> freshVarCounter++,
-                    this::held).of(n, context);
+                    this::held, this::dispatch).of(n, context);
             if (w != null) {
                 return resolveNode(w.query(), w.context());
             }
@@ -3290,9 +3291,8 @@ public final class StoreResolver {
     private TypedSpec rowsOf(TypedSpec extent, List<TypedFuncCol> columns, List<Type.Column> schema, Context in) {
         TemporalFrame caller = temporal;
         try {
-            return resolveNode(new TypedProject(extent, columns, new ExprType(
-                    Type.relation(new Type.RelationType(schema)), com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
-                    in);
+            return resolveNode(new TypedProject(extent, columns,
+                    ExprType.one(Type.relation(new Type.RelationType(schema)))), in);
         } finally {
             temporal = caller;
         }
@@ -3527,9 +3527,9 @@ public final class StoreResolver {
         }
         TemporalFrame caller = temporal;
         try {
-            TypedSerializeGraph g = (TypedSerializeGraph) resolveObject(new TypedSerialize(
-                    new TypedGraphFetch(chain, node.children(), chain.info(), checked), node.children(), Optional.empty(),
-                    ExprType.one(Type.Primitive.STRING)), context);
+            TypedGraphFetch fetch = new TypedGraphFetch(chain, node.children(), chain.info(), checked);
+            TypedSerializeGraph g = (TypedSerializeGraph) resolveObject(new TypedSerialize(fetch, node.children(),
+                    Optional.empty(), ExprType.one(Type.Primitive.STRING)), context);
             return many ? g : new TypedSerializeGraph(g.source(), g.rowVar(), g.leaves(), g.nested(), false,
                     g.bareValue(), g.classFqn(), info, g.inlineChild(), g.subTypePatches(), List.of());
         } finally {
@@ -4099,6 +4099,11 @@ public final class StoreResolver {
      *  refused every other, as unmapped or by the reason its transform is not supported. */
     public List<String> mappedProperties(String mappingFqn, String runtimeFqn, String classFqn) {
         Context c = new Context(mappingFqn, runtimeFqn);
+        List<String> read = new SourceQueries(sources, this::fromContext, () -> freshVarCounter++, this::held,
+                this::dispatch).readable(classFqn, c);
+        if (read != null) {
+            return read.stream().filter(p -> ctx.findProperty(classFqn, p).isPresent()).toList();
+        }
         ClassSource cs = sources.get(dispatch(c, classFqn), classFqn, c);
         // the bindings hold the resolver's own beside the class's: a row's key, a subtype's columns
         return cs.bindings().entrySet().stream()
