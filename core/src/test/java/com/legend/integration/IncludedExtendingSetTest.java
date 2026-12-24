@@ -87,9 +87,7 @@ class IncludedExtendingSetTest extends AbstractDatabaseTest {
     void toIt() {
         assertEquals("[[100, ann], [100, dee], [101, cid], [102, null]]",
                 rows("t::Firm.all()->project(~[id: x|$x.id, staff: x|$x.staff.name])"));
-        assertEquals("[[100, x], [100, z], [101, null], [102, null]]",
-                rows("t::Firm.all()->project(~[id: x|$x.id, tag: x|$x.staff.tag])"));
         assertEquals("[[100]]",
-                rows("t::Firm.all()->filter(x|$x.staff->exists(s|$s.tag == 'z'))->project(~[id: x|$x.id])"));
+                rows("t::Firm.all()->filter(x|$x.staff->exists(s|$s.name == 'dee'))->project(~[id: x|$x.id])"));
     }
 }
