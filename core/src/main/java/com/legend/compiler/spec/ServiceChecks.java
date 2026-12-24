@@ -40,8 +40,12 @@ final class ServiceChecks {
     private ServiceChecks() {
     }
 
-    /** Refuse {@code sv} where one of these rules refuses it. */
-    static void check(ServiceDefinition sv, SpecCompiler specs) {
+    /** Refuse {@code sv} where one of these rules refuses it; {@code multisKeyIsAVariable}: whether the edition holds
+     *  the rule of a multi execution's key ({@code EditionRules.MappingChecks}). */
+    static void check(ServiceDefinition sv, boolean multisKeyIsAVariable, SpecCompiler specs) {
+        if (multisKeyIsAVariable) {
+            requireAVariableKey(sv, specs);
+        }
         Protocol.PLegacyServiceTest legacy = sv.test();
         if (legacy != null) {
             List<Protocol.PLegacyServiceTest.PLegacyAssert> asserts = new java.util.ArrayList<>(legacy.asserts());
@@ -108,17 +112,16 @@ final class ServiceChecks {
     }
 
     /** Refuse {@code sv} where its multi execution lists no executions and its query reads an execution environment by a
-     *  first key that is no variable: the execution's key is that variable. Read off the query as it is written, whose
-     *  typed form holds what an environment's {@code get} names and no {@code get}. */
-    static void requireAVariableKey(ServiceDefinition sv, SpecCompiler specs) {
-        if (sv.multiExecution() == null || sv.multiExecution().executions() != null
-                || !(sv.functionBody() instanceof LambdaFunction query)) {
+     *  first key that is no variable: the execution's key is that variable. Read off the query's function as it is
+     *  written, whose typed form holds what an environment's {@code get} names and no {@code get}. */
+    private static void requireAVariableKey(ServiceDefinition sv, SpecCompiler specs) {
+        TypedFunction query = query(sv, specs);
+        if (sv.multiExecution() == null || sv.multiExecution().executions() != null || query == null) {
             return;
         }
         java.util.Map<String, ExprType> scope = new java.util.HashMap<>();
-        query.parameters().stream().filter(p -> p.type() != null)
-                .forEach(p -> scope.put(p.name(), specs.declaredParameterType(p)));
-        for (ValueSpecification statement : query.body()) {
+        query.parameters().forEach(p -> scope.put(p.name(), new ExprType(p.type(), p.multiplicity())));
+        for (ValueSpecification statement : query.body().orElseThrow()) {
             requireAVariableKey(statement, scope, specs);
             if (statement instanceof AppliedFunction let && ResolvedNames.form(let).orElse(null) == CoreFn.LET
                     && let.parameters().size() == 2 && let.parameters().get(0) instanceof CString name) {

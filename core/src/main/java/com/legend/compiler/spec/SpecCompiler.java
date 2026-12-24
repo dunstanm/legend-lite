@@ -639,15 +639,10 @@ public final class SpecCompiler {
         }));
         // a service's rules that type a value (legend-engine's; legend-pure has no service, so every edition holds
         // them): its tests' parameter values, its legacy test's assertions, its post validations (ServiceChecks)
-        // and, where this edition holds it, that a multi execution takes its key from a variable
         ctx.index().ifPresent(index -> index.services().forEach(sv -> {
             if (!boot.contains(sv.qualifiedName())) {
-                refusalOf(sv.qualifiedName(), mappingFailures, everyFunction, () -> {
-                    if (mappings.multiExecutionKeyIsAVariable()) {
-                        ServiceChecks.requireAVariableKey(sv, this);
-                    }
-                    ServiceChecks.check(sv, this);
-                });
+                refusalOf(sv.qualifiedName(), mappingFailures, everyFunction,
+                        () -> ServiceChecks.check(sv, mappings.multiExecutionKeyIsAVariable(), this));
             }
         }));
         // a data element's model store instances, typed and of the class written for them (legend-engine's; legend-pure
