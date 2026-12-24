@@ -328,23 +328,36 @@ abstract class HistoryViews {
     /** What a refresh does not land is refused by name as its plan is made. */
     @Test
     void whatARefreshDoesNotLandIsRefusedByName() throws Exception {
-        String t = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
-        Map<String, String> refused = Map.of(
-                "[ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) writeMode=AppendOnly; ]",
+        String t = "[ T( ID: Varchar(4)[1], N: BigInt, P: Decimal(10,2), Q: Decimal(10,4) ) pk=[ ID ]; ]";
+        String kept = ": a view's rows are computed once and kept, and a batch of them worked out again would be other rows";
+        Map<String, String> refused = new java.util.LinkedHashMap<>();
+        refused.put("[ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) writeMode=AppendOnly; ]",
                 "the view t::Views.V gives a snapshot of its function's rows, each the whole set: a snapshot keeps its"
-                        + " history in a view declared BatchMilestoned (writeMode=BatchMilestoned)",
-                "[ V( |#I{t::Feed.T}#->latest()->extend(~AT: r | now())->select(~[ID, AT]) ) pk=[ ID ]"
-                        + " writeMode=BatchMilestoned; ]",
-                "the view t::Views.V's function reads the clock (meta::pure::functions::date::now): run again it would"
-                        + " give other rows",
-                "[ V( |#I{t::Feed.T}#->latest()->extend(~WHO: r | currentUserId())->select(~[ID, WHO]) ) pk=[ ID ]"
-                        + " writeMode=BatchMilestoned; ]",
-                "the view t::Views.V's function asks who is querying (meta::pure::functions::runtime::currentUserId): a"
-                        + " view's rows are computed once and kept, and cannot mean their reader",
-                "[ V( |#I{t::Feed.T|metadata}#->select(~[table_name, table_batch_id]) ) pk=[ table_batch_id ]"
-                        + " writeMode=BatchMilestoned; ]",
+                        + " history in a view declared BatchMilestoned (writeMode=BatchMilestoned)");
+        // the clock, however the function is written: what its statement asks of the database is what is refused
+        Map<String, String> asks = Map.of(
+                "now()", "reads the clock (its statement asks the database for the time)",
+                "today()", "reads the clock (its statement asks the database for today's date)",
+                "firstDayOfThisMonth()", "reads the clock (its statement asks the database for today's date)",
+                "firstDayOfThisYear()", "reads the clock (its statement asks the database for today's date)",
+                "mostRecentDayOfWeek(meta::pure::functions::date::DayOfWeek.Monday)",
+                "reads the clock (its statement asks the database for today's date)",
+                "previousDayOfWeek(meta::pure::functions::date::DayOfWeek.Monday)",
+                "reads the clock (its statement asks the database for today's date)",
+                "currentUserId()", "asks who is querying",
+                "generateGuid()", "draws a value afresh at each run (a random number, a new identifier)",
+                "random()", "draws a value afresh at each run (a random number, a new identifier)");
+        asks.forEach((asked, words) -> refused.put("[ V( |#I{t::Feed.T}#->latest()->extend(~X: r | " + asked
+                + ")->select(~[ID, X]) ) pk=[ ID ] writeMode=BatchMilestoned; ]", "the view t::Views.V's function " + words
+                        + kept));
+        refused.put("[ V( |#I{t::Feed.T|metadata}#->select(~[table_name, table_batch_id]) ) pk=[ table_batch_id ]"
+                + " writeMode=BatchMilestoned; ]",
                 "the view t::Views.V's function reads the record of a dataset's batches (|metadata), which a refresh"
                         + " does not read as of a batch yet");
+        // a column of two scales in the two parts of a concatenate: the table would keep it in the first's
+        refused.put("[ V( |#I{t::Feed.T}#->latest()->select(~[ID, P])->concatenate(#I{t::Feed.T}#->latest()->select(~[ID, Q])"
+                + "->rename(~Q, ~P)) ) pk=[ ID ] writeMode=BatchMilestoned; ]",
+                "the view t::Views.V's function concatenates rows whose column 'P' is ");
         for (Map.Entry<String, String> view : refused.entrySet()) {
             HistoryLoads.Project p = project(t, view.getKey());
             if (!lands(p)) {

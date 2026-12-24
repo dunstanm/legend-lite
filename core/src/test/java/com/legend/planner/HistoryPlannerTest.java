@@ -498,6 +498,48 @@ class HistoryPlannerTest {
         }
     }
 
+    /** A view's table is held to what a dataset's is, when its deployment is checked: a partition its key holds, a
+     *  name the database keeps whole, a table of its own. And its function's columns are held to their names when a
+     *  refresh is planned. */
+    @Test
+    void aViewsTableIsHeldAsADatasetsIs() {
+        String trades = appended(TRADES);
+        String rows = "|#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100)";
+        String longName = "V" + "x".repeat(63);
+        for (String on : KEEPING) {
+            java.util.function.Function<String, List<String>> problems = views -> DeploymentPlanner.validate(model(trades
+                    + "\nIngest t::Views [ " + views + " ]", "t::Trades, t::Views", on), "t::D");
+            assertEquals(List.of("the deployment t::D's materialized view t::Views.V is partitioned by [QTY]"
+                    + " (ingestPartitionColumns), which its key [ID] does not hold: a key could be current in two partitions at"
+                    + " once (add it to pk)"), problems.apply("V( " + rows + " ) pk=[ ID ] ingestPartitionColumns=[ QTY ]"
+                            + " writeMode=BatchMilestoned;"), on);
+            assertEquals(List.of("the deployment t::D keeps the datasets t::Views.V and t::Views.v in one table: put one in"
+                    + " a dataset group of its own (datasetGroup=...)"), problems.apply("V( " + rows + " ) pk=[ ID ]"
+                            + " writeMode=BatchMilestoned; v( " + rows + " ) pk=[ ID ] writeMode=BatchMilestoned;"), on);
+            assertEquals(List.of("the deployment t::D keeps the datasets t::Trades.TRADES and t::Views.trades in one table:"
+                    + " put one in a dataset group of its own (datasetGroup=...)"), problems.apply("trades( " + rows
+                            + " ) pk=[ ID ] writeMode=BatchMilestoned;"), on);
+            assertEquals(List.of("the deployment t::D's materialized view t::Views.batch_metadata is named as a table of"
+                    + " lite's own on a history target"), problems.apply("batch_metadata( " + rows + " ) pk=[ ID ]"
+                            + " writeMode=BatchMilestoned;"), on);
+            List<String> cut = problems.apply(longName + "( " + rows + " ) pk=[ ID ] writeMode=BatchMilestoned;");
+            if (on.equals("t::Server")) {
+                assertEquals(List.of("the deployment t::D's materialized view t::Views." + longName + " has the name "
+                        + longName + ", of which a Postgres database keeps the first 63 bytes: two such names could be one"
+                        + " there"), cut, on);
+                // a column its function names, held when the refresh is planned
+                String column = "C" + "x".repeat(63);
+                assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
+                        trades + "\nIngest t::Views [ V( " + rows + "->extend(~" + column + ": r | $r.QTY) ) pk=[ ID ]"
+                                + " writeMode=BatchMilestoned; ]", "t::Trades, t::Views", on), "t::D", "t::Views", Set.of()))
+                        .getMessage()).contains("the view t::Views.V's function gives a column that has the name " + column
+                                + ", of which a Postgres database keeps the first 63 bytes"), on);
+            } else {
+                assertEquals(List.of(), cut, on);
+            }
+        }
+    }
+
     private static ExecutionPlan load(ModelContext ctx, String digest, Set<String> mayBeEmpty) {
         return HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a.csv", digest)), mayBeEmpty, null);
     }

@@ -639,13 +639,16 @@ public final class DeploymentPlanner {
                     problems.add(where + "'s ingest " + ingest.qualifiedName() + ": " + e.getMessage());
                 }
                 for (Protocol.PIngestDataset dataset : ingest.ingest().datasets()) {
-                    if (!deployed.datasetNames(ctx).contains(dataset.name())) {
+                    // a view's table is kept as a dataset's is, and told from every other as one is
+                    boolean view = deployed.viewNames(ctx).contains(dataset.name());
+                    if (!view && !deployed.datasetNames(ctx).contains(dataset.name())) {
                         continue;
                     }
                     String of = ingest.qualifiedName() + "." + dataset.name();
-                    String unkept = HistoryPlanner.unkept(ingest, dataset, type);
+                    String unkept = view ? HistoryPlanner.unkeptView(ingest, dataset, type)
+                            : HistoryPlanner.unkept(ingest, dataset, type);
                     if (unkept != null) {
-                        problems.add(where + "'s dataset " + of + " " + unkept);
+                        problems.add(where + (view ? "'s materialized view " : "'s dataset ") + of + " " + unkept);
                     }
                     String other = tables.putIfAbsent(HistoryPlanner.tableOf(ingest, dataset, type), of);
                     if (other != null) {

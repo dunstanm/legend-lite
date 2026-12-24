@@ -302,6 +302,7 @@ public final class HistoryPlanner {
                 throw new NotImplementedException(where + "'s function is not read by one statement on " + type + ", so a"
                         + " refresh does not land it so far");
             }
+            keptAgain(where, rows);
             SqlDdl.CreateTable table = table(view, answered.columns(), rows);
             boolean overwrite = d.preprocessors().stream().anyMatch(Protocol.PIngestOverwriteOnSnapshot.class::isInstance);
             // its key and its write mode, which its table was made with, then what a refresh alone reads
@@ -310,6 +311,48 @@ public final class HistoryPlanner {
                     Hash.ofUtf8(dialect.renderStatement(rows).sql()).hex(), landed, List.copyOf(ingests)),
                     new Change.Milestoned(d.ingestPartitionColumns(), d.ingestPartitionColumns(), overwrite, null,
                             mayBeEmpty), d.storageLayoutClusterColumns());
+        }
+
+        /** {@code rows}, a view's statement, held to what rows computed once and kept can be: whatever its function is
+         *  written with, it asks the database for no clock, no reader and no value drawn afresh, since a batch worked out
+         *  again would then be other rows; and each column of a concatenate is of one type in all its parts, since the
+         *  table keeps it in the one the plan says. */
+        private static void keptAgain(String where, SqlQuery rows) {
+            new com.legend.sql.SqlRewriter() {
+                @Override
+                protected SqlExpr expr(SqlExpr e) {
+                    if (e instanceof SqlExpr.Call call) {
+                        SqlFn fn = call.fn();
+                        String asks = fn == SqlFn.TODAY ? "reads the clock (its statement asks the database for today's date)"
+                                : fn == SqlFn.NOW ? "reads the clock (its statement asks the database for the time)"
+                                : fn == SqlFn.CURRENT_USER_FN ? "asks who is querying"
+                                : fn.drawsAfresh() ? "draws a value afresh at each run (a random number, a new identifier)"
+                                : null;
+                        if (asks != null) {
+                            throw new IllegalArgumentException(where + "'s function " + asks + ": a view's rows are"
+                                    + " computed once and kept, and a batch of them worked out again would be other rows");
+                        }
+                    }
+                    return e;
+                }
+
+                @Override
+                protected SqlQuery union(com.legend.sql.SqlUnion u) {
+                    for (int i = 0; i < u.outputs().size(); i++) {
+                        SqlType first = u.branches().getFirst().outputs().get(i).type();
+                        for (SqlQuery part : u.branches()) {
+                            SqlType its = part.outputs().get(i).type();
+                            if (!its.equals(first)) {
+                                throw new NotImplementedException(where + "'s function concatenates rows whose column '"
+                                        + u.outputs().get(i).name() + "' is " + first + " in one part and " + its
+                                        + " in another: a view's table keeps a column in one type, and a refresh does"
+                                        + " not choose one so far (cast the column to one type in each part)");
+                            }
+                        }
+                    }
+                    return u;
+                }
+            }.rewrite(rows);
         }
 
         /** {@code table}, which {@code view}'s function reads: a view of this refresh, read after it has landed; or a
@@ -349,8 +392,15 @@ public final class HistoryPlanner {
         private SqlDdl.CreateTable table(IngestDefinition.View view, List<ExecutionPlan.Column> columns, SqlQuery rows) {
             Protocol.PIngestDataset d = view.dataset();
             List<SqlDdl.Column> all = new ArrayList<>();
+            Set<String> named = new LinkedHashSet<>();
             for (int i = 0; i < columns.size(); i++) {
                 ExecutionPlan.Column c = columns.get(i);
+                // a column's name is held as a dataset's written column's is
+                String cut = cut(c.name(), type);
+                if (cut != null || !named.add(c.name().toLowerCase(Locale.ROOT))) {
+                    throw new IllegalArgumentException("the view " + view.name() + "'s function gives a column that " + (cut
+                            != null ? cut : "is the name " + c.name() + " twice to a database, whatever its letters' case"));
+                }
                 boolean key = d.primaryKey().contains(c.name());
                 all.add(new SqlDdl.Column(c.name(), false, c.store() != null ? c.store() : keptAs(view, c.name(),
                         rows.outputs().get(i).type()), key || c.multiplicity().lower() == 1, key));
@@ -614,19 +664,42 @@ public final class HistoryPlanner {
                 return "declares the column " + name + ", which its history adds";
             }
         }
-        int longest = landingOn(type).longestName();
+        return unnamed(ingest, d, type, names);
+    }
+
+    /** Why {@code d}, a materialized view of {@code ingest}, cannot be kept on a history target of {@code type}, or
+     *  null: what {@link #unkept} asks of a dataset's table that a view's declaration answers. What its function's
+     *  columns are asked, a refresh asks when it is planned ({@link Reads}). */
+    static @Nullable String unkeptView(IngestDefinition ingest, Protocol.PIngestDataset d,
+            ConnectionDefinition.DatabaseType type) {
+        return unnamed(ingest, d, type, Stream.of(d.primaryKey(), d.ingestPartitionColumns(),
+                d.storageLayoutClusterColumns()).flatMap(List::stream).toList());
+    }
+
+    /** Why the table of {@code d}, a dataset or a view, cannot be told from another on a history target of {@code type},
+     *  or null: a name the database cuts, {@code columns} among them, a table of lite's own, or a partition its key does
+     *  not hold. */
+    private static @Nullable String unnamed(IngestDefinition ingest, Protocol.PIngestDataset d,
+            ConnectionDefinition.DatabaseType type, List<String> columns) {
         String lock = landingOn(type) instanceof LandingInOneText ? lockOf(ingest.qualifiedName()) : LOCK;
         for (String name : Stream.concat(Stream.of(Objects.requireNonNullElse(ingest.ingest().datasetGroup(), ""),
-                d.name(), lock), names.stream()).toList()) {
-            if (name.getBytes(StandardCharsets.UTF_8).length > longest) {
-                return "has the name " + name + ", of which a " + type + " database keeps the first " + longest
-                        + " bytes: two such names could be one there";
+                d.name(), lock), columns.stream()).toList()) {
+            String cut = cut(name, type);
+            if (cut != null) {
+                return cut;
             }
         }
         if (d.name().equalsIgnoreCase(lock) || d.name().equalsIgnoreCase(METADATA)) {
             return "is named as a table of lite's own on a history target";
         }
         return IngestPlanner.unlanded(ingest, d, d.primaryKey());
+    }
+
+    /** Why {@code name} is not one a database of {@code type} keeps whole, or null. */
+    private static @Nullable String cut(String name, ConnectionDefinition.DatabaseType type) {
+        int longest = landingOn(type).longestName();
+        return name.getBytes(StandardCharsets.UTF_8).length <= longest ? null : "has the name " + name + ", of which a "
+                + type + " database keeps the first " + longest + " bytes: two such names could be one there";
     }
 
     /** The one table {@code ingest}'s batches take their turns at, where a change of a table's rows holds the whole table. */

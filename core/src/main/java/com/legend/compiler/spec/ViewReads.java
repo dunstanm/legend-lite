@@ -3,14 +3,12 @@
 
 package com.legend.compiler.spec;
 
-import com.legend.builtin.Pure;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedGetAll;
-import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedPlannedValue;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
@@ -69,26 +67,15 @@ public final class ViewReads {
     /**
      * What a refresh lands of {@code view}: {@code function}, its function's body as typed with every call in it
      * inlined, each dataset it reads as it was at the batch that the statement {@code batch} gives for the dataset's
-     * ingest answers ({@link IngestReads#asOf}). Held to what {@link #read} holds a view to, and to what rows computed
-     * once and kept can mean: a function that reads the clock, which run again would give other rows, or asks who is
-     * querying, who is whoever ran the refresh, is refused by name; and so, for now, is one that reads the record of a
-     * dataset's batches.
+     * ingest answers ({@link IngestReads#asOf}). Held to what {@link #read} holds a view to; one that reads the record
+     * of a dataset's batches is refused by name for now. What its statement may not ask of the database, the planner
+     * asks of the statement.
      */
     public static TypedSpec landed(ModelContext model, IngestDefinition.View view, TypedSpec function,
             java.util.function.Function<String, SqlQuery> batch) {
         given(model, view, function);
         String where = "the view " + view.name();
         function.eachNode(n -> {
-            if (n instanceof TypedNativeCall call && (Pure.AT_DATE_NOW.contains(call.callee().id())
-                    || Pure.AT_DATE_TODAY.contains(call.callee().id()))) {
-                throw new TypeInferenceException(where + "'s function reads the clock (" + call.callee().qualifiedName()
-                        + "): run again it would give other rows, so no batch of it could be worked out again");
-            }
-            if (n instanceof TypedNativeCall call && (Pure.AT_RUNTIME_CURRENT_USER_ID.contains(call.callee().id())
-                    || Pure.AT_CORE_RUNTIME_CURRENT_USER_ID.contains(call.callee().id()))) {
-                throw new TypeInferenceException(where + "'s function asks who is querying (" + call.callee()
-                        .qualifiedName() + "): a view's rows are computed once and kept, and cannot mean their reader");
-            }
             if (n instanceof TypedTableReference read && read.historyOf() != null) {
                 throw new NotImplementedException(where + "'s function reads the record of a dataset's batches"
                         + " (|metadata), which a refresh does not read as of a batch yet");

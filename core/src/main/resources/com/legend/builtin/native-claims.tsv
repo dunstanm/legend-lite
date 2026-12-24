@@ -9,7 +9,7 @@ meta::alloy::service::execution::setUpDataSQLs	(records:meta::pure::functions::c
 meta::alloy::service::execution::setUpDataSQLsV2	(data:meta::pure::metamodel::type::String[1], db:meta::relational::metamodel::Database[*], dbConfig:meta::relational::functions::sqlQueryToString::DbConfig[1]):meta::pure::metamodel::type::String[*]	SET_UP_DATA_SQLS_V2__STRING_1__ANY_1__ANY_1	FAMILY	NativeFn.Effect	PlatformTypes
 meta::alloy::test::mayExecuteAlloyTest	<X|k>(f1:meta::pure::metamodel::function::Function<{meta::pure::metamodel::type::String[1],meta::pure::metamodel::type::String[1],meta::pure::metamodel::type::String[1],meta::pure::metamodel::type::Integer[1]->X[k]}>[1], f2:meta::pure::metamodel::function::Function<{->X[k]}>[1]):X[k]	MAY_EXECUTE_ALLOY_TEST	CORE_FN	CoreFn.MAY_EXECUTE_ALLOY_TEST	
 meta::core::runtime::connectionByElement	(runtime:meta::core::runtime::Runtime[1], store:meta::pure::store::Store[1]):meta::core::runtime::Connection[1]	CONNECTION_BY_ELEMENT__RUNTIME_1__STORE_1	FAMILY	NativeFn.Effect	PlatformTypes
-meta::core::runtime::currentUserId	():meta::pure::metamodel::type::String[1]	CORE_CURRENT_USER_ID__STRING_1	SCALAR_RULE	Scalars.RULES	Scalars;ViewReads
+meta::core::runtime::currentUserId	():meta::pure::metamodel::type::String[1]	CORE_CURRENT_USER_ID__STRING_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::external::catalog::dataProduct::transformation::latest	<T>(rel:meta::pure::metamodel::relation::Relation<T>[1]):meta::pure::metamodel::relation::Relation<T>[1]	LATEST__RELATION_1	CORE_FN	CoreFn.LATEST	
 meta::json::getValue	(json:meta::json::JSONObject[1], key:meta::pure::metamodel::type::String[1]):meta::json::JSONElement[0..1]	GET_VALUE__JSON_OBJECT_1__STRING_1	SCALAR_RULE	Scalars.RULES	JsonLane
 meta::json::parseJSON	(string:meta::pure::metamodel::type::String[1]):meta::json::JSONElement[1]	PARSE_JSON__STRING_1	SCALAR_RULE	Scalars.RULES	AssertConditions;JsonLane;OrderView;PrintedRelations;PureEditionRows
@@ -566,7 +566,7 @@ meta::pure::functions::date::monthNumber	(d:meta::pure::metamodel::type::Date[0.
 meta::pure::functions::date::monthNumber	(d:meta::pure::metamodel::type::Date[1]):meta::pure::metamodel::type::Integer[1]	MONTH_NUMBER__DATE_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::date::mostRecentDayOfWeek	(date:meta::pure::metamodel::type::Date[1], day:meta::pure::functions::date::DayOfWeek[1]):meta::pure::metamodel::type::Date[1]	MOST_RECENT_DAY_OF_WEEK__DATE_1__DAY_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::date::mostRecentDayOfWeek	(day:meta::pure::functions::date::DayOfWeek[1]):meta::pure::metamodel::type::Date[1]	MOST_RECENT_DAY_OF_WEEK__DAY_1	SCALAR_RULE	Scalars.RULES	Scalars
-meta::pure::functions::date::now	():meta::pure::metamodel::type::DateTime[1]	NOW	SCALAR_RULE	Scalars.RULES	Scalars;ViewReads
+meta::pure::functions::date::now	():meta::pure::metamodel::type::DateTime[1]	NOW	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::date::previousDayOfWeek	(date:meta::pure::metamodel::type::Date[1], day:meta::pure::functions::date::DayOfWeek[1]):meta::pure::metamodel::type::Date[1]	PREVIOUS_DAY_OF_WEEK__DATE_1__DAY_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::date::previousDayOfWeek	(day:meta::pure::functions::date::DayOfWeek[1]):meta::pure::metamodel::type::Date[1]	PREVIOUS_DAY_OF_WEEK__DAY_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::date::quarter	(d:meta::pure::metamodel::type::Date[1]):meta::pure::functions::date::Quarter[1]	QUARTER__DATE_1	SCALAR_RULE	Scalars.RULES	Scalars
@@ -576,7 +576,7 @@ meta::pure::functions::date::timeBucket	(date:meta::pure::metamodel::type::DateT
 meta::pure::functions::date::timeBucket	(date:meta::pure::metamodel::type::StrictDate[1], quantity:meta::pure::metamodel::type::Integer[1], unit:meta::pure::functions::date::DurationUnit[1]):meta::pure::metamodel::type::StrictDate[1]	TIME_BUCKET__STRICTDATE_1__INTEGER_1__DURATION_UNIT_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::date::toEpochValue	(d:meta::pure::metamodel::type::Date[1]):meta::pure::metamodel::type::Integer[1]	TO_EPOCH_VALUE__DATE_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::date::toEpochValue	(d:meta::pure::metamodel::type::Date[1], unit:meta::pure::functions::date::DurationUnit[1]):meta::pure::metamodel::type::Integer[1]	TO_EPOCH_VALUE__DATE_1__DURATION_UNIT_1	SCALAR_RULE	Scalars.RULES	Scalars
-meta::pure::functions::date::today	():meta::pure::metamodel::type::StrictDate[1]	TODAY	SCALAR_RULE	Scalars.RULES	Scalars;ViewReads
+meta::pure::functions::date::today	():meta::pure::metamodel::type::StrictDate[1]	TODAY	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::date::weekOfYear	(d:meta::pure::metamodel::type::Date[0..1]):meta::pure::metamodel::type::Integer[0..1]	WEEK_OF_YEAR__DATE_0_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::date::weekOfYear	(d:meta::pure::metamodel::type::Date[1]):meta::pure::metamodel::type::Integer[1]	WEEK_OF_YEAR__DATE_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::date::year	(d:meta::pure::metamodel::type::Date[0..1]):meta::pure::metamodel::type::Integer[0..1]	YEAR__DATE_0_1	SCALAR_RULE	Scalars.RULES	Scalars
@@ -873,7 +873,7 @@ meta::pure::functions::relation::toString	<T>(rel:meta::pure::metamodel::relatio
 meta::pure::functions::relation::unbounded	():meta::pure::functions::relation::UnboundedFrameValue[1]	UNBOUNDED	FAMILY	NativeFn.Frame	
 meta::pure::functions::relation::variant::flatten	<T,Z>(valueToFlatten:T[*], columnWithFlattenedValue:meta::pure::metamodel::relation::ColSpec<ZEQUAL(?:T)>[1]):meta::pure::metamodel::relation::Relation<Z>[1]	FLATTEN__T_MANY__COL_SPEC_1	CORE_FN	CoreFn.FLATTEN	
 meta::pure::functions::relation::write	<T>(rel:meta::pure::metamodel::relation::Relation<T>[1], relationElementAccessor:meta::pure::metamodel::relation::RelationElementAccessor<T>[1]):meta::pure::metamodel::type::Integer[1]	WRITE__RELATION_1__ACCESSOR_1	CORE_FN	CoreFn.WRITE	
-meta::pure::functions::runtime::currentUserId	():meta::pure::metamodel::type::String[1]	CURRENT_USER_ID	SCALAR_RULE	Scalars.RULES	Scalars;ViewReads
+meta::pure::functions::runtime::currentUserId	():meta::pure::metamodel::type::String[1]	CURRENT_USER_ID	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::string::ascii	(source:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::Integer[1]	ASCII__STRING_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::string::char	(source:meta::pure::metamodel::type::Integer[1]):meta::pure::metamodel::type::String[1]	CHAR__INTEGER_1	SCALAR_RULE	Scalars.RULES	Scalars
 meta::pure::functions::string::chunk	(source:meta::pure::metamodel::type::String[1], val:meta::pure::metamodel::type::Integer[1]):meta::pure::metamodel::type::String[*]	CHUNK__STRING_1__INTEGER_1	SCALAR_RULE	Scalars.RULES	Scalars
