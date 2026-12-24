@@ -88,11 +88,22 @@ public final class Fixture implements AutoCloseable {
             Map<String, List<List<String>>> rows) {
         for (com.legend.model.PackageableElement element : elements) {
             if (element instanceof com.legend.model.DatabaseDefinition database) {
-                for (com.legend.model.DatabaseDefinition.TableDefinition table : database.tables()) {
-                    execute(TestBackends.of(type).dialect().render(com.legend.setup.Ddl.createTable(table, null)));
-                    load(table, Objects.requireNonNull(rows.get(table.name()), table.name()));
+                make(database.defaultSchemaTables(), null, rows);
+                for (com.legend.model.DatabaseDefinition.SchemaDefinition schema : database.schemas()) {
+                    execute(TestBackends.of(type).dialect().render(
+                            new com.legend.sql.SqlDdl.CreateSchema(schema.name(), false)));
+                    make(schema.tables(), schema.name(), rows);
                 }
             }
+        }
+    }
+
+    private void make(List<com.legend.model.DatabaseDefinition.TableDefinition> tables,
+            @com.legend.base.Nullable String schema, Map<String, List<List<String>>> rows) {
+        for (com.legend.model.DatabaseDefinition.TableDefinition table : tables) {
+            execute(TestBackends.of(type).dialect().render(com.legend.setup.Ddl.createTable(table, schema)));
+            load(com.legend.setup.Ddl.metamodelRows(table, schema,
+                    Objects.requireNonNull(rows.get(table.name()), table.name())));
         }
     }
 
