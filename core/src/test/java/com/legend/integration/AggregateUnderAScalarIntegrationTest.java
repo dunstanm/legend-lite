@@ -3,8 +3,11 @@
 
 package com.legend.integration;
 
+import com.legend.Compiler;
 import com.legend.exec.Sessions;
+import com.legend.executionplan.ExecutionPlan;
 import com.legend.testbackend.StorelessRuntime;
+import com.legend.testcases.PlanCases;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
 
@@ -13,8 +16,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** A reduce that computes with its reducers: {@code y|$y->sum() + 1}, {@code y|$y->isEmpty()}. */
 @ExtendWith(LaneFloor.class)
@@ -44,11 +49,38 @@ class AggregateUnderAScalarIntegrationTest {
     }
 
     @Test
+    @DisplayName("a query's own parameter, in a reduce, is no group")
+    void aParameter() {
+        String hundreds = "if($z->isEmpty(), |100, |200)";
+        assertEquals("[A,100, B,100, C,100]", withParameter("{z: Integer[0..1]|", hundreds, Map.of()));
+        assertEquals("[A,200, B,200, C,200]", withParameter("{z: Integer[0..1]|", hundreds, Map.of("z", 3L)));
+        String shown = "if($z->isNotEmpty(), |$y->count(), |0)";
+        assertEquals("[A,0, B,0, C,0]", withParameter("{z: Integer[0..1]|", shown, Map.of()));
+        assertEquals("[A,2, B,0, C,1]", withParameter("{z: Integer[0..1]|", shown, Map.of("z", 3L)));
+        // (a reducer over a parameter's list has no lowering beside the group's: refused, never the group's figure)
+        assertThrows(IllegalStateException.class, () -> withParameter("{z: Integer[*]|", "$y->count() + $z->count()",
+                Map.of("z", List.of(10L, 20L))));
+    }
+
+    @Test
     @DisplayName("over a window and a whole relation")
     void overAWindow() {
         assertEquals("[[A, 1, 6], [A, 4, 6], [C, 7, 8]]", rows("->filter(r|$r.v->isNotEmpty())"
                 + "->extend(over(~s), ~w: {p,w,r|$r.v}:y|$y->sum() + 1)->sort([~s->ascending(), ~v->ascending()])"));
         assertEquals("[[13]]", rows("->aggregate(~w: x|$x.v:y|$y->sum() + 1)"));
+    }
+
+    private static String withParameter(String parameter, String reduce, Map<String, Object> values) {
+        var backend = LaneFloor.backend();
+        try (Sessions.Session connection = backend.openSession()) {
+            ExecutionPlan plan = Compiler.query(Compiler.compileModel(backend.withStorelessRuntime("")), parameter
+                    + ROWS.substring(1) + "->groupBy(~s, ~w: x|$x.v:y|" + reduce + ")->sort(~s->ascending())}")
+                    .executionPlan(StorelessRuntime.RUNTIME);
+            List<String> lines = List.of(PlanCases.write(plan, connection, values, PlanCases.Written.CSV::writer).split("\r\n"));
+            return lines.subList(1, lines.size()).toString();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static String grouped(String reduce) {

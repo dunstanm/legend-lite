@@ -2173,7 +2173,7 @@ public final class Lowerer {
         }
         // A SCALAR around reducers (y|$y->average()->round(), y|$y->sum() * 2, a range y|$y->max() - $y->min()): each
         // reducer the aggregate it is, the arithmetic around them the scalar's, as under a condition
-        if (!reduces(call)) {
+        if (!reduces(a, call)) {
             return overReducers(base, a, reduceBody);
         }
         SqlAgg.Fn fn = Aggregates.reducerFor(call.callee());
@@ -2577,12 +2577,14 @@ public final class Lowerer {
         };
     }
 
-    /** Whether {@code call} reduces the group's values: a reducer, but {@code plus} written between values
-     *  ({@code $y->sum() + 1}), whose operands are a list in place and no group. */
-    private static boolean reduces(TypedNativeCall call) {
-        return Aggregates.reducerOrNull(call.callee()) != null && !(!call.args().isEmpty()
-                && call.args().get(0) instanceof TypedCollection run
-                && run.elements().stream().anyMatch(e -> !(e instanceof TypedVariable)));
+    /** Whether {@code call} reduces the group's values: a reducer that reads the reduce's own collection. One over a
+     *  query parameter's list is a scalar, and so is a {@code plus} written between values ({@code $y->sum() + 1}),
+     *  whose operands are a list in place and no group. */
+    private static boolean reduces(TypedAggCol a, TypedNativeCall call) {
+        return Aggregates.reducerOrNull(call.callee()) != null && !call.args().isEmpty()
+                && readsTheCollection(a, call.args().get(0))
+                && !(call.args().get(0) instanceof TypedCollection run
+                        && run.elements().stream().anyMatch(e -> !(e instanceof TypedVariable)));
     }
 
     /** A reduce body of reducers under a condition, a cast or a scalar: each reducer of the reduce's
@@ -2592,7 +2594,7 @@ public final class Lowerer {
      *  scope). */
     private SqlExpr overReducers(SqlSelect base, TypedAggCol a, TypedSpec e) {
         return switch (e) {
-            case TypedNativeCall c when reduces(c) -> aggValue(base,
+            case TypedNativeCall c when reduces(a, c) -> aggValue(base,
                     new TypedAggCol(a.name(), a.map(), new TypedLambda(a.reduce().parameters(), List.of(c), a.reduce().info()),
                             a.order()));
             case TypedIf i -> {
@@ -2603,7 +2605,8 @@ public final class Lowerer {
                         overReducers(base, a, thenB), elseB == null ? new SqlExpr.NullLit() : overReducers(base, a, elseB)));
             }
             // whether a group holds a value: their count
-            case TypedNativeCall c when c.args().size() == 1 && c.args().get(0) instanceof TypedVariable
+            case TypedNativeCall c when c.args().size() == 1 && c.args().get(0) instanceof TypedVariable group
+                    && a.reduce().parameters().contains(group.name())
                     && (isFamily(c, Pure.AT_COLLECTION_IS_EMPTY) || isFamily(c, Pure.AT_COLLECTION_IS_NOT_EMPTY)) -> {
                 TypedSpec value = aggSelectorBody(a);
                 boolean empty = isFamily(c, Pure.AT_COLLECTION_IS_EMPTY);
