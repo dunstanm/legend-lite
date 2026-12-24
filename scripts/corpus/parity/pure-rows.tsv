@@ -103,6 +103,172 @@ graph-fetch	meta::pure::mapping::modelToModel::test::directConditionalCurrents::
 graph-fetch	meta::pure::mapping::modelToModel::test::directConditionalCurrents::testNilBranchDoesNotBecomeRootTerminal	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
 graph-fetch	meta::pure::mapping::modelToModel::test::directConditionalCurrents::testOnlyFinalFunctionExpressionCanProvideTerminals	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
 graph-fetch	meta::pure::mapping::modelToModel::test::directConditionalCurrents::testOrdinaryNavigationIsUnchanged	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::distinctTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::dropGraphFetch	same	wrong	legend-engine's model-to-model fetch passes over drop(), slice() and take()
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::dropTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::existsRecursiveTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::existsTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationIsEmptyGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterGraphFetch	same	wrong	legend-engine's model-to-model query filter replaces the mapping's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::filterTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::firstGraphFetch	same	wrong	one result is written as a list of one
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::firstTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::groupByMultiAggTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::groupByTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::simpleGraph	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::simpleTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::sliceGraphFetch	same	wrong	one result is written as a list of one
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::sliceTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::sortAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::sortGraphFetch	same	wrong	one result is written as a list of one
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::sortTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::takeGraphFetch	same	wrong	one result is written as a list of one
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterMapping::takeTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::distinctTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::dropGraphFetch	same	refused	a graph fetch of a union cut or sorted first
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::dropTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::existsRecursiveTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::existsTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterAssociationGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterAssociationIsEmptyGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterGraphFetch	same	wrong	one result is written as a list of one
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::filterTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::firstGraphFetch	same	refused	a graph fetch of a union cut or sorted first
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::firstTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::groupByMultiAggTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::groupByTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::simpleGraph	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::simpleTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::sliceGraphFetch	same	refused	a graph fetch of a union cut or sorted first
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::sliceTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::sortAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::sortGraphFetch	same	refused	a graph fetch of a union cut or sorted first
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::sortTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::takeGraphFetch	same	refused	a graph fetch of a union cut or sorted first
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::filter::testFilterUnionMapping::takeTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::distinctTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::dropTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::existsRecursiveTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::existsTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::filterTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::firstTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::groupByMultiAggTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::groupByTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::simpleTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::sliceTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::sortAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::sortTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::merge::testMergeMapping::takeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::distinctTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::dropGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::dropTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::existsRecursiveTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::existsTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::filterAssociationGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::filterAssociationIsEmptyGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::filterGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::filterTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::firstGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::firstTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::groupByMultiAggTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::groupByTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::simpleGraph	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::simpleTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::sliceGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::sliceTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::sortAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::sortGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::sortTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::takeGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionMapping::takeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::distinctTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::dropGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::dropTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::existsRecursiveTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::existsTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::filterAssociationGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::filterAssociationIsEmptyGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::filterGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::filterTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::firstGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::firstTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::groupByMultiAggTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::groupByTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::simpleGraph	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::simpleTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::sliceGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::sliceTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::sortAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::sortGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::sortTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::takeGraphFetch	same	refused	a model-to-model explosion (property*)
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::rowexplosion::testRowExplosionUnionMapping::takeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::distinctTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::dropGraphFetch	same	wrong	legend-engine's model-to-model fetch passes over drop(), slice() and take()
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::dropTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::existsRecursiveTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::existsTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationIsEmptyGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterGraphFetch	same	wrong	one result is written as a list of one
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::filterTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::firstGraphFetch	same	wrong	legend-engine's graph fetch passes over first()
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::firstTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::groupByMultiAggTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::groupByTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::simpleGraph	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::simpleTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::sliceGraphFetch	same	wrong	legend-engine's model-to-model fetch passes over drop(), slice() and take()
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::sliceTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::sortAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::sortGraphFetch	same	same	
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::sortTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::takeGraphFetch	same	wrong	legend-engine's model-to-model fetch passes over drop(), slice() and take()
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::simple::testSimpleMapping::takeTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::distinctTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::dropGraphFetch	same	refused	a graph fetch of a union cut or sorted first
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::dropTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::existsRecursiveTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::existsTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterAssociationGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterAssociationIsEmptyGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterAssociationIsEmptyTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterGraphFetch	same	wrong	one result is written as a list of one
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterPropertyFromSuperTypeTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::filterTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::firstGraphFetch	same	refused	a graph fetch of a union cut or sorted first
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::firstTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::groupByMultiAggTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::groupByTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::simpleGraph	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::simpleTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::sliceGraphFetch	same	refused	a graph fetch of a union cut or sorted first
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::sliceTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::sortAssociationTDS	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::sortGraphFetch	same	refused	a graph fetch of a union cut or sorted first
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::sortTDS	refused	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::takeGraphFetch	same	refused	a graph fetch of a union cut or sorted first
+mapping-feature	meta::pure::mapping::modelToModel::test::mft::mapping::union::testunionMapping::takeTDS	refused	answers	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreMapping::distinctTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreMapping::dropGraphFetch	same	wrong	one result is written as a list of one
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreMapping::dropTDS	same	same	

@@ -92,6 +92,10 @@ def mapping_feature_difference(test: str) -> str | None:
         return "legend-engine's graph fetch passes over first()"
     if re.search(r"::testDistinctMapping::(slice|take)TDS$", test):
         return "which rows a cut keeps where nothing orders them"
+    if re.search(r"::modelToModel::.*::(drop|slice|take)GraphFetch$", test):
+        return "legend-engine's model-to-model fetch passes over drop(), slice() and take()"
+    if test.endswith("::filter::testFilterMapping::filterGraphFetch") and "::modelToModel::" in test:
+        return "legend-engine's model-to-model query filter replaces the mapping's"
     return None
 
 
@@ -103,7 +107,7 @@ def classify(test: str, kind: str, reason: str) -> tuple[str, str]:
     if XML in test:
         return "refused", OUT_OF_SCOPE + "XML, a later family"
     m = _JSON.match(reason)
-    by_query = mapping_feature_difference(test) if "::tests::mft::" in test else None
+    by_query = mapping_feature_difference(test) if re.search(r"::tests?::mft::", test) else None
     if m:
         found = json_difference(m[1], m[2])
         return "wrong", by_query if by_query and found == "a value differs" else found

@@ -10,6 +10,7 @@ import com.legend.model.FunctionDefinition;
 import com.legend.model.PackageableElement;
 import com.legend.parser.GrammarLevel;
 import com.legend.protocol.spec.AppliedFunction;
+import com.legend.protocol.spec.CDate;
 import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.NewInstance;
 import com.legend.protocol.spec.PackageableElementPtr;
@@ -32,10 +33,11 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * legend-engine's mapping feature tests over a relational store ({@code MFT}, {@code core/pure/test/mft.pure}, the
- * collections under {@code relational/tests/mft}) through lite.
+ * legend-engine's mapping feature tests ({@code MFT}, {@code core/pure/test/mft.pure}) through lite: the collections over a
+ * relational store ({@code relational/tests/mft}) and the model-to-model ones ({@code store/m2m/tests/mft}).
  *
- * <p>A collection is a function of literals: a mapping, a CSV file a database, and assertions, each a list of the shared
+ * <p>A collection is a function of literals: a mapping, its data (a CSV file a database, or a
+ * class's instances), and assertions, each a list of the shared
  * queries ({@code core/pure/test/mft/collectionTests.pure}) and what each answers, the error it raises, or why
  * legend-engine leaves it out. Upstream's adapter runs them by reflection. Here each pair of a collection and a query is
  * written as a relational test of the corpus, by upstream's own comparison: a table's header, then its rows in any order; a
@@ -45,18 +47,18 @@ final class MappingFeatureTests {
 
     private static final Path TESTS = Corpus.RELATIONAL.resolve("tests/mft");
     private static final Path QUERIES = Corpus.CORE_PURE.resolve("pure/test/mft/collectionTests.pure");
-    /** The model-to-model collection whose classes and mapping the model chain's uses. */
-    private static final Path MODEL_TO_MODEL = Corpus.M2M_TESTS.resolve("mft/simple.pure");
+    private static final Path MODEL_TO_MODEL = Corpus.M2M_TESTS.resolve("mft");
 
     /** A harness function: a stereotyped one whose body ends at a brace in a line of its own. */
     private static final Pattern HARNESS = Pattern.compile(
             "(?m)^function\\s*<<[^>]*\\bMFT\\.(?:testCollection|feature)\\b.*?\\n *\\}[ \\t]*$", Pattern.DOTALL);
     private static final Pattern QUERY = Pattern.compile("([\\w:]+)\\(\\):[^\\n]*\\n.*?\\{\\|(.*)\\};", Pattern.DOTALL);
+    private static final Pattern IMPORT = Pattern.compile("(?m)^import ([\\w:]+)::\\*;");
     private static final Pattern TREE = Pattern.compile("graphFetch\\((#\\{.*\\}#)\\)", Pattern.DOTALL);
 
     /** What upstream's collection says of a query: {@code expected} its answer, or null where legend-engine raises
      *  ({@code REFUSED}) or leaves it out ({@code LEFT_OUT}). */
-    private record Case(String collection, String query, List<String> mappings, Map<String, String> data, String engine,
+    private record Case(String collection, String query, List<String> mappings, List<String> stores, String engine,
             @com.legend.base.Nullable String kind, @com.legend.base.Nullable String expected) {
         String name() {
             return collection + "::" + query.substring(query.lastIndexOf(':') + 1);
@@ -83,15 +85,15 @@ final class MappingFeatureTests {
         }
         List<Case> cases = new ArrayList<>();
         List<Compiler.ModelSource> sources = new ArrayList<>();
-        for (Path f : MinimalCorpus.pureFiles(TESTS)) {
-            String text = Files.readString(f);
-            cases.addAll(cases(f, text));
-            sources.add(new Compiler.ModelSource(f.getFileName().toString(), HARNESS.matcher(text).replaceAll("")));
+        for (Path folder : List.of(TESTS, MODEL_TO_MODEL)) {
+            for (Path f : MinimalCorpus.pureFiles(folder)) {
+                String text = Files.readString(f);
+                String named = folder.getParent().getParent().getFileName() + "/" + f.getFileName();
+                cases.addAll(cases(named, text));
+                sources.add(new Compiler.ModelSource(named, HARNESS.matcher(text).replaceAll("")));
+            }
         }
-        for (Path f : List.of(QUERIES, MODEL_TO_MODEL)) {
-            sources.add(new Compiler.ModelSource(f.getFileName().toString(),
-                    HARNESS.matcher(Files.readString(f)).replaceAll("")));
-        }
+        sources.add(new Compiler.ModelSource(QUERIES.getFileName().toString(), HARNESS.matcher(shared).replaceAll("")));
         // the class of a model chain's store, which lite's platform does not declare
         StringBuilder tests = new StringBuilder("###Pure\n"
                 + "Class meta::external::store::model::ModelStore extends meta::pure::store::Store {}\n"
@@ -136,22 +138,30 @@ final class MappingFeatureTests {
 
     // ---- the collections, read ----------------------------------------------
 
-    private static List<Case> cases(Path file, String text) {
+    private static List<Case> cases(String file, String text) throws IOException {
         List<Case> out = new ArrayList<>();
-        for (PackageableElement el : Compiler.parseSources(List.of(new Compiler.ModelSource(
-                file.getFileName().toString(), text)), (name, err) -> {
+        List<PackageableElement> elements = Compiler.parseSources(List.of(new Compiler.ModelSource(file, text)),
+                (name, err) -> {
                     throw new IllegalStateException(name + ": " + err);
-                }, GrammarLevel.LEGEND_PLATFORM).model().elements()) {
+                }, GrammarLevel.LEGEND_PLATFORM).model().elements();
+        for (PackageableElement el : elements) {
             if (!(el instanceof FunctionDefinition f)) {
                 continue;
             }
             NewInstance test = instance(f.body().get(0));
-            Map<String, String> data = new LinkedHashMap<>();
+            List<String> stores = new ArrayList<>();
             for (ValueSpecification d : values(test, "setupData")) {
-                NewInstance csv = instance(d);
-                data.put(pointer(values(csv, "database").get(0)), text(values(csv, "path").get(0)));
+                NewInstance data = instance(d);
+                stores.add(simple(data.className()).equals("InstanceSetupData") ? models(data, text)
+                        : database(pointer(values(data, "database").get(0)), text(values(data, "path").get(0))));
             }
             List<String> mappings = values(test, "mapping").stream().map(MappingFeatureTests::pointer).toList();
+            // the mappings after the first are the model connections' of the chain
+            if (mappings.size() > 1) {
+                stores.add(store("^meta::external::store::model::ModelStore()", "^meta::external::store::model::"
+                        + "ModelChainConnection(mappings = [" + String.join(", ", mappings.subList(1, mappings.size()))
+                        + "])"));
+            }
             for (ValueSpecification a : values(test, "assertions")) {
                 NewInstance assertion = instance(a);
                 String kind = simple(assertion.className());
@@ -163,10 +173,10 @@ final class MappingFeatureTests {
                     query = query.substring(0, query.indexOf("__"));
                     if (kind.equals("TestAssertion")) {
                         NewInstance expected = instance(values(assertion, "expectedExecutionResult").get(0));
-                        out.add(new Case(f.qualifiedName(), query, mappings, data, "same",
+                        out.add(new Case(f.qualifiedName(), query, mappings, stores, "same",
                                 simple(expected.className()), text(values(expected, "value").get(0))));
                     } else if (kind.equals("TestErrorAssertion") || kind.equals("IgnoreExecutionTest")) {
-                        out.add(new Case(f.qualifiedName(), query, mappings, data,
+                        out.add(new Case(f.qualifiedName(), query, mappings, stores,
                                 kind.equals("TestErrorAssertion") ? "refused" : "left out", null, null));
                     } else {
                         throw new IllegalStateException(f.qualifiedName() + ": an assertion of " + kind);
@@ -175,6 +185,57 @@ final class MappingFeatureTests {
             }
         }
         return out;
+    }
+
+    private static String store(String element, String connection) {
+        return "^meta::core::runtime::ConnectionStore(element = " + element + ", connection = " + connection + ")";
+    }
+
+    private static String database(String database, String path) throws IOException {
+        return store(database, "^meta::external::store::relational::runtime::TestDatabaseConnection("
+                + "type = meta::relational::runtime::DatabaseType.H2, testDataSetupCsv = "
+                + literal(csv(Files.readAllLines(Corpus.RELATIONAL.getParent().getParent().resolve(path.substring(1)))))
+                + ")");
+    }
+
+    /** {@code pair(class, list(instances))} as upstream's adapter hands it to the query: the instances as JSON. */
+    private static String models(NewInstance data, String text) throws IOException {
+        List<ValueSpecification> pair = ((AppliedFunction) ((AppliedFunction) values(data, "instance").get(0))
+                .parameters().get(0)).parameters();
+        String name = pointer(pair.get(0));
+        // the class by its file's imports: the one of them that a collection declares it in
+        StringBuilder declared = new StringBuilder();
+        for (Path f : MinimalCorpus.pureFiles(MODEL_TO_MODEL)) {
+            declared.append(Files.readString(f));
+        }
+        Matcher m = IMPORT.matcher(text);
+        Set<String> found = new java.util.LinkedHashSet<>();
+        while (m.find()) {
+            if (declared.indexOf("Class " + m.group(1) + "::" + name + "\n") >= 0) {
+                found.add(m.group(1) + "::" + name);
+            }
+        }
+        if (found.size() != 1) {
+            throw new IllegalStateException("the class " + name + ": " + found);
+        }
+        return store("^meta::external::store::model::ModelStore()", "^meta::external::store::model::JsonModelConnection("
+                + "class = " + found.iterator().next() + ", url = " + literal("data:application/json,"
+                + json(((AppliedFunction) pair.get(1)).parameters().get(0))) + ")");
+    }
+
+    private static String json(ValueSpecification v) {
+        return switch (v) {
+            case PureCollection c -> c.values().stream().map(MappingFeatureTests::json)
+                    .collect(Collectors.joining(",", "[", "]"));
+            case CString s -> "\"" + s.value() + "\"";
+            case CDate d -> "\"" + java.util.Objects.requireNonNull(d.written()) + "\"";
+            default -> {
+                List<String> keys = new ArrayList<>();
+                instance(v).properties().forEach(kb ->
+                        keys.add("\"" + kb.key() + "\":" + json(kb.expression().value())));
+                yield "{" + String.join(",", keys) + "}";
+            }
+        };
     }
 
     private static NewInstance instance(ValueSpecification v) {
@@ -208,22 +269,7 @@ final class MappingFeatureTests {
 
     // ---- the same question, as a relational test ------------------------------
 
-    private static String body(Case c, String query, String name) throws IOException {
-        StringBuilder stores = new StringBuilder();
-        for (var d : c.data().entrySet()) {
-            stores.append(stores.isEmpty() ? "" : ", ").append("^meta::core::runtime::ConnectionStore(element = ")
-                    .append(d.getKey()).append(", connection = ^meta::external::store::relational::runtime::"
-                            + "TestDatabaseConnection(type = meta::relational::runtime::DatabaseType.H2,"
-                            + " testDataSetupCsv = ")
-                    .append(literal(csv(Files.readAllLines(Corpus.RELATIONAL.getParent().getParent().resolve(
-                            d.getValue().substring(1)))))).append("))");
-        }
-        // the mappings after the first are the model connections' of the chain
-        if (c.mappings().size() > 1) {
-            stores.append(", ^meta::core::runtime::ConnectionStore(element = ^meta::external::store::model::ModelStore(),"
-                    + " connection = ^meta::external::store::model::ModelChainConnection(mappings = [")
-                    .append(String.join(", ", c.mappings().subList(1, c.mappings().size()))).append("]))");
-        }
+    private static String body(Case c, String query, String name) {
         String mapping = c.mappings().get(0);
         Matcher tree = TREE.matcher(query);
         // upstream writes the serialize after the from; lite reads it before alone, so every graph would show that
@@ -256,7 +302,8 @@ final class MappingFeatureTests {
                     + ", $result.values->toOne())";
         }
         return "function <<meta::pure::profiles::test.Test>> " + name + "(): Boolean[1]\n{\n"
-                + "  let runtime = ^meta::core::runtime::Runtime(connectionStores = [" + stores + "]);\n"
+                + "  let runtime = ^meta::core::runtime::Runtime(connectionStores = ["
+                + String.join(", ", c.stores()) + "]);\n"
                 + "  let result = meta::pure::router::execute(|" + asked + ", " + mapping + ", $runtime, []);\n"
                 + "  " + assertion + ";\n}\n";
     }

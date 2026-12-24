@@ -21,11 +21,12 @@ relational tests. These are four families it does not run. They are a floor lite
   with its rows sorted. Lite has no reflection, so `SemiStructuredTests` reads the literals and writes the same question
   as a relational test. One spelling is adjusted in the expected text: a whole second is `01:00:00.0` in legend-engine's
   plan CSV and `01:00:00` in a relational test's.
-- **Mapping feature** (MFT, the design's step 5): legend-engine's grid of a mapping's kind against a query, over a
+- **Mapping feature** (MFT, the design's step 5): legend-engine's grid of a mapping's kind against a query. Over a
   relational store (`relational/tests/mft`): simple, embedded, extended, filtered, distinct, grouped, union, cross-store
-  and model chain, each with the same 25 queries (`core/pure/test/mft/collectionTests.pure`). `MappingFeatureTests` reads
-  the collections' literals and writes each pair as a relational test. The model-to-model collections are not read yet.
-  - 329 have an answer to match. For the other 45 upstream states none: legend-engine refuses the query (`refused`), or
+  and model chain. Model to model, over JSON (`store/m2m/tests/mft`): simple, filtered, union, merged and exploded. Each has
+  the same 25 queries (`core/pure/test/mft/collectionTests.pure`). `MappingFeatureTests` reads the collections' literals
+  and writes each pair as a relational test.
+  - 383 have an answer to match, 329 of them relational. For the other 157 upstream states none: legend-engine refuses the query (`refused`), or
     its own tests leave it out as a defect of its own (`left out`). They are out of the counts, and lite's column says
     whether it `answers`.
   - Written otherwise than upstream, for the question to reach lite: a graph's `serialize` before the `from`, where
@@ -48,10 +49,13 @@ relational tests. These are four families it does not run. They are a floor lite
 
 - **`first()` of a table takes its first row** (11). `project(...)` is one value, so its `first()` is the whole table, in
   Pure and on legend-engine (run 2026-12-24, a table of both kinds). Lite cuts it to a row.
-- **legend-engine's graph fetch passes over `first()`** (6). `Person.all()->first()->graphFetch(...)` answers every
+- **legend-engine's graph fetch passes over `first()`** (7). `Person.all()->first()->graphFetch(...)` answers every
   person there (run: `project` after it too), where Pure's is the first alone, as lite answers. A difference for the owner.
+- **legend-engine's model-to-model fetch passes over `drop()`, `slice()` and `take()`** (4), **and its query's filter
+  replaces the mapping's `~filter`** (1): a mapping that keeps John alone, asked for Joe, answers Joe. Both by upstream's own
+  expected text, not run here. Lite answers as Pure does. Differences for the owner too.
 - **Which rows a cut keeps where nothing orders them** (2): `take(1)` over a `~distinct` set. Neither is wrong.
-- **One result written as a list of one** (42): the presentation PR #504 changes. With it, 234 of the 329 match.
+- **One result written as a list of one** (49): the presentation PR #504 changes.
 
 ## What to know before taking a cause
 
