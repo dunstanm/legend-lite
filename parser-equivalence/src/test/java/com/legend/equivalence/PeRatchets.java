@@ -226,7 +226,11 @@ public final class PeRatchets {
                     + " own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
             "own_corpus.rejected:src/test/java/com/legend/CompilerModuleTest.java 0 -> 1 (2026-12-22, the load command,"
                     + " whose model is several files): a class no parser reads, for the test that its refusal names the"
-                    + " file it is in");
+                    + " file it is in",
+            "own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java 28 -> 24 (2026-12-24, the"
+                    + " parity program's climb): the test of one gap is deleted with the gap, a model-to-model"
+                    + " property through an enumeration mapping (its one enumeration, two classes and mapping);"
+                    + " ModelToModelEnumerationTest, a new file, holds its answers");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
