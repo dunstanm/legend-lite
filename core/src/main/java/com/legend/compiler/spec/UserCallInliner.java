@@ -491,11 +491,18 @@ public final class UserCallInliner {
         }
     }
 
-    /** {@code n} with each comparison a function's body kept for its call ({@code TypedRunTimeComparison}) answered:
-     *  every function the query reaches stands in it now, each argument in its parameter's place, so the types the
-     *  comparison's sides have here are the types they have. */
+    /** {@code n} with each comparison a function's body kept for its call ({@code TypedRunTimeComparison}) answered,
+     *  and each pick of one value of a table or of its rows ({@link #tablesPicked}): every function the query reaches
+     *  stands in it now, each argument in its parameter's place, so the types a call's arguments have here are the
+     *  types they have. */
     private TypedSpec atTheCall(TypedSpec n) {
-        return n.rewriteNodes(c -> true, this::answeredAtTheCall);
+        return tablesPicked(n.rewriteNodes(c -> true, this::answeredAtTheCall));
+    }
+
+    /** {@code code}, a statement or a mapping's or a class's code brought into one, with each pick of one value of a
+     *  table or of its rows answered ({@link CallNodes#picked}), and then the views of the rows read as their tables. */
+    public static TypedSpec tablesPicked(TypedSpec code) {
+        return code.rewriteNodes(c -> true, CallNodes::picked).rewriteNodes(c -> true, CallNodes::rowsAsTheirTable);
     }
 
     /** {@code kids}, a node whose children are answered. */

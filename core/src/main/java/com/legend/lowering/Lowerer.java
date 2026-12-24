@@ -1525,36 +1525,6 @@ public final class Lowerer {
         if (frame != null && frame.nodes.contains(spec) && !frame.lowering.contains(spec)) {
             return sharedRead(frame, spec);
         }
-        // POSITIONAL reads over a relation: at(n) IS slice(n, n+1);
-        // first()/head() IS limit 1 — row selection, not value extraction
-        if (spec instanceof TypedNativeCall pc
-                && !pc.args().isEmpty()
-                && Type.relationValued(pc.args().get(0).info())) {
-            String fqn = pc.callee().qualifiedName();
-            if (fqn.equals("meta::pure::functions::collection::at")
-                    && pc.args().size() == 2
-                    && pc.args().get(1) instanceof TypedCInteger n) {
-                var one = ExprType.one(
-                        Type.Primitive.INTEGER);
-                return relation(new TypedSlice(
-                        pc.args().get(0),
-                        new TypedCInteger(
-                                n.value().longValue(), one),
-                        new TypedCInteger(
-                                n.value().longValue() + 1, one),
-                        pc.args().get(0).info(), TypedSlice.OF_A_RELATION));
-            }
-            if ((fqn.equals("meta::pure::functions::collection::first")
-                    || fqn.equals("meta::pure::functions::collection::head"))
-                    && pc.args().size() == 1) {
-                var one = ExprType.one(
-                        Type.Primitive.INTEGER);
-                return relation(new TypedLimit(
-                        pc.args().get(0),
-                        new TypedCInteger(1L, one),
-                        pc.args().get(0).info()));
-            }
-        }
         return switch (spec) {
             case TypedSourceUrl su -> SqlSelect.starOf(
                     new SqlSource.SourceUrl(unswapped(su.url(), "the source URL "), nextAlias(),
@@ -1625,15 +1595,6 @@ public final class Lowerer {
             case TypedLimit l -> {
                 SqlSelect src = relation(l.source());
                 yield (Fold.limitFolds(src) ? src : isolate(src)).withLimit(ConstBounds.intOf(l.count()));
-            }
-
-            // first()/head() over a RELATION: the first row — LIMIT 1 (the
-            // result stays row-typed, one row's TABULAR).
-            case TypedNativeCall n when n.args().size() == 1
-                    && Type.relationValued(n.args().get(0).info())
-                    && (isFamily(n, Pure.AT_RELATION_FIRST, Pure.AT_COLLECTION_FIRST) || isFamily(n, Pure.AT_COLLECTION_HEAD)) -> {
-                SqlSelect src = relation(n.args().get(0));
-                yield (Fold.limitFolds(src) ? src : isolate(src)).withLimit(1L);
             }
 
             case TypedDrop d -> {

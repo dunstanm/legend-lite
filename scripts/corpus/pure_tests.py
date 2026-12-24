@@ -47,7 +47,6 @@ CAUSES: list[tuple[str, str]] = [
      "an embedded mapping in a ~groupBy set"),
     (r"^UnfoldableRef: u_serial_ord__", "a graph fetch of a union cut or sorted first"),
     (r"^IsolationWall: select/distinct columns", "a union of ~distinct sets with a join"),
-    (r"^IsolationWall: filter predicate", "an exists back to the class itself, over a ~distinct set"),
     (r"resolver bug: undemanded navigation", "an exists back to the class itself, over an embedded mapping"),
     (r"inside an exists/isEmpty predicate is not supported yet", "a cross-store association between two unions; upstream's text gives the second set's people no firm"),
     (r"crosses a MODEL-TO-MODEL cast binding|modelChainTestMapping.*expected String, got .*AddressType",
@@ -100,8 +99,6 @@ def json_difference(expected: str, actual: str) -> str:
 
 def mapping_feature_difference(test: str) -> str | None:
     """The cause of a wrong mapping feature answer that its query decides."""
-    if test.endswith("::firstTDS"):
-        return "first() of a table, which is one value, takes its first row"
     if test.endswith("::firstGraphFetch"):
         return "legend-engine's graph fetch passes over first()"
     if re.search(r"::testDistinctMapping::(slice|take)TDS$", test):

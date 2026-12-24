@@ -249,12 +249,13 @@ public final class ResultEnvelopeSplice {
         // the Typer's `.rows` MARKER (identity over a relation value):
         // it exists so the arms below can tell a REAL row index
         // ($r.values.rows->at(k)) from the Result envelope
-        // ($r.values->at(k)) — once seen, it erases to its source.
+        // ($r.values->at(k)); it stays until every pick of the rows is
+        // read (UserCallInliner.tablesPicked).
         if (n instanceof TypedPropertyAccess rp
                 && rp.property().equals("rows")) {
             TypedSpec src = rewrite(rp.source(), frames);
             if (Type.isRelation(src.info().type())) {
-                return src;
+                return src == rp.source() ? rp : new TypedPropertyAccess(src, rp.property(), rp.info());
             }
         }
         // the Typer's `.columns.documentation` MARKER: the receiver is

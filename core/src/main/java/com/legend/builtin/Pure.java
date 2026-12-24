@@ -1015,14 +1015,15 @@ public final class Pure {
         return java.util.Collections.unmodifiableSet(own);
     }
 
-    /** The package legend-studio calls the lakehouse's functions by; no open source declares them. */
+    /** The packages legend-studio calls the lakehouse's functions by; no open source declares them. */
     private static final String LAKEHOUSE_PKG = "meta::external::catalog::dataProduct::transformation::";
+    private static final String LAKEHOUSE_QUERY_PKG = "meta::lakehouse::";
 
     /** Whether the pinned upstream has no function {@code fqn}: lite's own names and the lakehouse's. A bare call such
      *  a name shares with a function the caller's own scope sees is that function's there, so it is here too
      *  (docs/designs/2026-12-18-lite-names-yield.md). */
     public static boolean unknownUpstream(String fqn) {
-        return fqn.startsWith(Lite.PKG) || fqn.startsWith(LAKEHOUSE_PKG);
+        return fqn.startsWith(Lite.PKG) || fqn.startsWith(LAKEHOUSE_PKG) || fqn.startsWith(LAKEHOUSE_QUERY_PKG);
     }
 
     private static String liteLocalName(String fqn) {
@@ -2583,6 +2584,9 @@ public final class Pure {
     public static final NativeFunctionDefinition LESS_THAN__STRING_1__STRING_0_1 = signature("native function meta::pure::functions::boolean::lessThan(left:meta::pure::metamodel::type::String[1], right:meta::pure::metamodel::type::String[0..1]):meta::pure::metamodel::type::Boolean[1];");
     public static final NativeFunctionDefinition LESS_THAN__STRING_1__STRING_1 = signature("native function meta::pure::functions::boolean::lessThan(left:meta::pure::metamodel::type::String[1], right:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::Boolean[1];");
     // legend-studio calls it on a lakehouse's datasets by this name (CubeRelationFunction, d0dd7ee); its declaration is
+    // not public, so the signature is lite's (register: lakehouse-for-vector-json)
+    public static final NativeFunctionDefinition FOR_VECTOR_JSON__RELATION_1__STRING_1 = signature("native function meta::lakehouse::forVectorJSON<T>(rel:meta::pure::metamodel::relation::Relation<T>[1], vector:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::relation::Relation<T>[1];");
+    // legend-studio calls it on a lakehouse's datasets by this name (CubeRelationFunction, d0dd7ee); its declaration is
     // not public, so the signature is lite's (register: lakehouse-latest)
     public static final NativeFunctionDefinition LATEST__RELATION_1 = signature("native function meta::external::catalog::dataProduct::transformation::latest<T>(rel:meta::pure::metamodel::relation::Relation<T>[1]):meta::pure::metamodel::relation::Relation<T>[1];");
     // Real legend-pure: letFunction(String[1], T[m]):T[m] (mangled letFunction_String_1__T_m__T_m_) —
@@ -3229,6 +3233,7 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_JSON_TO_COMPACT_JSONSTRING = com.legend.model.FunctionId.ofAll(TO_COMPACT_JSON_STRING);
     public static final List<com.legend.model.FunctionId> AT_JSON_TO_JSON = com.legend.model.FunctionId.ofAll(TO_JSON__ANY_M);
     public static final List<com.legend.model.FunctionId> AT_JSON_TO_PRETTY_JSONSTRING = com.legend.model.FunctionId.ofAll(TO_PRETTY_JSON_STRING);
+    public static final List<com.legend.model.FunctionId> AT_LAKEHOUSE_FOR_VECTOR_JSON = com.legend.model.FunctionId.ofAll(FOR_VECTOR_JSON__RELATION_1__STRING_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_EXECUTE_LEGEND_QUERY = com.legend.model.FunctionId.ofAll(EXECUTE_LEGEND_QUERY__FN_1__PAIR_MANY__EXTENSION_MANY, EXECUTE_LEGEND_QUERY__FN_1__PAIR_MANY__EXECUTION_CONTEXT_1__EXTENSION_MANY);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_ACOS_AS_THE_DATABASE = com.legend.model.FunctionId.ofAll(ACOS_AS_THE_DATABASE__NUMBER_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_ADJUST_TEMPORAL = com.legend.model.FunctionId.ofAll(ADJUST_TEMPORAL__DATE_1__INTEGER_1__DURATION_UNIT_1);
