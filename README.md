@@ -322,6 +322,9 @@ java -jar server_deploy.jar load --model my-model --deployment trades::OnPostgre
   --file TRADES=trades.csv
 ```
 
+A file is laid out as the ingest's format says, and what that leaves out is Legend's default: a comma between values,
+no header and no quote. A file with a first line of its columns' names and values in double quotes is
+`Delta<CSV(parseHeader=true, quoteCharacter='"')>`.
 `java -jar server_deploy.jar load --help` says the rest: a delivery's id, a snapshot that may have no rows, how a load
 signs in, what it answers. Snowflake's JDBC driver is not in the jar: with it, a load is
 `java -cp server_deploy.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...`.
