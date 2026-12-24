@@ -378,6 +378,19 @@ ENGINE_QUARANTINE["stress::TF_TradeRunning"] = ("F80", "lag with an offset of 2 
 ENGINE_QUARANTINE["stress::TF_InstrumentVwap"] = ("F95", "minBy over a rowMapper with a computed key is written with "
                                                          "the key alone: min_by(BIGINT)")
 
+# F96 to F102 -- classmap.py's WITNESSES: one small model of each way legend-engine fails a class's mapping, the rest of
+# whose combinations its models leave out.
+ENGINE_QUARANTINE.update({
+    "stress::CM_Distinct_Grouped": ("F96", "a class's groupBy takes the place of its mapping's ~distinct"),
+    "stress::CM_Case_Reached": ("F97", "a mapping's case answers its else over a join that lands on nothing"),
+    "stress::CM_View_Distinct": ("F98", "a ~distinct mapping over a view fails plan generation"),
+    "stress::CM_M2M_Union": ("F99", "a model-to-model union projected over a model chain fails plan generation"),
+    "stress::CM_Func_Two_Association": ("F100", "an XStore end by a relation mapping's id fails plan generation"),
+    "stress::CM_Union_Distinct": ("F101", "a union adds each set's key to its ~distinct"),
+    "stress::CM_Union_GroupBy_Business": ("F101", "a union adds the date columns to its set's ~groupBy"),
+    "stress::CM_Func_Union_Inline": ("F102", "an inline embedded property in a union of relation mappings fails"),
+})
+
 # F29 -- a graph fetch returning exactly ONE row serializes `values` as a bare OBJECT
 # rather than a one-element ARRAY. Two rows produce an array from the same query shape, the
 # same mapping and the same serialization format, so the JSON TYPE of `values` depends on

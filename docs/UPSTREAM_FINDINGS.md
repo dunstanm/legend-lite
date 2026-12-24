@@ -2623,3 +2623,59 @@ ERROR MinByDoubledValue_suite / pure
 The statements, as DuckDB's errors quote them: `select "root".SYM as "sym", MIN_BY(datediff('second',TIMESTAMP
 '1970-01-01 00:00:00...` (`MinByEpoch`; `MaxByEpoch` the same with `MAX_BY`) and `select "root".SYM as "sym",
 MIN_BY(("root".PX * 2.0)) as "first" from T as "root" group...` (`MinByDoubledValue`).
+
+## F96 to F102 — how a class is mapped, where legend-engine 4.145.0 fails it
+
+Found 2026-12-24 by the generator of class mappings (`scripts/corpus/classmap.py`): 174 small models that cross how a
+class is mapped with how a query reaches it answer as the calculator does, and the shapes below do not. Each is
+minimized to one model, a quarantined service; the generator leaves the shape out of its other models. To write a
+model alone, for `//tools/engine-runner:testable`:
+
+```
+python3 scripts/corpus/classmap.py CM_Distinct_Grouped > one.pure
+```
+
+### F96 — A class's `groupBy` takes the place of its mapping's `~distinct` or `~groupBy`
+
+**A wrong answer with no error.** `Person.all()->groupBy([x | $x.name], [agg(x | $x.id, y | $y->count())], ...)` over a
+`~distinct` mapping counts the table's rows, duplicates among them: the subselect that would hold the distinct rows is
+not written. Over a `~groupBy` mapping whose `id` is `max(ID)` the query is `count(max("root".ID))`, which H2 refuses
+("Invalid use of aggregate function"). The same grouping after a Relation `project` is right. Pinned by
+`stress::CM_Distinct_Grouped`.
+
+### F97 — A mapping's `case` answers its else over a join that lands on nothing
+
+**A wrong answer with no error,** F54's in a property mapping. `name: case(equal(CM_PERSON.KIND, 'E'), 'staff', 'other')`,
+read through `$x.person.name` from a task with no person, answers `other`: the conditional is computed over the row of
+NULLs the outer join leaves. `toUpper` of a column reads as absent there. Lite answers the same. Pinned by
+`stress::CM_Case_Reached`.
+
+### F98 — A `~distinct` mapping over a view fails plan generation
+
+"Cannot cast a collection of size 0 to multiplicity [1]" (`pureToSQLQuery.pure` line 5271). Over a table it runs, and a
+view runs under `~filter`, `~groupBy` and `~primaryKey`. Pinned by `stress::CM_View_Distinct`.
+
+### F99 — A union of model-to-model mappings cannot be projected over a model chain
+
+"OperationSetImplementation cannot be cast to PureInstanceSetImplementation" (`core/store/m2m/chain.pure` line 245). The
+same union fetched as a graph runs. F86 is the merge's. Pinned by `stress::CM_M2M_Union`.
+
+### F100 — An XStore end that names one of a class's relation mappings fails plan generation
+
+`employer[p, f]: $this.firmRef == $that.id, employer[q, f]: ...`, over two relation (`~func`) mappings of one class,
+fails with "Match failure: [XStorePropertyMappingObject instanceOf XStorePropertyMapping]" (`pureToSQLQuery.pure` line
+1908), whether the class has a root or a union. With one mapping of the class it runs. Pinned by
+`stress::CM_Func_Two_Association`.
+
+### F101 — A union adds columns to its sets' `~distinct` and `~groupBy`
+
+**A wrong answer with no error** for `~distinct`: the union selects each set's primary key beside its properties, so
+two rows alike in every property are both kept. For `~groupBy` over a milestoned table it selects the date columns,
+which are not grouped, and both databases refuse the statement ("must appear in the GROUP BY clause"); without dates
+it runs. Pinned by `stress::CM_Union_Distinct` and `stress::CM_Union_GroupBy_Business`.
+
+### F102 — An inline embedded property in a union of relation mappings fails plan generation
+
+"Cannot find a mapping for property 'name' in an embedded mapping for class classmap::Firm". The same property embedded
+in place runs, and so does the union of relational mappings with an inline one. Pinned by
+`stress::CM_Func_Union_Inline`.

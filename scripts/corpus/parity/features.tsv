@@ -28,6 +28,44 @@ c8-constraint-warn-with-a-message	constraints	in	C8  constraint Warn with a mess
 c8-graphfetchchecked	constraints	in	C8  graphFetchChecked	tested	right	
 c8-nested-defect-path	constraints	in	C8  nested defect path	tested	wrong	a graph fetch leaf that is a derived property over another class; a value differs
 c8-unchecked-fetch-of-a-constrained-class	constraints	in	C8  unchecked fetch of a constrained class	tested	right	
+cm-asks-back	class mapping	in	CM asks back	tested	right	
+cm-asks-cut	class mapping	in	CM asks cut	tested	right	
+cm-asks-filter	class mapping	in	CM asks filter	tested	right	
+cm-asks-graph	class mapping	in	CM asks graph	tested	right	
+cm-asks-group	class mapping	in	CM asks group	tested	right	
+cm-asks-present	class mapping	in	CM asks present	tested	right	
+cm-asks-reached	class mapping	in	CM asks reached	tested	right	
+cm-dates-both	class mapping	in	CM dates both	tested	right	
+cm-dates-business	class mapping	in	CM dates business	tested	right	
+cm-dates-processing	class mapping	in	CM dates processing	tested	right	
+cm-extends-deep	class mapping	in	CM extends deep	tested	right	
+cm-extends-override	class mapping	in	CM extends override	tested	right	
+cm-extends-own	class mapping	in	CM extends own	tested	right	
+cm-extends-super	class mapping	in	CM extends super	tested	right	
+cm-form-relation	class mapping	in	CM form relation	tested	right	
+cm-place-included	class mapping	in	CM place included	tested	right	
+cm-place-nested	class mapping	in	CM place nested	tested	right	
+cm-place-split	class mapping	in	CM place split	tested	right	
+cm-property-association	class mapping	in	CM property association	tested	right	
+cm-property-case	class mapping	in	CM property case	tested	right	
+cm-property-chained	class mapping	in	CM property chained	tested	right	
+cm-property-embedded	class mapping	in	CM property embedded	tested	right	
+cm-property-enum	class mapping	in	CM property enum	tested	right	
+cm-property-expression	class mapping	in	CM property expression	tested	right	
+cm-property-inline	class mapping	in	CM property inline	tested	right	
+cm-property-joined	class mapping	in	CM property joined	tested	right	
+cm-property-tomany	class mapping	in	CM property tomany	tested	right	
+cm-property-toone	class mapping	in	CM property toone	tested	right	
+cm-rows-distinct	class mapping	in	CM rows distinct	tested	right	
+cm-rows-filter	class mapping	in	CM rows filter	tested	right	
+cm-rows-groupby	class mapping	in	CM rows groupby	tested	right	
+cm-rows-joinfilter	class mapping	in	CM rows joinfilter	tested	right	
+cm-rows-key	class mapping	in	CM rows key	tested	right	
+cm-sets-two	class mapping	in	CM sets two	tested	right	
+cm-sets-union	class mapping	in	CM sets union	tested	right	
+cm-source-m2m	class mapping	in	CM source m2m	tested	right	
+cm-source-relation	class mapping	in	CM source relation	tested	right	
+cm-source-view	class mapping	in	CM source view	tested	right	
 composite-pk	store	in	--  composite PK	tested	right	
 d10-tabularfunction	store	in	D10 TabularFunction	cannot be tested	-	
 d11-multigrainfilter	store	in	D11 MultiGrainFilter	tested	right	
