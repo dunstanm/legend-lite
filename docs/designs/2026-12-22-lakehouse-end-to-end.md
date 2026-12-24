@@ -71,8 +71,11 @@ part in steps 1, 3 and 4; it keeps current rows only, as ruled in November.
   (`docs/wip/legend-cube/PLAN.md` §11.2 at `d0dd7ee`). In the tab and on Deephaven, that is the current rows.
 - **`->latest()`** keeps the current rows (`LAKE_OUT_ID = 999999999`). It is upstream's function, called by its name;
   its declaration is not public, so lite writes its own. A relation without that column is refused by name.
-- **The qualifiers** are read and written back. Each is refused by name when it is compiled, until its step: `|metadata`
-  in step 2, `|incoming` and `|incomingMilestoned` in step 4, `|milestoned` once its meaning is known.
+- **The qualifiers** are read and written back. `|metadata` reads the record of the dataset's batches, on a history
+  target (step 2). `|milestoned` reads what the plain read does: legend-studio types the two alike, and lite keeps one
+  table a dataset. `|incoming` and `|incomingMilestoned` are refused by name when compiled, until step 4. (Amended
+  2026-12-24, with step 2's reads of the past; this had each refused until its step, and `|milestoned` "once its meaning
+  is known". What rows the Lakehouse answers for `|milestoned` is still not public: only its type is.)
 - **Partitions are refused by name** where a deployment would land them, until step 2. The model still compiles.
 - **Query, DataCube and saved queries** open models through a data space, whose execution context says where to run, and
   tables (a project's datasets and access points; DataCube only) on a deployment, which says where the rows are. A table

@@ -246,8 +246,19 @@ class IngestAccessorTest {
                 "runtime 'm::RT' is no deployment");
         refused("|#I{m::Risk.CAPS}#->forVectorJSON('{\"m__Risk\": {\"batchId\": 1}}')",
                 "the table DESK.CAPS of m::Risk as it was at a batch", "runtime 'm::RT' is no deployment");
-        refused("|m::Quote.all()->project(~[id: x|$x.id])->forVectorJSON('{\"m__Feed\": {\"batchId\": 1}}')",
-                "where the read is written in its relation", "the class m::Quote");
+    }
+
+    /** A read as of a batch reaches the datasets read where the relation is written, and no other: what could bring
+     *  rows from elsewhere is refused by name. */
+    @Test
+    void aReadAsOfABatchReachesOnlyWhatItsRelationWrites() {
+        String at = "->forVectorJSON('{\"m__Feed\": {\"batchId\": 1}}')";
+        String reached = "where the read is written in its relation";
+        refused("|m::quotes()" + at, reached, "what the function m::quotes reads is not reached");
+        refused("|m::Quote.all()->project(~[id: x|$x.id])" + at, reached, "the class m::Quote");
+        refused("|#>{m::DB.KEPT}#" + at, "the table KEPT of m::DB, which no ingest makes", "no batches");
+        // through a store that includes the ingest, a dataset's table is the dataset's
+        refused("|#>{m::DB.QUOTES}#" + at, "the table QUOTES of m::DB as it was at a batch", "runtime 'm::RT'");
     }
 
     private static String json(String value) {

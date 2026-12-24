@@ -354,16 +354,7 @@ class HistoryPlannerTest {
 
     @Test
     void aVectorThatDoesNotGiveEachIngestReadItsBatchIsRefusedByName() {
-        ModelContext ctx = Compiler.compileModel(CONNECTIONS + """
-                ###Relational
-                Database t::Plain ( Table LOG (ID BIGINT PRIMARY KEY) )
-
-                ###Pure
-                function t::log(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{t::Log.LOG}# }
-                function t::at(vector: String[1]): Any[*] { #I{t::Log.LOG}#->forVectorJSON($vector) }
-
-                ###Lakehouse
-                """ + KEPT + "\nDeployment t::D { deploys: [ t::Log, t::Trades ]; history: t::File; }");
+        ModelContext ctx = model(KEPT, "t::Log, t::Trades", "t::File");
         String log = "|#I{t::Log.LOG}#";
         String shape = "forVectorJSON's vector is a JSON object that gives each ingest its batch";
         refusedRead(ctx, log + at("{\"t__Trades\": {\"batchId\": 102}}"), "names no batch of the ingest t::Log",
@@ -377,12 +368,9 @@ class HistoryPlannerTest {
         }
         refusedRead(ctx, log + at("{\"t__Log\": {\"batchId\": 0}}"), "the batch 0", "numbered from 1");
         refusedRead(ctx, "{v: String[1]|#I{t::Log.LOG}#->forVectorJSON($v)}", "where they are written", "in a variable");
-        refusedRead(ctx, "|t::at('{}')", "where they are written");
-        // what the rule cannot see into
-        String reached = "where the read is written in its relation";
-        refusedRead(ctx, "|t::log()" + AT, reached, "the function t::log");
-        refusedRead(ctx, "{|let rows = #I{t::Log.LOG}#->filter(r|$r.ID > 1); $rows" + AT + ";}", reached);
-        refusedRead(ctx, "|#>{t::Plain.LOG}#" + AT, "the table LOG of t::Plain, which no ingest makes");
+        // what the rule does not reach (a function's, a class's and a plain table's: parser.IngestAccessorTest)
+        refusedRead(ctx, "{|let rows = #I{t::Log.LOG}#->filter(r|$r.ID > 1); $rows" + AT + ";}", "where the read is"
+                + " written in its relation");
         refusedRead(ctx, log + AT + AT, "is a dataset's history already");
         refusedRead(ctx, "|#I{t::Log.LOG|metadata}#" + AT, "is a dataset's history already");
         // a vector may name ingests the relation does not read
