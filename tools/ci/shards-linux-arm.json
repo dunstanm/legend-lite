@@ -116,6 +116,7 @@
     "//scripts/corpus:refusals_test",
     "//scripts/corpus:update_parity_0_test",
     "//scripts/corpus:update_parity_1_test",
+    "//scripts/corpus:update_parity_2_test",
     "//scripts/corpus:update_pure_tests_test",
     "//test-runner:runner_tests_executionplan",
     "//test-runner:runner_tests_integration",
@@ -1744,6 +1745,7 @@
    "//scripts/corpus:refusals_test",
    "//scripts/corpus:update_parity_0_test",
    "//scripts/corpus:update_parity_1_test",
+   "//scripts/corpus:update_parity_2_test",
    "//scripts/corpus:update_pure_tests_test"
   ],
   "ui": [

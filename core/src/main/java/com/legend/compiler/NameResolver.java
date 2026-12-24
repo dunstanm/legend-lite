@@ -680,6 +680,24 @@ public final class NameResolver {
         return new CallNames(fn, candidates, !nothingFound || !platform.isEmpty());
     }
 
+    /** A WRITTEN call's names: what the call arm decides for a call spelled {@code name} with {@code arity}
+     *  arguments in a section whose imports are {@code imports}, over {@code universe}. The normalizer writes a
+     *  function a mapping's own text names with them ({@code normalizer.SynthesizedNames}), as it writes a platform
+     *  call with {@link #builtCallNames}, so nothing it writes is resolved after it is written. */
+    public static CallNames writtenCallNames(String name, int arity, ImportScope imports, NameUniverse universe) {
+        Scope scope = Scope.preludeOf(imports, universe);
+        CallNames named = decide(name, resolveCallCandidates(name, scope), scope.prelude(), arity, scope.knownFqns());
+        refuseCompilersOwn(named.function(), named.referents());
+        return named;
+    }
+
+    /** A BUILT type's name ({@code com.legend.compiler.spec.Calls#type}): a primitive's bare name is reserved in
+     *  every scope, so a builder may hold one, and it becomes the full name the resolver leaves of it under the
+     *  prelude; any other name a builder holds is one the resolver already left, and stays. */
+    public static String builtTypeName(String name) {
+        return PRIMITIVE_TYPE_NAMES.contains(name) ? resolveName(name, QUERY_SCOPE) : name;
+    }
+
     /** A BUILT call's names (L7 "resolve once", step 3; {@code com.legend.compiler.spec.Calls}): what the resolver
      *  decides for the bare {@code name} at {@code arity} under the prelude alone (no imports, no own package: the
      *  sectionless-query scope), so a call the typer, a desugar or the normalizer builds is the same call the parser
