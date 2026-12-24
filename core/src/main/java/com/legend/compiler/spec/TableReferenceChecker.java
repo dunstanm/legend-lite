@@ -136,7 +136,7 @@ final class TableReferenceChecker {
                 // a TABULAR FUNCTION is read as a call; the table's and its schema's names declared quoted are
                 // carried to the scan as data (NameQuoting); its declared primary key (KeyedCounts)
                 n == 2, null, typed.quotedColumns(), typed.function(), typed.storedTypes(), typed.quoted(),
-                typed.schemaQuoted(), typed.key());
+                typed.schemaQuoted(), typed.key(), dbRef.fullPath());
     }
 
     /**
