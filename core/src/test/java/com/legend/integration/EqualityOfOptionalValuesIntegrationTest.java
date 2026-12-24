@@ -74,6 +74,12 @@ class EqualityOfOptionalValuesIntegrationTest {
             for (String held : List.of("$x.a == 'x'", "$x.a->startsWith('x')", "$x.n > 0", "$x.j->startsWith('x')")) {
                 assertEquals("[[1], [4]]", ids("!(" + held + ")", connection), held);
             }
+            // kept as a value, a comparison with a written value answers false for the empty side too
+            for (String held : List.of("$x.a == 'x'", "$x.a->startsWith('x')", "$x.j == 'x'")) {
+                assertEquals("[[1, false], [2, true], [3, true], [4, false], [5, true]]", Lean.run(MODEL,
+                        "|e::X.all()->sortBy(x|$x.id)->project(~[i: x|$x.id, q: x|" + held + "])", "e::R", connection)
+                        .rows().toString(), held);
+            }
         }
     }
 
