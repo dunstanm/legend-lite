@@ -213,6 +213,12 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
         return false;
     }
 
+    /** {@inheritDoc} BigQuery's loader makes every line's end a line feed, inside a value in quotes too. */
+    @Override
+    boolean keepsACarriageReturnInAValue() {
+        return false;
+    }
+
     @Override
     boolean keepsADocumentsText() {
         return false;

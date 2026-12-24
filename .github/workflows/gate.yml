@@ -339,7 +339,12 @@ jobs:
       mode: suites
       suites: cloud_snowflake_ts_island,cloud_snowflake_ts_replay,cloud_snowflake_history,cloud_snowflake_essential,cloud_snowflake_grammar_unclassified,cloud_snowflake_relation,cloud_snowflake_standard,cloud_databricks_essential,cloud_databricks_grammar_unclassified,cloud_databricks_relation,cloud_databricks_standard,cloud_bigquery_history_loads,cloud_bigquery_history_milestoned,cloud_bigquery_essential,cloud_bigquery_grammar_unclassified,cloud_bigquery_relation,cloud_bigquery_standard
       max-parallel: 17
-      test-jobs: 28
+      # 48, from 28 (2026-12-24, the history loads on BigQuery, #566): a history job's cases are a shard each, 39 and
+      # 42 of BigQuery's, and with 28 at once the rest waited: a long one began up to 158 s late, and the job took
+      # 7 min 51 s (run 51677161258). A case's process takes 210 MB (measured, its heap 192), so 48 are 10 GB of the
+      # runner's 16 and within Bazel's own budget for tests (9.6 GB by their 192 MB each); the other cloud tests are
+      # held by that budget
+      test-jobs: 48
       step-timeout: 100
       job-timeout: 120
 

@@ -21,7 +21,9 @@ import java.io.InputStream;
  * itself, which one reader keeps and another drops, and a quote written twice inside a value, which each reads its own
  * way. And, for a reader that is {@code strict}: a line that is only {@code \.}, where it stops reading, a quote that
  * neither opens nor closes a value, which it drops, and with it the line's end where the next such quote is on a later
- * line, and the character it is told is the quote of a file that has none.
+ * line, and the character it is told is the quote of a file that has none. And, for a reader that makes every line's
+ * end a line feed: a carriage return inside a value in quotes, which it lands as a line feed, and one that no line feed
+ * follows, which it takes for a line's end.
  */
 final class CsvAsWritten extends FilterInputStream {
 
@@ -42,6 +44,10 @@ final class CsvAsWritten extends FilterInputStream {
     private final boolean strict;
     /** Whether the reader takes a byte-order mark at the file's start for text of the first value. */
     private final boolean markIsText;
+    /** Whether the reader makes every line's end a line feed: a carriage return inside a value in quotes too, alone or
+     *  before a line feed, and one outside quotes is a line's end to it whatever follows. Such a reader opens a value
+     *  in quotes after spaces as well. */
+    private final boolean lineFeeds;
     /** Whether the quote is one the file's format has not, and its reader is told. */
     private final boolean never;
     /** Whether a row is checked at all: readers that are not strict read every row alike, but where the format names
@@ -63,7 +69,7 @@ final class CsvAsWritten extends FilterInputStream {
     private boolean marked;
 
     private CsvAsWritten(String name, DataRef.Csv csv, InputStream bytes, boolean strict, boolean markIsText,
-            int noQuote) {
+            boolean lineFeeds, int noQuote) {
         super(bytes);
         this.name = name;
         this.delimiter = csv.delimiter();
@@ -71,8 +77,9 @@ final class CsvAsWritten extends FilterInputStream {
         this.escape = csv.escape() == null ? NONE : csv.escape();
         this.strict = strict;
         this.markIsText = markIsText;
+        this.lineFeeds = lineFeeds;
         this.never = csv.quote() == null && noQuote != NONE;
-        this.rows = strict || escape != NONE;
+        this.rows = strict || lineFeeds || escape != NONE;
         this.top = csv.skipped();
         this.headed = csv.header();
     }
@@ -81,19 +88,21 @@ final class CsvAsWritten extends FilterInputStream {
      *  by one database otherwise than by another: as they are, where its format has neither. */
     static InputStream escapes(String name, DataRef.Csv csv, InputStream bytes) {
         return csv.escape() == null && csv.skipped() == 0 ? bytes
-                : new CsvAsWritten(name, csv, bytes, false, false, NONE);
+                : new CsvAsWritten(name, csv, bytes, false, false, false, NONE);
     }
 
-    /** {@code bytes}, the file {@code name}'s, for a reader that takes a byte-order mark at its start for text of the
-     *  first value, and reads the rest as the others do. */
-    static InputStream marked(String name, DataRef.Csv csv, InputStream bytes) {
-        return new CsvAsWritten(name, csv, bytes, false, true, NONE);
+    /** {@code bytes}, the file {@code name}'s, for a reader that makes every line's end a line feed and takes a
+     *  byte-order mark at the file's start for text of the first value: refused where the file holds a carriage
+     *  return that is not, with the line feed after it, a line's end outside quotes, which that reader would land as
+     *  another text or take for another line without an error. */
+    static InputStream lineFeeds(String name, DataRef.Csv csv, InputStream bytes) {
+        return new CsvAsWritten(name, csv, bytes, false, true, true, NONE);
     }
 
     /** {@code bytes}, the file {@code name}'s, for a strict reader, which is told that {@code noQuote} is the quote of a
      *  file that has none. */
     static InputStream strict(String name, DataRef.Csv csv, char noQuote, InputStream bytes) {
-        return new CsvAsWritten(name, csv, bytes, true, true, noQuote);
+        return new CsvAsWritten(name, csv, bytes, true, true, false, noQuote);
     }
 
     @Override
@@ -105,6 +114,10 @@ final class CsvAsWritten extends FilterInputStream {
     @Override
     public int read(byte[] into, int from, int length) throws IOException {
         int read = super.read(into, from, length);
+        if (read < 0 && lineFeeds && returned && top == 0) {
+            returned = false;
+            throw alone();
+        }
         int to = from + read;
         int i = from;
         while (i < to && mark >= 0) {
@@ -231,6 +244,20 @@ final class CsvAsWritten extends FilterInputStream {
     }
 
     private void pass(byte b) {
+        if (lineFeeds) {
+            if (returned && b != '\n') {
+                throw alone();
+            }
+            if (b == '\r' && in == In.QUOTES) {
+                throw refused("has a carriage return inside a value in quotes: its database's reader lands a line feed"
+                        + " there, where another lands what is written");
+            }
+            returned = b == '\r';
+            if (b == ' ' && in == In.START) {
+                // spaces before a quote that opens a value: that reader reads past them
+                return;
+            }
+        }
         if (in == In.QUOTES) {
             if (b == quote) {
                 in = In.CLOSED;
@@ -282,6 +309,11 @@ final class CsvAsWritten extends FilterInputStream {
             in = In.QUOTES;
         }
         end = -1;
+    }
+
+    private DataError alone() {
+        return refused("has a carriage return that no line feed follows: its database's reader takes it for a line's"
+                + " end, where another reads on past it");
     }
 
     private DataError refused(String why) {

@@ -41,10 +41,11 @@ class CsvAsWrittenTest {
         return read(csv, strict, text.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** What a reader that takes a byte-order mark for text, and reads the rest as the others do, says of {@code text}. */
-    private static String marked(DataRef.Csv csv, String text) throws IOException {
+    /** What a reader that makes every line's end a line feed, and takes a byte-order mark for text, says of
+     *  {@code text}. */
+    private static String lineFeeds(DataRef.Csv csv, String text) throws IOException {
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        try (InputStream in = CsvAsWritten.marked("f.csv", csv, new ByteArrayInputStream(bytes))) {
+        try (InputStream in = CsvAsWritten.lineFeeds("f.csv", csv, new ByteArrayInputStream(bytes))) {
             assertEquals(Arrays.toString(bytes), Arrays.toString(in.readAllBytes()));
             return "";
         } catch (DataError refused) {
@@ -146,12 +147,37 @@ class CsvAsWrittenTest {
         assertEquals("the file 'f.csv': line 1 has its escape character before a character that is neither a quote nor"
                 + " itself: one database keeps the escape character there, and another drops it",
                 read(ESCAPED, false, "\uFEFF\"a\\xb\",1\n"));
-        // a reader that takes the mark for text and is strict about nothing else
+        // a reader that takes the mark for text and is not strict
         DataRef.Csv quoted = new DataRef.Csv(',', '"', null, false, 0);
-        assertEquals(starts, marked(quoted, "\uFEFF\"a\",1\n"));
-        assertEquals("", marked(DataRef.Csv.DEFAULT, "\uFEFFA,B\nx,1\n"));
-        assertEquals("", marked(one, "\uFEFFany, title\n\"x\",1\n"));
-        assertEquals("", marked(quoted, "a\"b,1\n\\.\nx,\uFEFF2\n"));
+        assertEquals(starts, lineFeeds(quoted, "\uFEFF\"a\",1\n"));
+        assertEquals("", lineFeeds(DataRef.Csv.DEFAULT, "\uFEFFA,B\nx,1\n"));
+        assertEquals("", lineFeeds(one, "\uFEFFany, title\n\"x\",1\n"));
+        assertEquals("", lineFeeds(quoted, "a\"b,1\n\\.\nx,\uFEFF2\n"));
+    }
+
+    /** A reader that makes every line's end a line feed lands a carriage return inside a value in quotes as one, and
+     *  takes one that no line feed follows for a line's end: both are refused, wherever its own reading opens a value
+     *  in quotes; a carriage return before a line's line feed is that line's end to every reader. */
+    @Test
+    void aCarriageReturnIsOnlyOfALinesEndToAReaderThatWritesLineFeeds() throws IOException {
+        DataRef.Csv quoted = new DataRef.Csv(',', '"', null, false, 0);
+        String inside = "has a carriage return inside a value in quotes: its database's reader lands a line feed there, where"
+                + " another lands what is written";
+        String alone = "has a carriage return that no line feed follows: its database's reader takes it for a line's end,"
+                + " where another reads on past it";
+        assertEquals("the file 'f.csv': line 1 " + inside, lineFeeds(quoted, "1,\"c\r\nd\"\r\n2,b\r\n"));
+        assertEquals("the file 'f.csv': line 2 " + inside, lineFeeds(quoted, "1,a\n2,\"c\rd\"\n"));
+        assertEquals("the file 'f.csv': line 1 " + inside, lineFeeds(quoted, "1,  \"c\r\nd\"\n"));
+        assertEquals("the file 'f.csv': line 1 " + inside, lineFeeds(quoted, "\"a\"\"\r\",1\n"));
+        assertEquals("the file 'f.csv': line 1 " + alone, lineFeeds(quoted, "1,a\r2,b\n"));
+        assertEquals("the file 'f.csv': line 2 " + alone, lineFeeds(quoted, "1,a\n2,b\r"));
+        assertEquals("the file 'f.csv': line 1 " + alone, lineFeeds(BARE, "a\rb|1\n"));
+        assertEquals("", lineFeeds(quoted, "1,a\r\n2,\"b\nc\"\r\n3,d\"e\r\n4, f \"g\r\n"));
+        assertEquals("", lineFeeds(BARE, "a\"b|1\r\nc|2\r\n"));
+        // the other readers land what is written: nothing is asked of their files
+        byte[] bytes = "1,\"c\r\nd\"\r\n".getBytes(StandardCharsets.UTF_8);
+        ByteArrayInputStream in = new ByteArrayInputStream(bytes);
+        assertSame(in, CsvAsWritten.escapes("f.csv", quoted, in));
     }
 
     /** An escape character stands before a quote or itself, inside a value in quotes; outside one it is a character. */

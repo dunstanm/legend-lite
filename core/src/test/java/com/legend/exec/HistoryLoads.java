@@ -896,6 +896,27 @@ abstract class HistoryLoads {
         }
     }
 
+    /** A carriage return inside a value in quotes is text of the value. One database's reader would land a line feed in
+     *  its place, and take one that no line feed follows for a line's end: there the file is refused by name, and never
+     *  lands as another text. */
+    @Test
+    void aCarriageReturnInAValueLandsAsWrittenOrIsRefused() throws Exception {
+        Project p = new Project(database(), "t::One", "CSV(quoteCharacter='\"')", "[ T( ID: BigInt, NAME: String ); ]");
+        String file = "1,\"c\r\nd\"\r\n2,b\r\n";
+        if (keepsACarriageReturnInAValue()) {
+            p.load(null, "T", file);
+            assertEquals(List.of("1,4", "2,1"), p.rows("SELECT id, length(name) FROM t ORDER BY id"));
+        } else {
+            String inside = refused("inside quotes", () -> p.load(null, "T", file));
+            assertTrue(says(inside, "line 1 has a carriage return inside a value in quotes"), inside);
+            String alone = refused("alone", () -> p.load(null, "T", "1,a\r2,b\n"));
+            assertTrue(says(alone, "line 1 has a carriage return that no line feed follows"), alone);
+            assertEquals(List.of(), p.everything());
+            p.load(null, "T", "1,\"c\nd\"\r\n2,b\r\n");
+            assertEquals(List.of("1,3", "2,1"), p.rows("SELECT id, length(name) FROM t ORDER BY id"));
+        }
+    }
+
     /** A zone alone: the standard form is that zone's own clock, so a time that says another is refused. */
     @Test
     void aTimeIsItsZones() throws Exception {
@@ -1095,4 +1116,9 @@ abstract class HistoryLoads {
 
     /** Whether the reader reads past a byte-order mark at a file's start, so that it is no text of the first value. */
     abstract boolean readsPastAByteOrderMark();
+
+    /** Whether the reader lands a carriage return inside a value in quotes as it is written. */
+    boolean keepsACarriageReturnInAValue() {
+        return true;
+    }
 }

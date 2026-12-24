@@ -303,13 +303,17 @@ the program as shipped.)
   letter where it cannot read one. The loader keeps no order of lines, so a header that is read (`parseHeader=true`)
   is told by its values: a file with a row that is its header again is refused.
 - *How a file is laid out* is told to that loader as the ingest's format says it: what parts the values, the quote,
-  none where the format names none, and how many lines at the top to leave out, any number. Two things it does not read
-  as the others do, each refused by name: it has no escape character, a quote inside a value being written twice, so a
-  format that names one is refused on a BigQuery target; and it takes a byte-order mark for text of the first value,
+  none where the format names none, and how many lines at the top to leave out, any number. Three things it does not
+  read as the others do, each refused by name: it has no escape character, a quote inside a value being written twice,
+  so a format that names one is refused on a BigQuery target; it takes a byte-order mark for text of the first value,
   that value's quotes with it, as Postgres takes the mark, so a file whose first line is a row and starts with one is
-  refused. (Added 2026-12-24, when step 2(f) landed; tried by hand on the loader first: a bar, a tab and U+0001 between
-  values, no quote and a single quote, one to three lines left out in sixty generated files, a mark before a row and
-  in a line left out, an empty file.)
+  refused; and it makes every line's end a line feed, so a carriage return inside a value in quotes, which it would
+  land as a line feed, and one that no line feed follows, which it takes for a line's end, are refused as the file's
+  bytes pass. (Added 2026-12-24, when step 2(f) landed; tried by hand on the loader first: a bar, a tab and U+0001
+  between values, no quote and a single quote, one to three lines left out in sixty generated files, a mark before a
+  row and in a line left out, an empty file. The carriage return was found by this change's review; then 400
+  generated files were read by DuckDB's reader, as lite reads them, and by BigQuery's loader side by side: the 62
+  that both landed otherwise each hold a carriage return inside a value in quotes, and nothing else.)
 - *All that follows the files is one text,* a script with one transaction in it, which BigQuery finishes or undoes
   whatever becomes of the program. A transaction that a program holds open itself outlives the program there and holds
   its tables for hours, so lite opens none on BigQuery: every program it runs there sends its statements one by one, as
