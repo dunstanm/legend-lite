@@ -129,7 +129,7 @@ own_corpus.matched:src/test/java/com/legend/compiler/element/GraphEdgesTest.java
 
 own_corpus.matched:src/test/java/com/legend/compiler/element/MappingIncludesTest.java	8
 
-own_corpus.matched:src/test/java/com/legend/compiler/element/PureModelContextTest.java	15
+own_corpus.matched:src/test/java/com/legend/compiler/element/PureModelContextTest.java	20
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/AmbiguousOverloadMessageTest.java	3
 
