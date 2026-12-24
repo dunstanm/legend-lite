@@ -297,6 +297,39 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
+    @DisplayName("a list of Booleans is read as its elements")
+    void testListOfBooleans() {
+        assertEquals("[[1], [2]]", bounded("*", "Boolean", "[{\"v\":[true,false]},{\"v\":true}]",
+                "m::P.all()->project(~[n: p|$p.size])->sort(~n->ascending())"));
+        assertEquals("[[1]]", bounded("*", "Boolean", "[{\"v\":[true,false]},{\"v\":true}]",
+                "m::P.all()->filter(p|!$p.v->contains(false))->project(~[n: p|$p.size])"));
+    }
+
+    @Test
+    @DisplayName("two lists of plain values, and a list and a value, are concatenated element by element")
+    void testListsConcatenated() {
+        String model = """
+                ###Pure
+                Class m::S { a: String[*]; b: String[*]; c: String[1]; }
+                Class m::P { both: String[1]; one: String[1]; size: Integer[1]; at: Integer[1]; }
+                ###Mapping
+                Mapping m::M ( *m::P: Pure { ~src m::S both: $src.a->concatenate($src.b)->joinStrings(','),
+                  one: $src.a->concatenate($src.c)->joinStrings(','), size: $src.a->concatenate($src.b)->size(),
+                  at: $src.a->concatenate($src.b)->indexOf('u') } )
+                ###Relational
+                Database m::DB ( )
+                ###Connection
+                RelationalDatabaseConnection m::C { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                JsonModelConnection m::J { class: m::S; url: 'data:application/json,[{"a":["x","y"],"b":["u","w"],"c":"k"},{"a":[],"b":["u"],"c":"l"}]'; }
+                ###Runtime
+                Runtime m::RT { mappings: [ m::M ]; connections: [ m::DB: [ env: m::C ], ModelStore: [ json: m::J ] ]; }
+                """;
+        assertEquals("[[u, l, 1, 0], [x,y,u,w, x,y,k, 4, 2]]", Lean.run(model, "m::P.all()->project(~[both: p|$p.both,"
+                + " one: p|$p.one, size: p|$p.size, at: p|$p.at])->sort(~size->ascending())", "m::RT", connection)
+                .rows().toString());
+    }
+
+    @Test
     @DisplayName("a list of plain values holds as many as its property's multiplicity says, and no null")
     void testListOfPlainValuesInItsBounds() {
         String sizes = "m::P.all()->project(~[n: p|$p.size])->sort(~n->ascending())";

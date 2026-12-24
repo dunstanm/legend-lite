@@ -382,8 +382,9 @@ final class ListEncodings {
      * lists pass; the STAMP decides ({@code toOne} = the caller's
      * Stamps.toOne read). Moved from Scalars (file-length guard). */
     static SqlExpr concatSide(boolean toOne, SqlExpr e) {
+        boolean list = e.type() instanceof com.legend.sql.TypeFact.Typed held && held.type() instanceof SqlType.Array;
         if (e instanceof SqlExpr.NullLit
-                || !(toOne || e instanceof SqlExpr.Case)) {
+                || !(toOne || e instanceof SqlExpr.Case && !list)) {
             return e;
         }
         // (the empty side typed as the one-element side: Postgres spells no untyped empty list)
