@@ -76,6 +76,36 @@ class PureTestRunnerTest {
         }
     }
 
+    @Test
+    @DisplayName("a test's body reads a name from its file's imports before its own package, as any function's does")
+    void anImportedNameComesBeforeTheTestsOwnPackage() {
+        Compiler.ParsedModule parsed = Compiler.parseSources(List.of(new Compiler.ModelSource("t.pure", """
+                ###Pure
+                import a::imported::*;
+                Class a::imported::Shape { imported: String[1]; }
+                Class a::tests::Shape { own: String[1]; }
+                Class a::tests::Alone { own: String[1]; }
+                function <<test.Test>> a::tests::imported(): Boolean[1]
+                {
+                  assertEquals('i', ^Shape(imported = 'i').imported);
+                }
+                function <<test.Test>> a::tests::own(): Boolean[1]
+                {
+                  assertEquals('o', ^Alone(own = 'o').own);
+                }
+                """), new Compiler.ModelSource("storeless.pure",
+                        com.legend.testbackend.StorelessRuntime.declaration(Databases.PLATFORM))));
+        ModelContext ctx = Compiler.buildModule(parsed.model()).context();
+        PureTests.Discovery found = PureTests.discover(parsed.model(), Set.of());
+        try (PureTestRunner runner = new PureTestRunner(ctx, com.legend.testbackend.StorelessRuntime.RUNTIME,
+                TestBackends.platform()::openSession, List.of(), found.setupsByPackage(), TestObserver.NONE)) {
+            for (PureTests.TestCase t : found.runnable()) {
+                PureTestRunner.Result r = runner.run(t);
+                assertEquals(PureTestRunner.Status.PASS, r.status(), t.fqn() + ": " + r.reason());
+            }
+        }
+    }
+
     /** A setup's fixture program is written through the parser (piece 2(b), decision 4): a name that needs quoting still
      *  parses, to the one call it names. */
     @Test

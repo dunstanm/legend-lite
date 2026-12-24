@@ -312,7 +312,7 @@ public final class PureTestRunner implements AutoCloseable {
         if (!t.pkg().equals(sessionPkg)) {
             beginSession(t.pkg());
         }
-        List<ValueSpecification> body = t.fn().body();
+        List<ValueSpecification> body = PureTests.body(ctx, t);
         // the platform's facts about the program decide the session: a test
         // that seeds inline CSV data gets a private workspace
         ValueSpecification resolved;
