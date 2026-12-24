@@ -62,7 +62,6 @@ relational tests. These are four families it does not run. They are a floor lite
   the text says Joe. legend-engine run on the same mapping and query as a service answers nothing, as lite does (run
   2026-12-24, ten pairs of filters: both always apply). No difference.
 - **Which rows a cut keeps where nothing orders them** (2): `take(1)` over a `~distinct` set. Neither is wrong.
-- **One result written as a list of one** (49): the presentation PR #504 changes.
 
 **Not built: a cross-store association between two unions** (6, refused). The mapping links the second set's people to the
 second set's firms, but by upstream's expected text (not run) they have no firm. Following the mapping would match none.
@@ -70,8 +69,10 @@ second set's firms, but by upstream's expected text (not run) they have no firm.
 ## What to know before taking a cause
 
 - **A cause is what stops a test first.** Another may wait behind it.
-- **Two files do not parse** in lite, `simpleObject.pure` and `testOnSourceRoot.pure`. Their own tests have rows, and so
-  do the tests elsewhere that use a mapping they declare.
+- **Two files did not parse** until 2026-12-24, `simpleObject.pure` and `testOnSourceRoot.pure`, and 54 tests waited on
+  them. In legend-pure a class mapping ends at the first line with no comma after it, and nothing reads the rest; the
+  grammar lite reads upstream's Pure files with now does the same. The product's grammars still refuse both spellings,
+  as legend-engine's does.
 - **One more relational `paramTest.Test`**, the write test `testNonRelationalToRelational`, has no row yet.
 - **No `wrong` row names a register row yet,** and nothing fails a pull request for it, though the design's part 6 asks
   for both. It is so for the stress rows too (`STEP-1.md`).

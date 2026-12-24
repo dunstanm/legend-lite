@@ -187,9 +187,17 @@ final class StackBuilder {
             com.legend.compiler.spec.typed.TypedNavigate.@com.legend.base.Nullable Route route) {
     }
 
+    /** {@code stack}, made of the leaves of a merge operation's stack. */
+    ClassSource merging(ClassSource stack) {
+        ClassSource merged = stack.asMerged();
+        alias(stack, merged);
+        return merged;
+    }
+
     ClassSource build(String mappingFqn, String classFqn, MappingDefinition mapping,
             MappingDefinition.ClassBinding.Operation op, StoreResolver.Context context) {
         List<Arm> arms = new ArrayList<>(op.memberSetIds().size());
+        boolean merges = op.merge();
         for (String setId : op.memberSetIds()) {
             MappingDefinition.ClassBinding cb = sources.findBindingBySetId(mapping, setId,
                     new LinkedHashSet<>());
@@ -202,10 +210,14 @@ final class StackBuilder {
                 throw new IllegalStateException("resolver bug: operation '" + classFqn
                         + "' names itself, '" + setId + "', a member");
             }
+            // an inheritance reads each class's root: where that is a merge, its members are here in its place
+            merges |= op.inheritance() && findBinding(mapping, cb.classFqn())
+                    instanceof MappingDefinition.ClassBinding.Operation root && root.merge();
             ClassSource arm = sources.get(mappingFqn, cb.classFqn(), ClassSources.setIdOf(cb), context);
             arms.add(new Arm(arm, withoutNavSteps(arm.pipeline()), null));
         }
-        return stackOf(mappingFqn, classFqn, mapping, arms, context);
+        ClassSource stack = stackOf(mappingFqn, classFqn, mapping, arms, context);
+        return merges ? merging(stack) : stack;
     }
 
     // ------------------------------------------------------------------
@@ -454,7 +466,7 @@ final class StackBuilder {
         }
         bindings.putAll(refused);
         ClassSource out = new ClassSource(mappingFqn, classFqn, ClassSource.UNION_SET_ID, pipeline,
-                ROW_VAR, bindings, fullRow, context);
+                ROW_VAR, bindings, fullRow, srcs.stream().anyMatch(ClassSource::merged), context);
         List<ClassSource> ls = new ArrayList<>();
         for (ClassSource a : srcs) {
             List<ClassSource> al = leaves.get(a);
@@ -644,9 +656,10 @@ final class StackBuilder {
 
     /** The embedded distribution: dotted ctor path -> projectable leaves,
      * path -> the ctor class the stack rebuilds, the top properties, and
-     * path -> class-typed same-name reads (navigations the lifts serve). */
+     * path -> class-typed same-name reads (navigations the lifts serve), and
+     * the paths an arm reads out of a document ({@link DocumentInstance}). */
     record Embedded(Map<String, LinkedHashSet<String>> subs, Map<String, String> inner,
-            LinkedHashSet<String> tops, Map<String, LinkedHashSet<String>> navSubs) {
+            LinkedHashSet<String> tops, Map<String, LinkedHashSet<String>> navSubs, Set<String> documents) {
     }
 
     private Embedded collectEmbedded(String classFqn, List<ClassSource> arms) {
@@ -655,6 +668,7 @@ final class StackBuilder {
         Map<String, LinkedHashSet<String>> pathClasses = new LinkedHashMap<>();
         Map<String, LinkedHashSet<String>> navSubs = new LinkedHashMap<>();
         Set<String> poisoned = new LinkedHashSet<>();
+        Set<String> documents = new LinkedHashSet<>();
         for (ClassSource a : arms) {
             for (var e : a.bindings().entrySet()) {
                 if (ctx.findProperty(classFqn, e.getKey()).isEmpty()) {
@@ -662,7 +676,7 @@ final class StackBuilder {
                 }
                 if (Pipelines.unwrapToOne(e.getValue()) instanceof TypedNewInstance ni) {
                     collectLeaves(e.getKey(), e.getKey(), ni, a.rowVar(), subs, inner, poisoned,
-                            pathClasses, navSubs);
+                            pathClasses, navSubs, documents);
                 }
             }
         }
@@ -716,20 +730,23 @@ final class StackBuilder {
         for (String k : navSubs.keySet()) {
             tops.add(k.contains(".") ? k.substring(0, k.indexOf('.')) : k);
         }
-        return new Embedded(subs, inner, tops, navSubs);
+        return new Embedded(subs, inner, tops, navSubs, documents);
     }
 
     private void collectLeaves(String top, String path, TypedNewInstance ni, String rowVar,
             Map<String, LinkedHashSet<String>> subs, Map<String, String> inner, Set<String> poisoned,
             Map<String, LinkedHashSet<String>> pathClasses,
-            Map<String, LinkedHashSet<String>> navSubs) {
+            Map<String, LinkedHashSet<String>> navSubs, Set<String> documents) {
         inner.putIfAbsent(path, ni.classFqn());
+        if (DocumentInstance.is(ni)) {
+            documents.add(path);
+        }
         pathClasses.computeIfAbsent(path, k -> new LinkedHashSet<>()).add(ni.classFqn());
         for (var pe : ni.properties().entrySet()) {
             TypedSpec v = Pipelines.unwrapToOne(pe.getValue());
             if (v instanceof TypedNewInstance sub) {
                 collectLeaves(top, path + "." + pe.getKey(), sub, rowVar, subs, inner, poisoned,
-                        pathClasses, navSubs);
+                        pathClasses, navSubs, documents);
                 continue;
             }
             Property p = ctx.findProperty(ni.classFqn(), pe.getKey()).orElse(null);
@@ -816,7 +833,8 @@ final class StackBuilder {
                 fields.put(k.substring(path.length() + 1), rebuildCtor(k, emb, row));
             }
         }
-        return new TypedNewInstance(innerFqn, fields, new ExprType(new Type.ClassType(innerFqn), one));
+        return new TypedNewInstance(innerFqn, fields, new ExprType(new Type.ClassType(innerFqn),
+                emb.documents().contains(path) ? optional : one));
     }
 
     // ------------------------------------------------------------------

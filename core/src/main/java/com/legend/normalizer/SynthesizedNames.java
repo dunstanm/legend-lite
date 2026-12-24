@@ -5,13 +5,10 @@ package com.legend.normalizer;
 
 import com.legend.compiler.NameResolver;
 import com.legend.compiler.NameUniverse;
-import com.legend.model.FunctionDefinition;
 import com.legend.model.ImportScope;
 import com.legend.model.PackageableElement;
 import com.legend.model.ParsedModel;
-import com.legend.protocol.spec.ValueSpecification;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -19,25 +16,23 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * E.6 -- SYNTHESIZED PROGRAMS ARE RESOLVED LIKE TEXT (untangle 4b.1): a body this phase WRITES -- a mapping's realizing
- * function, a view's relation -- names platform functions as a query does, and goes through the resolver, the one
- * place a call's candidates are decided, before it joins the model. A body the phase only LIFTS (a derived property, a
- * constraint, a default, a condition, a service query) is the user's parsed text, which phase D resolved with the
- * model: it passes as it is (the normalizer on demand, step 1, 2026-12-16: resolving it again changed none of the 1,211
- * derived properties and 348 constraints of the benchmark model, docs/records/normalizer-on-demand-2026-12-16/).
+ * THE NAMES A BODY THIS PHASE WRITES IS WRITTEN WITH. A mapping's realizing function and a view's relation are born
+ * resolved: a platform call carries its names from where it is built, and a type its full name
+ * ({@code compiler.spec.Calls}). One call cannot know its names there: a function that a mapping's or a view's
+ * relational text calls and the registry of database functions does not declare is a Pure function named in its
+ * owner's section, so the owner's imports decide it, as they decide the owner's parsed text
+ * ({@link NameResolver#writtenCallNames}). This is those imports, and the universe they are read over.
  *
- * <p>One per normalization: a mapping expanded when first needed (MappingExpansion) resolves through the same scope and
- * universe as the views phase E resolves at once. The universe is the platform's names and the model's elements', built
- * once, on the first body (THE UNIVERSE ONCE per normalization: rebuilt per statement it was 13-15% of the DuckDB corpus
- * lane, 2026-09-26). The names of the functions an expansion writes are not in it, and need not be: every name of
- * theirs holds the reserved {@code $}, so no bare name resolves to one, and a qualified name passes the resolver as it
- * is (NameResolver.resolveNameMulti).
+ * <p>One per normalization: a mapping expanded when first needed (MappingExpansion) writes through the same universe
+ * as the views phase E lifts at once. The universe is the platform's names and the model's elements', built once, when
+ * the first such call is written (most models write none). The names of the functions an expansion writes are not in
+ * it, and need not be: every name of theirs holds the reserved {@code $}, so no bare name resolves to one.
  */
 final class SynthesizedNames {
 
     /** The parts of the parsed model it reads: each element's import scope, and the elements, whose names make the
      *  universe. Not the parsed model itself, whose source text a held model would keep alive for as long as a
-     *  mapping's expansion waits (the audit of PR #323, its nit). */
+     *  mapping's expansion waits. */
     private final Map<String, ImportScope> elementImports;
     private final List<PackageableElement> elements;
     private @com.legend.base.Nullable NameUniverse universe;
@@ -47,35 +42,18 @@ final class SynthesizedNames {
         this.elements = parsed.elements();
     }
 
-    /** {@code functions} with every body resolved under its owner's imports, as the owner's own text was. */
-    List<FunctionDefinition> resolve(List<FunctionDefinition> functions) {
-        if (functions.isEmpty()) {
-            return functions;
-        }
-        List<FunctionDefinition> out = new ArrayList<>(functions.size());
-        for (FunctionDefinition fd : functions) {
-            out.add(resolve(fd));
-        }
-        return out;
+    /** The section {@code ownerFqn}'s own text is written in (a mapping's, or a view's database's). */
+    Section of(String ownerFqn) {
+        return new Section(this, elementImports.getOrDefault(ownerFqn, NONE));
     }
 
-    /** {@code fd}'s body resolved under its owner's imports (the body was written in its owner's section). */
-    FunctionDefinition resolve(FunctionDefinition fd) {
-        FunctionDefinition.Synthesized from = java.util.Objects.requireNonNull(fd.synthesizedFrom(),
-                "E.6 resolves what phase E synthesized");
-        ImportScope scope = elementImports.getOrDefault(from.ownerFqn(), NONE);
-        NameUniverse names = universe();
-        List<ValueSpecification> body = new ArrayList<>(fd.body().size());
-        boolean changed = false;
-        for (ValueSpecification stmt : fd.body()) {
-            ValueSpecification resolved = NameResolver.resolveQueryIn(stmt, scope, names);
-            changed |= resolved != stmt;
-            body.add(resolved);
+    /** One owner's section: what a name its text spells means. */
+    record Section(SynthesizedNames names, ImportScope imports) {
+
+        /** The names of a call the owner's text spells {@code name} with {@code arity} arguments. */
+        NameResolver.CallNames call(String name, int arity) {
+            return NameResolver.writtenCallNames(name, arity, imports, names.universe());
         }
-        return changed ? new FunctionDefinition(fd.qualifiedName(), fd.typeParameters(),
-                fd.multiplicityParameters(), fd.parameters(), fd.returnType(),
-                fd.returnMultiplicity(), body, fd.stereotypes(), fd.taggedValues(),
-                fd.synthesizedFrom()) : fd;
     }
 
     private NameUniverse universe() {

@@ -29,6 +29,14 @@ INTERNALS = re.compile(
     r"|::propertyTreeConversion::")
 # DuckDB's own error, as its driver words every class of it
 DATABASE_RAISES = re.compile(r"^DataError: .*\b[A-Z][A-Za-z ]* Error: ")
+# a whole answer that differs for a reason found by running the query on legend-engine: the answer in full, so that any
+# other one is a difference of its own
+EXPLAINED = {
+    # as a service, legend-engine answers lite's names
+    'AssertFailed: expected: ["1,O", "2,O", "3,C", "Id,Entity Type"],'
+    ' actual: ["1,Organization", "2,Organization", "3,Company", "Id,Entity Type"]':
+        "the expected text is the database's stored codes, printed before the enumeration is applied",
+}
 XML = "::modelToModel::test::xmlStore::"
 
 # lite's message -> its cause, first match; a message none matches is refused under its own words, so a new refusal
@@ -48,6 +56,7 @@ CAUSES: list[tuple[str, str]] = [
     (r"does not parse: |is not a known class, mapping, runtime", "a file lite does not parse"),
     (r"unknown function 'explodeSemiStructured'", "the store function explodeSemiStructured"),
     (r"engine dynafunction 'array_\w+'", "the store functions over arrays (array_max and the like)"),
+    (r"array_\w+ over an array of values", "a store function over an array of values, a null of which legend-engine counts"),
     (r"typeName_Any_1__String_1_", "typeName of a semi-structured value"),
     (r"^MappingResolutionException: property '(firm|customer|tradeContent|address|instanceContent|tags)' of class", "a Binding on a column"),
     (r"^MappingResolutionException: association '.*' is not mapped", "a model-to-model query over a source association"),
@@ -64,6 +73,10 @@ CAUSES: list[tuple[str, str]] = [
     (r"^NotImplementedException: graph child '", "a graph fetch child mapped by an embedded or model-to-model property"),
     (r"class query under TypedEval", "a query called through a function value"),
     (r"TypedMilestonedAccess", "a milestoned property in a model-to-model transform"),
+    (r"uses the whole source instance", "a model-to-model transform that passes on the whole source object"),
+    (r"JSON-sourced class '.*' declares no scalar", "a JSON source class with no plain property of its own"),
+    (r"object-space operation TypedGraphFetch", "a graph fetch over objects"),
+    (r"serialize config flag", "a serialize option lite does not have"),
     (r"model-to-model binding node Typed\w+ is not substitutable", "a model-to-model transform lite cannot compose yet"),
     (r"reads one value by its place|compares in order, and its actual", "an assert on the order of rows no sort gives"),
     (r"^NotImplementedException: multi-hop navigation|^NotImplementedException: aggregate '",
@@ -111,6 +124,8 @@ def classify(test: str, kind: str, reason: str) -> tuple[str, str]:
     if m:
         found = json_difference(m[1], m[2])
         return "wrong", by_query if by_query and found == "a value differs" else found
+    if reason in EXPLAINED:
+        return "wrong", EXPLAINED[reason]
     if reason.startswith("AssertFailed: ") and "rows underivable" not in reason:
         return "wrong", by_query or "a value differs"
     if DATABASE_RAISES.search(reason):

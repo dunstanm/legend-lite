@@ -260,33 +260,66 @@ final class CollectionLanes {
 
     /**
      * Whether the list {@code spec} can hold NO empty slot, by how it is written: a written list each of whose
-     * elements is exactly one value; a {@code map} over such a list whose function answers exactly one value; a
-     * {@code filter}, an upcast, a sort, a deduplication, a take, a drop or a slice of such a list; two such lists
-     * joined; one value that is always there. A list's SQL value holds a NULL slot where an element was empty
-     * (a written {@code [0..1]} read, a {@code map} whose function may answer nothing), which a Pure collection does
-     * not hold ({@link #compactIfValueLane}); a list that can hold none is compared, and counted, as it is. False
-     * for anything else: its slots are dropped before it is compared.
+     * elements is exactly one value; a document's own elements; a {@code map} over such a list whose function
+     * answers exactly one value, or a list that holds none; a {@code filter}, an upcast, a sort, a deduplication, a
+     * take, a drop, a slice, a tail or an init of such a list; such lists joined; one value that is always there. A
+     * list's SQL value holds a NULL slot where an element was empty (a written {@code [0..1]} read, a {@code map}
+     * whose function may answer nothing), which a Pure collection does not hold ({@link #compactIfValueLane}); a
+     * list that can hold none is compared, and counted, as it is. False for anything else: its slots are dropped
+     * before it is read.
      */
     static boolean holdsNoEmptySlot(TypedSpec spec) {
         return switch (spec) {
             case TypedCollection c -> c.elements().stream().allMatch(e -> exactlyOne(e)
                     && !(e instanceof TypedCollection));
-            case com.legend.compiler.spec.typed.TypedMap m -> exactlyOne(m.mapper().functionType().result()
-                    .multiplicity()) && holdsNoEmptySlot(m.source());
+            case com.legend.compiler.spec.typed.TypedMap m -> holdsNoEmptySlot(m.source())
+                    && answersNoEmptySlot(m.mapper());
             case com.legend.compiler.spec.typed.TypedFilter f -> holdsNoEmptySlot(f.source());
-            case com.legend.compiler.spec.typed.TypedCast c -> holdsNoEmptySlot(c.source());
+            // (a cast keeps the slots of what it casts, but a document read as a value of another type: a JSON null
+            // is then no value, and its place an empty one)
+            case com.legend.compiler.spec.typed.TypedCast c -> !readsADocumentAsAValue(c)
+                    && (aDocumentsElements(c) || holdsNoEmptySlot(c.source()));
             // (what keeps, reorders or joins the elements it is given adds no empty slot: left to the default they
             // were compacted over clean sources, a list filter each -- review 7 of step 6B's slice 3, on SQL size)
             case com.legend.compiler.spec.typed.TypedSort o -> holdsNoEmptySlot(o.source());
+            case com.legend.compiler.spec.typed.TypedSortBy o -> holdsNoEmptySlot(o.source());
             case com.legend.compiler.spec.typed.TypedDistinct o -> holdsNoEmptySlot(o.source());
             case com.legend.compiler.spec.typed.TypedLimit o -> holdsNoEmptySlot(o.source());
             case com.legend.compiler.spec.typed.TypedDrop o -> holdsNoEmptySlot(o.source());
             case com.legend.compiler.spec.typed.TypedSlice o -> holdsNoEmptySlot(o.source());
             case com.legend.compiler.spec.typed.TypedConcatenate o -> holdsNoEmptySlot(o.left())
                     && holdsNoEmptySlot(o.right());
+            // (a function of the lists it is given, beside a value that is always there)
+            case TypedNativeCall call when KEEPS_SLOTS.contains(call.callee().id())
+                    || ENDS.contains(call.callee().id()) ->
+                    call.args().stream().allMatch(CollectionLanes::holdsNoEmptySlot);
             // (one value that is always there, compared as the list of it, holds no empty slot either)
             default -> exactlyOne(spec);
         };
+    }
+
+    /** Whether {@code elements} reads one document as its own elements, each a Variant ({@code toMany(@Variant)}, a
+     *  Variant read as many): a JSON null among them is an element, a value as any other, and no empty slot. */
+    private static boolean aDocumentsElements(TypedCast elements) {
+        return com.legend.compiler.element.type.PlatformTypes.isVariant(elements.info().type())
+                && com.legend.compiler.element.type.PlatformTypes.isVariant(elements.source().info().type())
+                && elements.info().multiplicity().requireBounded("lowering").isMany()
+                && !elements.source().info().multiplicity().requireBounded("lowering").isMany();
+    }
+
+    /** Whether {@code cast} reads a Variant as a value of another type ({@code toMany(@Integer)}). */
+    private static boolean readsADocumentAsAValue(TypedCast cast) {
+        return com.legend.compiler.element.type.PlatformTypes.isVariant(cast.source().info().type())
+                && !com.legend.compiler.element.type.PlatformTypes.isVariant(cast.info().type());
+    }
+
+    /** Whether a {@code map} with {@code mapper} adds no empty slot: its function answers exactly one value for an
+     *  element, or a list that holds none (the lists it answers are read as one, their elements and nothing
+     *  between them). */
+    private static boolean answersNoEmptySlot(TypedLambda mapper) {
+        TypedSpec answer = mapper.body().get(mapper.body().size() - 1);
+        return exactlyOne(mapper.functionType().result().multiplicity())
+                || answer.info().multiplicity().requireBounded("lowering").isMany() && holdsNoEmptySlot(answer);
     }
 
     private static boolean exactlyOne(TypedSpec e) {
@@ -315,13 +348,44 @@ final class CollectionLanes {
             case com.legend.compiler.spec.typed.TypedCast c -> buildsEmptySlots(c.source());
             case com.legend.compiler.spec.typed.TypedMap inner -> {
                 java.util.List<TypedSpec> body = inner.mapper().body();
-                yield inner.source().info().multiplicity().requireBounded("lowering").isMany()
+                TypedSpec answer = body.get(body.size() - 1);
+                // (a function that answers a list leaves the slots of each list it answers)
+                yield answer.info().multiplicity().requireBounded("lowering").isMany() ? buildsEmptySlots(answer)
+                        : inner.source().info().multiplicity().requireBounded("lowering").isMany()
                         && body.get(body.size() - 1).info().multiplicity()
                                 instanceof com.legend.compiler.element.type.Multiplicity.Bounded b
                         && b.lower() == 0 && b.upper() != null && b.upper() <= 1 && valueLane(inner);
             }
+            // what orders, joins or thins the elements it is given keeps their slots
+            case com.legend.compiler.spec.typed.TypedNativeCall call when KEEPS_SLOTS.contains(call.callee().id()) ->
+                    call.args().stream().anyMatch(CollectionLanes::buildsEmptySlots);
+            case com.legend.compiler.spec.typed.TypedSortBy sorted -> buildsEmptySlots(sorted.source());
+            case com.legend.compiler.spec.typed.TypedConcatenate both -> buildsEmptySlots(both.left())
+                    || buildsEmptySlots(both.right());
             default -> false;
         };
+    }
+
+    private static final java.util.Set<com.legend.model.FunctionId> KEEPS_SLOTS =
+            java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(com.legend.model.FunctionId.all(
+                    com.legend.builtin.Pure.AT_COLLECTION_SORT, com.legend.builtin.Pure.AT_COLLECTION_REVERSE,
+                    com.legend.builtin.Pure.AT_COLLECTION_CONCATENATE, com.legend.builtin.Pure.AT_COLLECTION_ADD,
+                    com.legend.builtin.Pure.AT_COLLECTION_SORT_BY, com.legend.builtin.Pure.AT_COLLECTION_SORT_BY_REVERSED,
+                    com.legend.builtin.Pure.AT_COLLECTION_DISTINCT, com.legend.builtin.Pure.AT_COLLECTION_REMOVE_DUPLICATES,
+                    com.legend.builtin.Pure.AT_COLLECTION_REMOVE_DUPLICATES_BY)));
+
+    /** What reads a list from one of its ends: the elements it is given, but one. */
+    private static final java.util.Set<com.legend.model.FunctionId> ENDS =
+            java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(com.legend.model.FunctionId.all(
+                    com.legend.builtin.Pure.AT_COLLECTION_TAIL, com.legend.builtin.Pure.AT_COLLECTION_INIT)));
+
+    /** {@code lowered}, the list {@code list} lowers to, with its empty slots dropped where the query's text shows it is
+     *  built with some ({@link #buildsEmptySlots}): what every reader of a list by position, or of its emptiness, reads.
+     *  A mixed list keeps its own size: its positions are its elements. */
+    static com.legend.sql.SqlExpr withoutEmptySlots(TypedSpec list, com.legend.sql.SqlExpr lowered) {
+        return Equalities.aList(lowered) && !(lowered instanceof com.legend.sql.SqlExpr.TaggedList
+                || lowered instanceof com.legend.sql.SqlExpr.CompactList) && buildsEmptySlots(list)
+                ? new com.legend.sql.SqlExpr.CompactList(lowered) : lowered;
     }
 
     /** Whether {@code spec} is declared to hold at most one value and possibly none (through an upcast). */
@@ -350,8 +414,16 @@ final class CollectionLanes {
             com.legend.sql.SqlExpr arg) {
         // (a list compacted where it was built is compacted: a second filter over it is SQL for nothing)
         return valueLane(typedOp) && !scalarCarriedIf(typedOp) && !(arg instanceof com.legend.sql.SqlExpr.CompactList)
+                && !readAsItIs(typedOp)
                 ? new com.legend.sql.SqlExpr.CompactList(arg)
                 : arg;
+    }
+
+    /** Whether {@code list} is a list of Variants that holds no empty slot: read as it is, where any other list
+     *  keeps the filter (a database whose lists are JSON holds an empty slot as a JSON null, and the filter would
+     *  drop a null among a document's elements with it). */
+    private static boolean readAsItIs(TypedSpec list) {
+        return com.legend.compiler.element.type.PlatformTypes.isVariant(list.info().type()) && holdsNoEmptySlot(list);
     }
 
     /** A C1-COLLAPSED LITERAL operand ({@code [7]} — a to-one-stamped
