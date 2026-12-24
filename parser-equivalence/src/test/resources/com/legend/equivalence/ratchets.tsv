@@ -340,6 +340,8 @@ own_corpus.matched:src/test/java/com/legend/integration/MappingFidelityIntegrati
 
 own_corpus.matched:src/test/java/com/legend/integration/MappingSuitesTest.java	5
 
+own_corpus.matched:src/test/java/com/legend/integration/MergeOperationIntegrationTest.java	15
+
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelMappingStoreTest.java	21
 
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelQueryFunctionsTest.java	8

@@ -187,9 +187,17 @@ final class StackBuilder {
             com.legend.compiler.spec.typed.TypedNavigate.@com.legend.base.Nullable Route route) {
     }
 
+    /** {@code stack}, made of the leaves of a merge operation's stack. */
+    ClassSource merging(ClassSource stack) {
+        ClassSource merged = stack.asMerged();
+        alias(stack, merged);
+        return merged;
+    }
+
     ClassSource build(String mappingFqn, String classFqn, MappingDefinition mapping,
             MappingDefinition.ClassBinding.Operation op, StoreResolver.Context context) {
         List<Arm> arms = new ArrayList<>(op.memberSetIds().size());
+        boolean merges = op.merge();
         for (String setId : op.memberSetIds()) {
             MappingDefinition.ClassBinding cb = sources.findBindingBySetId(mapping, setId,
                     new LinkedHashSet<>());
@@ -202,10 +210,14 @@ final class StackBuilder {
                 throw new IllegalStateException("resolver bug: operation '" + classFqn
                         + "' names itself, '" + setId + "', a member");
             }
+            // an inheritance reads each class's root: where that is a merge, its members are here in its place
+            merges |= op.inheritance() && findBinding(mapping, cb.classFqn())
+                    instanceof MappingDefinition.ClassBinding.Operation root && root.merge();
             ClassSource arm = sources.get(mappingFqn, cb.classFqn(), ClassSources.setIdOf(cb), context);
             arms.add(new Arm(arm, withoutNavSteps(arm.pipeline()), null));
         }
-        return stackOf(mappingFqn, classFqn, mapping, arms, context);
+        ClassSource stack = stackOf(mappingFqn, classFqn, mapping, arms, context);
+        return merges ? merging(stack) : stack;
     }
 
     // ------------------------------------------------------------------
@@ -454,7 +466,7 @@ final class StackBuilder {
         }
         bindings.putAll(refused);
         ClassSource out = new ClassSource(mappingFqn, classFqn, ClassSource.UNION_SET_ID, pipeline,
-                ROW_VAR, bindings, fullRow, context);
+                ROW_VAR, bindings, fullRow, srcs.stream().anyMatch(ClassSource::merged), context);
         List<ClassSource> ls = new ArrayList<>();
         for (ClassSource a : srcs) {
             List<ClassSource> al = leaves.get(a);
