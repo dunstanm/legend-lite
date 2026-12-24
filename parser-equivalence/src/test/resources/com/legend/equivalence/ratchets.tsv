@@ -134,6 +134,8 @@ own_corpus.matched:src/test/java/com/legend/compiler/element/PureModelContextTes
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/AmbiguousOverloadMessageTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/compiler/spec/BodyScanTest.java	10
+
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CaptureStressTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.java	45
