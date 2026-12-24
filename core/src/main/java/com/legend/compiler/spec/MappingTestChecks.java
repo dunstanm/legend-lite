@@ -9,7 +9,7 @@ import com.legend.protocol.Protocol;
  * A mapping's tests' queries, as legend-engine builds them (MappingCompilerExtension's third pass at the pin: each
  * legacy test's query, each test suite's function), typed by the type-checker's compile check
  * ({@link SpecCompiler#checkEveryBody}); the tests' other rules are the model's ({@code ModelIntegrity}). legend-pure
- * has no mapping test, so every edition holds them. Lite runs none of the tests.
+ * has no mapping test, so every edition holds them.
  */
 final class MappingTestChecks {
 

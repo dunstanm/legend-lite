@@ -134,11 +134,11 @@ class TypedSpecChildrenTest {
                 v -> new TypedFuncCol(v, new TypedLambda(List.of(v), List.of(leaf()), one()));
         var graph = new com.legend.compiler.spec.typed.TypedSerializeGraph(leaf(), "r", List.of(), List.of(), false,
                 false, null, one(), false, List.of(), List.of(), null, false, List.of(
-                        new com.legend.compiler.spec.typed.TypedSerializeGraph.CheckedConstraint("c1", col.apply("p1"),
+                        new com.legend.compiler.spec.typed.TypedSerializeGraph.CheckedConstraint("c1", null, col.apply("p1"),
                                 col.apply("m1"), "Error", "t::C"),
-                        new com.legend.compiler.spec.typed.TypedSerializeGraph.CheckedConstraint("c2", col.apply("p2"),
+                        new com.legend.compiler.spec.typed.TypedSerializeGraph.CheckedConstraint("c2", null, col.apply("p2"),
                                 null, "Error", "t::C"),
-                        new com.legend.compiler.spec.typed.TypedSerializeGraph.CheckedConstraint("c3", col.apply("p3"),
+                        new com.legend.compiler.spec.typed.TypedSerializeGraph.CheckedConstraint("c3", null, col.apply("p3"),
                                 col.apply("m3"), "Warn", "t::C")));
         List<TypedSpec> kids = graph.children();
         // the source, then c1's predicate and message, c2's predicate, c3's predicate and message
@@ -292,7 +292,7 @@ class TypedSpecChildrenTest {
                 .TypedSerializeGraph.CheckedConstraint.class) {
             // predicate + message lambdas surface through children()
             return new com.legend.compiler.spec.typed.TypedSerializeGraph
-                    .CheckedConstraint("c",
+                    .CheckedConstraint("c", null,
                             (TypedFuncCol) dummy(TypedFuncCol.class, null),
                             (TypedFuncCol) dummy(TypedFuncCol.class, null),
                             "Error", "t::C");
