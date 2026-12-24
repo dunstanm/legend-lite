@@ -61,11 +61,11 @@ public final class HistoryPlanner {
     /** Lite's own two tables on a history target: each ingest's last batch number, and a row for each dataset in each
      *  batch, with the columns legend-engine's loader records one by. */
     static final String LOCK = "batch_lock";
-    static final String METADATA = "batch_metadata";
+    static final String METADATA = IngestDefinition.BATCH_RECORDS.name();
 
     /** What lite adds to a batch's row: whose rows its table holds, and the dataset by its own name. */
-    private static final String INGEST = "ingest";
-    private static final String DATASET = "dataset";
+    private static final String INGEST = IngestDefinition.RECORDED_INGEST;
+    private static final String DATASET = IngestDefinition.RECORDED_DATASET;
 
     /** The longest request id {@link #METADATA} keeps: a SHA-256 in hex, as legend-engine's. */
     private static final int REQUEST_ID = 64;
@@ -701,15 +701,8 @@ public final class HistoryPlanner {
                 false);
 
         private static SqlDdl.CreateTable metadata(SqlDdl.CreateTable beside) {
-            return own(beside, METADATA, List.of(declared("table_name", new SqlDdl.ColumnType.Sized("VARCHAR", 255), true),
-                    declared("batch_start_ts_utc", plain(SqlDdl.ColumnType.Kind.TIMESTAMP), false),
-                    declared("batch_end_ts_utc", plain(SqlDdl.ColumnType.Kind.TIMESTAMP), false),
-                    declared("batch_status", new SqlDdl.ColumnType.Sized("VARCHAR", 32), false),
-                    declared("table_batch_id", plain(SqlDdl.ColumnType.Kind.BIGINT), true),
-                    declared("ingest_request_id", new SqlDdl.ColumnType.Sized("VARCHAR", REQUEST_ID), false),
-                    declared("batch_source_info", plain(SqlDdl.ColumnType.Kind.JSON), false),
-                    declared("additional_metadata", plain(SqlDdl.ColumnType.Kind.JSON), false),
-                    declared("batch_statistics", plain(SqlDdl.ColumnType.Kind.JSON), false)));
+            return own(beside, METADATA, IngestDefinition.BATCH_RECORDS.columns().stream().map(c -> declared(c.name(),
+                    com.legend.compiler.element.StoreCompiler.declaredType(c.dataType()), c.primaryKey())).toList());
         }
 
         /** A table of lite's own, in the schema of the ingest's tables, {@code beside} one of them: who may write there may

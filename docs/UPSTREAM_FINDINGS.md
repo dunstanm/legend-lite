@@ -2765,6 +2765,22 @@ them bare, so `project([x|$x.id, x|$x.i->in([7])], ...)`, `$x.i == 7` and `today
 whose `i` or `day` is absent, a group by them makes a group of nothing, and `!($x.i->in([7]) || $x.id == 1)` in a filter
 drops the row (F64). A filter by the comparison alone, or by its negation, keeps the rows Pure keeps. Lite answers false.
 
+## F178 — A projection over a JSON model connection is refused
+
+`|to::Group.all()->project([x | $x.id, x | $x.main.name], ['id', 'leaf'])`, or the same to a Relation, over a
+model-to-model mapping whose source is a `JsonModelConnection`: "Found unexpected connection type for TabularDataSet
+Query: JsonModelConnection", whatever the mapping reads. The graph fetch of the same properties runs. The calculator's
+rows are the query's own functions over the objects the graph fetch answers, a row for each value and one where there is
+none, as legend-engine answers the same projection over a relational source. Pinned by the `_Tds`, `_Kept`, `_Cut` and
+`_Totals` services of `99-nested-services.pure` and `stress::NJ_One_Relation`.
+
+## F179 — A query's filter over a model chain above JSON fails plan generation
+
+`|to::Group.all()->filter(x | $x.main.name == 'M' || $x.main.name == 'G')->graphFetch(...)` over a mapping whose source
+is another model-to-model mapping (`ModelChainConnection`), itself over JSON: "eval_Function_1__T_n__V_m_ is
+prohibited!" (`expressionGeneration.pure` line 305). Over the JSON itself the same query runs, and a chain without the
+filter does. Pinned by `stress::NJ_Where_Over`, `NJ_Where_Under`, `NJ_Where_Many_Over` and `NJ_Where_Many_Under`.
+
 ## F130 — A mapping test that gives the model store several classes' documents has the first one's alone
 
 `ModelStoreTestConnectionFactory.buildModelStoreConnectionsForStore` walks a `ModelStore #{ ... }#`'s classes and returns

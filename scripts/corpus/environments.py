@@ -87,8 +87,7 @@ def render(emitted: dict) -> str:
             + "\n\n".join(out))
 
 
-def specs(all_specs) -> list:
-    """The specs written, of those `all_specs` holds: what executed.py reads the features from."""
-    held = {s.name: s for s in all_specs}
-    return ([own_runtime(held[n]) for n in OWN_RUNTIME if n in held]
-            + [by_key(held[n]) for n in BY_KEY if n in held])
+def specs(asked) -> list:
+    """The specs written, each a service of `asked` re-asked (executed.all_specs counts them with it)."""
+    held = {s.name: s for s in asked}
+    return [own_runtime(held[n]) for n in OWN_RUNTIME] + [by_key(held[n]) for n in BY_KEY]

@@ -111,7 +111,7 @@ own_corpus.matched:src/test/java/com/legend/compiler/KnowledgeLayerTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/compiler/LeniencyD6Test.java	21
 
-own_corpus.matched:src/test/java/com/legend/compiler/LiteNamesYieldTest.java	34
+own_corpus.matched:src/test/java/com/legend/compiler/LiteNamesYieldTest.java	39
 
 own_corpus.matched:src/test/java/com/legend/compiler/ModelBuilderTest.java	27
 

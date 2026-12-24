@@ -272,7 +272,7 @@ final class TdsChecker {
      * gate's pinned case ('[tag]' bracket-shaped STRING data) still
      * refuses, and the reader's leading-zero/trailing-dot number
      * leniencies match what this validator already accepted. */
-    private static boolean isValidJson(String s) {
+    static boolean isValidJson(String s) {
         try {
             com.legend.sql.Json.parse(s);
             return true;

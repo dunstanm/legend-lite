@@ -427,9 +427,7 @@ def _test_form_features(specs, quarantined: set[str], add) -> None:
 
 def _own_runtime_features(specs, quarantined: set[str], add) -> None:
     """A service that leaves its runtime to its query (environments.py), executed when a passing service does."""
-    import environments
-
-    live = [s.short for s in environments.specs(specs) if s.name not in quarantined]
+    live = [s.short for s in specs if s.name not in quarantined]
     add("V8  a query's own runtime", [n for n in live if n.startswith("OR_")])
     add("V8  execution environment by key", [n for n in live if n.startswith("EE_")])
 
@@ -797,12 +795,14 @@ def all_specs(c: model.Corpus):
     # The trader features last, outside spread's baseline (features.py).
     import checks
     import deepstack
+    import environments
     import outer
     import semi
 
-    return (base + deepstack.build(c, seeded, tables) + spread.build(c, seeded, base) + literals.build() + intraday.build()
-            + vocab.build(c, tables) + unreached.build(c, tables) + checks.specs(c) + semi.specs(c)
-            + outer.specs(c) + features.build())
+    asked = (base + deepstack.build(c, seeded, tables) + spread.build(c, seeded, base) + literals.build()
+             + intraday.build() + vocab.build(c, tables) + unreached.build(c, tables) + checks.specs(c) + semi.specs(c)
+             + outer.specs(c) + features.build())
+    return asked + environments.specs(asked)
 
 
 # Every taxonomy feature that a service can execute, all of them with a passing one today.

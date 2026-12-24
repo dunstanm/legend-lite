@@ -376,6 +376,8 @@ class ErrorShapeGuardrailTest {
         return REFUSALS_WITHOUT_A_FEATURE;
     }
 
+    // 602 -> 599 (2026-12-24, PR #541, the parity program's corpus of a query's own runtime): the three refusals of an
+    // execution environment read otherwise than by name and a written key name theirs, EXECUTION_ENVIRONMENT
     private static final int REFUSALS_WITHOUT_A_FEATURE = 599;
 
     private static final Pattern REFUSAL = Pattern.compile("new (?:com\\.legend\\.error\\.)?NotImplementedException\\("

@@ -32,13 +32,16 @@ import java.util.List;
  * @param connectedStore the store whose connection the rows are read on: {@code store}, which declares the table, or
  *              the one the query's mapping substitutes for it ({@code include m[store->connectedStore]}; Pure's
  *              {@code Mapping.resolveStore}, which legend-engine asks for a query's connection and nothing else)
+ * @param historyOf the dataset's table, named as {@code table} is, whose history this reads: the dataset's rows by the
+ *              batch columns a history target keeps, or the record of its batches, which sits beside it; null for any
+ *              other read. Only a history target holds what such a read names
  */
 public record TypedTableReference(String store, String table, ExprType info,
                                   boolean accessor, @com.legend.base.Nullable String frame,
                                   java.util.Set<String> quotedColumns, boolean call,
                                   java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes,
                                   boolean quotedTable, boolean quotedSchema, List<String> key,
-                                  String connectedStore)
+                                  String connectedStore, @com.legend.base.Nullable String historyOf)
         implements TypedSpec {
     public TypedTableReference {
         // a table's own facts, and a reference's already frozen here, are kept: every reference to a table, and every
@@ -56,6 +59,14 @@ public record TypedTableReference(String store, String table, ExprType info,
             java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>()).getClass();
     private static final Class<?> FROZEN_MAP =
             java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>()).getClass();
+
+    public TypedTableReference(String store, String table, ExprType info, boolean accessor,
+            @com.legend.base.Nullable String frame, java.util.Set<String> quotedColumns, boolean call,
+            java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes, boolean quotedTable,
+            boolean quotedSchema, List<String> key, String connectedStore) {
+        this(store, table, info, accessor, frame, quotedColumns, call, storedTypes, quotedTable, quotedSchema, key,
+                connectedStore, null);
+    }
 
     /** {@code key}: the table's declared primary key, its columns in declaration order (none: no key declared) -- a
      *  fact of the store the lowering reads where a count of rows the key makes one is 1 (KeyedCounts, 2026-11-04). */
@@ -83,13 +94,19 @@ public record TypedTableReference(String store, String table, ExprType info,
 
     public TypedTableReference withFrame(String frame) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore);
+                quotedTable, quotedSchema, key, connectedStore, historyOf);
     }
 
     /** The same table, its rows read on {@code other}'s connection. */
     public TypedTableReference onConnectionOf(String other) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, other);
+                quotedTable, quotedSchema, key, other, historyOf);
+    }
+
+    /** This read as one of the history of {@code dataset}'s table ({@link #historyOf}). */
+    public TypedTableReference readingHistoryOf(String dataset) {
+        return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
+                quotedTable, quotedSchema, key, connectedStore, dataset);
     }
     /** {@code accessor}: the {@code #>{db.TABLE}#} relation-accessor
      * spelling (engine: columns typed as precisePrimitives from the
@@ -99,14 +116,16 @@ public record TypedTableReference(String store, String table, ExprType info,
         this(store, table, info, false);
     }
 
-    /** The record's text, {@code connectedStore} in it only where another store stands for {@code store}: a call's id is
-     *  made of its text ({@code PlanRows.scopeId}), and a query no mapping substitutes for keeps its own. */
+    /** The record's text, {@code connectedStore} in it only where another store stands for {@code store}, and {@code
+     *  historyOf} only where it reads history: a call's id is made of its text ({@code PlanRows.scopeId}), and a query
+     *  with neither keeps its own. */
     @Override
     public String toString() {
         return "TypedTableReference[store=" + store + ", table=" + table + ", info=" + info + ", accessor=" + accessor
                 + ", frame=" + frame + ", quotedColumns=" + quotedColumns + ", call=" + call + ", storedTypes="
                 + storedTypes + ", quotedTable=" + quotedTable + ", quotedSchema=" + quotedSchema + ", key=" + key
-                + (connectedStore.equals(store) ? "" : ", connectedStore=" + connectedStore) + "]";
+                + (connectedStore.equals(store) ? "" : ", connectedStore=" + connectedStore)
+                + (historyOf == null ? "" : ", historyOf=" + historyOf) + "]";
     }
 
     @Override
@@ -122,6 +141,6 @@ public record TypedTableReference(String store, String table, ExprType info,
     @Override
     public TypedSpec withInfo(ExprType info) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore);
+                quotedTable, quotedSchema, key, connectedStore, historyOf);
     }
 }
