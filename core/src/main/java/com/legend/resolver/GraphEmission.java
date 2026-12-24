@@ -257,6 +257,10 @@ final class GraphEmission {
             Map<String, String> slotPrefixes, Set<String> stripped, String rowVar,
             List<TypedGraphTree> tree, StoreResolver.Context context, boolean arrayWrap,
             ExprType info, boolean checked) {
+        if (cs.merged()) {
+            throw new NotImplementedException(CatalogFeature.MERGE, "a graph fetch of '" + cs.classFqn()
+                    + "', whose sets a merge operation merges, is not supported yet: the objects its lambda matches are one object");
+        }
         pipeline = demandAssociationParentKeys(cs, pipeline, tree);
         var rowType = Type.requireRelationSchema(pipeline.info().type());
         java.util.function.Function<@com.legend.base.Nullable TypedSpec, TypedSpec> toRow = v -> new TypedVariable(
@@ -1831,6 +1835,7 @@ final class GraphEmission {
             String ownerFqn, TypedGraphTree node, TypedNewInstance ctor,
             StoreResolver.Context context, TypedSpec parentPipeline,
             @com.legend.base.Nullable TypedSpec otherwiseFallback) {
+        DocumentInstance.notWhole(ctor, node.property());
         var prop = ctx.findProperty(ownerFqn, node.property())
                 .orElseThrow(() -> new IllegalStateException(
                         "resolver bug: graph child '" + node.property()

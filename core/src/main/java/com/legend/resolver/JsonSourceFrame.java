@@ -161,7 +161,7 @@ final class JsonSourceFrame {
                     + "' declares no scalar properties — nothing to realize");
         }
         return new ClassSource(mappingFqn, classFqn, "json", pipeline,
-                rowVar, bindings, rowType, context);
+                rowVar, bindings, rowType, false, context);
     }
 
     private static TypedFunction fn(ModelContext ctx, String fqn, int arity) {

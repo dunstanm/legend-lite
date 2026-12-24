@@ -54,19 +54,19 @@ m3-milestoning-date-parameter	milestoning	in	M3  milestoning date parameter	test
 m3-navigation-allversions	milestoning	in	M3  navigation AllVersions	tested	right	
 m3-processing-temporal-root	milestoning	in	M3  processing-temporal root	tested	right	
 m5-m2m-chained-relational	model-to-model	in	M5  M2M chained relational	tested	right	
-m5-m2m-complex-property-passthrough	model-to-model	in	M5  M2M complex property passthrough	tested	refused	a file lite leaves out
+m5-m2m-complex-property-passthrough	model-to-model	in	M5  M2M complex property passthrough	tested	refused	unnamed: execute: class 'mNm::src::BookRecord' is not mapped in mapping 'mNm::GapViews'; unnamed: execute: class 'mNm::src::Party' is not mapped in mapping 'mNm::GapViews'
 m5-m2m-derived-source-property	model-to-model	in	M5  M2M derived source property	tested	refused	m5-m2m-derived-source-property
-m5-m2m-enumeration-transform	model-to-model	in	M5  M2M enumeration transform	tested	refused	a file lite leaves out
+m5-m2m-enumeration-transform	model-to-model	in	M5  M2M enumeration transform	tested	right	
 m5-m2m-filter	model-to-model	in	M5  M2M ~filter	tested	right	
-m5-m2m-local-property	model-to-model	in	M5  M2M local property	tested	refused	a file lite leaves out
+m5-m2m-local-property	model-to-model	in	M5  M2M local property	tested	refused	unnamed: MNM local mapping property '+localTag' collides with a declared property of 'sur
 m5-m2m-nested-set	model-to-model	in	M5  M2M nested set	tested	right	
 m5-m2m-target-instantiation	model-to-model	in	M5  M2M target instantiation	tested	refused	m5-m2m-target-instantiation
 m5-m2m-transform	model-to-model	in	M5  M2M transform	tested	right	
 m5-m2m-transform-over-a-to-many	model-to-model	in	M5  M2M transform over a to-many	tested	refused	m5-m2m-transform-over-a-to-many
 m5-m2m-union	model-to-model	in	M5  M2M union	tested	right	
 milestoning	milestoning	in	--  milestoning	tested	right	
-o9-filter-through-an-inner-join	store	in	O9  ~filter through an INNER join	tested	refused	b3-filter-via-join
-o9-filter-through-an-outer-join	store	in	O9  ~filter through an OUTER join	tested	refused	b3-filter-via-join
+o9-filter-through-an-inner-join	store	in	O9  ~filter through an INNER join	tested	right	
+o9-filter-through-an-outer-join	store	in	O9  ~filter through an OUTER join	tested	right	
 o9-filter-through-an-untyped-join	store	in	O9  ~filter through an untyped join	tested	right	
 o9-typed-hop-in-a-property-chain	store	in	O9  typed hop in a property chain	tested	right	
 q-count-over-to-many	query	in	Q   count over to-many	tested	right	
@@ -113,7 +113,7 @@ q4-tds-join	query	in	Q4  TDS join	tested	right
 q4-tds-olapgroupby	query	in	Q4  TDS olapGroupBy	tested	right	
 q4-tds-ordinal	query	in	Q4  TDS ordinal	tested	right	
 q4-tds-restrict-rename-distinct	query	in	Q4  TDS restrict/rename/distinct	tested	right	
-r6-relation-binding-transformer	relation mapping	in	R6  relation binding transformer	tested	refused	a property lite finds no mapping for
+r6-relation-binding-transformer	relation mapping	in	R6  relation binding transformer	tested	right	
 r6-relation-embedded	relation mapping	in	R6  relation embedded	tested	right	
 r6-relation-expression-right-hand-side	relation mapping	in	R6  relation expression right-hand side	tested	right	
 r6-relation-filter	relation mapping	in	R6  relation filter	tested	right	
@@ -126,12 +126,12 @@ r6-relation-src	relation mapping	in	R6  relation ~src	tested	right
 r6-relation-union	relation mapping	in	R6  relation union	tested	right	
 r6-relation-window-function	relation mapping	in	R6  relation window function	tested	right	
 r6-relation-xstore-association	relation mapping	in	R6  relation XStore association	tested	right	
-s9-binding-over-a-semi-structured-column	semi-structured	in	S9  Binding over a semi-structured column	tested	refused	a property lite finds no mapping for; test data: a quoted CSV cell
+s9-binding-over-a-semi-structured-column	semi-structured	in	S9  Binding over a semi-structured column	tested	right	
 s9-semi-structured-array-function	semi-structured	in	S9  semi-structured array function	tested	refused	a3-dynafunction
 s9-semi-structured-array-index	semi-structured	in	S9  semi-structured array index	tested	right	
 s9-semi-structured-explode	semi-structured	in	S9  semi-structured explode	tested	refused	a function lite does not have; test data: a quoted CSV cell
 s9-semi-structured-filter	semi-structured	in	S9  semi-structured filter	tested	right	
-s9-semi-structured-flatten	semi-structured	in	S9  semi-structured flatten	tested	refused	a property lite finds no mapping for; test data: a quoted CSV cell
+s9-semi-structured-flatten	semi-structured	in	S9  semi-structured flatten	tested	refused	test data: a quoted CSV cell; unnamed: execute: multi-hop navigation body.legs.hop through an embedded/slot head is not; unnamed: execute: multi-hop navigation body.legs.venue through an embedded/slot head is n
 s9-semi-structured-navigation	semi-structured	in	S9  semi-structured navigation	tested	right	
 s9-semi-structured-quoted-key	semi-structured	in	S9  semi-structured quoted key	tested	right	
 s9-semi-structured-store-filter	semi-structured	in	S9  semi-structured store filter	tested	right	
@@ -143,7 +143,7 @@ t8-several-tests-in-a-suite	tests	in	T8  several tests in a suite	tested	right
 u1-densemapping-respelling	mapping	in	U1  DenseMapping respelling	tested	right	
 u2-router-union	mapping	in	U2  router union	tested	right	
 u3-inheritance-dispatch	mapping	in	U3  inheritance dispatch	tested	right	
-u4-merge-operation	mapping	in	U4  merge operation	tested	refused	u2-router-union
+u4-merge-operation	mapping	in	U4  merge operation	tested	right	
 u5-corpus-profile	mapping	in	U5  corpus profile	tested	right	
 u6-join-chain-ending-in-an-expression	mapping	in	U6  join chain ending in an expression	tested	right	
 u7-join-not-equal	mapping	in	U7  join not-equal	tested	right	

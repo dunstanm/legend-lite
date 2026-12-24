@@ -190,6 +190,13 @@ final class MappingPrePass {
         return md.withClassMappings(rewritten);
     }
 
+    /** {@code set} of an included mapping whole: with what it takes from the set it extends, which an including mapping
+     *  that copies it up reads nowhere else. */
+    static ClassMapping withInherited(ClassMapping set, ResolvedMapping view, ModelBuilder model) {
+        return set instanceof ClassMapping.Relational relational && relational.extendsSetId() != null
+                ? flattenExtends(relational, view.visibleSets(), new LinkedHashSet<>(), view.raw(), model) : set;
+    }
+
     /**
      * Recursively flatten one Relational child's {@code extends} chain into a
      * single binding carrying the merged property mappings (child overrides

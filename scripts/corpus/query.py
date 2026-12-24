@@ -413,6 +413,9 @@ class Spec:
     # A projection crossing ONE to-many -- an association, or a JSON array in a Binding's document -- answered one row
     # per element (Phase 9's flatten and explode services; oracle._fan_rows). Every other spec refuses the fan-out.
     fan_out: bool = False
+    # The query as written, for a generator that computes its expected rows itself (m2m_cross.py): the fields above that
+    # describe a query are then unused, `graph` aside, which says the answer is a fetched graph's.
+    text: str | None = None
 
     @property
     def short(self) -> str:

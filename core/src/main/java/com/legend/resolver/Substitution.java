@@ -408,7 +408,28 @@ final class Substitution {
                     Type.@com.legend.base.Nullable RelationType readRowType,
                     Map<String, String> targetMilestoneColumns,
                     Map<String, SubNav> subNavs,
-                    boolean filteredTarget) {
+                    boolean filteredTarget,
+                    @com.legend.base.Nullable ClassSource target) {
+
+        /** This head, of the source {@code target} whose rows ride the composed pipeline: what a flatten of it
+         *  re-roots on ({@link NavProvenance}). */
+        AssocSub of(ClassSource target) {
+            return new AssocSub(prefix, targetRowVar, targetBindings, targetClassFqn, targetSlotAliases,
+                    targetSlotPrefixes, readVar, readRowType, targetMilestoneColumns, subNavs, filteredTarget, target);
+        }
+
+        AssocSub(String prefix, String targetRowVar,
+                 Map<String, TypedSpec> targetBindings, String targetClassFqn,
+                 Set<String> targetSlotAliases,
+                 Map<String, String> targetSlotPrefixes,
+                 @com.legend.base.Nullable String readVar,
+                 Type.@com.legend.base.Nullable RelationType readRowType,
+                 Map<String, String> targetMilestoneColumns,
+                 Map<String, SubNav> subNavs, boolean filteredTarget) {
+            this(prefix, targetRowVar, targetBindings, targetClassFqn,
+                    targetSlotAliases, targetSlotPrefixes, readVar,
+                    readRowType, targetMilestoneColumns, subNavs, filteredTarget, null);
+        }
 
         AssocSub(String prefix, String targetRowVar,
                  Map<String, TypedSpec> targetBindings, String targetClassFqn,
@@ -534,158 +555,68 @@ final class Substitution {
      * and the rewrite share this single extractor.
      */
 
-    /** tdsContains in predicate position (task #78): EXISTS over the
-     * resolved projected relation — see the inline notes. */
+    /** {@code tdsContains}: a row of the table exists whose cells are the object's values in turn, or, given an operation
+     *  of two rows, one it holds of with the object's row (its values under the call's names). The object's values are
+     *  its own reads here ({@link ChainNormalizer}). */
     private TypedSpec rewriteTdsContains(TypedNativeCall call, TypedSpec n) {
-        // tdsContains in predicate position: EXISTS over the resolved
-        // projected relation, one equality per (function, column) pair
-        // (engine pureToSQLQuery tdsContains processor; golden emits
-        // EXISTS(SELECT 1 FROM (project…) t WHERE outer = t.col)).
-        // NOTE the engine adds an or-both-null disjunct for TDS null
-        // cells; pure eq-over-empty is FALSE and the corpus seeds are
-        // non-null here, so plain equality is row-equal — revisit if
-        // a null-celled TDS fixture appears.
-            InQueryRead tq = target.inQueryReads().get(n);
-            if (tq == null) {
-                throw new NotImplementedException("tdsContains whose TDS"
-                        + " argument is not a resolvable relation chain"
-                        + " is not supported yet");
-            }
-            if (call.args().size() == 5) {
-                return rewriteTdsContainsCross(call, n);
-            }
-            if (call.args().size() != 3) {
-                throw new NotImplementedException("tdsContains with "
-                        + call.args().size()
-                        + " args is not supported yet");
-            }
-            TypedSpec fns = call.args().get(1);
-            List<TypedSpec> fnList = fns instanceof TypedCollection tcol
-                    ? tcol.elements() : List.of(fns);
-            Type.RelationType tRow =
-                    Type.requireRelationSchema(tq.relation().info().type());
-            if (fnList.size() != 1 || tRow.columns().size() != 1) {
-                throw new NotImplementedException("tdsContains with "
-                        + fnList.size() + " function(s) over "
-                        + tRow.columns().size() + " column(s) — only the"
-                        + " single-function form is supported yet");
-            }
-            TypedSpec fn0 = fnList.get(0);
-            if (fn0 instanceof TypedNativeCall c0 && c0.args().size() == 1
-                    && com.legend.builtin.Pure.isToOneCall(c0.callee().qualifiedName())) {
-                fn0 = c0.args().get(0);
-            }
-            if (!(fn0 instanceof TypedLambda fl)
-                    || fl.parameters().size() != 1
-                    || fl.body().isEmpty()) {
-                throw new NotImplementedException("tdsContains function"
-                        + " argument is not a plain lambda —"
-                        + " not supported yet");
-            }
-            if (!fl.parameters().get(0).equals(target.userVar())
-                    && !(call.args().get(0) instanceof TypedVariable ov
-                            && fl.parameters().get(0).equals(ov.name()))) {
-                throw new NotImplementedException("tdsContains function"
-                        + " parameter '" + fl.parameters().get(0)
-                        + "' does not bind the filter variable —"
-                        + " renamed-parameter binding is not built yet");
-            }
-            TypedSpec outer = rewrite(
-                    fl.body().get(fl.body().size() - 1));
-            Type.Column tc0 = tRow.columns().get(0);
-            String tv = "_tc";
-            // (the equality tdsContains is defined by: the function's own -- lite's, or a door's)
-            TypedSpec eqT = new TypedNativeCall(eqCalleeOf(call.callee().id()),
-                    List.of(outer,
-                            new TypedPropertyAccess(
-                                    new TypedVariable(tv, new ExprType(
-                                            tRow,
-                                            Multiplicity.Bounded.ONE)),
-                                    tc0.name(),
-                                    new ExprType(tc0.type(),
-                                            tc0.multiplicity()))),
-                    new ExprType(Type.Primitive.BOOLEAN,
-                            Multiplicity.Bounded.ONE));
-            TypedLambda tPred = new TypedLambda(List.of(tv),
-                    List.of(eqT),
-                    new ExprType(new Type.FunctionType(
-                            List.of(new Type.Param(tRow,
-                                    Multiplicity.Bounded.ONE)),
-                            new Type.Param(Type.Primitive.BOOLEAN,
-                                    Multiplicity.Bounded.ONE)),
-                            Multiplicity.Bounded.ONE));
-            TypedSpec tFiltered = new TypedFilter(tq.relation(), tPred,
-                    tq.relation().info(), TypedFilter.Stamp.NONE /* constructed EXISTS equality; kind open, push 10 */);
-            return new TypedNativeCall(neCallee(),
-                    List.of(tFiltered), n.info());
-    }
-
-    /** tdsContains CROSS-OPERATION form (task #78): the cross lambda's
-     * first param reads the PROJECTED outer row ($a.getString(id_i) =
-     * the i-th function evaluated over the object), the second reads the
-     * TDS relation row ($b.getString(col) = column read) — the body
-     * rewrites into the EXISTS filter predicate over the tds relation. */
-    private TypedSpec rewriteTdsContainsCross(TypedNativeCall call,
-            TypedSpec n) {
-        InQueryRead tq = target.inQueryReads().get(n);
-        if (tq == null) {
+        InQueryRead tds = target.inQueryReads().get(n);
+        if (tds == null) {
             throw new NotImplementedException("tdsContains whose TDS"
                     + " argument is not a resolvable relation chain"
                     + " is not supported yet");
         }
-        TypedSpec fns = call.args().get(1);
-        List<TypedSpec> fnList = fns instanceof TypedCollection tcol
-                ? tcol.elements() : List.of(fns);
-        TypedSpec idsA = call.args().get(2);
-        List<TypedSpec> idList = idsA instanceof TypedCollection icol
-                ? icol.elements() : List.of(idsA);
-        if (fnList.size() != idList.size()) {
-            throw new NotImplementedException("tdsContains cross form:"
-                    + " functions/ids arity mismatch");
+        List<TypedSpec> values = ((TypedCollection) call.args().get(1)).elements().stream().map(this::rewrite).toList();
+        Type.RelationType row = Type.requireRelationSchema(tds.relation().info().type());
+        String rowVar = "_tc";
+        TypedSpec holds = call.args().size() == 3
+                ? sameCells(values, row, rowVar, eqCalleeOf(call.callee().id()))
+                : crossOperation(call, values, row, rowVar);
+        TypedLambda predicate = new TypedLambda(List.of(rowVar), List.of(holds),
+                new ExprType(new Type.FunctionType(List.of(new Type.Param(row, Multiplicity.Bounded.ONE)),
+                        new Type.Param(Type.Primitive.BOOLEAN, Multiplicity.Bounded.ONE)), Multiplicity.Bounded.ONE));
+        return new TypedNativeCall(neCallee(), List.of(new TypedFilter(tds.relation(), predicate, tds.relation().info(),
+                TypedFilter.Stamp.NONE /* constructed EXISTS equality; kind open, push 10 */)), n.info());
+    }
+
+    /** Each value equal to its column's cell, by {@code equal}: the function's own equality, lite's or a door's. */
+    private TypedSpec sameCells(List<TypedSpec> values, Type.RelationType row, String rowVar, TypedFunction equal) {
+        if (values.size() != row.columns().size()) {
+            throw new com.legend.error.TypeInferenceException("Number of functions doesn't match TDS columns, Functions"
+                    + " number: " + values.size() + ", TDSColumns number: " + row.columns().size());
         }
-        Map<String, TypedSpec> outerById = new java.util.LinkedHashMap<>();
-        for (int i = 0; i < fnList.size(); i++) {
-            if (!(idList.get(i) instanceof
-                    com.legend.compiler.spec.typed.TypedCString idc)) {
-                throw new NotImplementedException("tdsContains cross form:"
-                        + " non-literal id");
+        ExprType bool = new ExprType(Type.Primitive.BOOLEAN, Multiplicity.Bounded.ONE);
+        TypedSpec all = null;
+        for (int i = 0; i < values.size(); i++) {
+            TypedSpec same = new TypedNativeCall(equal, List.of(values.get(i), cell(row.columns().get(i), row, rowVar)), bool);
+            all = all == null ? same : new TypedNativeCall(java.util.Objects.requireNonNull(target.regs().andCallee(),
+                    "registries built without an and callee"), List.of(all, same), bool);
+        }
+        return java.util.Objects.requireNonNull(all, "a table has a column");
+    }
+
+    private static TypedSpec cell(Type.Column c, Type.RelationType row, String rowVar) {
+        return new TypedPropertyAccess(new TypedVariable(rowVar, new ExprType(row, Multiplicity.Bounded.ONE)), c.name(),
+                new ExprType(c.type(), c.multiplicity()));
+    }
+
+    /** The call's own operation of two rows, the first the object's values under the call's names. */
+    private TypedSpec crossOperation(TypedNativeCall call, List<TypedSpec> values, Type.RelationType row, String rowVar) {
+        TypedSpec names = call.args().get(2);
+        List<TypedSpec> ids = names instanceof TypedCollection several ? several.elements() : List.of(names);
+        if (ids.size() != values.size()) {
+            throw new NotImplementedException("tdsContains cross form: functions/ids arity mismatch");
+        }
+        Map<String, TypedSpec> byName = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < ids.size(); i++) {
+            if (!(ids.get(i) instanceof com.legend.compiler.spec.typed.TypedCString id)) {
+                throw new NotImplementedException("tdsContains cross form: non-literal id");
             }
-            TypedSpec f = fnList.get(i);
-            if (!(f instanceof TypedLambda fl)
-                    || fl.parameters().size() != 1 || fl.body().isEmpty()
-                    || (!fl.parameters().get(0).equals(target.userVar())
-                            && !(call.args().get(0) instanceof TypedVariable ov
-                                && fl.parameters().get(0).equals(ov.name())))) {
-                throw new NotImplementedException("tdsContains cross form:"
-                        + " function is not a plain lambda over the filter"
-                        + " variable");
-            }
-            outerById.put(idc.value(),
-                    rewrite(fl.body().get(fl.body().size() - 1)));
+            byName.put(id.value(), values.get(i));
         }
-        if (!(call.args().get(4) instanceof TypedLambda cross)
-                || cross.parameters().size() != 2 || cross.body().isEmpty()) {
-            throw new NotImplementedException("tdsContains cross form:"
-                    + " crossOperation is not a 2-param lambda");
+        if (!(call.args().get(4) instanceof TypedLambda cross) || cross.parameters().size() != 2 || cross.body().size() != 1) {
+            throw new NotImplementedException("tdsContains cross form: crossOperation is not a 2-param lambda");
         }
-        Type.RelationType tRow =
-                Type.requireRelationSchema(tq.relation().info().type());
-        String tv = "_tc";
-        TypedSpec pred = crossCellSubst(
-                cross.body().get(cross.body().size() - 1),
-                cross.parameters().get(0), cross.parameters().get(1),
-                outerById, tRow, tv);
-        TypedLambda tPred = new TypedLambda(List.of(tv), List.of(pred),
-                new ExprType(new Type.FunctionType(
-                        List.of(new Type.Param(tRow,
-                                Multiplicity.Bounded.ONE)),
-                        new Type.Param(Type.Primitive.BOOLEAN,
-                                Multiplicity.Bounded.ONE)),
-                        Multiplicity.Bounded.ONE));
-        TypedSpec tFiltered = new TypedFilter(tq.relation(), tPred,
-                tq.relation().info(), TypedFilter.Stamp.NONE /* constructed EXISTS equality; kind open, push 10 */);
-        return new TypedNativeCall(neCallee(),
-                List.of(tFiltered), n.info());
+        return crossCellSubst(cross.body().get(0), cross.parameters().get(0), cross.parameters().get(1), byName, row, rowVar);
     }
 
     /** Substitute cross-lambda cell reads: {@code $a.getString(id)} — the
@@ -717,10 +648,7 @@ final class Substitution {
                                         + " cross form: column '"
                                         + col + "' is not on the"
                                         + " TDS relation"));
-                return new TypedPropertyAccess(
-                        new TypedVariable(tv, new ExprType(tRow,
-                                Multiplicity.Bounded.ONE)),
-                        c.name(), new ExprType(c.type(), c.multiplicity()));
+                return cell(c, tRow, tv);
             }
         }
         if (e instanceof TypedNativeCall c2) {
@@ -950,6 +878,7 @@ final class Substitution {
                 var partial = embeddedPartialOf(
                         target.bindings().get(headPath.get(0)));
                 if (partial != null && predLeavesIn(pl, partial)) {
+                    DocumentInstance.notWhole(partial, headPath.get(0));
                     return rewriteEmbeddedExists(pl, partial);
                 }
             }
@@ -1110,13 +1039,13 @@ final class Substitution {
                                             + " in-subquery column '"
                                             + q.column() + "' missing"));
                     TypedSpec eq = new TypedNativeCall(eqCalleeOf(mkey),
-                            List.of(new TypedPropertyAccess(
+                            List.of(member(new TypedPropertyAccess(
                                             new TypedVariable(qv, new ExprType(
                                                     qRow, Multiplicity.Bounded.ONE)),
                                             java.util.Objects.requireNonNull(q.column()),
                                             new ExprType(qc.type(),
-                                                    qc.multiplicity())),
-                                    rewrite(singletonNeedle(needle))),
+                                                    qc.multiplicity()))),
+                                    member(rewrite(singletonNeedle(needle)))),
                             new ExprType(Type.Primitive.BOOLEAN,
                                     Multiplicity.Bounded.ONE));
                     TypedLambda qPred = new TypedLambda(List.of(qv),
@@ -1384,7 +1313,7 @@ final class Substitution {
                 }
             }
             if (cur != null) {
-                return renameRowVar(cur);
+                return renameRowVar(DocumentInstance.notWhole(cur, path.get(path.size() - 1)));
             }
             // HEAD-JOIN + EMBEDDED TAIL ($p.employees.address.name — the
             // assoc TARGET maps 'address' as an embedded ctor): walk the
@@ -1996,11 +1925,8 @@ final class Substitution {
             }
         }
         List<String> path = pathOf(n, target.userVar());
-        if (path != null && path.size() == 2) {
-            return rewritePath(path.get(0), path.get(1), n);
-        }
-        if (path != null && path.size() > 2) {
-            return rewriteMultiHop(path, n);
+        if (path != null && path.size() >= 2) {
+            return absentWith(n, path.size() == 2 ? rewritePath(path.get(0), path.get(1), n) : rewriteMultiHop(path, n));
         }
         String prop = propertyOnUserVar(n, target.userVar());
         if (prop != null) {
@@ -2475,6 +2401,14 @@ final class Substitution {
         return rebuilt;
     }
 
+    /** {@code read}, what {@code navigation} is read as, absent where the navigation is: its column says only that
+     *  its own table has a value on every row, not that every row reaches one. */
+    private static TypedSpec absentWith(TypedSpec navigation, TypedSpec read) {
+        return navigation.info().multiplicity().equals(Multiplicity.Bounded.ZERO_ONE)
+                && read.info().multiplicity().equals(Multiplicity.Bounded.ONE)
+                ? read.withInfo(new ExprType(read.info().type(), Multiplicity.Bounded.ZERO_ONE)) : read;
+    }
+
     /** {@code $p.head.leaf}: embedded ctor look-through, or association leaf. */
     private TypedSpec rewritePath(String head, String leaf, TypedSpec original) {
         // the generated milestone STRUCT: $p.milestoning.from/.thru reads
@@ -2543,7 +2477,7 @@ final class Substitution {
                             + target.classFqn() + "' is not mapped in mapping '"
                             + target.mappingFqn() + "'", target.classFqn());
                 }
-                return renameRowVar(leafExpr);
+                return renameRowVar(DocumentInstance.notWhole(leafExpr, leaf));
             }
             // OTHERWISE per-leaf dispatch (V1 §D.5): leaf in the embedded
             // partial => parent-alias read, no join; any other leaf =>
@@ -2870,6 +2804,13 @@ final class Substitution {
                 && tc.elements().size() == 1 ? tc.elements().get(0) : v;
     }
 
+    /** {@code side} of a membership's comparison, as a value that is there: a list holds no empty, and an empty is in
+     *  no list, so two that are not there are not a match. */
+    private static TypedSpec member(TypedSpec side) {
+        return Multiplicity.Bounded.ZERO_ONE.equals(side.info().multiplicity())
+                ? side.withInfo(new ExprType(side.info().type(), Multiplicity.Bounded.ONE)) : side;
+    }
+
     private TypedSpec rewriteMembershipExists(ExistsSub ex, String leaf,
             TypedSpec needle, com.legend.model.FunctionId membership) {
         TypedLambda cond = ex.orientedCond();
@@ -2905,7 +2846,7 @@ final class Substitution {
                     + "' (membership crossing leaf)", ex.targetClassFqn());
         }
         TypedSpec eq = new TypedNativeCall(eqCalleeOf(membership),
-                List.of(leafBinding, rewrite(singletonNeedle(needle))),
+                List.of(member(leafBinding), member(rewrite(singletonNeedle(needle)))),
                 new ExprType(Type.Primitive.BOOLEAN, Multiplicity.Bounded.ONE));
         TypedLambda memberPred = new TypedLambda(List.of(ex.targetRowVar()),
                 List.of(eq), predType);

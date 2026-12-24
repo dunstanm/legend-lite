@@ -146,7 +146,7 @@ final class AssociationSynthesis {
                                 && bySet.values().stream().noneMatch(sets -> sets.containsKey(id))) {
                     continue;
                 }
-                ClassMapping.Relational injectedCm = withInjectedPMs(cm,
+                ClassMapping.Relational injectedCm = withInjectedPMs(MappingPrePass.withInherited(cm, view, model),
                         ownClasses.contains(cm.className()) ? Map.of() : byClass, bySet, lineageOf(cm, view));
                 if (injectedCm != null) {
                     rewritten.add(injectedCm);
@@ -154,7 +154,7 @@ final class AssociationSynthesis {
                 }
             }
         }
-        return md.withClassMappings(keepingRoots(rewritten, hoistedClasses, view));
+        return md.withClassMappings(keepingRoots(rewritten, hoistedClasses, view, model));
     }
 
     private static AssociationDefinition associationOf(AssociationMapping.Relational rel, ModelBuilder model) {
@@ -217,7 +217,7 @@ final class AssociationSynthesis {
     /** {@code sets}, each of {@code classes} with the root {@code view} gives it, starred: a class's root is its
      *  starred set or its only one, and a copy is one more, or the only one this mapping has. */
     private static List<ClassMapping> keepingRoots(List<ClassMapping> sets, Set<String> classes,
-            ResolvedMapping view) {
+            ResolvedMapping view, ModelBuilder model) {
         List<ClassMapping> out = new ArrayList<>(sets.size());
         Set<String> rootElsewhere = new java.util.LinkedHashSet<>();
         for (ClassMapping cm : sets) {
@@ -239,7 +239,8 @@ final class AssociationSynthesis {
         for (String cls : rootElsewhere) {
             ClassMapping root = view.roots().get(cls);
             if (root != null) {
-                out.add(root.root() ? root : withRoot(root, true));
+                ClassMapping whole = MappingPrePass.withInherited(root, view, model);
+                out.add(whole.root() ? whole : withRoot(whole, true));
             }
         }
         return out;
@@ -268,7 +269,7 @@ final class AssociationSynthesis {
             case ClassMapping.Pure p -> new ClassMapping.Pure(p.className(), p.setId(), p.extendsSetId(), root,
                     p.sourceClass(), p.filter(), p.propertyBindings(), p.aggregateViews());
             case ClassMapping.Union u -> new ClassMapping.Union(u.className(), u.setId(), u.extendsSetId(), root,
-                    u.memberSetIds());
+                    u.memberSetIds(), u.merge());
             case ClassMapping.Inheritance i -> new ClassMapping.Inheritance(i.className(), i.setId(),
                     i.extendsSetId(), root);
             case ClassMapping.RelationFunction f -> new ClassMapping.RelationFunction(f.className(), f.setId(),
