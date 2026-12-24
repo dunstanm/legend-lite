@@ -276,6 +276,7 @@ public final class StoreResolver {
             }
             stmt = SubQueryLift.lift(stmt, context, letBindings, this::storeRooted, this::nested);
             out.add(ObjectReferenceDecode.rewrite(resolveNode(stmt, context), ctx, sources));
+            corrSubs.refuseTypeTestsOfUnsaidRows(stmt);
         }
         for (int i = 0; i < out.size(); i++) {
             out.set(i, onFormPass(out.get(i), callees.and()));
@@ -2838,7 +2839,6 @@ public final class StoreResolver {
         // 2-hop heads whose join target carries the predicate.
         final Context canonCtx = RoutingContext
                 .spineContext(top, context, this::fromContext);
-        top.eachNode(nn -> corrSubs.refuseATypeTestOfUnsaidRows(nn, canonCtx, fqn -> dispatch(canonCtx, fqn)));
         synthetics.setCanonicalizer(nn -> corrSubs.subTypeNavCastCanon(nn, canonCtx,
                 fqn -> dispatch(canonCtx, fqn),
                 java.util.Objects.requireNonNull(callees.isNotEmpty(), "callees.isNotEmpty()")));

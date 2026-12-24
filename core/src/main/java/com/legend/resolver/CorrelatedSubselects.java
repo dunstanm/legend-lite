@@ -2276,20 +2276,19 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
                 read, pa.info());
     }
 
-    /** {@code whenSubType(@Sub)} answers an object where it is a {@code Sub}. Where {@code Sub}'s set reads the very
-     *  rows a superclass's plain set reads, nothing says which rows those are, and a cast there reads the subclass's
-     *  columns on every row: right for {@code subType}, which only casts, and refused for {@code whenSubType}. */
-    void refuseATypeTestOfUnsaidRows(TypedSpec n, StoreResolver.Context context,
-            Function<String, String> mappingOf) {
-        if (isWhenSubType(n) && n instanceof TypedNativeCall test
-                && Type.asClassType(test.info().type()) instanceof Type.ClassType asked
-                && Type.asClassType(test.args().get(0).info().type()) instanceof Type.ClassType of
-                && !asked.equals(of)) {
-            ClassSource read = castTarget(context, mappingOf, of);
-            if (read != null && sources.castsOnItsSuperclassRows(read.mappingFqn(), asked.fqn(), read.context())) {
+    /** {@code whenSubType(@Sub)} answers an object where it is a {@code Sub}. Where a source binds {@code Sub}'s
+     *  properties on a superclass's own rows, nothing says which rows those are, and a cast there reads them on every
+     *  row: right for {@code subType}, which only casts, and refused for {@code whenSubType}. Asked once
+     *  {@code resolved} is: every source the statement reads is built by then, and has said what it bound. */
+    void refuseTypeTestsOfUnsaidRows(TypedSpec resolved) {
+        resolved.eachNode(n -> {
+            if (isWhenSubType(n) && n instanceof TypedNativeCall test
+                    && Type.asClassType(test.info().type()) instanceof Type.ClassType asked
+                    && !asked.equals(Type.asClassType(test.args().get(0).info().type()))
+                    && sources.castsOnParentRows(asked.fqn())) {
                 throw unsaidRows(asked.fqn());
             }
-        }
+        });
     }
 
     private static boolean isWhenSubType(TypedSpec n) {
@@ -2300,9 +2299,8 @@ static void scanLambda(TypedLambda lambda, Set<List<String>> out) {
 
     private static NotImplementedException unsaidRows(String asked) {
         return new NotImplementedException(com.legend.error.CatalogFeature.POLYMORPHIC_QUERY, "whenSubType(@" + asked
-                + ") of objects whose rows do not say which of them are a " + asked + " (it is mapped over the rows"
-                + " a superclass's set reads, with no union or inheritance operation between them) is not supported"
-                + " yet");
+                + ") is not supported yet where " + asked + " is mapped over the rows a superclass's set reads: no"
+                + " row there says whether it is a " + asked);
     }
 
     /** The cast head's dispatch-resolved ClassSource — audit 23 A5: only
