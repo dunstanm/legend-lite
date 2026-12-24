@@ -1117,8 +1117,12 @@ final class JoinChainEmission {
                 new LambdaFunction(List.of(r), List.of(filterThroughJoins(p, filter, condition, r, mainTable)))));
         // every base column under its original name: a table's columns, or
         // a view's declared columns (the frame's row)
-        Set<String> baseNames = targetColumnNames(mainDb, mainTable,
-                model.findView(mainDb, mainTable).isPresent() ? mainTable : null, model);
+        List<String> baseNames = model.findView(mainDb, mainTable)
+                .map(view -> view.columnMappings().stream()
+                        .map(DatabaseDefinition.ViewDefinition.ViewColumnMapping::name).toList())
+                .orElseGet(() -> model.knowledge().table(mainDb, mainTable)
+                        .orElseThrow(() -> MissProbe.neverFired("JoinChainEmission#4")).columns().stream()
+                        .map(DatabaseDefinition.ColumnDefinition::name).toList());
         Variable vd = new Variable("vd");
         List<ColSpec> baseCols = new ArrayList<>(baseNames.size());
         for (String name : baseNames) {
