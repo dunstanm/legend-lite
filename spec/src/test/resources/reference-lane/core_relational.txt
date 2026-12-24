@@ -5,19 +5,19 @@
 reference functions	12380
 our functions	16835
 our bodies typed	17940
-our bodies FAILED	942
+our bodies FAILED	938
 our sources DROPPED	4
 functions in both	12107
 reference only	273
 ours only	4728
-reference typed, we FAILED	803
+reference typed, we FAILED	802
 
 == buckets
-AGREE	81069
+AGREE	81073
 OVERLOAD	70
 PACKAGE	18
 DRIFT	0
-ABSENT	81790
+ABSENT	81798
 PROPERTY_AS_CALL	0
 EXTRA	18575
 
@@ -40,9 +40,6 @@ meta::external::format::json::executionPlan::test::inheritance::testInheritanceA
 meta::external::format::json::executionPlan::test::simple::testBindingAndM2MChainedWithQualifiedProperty__Boolean_1_
 meta::external::format::json::executionPlan::test::simple::testBindingAndM2MChainedWithUnion__Boolean_1_
 meta::external::format::json::executionPlan::test::simple::testBindingAndM2MChainedWithXStore__Boolean_1_
-meta::external::format::json::executionPlan::test::simple::testM2MChainingWithJsonAndCompleteCheckedTree__Boolean_1_
-meta::external::format::json::executionPlan::test::simple::testM2MChainingWithJsonAndOnlyDefectsCheckedTree__Boolean_1_
-meta::external::format::json::executionPlan::test::simple::testMultiLevelM2MChainingWithJsonAndChecked__Boolean_1_
 meta::external::format::json::schema::JSONToYaml_JSONElement_1__YAMLElement_1_
 meta::external::format::json::schema::constraint::constraintHasRef_JSONElement_$0_1$__Boolean_1_
 meta::external::format::json::schema::constraint::constraintHasType_JSONElement_$0_1$__Boolean_1_
@@ -538,7 +535,6 @@ meta::pure::mapping::modelToModel::test::alloy::autoMapping::testComplexTypePass
 meta::pure::mapping::modelToModel::test::alloy::autoMapping::testComplexTypePassThroughWithoutAnyOtherProperty__Boolean_1_
 meta::pure::mapping::modelToModel::test::alloy::autoMapping::testMultipleComplexTypePassThrough__Boolean_1_
 meta::pure::mapping::modelToModel::test::alloy::constraints::_C$constraint$0__C_1__Boolean_1_
-meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::filterOnAssociationChecked__Boolean_1_
 meta::pure::mapping::modelToModel::test::alloy::milestoning::model::M2MMappingNestedMilestonedTargetFromMilestonedSource$class$meta::pure::mapping::modelToModel::test::alloy::milestoning::model::T_Owner__T_Owner_MANY_
 meta::pure::mapping::modelToModel::test::alloy::simple::TargetClassInstantiation__Boolean_1_
 meta::pure::mapping::modelToModel::test::alloy::simple::mapFunction::simpleM2MUsingMap__Boolean_1_
@@ -1069,7 +1065,7 @@ ABSENT	fetchDbColumnsMetaData			6
 ABSENT	fetchDbPrimaryKeysMetaData			6
 ABSENT	fetchDbSchemasMetaData			4
 ABSENT	fetchDbTablesMetaData			7
-ABSENT	filter			2946
+ABSENT	filter			2947
 ABSENT	findFunctionSequenceMultiplicity			1
 ABSENT	firmProjected			12
 ABSENT	firmProjected1			1
@@ -1085,7 +1081,7 @@ ABSENT	generateProjectPath			1
 ABSENT	generateTestData			35
 ABSENT	genericType			2
 ABSENT	genericTypeClass			2
-ABSENT	getAll			3166
+ABSENT	getAll			3167
 ABSENT	getAllForEachDate			11
 ABSENT	getAllTypeGeneralisations			2
 ABSENT	getAllVersions			18
@@ -1104,7 +1100,7 @@ ABSENT	getTabularDataSetFromProtocol			1
 ABSENT	getTestFunctions			2
 ABSENT	getUpperBound			2
 ABSENT	graphFetch			338
-ABSENT	graphFetchChecked			84
+ABSENT	graphFetchChecked			85
 ABSENT	greaterThan			3
 ABSENT	greaterThanEqual			5
 ABSENT	groupBy			398
@@ -1135,7 +1131,7 @@ ABSENT	length			4
 ABSENT	lenientPathToElement			1
 ABSENT	lessThan			4
 ABSENT	lessThanEqual			4
-ABSENT	letFunction			20972
+ABSENT	letFunction			20974
 ABSENT	limit			36
 ABSENT	list			264
 ABSENT	literal			1
@@ -1168,7 +1164,7 @@ ABSENT	meta::pure::graphFetch::execution::graphFetch			16
 ABSENT	meta::pure::graphFetch::execution::graphFetchChecked			1
 ABSENT	meta::pure::graphFetch::execution::serialize			10
 ABSENT	meta::pure::lineage::scanProject::extractCol			1
-ABSENT	meta::pure::mapping::from			25
+ABSENT	meta::pure::mapping::from			26
 ABSENT	meta::pure::mapping::propertyMappingsByPropertyName			1
 ABSENT	meta::pure::mapping::relation::inferPrimaryKeyColumnNames			1
 ABSENT	meta::pure::mapping::withChainedMappings			4
@@ -1206,7 +1202,7 @@ ABSENT	mod			2
 ABSENT	month			1
 ABSENT	monthNumber			3
 ABSENT	mutateAdd			5
-ABSENT	new			7920
+ABSENT	new			7921
 ABSENT	newLambdaFunction			1
 ABSENT	newMap			2
 ABSENT	newTDSRelationAccessor			1
@@ -1261,7 +1257,7 @@ ABSENT	runTests			1
 ABSENT	scanColumns			1
 ABSENT	scanProperties			1
 ABSENT	select			213
-ABSENT	serialize			403
+ABSENT	serialize			404
 ABSENT	simpleToString			2
 ABSENT	size			33
 ABSENT	slice			77
