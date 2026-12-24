@@ -78,8 +78,11 @@ final class PostgresBatchLanding extends LandingInSteps {
     private static final String READ = "__read";
 
     /** What its {@code COPY}, which always has a quote, is told the quote is where a file has none: a character no text
-     *  file holds, and a file that does hold it is refused as its bytes are sent ({@code exec.PostgresCells}). */
-    private static final char NO_QUOTE = '\u0001';
+     *  file holds but as the one that parts its values, and a file that does hold it is refused as its bytes are sent
+     *  ({@code exec.PostgresCells}, which works it out the same way). */
+    private static char noQuote(char delimiter) {
+        return delimiter == '\u0001' ? '\u0002' : '\u0001';
+    }
 
     /** {@inheritDoc} The file is copied into a table of its own, its columns written as the header must write them, and
      *  its rows are converted into {@code staged} from there, whose key is made last: a key is of what the table keeps,
@@ -111,7 +114,7 @@ final class PostgresBatchLanding extends LandingInSteps {
             return new Reading.FromTheSession("COPY " + READ + " FROM STDIN WITH (FORMAT csv, HEADER " + (layout.named()
                     ? "match" : layout.header() == 1 ? "true" : "false") + ", DELIMITER "
                     + literal(String.valueOf(layout.delimiter())) + ", QUOTE " + literal(String.valueOf(layout.quote() == null
-                            ? NO_QUOTE : layout.quote())) + (layout.escape() == null ? "" : ", ESCAPE "
+                            ? noQuote(layout.delimiter()) : layout.quote())) + (layout.escape() == null ? "" : ", ESCAPE "
                                     + literal(String.valueOf(layout.escape()))) + ", FORCE_NULL ("
                     + columns.stream().map(this::name).collect(Collectors.joining(", ")) + "))", then, List.of());
         }, (made, sites) -> new Reading.FromTheSession(made.statement(), made.then(), sites));

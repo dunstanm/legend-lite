@@ -38,11 +38,46 @@ class CsvAsWrittenTest {
         return read(csv, strict, text.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Where every reader reads a file alike there is nothing to refuse: one with no quote, and one with no escape
+     *  character whose every line is a row. */
     @Test
-    void aFileWithNoEscapeCharacterIsReadAsItIs() {
+    void aFileEveryReaderReadsAlikeIsReadAsItIs() {
         InputStream bytes = InputStream.nullInputStream();
-        assertSame(bytes, CsvAsWritten.escapes("f.csv", DataRef.Csv.DEFAULT, bytes));
+        assertSame(bytes, CsvAsWritten.escapes("f.csv", new DataRef.Csv(',', '"', null, 0), bytes));
         assertSame(bytes, CsvAsWritten.escapes("f.csv", BARE, bytes));
+        assertSame(bytes, CsvAsWritten.escapes("f.csv", new DataRef.Csv('|', null, null, 3), bytes));
+    }
+
+    /** A line at the top that is no row ends where its line does to one reader, and where its quotes close to another:
+     *  it is written as a row is, and what else it holds is its own. The rows after it are checked as rows. */
+    @Test
+    void aLineThatIsNoRowEndsWhereEveryReaderEndsIt() throws IOException {
+        DataRef.Csv two = new DataRef.Csv(',', '"', null, 2);
+        DataRef.Csv escaped = new DataRef.Csv(',', '"', '\\', 1);
+        for (boolean strict : new boolean[] {false, true}) {
+            assertEquals("", read(two, strict, "\"made by\",\"a \"\"b\"\"\"\r\nany, width\n\"x\ny\",1\n"));
+            assertEquals("", read(two, strict, "one line alone"));
+            assertEquals("", read(escaped, strict, "\"C:\\temp\",\"a\\\"b\",c\\d\n\"x\\\\\",1\n"));
+            assertEquals("the file 'f.csv': line 2 is no row of the file, and ends inside quotes: one database ends such a"
+                    + " line there, and another where the quotes close", read(two, strict, "made by\n\"Report\nx,1\n"));
+            assertEquals("the file 'f.csv': line 1 is no row of the file, and ends inside quotes: one database ends such a"
+                    + " line there, and another where the quotes close", read(escaped, strict, "\"a\\\nx,1\n"));
+            assertEquals("the file 'f.csv': line 1 has a quote inside a value that is not in quotes: the value is written in"
+                    + " quotes, and the quote twice", read(two, strict, "Rep\"ort\nfor March\nx,1\n"));
+            assertEquals("the file 'f.csv': line 2 has text after a value's closing quote: the whole value is written in"
+                    + " quotes, and a quote in it twice", read(two, strict, "made by\n\"a\"b\"c\"\nx,1\n"));
+            assertEquals("the file 'f.csv': line 1 has a quote written twice inside a value: where the format names an escape"
+                    + " character, the quote is written after it", read(escaped, strict, "\"a\"\"b\"\nx,1\n"));
+            assertEquals("the file 'f.csv': line 2 has its escape character before a character that is neither a quote nor"
+                    + " itself: one database keeps the escape character there, and another drops it",
+                    read(escaped, strict, "\"C:\\temp\"\n\"C:\\temp\",1\n"));
+        }
+        // past the lines that are no rows, a reader that is not strict reads a quote as every other does
+        assertEquals("", read(two, false, "a\nb\nRep\"ort,\"c\" d\n"));
+        assertEquals("the file 'f.csv': line 3 has a quote inside a value that is not in quotes: the value is written in"
+                + " quotes, and the quote twice", read(two, true, "a\nb\nRep\"ort\n"));
+        assertEquals("the file 'f.csv': line 1 holds the character U+0001, which its database's reader takes for a quote, in"
+                + " a file whose format names none", read(new DataRef.Csv('|', null, null, 1), true, "made\u0001by\na|b\n"));
     }
 
     /** An escape character stands before a quote or itself, inside a value in quotes; outside one it is a character. */
@@ -73,5 +108,20 @@ class CsvAsWrittenTest {
         assertEquals("the file 'f.csv': line 2 holds the character U+0001, which its database's reader takes for a quote, in"
                 + " a file whose format names none", read(BARE, true, "a|b\nc|\u0001\n"));
         assertEquals("the file 'f.csv': line 2 is only \\., which would end the file there", read(BARE, true, "a|b\n\\.\n"));
+        // the character that parts a file's values is its own: the reader is told another
+        assertEquals("", readTold(new DataRef.Csv('\u0001', null, null, 0), '\u0002', "a\u0001b\n"));
+        assertEquals("the file 'f.csv': line 1 holds the character U+0002, which its database's reader takes for a quote, in"
+                + " a file whose format names none", readTold(new DataRef.Csv('\u0001', null, null, 0), '\u0002',
+                        "a\u0001\u0002\n"));
+    }
+
+    private static String readTold(DataRef.Csv csv, char noQuote, String text) throws IOException {
+        try (InputStream in = CsvAsWritten.strict("f.csv", csv, noQuote, new ByteArrayInputStream(text.getBytes(
+                StandardCharsets.UTF_8)))) {
+            in.readAllBytes();
+            return "";
+        } catch (DataError refused) {
+            return String.valueOf(refused.getMessage());
+        }
     }
 }

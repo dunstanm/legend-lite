@@ -16,8 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** A CSV file cut between its records, for a database that reads many files at once but each on one processor. Every part
- *  after the first begins with a copy of the file's header: the records at its top that are no rows. Closed, it ends the
- *  reading of all of them. */
+ *  after the first begins with a copy of the file's header: the lines at its top that are no rows, each ended where its
+ *  line is, as the database counts them. Closed, it ends the reading of all of them. */
 final class CsvParts implements AutoCloseable {
 
     /** The file's bytes from {@code from} to {@code to}: the part's line {@code n} is the file's {@code after + n}. */
@@ -53,7 +53,7 @@ final class CsvParts implements AutoCloseable {
         long lines = 0;
         long header = 0;
         long headerLines = 0;
-        int headerRecords = 0;
+        int top = csv.header();
         Part next = new Part(0, length, 0);
         boolean quoted = false;
         boolean escaped = false;
@@ -67,7 +67,12 @@ final class CsvParts implements AutoCloseable {
                     if (b == '\n') {
                         lines++;
                     }
-                    if (escaped) {
+                    if (headerLines < top) {
+                        if (b == '\n') {
+                            headerLines++;
+                            header = at;
+                        }
+                    } else if (escaped) {
                         escaped = false;
                     } else if (quoted) {
                         escaped = b == escape;
@@ -78,11 +83,7 @@ final class CsvParts implements AutoCloseable {
                         plain = b != delimiter;
                     } else {
                         plain = false;
-                        if (headerRecords < csv.header()) {
-                            headerRecords++;
-                            header = at;
-                            headerLines = lines;
-                        } else if (at - next.from() >= size && at < length) {
+                        if (at - next.from() >= size && at < length) {
                             all.add(new Part(next.from(), at, next.after()));
                             next = new Part(at, length, lines - headerLines);
                         }

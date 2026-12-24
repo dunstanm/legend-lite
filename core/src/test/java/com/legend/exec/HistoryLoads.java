@@ -695,6 +695,11 @@ abstract class HistoryLoads {
         assertEquals(List.of("TABS,1,false,3,3,0,0"), tabs.load(null, "TABS", "any text, of any width\n".repeat(skipped)
                 + "1\t'it''s'\n2\t'a\tb'\n3\t\"c\"\n"));
         assertEquals(List.of("1,it's", "2,a\tb", "3,\"c\""), tabs.rows("SELECT id, name FROM tabs ORDER BY id"));
+
+        // a character no text holds parts the values, as another loader's files have it
+        Project marks = new Project(database, "t::Marks", "CSV(fieldDelimiter='\u0001')", "[ MARKS( ID: BigInt, NAME: String ); ]");
+        marks.load(null, "MARKS", "1\u0001a,b\n2\u0001\"c\"\n");
+        assertEquals(List.of("1,a,b", "2,\"c\""), marks.rows("SELECT id, name FROM marks ORDER BY id"));
     }
 
     /** The most lines at a file's top that this database's own reader leaves out. */
@@ -718,6 +723,20 @@ abstract class HistoryLoads {
         left.load(null, "LEFT_OUT", "NAME,ID,and whatever else\n2,b\n");
         assertEquals(List.of("1,a", "1,a"), left.rows("SELECT id, name FROM seen"));
         assertEquals(List.of("2,b"), left.rows("SELECT id, name FROM left_out"));
+        // a line left out still ends where every database ends it: with a quote left open in it, or one that neither
+        // opens nor closes a value, one database would take the rows after it for the line's own text
+        Project titled = new Project(database, "t::Titled", "CSV(quoteCharacter='\"', escapeCharacter='\\\\',"
+                + " headerRowsToSkipCount=1)", "[ TITLED( ID: BigInt, NAME: String ); ]");
+        Map<String, String> open = Map.of("\"Report\n", "line 1 is no row of the file, and ends inside quotes",
+                "Rep\"ort\n", "line 1 has a quote inside a value that is not in quotes",
+                "\"a\"b\"c\"\n", "line 1 has text after a value's closing quote");
+        for (Map.Entry<String, String> top : open.entrySet()) {
+            String said = refused(top.getKey(), () -> titled.load(null, "TITLED", top.getKey() + "1,a\n2,b\n"));
+            assertTrue(said.contains("the file 'TITLED-") && said.contains(top.getValue()), said);
+        }
+        // what else the line holds is its own: it is not read
+        titled.load(null, "TITLED", "\"C:\\temp\",\"made \\\"by\\\"\",and whatever else\n1,a\n2,b\n");
+        assertEquals(List.of("1,a", "2,b"), titled.rows("SELECT id, name FROM titled ORDER BY id"));
         if (mostHeaderLines() < 2) {
             Project more = new Project(database, "t::More", "CSV(headerRowsToSkipCount=2)", "[ MORE( ID: BigInt ); ]");
             String said = refused("two lines", () -> more.load(null, "MORE", "a\nb\n1\n"));
@@ -742,6 +761,13 @@ abstract class HistoryLoads {
         assertEquals(List.of(), p.everything());
         p.load(null, "T", header + "1,\"a\\\"b\"\n2,\"c\\\\d\"\n3,e\\f\n4,\"g,\nh\"\n");
         assertEquals(List.of("1,a\"b", "2,c\\d", "3,e\\f", "4,g,\nh"), p.rows("SELECT id, name FROM t ORDER BY id"));
+
+        // in a value that is not in quotes it is a character, before whatever it stands: twice, before the character that
+        // parts the values, and at the line's end
+        Project bare = new Project(database(), "t::Bare", "CSV(quoteCharacter='\"', escapeCharacter='\\\\')",
+                "[ BARE( A: String, B: String ); ]");
+        bare.load(null, "BARE", "a\\\\b,1\nc\\,d\ne,f\\\n");
+        assertEquals(List.of("a\\\\b,1", "c\\,d", "e,f\\"), bare.rows("SELECT a, b FROM bare ORDER BY a"));
     }
 
     /** A zone alone: the standard form is that zone's own clock, so a time that says another is refused. */

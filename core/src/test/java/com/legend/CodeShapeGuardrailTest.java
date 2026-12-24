@@ -128,9 +128,10 @@ class CodeShapeGuardrailTest {
             // 2026-12-24, the same page's step 2(f) (a file read as its ingest's format says): the check of a CSV file's
             // bytes as they pass, until now a class nested in the Postgres driver's own (which this scan does not read),
             // now core's, since a file with an escape character is checked for every database: where in a value and on
-            // which line the stream is, and how much of a line that could end the file it has seen; one instance a file
-            // read, a stream's own position
-            "CsvAsWritten.in", "CsvAsWritten.line", "CsvAsWritten.end",
+            // which line the stream is, how much of a line that could end the file it has seen, and how many of the
+            // lines at its top that are no rows are still to come (the pull request's review, must-fix 1: such a line
+            // is checked by a rule of its own); one instance a file read, a stream's own position
+            "CsvAsWritten.in", "CsvAsWritten.line", "CsvAsWritten.end", "CsvAsWritten.top",
             // 2026-12-14, the serving path's step 8 (PR #276): the same two facts in JdbcStatements' twin over DuckDB's
             // C library, learned at check as they are there
             "DuckDbStatements.driver", "DuckDbStatements.declared",
