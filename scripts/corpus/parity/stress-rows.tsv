@@ -560,7 +560,7 @@ stress::CUSTX_ReregistrationInstruction / CUSTX_ReregistrationInstruction_suite 
 stress::CUSTX_SafekeepingInstruction / CUSTX_SafekeepingInstruction_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::CUSTX_StockSituationInstruction / CUSTX_StockSituationInstruction_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::CUSTX_TaxReclaimInstruction / CUSTX_TaxReclaimInstruction_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
-stress::CV0_CurvePillars / CV0_CurvePillars_suite / expected_rows	same	wrong	a value differs	a10-src-tgt-ids a5-enum-transformer a6-embedded b6-primarykey c5-local-property composite-pk q-derived-property q-projection q-qualified-property
+stress::CV0_CurvePillars / CV0_CurvePillars_suite / expected_rows	same	wrong	ruled: a Float is a double (S20)	a10-src-tgt-ids a5-enum-transformer a6-embedded b6-primarykey c5-local-property composite-pk q-derived-property q-projection q-qualified-property
 stress::CV10_PillarBenchmark / CV10_PillarBenchmark_suite / expected_rows	same	same		a10-src-tgt-ids a5-enum-transformer a6-embedded b6-primarykey c5-local-property composite-pk join-with-or q-navigation-depth-3 q-projection
 stress::CV1_QuotedPillars / CV1_QuotedPillars_suite / expected_rows	same	same		a5-enum-transformer a6-embedded b2-filter composite-pk q-projection
 stress::CV2_FittedPillars / CV2_FittedPillars_suite / expected_rows	same	same		a10-src-tgt-ids a5-enum-transformer a6-embedded b6-primarykey c5-local-property composite-pk q-projection
@@ -1902,7 +1902,7 @@ stress::DSLocal_Exchange / DSLocal_Exchange_suite / expected_rows	same	same
 stress::DSLocal_ExecutedTrade / DSLocal_ExecutedTrade_suite / expected_rows	same	same		
 stress::DSLocal_Execution / DSLocal_Execution_suite / expected_rows	same	same		
 stress::DSLocal_ExemptionRule / DSLocal_ExemptionRule_suite / expected_rows	same	same		
-stress::DSLocal_ExposureLine / DSLocal_ExposureLine_suite / expected_rows	same	wrong	a value differs	
+stress::DSLocal_ExposureLine / DSLocal_ExposureLine_suite / expected_rows	same	wrong	ruled: a Float is a double (S20)	
 stress::DSLocal_ExposureSnapshot / DSLocal_ExposureSnapshot_suite / expected_rows	same	same		
 stress::DSLocal_FeeCharge / DSLocal_FeeCharge_suite / expected_rows	same	same		
 stress::DSLocal_FeeChargeType / DSLocal_FeeChargeType_suite / expected_rows	same	same		
@@ -2017,7 +2017,7 @@ stress::DSLocal_PositionSnapshot / DSLocal_PositionSnapshot_suite / expected_row
 stress::DSLocal_PositionTransfer / DSLocal_PositionTransfer_suite / expected_rows	same	same		
 stress::DSLocal_PositionsBookTransfer / DSLocal_PositionsBookTransfer_suite / expected_rows	same	same		
 stress::DSLocal_PositionsReconciliationItem / DSLocal_PositionsReconciliationItem_suite / expected_rows	same	same		
-stress::DSLocal_PriceSourceRecord / DSLocal_PriceSourceRecord_suite / expected_rows	same	wrong	a value differs	
+stress::DSLocal_PriceSourceRecord / DSLocal_PriceSourceRecord_suite / expected_rows	same	wrong	ruled: a Float is a double (S20)	
 stress::DSLocal_PricedTrade / DSLocal_PricedTrade_suite / expected_rows	same	same		
 stress::DSLocal_PrimeBrokerAccount / DSLocal_PrimeBrokerAccount_suite / expected_rows	same	same		
 stress::DSLocal_ProcessingException / DSLocal_ProcessingException_suite / expected_rows	same	same		
@@ -3945,7 +3945,7 @@ stress::KYCX_SourceOfWealthCheck / KYCX_SourceOfWealthCheck_suite / expected_row
 stress::KYCX_SuitabilityAssessment / KYCX_SuitabilityAssessment_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::KYCX_TaxResidencyCheck / KYCX_TaxResidencyCheck_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::KYCX_TransactionMonitoringAlert / KYCX_TransactionMonitoringAlert_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
-stress::LE0_ExposureLines / LE0_ExposureLines_suite / expected_rows	same	wrong	a value differs	a5-enum-transformer b6-primarykey composite-pk d8-schema q-derived-property q-projection q-qualified-property
+stress::LE0_ExposureLines / LE0_ExposureLines_suite / expected_rows	same	wrong	ruled: a Float is a double (S20)	a5-enum-transformer b6-primarykey composite-pk d8-schema q-derived-property q-projection q-qualified-property
 stress::LE1_BandedExposures / LE1_BandedExposures_suite / expected_rows	same	same		a10-src-tgt-ids a5-enum-transformer b6-primarykey composite-pk d3-multi-column-join d8-schema join-non-equality q-projection
 stress::LE2_ExemptionMatches / LE2_ExemptionMatches_suite / expected_rows	F6	same		a10-src-tgt-ids a5-enum-transformer b6-primarykey composite-pk d8-schema join-with-or q-count-over-to-many q-projection
 stress::LE3_ReportableLines / LE3_ReportableLines_suite / expected_rows	same	same		a5-enum-transformer b2-filter composite-pk d8-schema q-projection
@@ -4059,7 +4059,7 @@ stress::M1_TradeCanonical / M1_TradeCanonical_suite / expected_rows	same	same		e
 stress::M2_CanonicalWithEnum / M2_CanonicalWithEnum_suite / expected_rows	F12	same		e2-pure-m2m-src q-projection
 stress::MD0_SeriesCatalogue / MD0_SeriesCatalogue_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection q-qualified-property
 stress::MD0_SeriesCatalogue / MD0_SeriesCatalogue_suite / in_order	same	same		b6-primarykey q-derived-property q-projection q-qualified-property
-stress::MD1_ObservationHistory / MD1_ObservationHistory_suite / expected_rows	same	wrong	a value differs	b6-primarykey q-derived-property q-projection
+stress::MD1_ObservationHistory / MD1_ObservationHistory_suite / expected_rows	same	wrong	ruled: a Float is a double (S20)	b6-primarykey q-derived-property q-projection
 stress::MD2_SeriesStatistics / MD2_SeriesStatistics_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection
 stress::MD3_UnrevisedPrints / MD3_UnrevisedPrints_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection q-query-filter
 stress::MD4_RevisionAsOf / MD4_RevisionAsOf_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-milestoned-as-of q-projection
@@ -4159,7 +4159,7 @@ stress::MMKX_StressedMarketRelief / MMKX_StressedMarketRelief_suite / expected_r
 stress::MMKX_SystematicInternaliserQuote / MMKX_SystematicInternaliserQuote_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::MO0_LifecycleBlotter / MO0_LifecycleBlotter_suite / expected_rows	same	same		a10-src-tgt-ids b6-primarykey q-derived-property q-projection
 stress::MO1_RateResets / MO1_RateResets_suite / expected_rows	same	same		b2-filter q-projection
-stress::MO2_Confirmations / MO2_Confirmations_suite / expected_rows	F58	wrong	a value differs	a10-src-tgt-ids b6-primarykey q-derived-property q-projection
+stress::MO2_Confirmations / MO2_Confirmations_suite / expected_rows	F58	wrong	ruled: dateDiff as legend-engine counts (S425)	a10-src-tgt-ids b6-primarykey q-derived-property q-projection
 stress::MO3_BreakAgeing / MO3_BreakAgeing_suite / expected_rows	same	same		b6-primarykey q-projection
 stress::MO3_BreakAgeing / MO3_BreakAgeing_suite / in_order	same	same		b6-primarykey q-projection
 stress::MO4_BreaksBySeverity / MO4_BreaksBySeverity_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection
@@ -4256,6 +4256,218 @@ stress::MT_Shaped / RM_Ranked / expected_rows	same	same
 stress::MT_Twins / RMR_Deals / expected_rows	same	same		
 stress::MT_Twins / RMR_Executed / expected_rows	same	same		
 stress::MU0_MonetaryTrade / MU0_MonetaryTrade_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
+stress::MXC_Band_Absent_Union_Link1 / MXC_Band_Absent_Union_Link1_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Band_Compute_Included_Link2 / MXC_Band_Compute_Included_Link2_suite / expected_rows	F8	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Band_Counted_KeptByDesk_Many2 / MXC_Band_Counted_KeptByDesk_Many2_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_Band_Differs_Plain_Root1 / MXC_Band_Differs_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Band_Distinct_Kept_Root1 / MXC_Band_Distinct_Kept_Root1_suite / expected_rows	same	same		
+stress::MXC_Band_Equals_KeptByDesk_Root1 / MXC_Band_Equals_KeptByDesk_Root1_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Band_Exists_Union_Many2 / MXC_Band_Exists_Union_Many2_suite / expected_rows	F86	refused	a class-typed property used as a whole value	
+stress::MXC_Band_Groups_Plain_Link2 / MXC_Band_Groups_Plain_Link2_suite / expected_rows	F8	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Band_Project_Routed_Same2 / MXC_Band_Project_Routed_Same2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Band_Top_KeptByDesk_Root2 / MXC_Band_Top_KeptByDesk_Root2_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Band_TreeKept_Plain_Link1 / MXC_Band_TreeKept_Plain_Link1_suite / expected_rows	F8	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Band_Tree_Included_Many2 / MXC_Band_Tree_Included_Many2_suite / expected_rows	same	same		
+stress::MXC_DayOf_Above_Plain_Root1 / MXC_DayOf_Above_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_DayOf_Absent_Union_Link2 / MXC_DayOf_Absent_Union_Link2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DayOf_Compute_KeptByDesk_Same1 / MXC_DayOf_Compute_KeptByDesk_Same1_suite / expected_rows	F160	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_DayOf_Counted_Plain_Many1 / MXC_DayOf_Counted_Plain_Many1_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_DayOf_Differs_Kept_Link2 / MXC_DayOf_Differs_Kept_Link2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DayOf_Distinct_Union_Link2 / MXC_DayOf_Distinct_Union_Link2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DayOf_Equals_Routed_Root1 / MXC_DayOf_Equals_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_DayOf_Exists_Union_Many1 / MXC_DayOf_Exists_Union_Many1_suite / expected_rows	F86	refused	a class-typed property used as a whole value	
+stress::MXC_DayOf_Groups_Included_Root1 / MXC_DayOf_Groups_Included_Root1_suite / expected_rows	same	same		
+stress::MXC_DayOf_Project_Kept_Many2 / MXC_DayOf_Project_Kept_Many2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DayOf_Top_KeptByDesk_Root1 / MXC_DayOf_Top_KeptByDesk_Root1_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_DayOf_Total_KeptByDesk_Same2 / MXC_DayOf_Total_KeptByDesk_Same2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DayOf_TreeKept_Routed_Link1 / MXC_DayOf_TreeKept_Routed_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DayOf_Tree_Kept_Link2 / MXC_DayOf_Tree_Kept_Link2_suite / expected_rows	same	same		
+stress::MXC_DeskName_Absent_Routed_Link1 / MXC_DeskName_Absent_Routed_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DeskName_Compute_KeptByDesk_Link2 / MXC_DeskName_Compute_KeptByDesk_Link2_suite / expected_rows	F163	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DeskName_Counted_Included_Many1 / MXC_DeskName_Counted_Included_Many1_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_DeskName_Differs_Union_Same1 / MXC_DeskName_Differs_Union_Same1_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DeskName_Distinct_Kept_Root2 / MXC_DeskName_Distinct_Kept_Root2_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_DeskName_Equals_Plain_Same2 / MXC_DeskName_Equals_Plain_Same2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DeskName_Exists_Included_Many2 / MXC_DeskName_Exists_Included_Many2_suite / expected_rows	same	refused	a class-typed property used as a whole value	
+stress::MXC_DeskName_Groups_Routed_Root1 / MXC_DeskName_Groups_Routed_Root1_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_DeskName_Project_Kept_Link2 / MXC_DeskName_Project_Kept_Link2_suite / expected_rows	F68	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DeskName_TreeKept_Included_Same2 / MXC_DeskName_TreeKept_Included_Same2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_DeskName_Tree_Union_Root2 / MXC_DeskName_Tree_Union_Root2_suite / expected_rows	F86	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_FeesDoubled_Above_Included_Root2 / MXC_FeesDoubled_Above_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_FeesDoubled_Absent_KeptByDesk_Same1 / MXC_FeesDoubled_Absent_KeptByDesk_Same1_suite / expected_rows	F160	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_FeesDoubled_Compute_KeptByDesk_Link1 / MXC_FeesDoubled_Compute_KeptByDesk_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_FeesDoubled_Counted_Union_Many2 / MXC_FeesDoubled_Counted_Union_Many2_suite / expected_rows	F86	refused	a property lite finds no binding for	
+stress::MXC_FeesDoubled_Differs_Plain_Link1 / MXC_FeesDoubled_Differs_Plain_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_FeesDoubled_Distinct_Routed_Link1 / MXC_FeesDoubled_Distinct_Routed_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_FeesDoubled_Equals_Plain_Link2 / MXC_FeesDoubled_Equals_Plain_Link2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_FeesDoubled_Exists_Included_Many2 / MXC_FeesDoubled_Exists_Included_Many2_suite / expected_rows	same	refused	a class-typed property used as a whole value	
+stress::MXC_FeesDoubled_Groups_Kept_Root1 / MXC_FeesDoubled_Groups_Kept_Root1_suite / expected_rows	same	same		
+stress::MXC_FeesDoubled_Project_Included_Many2 / MXC_FeesDoubled_Project_Included_Many2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_FeesDoubled_Total_Union_Same1 / MXC_FeesDoubled_Total_Union_Same1_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_FeesDoubled_TreeKept_Kept_Link2 / MXC_FeesDoubled_TreeKept_Kept_Link2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_FeesDoubled_Tree_Routed_Many1 / MXC_FeesDoubled_Tree_Routed_Many1_suite / expected_rows	same	same		
+stress::MXC_Gross_Above_Kept_Same2 / MXC_Gross_Above_Kept_Same2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Gross_Absent_KeptByDesk_Link1 / MXC_Gross_Absent_KeptByDesk_Link1_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Gross_Compute_Union_Root2 / MXC_Gross_Compute_Union_Root2_suite / expected_rows	F86	same		
+stress::MXC_Gross_Counted_Routed_Many1 / MXC_Gross_Counted_Routed_Many1_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_Gross_Differs_KeptByDesk_Link1 / MXC_Gross_Differs_KeptByDesk_Link1_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Gross_Distinct_Included_Same2 / MXC_Gross_Distinct_Included_Same2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Gross_Equals_Union_Root2 / MXC_Gross_Equals_Union_Root2_suite / expected_rows	F86	same		
+stress::MXC_Gross_Exists_Plain_Many1 / MXC_Gross_Exists_Plain_Many1_suite / expected_rows	same	refused	a class-typed property used as a whole value	
+stress::MXC_Gross_Groups_Plain_Root1 / MXC_Gross_Groups_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Gross_Project_KeptByDesk_Root1 / MXC_Gross_Project_KeptByDesk_Root1_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Gross_Top_Kept_Root2 / MXC_Gross_Top_Kept_Root2_suite / expected_rows	same	same		
+stress::MXC_Gross_Total_Routed_Root1 / MXC_Gross_Total_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Gross_TreeKept_Plain_Link1 / MXC_Gross_TreeKept_Plain_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Gross_Tree_Plain_Many1 / MXC_Gross_Tree_Plain_Many1_suite / expected_rows	same	same		
+stress::MXC_Kind_Absent_Kept_Link2 / MXC_Kind_Absent_Kept_Link2_suite / expected_rows	F8	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Kind_Compute_Union_Same2 / MXC_Kind_Compute_Union_Same2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Kind_Counted_Union_Many2 / MXC_Kind_Counted_Union_Many2_suite / expected_rows	F86	refused	a property lite finds no binding for	
+stress::MXC_Kind_Differs_Kept_Same2 / MXC_Kind_Differs_Kept_Same2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Kind_Distinct_Plain_Same1 / MXC_Kind_Distinct_Plain_Same1_suite / expected_rows	same	same		
+stress::MXC_Kind_Equals_Union_Link1 / MXC_Kind_Equals_Union_Link1_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Kind_Exists_KeptByDesk_Many1 / MXC_Kind_Exists_KeptByDesk_Many1_suite / expected_rows	same	refused	a class-typed property used as a whole value	
+stress::MXC_Kind_Groups_Kept_Root2 / MXC_Kind_Groups_Kept_Root2_suite / expected_rows	same	same		
+stress::MXC_Kind_Project_KeptByDesk_Many2 / MXC_Kind_Project_KeptByDesk_Many2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Kind_TreeKept_Included_Link1 / MXC_Kind_TreeKept_Included_Link1_suite / expected_rows	F8	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Kind_Tree_Routed_Many2 / MXC_Kind_Tree_Routed_Many2_suite / expected_rows	same	same		
+stress::MXC_Large_Absent_Kept_Same2 / MXC_Large_Absent_Kept_Same2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Large_Compute_Kept_Same2 / MXC_Large_Compute_Kept_Same2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Large_Distinct_Routed_Root1 / MXC_Large_Distinct_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Large_Groups_Union_Same2 / MXC_Large_Groups_Union_Same2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Large_Holds_Included_Same1 / MXC_Large_Holds_Included_Same1_suite / expected_rows	same	same		
+stress::MXC_Large_Holds_KeptByDesk_Root2 / MXC_Large_Holds_KeptByDesk_Root2_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Large_Holds_Kept_Same1 / MXC_Large_Holds_Kept_Same1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Large_Holds_Plain_Same2 / MXC_Large_Holds_Plain_Same2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Large_Holds_Routed_Link2 / MXC_Large_Holds_Routed_Link2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Large_Holds_Union_Same2 / MXC_Large_Holds_Union_Same2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Large_Project_Union_Many2 / MXC_Large_Project_Union_Many2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Large_Tree_Kept_Many2 / MXC_Large_Tree_Kept_Many2_suite / expected_rows	same	same		
+stress::MXC_PartyName_Absent_Included_Root1 / MXC_PartyName_Absent_Included_Root1_suite / expected_rows	F161	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_PartyName_Compute_Plain_Same1 / MXC_PartyName_Compute_Plain_Same1_suite / expected_rows	F68	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_PartyName_Counted_Union_Many2 / MXC_PartyName_Counted_Union_Many2_suite / expected_rows	F86	refused	a property lite finds no binding for	
+stress::MXC_PartyName_Differs_Routed_Link1 / MXC_PartyName_Differs_Routed_Link1_suite / expected_rows	F161	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_PartyName_Distinct_Plain_Same1 / MXC_PartyName_Distinct_Plain_Same1_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_PartyName_Equals_Plain_Root1 / MXC_PartyName_Equals_Plain_Root1_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_PartyName_Exists_Kept_Many1 / MXC_PartyName_Exists_Kept_Many1_suite / expected_rows	same	refused	a class-typed property used as a whole value	
+stress::MXC_PartyName_Groups_Routed_Link1 / MXC_PartyName_Groups_Routed_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_PartyName_Project_Kept_Many2 / MXC_PartyName_Project_Kept_Many2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_PartyName_TreeKept_KeptByDesk_Link1 / MXC_PartyName_TreeKept_KeptByDesk_Link1_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_PartyName_Tree_KeptByDesk_Many1 / MXC_PartyName_Tree_KeptByDesk_Many1_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Qty_Above_Union_Link2 / MXC_Qty_Above_Union_Link2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Qty_Absent_KeptByDesk_Same1 / MXC_Qty_Absent_KeptByDesk_Same1_suite / expected_rows	F160	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Qty_Compute_Included_Same2 / MXC_Qty_Compute_Included_Same2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Qty_Counted_Routed_Many1 / MXC_Qty_Counted_Routed_Many1_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_Qty_Differs_Kept_Same2 / MXC_Qty_Differs_Kept_Same2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Qty_Distinct_KeptByDesk_Same2 / MXC_Qty_Distinct_KeptByDesk_Same2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Qty_Equals_Kept_Same2 / MXC_Qty_Equals_Kept_Same2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Qty_Exists_Routed_Many1 / MXC_Qty_Exists_Routed_Many1_suite / expected_rows	same	refused	a class-typed property used as a whole value	
+stress::MXC_Qty_Groups_Union_Root1 / MXC_Qty_Groups_Union_Root1_suite / expected_rows	F86	same		
+stress::MXC_Qty_Project_Included_Root2 / MXC_Qty_Project_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_Qty_Top_Plain_Root1 / MXC_Qty_Top_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Qty_Total_Included_Link1 / MXC_Qty_Total_Included_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Qty_TreeKept_Union_Link2 / MXC_Qty_TreeKept_Union_Link2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Qty_Tree_Included_Many2 / MXC_Qty_Tree_Included_Many2_suite / expected_rows	same	same		
+stress::MXC_Ref_Absent_Plain_Link1 / MXC_Ref_Absent_Plain_Link1_suite / expected_rows	F54	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Ref_Compute_Included_Root2 / MXC_Ref_Compute_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_Ref_Counted_Routed_Many2 / MXC_Ref_Counted_Routed_Many2_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_Ref_Differs_Plain_Link1 / MXC_Ref_Differs_Plain_Link1_suite / expected_rows	F54	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Ref_Distinct_Union_Root2 / MXC_Ref_Distinct_Union_Root2_suite / expected_rows	F86	same		
+stress::MXC_Ref_Equals_Union_Same2 / MXC_Ref_Equals_Union_Same2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Ref_Exists_Kept_Many2 / MXC_Ref_Exists_Kept_Many2_suite / expected_rows	same	refused	a class-typed property used as a whole value	
+stress::MXC_Ref_Groups_KeptByDesk_Same1 / MXC_Ref_Groups_KeptByDesk_Same1_suite / expected_rows	F160	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Ref_Project_Included_Many1 / MXC_Ref_Project_Included_Many1_suite / expected_rows	F54	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Ref_Top_Included_Root2 / MXC_Ref_Top_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_Ref_TreeKept_Kept_Root2 / MXC_Ref_TreeKept_Kept_Root2_suite / expected_rows	same	same		
+stress::MXC_Ref_Tree_Union_Many2 / MXC_Ref_Tree_Union_Many2_suite / expected_rows	same	refused	unnamed: execute: MNM graph child 'views': the child class 'mx::two::View' does not compo	
+stress::MXC_Role_Absent_Routed_Same1 / MXC_Role_Absent_Routed_Same1_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Role_Counted_Kept_Many2 / MXC_Role_Counted_Kept_Many2_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_Role_Differs_Routed_Root2 / MXC_Role_Differs_Routed_Root2_suite / expected_rows	same	same		
+stress::MXC_Role_Distinct_KeptByDesk_Link2 / MXC_Role_Distinct_KeptByDesk_Link2_suite / expected_rows	F87	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Role_Equals_Kept_Link2 / MXC_Role_Equals_Kept_Link2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Role_Exists_Kept_Many1 / MXC_Role_Exists_Kept_Many1_suite / expected_rows	same	refused	a class-typed property used as a whole value	
+stress::MXC_Role_Groups_Plain_Root1 / MXC_Role_Groups_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Role_Project_Union_Many1 / MXC_Role_Project_Union_Many1_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Role_TreeKept_Plain_Same2 / MXC_Role_TreeKept_Plain_Same2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Role_Tree_Included_Root1 / MXC_Role_Tree_Included_Root1_suite / expected_rows	same	same		
+stress::MXC_Sliced_Above_Plain_Same2 / MXC_Sliced_Above_Plain_Same2_suite / expected_rows	F162	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Sliced_Absent_KeptByDesk_Same2 / MXC_Sliced_Absent_KeptByDesk_Same2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Sliced_Compute_KeptByDesk_Same1 / MXC_Sliced_Compute_KeptByDesk_Same1_suite / expected_rows	F160	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Sliced_Counted_Kept_Many1 / MXC_Sliced_Counted_Kept_Many1_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_Sliced_Differs_Kept_Same2 / MXC_Sliced_Differs_Kept_Same2_suite / expected_rows	F162	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Sliced_Distinct_Plain_Root1 / MXC_Sliced_Distinct_Plain_Root1_suite / expected_rows	F82	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Sliced_Equals_Union_Same2 / MXC_Sliced_Equals_Union_Same2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Sliced_Exists_Included_Many2 / MXC_Sliced_Exists_Included_Many2_suite / expected_rows	F162	refused	a class-typed property used as a whole value	
+stress::MXC_Sliced_Groups_Plain_Link1 / MXC_Sliced_Groups_Plain_Link1_suite / expected_rows	F162	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Sliced_Project_Kept_Root2 / MXC_Sliced_Project_Kept_Root2_suite / expected_rows	F82	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Sliced_Top_Routed_Root2 / MXC_Sliced_Top_Routed_Root2_suite / expected_rows	F82	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Sliced_Total_Routed_Root2 / MXC_Sliced_Total_Routed_Root2_suite / expected_rows	F82	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Sliced_TreeKept_Union_Link1 / MXC_Sliced_TreeKept_Union_Link1_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Sliced_Tree_Included_Many2 / MXC_Sliced_Tree_Included_Many2_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Slices_Above_KeptByDesk_Link1 / MXC_Slices_Above_KeptByDesk_Link1_suite / expected_rows	F162	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Slices_Absent_Plain_Link1 / MXC_Slices_Absent_Plain_Link1_suite / expected_rows	F162	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Slices_Compute_Included_Same2 / MXC_Slices_Compute_Included_Same2_suite / expected_rows	F162	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Slices_Counted_Plain_Many2 / MXC_Slices_Counted_Plain_Many2_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_Slices_Differs_Included_Same2 / MXC_Slices_Differs_Included_Same2_suite / expected_rows	F162	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Slices_Distinct_Plain_Same1 / MXC_Slices_Distinct_Plain_Same1_suite / expected_rows	F162	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Slices_Equals_Union_Link1 / MXC_Slices_Equals_Union_Link1_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Slices_Exists_Included_Many2 / MXC_Slices_Exists_Included_Many2_suite / expected_rows	F162	refused	a class-typed property used as a whole value	
+stress::MXC_Slices_Groups_Kept_Root2 / MXC_Slices_Groups_Kept_Root2_suite / expected_rows	F162	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Slices_Project_Included_Many2 / MXC_Slices_Project_Included_Many2_suite / expected_rows	F162	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Slices_Top_KeptByDesk_Root1 / MXC_Slices_Top_KeptByDesk_Root1_suite / expected_rows	F162	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Slices_Total_Kept_Root2 / MXC_Slices_Total_Kept_Root2_suite / expected_rows	F162	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Slices_TreeKept_Routed_Root2 / MXC_Slices_TreeKept_Routed_Root2_suite / expected_rows	F162	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Slices_Tree_Included_Many2 / MXC_Slices_Tree_Included_Many2_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Status_Absent_Routed_Link1 / MXC_Status_Absent_Routed_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Status_Compute_Routed_Link1 / MXC_Status_Compute_Routed_Link1_suite / expected_rows	F68	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Status_Counted_Kept_Many1 / MXC_Status_Counted_Kept_Many1_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_Status_Differs_Included_Same2 / MXC_Status_Differs_Included_Same2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Status_Distinct_Union_Link2 / MXC_Status_Distinct_Union_Link2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Status_Equals_Plain_Root1 / MXC_Status_Equals_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Status_Exists_KeptByDesk_Many1 / MXC_Status_Exists_KeptByDesk_Many1_suite / expected_rows	same	refused	a class-typed property used as a whole value	
+stress::MXC_Status_Groups_Routed_Root1 / MXC_Status_Groups_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Status_Project_Plain_Root1 / MXC_Status_Project_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Status_Top_KeptByDesk_Root1 / MXC_Status_Top_KeptByDesk_Root1_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Status_TreeKept_Plain_Link2 / MXC_Status_TreeKept_Plain_Link2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Status_Tree_Union_Many2 / MXC_Status_Tree_Union_Many2_suite / expected_rows	same	refused	unnamed: execute: MNM graph child 'views': the child class 'mx::two::View' does not compo	
+stress::MXC_Tag_Absent_KeptByDesk_Same1 / MXC_Tag_Absent_KeptByDesk_Same1_suite / expected_rows	F160	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Tag_Compute_Routed_Root1 / MXC_Tag_Compute_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Tag_Counted_Plain_Many1 / MXC_Tag_Counted_Plain_Many1_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_Tag_Differs_Plain_Root1 / MXC_Tag_Differs_Plain_Root1_suite / expected_rows	same	same		
+stress::MXC_Tag_Distinct_Routed_Link2 / MXC_Tag_Distinct_Routed_Link2_suite / expected_rows	F54	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tag_Equals_KeptByDesk_Same2 / MXC_Tag_Equals_KeptByDesk_Same2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tag_Exists_Union_Many1 / MXC_Tag_Exists_Union_Many1_suite / expected_rows	F86	refused	a class-typed property used as a whole value	
+stress::MXC_Tag_Groups_Included_Root2 / MXC_Tag_Groups_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_Tag_Project_Included_Many1 / MXC_Tag_Project_Included_Many1_suite / expected_rows	F54	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tag_Top_Union_Same2 / MXC_Tag_Top_Union_Same2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tag_TreeKept_Routed_Root1 / MXC_Tag_TreeKept_Routed_Root1_suite / expected_rows	same	same		
+stress::MXC_Tag_Tree_Kept_Same2 / MXC_Tag_Tree_Kept_Same2_suite / expected_rows	same	refused	unnamed: execute: graph child 'view' of class 'mx::two::Ticket' is mapped as an embedded/	
+stress::MXC_Tripled_Above_Routed_Root2 / MXC_Tripled_Above_Routed_Root2_suite / expected_rows	same	same		
+stress::MXC_Tripled_Absent_Kept_Link2 / MXC_Tripled_Absent_Kept_Link2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tripled_Compute_KeptByDesk_Root1 / MXC_Tripled_Compute_KeptByDesk_Root1_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_Tripled_Counted_Routed_Many1 / MXC_Tripled_Counted_Routed_Many1_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_Tripled_Differs_Routed_Link1 / MXC_Tripled_Differs_Routed_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tripled_Distinct_Routed_Link1 / MXC_Tripled_Distinct_Routed_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tripled_Equals_Included_Link1 / MXC_Tripled_Equals_Included_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tripled_Exists_KeptByDesk_Many1 / MXC_Tripled_Exists_KeptByDesk_Many1_suite / expected_rows	same	refused	a class-typed property used as a whole value	
+stress::MXC_Tripled_Groups_Included_Link2 / MXC_Tripled_Groups_Included_Link2_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tripled_Project_KeptByDesk_Link1 / MXC_Tripled_Project_KeptByDesk_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tripled_Top_Union_Same1 / MXC_Tripled_Top_Union_Same1_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tripled_Total_Plain_Same1 / MXC_Tripled_Total_Plain_Same1_suite / expected_rows	same	same		
+stress::MXC_Tripled_TreeKept_Included_Same2 / MXC_Tripled_TreeKept_Included_Same2_suite / expected_rows	F84	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_Tripled_Tree_KeptByDesk_Link1 / MXC_Tripled_Tree_KeptByDesk_Link1_suite / expected_rows	F84	refused	a model-to-model transform that navigates inside an expression	
+stress::MXC_TypeLower_Absent_Routed_Same1 / MXC_TypeLower_Absent_Routed_Same1_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_TypeLower_Compute_Kept_Same2 / MXC_TypeLower_Compute_Kept_Same2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_TypeLower_Counted_KeptByDesk_Many1 / MXC_TypeLower_Counted_KeptByDesk_Many1_suite / expected_rows	F43	refused	a property lite finds no binding for	
+stress::MXC_TypeLower_Differs_Kept_Same2 / MXC_TypeLower_Differs_Kept_Same2_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_TypeLower_Distinct_Plain_Same1 / MXC_TypeLower_Distinct_Plain_Same1_suite / expected_rows	same	same		
+stress::MXC_TypeLower_Equals_Union_Same2 / MXC_TypeLower_Equals_Union_Same2_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_TypeLower_Exists_Plain_Many2 / MXC_TypeLower_Exists_Plain_Many2_suite / expected_rows	same	refused	a class-typed property used as a whole value	
+stress::MXC_TypeLower_Groups_Routed_Same1 / MXC_TypeLower_Groups_Routed_Same1_suite / expected_rows	F160	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_TypeLower_Project_Union_Many1 / MXC_TypeLower_Project_Union_Many1_suite / expected_rows	F86	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_TypeLower_Top_Included_Root2 / MXC_TypeLower_Top_Included_Root2_suite / expected_rows	same	same		
+stress::MXC_TypeLower_TreeKept_Routed_Link1 / MXC_TypeLower_TreeKept_Routed_Link1_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	
+stress::MXC_TypeLower_Tree_KeptByDesk_Link1 / MXC_TypeLower_Tree_KeptByDesk_Link1_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	
 stress::MXR_DealActivity / MXR_DealActivity_suite / expected_rows	same	same		a5-enum-transformer q-emptiness-over-to-many q-projection
 stress::MXR_DealSide / MXR_DealSide_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
 stress::MXR_DealSideBuys / MXR_DealSideBuys_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
@@ -4491,8 +4703,8 @@ stress::PL13_ConvertibleBondTerms / PL13_ConvertibleBondTerms_suite / expected_r
 stress::PL14_CallOptionStrikes / PL14_CallOptionStrikes_suite / expected_rows	same	same		a5-enum-transformer q-projection
 stress::PL15_HolidayCountView / PL15_HolidayCountView_suite / expected_rows	same	same		composite-pk d7-view q-projection
 stress::PL16_SettlementCycleChain / PL16_SettlementCycleChain_suite / expected_rows	same	same		q-navigation-depth-3 q-projection
-stress::PL17_UnitConversionPair / PL17_UnitConversionPair_suite / expected_rows	same	wrong	a value differs	composite-pk d8-schema q-derived-property q-projection q-qualified-property
-stress::PL18_UnitLabels / PL18_UnitLabels_suite / expected_rows	same	wrong	a value differs	d8-schema q-derived-property q-projection q-qualified-property
+stress::PL17_UnitConversionPair / PL17_UnitConversionPair_suite / expected_rows	same	wrong	ruled: a Float is a double (S20)	composite-pk d8-schema q-derived-property q-projection q-qualified-property
+stress::PL18_UnitLabels / PL18_UnitLabels_suite / expected_rows	same	wrong	ruled: a Float is a double (S20)	d8-schema q-derived-property q-projection q-qualified-property
 stress::PL19_AccountEmbeddedAndKeys / PL19_AccountEmbeddedAndKeys_suite / expected_rows	same	same		a6-embedded composite-pk d3-multi-column-join q-navigation-depth-3 q-projection
 stress::PL1_BucketLadder / PL1_BucketLadder_suite / expected_rows	same	same		a5-enum-transformer q-projection
 stress::PL20_MandateHolder / PL20_MandateHolder_suite / expected_rows	same	same		a6-embedded composite-pk d3-multi-column-join q-projection
@@ -4655,7 +4867,7 @@ stress::REAX_StudentHousing / REAX_StudentHousing_suite / expected_rows	same	sam
 stress::REAX_TimberlandAsset / REAX_TimberlandAsset_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::REAX_TollRoadConcession / REAX_TollRoadConcession_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::REAX_WindFarmAsset / REAX_WindFarmAsset_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
-stress::REGX_All / REGX_All_suite / expected_rows	F58	wrong	a value differs	b6-primarykey q-derived-property q-projection
+stress::REGX_All / REGX_All_suite / expected_rows	F58	wrong	ruled: dateDiff as legend-engine counts (S425)	b6-primarykey q-derived-property q-projection
 stress::REGX_AsicDerivativeReport / REGX_AsicDerivativeReport_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::REGX_CanadianTradeRepositoryReport / REGX_CanadianTradeRepositoryReport_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::REGX_CftcLargeTraderReport / REGX_CftcLargeTraderReport_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
@@ -4668,7 +4880,7 @@ stress::REGX_FrtbMarketRiskReport / REGX_FrtbMarketRiskReport_suite / expected_r
 stress::REGX_HkmaOtcReport / REGX_HkmaOtcReport_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::REGX_LargeExposureReport / REGX_LargeExposureReport_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::REGX_LeverageRatioReport / REGX_LeverageRatioReport_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
-stress::REGX_LiquidityCoverageReport / REGX_LiquidityCoverageReport_suite / expected_rows	F58	wrong	a value differs	b2-filter q-derived-property q-projection
+stress::REGX_LiquidityCoverageReport / REGX_LiquidityCoverageReport_suite / expected_rows	F58	wrong	ruled: dateDiff as legend-engine counts (S425)	b2-filter q-derived-property q-projection
 stress::REGX_MasOtcReport / REGX_MasOtcReport_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::REGX_MifidTradeReport / REGX_MifidTradeReport_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::REGX_MifidTransactionReport / REGX_MifidTransactionReport_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
@@ -4948,15 +5160,15 @@ stress::SP_defTradeExceptionEmpty / SP_defTradeExceptionEmpty_suite / expected_r
 stress::SP_defTradeGroup / SP_defTradeGroup_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-derived-property q-groupby q-navigation-depth-3 q-projection q-qualified-property q-query-filter
 stress::SP_defYieldCurveCount / SP_defYieldCurveCount_suite / expected_rows	same	same		a10-src-tgt-ids a5-enum-transformer a6-embedded b6-primarykey c5-local-property composite-pk q-count-over-to-many q-derived-property q-projection q-query-filter
 stress::SP_defYieldCurveEmpty / SP_defYieldCurveEmpty_suite / expected_rows	same	same		a10-src-tgt-ids a5-enum-transformer a6-embedded b6-primarykey c5-local-property composite-pk q-derived-property q-emptiness-over-to-many q-projection q-query-filter
-stress::SRCX_All / SRCX_All_suite / expected_rows	same	wrong	a value differs	b6-primarykey q-derived-property q-projection
+stress::SRCX_All / SRCX_All_suite / expected_rows	same	wrong	ruled: a Float is a double (S20)	b6-primarykey q-derived-property q-projection
 stress::SRCX_AuctionPriceSource / SRCX_AuctionPriceSource_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::SRCX_BenchmarkFixingSource / SRCX_BenchmarkFixingSource_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::SRCX_BrokerQuoteSource / SRCX_BrokerQuoteSource_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::SRCX_ClearingHouseSettlementSource / SRCX_ClearingHouseSettlementSource_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::SRCX_ConsensusServiceSource / SRCX_ConsensusServiceSource_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
-stress::SRCX_ConsolidatedTapeSource / SRCX_ConsolidatedTapeSource_suite / expected_rows	same	wrong	a value differs	b2-filter q-derived-property q-projection
+stress::SRCX_ConsolidatedTapeSource / SRCX_ConsolidatedTapeSource_suite / expected_rows	same	wrong	ruled: a Float is a double (S20)	b2-filter q-derived-property q-projection
 stress::SRCX_EvaluatedPriceSource / SRCX_EvaluatedPriceSource_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
-stress::SRCX_ExchangeFeedSource / SRCX_ExchangeFeedSource_suite / expected_rows	same	wrong	a value differs	b2-filter q-derived-property q-projection
+stress::SRCX_ExchangeFeedSource / SRCX_ExchangeFeedSource_suite / expected_rows	same	wrong	ruled: a Float is a double (S20)	b2-filter q-derived-property q-projection
 stress::SRCX_ExecutableQuoteSource / SRCX_ExecutableQuoteSource_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::SRCX_InternalMarkSource / SRCX_InternalMarkSource_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::SRCX_IpvAdjustedSource / SRCX_IpvAdjustedSource_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
@@ -5388,7 +5600,7 @@ stress::TP_ValueDate_Lt_Root / TP_ValueDate_Lt_Root_suite / expected_rows	same	s
 stress::TP_ValueDate_Ne_Hop / TP_ValueDate_Ne_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TP_ValueDate_Ne_Root / TP_ValueDate_Ne_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_AndNotOr_Hop / TQ_AndNotOr_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_AndNotOr_Root / TQ_AndNotOr_Root_suite / expected_rows	F64	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_AndNotOr_Root / TQ_AndNotOr_Root_suite / expected_rows	F64	wrong	ruled: == over an absent value as legend-engine's (differences, item 28)	a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_AndOrNot_Hop / TQ_AndOrNot_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_AndOrNot_Root / TQ_AndOrNot_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_EmptyOr_Hop / TQ_EmptyOr_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
@@ -5415,8 +5627,8 @@ stress::TQ_NotNot_Hop / TQ_NotNot_Hop_suite / expected_rows	same	same		a5-enum-t
 stress::TQ_NotNot_Root / TQ_NotNot_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotOrNe_Hop / TQ_NotOrNe_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotOrNe_Root / TQ_NotOrNe_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_NotOr_Hop / TQ_NotOr_Hop_suite / expected_rows	F64	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_NotOr_Root / TQ_NotOr_Root_suite / expected_rows	F64	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_NotOr_Hop / TQ_NotOr_Hop_suite / expected_rows	F64	wrong	ruled: == over an absent value as legend-engine's (differences, item 28)	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_NotOr_Root / TQ_NotOr_Root_suite / expected_rows	F64	wrong	ruled: == over an absent value as legend-engine's (differences, item 28)	a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_OrAnd_Hop / TQ_OrAnd_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_OrAnd_Root / TQ_OrAnd_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_OrNe_Hop / TQ_OrNe_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
@@ -5812,7 +6024,7 @@ stress::VF_FirstSecondOfMinute / VF_FirstSecondOfMinute_suite / expected_rows	sa
 stress::VF_Floor / VF_Floor_suite / expected_rows	F71	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::VF_Greatest / VF_Greatest_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::VF_Hour / VF_Hour_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::VF_IndexOf / VF_IndexOf_suite / expected_rows	F72	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::VF_IndexOf / VF_IndexOf_suite / expected_rows	F72	wrong	ruled: indexOf and substring as legend-engine's (differences, item 1)	a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::VF_IsAlphaNumeric / VF_IsAlphaNumeric_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::VF_JaroWinklerSimilarity / VF_JaroWinklerSimilarity_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::VF_Least / VF_Least_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
@@ -6012,7 +6224,7 @@ stress::VN_FirstSecondOfMinute / VN_FirstSecondOfMinute_suite / expected_rows	sa
 stress::VN_Floor / VN_Floor_suite / expected_rows	F71	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_Greatest / VN_Greatest_suite / expected_rows	F68	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_Hour / VN_Hour_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
-stress::VN_IndexOf / VN_IndexOf_suite / expected_rows	F72	wrong	a value differs	a5-enum-transformer b6-primarykey q-projection
+stress::VN_IndexOf / VN_IndexOf_suite / expected_rows	F72	wrong	ruled: indexOf and substring as legend-engine's (differences, item 1)	a5-enum-transformer b6-primarykey q-projection
 stress::VN_IsAlphaNumeric / VN_IsAlphaNumeric_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_JaroWinklerSimilarity / VN_JaroWinklerSimilarity_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_Least / VN_Least_suite / expected_rows	F68	same		a5-enum-transformer b6-primarykey q-projection
@@ -6048,7 +6260,7 @@ stress::VN_RepeatString / VN_RepeatString_suite / expected_rows	same	same		a5-en
 stress::VN_Replace / VN_Replace_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_ReverseString / VN_ReverseString_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_Right / VN_Right_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
-stress::VN_Round / VN_Round_suite / expected_rows	F73	wrong	a value differs	a5-enum-transformer b6-primarykey q-projection
+stress::VN_Round / VN_Round_suite / expected_rows	F73	wrong	ruled: round as legend-engine rounds (S422)	a5-enum-transformer b6-primarykey q-projection
 stress::VN_Rpad / VN_Rpad_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_Rtrim / VN_Rtrim_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VN_Second / VN_Second_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
@@ -6130,7 +6342,7 @@ stress::VP_FirstSecondOfMinute / VP_FirstSecondOfMinute_suite / expected_rows	sa
 stress::VP_Floor / VP_Floor_suite / expected_rows	F71	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_Greatest / VP_Greatest_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_Hour / VP_Hour_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
-stress::VP_IndexOf / VP_IndexOf_suite / expected_rows	F72	wrong	a value differs	a5-enum-transformer b6-primarykey q-projection
+stress::VP_IndexOf / VP_IndexOf_suite / expected_rows	F72	wrong	ruled: indexOf and substring as legend-engine's (differences, item 1)	a5-enum-transformer b6-primarykey q-projection
 stress::VP_IsAlphaNumeric / VP_IsAlphaNumeric_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_JaroWinklerSimilarity / VP_JaroWinklerSimilarity_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_Least / VP_Least_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
@@ -6166,7 +6378,7 @@ stress::VP_RepeatString / VP_RepeatString_suite / expected_rows	same	same		a5-en
 stress::VP_Replace / VP_Replace_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_ReverseString / VP_ReverseString_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_Right / VP_Right_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
-stress::VP_Round / VP_Round_suite / expected_rows	F73	wrong	a value differs	a5-enum-transformer b6-primarykey q-projection
+stress::VP_Round / VP_Round_suite / expected_rows	F73	wrong	ruled: round as legend-engine rounds (S422)	a5-enum-transformer b6-primarykey q-projection
 stress::VP_Rpad / VP_Rpad_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_Rtrim / VP_Rtrim_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
 stress::VP_Second / VP_Second_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection
@@ -6229,7 +6441,7 @@ stress::VT_DenseRank / VT_DenseRank_suite / expected_rows	same	same		a5-enum-tra
 stress::VT_Distinct / VT_Distinct_suite / expected_rows	same	same		a5-enum-transformer q-projection
 stress::VT_Drop / VT_Drop_suite / expected_rows	same	same		a5-enum-transformer q-projection
 stress::VT_Extend / VT_Extend_suite / expected_rows	same	same		a5-enum-transformer q-projection
-stress::VT_ExtendString / VT_ExtendString_suite / expected_rows	F37	wrong	a value differs	a5-enum-transformer q-projection
+stress::VT_ExtendString / VT_ExtendString_suite / expected_rows	F37	wrong	ruled: indexOf and substring as legend-engine's (differences, item 1)	a5-enum-transformer q-projection
 stress::VT_JoinInner / VT_JoinInner_suite / expected_rows	same	same		a5-enum-transformer q-projection
 stress::VT_JoinLeft / VT_JoinLeft_suite / expected_rows	same	same		a5-enum-transformer q-projection
 stress::VT_Limit / VT_Limit_suite / expected_rows	same	same		a5-enum-transformer q-projection
