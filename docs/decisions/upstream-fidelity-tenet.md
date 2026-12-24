@@ -52,10 +52,11 @@ difference is decides where it lives:
   before.
 - **Not a bug:** it is legend-engine's meaning. Code of the `engine` edition keeps legend-engine's answer, held in the
   edition (the type-checker's `compiler.spec.edition`, as [the edition's ruling](six-tenets-and-the-edition.md) says);
-  code of the `lite` and `pure` editions keeps Pure's.
+  code of the `lite` and `pure` editions keeps Pure's. The difference is a register row all the same, with each
+  edition's answer.
 
 Rows ruled before this date stand.
 
-The first cases under it: a calculation over a navigation that reaches nothing (#524) is a bug, so Pure's answer in
-every edition; a built-in called under a platform package that is not its own (#511) is not, so the `engine` edition is
-to accept it (not built yet).
+The first cases under it: a `map` over a value read through a navigation to many that reaches nothing (#524) is a bug,
+so Pure's answer in every edition; a built-in called under a platform package that is not its own (#511) is not, so the
+`engine` edition is to accept it (not built yet).
