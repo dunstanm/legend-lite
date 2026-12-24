@@ -57,10 +57,13 @@ class TableIsOneValueTest {
         }
     }
 
-    /** A generic function, apart from the model: legend-engine's grammar reads no type parameter on a function. */
-    private static final String PICK = """
+    /** Functions apart from the model: legend-engine's grammar reads no type parameter on a function. */
+    private static final String GENERIC = """
             ###Pure
             function nd::pick<T>(x: T[*]): T[0..1] { $x->first() }
+            function nd::pick2<T>(x: T[*]): T[0..1] { $x->nd::pick() }
+            function nd::cnt<T>(x: T[*]): Integer[1] { $x->first()->size() }
+            function nd::rowsof(x: meta::pure::tds::TabularDataSet[1]): meta::pure::tds::TDSRow[*] { $x.rows }
             """;
 
     private String rows(String query) {
@@ -107,12 +110,11 @@ class TableIsOneValueTest {
     @Test
     void itIsTheTableHoweverTheCallIsReached() {
         for (String table : TABLES) {
-            assertEquals("[[a], [b], [c]]", rows(MODEL + PICK, table + "->nd::pick()"), table);
+            assertEquals("[[a], [b], [c]]", rows(MODEL + GENERIC, table + "->nd::pick()"), table);
             assertEquals("[[a], [b], [c]]", rows("{|let i = 0; " + table + "->at($i);}"), table);
             assertEquals("[[a], [b], [c]]", rows("{|let t = " + table + "; $t->first();}"), table);
         }
         // and its rows' first is one row, reached the same ways
-        assertEquals("[[a]]", rows(MODEL + PICK, TABLES.get(0) + ".rows->nd::pick()"));
         assertEquals("[[a]]", rows("{|let r = " + TABLES.get(0) + ".rows; $r->first();}"));
         assertEquals("[[b]]", rows("{|let i = 1; " + TABLES.get(0) + ".rows->at($i);}"));
     }
@@ -127,5 +129,44 @@ class TableIsOneValueTest {
             }
             assertEquals("[[b]]", rows(table + "->slice(1, 2)"));
         }
+    }
+
+    /** A table's rows are many however they are handed on: a pick of theirs is one row, and its size is one. */
+    @Test
+    void itsRowsStayRowsHoweverTheyAreHandedOn() {
+        for (String table : TABLES) {
+            for (String row : List.of(table + ".rows->nd::pick()", "{|let r = " + table + ".rows; $r->nd::pick();}",
+                    table + ".rows->nd::pick2()")) {
+                assertEquals("[[a]]", rows(MODEL + GENERIC, row), row);
+            }
+            assertEquals("[[a], [b], [c]]", rows(MODEL + GENERIC, table + "->nd::pick2()"), table);
+            for (String one : List.of(".rows->nd::cnt()", ".rows->nd::pick()->size()", ".rows->first()->size()",
+                    ".rows->at(1)->size()")) {
+                assertEquals("[[1]]", rows(MODEL + GENERIC, table + one), table + one);
+            }
+            assertEquals("[[false]]", rows(table + ".rows->first()->isEmpty()"), table);
+            assertEquals("[[b]]", rows(table + ".rows->filter(r|$r.k != 'a')->first()"), table);
+            assertEquals("[[3]]", rows(table + ".rows->distinct()->size()"), table);
+        }
+        String handedOn = TABLES.get(0) + "->nd::rowsof()";
+        assertEquals("[[a]]", rows(MODEL + GENERIC, "{|let r = " + handedOn + "; $r->nd::pick();}"));
+        assertEquals("[[1]]", rows(MODEL + GENERIC, handedOn + "->nd::cnt()"));
+    }
+
+    /** A mapping's function is code too: the class it maps has the whole table's rows. */
+    @Test
+    void itIsTheTableInAMappingsFunction() {
+        String model = MODEL + """
+                ###Pure
+                Class nd::Rel { k: String[1]; }
+                function nd::whole(): meta::pure::metamodel::relation::Relation<Any>[1] { #>{nd::DB.T}#->select(~[K])->first()->toOne() }
+                ###Mapping
+                Mapping nd::OfAFunction ( nd::Rel: Relation { ~func nd::whole():Relation<Any>[1] k: K } )
+                ###Runtime
+                Runtime nd::RelRT { mappings: [ nd::OfAFunction ]; connections: [ nd::DB: [ env: nd::Conn ] ]; }
+                """;
+        assertEquals("[[a], [b], [c]]", Lean.run(model, "nd::Rel.all()->project([d|$d.k], ['k'])", "nd::RelRT", connection)
+                .rows().toString());
+        assertEquals("[[3]]", Lean.run(model, "nd::Rel.all()->size()", "nd::RelRT", connection).rows().toString());
     }
 }

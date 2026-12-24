@@ -422,7 +422,7 @@ own_corpus.matched:src/test/java/com/legend/integration/StreamingIntegrationTest
 
 own_corpus.matched:src/test/java/com/legend/integration/SubclassSetLineIntegrationTest.java	13
 
-own_corpus.matched:src/test/java/com/legend/integration/TableIsOneValueTest.java	5
+own_corpus.matched:src/test/java/com/legend/integration/TableIsOneValueTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/integration/TdsContainsIntegrationTest.java	5
 

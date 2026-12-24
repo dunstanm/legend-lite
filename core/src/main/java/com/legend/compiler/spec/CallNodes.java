@@ -7,7 +7,11 @@ import com.legend.builtin.Pure;
 import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedCInteger;
+import com.legend.compiler.spec.typed.TypedLimit;
 import com.legend.compiler.spec.typed.TypedNativeCall;
+import com.legend.compiler.spec.typed.TypedPropertyAccess;
+import com.legend.compiler.spec.typed.TypedSlice;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.platform.ImplementationTable;
@@ -60,31 +64,53 @@ final class CallNodes {
                 : new TypedUserCall(chosen, args, out, pos);
     }
 
-    /** {@code n}, or the table it picks the one value of: a table is one value, not its rows, so its {@code first()},
-     *  {@code head()}, {@code last()} and {@code at(0)} are the table, and no other place of it is in range.
-     *  ({@code $tds.rows} is the rows, many.) The call's own type says which it picks, a table or a row: the
-     *  type-checker gave it its collection's element type. Asked once every function the query reaches is inlined:
-     *  a call written in a generic function has its type, and a place held in a {@code let} its number, only then. */
-    static TypedSpec ofOneTable(TypedSpec n) {
-        if (!(n instanceof TypedNativeCall call) || call.args().isEmpty() || !Type.isRelation(call.info().type())
-                || !Type.oneTable(call.args().get(0).info())) {
+    /** {@code n}, or, where it picks one value of a table or of its rows, what it picks. A table is one value, not its
+     *  rows, so its {@code first()}, {@code head()}, {@code last()} and {@code at(0)} are the table, and no other place
+     *  of it is in range. Its rows are its {@code .rows} view, many: a pick of theirs is the cut to that row, written
+     *  as the cut, so it stays a row's when the view is read as its table ({@link #rowsAsTheirTable}). Asked where the
+     *  arguments are final, once the functions are inlined: only then has a call written in a generic function what it
+     *  was handed, and a place held in a {@code let} its number. */
+    static TypedSpec picked(TypedSpec n) {
+        if (!(n instanceof TypedNativeCall call) || call.args().isEmpty()
+                || !Type.relationValued(call.args().get(0).info())) {
             return n;
         }
-        TypedSpec table = call.args().get(0);
+        TypedSpec of = call.args().get(0);
+        boolean table = Type.isRelation(of.info().type());
+        if (table && !Type.oneTable(of.info())) {
+            return n;
+        }
         com.legend.model.FunctionId id = call.callee().id();
-        if (call.args().size() == 1 && (Pure.AT_COLLECTION_FIRST.contains(id) || Pure.AT_COLLECTION_HEAD.contains(id)
-                || Pure.AT_COLLECTION_LAST.contains(id))) {
-            return table;
+        boolean first = call.args().size() == 1
+                && (Pure.AT_COLLECTION_FIRST.contains(id) || Pure.AT_COLLECTION_HEAD.contains(id));
+        if (first || table && call.args().size() == 1 && Pure.AT_COLLECTION_LAST.contains(id)) {
+            return table ? of : new TypedLimit(of, number(1), call.info());
         }
         if (call.args().size() == 2 && Pure.AT_COLLECTION_AT.contains(id)
-                && call.args().get(1) instanceof com.legend.compiler.spec.typed.TypedCInteger place) {
-            if (place.value().longValue() == 0) {
-                return table;
+                && call.args().get(1) instanceof TypedCInteger at) {
+            long place = at.value().longValue();
+            if (!table) {
+                return new TypedSlice(of, number(place), number(place + 1), call.info(), TypedSlice.OF_A_RELATION);
             }
-            throw new com.legend.error.TypeInferenceException("at(" + place.value() + ") of a table: a table is one"
-                    + " value, so at(0) is the table and no other place is in range (its rows are its .rows, and"
-                    + " slice(" + place.value() + ", " + (place.value().longValue() + 1) + ") cuts to that row)");
+            if (place != 0) {
+                throw new com.legend.error.TypeInferenceException("at(" + place + ") of a table: a table is one value, so"
+                        + " at(0) is the table and no other place is in range (its rows are its .rows, and slice(" + place
+                        + ", " + (place + 1) + ") cuts to that row)");
+            }
+            return of;
         }
         return n;
+    }
+
+    private static TypedSpec number(long n) {
+        return new TypedCInteger(n, ExprType.one(Type.Primitive.INTEGER));
+    }
+
+    /** {@code n}, or its table where it is a table's {@code .rows} view: once each pick is what it picks
+     *  ({@link #picked}), what reads the rows reads the table's. */
+    static TypedSpec rowsAsTheirTable(TypedSpec n) {
+        return n instanceof TypedPropertyAccess view
+                && view.property().equals(com.legend.compiler.element.type.PlatformTypes.ROWS_MARKER)
+                && Type.isRelation(view.source().info().type()) ? view.source() : n;
     }
 }
