@@ -397,10 +397,9 @@ public final class KnowledgeLayer {
         if (cd == null || visited != null && !visited.add(cd.qualifiedName())) {
             return null;
         }
-        for (ClassDefinition.PropertyDefinition p : cd.properties()) {
-            if (p.name().equals(name)) {
-                return p.type();
-            }
+        ClassDefinition.PropertyDefinition own = ownProperty(cd, name);
+        if (own != null) {
+            return own.type();
         }
         TypeExpression assoc = model.findAssociationProperty(cd.qualifiedName(), name).orElse(null);
         if (assoc != null) {
@@ -422,6 +421,41 @@ public final class KnowledgeLayer {
         }
         return null;
     }
+
+    /** The property {@code cd} itself declares under {@code name}, the first of that name, or null. A class of many
+     *  properties is asked through an index of its names, made at its first lookup: a mapping asks once or more a
+     *  line, and a scan of the class's properties for each made a wide class's mapping cost the square of its
+     *  width. */
+    private ClassDefinition.@com.legend.base.Nullable PropertyDefinition ownProperty(ClassDefinition cd, String name) {
+        List<ClassDefinition.PropertyDefinition> properties = cd.properties();
+        if (properties.size() <= SCANNED) {
+            for (ClassDefinition.PropertyDefinition p : properties) {
+                if (p.name().equals(name)) {
+                    return p;
+                }
+            }
+            return null;
+        }
+        Map<String, ClassDefinition.PropertyDefinition> byName;
+        synchronized (ownProperties) {
+            byName = ownProperties.get(cd);
+            if (byName == null) {
+                byName = new java.util.HashMap<>();
+                for (ClassDefinition.PropertyDefinition p : properties) {
+                    byName.putIfAbsent(p.name(), p);
+                }
+                ownProperties.put(cd, byName);
+            }
+        }
+        return byName.get(name);
+    }
+
+    /** The most properties a class is scanned for a name over, rather than indexed. */
+    private static final int SCANNED = 8;
+
+    /** {@link #ownProperty}'s index, by the class's definition itself. */
+    private final Map<ClassDefinition, Map<String, ClassDefinition.PropertyDefinition>> ownProperties =
+            new java.util.IdentityHashMap<>();
 
     /** The classes a walk up from {@code cd} has been to: {@code visited}, or, on the walk's first climb (null),
      *  a set of {@code cd} alone. A walk that finds its answer on the class it starts on builds no set: asked once a
@@ -450,10 +484,9 @@ public final class KnowledgeLayer {
         if (cd == null || visited != null && !visited.add(cd.qualifiedName())) {
             return null;
         }
-        for (ClassDefinition.PropertyDefinition p : cd.properties()) {
-            if (p.name().equals(name)) {
-                return p;
-            }
+        ClassDefinition.PropertyDefinition own = ownProperty(cd, name);
+        if (own != null) {
+            return own;
         }
         if (cd.superClasses().isEmpty()) {
             return null;

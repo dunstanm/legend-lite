@@ -4154,6 +4154,12 @@ stress_layout(
 
 # the committed layout (core/stress.bzl as JSON), read by the corpus generators; and the files legend-lite builds no
 # model from, which //scripts/corpus:trading_model leaves out as StressCorpus does
+# the features a refusal may name, held to the parity catalog by //scripts/corpus:refusals_test
+exports_files(
+    ["src/main/java/com/legend/error/CatalogFeature.java"],
+    visibility = ["//scripts/corpus:__pkg__"],
+)
+
 exports_files(
     [
         "src/test/java/com/legend/integration/StressExclusions.java",
