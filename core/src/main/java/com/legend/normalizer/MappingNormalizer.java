@@ -479,7 +479,8 @@ public final class MappingNormalizer {
                                         declaredPrimaryKeyColumns(cm),
                                         cm instanceof ClassMapping.Inheritance,
                                         ledger.operationMembers.getOrDefault(
-                                                ResolvedMapping.idOf(cm), List.of()))
+                                                ResolvedMapping.idOf(cm), List.of()),
+                            cm instanceof ClassMapping.Union merged && merged.merge())
                                 : new MappingDefinition.ClassBinding.Pure(
                                         cm.className(), cm.setId(),
                                         cm.extendsSetId(), /*root*/ false,
@@ -547,7 +548,8 @@ public final class MappingNormalizer {
                             declaredPrimaryKeyColumns(cm),
                             cm instanceof ClassMapping.Inheritance,
                             ledger.operationMembers.getOrDefault(
-                                    ResolvedMapping.idOf(cm), List.of()))
+                                    ResolvedMapping.idOf(cm), List.of()),
+                            cm instanceof ClassMapping.Union merged && merged.merge())
                     : new MappingDefinition.ClassBinding.Pure(
                             cm.className(), cm.setId(), cm.extendsSetId(),
                             cm.root(), fn.qualifiedName(),
@@ -1138,10 +1140,9 @@ public final class MappingNormalizer {
                         false, false));
                 continue;
             }
-            if (c.binding() != null) {
-                // read through an external format's Binding (legend-engine's transformer): lite reads through none
-                // yet, so the property is left out of the instance and a query that reads it is refused; the
-                // binding's rule is the record's (MappingReferences.relationColumns)
+            String bound = BoundDocument.readClass(ownerClassFqn, c.property(), c.binding(), model);
+            if (c.binding() != null && bound == null) {
+                // not read yet: left out of the instance, so a query that reads it is refused
                 continue;
             }
             // a ROW-EXPRESSION binding (explicit-src form) rebinds $src to THIS row
@@ -1155,7 +1156,8 @@ public final class MappingNormalizer {
                 read = translateEnumeratedSource(c.property(), c.enumMappingId(),
                         read, md, ownerClassFqn, model);
             }
-            fields.put(c.property(), new KeyExpression(read, false, false));
+            fields.put(c.property(), new KeyExpression(
+                    bound == null ? read : BoundDocument.instance(bound, read, model), false, false));
         }
     }
 
@@ -2233,15 +2235,11 @@ public final class MappingNormalizer {
             if (p.droppedRoutedProps.contains(pm.propertyName())) {
                 continue;   // dropped route: no binding (loud at demand)
             }
-            if (pm.binding() != null) {
-                // read through a Binding: the column holds the class's text, which lite decodes through none yet
-                // (register S1), so the set leaves the property out, as a relation function's set does, and a query
-                // that reads it is refused (PR #407's second audit, S-b: the column was read into the class's
-                // property, which lite's edition refused at compile, a gap of lite's failing a compile)
-                continue;
+            if (notReadThroughItsBinding(pm, rcm.className(), !rcm.groupBy().isEmpty(), model)) {
+                continue;   // left out of the instance, so a query that reads it is refused
             }
             CtorField cf = translatePmToField(pm, rowBind, tableScope, mainTable, p,
-                    rcm.className(), md, model, !rcm.groupBy().isEmpty());
+                    rcm.className(), md, model, grouped);
             again = putField(fields, again, rcm.propertyMappings(), pm, cf, rcm.className(), model);
         }
         return new RelationalParts(p.expr, rowBind, fields, again);
@@ -2415,18 +2413,49 @@ public final class MappingNormalizer {
 
     private record CtorField(String name, ValueSpecification value, boolean isLocal) {}
 
+    /** Whether {@code pm} has a Binding lite does not read its property through ({@link BoundDocument}). */
+    private static boolean notReadThroughItsBinding(PropertyMapping pm, String owner, boolean grouped,
+            ModelBuilder model) {
+        return pm.binding() != null
+                && (grouped || BoundDocument.readClass(owner, pm.propertyName(), pm.binding(), model) == null);
+    }
+
     private static CtorField translatePmToField(PropertyMapping pm, Variable rowBind,
                                                Map<String, ValueSpecification> tableScope,
                                                String defaultTable, Pipeline pipeline,
                                                String ownerClassFqn, ResolvedMapping md,
                                                ModelBuilder model,
                                                boolean underGroupBy) {
+        CtorField read = readField(pm, rowBind, tableScope, defaultTable, pipeline, ownerClassFqn, md, model,
+                underGroupBy);
+        String bound = BoundDocument.readClass(ownerClassFqn, pm.propertyName(), pm.binding(), model);
+        return bound == null ? read
+                : new CtorField(read.name(), BoundDocument.instance(bound, read.value(), model), read.isLocal());
+    }
+
+    private static CtorField readField(PropertyMapping pm, Variable rowBind,
+                                               Map<String, ValueSpecification> tableScope,
+                                               String defaultTable, Pipeline pipeline,
+                                               String ownerClassFqn, ResolvedMapping md,
+                                               ModelBuilder model,
+                                               boolean underGroupBy) {
         // Under ~groupBy, every PM (key-matching or aggregate) reads
-        // from the post-groupBy row by its own property name (the
-        // groupBy/agg ColSpec was named after the PM).
+        // from the post-groupBy row by its grouped column (a navigation
+        // by its slot); an enumeration's holds its code, decoded here. A
+        // line that is neither a key nor an aggregate has no column: it
+        // reads one of its own name, which the typer refuses on it.
         if (underGroupBy) {
-            return new CtorField(pm.propertyName(),
-                    new AppliedProperty(rowBind, pm.propertyName()), false);
+            ValueSpecification read = new AppliedProperty(rowBind,
+                    pipeline.groupedColumns.getOrDefault(pm.propertyName(), pm.propertyName()));
+            return new CtorField(pm.propertyName(), switch (pm) {
+                case PropertyMapping.EnumeratedColumn ec -> translateEnumeratedSource(
+                        ec.propertyName(), ec.enumMappingId(), read, md, ownerClassFqn, model);
+                case PropertyMapping.EnumeratedExpression ee -> translateEnumeratedSource(
+                        ee.propertyName(), ee.enumMappingId(), read, md, ownerClassFqn, model);
+                case PropertyMapping.JoinTerminalColumn jtc when jtc.enumMapped() -> translateEnumeratedSource(
+                        jtc.propertyName(), jtc.enumMappingId(), read, md, ownerClassFqn, model);
+                default -> read;
+            }, false);
         }
         return switch (pm) {
             case PropertyMapping.EnumeratedExpression ee -> new CtorField(ee.propertyName(),
@@ -2535,6 +2564,9 @@ public final class MappingNormalizer {
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
         Map<String, KeyExpression> again = Map.of();
         for (PropertyMapping sub : subPms) {
+            if (notReadThroughItsBinding(sub, innerFqn, false, model)) {
+                continue;
+            }
             // Join sub-PMs read the slot Pass 1 hoisted into the TOP
             // pipeline (the embedded instance shares the owner's row) —
             // translatePmToField's Join arm resolves it via innerFqn.

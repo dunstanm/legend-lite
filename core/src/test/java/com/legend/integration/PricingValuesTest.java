@@ -46,6 +46,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
     private static final double DELTA_TOLERANCE = 1e-6;
     /** Rounding, over a book of a thousand million. */
     private static final double SCENARIO_TOLERANCE = 1e-5;
+    /** The book and the currency whose one cashflow was paid before every market's day. */
+    private static final String ALL_PAID = "RATES|CHF";
 
     private static final String VALUATIONS = "#>{risk_core::Store.RSK_VALUATION}#";
     private static final String TRADES = "#>{trade_capture::Store.TC_TRADE}#";
@@ -260,6 +262,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A calendar with a day twice|FIXED|DUPLICATE_KEY|DOUBLED has a day twice, or two open days with one number
             A calendar with no days|FIXED|MISSING_CALENDAR_DAY|TOKYO has no days
             A calendar with one day lost and one twice|FIXED|MISSING_CALENDAR_DAY|MUDDLED leaves out a day
+            A cashflow not counted|A cashflow not counted|MISSING_TERMS|A cashflow not counted counts 1 rows and has 2
+            A cashflow twice|A cashflow twice|DUPLICATE_KEY|A cashflow twice has a cashflow twice
             A contract of no rows|A contract of no rows|MISSING_TERMS|A contract of no rows counts 0 rows and has 0
             A convention not known|FIXED|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
             A currency with no curve|FIXED|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
@@ -276,15 +280,16 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A kind not known|FIXED|INVALID_PAYOUT|its kind, OPTION, is not on the list
             A leg lost and a paid one twice|AMOUNT|DUPLICATE_KEY|it is there twice, or its terms are
             A leg lost and one twice|FIXED|DUPLICATE_KEY|it is there twice, or its terms are
-            A leg lost and terms twice|FIXED|DUPLICATE_KEY|it is there twice, or its terms are
+            A leg lost and terms twice|A leg lost and terms twice|MISSING_TERMS|A leg lost and terms twice counts 2 rows and has 1
             A leg lost|A leg lost|MISSING_TERMS|A leg lost counts 2 rows and has 1
             A leg twice|A leg twice|MISSING_TERMS|A leg twice counts 1 rows and has 2
-            A lookback|FLOATING|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
+            A lookback|FLOATING|UNPRICED_TERMS|its overnight rate has a lookback with no shift, or a lock-out
             A method not known|FLOATING|INVALID_PAYOUT|its overnight method is not on the list: DOUBLED
             A payment no curve reaches|FEE|INVALID_TRADE|it is due after 2173, which no curve reaches
             A payment with no curve|FEE|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
             A price and no payment|A price and no payment|MISSING_PAYMENT|it has a price and no payment
             A quantity below zero|A quantity below zero|INVALID_TRADE|its quantity is below 0
+            A shift over no days|FLOATING|INVALID_PAYOUT|its shift leaves a period no days to read its rate over
             A side not known|A side not known|INVALID_TRADE|its side is not one trade-capture knows
             A status not known|A status not known|INVALID_TRADE|its status is not one trade-capture knows
             A term the tables do not hold|A term the tables do not hold|UNPRICED_TERMS|A term the tables do not hold has a term the tables do not hold
@@ -302,7 +307,40 @@ class PricingValuesTest extends AbstractDatabaseTest {
             An overnight fixing missing|FLOATING|MISSING_FIXING|USD-FED-FUNDS on 2026-11-27
             An overnight fixing there twice today|FLOATING|DUPLICATE_KEY|USD-SPLIT has two fixings on 2026-12-21
             An overnight fixing there twice|FLOATING|DUPLICATE_KEY|USD-FED-FUNDS has two fixings on 2026-10-15
-            Booked cashflows|Booked cashflows|UNPRICED_TERMS|Booked cashflows has booked cashflows
+            Booked in many wrong ways|CURRENCY WITH NO CURVE|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
+            Booked in many wrong ways|CURRENCY WITH TWO|DUPLICATE_KEY|the model has two curves for SEK under EUR_ESTR
+            Booked in many wrong ways|DUE TOO LATE|INVALID_CASHFLOW|number 1 is due after 2173, which no curve reaches
+            Booked in many wrong ways|ENDS AS IT STARTS|INVALID_CASHFLOW|number 1 has dates out of order
+            Booked in many wrong ways|FIXED AND A SPREAD|INVALID_CASHFLOW|number 1 has both a fixed rate and a spread
+            Booked in many wrong ways|FIXED TWICE|DUPLICATE_KEY|EUR-SPLIT has two fixings on 2026-10-06
+            Booked in many wrong ways|FLOATING AND FIXED|INVALID_CASHFLOW|number 1 has both a fixed rate and a spread
+            Booked in many wrong ways|HUGE THE OTHER WAY|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|HUGE|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|INDEX HALF STATED|MISSING_RATE_INDEX|EUR-ODD leaves out a convention, or names one that is not on the list
+            Booked in many wrong ways|INDEX NOT KNOWN|MISSING_RATE_INDEX|EUR-NONE has no conventions
+            Booked in many wrong ways|INDEX WITH NO CURVE|MISSING_INDEX_BINDING|the model has no curve for EUR-UNBOUND under EUR_ESTR
+            Booked in many wrong ways|INDEX WITH TWO|DUPLICATE_KEY|the model has two curves for EUR-FORKED under EUR_ESTR
+            Booked in many wrong ways|ITS SECOND|INVALID_CASHFLOW|number 2 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|KIND|INVALID_CASHFLOW|number 1 is of a kind that is not on the list, OVERNIGHT
+            Booked in many wrong ways|NO FIRST DAY|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|NO INDEX|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|NO LAST DAY|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|NO LENGTH|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|NO PART OF A YEAR|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|NOT FIXED|MISSING_FIXING|EUR-EURIBOR-3M on 2026-10-06
+            Booked in many wrong ways|OVER NO TIME|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|OVER TOO LONG|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|OVERNIGHT INDEX|INVALID_CASHFLOW|number 1 reads a term rate from EUR-ESTR, an overnight one
+            Booked in many wrong ways|PAID BEFORE IT STARTS|INVALID_CASHFLOW|number 1 has dates out of order
+            Booked in many wrong ways|RATE BELOW|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|RATE|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|READ BACKWARDS|INVALID_CASHFLOW|number 1 does not say what its rate is read over
+            Booked in many wrong ways|READ FROM LAST WEEK|INVALID_CASHFLOW|number 1 reads its index over days that no curve reaches
+            Booked in many wrong ways|READ TOO FAR|INVALID_CASHFLOW|number 1 reads its index over days that no curve reaches
+            Booked in many wrong ways|SIGN|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|SPREAD BELOW|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|SPREAD|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
+            Booked in many wrong ways|TOO LONG|INVALID_CASHFLOW|number 1 has a sign, a part of a year, an amount or a rate it cannot have
             Compounding not said|FLOATING|INVALID_PAYOUT|it does not say how its overnight rate compounds
             Dates off the roll|FIXED|INVALID_PAYOUT|its dates make no schedule
             Ends past its calendar|FIXED|MISSING_CALENDAR_DAY|TARGET does not reach its end
@@ -348,6 +386,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
             Wrong in many ways|EVERY 0 MONTHS|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|FIRST AFTER LAST|INVALID_PAYOUT|its dates make no schedule
             Wrong in many ways|FIRST OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|FIXED AND A LOCK-OUT|INVALID_PAYOUT|it says how an overnight rate compounds, and has none
+            Wrong in many ways|FIXED AND A SHIFT|INVALID_PAYOUT|it says how an overnight rate compounds, and has none
             Wrong in many ways|FIXED WITH A SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
             Wrong in many ways|FRA AND A SPREAD|INVALID_PAYOUT|paid at its start, it is an FRA, which has an index and a fixed rate and no spread
             Wrong in many ways|FRA AND NO FIXED RATE|INVALID_PAYOUT|paid at its start, it is an FRA, which has an index and a fixed rate and no spread
@@ -356,7 +396,9 @@ class PricingValuesTest extends AbstractDatabaseTest {
             Wrong in many ways|FREQUENCY|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|INDEX AND NO SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
             Wrong in many ways|LAG|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
-            Wrong in many ways|LOCKED OUT|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
+            Wrong in many ways|LOCKED OUT|UNPRICED_TERMS|its overnight rate has a lookback with no shift, or a lock-out
+            Wrong in many ways|LOOKS BACK -1 DAYS|INVALID_PAYOUT|its lookback is not from 0 to 99 days
+            Wrong in many ways|LOOKS BACK 100 DAYS|INVALID_PAYOUT|its lookback is not from 0 to 99 days
             Wrong in many ways|NO LOCK-OUT|INVALID_PAYOUT|it does not say how its overnight rate compounds
             Wrong in many ways|NO LOOKBACK|INVALID_PAYOUT|it does not say how its overnight rate compounds
             Wrong in many ways|NO RATE|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
@@ -364,10 +406,11 @@ class PricingValuesTest extends AbstractDatabaseTest {
             Wrong in many ways|ODD END AND NO RATE|INVALID_PAYOUT|it does not say what sets the rate of an odd period
             Wrong in many ways|ROLL DAY|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|ROLL|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
-            Wrong in many ways|SHIFTED|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
             Wrong in many ways|START OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
             Wrong in many ways|STARTS AFTER ITS FIRST|INVALID_PAYOUT|its dates make no schedule
             Wrong in many ways|START|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
+            Wrong in many ways|TERM AND A LOOKBACK|INVALID_PAYOUT|it says how an overnight rate compounds, and has none
+            Wrong in many ways|TERM AND A METHOD|INVALID_PAYOUT|it says how an overnight rate compounds, and has none
             Wrong in many ways|TERM WITH A LENGTH|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|TERM WITH AN ODD END|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|UNEVEN|INVALID_PAYOUT|its dates make no schedule
@@ -401,10 +444,14 @@ class PricingValuesTest extends AbstractDatabaseTest {
             assertEquals(REFUSED_FOR_ITS_CURVES, lines(book.rows("|pricing::refusals(" + AT_NOON + ", " + TRADES
                     + "->filter(t|$t.TRADE_ID->in(['EURIBOR 1W leg', 'EURIBOR leg fixed today', 'Fixes 5 days before', 'ESTR swap 5y',"
                     + " 'SOFR leg under way', 'Term SOFR swap 5y', 'The same swap with the fund', 'SONIA swap 5y',"
-                    + " 'Read from broken curves'])), 'BROKEN')" + shown)));
+                    + " 'Read from broken curves', 'Paid on broken curves'])), 'BROKEN')" + shown)));
             // curves that cannot be read stop only the trades that read them
-            Map<String, Double> beside = book.values(AT_NOON, TRADES + "->filter(t|$t.TRADE_ID == 'Deposit at the curves rate')", "BROKEN");
+            Map<String, Double> beside = book.values(AT_NOON, TRADES + "->filter(t|$t.TRADE_ID->in(['Deposit at the curves rate', 'Paid on broken curves']))", "BROKEN");
             assertEquals(-1e7 * Math.exp(-0.02 * 2 / 365), beside.get("NOON|BROKEN|Deposit at the curves rate|PAYOUT|AMOUNT|EUR"), TOLERANCE);
+            // nor does a cashflow already paid read its currency's: it is worth nothing, and the one still to be paid what it was
+            assertEquals(1e7 * 0.505555556 * 0.026 * Math.exp(-0.02 * 184 / 365), beside.get("NOON|BROKEN|Paid on broken curves|PAYOUT|FIXED|EUR"), TOLERANCE);
+            assertEquals(0.0, beside.get("NOON|BROKEN|Paid on broken curves|PAYOUT|PAID TODAY|HHH"), 0.0);
+            assertEquals(0.0, beside.get("NOON|BROKEN|Paid on broken curves|PAYOUT|PAID BEFORE|III"), 0.0);
             String good = TRADES + "->filter(t|$t.TRADE_ID == 'At its par rate')";
             assertEquals("""
                     At its par rate|At its par rate|DUPLICATE_KEY|MONDAY, or its market MONDAY, is on file twice
@@ -519,6 +566,14 @@ class PricingValuesTest extends AbstractDatabaseTest {
             });
         }
         assertEquals(Set.copyOf(books.values()), expected.keySet().stream().map(k -> k.split("\\|")[2]).collect(Collectors.toSet()), "the books");
+        // what was paid is worth nothing to values, and a book has no row in a currency it has nothing still to be paid in
+        for (String valuation : valuations) {
+            for (String scenario : scenarios) {
+                String key = valuation + "|" + scenario + "|" + ALL_PAID;
+                assertEquals(0.0, Math.abs(expected.getOrDefault(key, Double.NaN)), key);
+                expected.remove(key);
+            }
+        }
 
         Map<String, Double> found = new TreeMap<>();
         List<String> wrong = new ArrayList<>();

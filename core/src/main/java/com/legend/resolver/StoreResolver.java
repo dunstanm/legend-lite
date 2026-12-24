@@ -57,6 +57,7 @@ import com.legend.error.NotImplementedException;
 import com.legend.model.RuntimeDefinition;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Collection;
@@ -87,6 +88,8 @@ public final class StoreResolver {
     private final ConstructedInstances constructed;   // instances as rows
     private final SpecCompiler specs;
     private int freshVarCounter;
+    /** What each relation became, by the context it was resolved in: two mappings make two of it. */
+    private final Map<TypedSpec, Map<Context, TypedSpec>> resolved = new IdentityHashMap<>();
     /** The set each class fetch mapped by an aggregation-aware set was routed to, in the order resolved: an aggregate
      *  view's id, or the main set's ({@link #routedSets}). */
     private final List<String> routedSets = new ArrayList<>();
@@ -406,6 +409,21 @@ public final class StoreResolver {
         return resolveNode(LiteralFolds.unthunk(branch), context);
     }
 
+    /** A relation read twice under one mapping is resolved once: its two reads are one node still, which the lowering
+     *  writes once ({@code lowering.SharedRelations}). */
+    private TypedSpec resolveNode(TypedSpec n, Context context) {
+        if (!Type.isRelation(n.info().type())) {
+            return resolveAnew(n, context);
+        }
+        Map<Context, TypedSpec> under = resolved.computeIfAbsent(n, k -> new HashMap<>());
+        TypedSpec known = under.get(context);
+        if (known == null) {
+            known = resolveAnew(n, context);
+            under.put(context, known);
+        }
+        return known;
+    }
+
     /**
      * TWO-LEVEL dispatch (remediation T3.1): a handful of space-independent
      * normalizations, then an EXHAUSTIVE switch on the node's decided
@@ -413,7 +431,7 @@ public final class StoreResolver {
      * dispatches by variant, INERT is the identity. Guard ORDER is now
      * structure: an arm's precedence is the space level it lives in.
      */
-    private TypedSpec resolveNode(TypedSpec n, Context context) {
+    private TypedSpec resolveAnew(TypedSpec n, Context context) {
         // ---- space-independent normalizations (fire in ANY space) ----
         // withFeatureFlags = IDENTITY (executionPlanFeature.pure:27);
         // evaluateAndDeactivate over a metamodel ROW is the row (a tree-as-
@@ -1095,7 +1113,7 @@ public final class StoreResolver {
                     t.rowVar(), prefix, src.rowVar(), rowInfo));
         }
         return new ClassSource(src.mappingFqn(), targetClass, t.setId(),
-                m.pipeline(), src.rowVar(), bindings, row, src.context())
+                m.pipeline(), src.rowVar(), bindings, row, src.merged() || t.merged(), src.context())
                 .withComposedPrefix(prefix);
     }
 
@@ -1288,7 +1306,8 @@ public final class StoreResolver {
                     aj.target().rowVar(), aj.prefix(), src.rowVar(), rowInfo));
         }
         return new ClassSource(src.mappingFqn(), aj.target().classFqn(),
-                aj.target().setId(), joined, src.rowVar(), bindings, row, src.context())
+                aj.target().setId(), joined, src.rowVar(), bindings, row, src.merged() || aj.target().merged(),
+                src.context())
                 .withComposedPrefix(aj.prefix());
     }
 
@@ -1327,10 +1346,7 @@ public final class StoreResolver {
             bindings.put(e.getKey(), FlattenOps.prefixBinding(b,
                     pre.targetRowVar(), pre.prefix(), src.rowVar(), rowInfo));
         }
-        // the hop's step by its slot alias (the prefix is the alias plus "_")
-        String preAlias = pre.prefix().endsWith("_")
-                ? pre.prefix().substring(0, pre.prefix().length() - 1) : pre.prefix();
-        ClassSource t = sources.stepTarget(src, pre.targetClassFqn(), ClassSources.stepOf(src, preAlias));
+        ClassSource t = java.util.Objects.requireNonNull(pre.target(), "a materialized head's source");
         // the hop's OWN materialized slots (SubNav children) become the
         // provenance of the hops/paths above it
         for (var ch : pre.subNavs().entrySet()) {
@@ -1338,7 +1354,7 @@ public final class StoreResolver {
                     ch.getValue(), t);
         }
         return new ClassSource(src.mappingFqn(), pre.targetClassFqn(),
-                t.setId(), innerized, src.rowVar(), bindings, row, src.context())
+                t.setId(), innerized, src.rowVar(), bindings, row, src.merged() || t.merged(), src.context())
                 .withComposedPrefix(pre.prefix());
     }
 
