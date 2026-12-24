@@ -925,6 +925,18 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 parentPrec);
     }
 
+    /** A base64 text with the padding the lowering joined to it, by {@code ||}: NULL where the text is, where the
+     *  concatenation of texts ({@code CONCAT}) reads a NULL as an empty one. */
+    static SqlWriter.Piece paddedBase64(SqlExpr text) {
+        return text instanceof SqlExpr.Call c && c.fn() == com.legend.sql.SqlFn.CONCAT
+                ? w -> w.join(c.args(), " || ", (x, part) -> x.expr(part, 9)) : w -> w.expr(text, 0);
+    }
+
+    /** A base64 text without the padding the lowering joined to it, for a dialect whose decoder reads it as it is. */
+    static SqlExpr unpaddedBase64(SqlExpr text) {
+        return text instanceof SqlExpr.Call c && c.fn() == com.legend.sql.SqlFn.CONCAT ? c.args().get(0) : text;
+    }
+
     /** Whether {@code c} carries a Float as text to be read back (a carrier's cast, never a print): its text must
      *  read back as the same double ({@link #exactFloatText}). */
     private static boolean carriesFloatAsText(SqlExpr.Cast c) {

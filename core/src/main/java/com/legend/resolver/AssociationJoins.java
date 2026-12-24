@@ -132,7 +132,7 @@ final class AssociationJoins {
                 // owner's table; the assoc join anchors there).
                 return new PassThrough(new ClassSource(cs.mappingFqn(),
                         stopCls, null, cs.pipeline(), cs.rowVar(),
-                        ni.properties(), cs.rowType(), cs.context()), hop);
+                        ni.properties(), cs.rowType(), cs.merged(), cs.context()), hop);
             }
             return new PassThrough(
                     sources.get(cs.mappingFqn(), stopCls, cs.context()), hop);
@@ -401,7 +401,7 @@ final class AssociationJoins {
             return null;
         }
         ClassSource t = new ClassSource(cs.mappingFqn(), ctor.classFqn(),
-                null, tPipe, tv, bnd, tRow, cs.context());
+                null, tPipe, tv, bnd, tRow, cs.merged(), cs.context());
         TypedSpec tPipe0 = temporal.temporalTargetPipe(cs, t, head,
                 temporal.applyJoinTemporalFilters(tPipe, t, Map.of()));
         tPipe0 = synthetics.applyToPipe(head, tPipe0, (p, pred) ->
@@ -1200,18 +1200,18 @@ final class AssociationJoins {
         // The predicate function: the AssociationBinding for the assoc,
         // searched across the INCLUDE CLOSURE (own mapping wins; audit V3:
         // the qualified YZ entries live in an included assoc mapping)
+        // a dropped/poisoned property route often lands here (the assoc
+        // fallback) — surface the recorded reason (the per-ASSOCIATION
+        // poison, or the class-keyed)
+        var withheld = ctx.mappingAssociationPoison(cs.mappingFqn(), assoc.qualifiedName())
+                .or(() -> ctx.mappingPoison(cs.mappingFqn(), cs.classFqn()));
         var binding = associationBindingInClosure(cs.mappingFqn(),
                 assoc.qualifiedName())
-                .orElseThrow(() -> new MappingResolutionException("association '"
+                .orElseThrow(() -> com.legend.model.Withheld.refusing(new MappingResolutionException("association '"
                         + assoc.qualifiedName() + "' is not mapped in mapping '"
                         + cs.mappingFqn() + "'"
-                        // a dropped/poisoned property route often lands here
-                        // (the assoc fallback) — surface the recorded reason
-                        // (the per-ASSOCIATION poison, or the class-keyed)
-                        + ctx.mappingAssociationPoison(cs.mappingFqn(), assoc.qualifiedName())
-                                .or(() -> ctx.mappingPoison(cs.mappingFqn(), cs.classFqn()))
-                                .map(r -> " (" + r + ")").orElse(""),
-                        assoc.qualifiedName()));
+                        + withheld.map(r -> " (" + r.reason() + ")").orElse(""),
+                        assoc.qualifiedName()), withheld.orElse(null)));
         var fns = ctx.findFunction(binding.predicateFunctionFqn());
         if (fns.size() != 1) {
             throw new IllegalStateException("resolver bug: association predicate '"

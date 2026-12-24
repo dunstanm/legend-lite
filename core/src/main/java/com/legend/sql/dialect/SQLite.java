@@ -1095,6 +1095,16 @@ public class SQLite extends AnsiSqlRenderer {
         return changed ? body.withChildren(mapped) : body;
     }
 
+    /** A list of Variants holds an empty as a JSON null, which reads as its text. */
+    @Override
+    protected SqlWriter compactList(SqlWriter writer, SqlExpr.CompactList cl, int parentPrec) {
+        if (listElement(cl.list()) != SqlType.Scalar.JSON) {
+            return super.compactList(writer, cl, parentPrec);
+        }
+        return writer.piece(overElements(cl.list(), "x", "__o", null, w -> w.append("json(" + param("x") + ")"),
+                w -> w.append(param("x") + " <> 'null'")));
+    }
+
     /** {@code (SELECT json_group_array(select ORDER BY o) FROM elements [WHERE where])}, NULL for a NULL list: the
      *  elements kept in list order. */
     private SqlWriter.Piece overElements(SqlExpr xs, String e, String o, @com.legend.base.Nullable String i,
@@ -1475,7 +1485,7 @@ public class SQLite extends AnsiSqlRenderer {
     }
 
     /** A Variant's value as {@code to}: a scalar by its SQL value ({@code ->> '$'}: a string unquoted, a boolean 1 or
-     *  0), as text a string's text and anything else's JSON; a list re-held element by element. */
+     *  0), as text a string's text, nothing for a JSON null, and anything else's JSON; a list re-held element by element. */
     private SqlWriter.Piece fromVariant(SqlExpr v, SqlType to) {
         // a member read as text is its scalar text (a string unquoted); a whole value as text is its JSON (DuckDB's
         // CAST(json AS VARCHAR) keeps a string's quotes)
@@ -1484,18 +1494,18 @@ public class SQLite extends AnsiSqlRenderer {
             return w -> w.expr(v, 0);
         }
         if (to == SqlType.Scalar.VARCHAR) {
-            return w -> w.append("(CASE WHEN json_type(").expr(v, 0).append(") = 'text' THEN (").expr(v, 9)
-                    .append(" ->> '$') ELSE ").expr(v, 0).append(" END)");
+            // (->> is a JSON null's NULL)
+            return w -> w.append("iif(json_type(").expr(v, 0).append(") IN ('text','null'), ").expr(v, 9)
+                    .append(" ->> '$', ").expr(v, 0).append(")");
         }
         if (to == SqlType.Scalar.BOOLEAN) {
-            // JSON true and false read as 1 and 0 by ->> (measured); a string by its text
-            return w -> w.append("(CASE json_type(").expr(v, 0).append(") WHEN 'true' THEN 1 WHEN 'false' THEN 0")
-                    .append(" WHEN 'text' THEN CASE lower(").expr(v, 9).append(" ->> '$') WHEN 'true' THEN 1 WHEN")
-                    .append(" 'false' THEN 0 END WHEN 'integer' THEN (").expr(v, 9).append(" ->> '$') <> 0 END)");
+            return booleanOf(w -> w.expr(v, 0), w -> w.expr(v, 9));
         }
         if (to instanceof SqlType.Array arr) {
             SqlWriter.Piece each = arr.element() == SqlType.Scalar.JSON ? w -> w.append(param("__j"))
-                    : castTo(w -> w.append("(" + param("__j") + " ->> '$')"), SqlType.Scalar.JSON, arr.element());
+                    : arr.element() == SqlType.Scalar.BOOLEAN
+                            ? booleanOf(w -> w.append(param("__j")), w -> w.append(param("__j")))
+                            : castTo(w -> w.append("(" + param("__j") + " ->> '$')"), SqlType.Scalar.JSON, arr.element());
             return w -> w.append("(CASE WHEN json_type(").expr(v, 0).append(") = 'array' THEN (SELECT ")
                     .append("json_group_array(").piece(jsonOf(each, arr.element())).append(" ORDER BY ")
                     .append(param("__jo")).append(") FROM (SELECT " + elementRead(SqlType.Scalar.JSON) + " AS ")
@@ -1506,6 +1516,14 @@ public class SQLite extends AnsiSqlRenderer {
             return w -> w.expr(v, 0);
         }
         return castTo(w -> w.append("(").expr(v, 9).append(" ->> '$')"), SqlType.Scalar.JSON, to);
+    }
+
+    /** A JSON value as a Boolean: true and false, which {@code ->>} reads as 1 and 0; a string by its text.
+     *  {@code operand} is {@code json} as {@code ->>} takes it. */
+    private static SqlWriter.Piece booleanOf(SqlWriter.Piece json, SqlWriter.Piece operand) {
+        return w -> w.append("(CASE json_type(").piece(json).append(") WHEN 'true' THEN 1 WHEN 'false' THEN 0")
+                .append(" WHEN 'text' THEN CASE lower(").piece(operand).append(" ->> '$') WHEN 'true' THEN 1 WHEN")
+                .append(" 'false' THEN 0 END WHEN 'integer' THEN (").piece(operand).append(" ->> '$') <> 0 END)");
     }
 
     /** {@code value} (of type {@code from}, when known) cast to {@code to}, each cast decided here: a type name casts
@@ -1863,7 +1881,7 @@ public class SQLite extends AnsiSqlRenderer {
             case REGEXP_EXTRACT_ALL -> writer.piece(regexpExtractAll(a));
             case REGEXP_REPLACE -> writer.piece(regexpReplace(a));
             case ENCODE_BASE64 -> writer.piece(base64Encoded(a.get(0)));
-            case DECODE_BASE64 -> writer.piece(base64Decoded(a.get(0)));
+            case DECODE_BASE64 -> writer.piece(base64Decoded(unpaddedBase64(a.get(0))));
             // SQLite has no digest function: each is written in its SQL (SqliteDigests)
             case MD5 -> writer.piece(SqliteDigests.md5(w -> w.expr(a.get(0), 0)));
             case SHA1 -> writer.piece(SqliteDigests.sha1(w -> w.expr(a.get(0), 0)));

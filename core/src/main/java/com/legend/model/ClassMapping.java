@@ -448,13 +448,17 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
      * member sets' extents. Synthesized as
      * {@code concatenate(project(set1), project(set2)) -> map(^Class(...))}
      * over the members' SHARED scalar properties.
+     *
+     * @param merge whether it is a merge operation: its extent is the union's, and a graph fetch, which would make one
+     *              object of the members' that its lambda matches, is refused
      */
     record Union(
             String className,
             @com.legend.base.Nullable String setId,
             @com.legend.base.Nullable String extendsSetId,
             boolean root,
-            List<String> memberSetIds) implements ClassMapping {
+            List<String> memberSetIds,
+            boolean merge) implements ClassMapping {
         public Union {
             Objects.requireNonNull(className, "Class name cannot be null");
             memberSetIds = memberSetIds == null ? List.of() : List.copyOf(memberSetIds);
@@ -536,8 +540,7 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
                  *  reads as a property of the set's class; null for any other column */
                 Pure.@com.legend.base.Nullable LocalType localType,
                 /** the external-format Binding the value is read through ({@code firm: Binding b : FIRM}, legend-engine's
-                 *  transformer; legend-pure's grammar has none), or null: lite reads through none yet, so the set's
-                 *  function leaves the property out and a query that reads it is refused, as a relational line's
+                 *  transformer; legend-pure's grammar has none), or null: a relational line's, read alike
                  *  ({@link PropertyMapping#binding()}) */
                 @com.legend.base.Nullable String binding) {
             public Col {

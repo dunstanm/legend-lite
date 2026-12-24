@@ -30,11 +30,6 @@ public final class Lets {
         return null;
     }
 
-    /** Whether the prefix binds {@code name}. */
-    public static boolean binds(List<TypedSpec> prefix, String name) {
-        return binding(prefix, name) != null;
-    }
-
     /** {@code e} chased through the lets it is bound to: a variable becomes the value
      * of its let in scope, and a value that is itself a variable chases on DOWN the
      * prefix — below the binding met, never through it (lexical scope: a let's value

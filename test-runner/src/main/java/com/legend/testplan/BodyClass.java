@@ -988,7 +988,9 @@ public enum BodyClass {
         Set<String> systemClasses = systemClasses(query.context());
         // a graph fetch's serialized answer reads its class's extent as the product's statement does (2026-11-06, the
         // stress lanes' service queries): the one JSON value a frame's graph fetch answers too
-        boolean graph = answer instanceof TypedSerialize || answer instanceof TypedSerializeGraph;
+        // -- under the from() that names its runtime too
+        TypedSpec served = answer instanceof com.legend.compiler.spec.typed.TypedFrom from ? from.source() : answer;
+        boolean graph = served instanceof TypedSerialize || served instanceof TypedSerializeGraph;
         if (!graph && !Type.isRelation(type) && StatementEffects.reaches(answer, n -> n instanceof TypedGetAll all
                 && !systemClasses.contains(all.classFqn()) && !SystemMetamodel.isSystemElement(all.classFqn()),
                 query.specs(), new HashMap<>())) {

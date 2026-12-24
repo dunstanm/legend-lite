@@ -226,7 +226,34 @@ public final class PeRatchets {
                     + " own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
             "own_corpus.rejected:src/test/java/com/legend/CompilerModuleTest.java 0 -> 1 (2026-12-22, the load command,"
                     + " whose model is several files): a class no parser reads, for the test that its refusal names the"
-                    + " file it is in");
+                    + " file it is in",
+            "own_corpus.rejected:src/test/java/com/legend/rcorpus/SemiStructuredTests.java 0 -> 1, a new test file"
+                    + " (2026-12-24, step 6 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it"
+                    + " writes each of legend-engine's semi-structured tests as a Pure function round the test's own names"
+                    + " and data, so the pieces in its text are no program alone; the parser reads each whole when it runs",
+            "own_corpus.rejected:src/test/java/com/legend/parser/PureMappingEndTest.java 0 -> 1, a new test file"
+                    + " (2026-12-24, the parity program's Pure tests): its one model, whose class mapping's lines are a %s"
+                    + " the test fills, with the spellings legend-engine's grammar refuses among them",
+            "own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java 28 -> 24 (2026-12-24, the"
+                    + " parity program's climb): the test of one gap is deleted with the gap, a model-to-model"
+                    + " property through an enumeration mapping (its one enumeration, two classes and mapping);"
+                    + " ModelToModelEnumerationTest, a new file, holds its answers",
+            "own_corpus.rejected:src/test/java/com/legend/javaclasses/GeneratedClassesRunTest.java 0 -> 1 (2026-12-24,"
+                    + " PR #482, the Java class generator): its model of what the generator refuses holds a class with a"
+                    + " property typed Relation<(x:Integer)>, which the reference parser refuses and lite reads; the"
+                    + " generator's refusal of that property by name is what the test asserts. The file's other 2"
+                    + " elements match",
+            "own_corpus.rejected:src/test/java/com/legend/javaclasses/TrickyModelsTest.java 0 -> 1 (2026-12-24, PR"
+                    + " #482, the Java class generator's review fixes): its model of defaults is a text whose two"
+                    + " negative defaults (= -1, = -2.5) the test fills into a %s, so the piece alone is no program."
+                    + " legend-pure's grammar reads a negative number as a default (M3CoreParser.g4, instanceLiteral)"
+                    + " and lite follows it; legend-engine's refuses one (run on the engine runner: Unexpected"
+                    + " token). The generator writing each as a Java literal is what the test asserts. The file's"
+                    + " other elements match",
+            "own_corpus.rejected:src/test/java/com/legend/rcorpus/MappingFeatureTests.java 0 -> 1, a new test file"
+                    + " (2026-12-24, step 5 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it"
+                    + " writes legend-engine's mapping feature tests as SemiStructuredTests writes the others; one piece is"
+                    + " in both files, and the sweep counts it in the first");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

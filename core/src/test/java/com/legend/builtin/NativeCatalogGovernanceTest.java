@@ -206,7 +206,11 @@ class NativeCatalogGovernanceTest {
         // through the doors): sqlTrim, SQL's TRIM by name (the spaces), which the #SQL and #IQ islands write so that
         // Pure's trim takes Pure's meaning (every white-space character up to a space; register S443) -- as sqlSubstring
         // and sqlPosition above
-        assertTrue(Pure.INTERNAL_DESUGAR.size() <= 41,
+        // 41 -> 42 (2026-12-24, PR #535's audit: a JSON source's list of plain values): valuesIn(json, @T, @[m]), a list
+        // property's values in a document at its declared multiplicity, which the normalizer's JSON set and the store
+        // resolver's JSON frame both write (each wrote the read out in full before); legend-engine reads a document in
+        // Java and has no function for it
+        assertTrue(Pure.INTERNAL_DESUGAR.size() <= 42,
                 "INTERNAL_DESUGAR grew: " + Pure.INTERNAL_DESUGAR);
         // +4 2026-08-16: lessThan/lessThanEqual/greaterThan/
         // greaterThanEqual Any-shims — engine DynaFunc ordering
@@ -227,7 +231,11 @@ class NativeCatalogGovernanceTest {
         // the slot join (internal IR). IN — the four *Format date shims. The
         // membership is now DERIVED-VERIFIED against the dynafunction registry
         // (DynaFnRegistryTest: SHIM rows + the translator's declared landings).
-        assertTrue(Pure.ENGINE_VOCAB_SHIMS.size() <= 12,
+        // 12 -> 14 (2026-12-24, the parity program's time-and-functions lane): arraySum and arrayToString, the engine's
+        // array_sum and array_to_string, which answer nothing over an array with no element where Pure's sum answers 0
+        // and its joinStrings the empty string; written with Pure's own functions and a test of emptiness, the SQL
+        // would read the document twice
+        assertTrue(Pure.ENGINE_VOCAB_SHIMS.size() <= 14,
                 "ENGINE_VOCAB_SHIMS grew: " + Pure.ENGINE_VOCAB_SHIMS);
         // +2 2026-09-11 (USER, upstream boundary batch 5 leg 5d): joinWithPrefix /
         // asOfJoinWithPrefix — the relation join with a right-column PREFIX, a

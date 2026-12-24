@@ -37,6 +37,7 @@ abstract class HistorySnapshots {
 
     private static final String OVERWRITE = " preprocessors=[ OverwriteOnSnapshot ]";
     static final String PARTITIONED = " ingestPartitionColumns=[ P ]";
+    private static final String SORTED = " storageLayoutClusterColumns=[ AT, ID ]";
 
     /** The columns of {@link #row}'s values. */
     static final String COLUMNS = "( P: Int[1], ID: Varchar(4)[1], N: BigInt, NAME: String, AT: Timestamp, PX: Double )"
@@ -114,9 +115,11 @@ abstract class HistorySnapshots {
     void eachBatchReadsBackAsItWas() throws Exception {
         HistoryLoads.Db database = on.database();
         String all = "[ COMPARED" + COLUMNS + "; OVERWRITTEN" + COLUMNS + OVERWRITE + "; PARTS" + COLUMNS + PARTITIONED
-                + "; PARTS_OVERWRITTEN" + COLUMNS + PARTITIONED + OVERWRITE + "; ]";
+                + "; PARTS_OVERWRITTEN" + COLUMNS + PARTITIONED + OVERWRITE + "; PARTS_SORTED" + COLUMNS + PARTITIONED + SORTED
+                + "; SORTED_OVERWRITTEN" + COLUMNS + SORTED + OVERWRITE + "; ]";
         HistoryLoads.Project p = project(database, all, "");
-        List<String> datasets = List.of("COMPARED", "OVERWRITTEN", "PARTS", "PARTS_OVERWRITTEN");
+        List<String> datasets = List.of("COMPARED", "OVERWRITTEN", "PARTS", "PARTS_OVERWRITTEN", "PARTS_SORTED",
+                "SORTED_OVERWRITTEN");
         Tab tab = new Tab(project(database.alone(), all, ""), "t::Snap", datasets, on.dir.resolve("tab.csv"), "");
         Random random = new Random(20261222);
         Map<String, Map<String, String>> open = new TreeMap<>();
@@ -388,6 +391,20 @@ abstract class HistorySnapshots {
                 "PARTS", none));
         // one that has landed says so, whether or not it is told again that it may be
         assertEquals(List.of("ALL_OF,2,true,0,0,0,2", "PARTS,2,true,0,0,0,0"), p.load("none", "ALL_OF", none, "PARTS", none));
+    }
+
+    /** So is one that overwrites, whichever way its rows reach its table. */
+    @Test
+    void anEmptySnapshotThatOverwritesIsRefusedToo() throws Exception {
+        HistoryLoads.Project p = project("[ PLAIN( ID: BigInt[1] ) pk=[ ID ]" + OVERWRITE + "; ORDERED( ID: BigInt[1] )"
+                + " pk=[ ID ] storageLayoutClusterColumns=[ ID ]" + OVERWRITE + "; ]");
+        p.load("day", "PLAIN", "ID\n1\n", "ORDERED", "ID\n1\n");
+        List<String> kept = p.everything();
+        assertTrue(HistoryLoads.refused("plain", () -> p.load(null, "PLAIN", "ID\n", "ORDERED", "ID\n2\n")).contains(
+                "the snapshot of PLAIN is empty"));
+        assertTrue(HistoryLoads.refused("ordered", () -> p.load(null, "PLAIN", "ID\n2\n", "ORDERED", "ID\n")).contains(
+                "the snapshot of ORDERED is empty"));
+        assertEquals(kept, p.everything());
     }
 
     /** A snapshot with no id that landed before is that one while the rows it left are as they were. Once a batch has

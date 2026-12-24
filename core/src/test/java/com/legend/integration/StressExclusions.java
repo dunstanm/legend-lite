@@ -32,25 +32,10 @@ final class StressExclusions {
             "71-mapping-surface2.pure",
             "M2M explosion 'part*' (one target instance per source collection element) "
                     + "is a gap of lite's: the class is refused when a query needs it.",
-            "75-surface-gaps.pure",
-            "M2M local mapping property '+localTag' colliding with a declared property "
-                    + "of the target class is a gap of lite's: the class is refused when a query needs it.",
             // 2026-10-21: the battery's services over 55's mappings and runtimes, generated apart so they leave with
             // it -- the model would otherwise name a mapping and a runtime it has not, which the compiler now refuses
             "94-canonical-services.pure",
             "the services over 55-canonical-store.pure's M2M mappings and runtimes, so they fall with it.",
-            // 2026-10-30, the improvement plan's Phase 5: the M2M pack's enumeration transforms and passthrough, apart
-            // from 8114-m2m.pure, which lite loads (the user's choice: exclude them rather than defer them in lite)
-            "8115-m2m-gaps.pure",
-            "M2M enum transformer 'EnumerationMapping M2MSide' is a roadmap feature (a gap of lite's, refused when "
-                    + "a query needs it), and a class-typed property mapped with no set (a passthrough) compiles but "
-                    + "a fetch of the object it passes is refused (a graph child of an M2M binding, H4b/H5c; it was "
-                    + "refused when the model was built until the normalizer on demand, 2026-12-18).",
-            // 2026-10-30: the services over 8115's and 75's M2M mappings, generated apart so they leave with them (the
-            // improvement plan's Phase 5), as 94-canonical-services.pure leaves with 55
-            "94-gap-services.pure",
-            "the services over 8115-m2m-gaps.pure's and 75-surface-gaps.pure's M2M mappings, so they fall with "
-                    + "them.",
             // 2026-10-21: legend-pure's Path type, which lite does not declare (SEMANTICS_REGISTER S92)
             "74-path-surface.pure",
             "a function returning a navigation path's type, meta::pure::metamodel::path::Path<U,V|m>: "

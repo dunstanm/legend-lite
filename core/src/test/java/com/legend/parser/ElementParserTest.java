@@ -153,6 +153,33 @@ final class ElementParserTest {
     }
 
     // ---------------------------------------------------------------
+    // Qualified names
+    // ---------------------------------------------------------------
+
+    @Test
+    void aQualifiedNameReadsTheSameHoweverItIsSpaced() {
+        ClassDefinition tight = parseOneClass("Class a::b::C extends a::b::D { p: a::b::E[1]; }");
+        assertEquals("a::b::C", tight.qualifiedName());
+        assertEquals(tight, parseOneClass("Class a :: b::C extends a::b ::D { p: a::/* gap */b::E[1]; }"));
+        assertEquals(tight, parseOneClass("Class a::b::C\nextends a::\nb::D { p: a::b::\n E [1]; }"));
+    }
+
+    @Test
+    void aQualifiedNameKeepsItsDigitLeadingAndQuotedSegments() {
+        assertEquals("a::2_0_0::C", parseOneClass("Class a::2_0_0::C {}").qualifiedName());
+        assertEquals("a::2_0_0::C", parseOneClass("Class a ::2_0_0:: C {}").qualifiedName());
+        assertEquals(parseOneClass("Class a::C { p: a::'my type'::E[1]; }"),
+                parseOneClass("Class a::C { p: a :: 'my type' ::E[1]; }"));
+    }
+
+    @Test
+    void aQualifiedNameEndingInASeparatorIsRefused() {
+        ParseException tight = assertThrows(ParseException.class,
+                () -> com.legend.testing.Platform.model("Class a::b:: {}"));
+        assertTrue(tight.getMessage().contains("expected identifier after '::' in qualified name"), tight.getMessage());
+    }
+
+    // ---------------------------------------------------------------
     // Imports — full ImportScope record comparisons
     // ---------------------------------------------------------------
 

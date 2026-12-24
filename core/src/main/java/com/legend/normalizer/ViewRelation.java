@@ -11,13 +11,12 @@ import com.legend.model.FilterMapping;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
+import com.legend.protocol.spec.PureCollection;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.ColSpec;
 import com.legend.protocol.spec.ColSpecArray;
-import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.PackageableElementPtr;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 
@@ -59,9 +58,7 @@ final class ViewRelation {
                 model.findView(ref.database(), table).orElseGet(MissProbe::miss);
         return view != null
                 ? md.views().body(view)
-                : Calls.platform("tableReference", List.of(
-                        new PackageableElementPtr(ref.database()),
-                        new CString(table)));
+                : Calls.tableRead(ref.database(), table);
     }
 
     /**
@@ -108,13 +105,12 @@ final class ViewRelation {
                 model.findView(db, phys).orElseGet(MissProbe::miss);
         ValueSpecification source = innerView != null
                 ? views.body(innerView)
-                : Calls.platform("tableReference",
-                        List.of(new PackageableElementPtr(db), new CString(phys)));
+                : Calls.tableRead(db, phys);
         // JOIN-NAVIGATING view columns (orderPnl: @Join | T.COL) hoist as
         // slots on a real Pipeline — the same pass-2 machinery PM bodies
         // use; the JoinNavigation arm of RelOpTranslator then resolves
         // them through the pipeline view (V1c).
-        Pipeline vp = Pipeline.forView(source, views);
+        Pipeline vp = Pipeline.forView(source, views, views.names(db));
         for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc0
                 : view.columnMappings()) {
             List<JoinChainEmission.JoinNavSpec> navs0 = new ArrayList<>();
@@ -208,8 +204,13 @@ final class ViewRelation {
                     // witness): an implicit first()-reduced aggregate —
                     // DB-side (ANY_VALUE), the engine-style text spells
                     // the bare column exactly like the golden
-                    ValueSpecification wSel = RelOpTranslator.translate(
+                    ValueSpecification wSel = RelOpTranslator.value(
                             expr, scope, null, r, vp.view());
+                    if (wSel instanceof PureCollection none && none.values().isEmpty()) {
+                        // absent in every row: one more key that parts no group
+                        keyCols.add(new ColSpec(vc.name(), new LambdaFunction(List.of(r), List.of(wSel)), null));
+                        continue;
+                    }
                     Variable wVals = new Variable("vals");
                     aggCols.add(new ColSpec(vc.name(),
                             new LambdaFunction(List.of(r), List.of(wSel)),
@@ -219,7 +220,7 @@ final class ViewRelation {
                     continue;
                 }
                 claimed[match] = true;
-                ValueSpecification keyValue = RelOpTranslator.translate(expr, scope,
+                ValueSpecification keyValue = RelOpTranslator.value(expr, scope,
                         null, r, vp.view());
                 keyCols.add(new ColSpec(vc.name(),
                         new LambdaFunction(List.of(r), List.of(declaredOne(ones, vc.name(), keyValue))),
@@ -242,7 +243,7 @@ final class ViewRelation {
         } else {
             List<ColSpec> cols = new ArrayList<>(view.columnMappings().size());
             for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-                ValueSpecification val = RelOpTranslator.translate(vc.expression(), scope,
+                ValueSpecification val = RelOpTranslator.value(vc.expression(), scope,
                         null, r, vp.view());
                 cols.add(new ColSpec(vc.name(),
                         new LambdaFunction(List.of(r), List.of(declaredOne(ones, vc.name(), val))),

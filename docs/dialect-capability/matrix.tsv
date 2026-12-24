@@ -213,7 +213,7 @@ H2	H2	reducer	VAR_SAMP	emulated	h2Aggregate: VAR_SAMP		2
 H2	H2	reducer	VAR_POP	emulated	h2Aggregate: VAR_POP		2
 H2	H2	reducer	MEDIAN	emulated	h2Aggregate: MEDIAN		6
 H2	H2	reducer	MODE	emulated	h2Aggregate: MODE		6
-H2	H2	reducer	STRING_AGG	emulated	h2Aggregate: STRING_AGG		506
+H2	H2	reducer	STRING_AGG	emulated	stringAgg		506
 H2	H2	reducer	LIST	emulated	by its operands: composed / …LIST		1
 H2	H2	reducer	QUANTILE_CONT	emulated	by its operands: …PERCENTILE_CONT / …QUANTILE_CONT		1
 H2	H2	reducer	QUANTILE_DISC	emulated	by its operands: …PERCENTILE_DISC / …QUANTILE_DISC		1
@@ -390,7 +390,7 @@ Postgres	Postgres	call	DEGREES	spelled	degrees		1
 Postgres	Postgres	call	INT_DIVIDE	emulated	CAST(div(…, …) AS BIGINT)		40
 Postgres	Postgres	call	REPEAT_STR	spelled	repeat		4
 Postgres	Postgres	call	JARO_WINKLER	emulated	jaroWinkler		2
-Postgres	Postgres	call	DECODE_BASE64	emulated	convert_from(decode(…, 'base64'), 'UTF8')		4
+Postgres	Postgres	call	DECODE_BASE64	emulated	paddedBase64: convert_from(decode(…, 'base64'), 'UTF8')		4
 Postgres	Postgres	call	CURRENT_USER_FN	spelled	current_user		2
 Postgres	Postgres	call	LIST_LENGTH	emulated	listOf: cardinality(…)		27
 Postgres	Postgres	call	LIST_ZIP	refused	collections over the jsonb carrier are leg P4 reached Postgres:		0
@@ -870,7 +870,7 @@ Trino	Trino	call	DEGREES	spelled	degrees		1
 Trino	Trino	call	INT_DIVIDE	emulated	divisor: (… / …)		40
 Trino	Trino	call	REPEAT_STR	emulated	(CASE WHEN … IS NULL THEN NULL ELSE array_join(repeat(…, greatest(…, 0)), '')...		4
 Trino	Trino	call	JARO_WINKLER	emulated	jaroWinkler		2
-Trino	Trino	call	DECODE_BASE64	emulated	from_utf8(from_base64(…))		4
+Trino	Trino	call	DECODE_BASE64	emulated	paddedBase64: from_utf8(from_base64(…))		4
 Trino	Trino	call	CURRENT_USER_FN	spelled	current_user		2
 Trino	Trino	call	LIST_LENGTH	emulated	list: cardinality(…)		52
 Trino	Trino	call	LIST_ZIP	emulated	composed in a block	via Trino.listCall	0
@@ -2070,7 +2070,7 @@ SQLite	SQLite	call	DEGREES	spelled	degrees		1
 SQLite	SQLite	call	INT_DIVIDE	emulated	intDivide		40
 SQLite	SQLite	call	REPEAT_STR	emulated	replace(hex(zeroblob(max(…, 0))), '00', …)		4
 SQLite	SQLite	call	JARO_WINKLER	emulated	jaroWinkler		2
-SQLite	SQLite	call	DECODE_BASE64	emulated	base64Decoded		4
+SQLite	SQLite	call	DECODE_BASE64	emulated	base64Decoded, unpaddedBase64		4
 SQLite	SQLite	call	CURRENT_USER_FN	refused	SQLite has no users reached SQLite:		2
 SQLite	SQLite	call	LIST_LENGTH	spelled	json_array_length		27
 SQLite	SQLite	call	LIST_ZIP	emulated	zip	via SQLite.lists	0
@@ -2310,7 +2310,7 @@ MariaDb	MariaDB	call	DEGREES	spelled	degrees		1
 MariaDb	MariaDB	call	INT_DIVIDE	emulated	intDivide		40
 MariaDb	MariaDB	call	REPEAT_STR	emulated	…REPEAT(CAST(… AS CHAR), REPEAT(…, …)		4
 MariaDb	MariaDB	call	JARO_WINKLER	emulated	jaroWinkler		2
-MariaDb	MariaDB	call	DECODE_BASE64	emulated	CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...		4
+MariaDb	MariaDB	call	DECODE_BASE64	emulated	unpaddedBase64: CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...		4
 MariaDb	MariaDB	call	CURRENT_USER_FN	emulated	SUBSTRING_INDEX(CURRENT_USER(), '@', 1)		2
 MariaDb	MariaDB	call	LIST_LENGTH	spelled	JSON_LENGTH		27
 MariaDb	MariaDB	call	LIST_ZIP	emulated	zip	via MariaDb.lists	0
@@ -2550,7 +2550,7 @@ MySql	MySQL	call	DEGREES	spelled	degrees	as MariaDb	1
 MySql	MySQL	call	INT_DIVIDE	emulated	intDivide	as MariaDb	40
 MySql	MySQL	call	REPEAT_STR	emulated	…REPEAT(CAST(… AS CHAR), REPEAT(…, …)	as MariaDb	4
 MySql	MySQL	call	JARO_WINKLER	emulated	jaroWinkler	as MariaDb	2
-MySql	MySQL	call	DECODE_BASE64	emulated	CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...	as MariaDb	4
+MySql	MySQL	call	DECODE_BASE64	emulated	unpaddedBase64: CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...	as MariaDb	4
 MySql	MySQL	call	CURRENT_USER_FN	emulated	SUBSTRING_INDEX(CURRENT_USER(), '@', 1)	as MariaDb	2
 MySql	MySQL	call	LIST_LENGTH	spelled	JSON_LENGTH	as MariaDb	27
 MySql	MySQL	call	LIST_ZIP	emulated	zip	as MariaDb, via MariaDb.lists	0

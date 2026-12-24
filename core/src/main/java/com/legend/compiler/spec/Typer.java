@@ -647,6 +647,23 @@ final class Typer {
         return kernel;
     }
 
+    /** The signature of a form whose arguments' types are the same wherever it is written, once it is asked. */
+    private final java.util.Map<com.legend.platform.CoreFn, InferenceKernel.Resolution> fixedSignatures =
+            new java.util.EnumMap<>(com.legend.platform.CoreFn.class);
+
+    /** {@code tableReference}'s native signature resolved for a database and two names: every reference to a table
+     *  asks the same question, so it is answered once a type-checker. */
+    InferenceKernel.Resolution tableReferenceSignature() {
+        InferenceKernel.Resolution sig = fixedSignatures.get(com.legend.platform.CoreFn.TABLE_REFERENCE);
+        if (sig == null) {
+            sig = kernel.resolveOverload(formCandidates(com.legend.platform.CoreFn.TABLE_REFERENCE, 3), List.of(
+                    ExprType.one(new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.DATABASE)),
+                    ExprType.one(Type.Primitive.STRING), ExprType.one(Type.Primitive.STRING)));
+            fixedSignatures.put(com.legend.platform.CoreFn.TABLE_REFERENCE, sig);
+        }
+        return sig;
+    }
+
     /**
      * Type-check {@code vs} in {@code env}, under the bidirectional {@code expected}
      * mode &mdash; the expression-level entry point used by the {@link SpecCompiler}
@@ -2211,18 +2228,16 @@ final class Typer {
     /** Store-declared column lookup: a quoted "FIRST NAME" carries its
      * quotes as identity — exact match wins, then the quote-stripped
      * fallback; the access adopts the column's own spelling (task #78). */
-    private static Type.Column relationColumn(Type.RelationType rel,
+    private Type.Column relationColumn(Type.RelationType rel,
             String name) {
+        Type.Column named = rel.column(name);
+        if (named != null) {
+            return named;
+        }
         // loops, not streams: asked of every column read the typer types, the streams were a measured share of a
         // large model's compile in the browser's module (2026-12-16, docs/records/pmcd-json-speed-2026-12-15/)
-        List<Type.Column> columns = rel.columns();
-        for (Type.Column c : columns) {
-            if (c.name().equals(name)) {
-                return c;
-            }
-        }
         String bareName = null;
-        for (Type.Column c : columns) {
+        for (Type.Column c : rel.columns()) {
             String bareColumn = stripColQuotes(c.name());
             if (bareName == null) {
                 bareName = stripColQuotes(name);
