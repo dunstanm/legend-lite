@@ -273,27 +273,43 @@ class MaterializedViewTest {
                 """;
         String viewFirst = ingests + """
                 ###Relational
-                Database t::Raw ( Table X ( RAWCOL VARCHAR(12) PRIMARY KEY ) )
+                Database t::Raw
+                (
+                  Table X ( milestoning( business(BUS_FROM=FD, BUS_THRU=TD) ) RAWCOL VARCHAR(12) PRIMARY KEY, FD DATE,
+                    TD DATE )
+                  Table PLAIN ( ID INTEGER PRIMARY KEY, FD DATE, TD DATE )
+                )
+                Database t::Dated
+                (
+                  Table PLAIN ( milestoning( business(BUS_FROM=FD, BUS_THRU=TD) ) ID INTEGER PRIMARY KEY, FD DATE, TD DATE )
+                )
                 Database t::Mid ( include Ingest t::A )
-                Database t::DB ( include t::Mid include t::Raw )
+                Database t::DB ( include t::Mid include t::Raw include t::Dated )
                 """;
         ModelContext view = Compiler.compileModel(viewFirst);
         assertEquals(List.of(), Compiler.compileErrors(viewFirst));
         assertEquals("t::A", view.findDatasetOwner("t::DB", "X").orElseThrow());
         assertTrue(view.findIngestView("t::DB", "X").isPresent());
         assertFalse(view.findTable("t::DB", "X").isPresent(), "a mapping, or any reader of a table, finds none");
+        assertFalse(view.findTableMilestoning("t::DB", "X").isPresent(), "nor the dates of a later store's table");
+        // a table's dates are its own too: one that says none takes none from a later store's table of its name
+        assertFalse(view.findTableMilestoning("t::DB", "PLAIN").isPresent());
+        assertTrue(view.findTableMilestoning("t::Dated", "PLAIN").isPresent());
         assertTrue(view.findIngestView("t::W", "V").isPresent());
         for (String read : List.of("|#>{t::DB.X}#", "|#I{t::W.V}#", "|#I{t::W.F}#")) {
             assertEquals(List.of("ID", "BID"), names(view, read), read);
         }
-        String tableFirst = viewFirst.replace("include t::Mid include t::Raw", "include t::Raw include t::Mid");
+        String tableFirst = viewFirst.replace("include t::Mid include t::Raw include t::Dated", "include t::Dated"
+                + " include t::Raw include t::Mid");
         ModelContext table = Compiler.compileModel(tableFirst);
         assertEquals("t::Raw", table.findDatasetOwner("t::DB", "X").orElseThrow());
         assertFalse(table.findIngestView("t::DB", "X").isPresent());
         assertFalse(table.findIngestView("t::W", "V").isPresent(), "a plain read of a store's table");
         for (String read : List.of("|#>{t::DB.X}#", "|#I{t::W.V}#")) {
-            assertEquals(List.of("RAWCOL"), names(table, read), read);
+            assertEquals(List.of("RAWCOL", "FD", "TD"), names(table, read), read);
         }
+        assertTrue(table.findTableMilestoning("t::DB", "X").isPresent());
+        assertTrue(table.findTableMilestoning("t::DB", "PLAIN").isPresent());
         assertEquals(List.of("the view t::W.F's function reads the table 'X' of t::DB, which no ingest makes: a view reads"
                 + " datasets, and a dataset read straight from a store's table is a plain read of it, |#>{db.table}#"),
                 Compiler.compileErrors(tableFirst));
