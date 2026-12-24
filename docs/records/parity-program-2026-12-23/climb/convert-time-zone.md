@@ -14,9 +14,10 @@ quotes and `dd/MM/yy` answered `04/06/yy`. It takes the same rule now.
 beside the zone's time. Both are refused by name now. Legend-pure writes the value's own digits for a long run of `S`, and
 legend-engine pads to six or nine: the owner's to rule.
 
-**A time that is absent.** With the zone's offset at the end (`...ssZ`) the text is joined from the time, a sign and
-the offset's digits, and the join reads a NULL as an empty text: a mapped property answered `+` for a row with no time.
-It answers nothing now, in a mapping and in `format`'s `%t`: the join is written only where the time is there.
+**A time or a zone that is absent.** With the zone's offset at the end (`...ssZ`) the text is joined from the time, a
+sign and the offset's digits, and the join reads a NULL as an empty text: a mapped property answered `+` for a row
+with no time, and for one with no zone where the zone is a column's. It answers nothing now, in a mapping and in
+`format`'s `%t`: the join is written only where the time and the zone are there, the two values the text reads.
 
 **What is left.** Refused by name: those two, a two-digit year, a month's or a weekday's name, and `SSS` on H2. On H2 a
 mapped property over a column that may be absent fails in the database (`Cannot parse "TIMESTAMP WITH TIME ZONE"

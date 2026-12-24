@@ -3453,10 +3453,14 @@ final class Scalars {
                 SqlExpr.Call.of(SqlFn.LESS, off, new SqlExpr.IntLit(0)),
                 new SqlExpr.StringLit("-"))), new SqlExpr.StringLit("+"), SqlExpr.Reason.PRINT);
         SqlExpr text = cat(shifted, sign, hh, mm);
-        // (no time, no text: the join of texts reads a NULL as an empty one, and would answer the sign alone)
-        return arg.type() instanceof com.legend.sql.TypeFact.Typed held && !held.nullable() ? text
-                : new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.IS_NOT_NULL, arg), text)), null,
-                        SqlExpr.Reason.OPERATOR);
+        // (no time or no zone, no text: the join of texts reads a NULL as an empty one, and would answer the sign
+        // alone; the text reads nothing else that may be absent)
+        List<SqlExpr> there = java.util.stream.Stream.of(arg, zone)
+                .filter(read -> !(read.type() instanceof com.legend.sql.TypeFact.Typed held && !held.nullable()))
+                .<SqlExpr>map(read -> SqlExpr.Call.of(SqlFn.IS_NOT_NULL, read)).toList();
+        return there.isEmpty() ? text : new SqlExpr.Case(List.of(new SqlExpr.Case.When(
+                there.size() == 1 ? there.get(0) : new SqlExpr.Call(SqlFn.AND, there), text)), null,
+                SqlExpr.Reason.OPERATOR);
     }
 
 
