@@ -9,8 +9,8 @@ The parity rows: the stress corpus on legend-lite, a row a test, and the feature
   bazel run //scripts/corpus:update_parity                run the corpus and write the files again
 
 parity/stress-rows.tsv holds one line a test: what legend-engine does with it (quarantine.py), what lite does with it
-on DuckDB and why, and the pair matrix's constructs (stacking.py) or the class mapping's choices (classmap.py) it
-reaches. parity/features.tsv holds one line a feature of executed.py, stacking.py and classmap.py: whether a test that
+on DuckDB and why, and the features it reaches: every one of executed.py's and stacking.py's, or the class mapping's
+choices (classmap.py). Two features one test reaches are a pair. parity/features.tsv holds one line a feature of executed.py, stacking.py and classmap.py: whether a test that
 passes on legend-engine reaches it, and whether one that lite also gets right does. Both are written by a run of the
 corpus (//compatibility/test-runner:stress_verdicts) and pinned: a pull request that moves a row shows the row in its
 diff.
@@ -196,6 +196,8 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
     specs = executed.all_specs(c)
     engine_bad = set(quarantine.ENGINE_QUARANTINE) | set(quarantine.HANGS)
     constructs = stacking.profile(c, specs, set())
+    for name, feats in executed.by_service(c, specs).items():
+        constructs[name] |= feats
     mapped = {f"stress::{m.name}": set(classmap.feature_names(m)) for m in classmap.models()}
     constructs.update(mapped)
 

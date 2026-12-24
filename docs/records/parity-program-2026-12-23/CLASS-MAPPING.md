@@ -27,3 +27,15 @@ legend-engine is right: under `~distinct`, a property computed from a column is 
 
 **Not in it yet:** `Otherwise` (F13), a cross-store association over two databases, a model-to-model merge (F86) and row
 explosion, a service's parameters, a pivot, an as-of join.
+
+## The pair matrix, widened to every feature
+
+A pair is two features one test reaches. Until this change it counted 41 constructs; it counts all of `features.tsv` now.
+
+- `executed.by_service` asks `executed.py`'s own predicates of each service alone, so a row names every feature its test
+  reaches, with no second definition of any.
+- The deep-stack services (`deepstack.py`, 2,562 of them) were in no scoreboard: `all_specs` left them out.
+- A construct a property is mapped with counts where a query reads that property, not wherever its class is read.
+
+    before (main):  features in scope 148: right in lite 129; pairs right in lite 358 of 381; tests 6283
+    after:          features in scope 197: right in lite 178; pairs right in lite 1868 of 1995; tests 6538
