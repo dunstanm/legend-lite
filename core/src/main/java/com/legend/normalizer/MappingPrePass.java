@@ -46,7 +46,8 @@ final class MappingPrePass {
      * absent from the result) or thrown under a strict one &mdash; exactly
      * the driver's own per-mapping discipline. */
     static Map<String, ResolvedMapping> run(ParsedModel parsed, ModelBuilder model,
-            java.util.@com.legend.base.Nullable Map<String, String> wallSink, LiftedViews views) {
+            java.util.@com.legend.base.Nullable Map<String, String> wallSink, LiftedViews views,
+            SynthesizedNames names) {
         Map<String, ResolvedMapping> pre = new LinkedHashMap<>();
         Map<String, MappingValidation.Findings> validated = new HashMap<>();
         for (PackageableElement el : parsed.elements()) {
@@ -56,7 +57,7 @@ final class MappingPrePass {
             try {
                 pre.put(md.qualifiedName(), MappingNormalizer.withElement(
                         md.qualifiedName(), () -> {
-                            ResolvedMapping r = prePass(md, model, views);
+                            ResolvedMapping r = prePass(md, model, views, names);
                             // VALIDATION before synthesis (step 5): the
                             // translator records every invalid set; THE
                             // DRIVER'S policy (B4) — a strict build rejects
@@ -71,7 +72,7 @@ final class MappingPrePass {
                             return r;
                         }));
             } catch (ModelException e) {
-                wall(e, wallSink);
+                wall(md.qualifiedName(), e, wallSink);
             }
         }
         // the record's reference and structure checks (the normalizer on demand, step 1), once EVERY mapping is
@@ -99,22 +100,26 @@ final class MappingPrePass {
                             java.util.Objects.requireNonNull(found.expansionMapping()));
                 }));
             } catch (ModelException e) {
-                wall(e, wallSink);
+                wall(name, e, wallSink);
             }
         }
         return out;
     }
 
-    /** A mapping's own error: walled under a tolerant build, thrown under a strict one. */
-    private static void wall(ModelException e, java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
+    /** The error that keeps {@code mapping} out of the build: walled under a tolerant build, thrown under a strict
+     *  one. An error of another element (a class the mapping maps) walls the mapping too: it is absent for it. */
+    private static void wall(String mapping, ModelException e,
+            java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
         if (wallSink == null || e.element() == null) {
             throw e;
         }
-        wallSink.putIfAbsent(e.element(), String.valueOf(e.getMessage()).split("\n")[0]);
+        String reason = String.valueOf(e.getMessage()).split("\n")[0];
+        wallSink.putIfAbsent(e.element(), reason);
+        wallSink.putIfAbsent(mapping, reason);
     }
 
     private static ResolvedMapping prePass(LegacyMappingDefinition authored, ModelBuilder model,
-            LiftedViews views) {
+            LiftedViews views, SynthesizedNames names) {
         LegacyMappingDefinition surface = MappingClosures.of(model).surface(authored);
         detectM2MCycles(surface);
         // the sets' OWN key text, captured BEFORE the extends pre-pass
@@ -132,7 +137,8 @@ final class MappingPrePass {
         // ONE construction (B3.3): every step rewrites the record under
         // construction and asks its closure questions of that record
         ResolvedMapping r = new ResolvedMapping(surface, surface, declaredKeys, Map.of(),
-                MappingClosures.of(model).closure(surface.qualifiedName()), views);
+                MappingClosures.of(model).closure(surface.qualifiedName()), views,
+                names.of(surface.qualifiedName()));
         r = r.withMapping(resolveExtends(r, model));
         r = r.withMapping(ImplicitInheritance.apply(r, model));
         // Pre-pass: IMPORT-SCOPE store-ref qualification (see

@@ -32,7 +32,7 @@ class JsonSourceFrameArrayTextTest {
     void theFrameIsThePayloadsDataSource() {
         ModelContext ctx = Compiler.compileModel(MODEL);
         String url = "data:application/json,[{\"a\":1},{\"a\":2}]";
-        ClassSource source = JsonSourceFrame.frame(ctx, "m::M", "m::C", url);
+        ClassSource source = JsonSourceFrame.frame(ctx, "m::M", "m::C", url, StoreResolver.Context.NONE);
         assertTrue(source.pipeline() instanceof TypedSourceUrl u && u.url().equals(url),
                 String.valueOf(source.pipeline()));
         assertEquals(List.of("data", TypedSourceUrl.ORDINAL),
@@ -46,7 +46,8 @@ class JsonSourceFrameArrayTextTest {
     void aRemoteUrlIsRefusedByName() {
         ModelContext ctx = Compiler.compileModel(MODEL);
         var e = assertThrows(NotImplementedException.class,
-                () -> JsonSourceFrame.frame(ctx, "m::M", "m::C", "http://example.com/people.json"));
+                () -> JsonSourceFrame.frame(ctx, "m::M", "m::C", "http://example.com/people.json",
+                        StoreResolver.Context.NONE));
         assertTrue(e.getMessage().contains("is not a data:application/json literal"), e.getMessage());
     }
 }

@@ -253,18 +253,9 @@ final class Overloads {
      *  (FromChecker): a let-bound variable through its alias, typed; a helper's body read raw. Null when it cannot be
      *  read. */
     private @com.legend.base.Nullable String declaredDatabase(TypedSpec connection, Env env) {
-        java.util.function.UnaryOperator<TypedSpec> bind = v -> {
-            if (v instanceof com.legend.compiler.spec.typed.TypedVariable tv) {
-                com.legend.protocol.spec.ValueSpecification raw = env.aliasOf(tv.name());
-                if (raw != null && !(raw instanceof com.legend.protocol.spec.Variable)) {
-                    return t.synth(raw, env);
-                }
-            }
-            return v;
-        };
         return com.legend.compiler.spec.typed.ExecutionContext.declaredDatabase(connection,
                 com.legend.compiler.spec.typed.ExecutionContext.reader()
-                        .overloads(ctx::findFunction).bind(bind));
+                        .overloads(ctx::findFunction).bind(LetChecker.values(t, env)));
     }
 
     /**
@@ -603,12 +594,17 @@ final class Overloads {
     /** A helper CALL returning a function value over the schema-erasing TDS
      * nominals — what {@link #rawSchemaErasedExpansion} expands. */
     boolean functionValuedHelperCall(AppliedFunction call) {
-        return functionCandidates(call).stream()
-                .filter(c -> c.parameters().size() == call.parameters().size())
-                .anyMatch(c -> {
-                    Type.FunctionType ft = asFunctionType(c.returnType());
-                    return ft != null && isSchemaErased(ft);
-                });
+        // (a loop: asked of every argument that is a call, of every call the typer types)
+        int arity = call.parameters().size();
+        for (TypedFunction c : functionCandidates(call)) {
+            if (c.parameters().size() == arity) {
+                Type.FunctionType ft = asFunctionType(c.returnType());
+                if (ft != null && isSchemaErased(ft)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -687,8 +683,10 @@ final class Overloads {
      *  of an enclosing call knows the parameter type it is filling). */
     Application checkGeneric(AppliedFunction af, Env env, @com.legend.base.Nullable Type expected) {
         af = expandFunctionValuedHelperArgs(af);
-        if (af.parameters().stream().anyMatch(DeferredArgs::deferredArg)) {
-            return checkWithDeferred(af, env);
+        for (ValueSpecification p : af.parameters()) {
+            if (DeferredArgs.deferredArg(p)) {
+                return checkWithDeferred(af, env);
+            }
         }
         List<TypedSpec> args = new ArrayList<>(af.parameters().size());
         for (ValueSpecification p : af.parameters()) {
@@ -718,7 +716,10 @@ final class Overloads {
 
     Application checkGenericTyped(AppliedFunction af, List<TypedSpec> args,
             @com.legend.base.Nullable Type expected) {
-        List<ExprType> argTypes = args.stream().map(TypedSpec::info).toList();
+        List<ExprType> argTypes = new ArrayList<>(args.size());
+        for (TypedSpec arg : args) {
+            argTypes.add(arg.info());
+        }
         List<TypedFunction> candidates = functionCandidates(af);
         if (candidates.isEmpty()) {
             com.legend.builtin.DecisionProbe.unknownFunction(af.function(), af.propertyCall(), "generic");
@@ -796,10 +797,12 @@ final class Overloads {
     private Application checkWithDeferred(AppliedFunction af, Env env) {
         List<ValueSpecification> raw = af.parameters();
         List<TypedFunction> candidates = functionCandidates(af);
-        List<TypedFunction> arity = candidates.stream()
-                .filter(c -> c.parameters().size() == raw.size())
-                .filter(c -> DeferredArgs.shapesMatch(t, c, raw))
-                .toList();
+        List<TypedFunction> arity = new ArrayList<>(candidates.size());
+        for (TypedFunction c : candidates) {
+            if (c.parameters().size() == raw.size() && DeferredArgs.shapesMatch(t, c, raw)) {
+                arity.add(c);
+            }
+        }
         if (arity.isEmpty()) {
             com.legend.builtin.DecisionProbe.unknownFunction(af.function(), af.propertyCall(), candidates.isEmpty() ? "deferred-none" : "deferred-arity");
             String noOverload = "no overload of '" + af.function()
@@ -1502,9 +1505,17 @@ final class Overloads {
         // THE RECORD IS THE ONLY SOURCE (L7 "resolve once"): a full name is its own referent, a bare call carries
         // the names the resolver or the builder recorded; a bare call with no record is one nothing declares, and
         // the caller reports it so. No lookup from the spelling.
+        // one name's candidates are the model's own list: nothing to join, and every call asks
+        if (com.legend.compiler.ResolvedNames.full(af)) {
+            return functionCandidates(af.function());
+        }
+        List<String> referents = af.referents();
+        if (referents.size() == 1) {
+            return functionCandidates(referents.get(0));
+        }
         List<TypedFunction> union = new ArrayList<>();
         RuntimeException firstBroken = null;
-        for (String fqn : com.legend.compiler.ResolvedNames.referents(af)) {
+        for (String fqn : referents) {
             try {
                 union.addAll(functionCandidates(fqn));
             } catch (RuntimeException e) {

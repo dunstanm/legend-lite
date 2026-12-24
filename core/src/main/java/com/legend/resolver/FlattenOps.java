@@ -450,7 +450,6 @@ final class FlattenOps {
             out.add(path);
         }
         InnerDemand.composeAutoMapPaths(n, userVar, out, FlattenOps::consumedPaths);
-        InnerDemand.scanTdsContainsFns(n, userVar, (b, pv) -> consumedPaths(b, pv, out));
         if (n instanceof TypedLambda l && l.parameters().contains(userVar)) {
             return;   // shadowing: the substitution stops here too (one funnel)
         }

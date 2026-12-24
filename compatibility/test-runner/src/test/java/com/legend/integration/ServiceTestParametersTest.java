@@ -24,6 +24,8 @@ class ServiceTestParametersTest {
     private static final String MODEL = """
                 ###Pure
                 Class local::P { id: Integer[1]; name: String[1]; }
+                function local::kind(p: String[0..1]): String[1] { 'a' }
+                function local::kind(p: String[1]): String[1] { 'b' }
                 ###Relational
                 Database local::DB ( Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) )
                 ###Mapping
@@ -171,6 +173,56 @@ class ServiceTestParametersTest {
                     }
                   ]
                 }
+                Service local::Declared
+                {
+                  pattern: '/declared';
+                  documentation: '';
+                  execution: Single
+                  {
+                    query: {p: String[0..1]|local::P.all()->filter(x|$x.name == local::kind($p))->project(~[name: x | $x.name])};
+                    mapping: local::M;
+                    runtime: local::RT;
+                  }
+                  testSuites:
+                  [
+                    suite:
+                    {
+                      data:
+                      [
+                        connections:
+                        [
+                          c1:
+                            Relational
+                            #{
+                              default.T:
+                                'ID,NAME\\n1,a\\n2,b\\n';
+                            }#
+                        ]
+                      ]
+                      tests:
+                      [
+                        given:
+                        {
+                          parameters: [ p = 'z' ]
+                          serializationFormat: PURE_TDSOBJECT;
+                          asserts:
+                          [
+                            rows:
+                              EqualToJson
+                              #{
+                                expected:
+                                  ExternalFormat
+                                  #{
+                                    contentType: 'application/json';
+                                    data: '[{"name":"a"}]';
+                                  }#;
+                              }#
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
                 Service local::Many
                 {
                   pattern: '/many';
@@ -306,8 +358,18 @@ class ServiceTestParametersTest {
                 }
                 """;
 
+    /** The value is one string; the parameter, which may be empty, chooses the overload the query calls. */
+    @Test
+    void aValueIsOfItsParametersDeclaredType() {
+        pass("local::Declared", 1);
+    }
+
     /** Both tests of the service {@code name}, each passing. */
     private static void bothPass(String name) {
+        pass(name, 2);
+    }
+
+    private static void pass(String name, int tests) {
         var ctx = Compiler.compileModel(MODEL);
         ServiceDefinition svc = Own.model(MODEL).elements().stream()
                 .filter(e -> e instanceof ServiceDefinition s && s.qualifiedName().equals(name))
@@ -315,7 +377,7 @@ class ServiceTestParametersTest {
         try (ServiceTestRunner runner = new ServiceTestRunner(ctx, () -> ServiceSessions.of(LaneFloor.backend()),
                 ServiceTestRunner.Sessions.FRESH_PER_TEST, LaneFloor.backend().type())) {
             List<ServiceTestRunner.Result> results = runner.run(svc);
-            assertEquals(2, results.size(), results.toString());
+            assertEquals(tests, results.size(), results.toString());
             for (ServiceTestRunner.Result r : results) {
                 assertEquals(ServiceTestRunner.Status.PASS, r.status(), r.testId() + ": " + r.reason());
             }

@@ -1,6 +1,7 @@
 # A step that reads a class is written once in the SQL, and a join reads a step directly (2026-12-23)
 
-Not yet signed off.
+**Signed off:** the user, 2026-12-24: "Yes do it", to "Do you approve all four?", of which the first was "Merge the lite
+fix (#472) once it is up to date with `main` and re-checked."
 
 ## The problem
 
@@ -54,9 +55,9 @@ library's next product added, DuckDB runs it on one core.
 
 | SQL on DuckDB | Today | With this change | And with booked cashflows |
 |---|---|---|---|
-| A book's values | 81,553 characters | 80,215 | 80,013 |
-| Its values and deltas | 102,643 | 100,989 | 100,394 |
-| Its values under scenarios | 116,635 | 112,347 | 109,252 |
+| A book's values | 81,515 characters | 80,177 | 79,807 |
+| Its values and deltas | 102,605 | 100,951 | 100,104 |
+| Its values under scenarios | 116,592 | 112,304 | 108,957 |
 
 - **Scenarios stay fast.** Two years of past days on a book of 10,000 swaps take 1.1 to 1.4 s with booked cashflows in the
   library. Without this change they take 2.5 to 3.5 s.

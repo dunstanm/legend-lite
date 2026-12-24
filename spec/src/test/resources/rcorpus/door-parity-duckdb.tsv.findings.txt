@@ -2,6 +2,8 @@ meta::pure::executionPlan::tests::testModelConnectionAgg	UNEXPLAINED
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 93 at 7: SELECT substr(t0.fullname, 0, strpos(t0.fullname, ' ')) AS FirstName, COUNT(substr(t0.f | SELECT CASE WHEN strpos(t0.fullname, ' ') - 1 > length(CAST(t0.fullname AS VARCHAR)) OR
 meta::pure::executionPlan::tests::testModelConnectionDeepFunction	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 93 at 14: SELECT concat(substr(t0.fullname, 0, strpos(t0.fullname, ' ')), 'XX') AS firstName, concat(sub | SELECT concat(CASE WHEN strpos(t0.fullname, ' ') - 1 > length(CAST(t0.fullname AS VARCHAR)) OR
+meta::pure::executionPlan::tests::testModelConnectionJoin	UNEXPLAINED	
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 95 at 29: SELECT t0.name AS legalName, substr(t1.fullname, strpos(t1.fullname, ' ') + 1, length(CAST(t1.fullname AS VAR | SELECT t0.name AS legalName, CASE WHEN strpos(t1.fullname, ' ') - 1 + 1 < 0 OR length(CAST(t1.fullname AS VAR
 meta::pure::executionPlan::tests::testModelConnectionMultipleAgg	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 96 at 7: SELECT substr(t0.fullname, 0, strpos(t0.fullname, ' ')) AS FirstName, COUNT(substr(t0.f | SELECT CASE WHEN strpos(t0.fullname, ' ') - 1 > length(CAST(t0.fullname AS VARCHAR)) OR
 meta::relational::graphFetch::tests::simple::testObjectReferenceInUsingResultReferences	UNEXPLAINED	connection
@@ -29,7 +31,7 @@ meta::relational::tests::functions::pureToSqlQuery::tesIsToOneDataTypeFunctionEx
 meta::relational::tests::mapping::dynajoin::testSelfJoinWithAggregateFunction	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 1544 at 0: BIGINT | VARCHAR
 meta::relational::tests::mapping::relation::testAutoInferPKEmptyForNonAccessorLeaf	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 188 at 220:        SELECT *       FROM (VALUES ('fn:3b093807:5807', NULL)) AS _tds0(id, name)       WHERE _tds0.id = 'fn:3b093807:58 |        SELECT *       FROM (VALUES ('fn:49d3e748:5885', NULL)) AS _tds0(id, name)       WHERE _tds0.id = 'fn:49d3e748:58
+    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 188 at 220:        SELECT *       FROM (VALUES ('fn:402406c:5819', NULL)) AS _tds0(id, name)       WHERE _tds0.id = 'fn:402406c:5819 |        SELECT *       FROM (VALUES ('fn:3d4032ed:5897', NULL)) AS _tds0(id, name)       WHERE _tds0.id = 'fn:3d4032ed:58
 meta::relational::tests::mapping::relation::testAutoInferPKFromInnerJoinWithExtend	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 211 at 226:        SELECT *       FROM (VALUES ('fn:e3941491:17816', NULL)) AS _tds0(id, name)       WHERE _tds0.id = 'fn:e3941491:1 |        SELECT *       FROM (VALUES ('fn:3e5da736:17906', NULL)) AS _tds0(id, name)       WHERE _tds0.id = 'fn:3e5da736:1
 meta::relational::tests::mapping::relation::testAutoInferPKFromJoin	UNEXPLAINED	
@@ -234,29 +236,22 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::pure::executionPlan::tests::testTemporalDateVariableInPropertySequence
     meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::testCrossStoreWithCSVDataSource
     meta::relational::tests::query::filter::isempty::testIsEmptyOnCollection
-22	DOOR_REFUSES	TypeInferenceException
+15	DOOR_REFUSES	UnknownFunctionException
     meta::pure::executionPlan::tests::datetime::testPlanWithLocalH2ConnectionWithSQL
     meta::pure::executionPlan::tests::testEnumPushDownWithExternalFormat
     meta::pure::executionPlan::tests::testPlanForExecutionOption
     meta::pure::executionPlan::tests::testPreprocessFunctionOnRuntime
     meta::pure::executionPlan::tests::testRelationalProjectionWithExternalFormat
     meta::pure::executionPlan::tests::testRoutingContextBuilderFunctions
-    meta::pure::executionPlan::tests::testSupportStreamFlagWithGraphFetchAndFrom
     meta::pure::graphFetch::tests::XStore::milestoning::testCrossStoreGraphFetchWithRelationalDatePropagationForMilestonedPropertyConstraint
     meta::pure::graphFetch::tests::XStore::milestoning::testCrossStoreGraphFetchWithRelationalDatePropagationForMilestonedPropertyZeroToOne
-    meta::pure::graphFetch::tests::m2m2r::milestoning::milestonedSourceToNonMilestonedTargetProperty::testFlatten_ViaNoArgMapping
-    meta::pure::graphFetch::tests::m2m2r::milestoning::milestonedSourceToNonMilestonedTargetProperty::testFlatten_ViaNoArgMapping_ViaAssociation
-    meta::pure::router::preeval::tests::testPrerouting42
     meta::relational::tds::schema::tests::resolveSchemaTest
     meta::relational::tests::functions::pureToSqlQuery::addDriverTablePkForProject
-    meta::relational::tests::functions::pureToSqlQuery::testFindAliasMappingBySchemaName
     meta::relational::tests::functions::pureToSqlQuery::testImportDataFlow
-    meta::relational::tests::json::testResultToJsonStream
     meta::relational::tests::query::routing::multipleexpressions::testPlatformExpressionDependencyOnAFromExpression
     meta::relational::tests::query::routing::multipleexpressions::testPlatformExpressionDependencyOnAFromExpression2
     meta::relational::tests::query::routing::testCompositionInMultiStatementPureExpressions
     meta::relational::tests::query::routing::testRoutingOfSimpleQualifiedProperty
-    meta::relational::transform::autogen::tests::testClassesAssociationsAndMappingFromDatabase
 9	DOOR_REFUSES	WalledBodyException: walled body 'meta::relational::functions::sqlQueryToString::NullOrderingSupport$prop$processSortItem': the engine's SQL printer — the platform's compiler is the implementation (th
     meta::relational::functions::sqlQueryToString::tests::testCaseNullOrderingSupportFlagOnSkipsCaseShim
     meta::relational::functions::sqlQueryToString::tests::testCaseNullOrderingSupportUsesUnderlyingExpression
@@ -275,6 +270,14 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::relational::testDataGeneration::tests::alloy::testViewRootWithDefaultSeed_Alloy
     meta::relational::testDataGeneration::tests::alloy::testViewWithGroupByChild_Alloy
     meta::relational::testDataGeneration::tests::alloy::testViewWithGroupByRoot_Alloy
+7	DOOR_REFUSES	TypeInferenceException
+    meta::pure::executionPlan::tests::testSupportStreamFlagWithGraphFetchAndFrom
+    meta::pure::graphFetch::tests::m2m2r::milestoning::milestonedSourceToNonMilestonedTargetProperty::testFlatten_ViaNoArgMapping
+    meta::pure::graphFetch::tests::m2m2r::milestoning::milestonedSourceToNonMilestonedTargetProperty::testFlatten_ViaNoArgMapping_ViaAssociation
+    meta::pure::router::preeval::tests::testPrerouting42
+    meta::relational::tests::functions::pureToSqlQuery::testFindAliasMappingBySchemaName
+    meta::relational::tests::json::testResultToJsonStream
+    meta::relational::transform::autogen::tests::testClassesAssociationsAndMappingFromDatabase
 6	DOOR_REFUSES	NotImplementedException: the program road does not plan this body: an assert judged at the edge in a body routed to the system store is not judged -- the rows it reads are the user's tables
     meta::pure::executionPlan::tests::datetime::testPlanForDateTimeConstantParameterESTTimeZone
     meta::pure::executionPlan::tests::datetime::testPlanForDateTimeConstantParameterGMTTimeZone
@@ -298,10 +301,6 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::relational::tests::mapping::relation::testRelationStoreAccessorOnView
     meta::relational::tests::query::paginate::testPaginated
     meta::relational::tests::query::paginate::testPaginatedWithVariables
-3	DOOR_REFUSES	WalledBodyException: walled body 'meta::relational::functions::sqlQueryToString::DbConfig$prop$selectSQLQueryProcessor': the engine's SQL printer — the platform's compiler is the implementation (the p
-    meta::relational::functions::sqlQueryToString::default::testProcessIdentifierWithQuoteChar
-    meta::relational::tests::functions::pureToSqlQuery::simpleFunctionExpressionTranslationAdjust
-    meta::relational::tests::functions::pureToSqlQuery::simpleFunctionExpressionTranslationNow
 3	DOOR_REFUSES	WalledBodyException: walled body 'meta::relational::functions::sqlQueryToString::sqlQueryToString': the engine's SQL printer — the platform's compiler is the implementation (the post-processor design 
     meta::relational::tests::postProcessor::filterPushDown::testPushFiltersDownToJoinsPostProcessorToSQL
     meta::relational::tests::postProcessor::testDb2ColumnRename
@@ -318,40 +317,43 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
 2	DOOR_REFUSES	NotImplementedException: the program road does not plan this body: no class admits the body [last-query] {query rule: the answer: a value through a user class's extent}
     meta::pure::tds::toRelation::testJoinFunc
     meta::pure::tds::toRelation::testJoinUsing
+2	DOOR_REFUSES	ResolutionException: 'meta::pure::precisePrimitives::TinyInt' is not a known class, mapping, runtime, connection, or database
+    meta::relational::tests::functions::pureToSqlQuery::simpleFunctionExpressionTranslationAdjust
+    meta::relational::tests::functions::pureToSqlQuery::simpleFunctionExpressionTranslationNow
 2	DOOR_REFUSES	TypeInferenceException: in function 'meta::relational::functions::toPostgresModel::convertSemiStructuredArrayFlatten': expected meta::external::query::sql::metamodel::QuerySpecification, got meta::ext
     meta::relational::functions::toPostgresModel::tests::testConvertJoinTreeNode
     meta::relational::functions::toPostgresModel::tests::testConvertSelectSQLQuery
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 124741
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 124911
     meta::relational::functions::sqlQueryToString::debugPrint::testWhenJustCase_thenIsWrapped
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 130178
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 130423
     meta::relational::functions::sqlQueryToString::debugPrint::testWhenCaseNestedByOr_thenIsWrapped
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 130181
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 130426
     meta::relational::functions::sqlQueryToString::debugPrint::testWhenCaseNestedByAnd_thenIsWrapped
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 133396
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 133661
     meta::relational::functions::sqlQueryToString::debugPrint::testWhenCaseNestedByNot_thenIsWrapped
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 133402
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 133667
     meta::relational::functions::sqlQueryToString::debugPrint::testWhenCaseNestedByGroup_thenIsWrapped
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 135118
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 135413
     meta::relational::functions::sqlQueryToString::debugPrint::testWhenCaseEqualYesNoLit_thenNoOp
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 135127
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 135422
     meta::relational::functions::sqlQueryToString::debugPrint::testWhenCaseEqualTrue_thenNoOp
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 137717
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 138037
     meta::relational::functions::sqlQueryToString::debugPrint::testWhenCaseEqualBooleanLit_thenBothWrapped
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 188124
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 188979
     meta::relational::functions::sqlQueryToString::debugPrint::testSomeAST_thenIsWrapped
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 26087901
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 25903283
     meta::relational::functions::toPostgresModel::tests::testConvertDynaFnToFunctionCall
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8334401
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8272850
     meta::relational::functions::toPostgresModel::tests::testConvertSubqueryPredicates
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8347861
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8286395
     meta::relational::functions::toPostgresModel::tests::testConvertUnion
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8352445
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8290994
     meta::relational::functions::toPostgresModel::tests::testConvertSelectSQLQueryWithCTE
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8353222
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8291606
     meta::relational::functions::toPostgresModel::tests::testConvertTableAliasColumn
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8412423
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8350807
     meta::relational::functions::toPostgresModel::tests::testConvertTabularFunction
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8455015
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8393519
     meta::relational::functions::toPostgresModel::tests::testConvertWindowColumn
 1	DOOR_REFUSES	MappingResolutionException: association 'meta::relational::tests::mapping::modelJoin::domain::Person_Firm' is not mapped in mapping 'meta::relational::tests::mapping::modelJoin::advanced::NestedModelJ
     meta::relational::tests::mapping::modelJoin::advanced::testNestedModelJoinCompoundInnerCondition
@@ -375,3 +377,5 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::relational::tests::functions::pureToSqlQuery::testFindFunctionSequenceMultiplicity
 1	DOOR_REFUSES	TypeInferenceException: in function 'meta::relational::functions::pureToSqlQuery::mergeOldAliasToNewAlias': cannot access 'name' on V [inlined via meta::relational::functions::pureToSqlQuery::mergeOld
     meta::relational::tests::functions::pureToSqlQuery::testMergeOldAliasToNewAlias
+1	DOOR_REFUSES	TypeInferenceException: in function 'meta::relational::functions::sqlQueryToString::convertStringToSQLString': no overload of 'meta::pure::functions::string::replace' accepts 2 argument(s) [inlined vi
+    meta::relational::functions::sqlQueryToString::default::testProcessIdentifierWithQuoteChar

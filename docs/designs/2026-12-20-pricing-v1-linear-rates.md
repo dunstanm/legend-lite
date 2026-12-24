@@ -39,6 +39,9 @@ swaps with a bad-day view first, or go straight to the harder products?"
 form ("Scenario sets"). On the user's go-ahead for the harder products, 2026-12-23: "Then harder products", to the same
 question.
 
+**Amended 2026-12-24** by `2026-12-23-a-class-step-is-written-once.md`: a step that reads a mapped class is written once
+too ("The speed rules", 5). Signed off by the user, 2026-12-24, with that page: "Yes do it".
+
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
 page. The work starts with the architecture page's spikes. dunstanm's review continues alongside them, and can still
@@ -265,8 +268,8 @@ asked.
    - A column's repeated reads are bounded by the fold budget: 100 nodes a pass (`Fold.Budget`).
 5. **Each relation once.** An input read more than once is a relation `let`, which lite writes as one CTE.
    - Inputs are read through their stores' table accessors (`#>{pricing::Store.PR_RATE_PAYOUT}#`).
-   - A mapped class read twice is not shared yet (point 10 of the #108 review). #108's appendix asks for that, and it
-     is a separate item.
+   - A step that reads a mapped class is shared too (`2026-12-23-a-class-step-is-written-once.md`), as #108's appendix
+     asked (point 10 of its review).
 6. **Inputs are checked once, where they are first read.** Each check is a filter that is true or raises the named
    refusal, as #TS's `lines::once` is, and duplicates are counted by key.
    - No computed value carries a check.

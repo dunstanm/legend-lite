@@ -1606,6 +1606,14 @@ public class DuckDb extends AnsiSqlRenderer {
             // as a decimal, compared one ULP off the database's own ln). The value the literal names, nothing computed.
             return writer.piece(floatLiteralAsDouble(f));
         }
+        if (c.target() instanceof com.legend.sql.SqlType.Decimal
+                && c.value().type() instanceof com.legend.sql.TypeFact.Typed t
+                && t.type() == com.legend.sql.SqlType.Scalar.DOUBLE) {
+            // by the double's shortest text: DuckDB's own cast multiplies the double by the scale's power of ten, whose
+            // digits past the double's are noise (0.07 is 0.070000000000000008)
+            return writer.append("CAST(CAST(").expr(c.value(), 0).append(" AS VARCHAR) AS ")
+                    .append(castTypeName(c.target())).append(")");
+        }
         return super.variantAwareCast(writer, c);
     }
 

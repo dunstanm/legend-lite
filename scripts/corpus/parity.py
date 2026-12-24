@@ -5,6 +5,7 @@ The parity rows: the stress corpus on legend-lite, a row a test, and the feature
   bazel run //scripts/corpus:parity                       the scoreboard and the work list, from the committed files
   bazel run //scripts/corpus:parity -- --cause <words>    the rows of one cause
   bazel run //scripts/corpus:parity -- --feature <id>     the rows that reach one feature
+  bazel run //scripts/corpus:parity -- --emit             legend-engine's own model tests (EMIT), by cause
   bazel run //scripts/corpus:update_parity                run the corpus and write the files again
 
 parity/stress-rows.tsv holds one line a test: what legend-engine does with it (quarantine.py), what lite does with it
@@ -12,6 +13,10 @@ on DuckDB and why, and the pair matrix's constructs it reaches (stacking.py). pa
 feature of executed.py and stacking.py: whether a test that passes on legend-engine reaches it, and whether one that
 lite also gets right does. Both are written by a run of the corpus (//compatibility/test-runner:stress_verdicts) and
 pinned: a pull request that moves a row shows the row in its diff.
+
+parity/emit-rows.tsv is the floor: legend-engine's engine model integration tests at the pin (emit_models.py), a line for
+each model's compile and each test, with the features the model's authors tag it with. They are a floor to pass, never
+the measure, so they are counted apart.
 
 No count is committed. Every number this prints is counted from the rows.
 
@@ -22,8 +27,9 @@ The verdicts:
   same      lite's answer is the calculator's
   wrong     lite answers other rows, or the database raises where there is an answer
   refused   lite says it cannot: the product, the test runner, or a test no runner here starts
-The cause is read from lite's own message by CAUSES below, until a refusal carries its feature's id. A cause says
-what lite's message says, never what is thought to lie behind it.
+The cause of a refusal that names its feature (com.legend.error.CatalogFeature) is the feature's id, as the run wrote it
+beside the message. Any other's is read from lite's own message by CAUSES below, until it names one. A cause says what
+lite's message says, never what is thought to lie behind it.
 """
 from __future__ import annotations
 
@@ -34,14 +40,25 @@ from itertools import combinations
 from pathlib import Path
 
 PINNED = Path(__file__).resolve().parent / "parity"
+EMIT_HEADER = ["model", "test", "engine", "duckdb", "cause", "features"]
+# the models and tests upstream wrote to fail (TestEMITRunner.java, TestEMITTestSuiteBuilder.java)
+EMIT_FAILS = {
+    ("legend-engine-emit/compile-failure", "compile"),
+    ("legend-engine-emit-junit/compile-failure", "compile"),
+    ("legend-engine-emit/m2m-mixed", "demo::PersonM2MMapping / fullNameSuite / failing"),
+}
+# a test of EMIT's own file loader, which refuses it before legend-engine compiles anything (TestEMITModelLoader.java)
+EMIT_NOT_COMPILED = {("legend-engine-emit/clash-test", "compile")}
 ROWS_HEADER = ["test", "engine", "duckdb", "cause", "features"]
 FEATURES_HEADER = ["id", "family", "scope", "name", "engine", "duckdb", "blocked by"]
 
 # lite's message -> (verdict, cause), first match. A message none matches, or one whose pattern names no cause, is
 # refused under its own words from the match on, so a new refusal shows as a new cause and never joins an old one.
 CAUSES: list[tuple[str, str, str | None]] = [
-    (r"^matchesOracle: \$\S* expected \d+ elements, got \d+", "wrong", "a different number of rows"),
-    (r"^matchesOracle", "wrong", "a value differs"),
+    # an assertion's own name comes first: the corpus's is matchesOracle, a model's of legend-engine's any
+    (r"^(?!execute:|harness:|resolve:|compile:)\w+: \$\S* expected \d+ elements, got \d+", "wrong",
+     "a different number of rows"),
+    (r"^(?!execute:|harness:|resolve:|compile:)\w+: ", "wrong", "a value differs"),
     # DuckDB's own error, as its driver words every class of it
     (r"^execute: [A-Z][A-Za-z ]* Error: ", "wrong", "the database raises"),
     (r"^refused by name: assertion .* is not judged by this runner", "refused",
@@ -50,36 +67,42 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"^multi-execution service", "refused", "the test runner: a multi-execution service"),
     (r"^a mapping's (legacy )?test$", "refused", "the test runner: a mapping's tests"),
     (r"^a function's test$", "refused", "the test runner: a function's tests"),
+    (r"data for the store \S+: Relation \(", "refused", "the test runner: test data given as a relation's rows"),
+    (r"data for the store \S+: ModelStore \(", "refused",
+     "the test runner: test data given as a model store's instances"),
+    (r"^compile: .*Unknown type: '[^']*~[^']*'", "refused", "a Measure's unit as a type"),
+    (r"^a service's legacy test$", "refused", "the test runner: a service's legacy test"),
+    (r"^a persistence's test$", "refused", "persistence, out of the program's scope"),
     (r", a file lite leaves out$", "refused", "a file lite leaves out"),
+    (r"^compile: (?:\w+: )?", "refused", None),
     (r"^harness: (?:\w+: )?", "refused", None),
     (r"no class admits the body", "refused", "a service whose query takes a parameter"),
     # a class the mapping could not be read for says why after the dispatch's own words: the reason is the cause
-    (r"failed to normalize this class: engine dynafunction '[^']*' is not supported", "refused",
-     "a mapping whose dynafunction lite does not have"),
-    (r"failed to normalize this class: \(INNER\) mapping ~filter '[^']*' has a NULL-TOLERANT condition", "refused",
-     "an inner-joined mapping ~filter whose condition is true of an absent value"),
     (r"failed to normalize this class: ", "refused", None),
     (r"has 0 mappings binding class .*class-query dispatch needs exactly one", "refused",
      "no mapping of the test runtime binds the class"),
     (r"has \d+ mappings binding class .*class-query dispatch needs exactly one", "refused",
      "several mappings of the runtime bind the class"),
     (r"closing quote and the next comma", "refused", "test data: a quoted CSV cell"),
-    (r"^execute: derived graph leaf", "refused", "a graph fetch leaf that is a derived property over another class"),
-    (r"is mapped through multiple set IDs", "refused", "all() over a class mapped by several sets"),
     (r"^execute: property '[^']*' of class '[^']*' is not mapped in mapping", "refused",
      "a property lite finds no mapping for"),
+    (r"names member set '[^']*', which mapping .* do not bind", "refused", "a union that names a set lite does not have"),
     (r"expected StrictTime, got String", "refused", "a StrictTime property over a column lite reads as text"),
     (r"does not bind to a connection", "refused", "the query reads a store the test runtime does not bind"),
     (r"an instance literal has no row scope", "refused", "an instance literal with no row scope"),
+    (r"^execute: association '[^']*' is not mapped in mapping", "refused", "an association lite finds no mapping for"),
+    (r"is an instance of a class: reading an instance as a value", "refused", "an object read as a value"),
     (r"unknown function", "refused", "a function lite does not have"),
     (r"Collection element must have a multiplicity", "refused", "a collection of optional values"),
 ]
 _CAUSES = [(re.compile(rx), v, c) for rx, v, c in CAUSES]
 
 
-def classify(kind: str, reason: str) -> tuple[str, str]:
+def classify(kind: str, reason: str, feature: str | None = None) -> tuple[str, str]:
     if kind == "pass":
         return "same", ""
+    if feature is not None:
+        return "refused", feature
     words = reason
     for rx, verdict, cause in _CAUSES:
         m = rx.search(reason)
@@ -102,6 +125,12 @@ def read_ledgers(directory: Path) -> list[tuple[str, str, str]]:
             test, _, reason = line.partition(" :: ")
             out.append((test.strip(), kind, reason.strip()))
     return out
+
+
+def read_refused(directory: Path) -> dict[str, str]:
+    """The feature's id of every test the product refused for one it names."""
+    lines = (directory / "stress-suites-refused.txt").read_text(encoding="utf-8").splitlines()
+    return dict(line.split("\t") for line in lines)
 
 
 def testable(test: str) -> str:
@@ -151,13 +180,14 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
     engine_bad = set(quarantine.ENGINE_QUARANTINE) | set(quarantine.HANGS)
     constructs = stacking.profile(c, specs, set())
 
+    refused = read_refused(directory)
     rows = []
     seen = set()
     for test, kind, reason in sorted(read_ledgers(directory)):
         if test in seen:
             raise SystemExit(f"parity.py: the run names {test} twice")
         seen.add(test)
-        verdict, cause = classify(kind, reason)
+        verdict, cause = classify(kind, reason, refused.get(test))
         name = testable(test)
         feats = " ".join(sorted(slug(f) for f in constructs.get(name, ())))
         rows.append((test, engine_verdict(name, quarantine), verdict, cause, feats))
@@ -190,6 +220,10 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
     if twice:
         raise SystemExit(f"parity.py: two features share an id: {twice}")
 
+    unknown = sorted(set(refused.values()) - set(ids))
+    if unknown:
+        raise SystemExit(f"parity.py: a refusal names no feature of the catalog: {unknown} (CatalogFeature.java)")
+
     on_engine = reached(engine_bad)
     right = reached(engine_bad | set(worst))
     answered = reached(engine_bad | {n for n, v in worst.items() if v == "refused"})
@@ -215,6 +249,33 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
     _write_tsv(features_out, "the stress corpus's features, a row a feature", FEATURES_HEADER, features)
 
 
+def write_emit(rows_out: Path, models: Path, verdicts: Path) -> None:
+    features = {}
+    for line in models.read_text(encoding="utf-8").splitlines():
+        cells = line.split("\t")
+        features[cells[0]] = cells[3]
+    rows = []
+    for line in verdicts.read_text(encoding="utf-8").splitlines():
+        model, test, kind, reason, feature = line.split("\t")
+        verdict, cause = classify(kind, reason, feature or None)
+        engine = "same"
+        if (model, test) in EMIT_FAILS:
+            # a model's compile fails where lite refuses it; a test's assertion, where lite's answer is another
+            engine = "fails, as written to"
+            failed = kind == "fail" if test == "compile" else verdict == "wrong"
+            if failed:
+                verdict, cause = "same", ""
+            elif kind == "pass":
+                verdict, cause = "wrong", "lite passes what is written to fail"
+        elif (model, test) in EMIT_NOT_COMPILED:
+            engine = "not run"
+        rows.append((model, test, engine, verdict, cause, features[model]))
+    keys = {r[:2] for r in rows}
+    if len(keys) != len(rows) or (EMIT_FAILS | EMIT_NOT_COMPILED) - keys or {r[0] for r in rows} != set(features):
+        raise SystemExit("parity.py: a model with no row, a test named twice, or a test named here that is not run")
+    _write_tsv(rows_out, "legend-engine's engine model integration tests on legend-lite", EMIT_HEADER, sorted(rows))
+
+
 def _write_tsv(path: Path, what: str, header: list[str], rows) -> None:
     lines = [f"# {what} (scripts/corpus/parity.py; bazel run //scripts/corpus:update_parity)", "\t".join(header)]
     for row in rows:
@@ -235,7 +296,7 @@ def read_tsv(path: Path, header: list[str]) -> list[dict[str, str]]:
     return out
 
 
-def scoreboard(rows: list[dict[str, str]], features: list[dict[str, str]]) -> list[str]:
+def scoreboard(rows: list[dict[str, str]], features: list[dict[str, str]], emit: list[dict[str, str]]) -> list[str]:
     out = []
     scoped = [f for f in features if f["scope"] == "in" and f["duckdb"] != "-"]
     by = Counter(f["duckdb"] for f in scoped)
@@ -255,7 +316,7 @@ def scoreboard(rows: list[dict[str, str]], features: list[dict[str, str]]) -> li
             lite_pairs |= pairs
     out.append(f"features in scope {len(scoped)}: right in lite {by['right']}, refused {by['refused']}, "
                f"wrong {by['wrong']}, no test {by['no test']}; pairs right in lite {len(lite_pairs)} of "
-               f"{len(engine_pairs)}; the floor: not measured yet")
+               f"{len(engine_pairs)}")
     verdicts = Counter(r["duckdb"] for r in rows)
     out.append(f"tests {len(rows)}: same {verdicts['same']}, refused {verdicts['refused']}, wrong {verdicts['wrong']}")
     out.append("")
@@ -275,11 +336,40 @@ def scoreboard(rows: list[dict[str, str]], features: list[dict[str, str]]) -> li
     for f in scoped:
         if f["duckdb"] not in ("right",):
             out.append(f"  {f['duckdb']:8s} {f['family']:16s} {f['name']:44s} {f['blocked by']}")
+    out.append("")
+    out.append("THE FLOOR: legend-engine's own model tests (-- --emit lists each cause's tests)")
+    out += emit_board(emit, False)
+    return out
+
+
+def emit_counts(rows: list[dict[str, str]]) -> str:
+    """The floor's counts: the tests in the program's scope, and the models that compile."""
+    tests = [r for r in rows if r["test"] != "compile" and "out of the program's scope" not in r["cause"]]
+    compiles = [r for r in rows if r["test"] == "compile" and r["engine"] != "not run"]
+    by = Counter(r["duckdb"] for r in tests)
+    return (f"EMIT: tests {len(tests)}: same {by['same']}, refused {by['refused']}, wrong {by['wrong']}; "
+            f"models compiled as legend-engine does {sum(r['duckdb'] == 'same' for r in compiles)} of {len(compiles)}")
+
+
+def emit_board(rows: list[dict[str, str]], tests: bool) -> list[str]:
+    """The floor's causes, and with `tests` each one's tests."""
+    out = [emit_counts(rows)]
+    per: dict[tuple[str, str], list[dict[str, str]]] = defaultdict(list)
+    for r in rows:
+        if r["duckdb"] != "same":
+            per[(r["duckdb"], r["cause"])].append(r)
+    for (verdict, cause), rs in sorted(per.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        out.append(f"  {len(rs):5d}  {verdict:8s} {cause}")
+        if tests:
+            out += [f"           {r['model']}  {r['test']}" for r in rs]
     return out
 
 
 def main() -> None:
     args = sys.argv[1:]
+    if args and args[0] == "--write-emit":
+        write_emit(Path(args[1]), Path(args[2]), Path(args[3]))
+        return
     if args and args[0] == "--write":
         # the two files to write, then the run's ledgers (one directory holds them)
         rows_out, features_out = Path(args[1]), Path(args[2])
@@ -290,6 +380,10 @@ def main() -> None:
         return
     rows = read_tsv(PINNED / "stress-rows.tsv", ROWS_HEADER)
     features = read_tsv(PINNED / "features.tsv", FEATURES_HEADER)
+    emit = read_tsv(PINNED / "emit-rows.tsv", EMIT_HEADER)
+    if args and args[0] == "--emit":
+        print("\n".join(emit_board(emit, True)))
+        return
     if args and args[0] in ("--cause", "--feature"):
         want = " ".join(args[1:])
         hits = [r for r in rows if (want in r["cause"] if args[0] == "--cause" else want in r["features"].split())]
@@ -297,7 +391,7 @@ def main() -> None:
             print("\t".join(r[k] for k in ROWS_HEADER[:4]))
         print(f"\n{len(hits)} rows", file=sys.stderr)
         return
-    print("\n".join(scoreboard(rows, features)))
+    print("\n".join(scoreboard(rows, features, emit)))
 
 
 if __name__ == "__main__":

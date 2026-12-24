@@ -2316,31 +2316,7 @@ final class TailEmitter {
                 if (j > 0) {
                     b.append(',');
                 }
-                Protocol.PTestAssertion a = t.assertions().get(j);
-                switch (a.expected()) {
-                    case Protocol.PExternalFormatData ef -> {
-                        b.append("{\"_type\":\"equalToJson\","
-                                + "\"expected\":");
-                        MappingEmitter.externalFormatData(b, ef);
-                    }
-                    case Protocol.PRelationElement re -> {
-                        // COMPACT-form `=> Relation #{...}#`
-                        // (ZServiceV2Probe): a BARE relation element
-                        b.append("{\"_type\":\"equalToRelation\","
-                                + "\"expected\":");
-                        MappingEmitter.relationElement(b, re);
-                    }
-                    case Protocol.PEqualToValue ev -> {
-                        b.append("{\"_type\":\"equalTo\","
-                                + "\"expected\":");
-                        ProtocolEmitter.valueSpec(b, ev.value());
-                    }
-                }
-                b.append(",\"id\":");
-                ProtocolEmitter.str(b, a.id());
-                b.append(",\"sourceInformation\":");
-                ProtocolEmitter.srcInfo(b, a.sourceInformation());
-                b.append('}');
+                MappingEmitter.assertion(b, t.assertions().get(j));
             }
             b.append(']');
             if (t.doc() != null) {
@@ -2733,7 +2709,7 @@ final class TailEmitter {
                     if (k > 0) {
                         b.append(',');
                     }
-                    testAssertion(b, t.assertions().get(k));
+                    MappingEmitter.assertion(b, t.assertions().get(k));
                 }
                 b.append("],\"id\":");
                 ProtocolEmitter.str(b, t.id());
@@ -2744,30 +2720,6 @@ final class TailEmitter {
             b.append("]}");
         }
         b.append(']');
-    }
-
-    /** One named test assertion — the three expected-value spellings the
-     *  service suites carry, keyed by the assertion's own id. */
-    private static void testAssertion(StringBuilder b, Protocol.PTestAssertion a) {
-        switch (a.expected()) {
-            case Protocol.PExternalFormatData ef -> {
-                b.append("{\"_type\":\"equalToJson\",\"expected\":");
-                MappingEmitter.externalFormatData(b, ef);
-            }
-            case Protocol.PRelationElement re -> {
-                b.append("{\"_type\":\"equalToRelation\",\"expected\":");
-                MappingEmitter.relationElement(b, re);
-            }
-            case Protocol.PEqualToValue ev -> {
-                b.append("{\"_type\":\"equalTo\",\"expected\":");
-                ProtocolEmitter.valueSpec(b, ev.value());
-            }
-        }
-        b.append(",\"id\":");
-        ProtocolEmitter.str(b, a.id());
-        b.append(",\"sourceInformation\":");
-        ProtocolEmitter.srcInfo(b, a.sourceInformation());
-        b.append('}');
     }
 
     private static String strategyWire(String strategy) {
