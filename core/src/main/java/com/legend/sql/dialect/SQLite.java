@@ -1488,13 +1488,11 @@ public class SQLite extends AnsiSqlRenderer {
                     .append(" ->> '$') ELSE ").expr(v, 0).append(" END)");
         }
         if (to == SqlType.Scalar.BOOLEAN) {
-            // JSON true and false read as 1 and 0 by ->> (measured); a string by its text
-            return w -> w.append("(CASE json_type(").expr(v, 0).append(") WHEN 'true' THEN 1 WHEN 'false' THEN 0")
-                    .append(" WHEN 'text' THEN CASE lower(").expr(v, 9).append(" ->> '$') WHEN 'true' THEN 1 WHEN")
-                    .append(" 'false' THEN 0 END WHEN 'integer' THEN (").expr(v, 9).append(" ->> '$') <> 0 END)");
+            return variantBoolean(w -> w.expr(v, 9));
         }
         if (to instanceof SqlType.Array arr) {
             SqlWriter.Piece each = arr.element() == SqlType.Scalar.JSON ? w -> w.append(param("__j"))
+                    : arr.element() == SqlType.Scalar.BOOLEAN ? variantBoolean(w -> w.append(param("__j")))
                     : castTo(w -> w.append("(" + param("__j") + " ->> '$')"), SqlType.Scalar.JSON, arr.element());
             return w -> w.append("(CASE WHEN json_type(").expr(v, 0).append(") = 'array' THEN (SELECT ")
                     .append("json_group_array(").piece(jsonOf(each, arr.element())).append(" ORDER BY ")
@@ -1506,6 +1504,14 @@ public class SQLite extends AnsiSqlRenderer {
             return w -> w.expr(v, 0);
         }
         return castTo(w -> w.append("(").expr(v, 9).append(" ->> '$')"), SqlType.Scalar.JSON, to);
+    }
+
+    /** The Variant {@code v} as a boolean: JSON true and false read as 1 and 0 by {@code ->>} (measured); a string by
+     *  its text. */
+    private static SqlWriter.Piece variantBoolean(SqlWriter.Piece v) {
+        return w -> w.append("(CASE json_type(").piece(v).append(") WHEN 'true' THEN 1 WHEN 'false' THEN 0")
+                .append(" WHEN 'text' THEN CASE lower(").piece(v).append(" ->> '$') WHEN 'true' THEN 1 WHEN")
+                .append(" 'false' THEN 0 END WHEN 'integer' THEN (").piece(v).append(" ->> '$') <> 0 END)");
     }
 
     /** {@code value} (of type {@code from}, when known) cast to {@code to}, each cast decided here: a type name casts

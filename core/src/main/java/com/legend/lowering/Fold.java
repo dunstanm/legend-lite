@@ -1512,7 +1512,19 @@ final class Fold {
         return out == null ? s : s.withProjections(out);
     }
 
-    static SqlExpr jsonDateWrap(SqlExpr e,
+    /** A fetched leaf as its object writes it: a list's elements each as one is, and no list as the empty one. */
+    static SqlExpr jsonLeaf(SqlExpr e, com.legend.compiler.element.type.Type t) {
+        if (!(e.type() instanceof com.legend.sql.TypeFact.Typed held
+                && held.type() instanceof com.legend.sql.SqlType.Array)) {
+            return jsonDateWrap(e, t);
+        }
+        SqlExpr.Column x = SqlExpr.Column.derived(null, "x");
+        SqlExpr one = jsonDateWrap(x, t);
+        SqlExpr list = one == x ? e : ListEncodings.map(e, new SqlExpr.Lambda(List.of("x"), one), false, false, false, false);
+        return SqlExpr.Call.of(SqlFn.COALESCE, list, CanonicalRenderSql.emptyLike(list));
+    }
+
+    private static SqlExpr jsonDateWrap(SqlExpr e,
             com.legend.compiler.element.type.Type t) {
         if (t == com.legend.compiler.element.type.Type.Primitive.FLOAT) {
             // JUDGING_TWO_MODES §1: a Float-DECLARED JSON leaf converts to

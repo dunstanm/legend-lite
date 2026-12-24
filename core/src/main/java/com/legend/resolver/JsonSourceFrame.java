@@ -3,6 +3,7 @@
 
 package com.legend.resolver;
 
+import com.legend.compiler.element.ClassLayouts;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.type.ExprType;
@@ -84,9 +85,6 @@ final class JsonSourceFrame {
                     + classFqn + "' is not a data:application/json literal or a file —"
                     + " remote/parameterized sources are not supported yet");
         }
-        var cls = ctx.findClass(classFqn).orElseThrow(() ->
-                new IllegalStateException("resolver bug: JSON-sourced class '"
-                        + classFqn + "' unknown to the model"));
         Type variant = new Type.ClassType(
                 com.legend.compiler.element.type.PlatformTypes.VARIANT);
         var one = Multiplicity.Bounded.ONE;
@@ -122,17 +120,25 @@ final class JsonSourceFrame {
         TypedFunction toOneFn = fn(ctx,
                 com.legend.builtin.Pure.Lite.TRUST_ONE, 1);
         Map<String, TypedSpec> bindings = new LinkedHashMap<>();
-        for (var p : cls.properties()) {
+        Type cls = new Type.ClassType(classFqn);
+        // the class's own properties and those it inherits
+        for (var p : ClassLayouts.layoutOf(ctx, cls).orElse(List.of())) {
             TypedSpec v = new TypedNativeCall(getFn, List.of(data,
                     new TypedCString(p.name(),
                             new ExprType(Type.Primitive.STRING, one))),
                     new ExprType(variant, zeroOne));
-            if (!PlatformTypes.isVariant(p.type())) {
-                // the platform's own to(@T) seam: -> becomes ->> + CAST
+            boolean many = p.multiplicity().isMany();
+            boolean object = p.type() instanceof Type.ClassType && !PlatformTypes.isVariant(p.type());
+            if (many && !object) {
+                // the property of the record as its class: one value is a list of one there, as toMany(@T) takes none
+                v = new TypedPropertyAccess(new TypedCast(data, cls, new ExprType(cls, one), TypedCast.PURE_CAST),
+                        p.name(), new ExprType(p.type(), p.multiplicity()));
+            } else if (!PlatformTypes.isVariant(p.type())) {
+                // the platform's own to(@T) seam
                 v = new TypedCast(v, p.type(),
-                        new ExprType(p.type(), zeroOne), TypedCast.PURE_CAST);
+                        new ExprType(p.type(), object ? p.multiplicity() : zeroOne), TypedCast.PURE_CAST);
             }
-            if (one.equals(p.multiplicity())) {
+            if (one.equals(p.multiplicity()) && !object) {
                 // conform to the declared [1] BY EMISSION (toOne erases
                 // value-wise in SQL — an absent key stays a NULL cell)
                 v = new TypedNativeCall(toOneFn, List.of(v),

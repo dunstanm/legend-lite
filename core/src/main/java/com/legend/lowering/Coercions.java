@@ -85,11 +85,9 @@ final class Coercions {
                             new SqlExpr.CompactList(args.get(0)), false, false,
                             Scalars.exactSize(n.args().get(0)));
                 }
-                // a LIST-producing call over the relation lane (a raw grid's
-                // rows.values — getH2Versions): the SQL value IS a list, so
-                // toOne is its one element, checked
-                if (m.isMany() && args.get(0) instanceof SqlExpr.Call lc
-                        && lc.fn().producesList()) {
+                // a list over the relation lane (a raw grid's rows.values, a
+                // JSON document's list): toOne is its one element, checked
+                if (m.isMany() && Equalities.aList(args.get(0))) {
                     return new SqlExpr.CheckedOne(
                             new SqlExpr.CompactList(args.get(0)), false, false,
                             Scalars.exactSize(n.args().get(0)));

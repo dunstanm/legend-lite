@@ -112,6 +112,17 @@ final class CastPolicy {
                 && PlatformTypes.isVariant(jt)) {
             return value;
         }
+        if (c.target() instanceof Type.ClassType tc
+                && !PlatformTypes.isVariant(tc)
+                && !PlatformTypes.isAny(tc)) {
+            // to(@ModelClass) MATERIALIZED as a value: the real relation
+            // runtime rejects class-typed columns — message verbatim
+            // (property reads through the cast never come here; the
+            // extraction arm in scalar() fields them).
+            throw new ModelException(
+                    LegendCompileException.Phase.LOWER,
+                    com.legend.error.CompileKind.TYPE_NOT_SUPPORTED_YET, java.util.List.of(tc.fqn()));
+        }
         if (many) {
             boolean variantTarget = c.target() instanceof Type.ClassType t
                     && PlatformTypes.isVariant(t);
@@ -124,17 +135,6 @@ final class CastPolicy {
                     // (contains/isEmpty/joinStrings) are null-safe instead.
                     : new SqlExpr.Cast(value,
                             new SqlType.Array(PureSql.type(c.target())), SqlExpr.Reason.USER);
-        }
-        if (c.target() instanceof Type.ClassType tc
-                && !PlatformTypes.isVariant(tc)
-                && !PlatformTypes.isAny(tc)) {
-            // to(@ModelClass) MATERIALIZED as a value: the real relation
-            // runtime rejects class-typed columns — message verbatim
-            // (property reads through the cast never come here; the
-            // extraction arm in scalar() fields them).
-            throw new ModelException(
-                    LegendCompileException.Phase.LOWER,
-                    com.legend.error.CompileKind.TYPE_NOT_SUPPORTED_YET, java.util.List.of(tc.fqn()));
         }
         // A Variant to STRING is its TEXT: fromJson('"Hello"')->to(@String)
         // is 'Hello' (variant/convert/to.pure testToString), never the JSON
