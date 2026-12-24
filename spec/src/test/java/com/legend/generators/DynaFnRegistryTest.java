@@ -36,7 +36,9 @@ import org.junit.jupiter.api.Test;
  */
 class DynaFnRegistryTest {
 
-    private static final Path TRANSLATOR = CoreTree.main("com/legend/normalizer/RelOpTranslator.java");
+    private static final List<Path> TRANSLATOR = List.of(
+            CoreTree.main("com/legend/normalizer/RelOpTranslator.java"),
+            CoreTree.main("com/legend/normalizer/SemiStructuredArrays.java"));
     /** Shrink-only: engine operators the platform handles by nothing yet.
      *  37 → 42 at the 4.145.0 bump (batch 8): the engine ADDED five
      *  dynafunctions — allOf, anyOf (quantified comparisons), nullSafeEqual,
@@ -46,8 +48,9 @@ class DynaFnRegistryTest {
      *  side did not move; each is a leg, not a ledger row. */
     // 42 -> 41 (2026-09-17: isAlphaNumeric is OURS — ledger F-X); 41 -> 40 (2026-12-24, the parity program: monthName
     // is served, with month and quarter as numbers); 40 -> 39 (2026-12-24: nullSafeEqual, translated by the parity
-    // program's climb)
-    static final int UNSUPPORTED_MAX = 39;
+    // program's climb); 39 -> 27 (2026-12-24, the parity program's time-and-functions lane: the store's array
+    // functions, normalizer/SemiStructuredArrays)
+    static final int UNSUPPORTED_MAX = 27;
 
     static Path engineRoot() {
         return com.legend.testing.ProgramPaths.rootOf("legend.engine.root");
@@ -145,14 +148,17 @@ class DynaFnRegistryTest {
     @Test
     @DisplayName("the declared arm set IS the translator's: every DynaFn member its source names")
     void armsAreDerivedFromTheTranslatorSource() throws IOException {
-        String src = Files.readString(TRANSLATOR, StandardCharsets.UTF_8);
         Set<DynaFn> named = new TreeSet<>();
-        Matcher m = Pattern.compile("DynaFn\\.([A-Z][A-Z_0-9]+)\\b").matcher(src);
-        while (m.find()) {
-            named.add(DynaFn.valueOf(m.group(1)));
+        for (Path source : TRANSLATOR) {
+            // (a switch over the member names it bare)
+            Matcher m = Pattern.compile("DynaFn\\.([A-Z][A-Z_0-9]+)\\b|\\b(ARRAY_[A-Z_]+)\\b")
+                    .matcher(Files.readString(source, StandardCharsets.UTF_8));
+            while (m.find()) {
+                named.add(DynaFn.valueOf(m.group(1) != null ? m.group(1) : m.group(2)));
+            }
         }
         assertEquals(new TreeSet<>(named), new TreeSet<>(DynaFnArms.ARMS),
-                "DynaFnArms.ARMS must equal the DynaFn members RelOpTranslator's source names");
+                "DynaFnArms.ARMS must equal the DynaFn members the translator's source names");
     }
 
     @Test

@@ -69,6 +69,9 @@ final class Pipeline {
      * unsupported route shape — reason on the poison ledger). Their PMs
      * emit nothing and bind no field; demand fails loudly. */
     final Set<String> droppedRoutedProps = new HashSet<>();
+    /** Of a {@code ~groupBy} set, the grouped row's column each property reads
+     * ({@link GroupBySynthesis#columnsOf}). */
+    final Map<String, String> groupedColumns = new LinkedHashMap<>();
     /** The per-MAPPING ledger this synthesis records into (poisons,
      * mixed unions, key threads, the nullable census) and the graph-wide
      * mapped-class fact it reads — Phase E's own state, stamped on the

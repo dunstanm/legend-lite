@@ -283,12 +283,13 @@ class PricingValuesTest extends AbstractDatabaseTest {
             A leg lost and terms twice|A leg lost and terms twice|MISSING_TERMS|A leg lost and terms twice counts 2 rows and has 1
             A leg lost|A leg lost|MISSING_TERMS|A leg lost counts 2 rows and has 1
             A leg twice|A leg twice|MISSING_TERMS|A leg twice counts 1 rows and has 2
-            A lookback|FLOATING|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
+            A lookback|FLOATING|UNPRICED_TERMS|its overnight rate has a lookback with no shift, or a lock-out
             A method not known|FLOATING|INVALID_PAYOUT|its overnight method is not on the list: DOUBLED
             A payment no curve reaches|FEE|INVALID_TRADE|it is due after 2173, which no curve reaches
             A payment with no curve|FEE|MISSING_DISCOUNT_BINDING|the model has no curve for CHF under EUR_ESTR
             A price and no payment|A price and no payment|MISSING_PAYMENT|it has a price and no payment
             A quantity below zero|A quantity below zero|INVALID_TRADE|its quantity is below 0
+            A shift over no days|FLOATING|INVALID_PAYOUT|its shift leaves a period no days to read its rate over
             A side not known|A side not known|INVALID_TRADE|its side is not one trade-capture knows
             A status not known|A status not known|INVALID_TRADE|its status is not one trade-capture knows
             A term the tables do not hold|A term the tables do not hold|UNPRICED_TERMS|A term the tables do not hold has a term the tables do not hold
@@ -385,6 +386,8 @@ class PricingValuesTest extends AbstractDatabaseTest {
             Wrong in many ways|EVERY 0 MONTHS|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|FIRST AFTER LAST|INVALID_PAYOUT|its dates make no schedule
             Wrong in many ways|FIRST OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
+            Wrong in many ways|FIXED AND A LOCK-OUT|INVALID_PAYOUT|it says how an overnight rate compounds, and has none
+            Wrong in many ways|FIXED AND A SHIFT|INVALID_PAYOUT|it says how an overnight rate compounds, and has none
             Wrong in many ways|FIXED WITH A SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
             Wrong in many ways|FRA AND A SPREAD|INVALID_PAYOUT|paid at its start, it is an FRA, which has an index and a fixed rate and no spread
             Wrong in many ways|FRA AND NO FIXED RATE|INVALID_PAYOUT|paid at its start, it is an FRA, which has an index and a fixed rate and no spread
@@ -393,7 +396,9 @@ class PricingValuesTest extends AbstractDatabaseTest {
             Wrong in many ways|FREQUENCY|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|INDEX AND NO SPREAD|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
             Wrong in many ways|LAG|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
-            Wrong in many ways|LOCKED OUT|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
+            Wrong in many ways|LOCKED OUT|UNPRICED_TERMS|its overnight rate has a lookback with no shift, or a lock-out
+            Wrong in many ways|LOOKS BACK -1 DAYS|INVALID_PAYOUT|its lookback is not from 0 to 99 days
+            Wrong in many ways|LOOKS BACK 100 DAYS|INVALID_PAYOUT|its lookback is not from 0 to 99 days
             Wrong in many ways|NO LOCK-OUT|INVALID_PAYOUT|it does not say how its overnight rate compounds
             Wrong in many ways|NO LOOKBACK|INVALID_PAYOUT|it does not say how its overnight rate compounds
             Wrong in many ways|NO RATE|INVALID_PAYOUT|it has neither a fixed rate alone, nor an index and a spread
@@ -401,10 +406,11 @@ class PricingValuesTest extends AbstractDatabaseTest {
             Wrong in many ways|ODD END AND NO RATE|INVALID_PAYOUT|it does not say what sets the rate of an odd period
             Wrong in many ways|ROLL DAY|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|ROLL|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
-            Wrong in many ways|SHIFTED|UNPRICED_TERMS|its overnight rate has a lookback, a shift or a lock-out
             Wrong in many ways|START OFF THE ROLL|INVALID_PAYOUT|its dates make no schedule
             Wrong in many ways|STARTS AFTER ITS FIRST|INVALID_PAYOUT|its dates make no schedule
             Wrong in many ways|START|INVALID_PAYOUT|a business-day convention is not on the list, or its payment lag is below 0
+            Wrong in many ways|TERM AND A LOOKBACK|INVALID_PAYOUT|it says how an overnight rate compounds, and has none
+            Wrong in many ways|TERM AND A METHOD|INVALID_PAYOUT|it says how an overnight rate compounds, and has none
             Wrong in many ways|TERM WITH A LENGTH|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|TERM WITH AN ODD END|INVALID_PAYOUT|its frequency, its roll and its dates make no schedule
             Wrong in many ways|UNEVEN|INVALID_PAYOUT|its dates make no schedule

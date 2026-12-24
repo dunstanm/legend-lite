@@ -80,11 +80,11 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
                 p.getProperty("snowflake.property.private_key_file_pwd"));
     }
 
-    /** The suite's session. Its rows come as JSON, which the driver reads in any Java, and a time to the microsecond. */
+    /** The suite's session. Its rows come as JSON, which the driver reads in any Java, and a time to its last digit. */
     private static Fixture account() {
         Fixture account = Fixture.on(TestBackends.of(DatabaseType.Snowflake).openSession());
         account.execute("ALTER SESSION SET JDBC_QUERY_RESULT_FORMAT = 'JSON', TIMESTAMP_NTZ_OUTPUT_FORMAT ="
-                + " 'YYYY-MM-DD HH24:MI:SS.FF6'");
+                + " 'YYYY-MM-DD HH24:MI:SS.FF9'");
         return account;
     }
 
@@ -157,6 +157,16 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     @Override
     void landed(int loads) {
         assertEquals(6, loads, "each waited for the one before it");
+    }
+
+    @Override
+    boolean keepsADocumentsText() {
+        return false;
+    }
+
+    @Override
+    boolean takesALooseDocument() {
+        return true;
     }
 
     /** Each file of the readers' own lands as it is written, or is refused by its name. */

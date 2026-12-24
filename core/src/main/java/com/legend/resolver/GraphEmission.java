@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 package com.legend.resolver;
+import com.legend.builtin.Pure;
 import com.legend.model.AsorRef;
 
 import com.legend.compiler.element.MilestoningStrategy;
@@ -51,12 +52,9 @@ final class GraphEmission {
             String, String> dispatch;
     /** Fresh child row-var mint (shares the resolver's counter). */
     private final IntSupplier freshVar;
-    /** CHECKED reaches every class-typed child of the fetched tree (engine
-     * createConstraintCheckingForTree_recurse: each node runs its own
-     * class's constraints; the lowering hoists a child's defects with the
-     * property's path node) — an emitter FRAME fact: a checked root builds
-     * through a checked emitter, and its children through the same. */
-    private final boolean checked;
+    /** The object this emitter builds, where the fetch checks it or an object below it; the lowering hoists a child's
+     *  defects with the property's path node. */
+    private final @com.legend.base.Nullable CheckedObject checked;
 
     // (keyText, a key's arguments in the plan style's text, D1.2: deleted 2026-12-03, census C06 of the one-edition
     // program -- a key with arguments is the property call as Pure writes it, callKey, on every door; legend-engine's
@@ -67,14 +65,14 @@ final class GraphEmission {
             BiFunction<StoreResolver.Context, String,
                     String> dispatch,
             IntSupplier freshVar) {
-        this(ctx, sources, assocMaterial, temporal, dispatch, freshVar, false);
+        this(ctx, sources, assocMaterial, temporal, dispatch, freshVar, null);
     }
 
     GraphEmission(ModelContext ctx, ClassSources sources,
             AssociationJoins assocMaterial, TemporalFrame temporal,
             BiFunction<StoreResolver.Context, String,
                     String> dispatch,
-            IntSupplier freshVar, boolean checked) {
+            IntSupplier freshVar, @com.legend.base.Nullable CheckedObject checked) {
         this.ctx = ctx;
         this.sources = sources;
         this.assocMaterial = assocMaterial;
@@ -225,10 +223,8 @@ final class GraphEmission {
             Map<String, String> slotPrefixes, Set<String> stripped, String rowVar,
             List<TypedGraphTree> tree, StoreResolver.Context context, boolean arrayWrap,
             ExprType info, boolean checked) {
-        GraphEmission em = checked == this.checked ? this
-                : new GraphEmission(ctx, sources, assocMaterial, temporal, dispatch, freshVar, checked);
-        return em.buildGraphNode0(cs, pipeline, slotPrefixes, stripped, rowVar, tree,
-                context, arrayWrap, info, checked);
+        return checking(checked ? CheckedObject.root() : null).buildGraphNode0(cs, pipeline, slotPrefixes, stripped,
+                rowVar, tree, context, arrayWrap, info);
     }
 
     /** THE DEMAND SEAM for a graph node's row (F-O, 2026-09-16): an
@@ -282,15 +278,21 @@ final class GraphEmission {
         }
     }
 
-    private TypedSerializeGraph buildGraphNode0(ClassSource cs, TypedSpec pipeline,
-            Map<String, String> slotPrefixes, Set<String> stripped, String rowVar,
-            List<TypedGraphTree> tree, StoreResolver.Context context, boolean arrayWrap,
-            ExprType info, boolean checked) {
+    private static void requireNotMerged(ClassSource cs) {
         if (cs.merged()) {
             throw new NotImplementedException(CatalogFeature.MERGE, "a graph fetch of '" + cs.classFqn()
                     + "', whose sets a merge operation merges, is not supported yet: the objects its lambda matches are one object");
         }
-        pipeline = demandAssociationParentKeys(cs, pipeline, tree);
+    }
+
+    private TypedSerializeGraph buildGraphNode0(ClassSource cs, TypedSpec pipeline,
+            Map<String, String> slotPrefixes, Set<String> stripped, String rowVar,
+            List<TypedGraphTree> tree, StoreResolver.Context context, boolean arrayWrap,
+            ExprType info) {
+        requireNotMerged(cs);
+        CheckedObject.Checks checks = checked == null ? null
+                : checked.checks(cs, tree, ctx, this::constraintBodies);
+        pipeline = demandAssociationParentKeys(cs, pipeline, checks == null ? tree : withReads(tree, checks.read()));
         var rowType = Type.requireRelationSchema(pipeline.info().type());
         java.util.function.Function<@com.legend.base.Nullable TypedSpec, TypedSpec> toRow = v -> new TypedVariable(
                 rowVar, new ExprType(rowType,
@@ -302,7 +304,7 @@ final class GraphEmission {
             // ->subType(@X){...}: the subtype VIEW — extracted builder
             if (node.subTypeFqn() != null) {
                 subTypePatches.add(subTypePatch(cs, node, context, rowVar,
-                        rowType, toRow));
+                        rowType, toRow, checks));
                 continue;
             }
             if (!node.children().isEmpty()
@@ -311,7 +313,8 @@ final class GraphEmission {
                                     .isPresent())
                     || isDerivedClassProp(cs, node)
                     || isPlainClassProp(cs, node)) {
-                children.add(graphChild(cs, node, context, rowVar, rowType, pipeline));
+                children.add(checking(childChecked(cs.classFqn(), node, checks))
+                        .graphChild(cs, node, context, rowVar, rowType, pipeline));
                 continue;
             }
             TypedSpec binding = cs.bindings().get(node.property());
@@ -526,8 +529,9 @@ final class GraphEmission {
         TypedSerializeGraph node = new TypedSerializeGraph(pipeline, rowVar,
                 leaves, children, arrayWrap, false, cs.classFqn(), info,
                 false, subTypePatches, orderKeys);
-        return checked ? withChecked(node, cs, slotPrefixes, stripped,
-                rowVar, rowType, context, toRow) : node;
+        return checks == null ? node : withChecked(node, cs, slotPrefixes, stripped,
+                rowVar, rowType, context, toRow, checks.own(),
+                unwrittenChildren(cs, tree, checks, context, rowVar, rowType, pipeline));
     }
 
     /** An explicit {@code sortBy} anywhere in the pipeline (the user's
@@ -583,15 +587,17 @@ final class GraphEmission {
     private TypedSerializeGraph withChecked(TypedSerializeGraph node,
             ClassSource cs, Map<String, String> slotPrefixes,
             Set<String> stripped, String rowVar, Type.RelationType rowType,
-            StoreResolver.Context context, java.util.function.Function<@com.legend.base.Nullable TypedSpec, TypedSpec> toRow) {
+            StoreResolver.Context context, java.util.function.Function<@com.legend.base.Nullable TypedSpec, TypedSpec> toRow,
+            List<CheckedObject.Check> own, List<TypedSerializeGraph.Child> unwritten) {
         // CHECKED + ->subType patches: the engine's checked value carries
         // ONLY the subtype projection — base leaves/children drop
         // (RootSubType...Checked golden: {"value":{"coordinate":…,
         // "street":…}}, no Id/landmark; the unchecked run keeps them)
         List<TypedFuncCol> cLeaves = node.subTypePatches().isEmpty()
                 ? node.leaves() : List.of();
-        List<TypedSerializeGraph.Child> cNested =
-                node.subTypePatches().isEmpty() ? node.nested() : List.of();
+        List<TypedSerializeGraph.Child> cNested = new ArrayList<>(
+                node.subTypePatches().isEmpty() ? node.nested() : List.of());
+        cNested.addAll(unwritten);
         // every other component carries over (the engine-execute
         // cardinality mark among them: TypedSerializeGraph's own javadoc)
         return new TypedSerializeGraph(node.source(), node.rowVar(),
@@ -599,57 +605,129 @@ final class GraphEmission {
                 node.bareValue(), node.classFqn(), node.info(),
                 node.inlineChild(), node.subTypePatches(), node.orderKeys(),
                 node.typeKeyName(), node.fqTypePath(),
-                checkedConstraints(cs, slotPrefixes, stripped, rowVar,
+                checkedConstraints(own, cs, slotPrefixes, stripped, rowVar,
                         rowType, context, toRow),
                 node.removeNullKeys(), node.removeEmptySets(),
                 node.objectRefPrefix(), node.readThroughExecuteValues());
     }
 
-    /** The CHECKED envelope's constraint set — the class hierarchy's
-     * constraints (own first, then supertypes'; the engine's
-     * allConstraintsInHierarchy walk), each predicate/message inlined
+    /** The CHECKED envelope's constraint set, each predicate/message inlined
      * through the row bindings like any leaf. The DEFINER class rides as
      * {@code ruleDefinerPath}; a constraint without {@code ~message} has no
      * message here: its defect's words are the one catalog's, written by the
      * lowering (CheckedEnvelope; stage B's B2b S3, 2026-11-24). */
     private java.util.List<TypedSerializeGraph.CheckedConstraint>
-            checkedConstraints(ClassSource cs,
+            checkedConstraints(List<CheckedObject.Check> own, ClassSource cs,
             Map<String, String> slotPrefixes, Set<String> stripped,
             String rowVar, Type.RelationType rowType,
             StoreResolver.Context context, java.util.function.Function<@com.legend.base.Nullable TypedSpec, TypedSpec> toRow) {
         java.util.List<TypedSerializeGraph.CheckedConstraint> out =
                 new ArrayList<>();
-        java.util.ArrayDeque<String> work = new java.util.ArrayDeque<>();
-        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
-        work.add(cs.classFqn());
-        while (!work.isEmpty()) {
-            String fqn = work.poll();
-            if (!seen.add(fqn)) {
-                continue;
-            }
-            var tc = ctx.findClass(fqn).orElse(null);
-            if (tc == null) {
-                continue;
-            }
-            for (var con : tc.constraints()) {
-                out.add(new TypedSerializeGraph.CheckedConstraint(con.name(), con.externalId().orElse(null),
-                        constraintFnCol("constraint$" + con.name(),
-                                con.predicateFqn(), cs, slotPrefixes,
-                                stripped, rowVar, rowType, context, toRow),
-                        con.messageFqn().isPresent()
-                                ? constraintFnCol("constraintMsg$"
-                                        + con.name(), con.messageFqn().get(),
-                                        cs, slotPrefixes, stripped, rowVar,
-                                        rowType, context, toRow)
-                                : null,
-                        con.level() == com.legend.compiler.element
-                                .TypedConstraint.EnforcementLevel.WARN
-                                ? "Warn" : "Error",
-                        fqn));
-            }
-            work.addAll(tc.superClassFqns());
+        for (CheckedObject.Check check : own) {
+            var con = check.constraint();
+            out.add(new TypedSerializeGraph.CheckedConstraint(con.name(), con.externalId().orElse(null),
+                    constraintFnCol("constraint$" + con.name(), con.predicateFqn(), cs, slotPrefixes,
+                            stripped, rowVar, rowType, context, toRow),
+                    con.messageFqn().isPresent()
+                            ? constraintFnCol("constraintMsg$" + con.name(), con.messageFqn().get(),
+                                    cs, slotPrefixes, stripped, rowVar, rowType, context, toRow)
+                            : null,
+                    con.level() == com.legend.compiler.element.TypedConstraint.EnforcementLevel.WARN
+                            ? "Warn" : "Error",
+                    check.definer()));
         }
         return out;
+    }
+
+    private GraphEmission checking(@com.legend.base.Nullable CheckedObject object) {
+        return java.util.Objects.equals(object, checked) ? this
+                : new GraphEmission(ctx, sources, assocMaterial, temporal, dispatch, freshVar, object);
+    }
+
+    /** A constraint's function and its message's. */
+    private List<com.legend.compiler.spec.CompiledFunction> constraintBodies(
+            com.legend.compiler.element.TypedConstraint constraint) {
+        List<com.legend.compiler.spec.CompiledFunction> out = new ArrayList<>();
+        out.add(sources.compileConstraintFn(constraint.predicateFqn()));
+        constraint.messageFqn().ifPresent(m -> out.add(sources.compileConstraintFn(m)));
+        return out;
+    }
+
+    /** {@code tree} with a leaf for each property {@code reads} has and it does not. */
+    private static List<TypedGraphTree> withReads(List<TypedGraphTree> tree, ConstraintReads reads) {
+        List<TypedGraphTree> out = new ArrayList<>(tree);
+        Set<String> written = new LinkedHashSet<>();
+        tree.forEach(t -> written.add(t.property()));
+        reads.children().keySet().stream().filter(p -> !written.contains(p))
+                .forEach(p -> out.add(new TypedGraphTree(p, List.of())));
+        return out;
+    }
+
+    /** What is checked of the object {@code node} of a {@code classFqn} fetches, null for nothing. */
+    private @com.legend.base.Nullable CheckedObject childChecked(String classFqn, TypedGraphTree node,
+            CheckedObject.@com.legend.base.Nullable Checks checks) {
+        CheckedObject child = checked == null || checks == null ? null
+                : checked.child(classFqn, node.property(), true, checks.read(), ctx);
+        String target = ConstraintReads.targetOf(classFqn, node.property(), ctx);
+        return child != null && target != null
+                && CheckedObject.constrained(target, child.added(), node.children(), ctx) ? child : null;
+    }
+
+    /** What is read of the object {@code node} fetches: what the query wrote, and what its constraints read. */
+    private List<TypedGraphTree> readOf(String classFqn, TypedGraphTree node) {
+        if (checked == null) {
+            return node.children();
+        }
+        ConstraintReads reads = checked.added().copy();
+        CheckedObject.declared(classFqn, ctx)
+                .forEach(c -> reads.add(ConstraintReads.of(constraintBodies(c.constraint()))));
+        return withReads(node.children(), reads);
+    }
+
+    /** What a checked fetch reads of its root's own row: {@code tree}, and the values the root's constraints read. */
+    List<TypedGraphTree> readOfRoot(String classFqn, List<TypedGraphTree> tree) {
+        return checking(CheckedObject.root()).readOf(classFqn, new TypedGraphTree("", tree)).stream()
+                .filter(t -> tree.contains(t) || ConstraintReads.targetOf(classFqn, t.property(), ctx) == null).toList();
+    }
+
+    /** The children only the constraints read, for the defects of the objects they reach. */
+    private List<TypedSerializeGraph.Child> unwrittenChildren(ClassSource cs, List<TypedGraphTree> tree,
+            CheckedObject.Checks checks, StoreResolver.Context context, String rowVar,
+            Type.RelationType rowType, TypedSpec pipeline) {
+        CheckedObject here = java.util.Objects.requireNonNull(checked, "checked");
+        List<TypedSerializeGraph.Child> out = new ArrayList<>();
+        for (var read : checks.read().children().entrySet()) {
+            String property = read.getKey();
+            CheckedObject child = tree.stream().anyMatch(t -> t.property().equals(property)) ? null
+                    : here.child(cs.classFqn(), property, false, checks.read(), ctx);
+            String target = ConstraintReads.targetOf(cs.classFqn(), property, ctx);
+            if (child == null || target == null
+                    || !CheckedObject.constrained(target, read.getValue(), List.of(), ctx)) {
+                continue;
+            }
+            if (checks.read().dated(property)) {
+                throw new NotImplementedException(CatalogFeature.GRAPH_FETCH,
+                        "a checked graph fetch of '" + cs.classFqn()
+                        + "' whose constraints read '" + property + "' at a date of their own");
+            }
+            TypedSerializeGraph.Child built = checking(child).graphChild(cs, new TypedGraphTree(property, List.of()),
+                    context, rowVar, rowType, pipeline);
+            if (!hasChecks(built.node())) {
+                continue;
+            }
+            if (child.shared()) {
+                throw new NotImplementedException(CatalogFeature.GRAPH_FETCH,
+                        "a checked graph fetch whose constraints read '" + property
+                        + "' of '" + cs.classFqn() + "', where two objects may have the same one");
+            }
+            out.add(new TypedSerializeGraph.Child(property, built.node(), true));
+        }
+        return out;
+    }
+
+    private static boolean hasChecks(TypedSerializeGraph node) {
+        var own = node.checkedConstraints();
+        return own != null && !own.isEmpty() || node.nested().stream().anyMatch(c -> hasChecks(c.node()));
     }
 
     /** One constraint body (predicate or message fn) inlined through the
@@ -935,7 +1013,7 @@ final class GraphEmission {
     TypedSerializeGraph.Child graphChild(ClassSource cs, TypedGraphTree node,
             StoreResolver.Context context, String parentRowVar,
             Type.RelationType parentRowType, TypedSpec parentPipeline) {
-        if (node.children().isEmpty()) {
+        if (node.children().isEmpty() && (checked == null || checked.written())) {
             // a childless DERIVED class node still serializes (its filter
             // may make it empty — synonymsByTypes([]) yields [] per root)
             TypedSerializeGraph.Child dch0 = derivedChild(cs, node, context,
@@ -1026,7 +1104,7 @@ final class GraphEmission {
                                                 temporal.normalizeContextDates(
                                                         ma0.dates()),
                                                 ma0.sweep()))),
-                        dispatch, freshVar);
+                        dispatch, freshVar, checked);
                 if (ctx.findAssociationOf(mSrc.fqn(), ma0.property())
                         .isPresent()) {
                     return em0.m2mAssocChild(cs, node, cast, mSrc.fqn(),
@@ -1111,7 +1189,8 @@ final class GraphEmission {
         // a leaf mapped through the target's own join slots needs them
         // CONVERTED, not stripped (H4b; same rule as leafSlotDemand)
         java.util.Set<String> childLeaves = new java.util.LinkedHashSet<>();
-        for (TypedGraphTree c0 : node.children()) {
+        String childClass = ConstraintReads.targetOf(cs.classFqn(), node.property(), ctx);
+        for (TypedGraphTree c0 : childClass == null ? node.children() : readOf(childClass, node)) {
             childLeaves.add(c0.property());
         }
         AssociationJoins.AssocJoin aj = assocMaterial.associationJoin(temporal,
@@ -1427,9 +1506,9 @@ final class GraphEmission {
         Set<String> childStripped = new LinkedHashSet<>(
                 Pipelines.slotAliases(target.pipeline()));
         childStripped.removeAll(slotPrefixes.keySet());
-        TypedSerializeGraph child = em.buildGraphNode(target, childRel,
+        TypedSerializeGraph child = em.buildGraphNode0(target, childRel,
                 slotPrefixes, childStripped, childVar,
-                node.children(), context, toMany, childInfo, checked);
+                node.children(), context, toMany, childInfo);
         return new TypedSerializeGraph.Child(
                 childKey(node, target.classFqn()), child);
     }
@@ -1871,6 +1950,11 @@ final class GraphEmission {
                         + "' is not a property of '" + ownerFqn + "'"));
         String childClass = Type.asClassType(prop.type()) instanceof Type.ClassType cc
                 ? cc.fqn() : ownerFqn;
+        if (checked != null) {
+            throw new NotImplementedException(CatalogFeature.GRAPH_FETCH,
+                    "a checked graph fetch of the embedded '" + node.property()
+                    + "' of '" + ownerFqn + "', which has constraints of its own");
+        }
         List<TypedGraphTree> want = node.children().isEmpty()
                 ? ctor.properties().keySet().stream()
                         .map(k -> new TypedGraphTree(k, List.of()))
@@ -2267,7 +2351,174 @@ final class GraphEmission {
      * (map §7 contract 4: qualified properties are child computations).
      * Null on paths without a frame (embedded ctor leaves). */
     record SubqueryEnv(ClassSource cs, StoreResolver.Context context,
-            String rowVar, Type.RelationType rowType) {
+            String rowVar, Type.RelationType rowType, Map<String, TypedSpec> bindings) {
+        SubqueryEnv(ClassSource cs, StoreResolver.Context context, String rowVar, Type.RelationType rowType) {
+            this(cs, context, rowVar, rowType, cs.bindings());
+        }
+    }
+
+    /** A predicate over {@code target}'s elements in their row's terms, {@code row}: it may read the enclosing object
+     *  too, whose own row may bear the same name as the target's, so the element's has a name of its own. */
+    private record ElementPredicate(String row, TypedSpec body) {
+    }
+
+    private ElementPredicate elementPredicate(TypedLambda p, ClassSource target, Type.RelationType targetRow,
+            Map<String, String> slotPrefixes, SubqueryEnv env, String thisVar, Map<String, TypedSpec> binds,
+            String classFqn, String prop) {
+        String row = "_r" + freshVar.getAsInt();
+        TypedSpec rowRead = new TypedVariable(row, new ExprType(targetRow,
+                com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
+        Set<String> stripped = new LinkedHashSet<>(Pipelines.slotAliases(target.pipeline()));
+        stripped.removeAll(slotPrefixes.keySet());
+        Map<String, TypedSpec> bindings = new java.util.AbstractMap<>() {
+            @Override
+            public @com.legend.base.Nullable TypedSpec get(Object key) {
+                TypedSpec b = target.bindings().get(key);
+                if (b != null && Pipelines.referencesAliasOn(b, target.rowVar(), stripped)
+                        && !(Type.asClassType(b.info().type()) instanceof Type.ClassType)) {
+                    throw new NotImplementedException(CatalogFeature.GRAPH_FETCH,
+                            "a predicate over '" + target.classFqn() + "' reads '" + key
+                            + "', mapped through a join of the class's own");
+                }
+                return b == null ? null : Pipelines.rewriteRowReads(b, target.rowVar(), slotPrefixes, Set.of(),
+                        v -> rowRead);
+            }
+
+            @Override
+            public Set<Entry<String, TypedSpec>> entrySet() {
+                throw new UnsupportedOperationException();
+            }
+        };
+        // and the parameter one no mapping's row bears
+        String element = "_e" + freshVar.getAsInt();
+        TypedSpec outer = inlineThis(renamed(p.body().get(0), p.parameters().get(0), element), thisVar, binds,
+                env.bindings(), classFqn, prop, env);
+        return new ElementPredicate(row, inlineThis(outer, element, Map.of(), bindings,
+                target.classFqn(), prop, new SubqueryEnv(target, env.context(), row, targetRow, bindings)));
+    }
+
+    private static TypedSpec renamed(TypedSpec n, String from, String to) {
+        return switch (n) {
+            case TypedVariable v when v.name().equals(from) -> new TypedVariable(to, v.info());
+            case TypedLambda l when l.parameters().contains(from) -> l;
+            default -> n.mapChildren(c -> renamed(c, from, to));
+        };
+    }
+
+    /** {@code $this.<nav>->exists(e|p)} and {@code forAll} as the native over the correlated rows; null where the
+     *  collection is no navigation off {@code $this}. Where {@code p} may have no value for an element, the first
+     *  element that decides does: one that settles the answer, or one {@code p} has no value for, as Pure stops at a
+     *  match or raises. */
+    private @com.legend.base.Nullable TypedSpec quantified(TypedNativeCall q, SubqueryEnv env, String thisVar,
+            Map<String, TypedSpec> binds, String classFqn, String prop) {
+        if (!(Pure.AT_COLLECTION_EXISTS.contains(q.callee().id())
+                    || Pure.AT_COLLECTION_FOR_ALL.contains(q.callee().id()))
+                || q.args().size() != 2 || !(q.args().get(1) instanceof TypedLambda p)
+                || p.parameters().size() != 1 || p.body().size() != 1
+                || !containsVar(q.args().get(0), thisVar)) {
+            return null;
+        }
+        HeadRel hr = navHeadRelation(env, q.args().get(0), thisVar, List.of(p));
+        if (hr == null) {
+            return chainedQuantifier(q, p) instanceof TypedNativeCall c
+                    ? quantified(c, env, thisVar, binds, classFqn, prop) : null;
+        }
+        ElementPredicate element = elementPredicate(p, hr.target(), hr.targetRow(), hr.slotPrefixes(), env, thisVar,
+                binds, classFqn, prop);
+        String row = element.row();
+        TypedSpec body = element.body();
+        var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
+        var fn = new ExprType(new Type.FunctionType(List.of(new Type.Param(hr.targetRow(), one)),
+                new Type.Param(Type.Primitive.BOOLEAN, one)), one);
+        TypedSpec holds = q.withChildren(List.of(hr.rel(), new TypedLambda(List.of(row), List.of(body), fn)));
+        if (alwaysHasValue(body)) {
+            return holds;
+        }
+        var maybe = new ExprType(Type.Primitive.BOOLEAN, com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE);
+        var bool = new ExprType(Type.Primitive.BOOLEAN, one);
+        boolean exists = Pure.AT_COLLECTION_EXISTS.contains(q.callee().id());
+        TypedSpec absent = new TypedNativeCall(nativeFn(Pure.IS_EMPTY__T_MANY), List.of(body.withInfo(maybe)), bool);
+        TypedSpec settles = exists ? body : new TypedNativeCall(nativeFn(Pure.NOT__BOOLEAN_1), List.of(body), bool);
+        TypedSpec deciding = new TypedFilter(hr.rel(), new TypedLambda(List.of(row), List.of(new TypedNativeCall(
+                nativeFn(Pure.OR__BOOLEAN_1__BOOLEAN_1), List.of(absent, settles), bool)), fn), hr.rel().info(),
+                TypedFilter.Stamp.NONE);
+        return new com.legend.compiler.spec.typed.TypedIf(
+                new TypedNativeCall(nativeFn(Pure.IS_EMPTY__T_MANY), List.of(deciding), bool),
+                new com.legend.compiler.spec.typed.TypedCBoolean(!exists, bool),
+                java.util.Optional.of(firstOf(deciding, hr, row, body.withInfo(maybe))), maybe);
+    }
+
+    /** {@code value} of the first of {@code rel}'s rows, in the order a fetch answers them: by primary key. */
+    private TypedSpec firstOf(TypedSpec rel, HeadRel hr, String row, TypedSpec value) {
+        var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
+        List<com.legend.compiler.spec.typed.TypedSort.TypedSortKey> keys = new ArrayList<>();
+        for (String pk : RelationalRootForm.primaryKeyColumns(hr.target().classFqn(), rel, hr.target().mappingFqn(),
+                ctx)) {
+            hr.targetRow().columns().stream().map(Type.Column::name)
+                    .filter(c -> c.equals(pk) || RelationalRootForm.stripQ(c).equals(pk)).findFirst()
+                    .ifPresent(c -> keys.add(new com.legend.compiler.spec.typed.TypedSort.TypedSortKey(c, true, null)));
+        }
+        TypedSpec ordered = keys.isEmpty() ? rel
+                : new com.legend.compiler.spec.typed.TypedSort(rel, keys, rel.info());
+        Type.RelationType answer = new Type.RelationType(List.of(
+                new Type.Column("v", value.info().type(), value.info().multiplicity())));
+        var fn = new ExprType(new Type.FunctionType(List.of(new Type.Param(hr.targetRow(), one)),
+                new Type.Param(value.info().type(), value.info().multiplicity())), one);
+        TypedSpec values = new com.legend.compiler.spec.typed.TypedProject(ordered,
+                List.of(new TypedFuncCol("v", new TypedLambda(List.of(row), List.of(value), fn))),
+                new ExprType(Type.relation(answer), com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY));
+        return new com.legend.compiler.spec.typed.TypedLimit(values,
+                new com.legend.compiler.spec.typed.TypedCInteger(1L, ExprType.one(Type.Primitive.INTEGER)),
+                new ExprType(Type.relation(answer), com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE));
+    }
+
+    private static void propertiesRead(TypedSpec n, Set<String> out) {
+        if (n instanceof TypedPropertyAccess pa) {
+            out.add(pa.property());
+        }
+        n.children().forEach(c -> propertiesRead(c, out));
+    }
+
+    /** {@code $a.b.c->exists(e|p)} as {@code $a.b->exists(x|$x.c->exists(e|p))}, {@code forAll} alike; null for a
+     *  collection of another shape. */
+    private @com.legend.base.Nullable TypedSpec chainedQuantifier(TypedNativeCall q, TypedLambda p) {
+        if (!(q.args().get(0) instanceof TypedPropertyAccess last)
+                || last.source() instanceof TypedVariable
+                || !(Type.asClassType(last.source().info().type()) instanceof Type.ClassType owner)) {
+            return null;
+        }
+        String x = "_x" + freshVar.getAsInt();
+        var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
+        TypedSpec inner = q.withChildren(List.of(new TypedPropertyAccess(
+                new TypedVariable(x, new ExprType(owner, one)), last.property(), last.info()), p));
+        return q.withChildren(List.of(last.source(), new TypedLambda(List.of(x), List.of(inner),
+                new ExprType(new Type.FunctionType(List.of(new Type.Param(owner, one)),
+                        new Type.Param(Type.Primitive.BOOLEAN, one)), one))));
+    }
+
+    /** Whether {@code n}, a Boolean, is true or false of every row, a column's null included. */
+    private static boolean alwaysHasValue(TypedSpec n) {
+        if (n instanceof com.legend.compiler.spec.typed.TypedCBoolean) {
+            return true;
+        }
+        if (!(n instanceof TypedNativeCall c)) {
+            return false;
+        }
+        var callee = c.callee().id();
+        return CONNECTIVES.contains(callee) ? c.args().stream().allMatch(GraphEmission::alwaysHasValue)
+                : TWO_VALUED.contains(callee);
+    }
+
+    private static final List<com.legend.model.FunctionId> CONNECTIVES = com.legend.model.FunctionId.all(
+            Pure.AT_BOOLEAN_AND, Pure.AT_BOOLEAN_OR, Pure.AT_BOOLEAN_NOT);
+    private static final List<com.legend.model.FunctionId> TWO_VALUED = com.legend.model.FunctionId.all(
+            Pure.AT_COLLECTION_IS_EMPTY, Pure.AT_COLLECTION_IS_NOT_EMPTY, Pure.AT_COLLECTION_EXISTS,
+            Pure.AT_COLLECTION_FOR_ALL);
+
+    private com.legend.compiler.element.TypedFunction nativeFn(com.legend.model.NativeFunctionDefinition declared) {
+        var id = com.legend.model.FunctionId.ofAll(declared);
+        return ctx.findFunction(declared.qualifiedName()).stream().filter(f -> id.contains(f.id())).findFirst()
+                .orElseThrow(() -> new IllegalStateException("resolver bug: no " + id + " registration"));
     }
 
     /** The corr-filtered TARGET RELATION for a navigation HEAD read off
@@ -2275,11 +2526,17 @@ final class GraphEmission {
      * computation emissions (scalar leaf subquery, emptiness). Null when
      * the head shape does not match. */
     private record HeadRel(ClassSource target, Type.RelationType targetRow,
-            TypedSpec rel) {
+            TypedSpec rel, Map<String, String> slotPrefixes) {
     }
 
     private @com.legend.base.Nullable HeadRel navHeadRelation(SubqueryEnv env, TypedSpec hop,
             String thisVar) {
+        return navHeadRelation(env, hop, thisVar, List.of());
+    }
+
+    /** {@code elementReads}: what reads the elements, for the joins its properties are mapped through. */
+    private @com.legend.base.Nullable HeadRel navHeadRelation(SubqueryEnv env, TypedSpec hop,
+            String thisVar, List<TypedSpec> elementReads) {
         ClassSource cs = env.cs();
         StoreResolver.Context context = env.context();
         while (hop instanceof TypedNativeCall w && w.args().size() == 1
@@ -2334,13 +2591,19 @@ final class GraphEmission {
         TypedSpec targetPipeline;
         Type.RelationType targetRow;
         TypedLambda cond;
+        Map<String, String> slotPrefixes = Map.of();
         TemporalFrame tf = hopDates.isEmpty() && !hopSweep ? temporal
                 : temporal.withSpecs(Map.of(headProp,
                         new TemporalFrame.TemporalSpec(hopDates, hopSweep)));
         AssociationJoins.AssocJoin aj = null;
         try {
+            Set<String> read = new LinkedHashSet<>();
+            elementReads.forEach(e -> propertiesRead(e, read));
+            if (headFilter != null) {
+                propertiesRead(headFilter, read);
+            }
             aj = assocMaterial.associationJoin(tf, cs, headProp,
-                    context, /*forExists*/ true);
+                    context, /*forExists*/ true, read);
         } catch (RuntimeException notAnAssoc) {
             aj = null;
         }
@@ -2349,6 +2612,7 @@ final class GraphEmission {
             targetPipeline = aj.targetPipeline();
             targetRow = aj.targetRow();
             cond = aj.condition();
+            slotPrefixes = aj.targetSlotPrefixes();
         } else {
             // NAVIGATE-SLOT-backed head (join PM): the slot's TypedNavigate
             // carries the raw target and the predicate — navSlotChild's
@@ -2419,17 +2683,19 @@ final class GraphEmission {
             // the user's own predicate over the element, inlined through the
             // target's bindings — an ordinary filter (null-safe `==` and
             // all), never the correlation stamp
-            TypedSpec pb = inlineThis(headFilter.body().get(0),
-                    headFilter.parameters().get(0), Map.of(), target.bindings(),
-                    target.classFqn(), headProp,
-                    new SubqueryEnv(target, context, target.rowVar(), targetRow));
+            ElementPredicate element = containsVar(headFilter, thisVar) || !slotPrefixes.isEmpty()
+                    ? elementPredicate(headFilter, target, targetRow, slotPrefixes, env, thisVar, Map.of(), cs.classFqn(), headProp)
+                    : new ElementPredicate(target.rowVar(), inlineThis(headFilter.body().get(0),
+                            headFilter.parameters().get(0), Map.of(), target.bindings(),
+                            target.classFqn(), headProp,
+                            new SubqueryEnv(target, context, target.rowVar(), targetRow)));
             rel = new TypedFilter(rel,
-                    new TypedLambda(List.of(target.rowVar()), List.of(pb),
+                    new TypedLambda(List.of(element.row()), List.of(element.body()),
                             new ExprType(boolFn,
                                     com.legend.compiler.element.type.Multiplicity.Bounded.ONE)),
                     rel.info(), TypedFilter.Stamp.NONE /* child correlation; equality kind is push 10 */);
         }
-        return new HeadRel(target, targetRow, rel);
+        return new HeadRel(target, targetRow, rel, slotPrefixes);
     }
 
     /**
@@ -2781,6 +3047,10 @@ final class GraphEmission {
                         List.of(hr.rel()), n.info(), null);
             }
         }
+        if (env != null && n instanceof TypedNativeCall q
+                && quantified(q, env, thisVar, binds, classFqn, prop) instanceof TypedSpec held) {
+            return held;
+        }
         // a REDUCER over a to-many navigation ($this.employees.name
         // ->isDistinct(), ->map(e | …)->sum()): one scalar per object — a
         // keyless group-by over the corr-filtered target relation, the
@@ -2818,6 +3088,14 @@ final class GraphEmission {
             return new com.legend.compiler.spec.typed.TypedCollection(
                     els, tc.info());
         }
+        if (n instanceof TypedLambda l && !l.parameters().contains(thisVar)) {
+            return new TypedLambda(l.parameters(), l.body().stream()
+                    .map(b -> inlineThis(b, thisVar, binds, bindings, classFqn, prop, env)).toList(), l.info());
+        }
+        if (n instanceof TypedFilter f && !containsVar(f.source(), thisVar) && containsVar(f.predicate(), thisVar)) {
+            return f.rebuilt(f.source(), (TypedLambda) inlineThis(f.predicate(), thisVar, binds, bindings, classFqn,
+                    prop, env), f.info());
+        }
         if (containsVar(n, thisVar)) {
             // NAVIGATION SUB-EXPRESSION fallback: a nav+leaf chain inside
             // a larger expression emits as its own correlated scalar
@@ -2853,7 +3131,7 @@ final class GraphEmission {
                 || t == Type.Primitive.STRICT_DATE;
     }
 
-    private static java.util.Set<String> leafSlotDemand(ClassSource child,
+    private java.util.Set<String> leafSlotDemand(ClassSource child,
             TypedGraphTree node) {
         java.util.Set<String> universe =
                 Pipelines.slotAliases(child.pipeline());
@@ -2861,7 +3139,7 @@ final class GraphEmission {
         if (universe.isEmpty()) {
             return out;
         }
-        for (TypedGraphTree c : node.children()) {
+        for (TypedGraphTree c : readOf(child.classFqn(), node)) {
             TypedSpec b = child.bindings().get(c.property());
             if (b == null) {
                 continue;
@@ -2950,7 +3228,8 @@ final class GraphEmission {
     private TypedSerializeGraph.SubTypePatch subTypePatch(ClassSource cs,
             TypedGraphTree node, StoreResolver.Context context, String rowVar,
             Type.RelationType rowType,
-            java.util.function.Function<@com.legend.base.Nullable TypedSpec, TypedSpec> toRow) {
+            java.util.function.Function<@com.legend.base.Nullable TypedSpec, TypedSpec> toRow,
+            CheckedObject.@com.legend.base.Nullable Checks checks) {
         List<TypedFuncCol> patch = new ArrayList<>();
         List<TypedSerializeGraph.Child> patchChildren = new ArrayList<>();
         for (TypedGraphTree sub : node.children()) {
@@ -2961,7 +3240,7 @@ final class GraphEmission {
                 // member-gated branch, so non-member rows never emit it
                 ClassSource subCs = sources.get(cs.mappingFqn(),
                         java.util.Objects.requireNonNull(node.subTypeFqn(), "node.subTypeFqn()"), cs.context());
-                patchChildren.add(graphChild(subCs, sub, context,
+                patchChildren.add(checking(childChecked(subCs.classFqn(), sub, checks)).graphChild(subCs, sub, context,
                         rowVar, rowType,
                         Pipelines.materialize(subCs.pipeline(), Set.of(),
                                 subCs.classFqn()).pipeline()));
