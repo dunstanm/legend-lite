@@ -57,6 +57,13 @@ difference is decides where it lives:
 
 Rows ruled before this date stand.
 
-The first cases under it: a `map` over a value read through a navigation to many that reaches nothing (#524) is a bug,
-so Pure's answer in every edition; a built-in called under a platform package that is not its own (#511) is not, so the
-`engine` edition is to accept it (not built yet).
+**Signed off:** the user, 2026-12-24: "Okay", their answer in that session to "Do those four lines say what you
+meant?", the four lines being: where legend-engine's answer is a bug, lite gives the right answer for everyone; where
+it is not a bug, a legend-engine project keeps legend-engine's answer, and lite's own and Pure's code keep Pure's;
+either way the difference goes on the written list of differences; decisions made before today stay as they are. That
+session saw both answers typed and wrote this line, on the user's "Yes do all" to its doing so.
+
+The first cases put to the user under it, each ruled in its own pull request and not by this sign-off: a `map` over a
+value read through a navigation to many that reaches nothing (#524), put as a bug, so Pure's answer in every edition;
+a built-in called under a platform package that is not its own (#511), put as no bug, so the `engine` edition is to
+accept it (not built yet).
