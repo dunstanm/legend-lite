@@ -196,20 +196,20 @@ public interface ModelContext extends StoreLookups {
 
     /** Normalization-failure reason for {@code mapping::class}, when its
      * class mapping (the ROOT binding) was poisoned. */
-    default Optional<String> mappingPoison(String mappingFqn, String classFqn) {
+    default Optional<com.legend.model.Withheld> mappingPoison(String mappingFqn, String classFqn) {
         return Optional.empty();
     }
 
     /** Normalization-failure reason for ONE non-root set of {@code class}
      * in {@code mapping} — the per-set fault isolation arm's recorded
      * reason (audit 2026-09-15 P1-1: written and never readable before). */
-    default Optional<String> mappingSetPoison(String mappingFqn, String classFqn, String setId) {
+    default Optional<com.legend.model.Withheld> mappingSetPoison(String mappingFqn, String classFqn, String setId) {
         return Optional.empty();
     }
 
     /** Normalization-failure reason for an association's join synthesis
      * in {@code mapping}. */
-    default Optional<String> mappingAssociationPoison(String mappingFqn, String associationFqn) {
+    default Optional<com.legend.model.Withheld> mappingAssociationPoison(String mappingFqn, String associationFqn) {
         return Optional.empty();
     }
 
@@ -265,6 +265,10 @@ public interface ModelContext extends StoreLookups {
      *  (C3b, docs/PLAN_EXECUTION_SPLIT_AND_DATABASE_OWNER_2026_10_03.md). */
     boolean isModelConnection(String fqn);
 
+    /** The JSON connections the runtime {@code runtimeFqn} binds, those it writes in place first, then those it names;
+     *  none for no runtime. */
+    java.util.List<com.legend.model.JsonModelConnection> jsonConnections(@com.legend.base.Nullable String runtimeFqn);
+
     /** The {@code ModelChainConnection}s the declared runtime {@code runtimeFqn} binds, each as its mappings in their
      *  order: a mapping's model-to-model sets read their sources in the next. None for a runtime that binds no chain,
      *  for a name that is no declared runtime, and for no runtime. */
@@ -292,16 +296,11 @@ public interface ModelContext extends StoreLookups {
     Optional<Property> findProperty(String classFqn, String name);
 
     /**
-     * Resolve a relational table {@code name} within database {@code dbFqn} to its
-     * column schema as a bare {@link Type.RelationType} (engine
-     * {@code ModelContext.findTable} &rarr; {@code Table}, here pre-projected to the
-     * row-struct the Phase-G {@code tableReference} source consumes &mdash; doc
-     * &sect;G-&alpha;). Columns appear in declaration order; each column's
-     * multiplicity is {@code [1]} when {@code NOT NULL}/{@code PRIMARY KEY}, else
-     * {@code [0..1]}. Searches the database's top-level tables, then its schemas'
-     * tables. Empty if the database or table is absent.
+     * The relational table {@code name} of database {@code dbFqn} as a reference to it is typed ({@link TypedTable}):
+     * its own tables, then its schemas', then those of the databases it includes. Made once a table. Empty if the
+     * database or table is absent.
      */
-    Optional<Type.RelationType> findTable(String dbFqn, String name);
+    Optional<TypedTable> findTable(String dbFqn, String name);
 
     /** The VIEW named {@code name} in {@code dbFqn} (include closure; a
      *  schema view by its {@code SCHEMA.NAME} spelling or its bare name) —

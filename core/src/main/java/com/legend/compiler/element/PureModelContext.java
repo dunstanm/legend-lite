@@ -55,8 +55,12 @@ public final class PureModelContext implements ModelContext {
 
     // Demand-driven materialization caches (Work; memoized).
     private final Map<String, TypedClass> classCache;
+    /** A typed class's own properties by name, made at the first read of one: a construction reads one a key. */
+    private final Map<String, Map<String, Property>> ownProperties;
     private final Map<String, TypedEnum> enumCache;
     private final Map<String, List<TypedFunction>> functionCache;
+    /** By the definition itself: a table is reached by several spellings and through includes. */
+    private final Map<com.legend.model.DatabaseDefinition.TableDefinition, TypedTable> tableCache;
     /** {@link #derived}: graph-lifetime facts, shared with overlays. */
     private final Map<Class<?>, Object> derivedCache;
     /** DRIVER-SUPPLIED execution elements (PHASE_K_EXECUTION.md §4):
@@ -92,8 +96,10 @@ public final class PureModelContext implements ModelContext {
         this.functions = new FunctionCompiler(model, classifier);
         this.classes = new ClassCompiler(classifier, functions);
         this.classCache = new HashMap<>();
+        this.ownProperties = new HashMap<>();
         this.enumCache = new HashMap<>();
         this.functionCache = new HashMap<>();
+        this.tableCache = new java.util.IdentityHashMap<>();
         this.derivedCache = new java.util.concurrent.ConcurrentHashMap<>();
         this.overlayRuntime = null;
         this.overlayConnection = null;
@@ -452,10 +458,18 @@ public final class PureModelContext implements ModelContext {
         if (tc.isEmpty()) {
             return Optional.empty();
         }
-        for (Property p : tc.get().properties()) {
-            if (p.name().equals(name)) {
-                return Optional.of(p);
+        Map<String, Property> own = ownProperties.get(classFqn);
+        if (own == null) {
+            own = new HashMap<>();
+            for (Property p : tc.get().properties()) {
+                // the first of a name, as the class declares them
+                own.putIfAbsent(p.name(), p);
             }
+            ownProperties.put(classFqn, own);
+        }
+        Property declared = own.get(name);
+        if (declared != null) {
+            return Optional.of(declared);
         }
         for (String superFqn : tc.get().superClassFqns()) {
             Optional<Property> inherited = findProperty(superFqn, name);
@@ -562,13 +576,13 @@ public final class PureModelContext implements ModelContext {
      * ledger, mixed unions and key threads are read HERE, off the artifact
      * Phase E produced — never from a side channel on the index. */
     @Override
-    public java.util.Optional<String> mappingPoison(String mappingFqn, String classFqn) {
+    public java.util.Optional<com.legend.model.Withheld> mappingPoison(String mappingFqn, String classFqn) {
         return model.findMapping(mappingFqn)
                 .map(md -> md.facts().poisons().get(new com.legend.model.PoisonKey.ForClass(classFqn)));
     }
 
     @Override
-    public java.util.Optional<String> mappingSetPoison(String mappingFqn, String classFqn,
+    public java.util.Optional<com.legend.model.Withheld> mappingSetPoison(String mappingFqn, String classFqn,
             String setId) {
         return model.findMapping(mappingFqn)
                 .map(md -> md.facts().poisons().get(
@@ -576,7 +590,7 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
-    public java.util.Optional<String> mappingAssociationPoison(String mappingFqn,
+    public java.util.Optional<com.legend.model.Withheld> mappingAssociationPoison(String mappingFqn,
             String associationFqn) {
         return model.findMapping(mappingFqn)
                 .map(md -> md.facts().poisons().get(
@@ -644,8 +658,10 @@ public final class PureModelContext implements ModelContext {
         this.functions = base.functions;
         this.classes = base.classes;
         this.classCache = base.classCache;
+        this.ownProperties = base.ownProperties;
         this.enumCache = base.enumCache;
         this.functionCache = base.functionCache;
+        this.tableCache = base.tableCache;
         this.derivedCache = base.derivedCache;
         this.overlayRuntime = runtime;
         this.overlayConnection = connection;
@@ -770,6 +786,21 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public java.util.List<com.legend.model.JsonModelConnection> jsonConnections(
+            @com.legend.base.Nullable String runtimeFqn) {
+        var runtime = runtimeFqn == null ? null : findRuntime(runtimeFqn).orElse(null);
+        if (runtime == null) {
+            return java.util.List.of();
+        }
+        var out = new java.util.ArrayList<>(runtime.jsonConnections());
+        runtime.connectionBindings().values().stream().flatMap(java.util.List::stream).distinct()
+                .flatMap(c -> model.findModelConnection(c).stream())
+                .filter(c -> c.kind() == com.legend.model.ModelConnectionDefinition.Kind.JSON)
+                .forEach(c -> out.add(new com.legend.model.JsonModelConnection(c.className(), c.url())));
+        return out;
+    }
+
+    @Override
     public java.util.List<java.util.List<String>> modelChains(@com.legend.base.Nullable String runtimeFqn) {
         if (runtimeFqn == null) {
             return java.util.List.of();
@@ -863,11 +894,35 @@ public final class PureModelContext implements ModelContext {
                 .flatMap(lift -> findFunction(lift.fqn()).stream().findFirst());
     }
 
+    /** {@code cd}'s supertypes checked as this phase checks them, the error about {@code cd}: for a hierarchy walk
+     *  that climbs to a supertype before this phase has checked the class. */
+    public static void checkSuperTypes(com.legend.model.ClassDefinition cd, ModelBuilder model) {
+        ModelIntegrity.withElement(cd.qualifiedName(),
+                () -> ModelIntegrity.checkSuperTypes(cd, new TypeClassifier(model)), null);
+    }
+
+    /** The type a set of the mapping {@code mappingFqn} maps checked as this phase checks it (a type, and a class),
+     *  the error about that mapping: for what reads a mapping's sets before this phase has checked the mapping. */
+    public static void checkMappedClass(String mappingFqn, String mapped, ModelBuilder model) {
+        ModelIntegrity.withElement(mappingFqn, () -> {
+            TypeClassifier classifier = new TypeClassifier(model);
+            classifier.classify(com.legend.protocol.TypeExpression.nameRef(mapped), List.of());
+            ModelIntegrity.requireMappedClass(mappingFqn, mapped, classifier);
+        }, null);
+    }
+
     @Override
-    public Optional<Type.RelationType> findTable(String dbFqn, String name) {
+    public Optional<TypedTable> findTable(String dbFqn, String name) {
         Objects.requireNonNull(dbFqn, "dbFqn");
         Objects.requireNonNull(name, "name");
-        return model.findTableDefinition(dbFqn, name).map(StoreCompiler::tableSchema);
+        return model.findTableDefinition(dbFqn, name).map(def -> {
+            TypedTable typed = tableCache.get(def);
+            if (typed == null) {
+                typed = StoreCompiler.table(def);
+                tableCache.put(def, typed);
+            }
+            return typed;
+        });
     }
 
     @Override

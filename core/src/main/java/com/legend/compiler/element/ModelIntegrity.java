@@ -74,8 +74,13 @@ final class ModelIntegrity {
         // the functions indexed so far, expanding nothing: a mapping waiting for its expansion lifts functions whose
         // signatures are the mapping's own classes and associations, which its record checked in phase E (the
         // normalizer on demand)
-        model.functionsSoFar().filter(fresh).forEach(f -> withElement(com.legend.model.FunctionId.of(f).qualified(),
-                () -> checkFunction(f, classifier, model), wallSink));
+        List<Function> freshFunctions = model.functionsSoFar().filter(fresh).toList();
+        List<com.legend.model.FunctionId> functionIds = new java.util.ArrayList<>(freshFunctions.size());
+        for (Function f : freshFunctions) {
+            com.legend.model.FunctionId id = com.legend.model.FunctionId.of(f);
+            functionIds.add(id);
+            withElement(id.qualified(), () -> checkFunction(f, classifier, model), wallSink);
+        }
         // a mapping waiting for its expansion: each class it maps is a type, as the signature of the function its
         // expansion lifts for the class (`(): <class>[*]`) names it -- checkFunction's own refusal, where the lifted
         // function's check stood before the expansion waited
@@ -86,7 +91,7 @@ final class ModelIntegrity {
                 }
             }, wallSink);
         }
-        checkDuplicateSignatures(model, wallSink, fresh,
+        checkDuplicateSignatures(freshFunctions, functionIds, wallSink,
                 prior == null ? java.util.Set.of() : prior.signatureKeys());
         model.associations().filter(fresh).forEach(a -> withElement(a.qualifiedName(), () -> {
             classifier.classify(a.property1().targetClass(), List.of());
@@ -122,10 +127,12 @@ final class ModelIntegrity {
         // the property-graph profile's rule over the edge classes (docs/CYPHER_STUDY_2026_10_15.md §5.6): a
         // misdeclared edge is its class's error, one wall per class (the error names the class declaring the
         // fault, which an inherited one may be: its own wall then)
-        GraphEdges.Source graphSource = GraphEdges.sourceOf(model);
-        GraphEdges.Index graphIndex = GraphEdges.Index.of(graphSource);
-        model.classes().filter(fresh).filter(cd -> !cd.isNative()).forEach(cd -> withElement(cd.qualifiedName(),
-                () -> GraphEdges.readOne(graphSource, graphIndex, cd), wallSink));
+        if (GraphEdges.applied(model.classes(), model.associations())) {
+            GraphEdges.Source graphSource = GraphEdges.sourceOf(model);
+            GraphEdges.Index graphIndex = GraphEdges.Index.of(graphSource);
+            model.classes().filter(fresh).filter(cd -> !cd.isNative()).forEach(cd -> withElement(cd.qualifiedName(),
+                    () -> GraphEdges.readOne(graphSource, graphIndex, cd), wallSink));
+        }
         model.enums().filter(fresh).forEach(ed -> withElement(ed.qualifiedName(), () -> {
             checkEnum(ed);
             requireAnnotations(ed.stereotypes(), ed.taggedValues(), model);
@@ -816,10 +823,10 @@ final class ModelIntegrity {
             return;
         }
         List<List<String>> paths = new java.util.ArrayList<>();
-        if (data.data() instanceof com.legend.protocol.Protocol.PTestPayload.RelationElements re) {
-            re.elements().forEach(e -> paths.add(e.paths()));
-        } else if (data.data() instanceof com.legend.protocol.Protocol.PTestPayload.Reference ref) {
-            model.findData(ref.path()).ifPresent(dd -> {
+        if (data.data() instanceof com.legend.protocol.Protocol.PRelationData re) {
+            re.relationElements().forEach(e -> paths.add(e.paths()));
+        } else if (data.data() instanceof com.legend.protocol.Protocol.PDataReference ref) {
+            model.findData(ref.dataElement().path()).ifPresent(dd -> {
                 if (dd.body().value() instanceof com.legend.protocol.Protocol.PRelationData rd) {
                     rd.relationElements().forEach(e -> paths.add(e.paths()));
                 }
@@ -1187,7 +1194,7 @@ final class ModelIntegrity {
     }
 
     /** Attach the element FQN to escaping ModelExceptions (positions wave). */
-    private static void withElement(String elementFqn, Runnable work,
+    static void withElement(String elementFqn, Runnable work,
             java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
         try {
             work.run();
@@ -1206,20 +1213,10 @@ final class ModelIntegrity {
         }
     }
 
-    /** Class references: property/derived types + realizer functions + constraint shapes.
-     * D6b additions: duplicate stored-property names (engine parity:
-     * "Found duplicated property") and EAGER multiplicity-bound
-     * validation — the {@code Bounded} constructor guard otherwise fires
-     * lazily at first class demand as a raw, unattributed
-     * {@code IllegalArgumentException}. (Derived-property NAME dups stay
-     * accepted: qualified properties legally overload.) */
-    private static void checkClass(ClassDefinition cd, TypeClassifier classifier,
-                                   FunctionCompiler functions, ModelBuilder model) {
+    /** A class's supertypes: each a type that exists, and a class. {@link #checkClass}'s first check, and a hierarchy
+     *  walk's that climbs to a supertype the model has no class for ({@link PureModelContext#checkSuperTypes}). */
+    static void checkSuperTypes(ClassDefinition cd, TypeClassifier classifier) {
         List<String> typeParams = cd.typeParams();
-        requireAnnotations(cd.stereotypes(), cd.taggedValues(), model);
-        for (ClassDefinition.PropertyDefinition pd : cd.properties()) {
-            requireAnnotations(pd.stereotypes(), pd.taggedValues(), model);
-        }
         for (com.legend.protocol.TypeExpression sup : cd.superClasses()) {
             // a supertype is a type that exists (its head and each argument: classify) and a class, in legend-engine's
             // words (ClassCompilerExtension: "Invalid supertype", the class by its NAME), which legend-pure refuses too
@@ -1243,6 +1240,23 @@ final class ModelIntegrity {
                         List.of(com.legend.protocol.Protocol.splitFqn(cd.qualifiedName())[1], supFqn));
             }
         }
+    }
+
+    /** Class references: property/derived types + realizer functions + constraint shapes.
+     * D6b additions: duplicate stored-property names (engine parity:
+     * "Found duplicated property") and EAGER multiplicity-bound
+     * validation — the {@code Bounded} constructor guard otherwise fires
+     * lazily at first class demand as a raw, unattributed
+     * {@code IllegalArgumentException}. (Derived-property NAME dups stay
+     * accepted: qualified properties legally overload.) */
+    private static void checkClass(ClassDefinition cd, TypeClassifier classifier,
+                                   FunctionCompiler functions, ModelBuilder model) {
+        List<String> typeParams = cd.typeParams();
+        requireAnnotations(cd.stereotypes(), cd.taggedValues(), model);
+        for (ClassDefinition.PropertyDefinition pd : cd.properties()) {
+            requireAnnotations(pd.stereotypes(), pd.taggedValues(), model);
+        }
+        checkSuperTypes(cd, classifier);
         java.util.Set<String> propertyNames = new java.util.HashSet<>();
         for (ClassDefinition.PropertyDefinition pd : cd.properties()) {
             if (!propertyNames.add(pd.name())) {
@@ -1254,7 +1268,7 @@ final class ModelIntegrity {
             classifier.classify(pd.type(), typeParams);
             classifier.requireArguments(pd.type(), typeParams);
             requireValidBounds(pd.multiplicity(),
-                    "property '" + pd.name() + "' of " + cd.qualifiedName());
+                    () -> "property '" + pd.name() + "' of " + cd.qualifiedName());
             if (pd.hasDefault() && pd.multiplicity() instanceof com.legend.protocol.Multiplicity.Concrete m
                     && m.lowerBound() == 0) {
                 // legend-pure's PropertyValidator, a kind whose upstream words are the edge's (J10, 2026-11-17; its
@@ -1269,22 +1283,23 @@ final class ModelIntegrity {
             classifier.classify(dp.type(), typeParams);
             classifier.requireArguments(dp.type(), typeParams);
             requireValidBounds(dp.multiplicity(),
-                    "derived property '" + dp.name() + "' of " + cd.qualifiedName());
+                    () -> "derived property '" + dp.name() + "' of " + cd.qualifiedName());
             for (ParameterDefinition p : dp.parameters()) {
                 classifier.classify(p.type(), typeParams);
                 classifier.requireArguments(p.type(), typeParams);
                 requireValidBounds(p.multiplicity(),
-                        "parameter '" + p.name() + "' of derived property '"
+                        () -> "parameter '" + p.name() + "' of derived property '"
                                 + dp.name() + "' of " + cd.qualifiedName());
             }
             functions.requireFunction(
                     realizedFqn(dp.realization(), SynthFqn.prop(cd.qualifiedName(), dp.name())),
-                    "derived property '" + dp.name() + "' of " + cd.qualifiedName());
+                    () -> "derived property '" + dp.name() + "' of " + cd.qualifiedName());
         }
         for (ConstraintDefinition con : cd.constraints()) {
             String fqn = realizedFqn(con.realization(),
                     SynthFqn.constraint(cd.qualifiedName(), con.name()));
-            String site = "constraint '" + con.name() + "' of " + cd.qualifiedName();
+            java.util.function.Supplier<String> site =
+                    () -> "constraint '" + con.name() + "' of " + cd.qualifiedName();
             functions.requireFunction(fqn, site);
             functions.requireShape(fqn, FunctionCompiler::returnsBooleanOne,
                     site, "returning Boolean[1]");
@@ -1296,12 +1311,13 @@ final class ModelIntegrity {
      * spellings) can never be told apart at a call site: real pure
      * rejects the second definition; silently letting one win answers
      * calls with an arbitrary body. */
-    private static void checkDuplicateSignatures(ModelBuilder model,
+    private static void checkDuplicateSignatures(List<Function> functions, List<com.legend.model.FunctionId> ids,
             java.util.@com.legend.base.Nullable Map<String, String> wallSink,
-            java.util.function.Predicate<Object> fresh, java.util.Set<com.legend.model.FunctionId> priorKeys) {
+            java.util.Set<com.legend.model.FunctionId> priorKeys) {
         java.util.Set<com.legend.model.FunctionId> seen = new java.util.HashSet<>();
-        for (Function f : model.functionsSoFar().filter(fresh).toList()) {
-            com.legend.model.FunctionId key = com.legend.model.FunctionId.of(f);
+        for (int i = 0; i < functions.size(); i++) {
+            Function f = functions.get(i);
+            com.legend.model.FunctionId key = ids.get(i);
             if (priorKeys.contains(key) || !seen.add(key)) {
                 com.legend.model.FunctionDefinition.Synthesized lifted =
                         f instanceof com.legend.model.FunctionDefinition fd ? fd.synthesizedFrom() : null;
@@ -1427,11 +1443,8 @@ final class ModelIntegrity {
             }
         }
         for (MappingDefinition.ClassBinding cb : md.classBindings()) {
-            if (!classifier.isClassFqn(cb.classFqn())) {
-                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, "mapping '" + md.qualifiedName()
-                      + "' binds unknown class '" + cb.classFqn() + "'");
-            }
-            String site = "mapping '" + md.qualifiedName()
+            requireMappedClass(md.qualifiedName(), cb.classFqn(), classifier);
+            java.util.function.Supplier<String> site = () -> "mapping '" + md.qualifiedName()
                     + "' class binding for '" + cb.classFqn() + "'";
             functions.requireFunction(cb.functionFqn(), site);
             functions.requireShape(cb.functionFqn(),
@@ -1443,7 +1456,7 @@ final class ModelIntegrity {
                 throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, "mapping '" + md.qualifiedName()
                       + "' binds unknown association '" + ab.associationFqn() + "'");
             }
-            String site = "mapping '" + md.qualifiedName()
+            java.util.function.Supplier<String> site = () -> "mapping '" + md.qualifiedName()
                     + "' association binding for '" + ab.associationFqn() + "'";
             functions.requireFunction(ab.predicateFunctionFqn(), site);
             functions.requireShape(ab.predicateFunctionFqn(),
@@ -1462,10 +1475,16 @@ final class ModelIntegrity {
             requireStore(store, model);
         }
         for (String mapped : waiting.mappedClasses()) {
-            if (!classifier.isClassFqn(mapped)) {
-                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
-                        "mapping '" + waiting.mappingFqn() + "' binds unknown class '" + mapped + "'");
-            }
+            requireMappedClass(waiting.mappingFqn(), mapped, classifier);
+        }
+    }
+
+    /** A type a mapping maps is a class: its kind, not its catalog entry (the native catalog lists the primitives
+     *  among its classes, and what reads a mapping's sets holds no class for one). */
+    static void requireMappedClass(String mappingFqn, String mapped, TypeClassifier classifier) {
+        if (!(classifier.findType(mapped).orElse(null) instanceof com.legend.compiler.element.type.Type.ClassType)) {
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                    "mapping '" + mappingFqn + "' binds unknown class '" + mapped + "'");
         }
     }
 
@@ -1482,13 +1501,13 @@ final class ModelIntegrity {
     /** Protocol multiplicity bounds must be well-formed ({@code [2..1]}
      * previously surfaced lazily as a bare IllegalArgumentException). */
     private static void requireValidBounds(
-            com.legend.protocol.Multiplicity m, String site) {
+            com.legend.protocol.Multiplicity m, java.util.function.Supplier<String> site) {
         try {
             TypeClassifier.multiplicity(m);
         } catch (IllegalArgumentException e) {
             throw new com.legend.error.ModelException(
                     com.legend.error.LegendCompileException.Phase.MODEL,
-                    site + ": invalid multiplicity — " + e.getMessage());
+                    site.get() + ": invalid multiplicity — " + e.getMessage());
         }
     }
 

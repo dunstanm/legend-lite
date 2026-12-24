@@ -113,6 +113,12 @@ class RaisedKindTest {
         assertEquals("22018", own.sqlState());
         var lost = RaisedErrors.dataErrorOf(new java.sql.SQLNonTransientConnectionException("connection reset", "08006"));
         assertEquals(ErrorKind.CONNECTION_ERROR, lost.kind());
+        var plain = RaisedErrors.dataErrorOf(new java.sql.SQLException("An I/O error occurred", "08006"));
+        assertEquals(ErrorKind.CONNECTION_ERROR, plain.kind(), "PgJDBC's, which raises none of JDBC's types");
+        var ended = RaisedErrors.dataErrorOf(new java.sql.SQLException("terminating connection", "57P01"));
+        assertEquals(ErrorKind.CONNECTION_ERROR, ended.kind(), "a session PostgreSQL ended itself");
+        var cancelled = RaisedErrors.dataErrorOf(new java.sql.SQLException("canceling statement", "57014"));
+        assertEquals(ErrorKind.DATABASE_ERROR, cancelled.kind(), "a query cancelled, on a session that goes on");
         var unopened = RaisedErrors.connectionError(new java.sql.SQLException("no such database", "XX000"));
         assertEquals(ErrorKind.CONNECTION_ERROR, unopened.kind());
         assertEquals("no such database", unopened.databaseMessage());

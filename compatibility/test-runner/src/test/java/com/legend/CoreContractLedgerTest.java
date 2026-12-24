@@ -222,7 +222,34 @@ class CoreContractLedgerTest {
     // (LegacyMappingDefinition#tests and its suites; a suite's id, query and tests; a test's id, assertions and its
     // stores' data, each its store and value; 10); an EqualTo's value (1); and a graph fetch's answer with no envelope,
     // the format they are answered in (PureV1Writer#rawObjects, 1)
-    static final int CONTRACT_MEMBERS = 1408;
+    // 1,408 -> 1,407 (2026-12-23, a table typed once, the model compile's timing work; a shrink):
+    // ModelContext#findTable out -- it answers a table as a reference to it is typed, and the test planner's CSV load
+    // reads its columns' names from the table's definition it already holds, where it looked the table up a second
+    // time by its bare name
+    // 1,407 -> 1,412 (2026-12-24, the parity program's climb, climb/several-stores.md beside that record): the service
+    // test runner keeps a test's stores in one database, so it asks which table names each declares (the reviews of PR
+    // #481): a database's includes, schemas and tables, a schema's tables, a table's name
+    // 1,412 -> 1,438 (2026-12-24, the parity program's climb, climb/function-suites.md beside that record): the service
+    // test runner runs a function's own tests too. Its suites, their tests and data (FunctionDefinition#testSuites; a
+    // suite's id, tests and data; a test's id, values and assertion; a datum's store and value; a value's name and
+    // value; 11); the function as the lambda values are bound to (ExecuteInputs#lambda, 1); whether a connection of its
+    // runtime declares data of its own (6); an EqualTo's number or boolean (3); and, by its review, a value bound at the
+    // type and multiplicity its parameter declares (4) and an answer judged by its type (TypedQuery#resultType, 1).
+    // Before the function's records became the ones every test has, 45
+    // 1,438 -> 1,446 (2026-12-24, the parity program's climb, climb/service-executions.md beside that record): a
+    // service's test runs over the mapping its execution names, and over each of several executions by key: the
+    // service's mapping and executions, an execution's key, mapping and runtime, the keys a test names (6), and the
+    // runtime's model connections, kept where its mapping is chosen (2)
+    // 1,446 -> 1,453 (2026-12-24, the parity program's climb, climb/test-documents.md beside that record): a test's JSON
+    // document takes the place of its runtime's: the runtime's JSON connections (PureModelContext#jsonConnections, 1), a
+    // connection made of a document and its class (2), the documents a model store's data holds, by class (3), and, by
+    // its review, which of its model connections need none (ModelContext#modelChains, 1)
+    // 1,453 -> 1,460 (2026-12-24, the parity program's climb, climb/relation-rows.md beside that record): test data given
+    // as relations' rows is the CSV data it stands for: a relation's path, columns and rows, the relations and where
+    // they are written (5), and the CSV data and table made of them (2)
+    // 1,460 -> 1,461 (2026-12-24, the parity program's climb, climb/refusals.md beside that record): a test's result carries
+    // the feature the product refused it for (NotImplementedException#featureOf)
+    static final int CONTRACT_MEMBERS = 1461;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and
