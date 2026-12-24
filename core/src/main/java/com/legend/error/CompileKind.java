@@ -330,6 +330,12 @@ public enum CompileKind implements ErrorCode {
     SERVICE_OWNERSHIP_AND_OWNERS("Cannot use both ownership model and explicit owners list.", Raised.COMPILING),
     /** A multi execution with an empty executions block, or none and no {@code from} call to give its key. */
     SERVICE_MULTI_EXECUTION_EMPTY("Service multi execution must not be empty", Raised.COMPILING),
+    /** A multi execution that lists no executions and reads an execution environment by a key that is no variable. The
+     *  execution's key is that variable, which legend-engine takes from {@code get}'s first key and fails to find in
+     *  any other ({@code getKeyFromFunctionDefinition}, a cast exception); lite's words. */
+    SERVICE_MULTI_EXECUTION_KEY("A multi execution takes its key from the variable its query reads its execution"
+            + " environment by, and here the key is not a variable: read the environment by the service's parameter,"
+            + " ->get($key), or make the execution a Single one", Raised.COMPILING),
     /** A multi execution that names one key twice: the key. */
     SERVICE_EXECUTION_KEY_TWICE("Execution parameter with key '%1$s' already existed", Raised.COMPILING),
     /** A legacy test of the other execution's kind (a single test of a multi execution, or the reverse). */

@@ -341,7 +341,7 @@ own_corpus.matched:src/test/java/com/legend/integration/InheritanceSetsExpressio
 
 own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrationTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	75
+own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	71
 
 own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	44
 
@@ -591,7 +591,7 @@ own_corpus.matched:src/test/java/com/legend/planner/DuckDbSynthesizeTest.java	2
 
 own_corpus.matched:src/test/java/com/legend/planner/GraphAnswerTypeTest.java	7
 
-own_corpus.matched:src/test/java/com/legend/planner/HistoryPlannerTest.java	8
+own_corpus.matched:src/test/java/com/legend/planner/HistoryPlannerTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/planner/MappedPropertiesTest.java	10
 

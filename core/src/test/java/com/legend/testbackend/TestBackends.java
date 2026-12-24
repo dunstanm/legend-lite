@@ -84,6 +84,29 @@ public final class TestBackends {
         return CloudBackend.properties();
     }
 
+    private static final java.util.Map<DatabaseType, Sessions.Session> SYSTEMS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The JVM's one session with the settings the platform's own has ({@link TestBackend#openSystem}): closing it closes
+     *  nothing, the JVM's exit does. */
+    public static Sessions.Session heldSystem(DatabaseType type) {
+        return SYSTEMS.computeIfAbsent(type, t -> {
+            try {
+                Connection opened = of(t).openSystem();
+                Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                    try {
+                        opened.close();
+                    } catch (SQLException e) {
+                        System.err.println("closing the system session on " + t + ": " + e.getMessage());
+                    }
+                }));
+                return TestSessions.over(opened);
+            } catch (SQLException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
     /** The platform's engine ({@code Databases.PLATFORM}, DuckDB) on a database in {@code file}, on a connection of its
      *  own ({@link DuckDbBackend#openFile}): the Arrow scorecard's relation and its raw read. */
     public static Connection platformFile(java.nio.file.Path file) throws SQLException {
