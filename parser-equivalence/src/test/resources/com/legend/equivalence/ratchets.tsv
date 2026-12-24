@@ -40,6 +40,8 @@
 # own_corpus.rejected:src/test/java/com/legend/rcorpus/SemiStructuredTests.java 0 -> 1, a new test file (2026-12-24, step 6 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it writes each of legend-engine's semi-structured tests as a Pure function round the test's own names and data, so the pieces in its text are no program alone; the parser reads each whole when it runs
 # own_corpus.rejected:src/test/java/com/legend/parser/PureMappingEndTest.java 0 -> 1, a new test file (2026-12-24, the parity program's Pure tests): its one model, whose class mapping's lines are a %s the test fills, with the spellings legend-engine's grammar refuses among them
 # own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java 28 -> 24 (2026-12-24, the parity program's climb): the test of one gap is deleted with the gap, a model-to-model property through an enumeration mapping (its one enumeration, two classes and mapping); ModelToModelEnumerationTest, a new file, holds its answers
+# own_corpus.rejected:src/test/java/com/legend/exec/DeployedAccessPoints.java 0 -> 1, a new test file (2026-12-24, step 3 of docs/designs/2026-12-22-lakehouse-end-to-end.md, access points deployed as views: docs/designs/2026-12-23-access-points-as-views.md, signed by the user that day): its one model template, whose package, access points and database are each a %s a test fills, which the reference parser cannot read; a ###Lakehouse ingest, a Deployment and a ###DataProduct, lite's own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)
+# own_corpus.rejected:src/test/java/com/legend/planner/AccessPointPlannerTest.java 0 -> 1, a new test file (2026-12-24, the same step and design): its one model template, whose deployment, access points and history connection are each a %s a test fills; the same grammar of lite's own
 mutation.deck	950
 
 own_corpus.matched:src/test/java/com/legend/AssertVerdictSpliceTest.java	17
@@ -642,6 +644,8 @@ own_corpus.matched:src/test/java/com/legend/server/ConnectionLeaseTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/server/CreateClassTest.java	11
 
+own_corpus.matched:src/test/java/com/legend/server/DeployCommandTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/server/DiagramServiceTest.java	19
 
 own_corpus.matched:src/test/java/com/legend/server/EdgeBusyTest.java	3
@@ -834,6 +838,8 @@ own_corpus.rejected:src/test/java/com/legend/exec/DatabaseSettingsH2Test.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/DatesTypedByTheirColumnsTest.java	1
 
+own_corpus.rejected:src/test/java/com/legend/exec/DeployedAccessPoints.java	1
+
 own_corpus.rejected:src/test/java/com/legend/exec/EmptySideEqualityTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/exec/ExecuteInDbDuckDbTest.java	1
@@ -1009,6 +1015,8 @@ own_corpus.rejected:src/test/java/com/legend/parser/PureMappingEndTest.java	1
 own_corpus.rejected:src/test/java/com/legend/parser/SectionGrammarRegistryTest.java	2
 
 own_corpus.rejected:src/test/java/com/legend/parser/SpecParserTest.java	1
+
+own_corpus.rejected:src/test/java/com/legend/planner/AccessPointPlannerTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/planner/BoundaryRequestsAreClosedTest.java	1
 

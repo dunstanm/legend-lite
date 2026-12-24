@@ -326,6 +326,22 @@ java -jar server_deploy.jar load --model my-model --deployment trades::OnPostgre
 signs in, what it answers. Snowflake's JDBC driver is not in the jar: with it, a load is
 `java -cp server_deploy.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...`.
 
+**Deploy a data product's access points** in that database, so that any tool that speaks SQL reads them: each becomes
+a view, or a function where it takes parameters, in a schema named for its product.
+
+```bash
+java -jar server_deploy.jar deploy --model my-model --deployment trades::OnPostgres
+```
+
+```sql
+SELECT * FROM trades__desk.positions;
+SELECT * FROM trades__desk.trades_at('XLON');          -- on Snowflake: FROM TABLE(trades__desk.trades_at('XLON'))
+```
+
+A view answers what legend-lite answers for `#P{trades::Desk.positions}#` on that deployment, whoever reads it, and
+legend-lite's own reads do not use it. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again
+does, what is refused, and who may read.
+
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who
 may define the schemas of the tables lite's loader makes there.

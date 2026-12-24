@@ -1,0 +1,135 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.sql.dialect;
+
+import com.legend.base.Nullable;
+import com.legend.sql.RaiseKind;
+import com.legend.sql.SqlDdl;
+import com.legend.sql.SqlExpr;
+import com.legend.sql.SqlFn;
+import com.legend.sql.SqlType;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * WHAT ONLY ITS DATABASE CAN SAY OF THE VIEWS AND FUNCTIONS lite deploys on it, a data product's access points
+ * (docs/designs/2026-12-23-access-points-as-views.md): how one is made in place of the one before it, how the database
+ * tells lite's own from somebody else's, and what it holds of them. Each has a comment that ends in its access point's
+ * {@link #mark}: one of its name without that is somebody else's, refused and never replaced. The view's and the
+ * function's own text is a typed tree its dialect renders ({@link SqlDdl.CreateView}, {@link SqlDdl.CreateFunction}).
+ * One for each use, as its dialect is.
+ */
+public abstract class DeployedViews {
+
+    /** The answer's columns. */
+    public static final List<String> ANSWER = List.of("access_point", "name", "kind");
+
+    final AnsiSqlRenderer dialect;
+
+    DeployedViews(AnsiSqlRenderer dialect) {
+        this.dialect = dialect;
+    }
+
+    /** One the model makes: its access point's path, its schema and its name, each a bare one, and its parameters'
+     *  types, or null for a view. */
+    public record Made(String path, String schema, String name, @Nullable List<SqlType> parameters) {
+        public Made {
+            parameters = parameters == null ? null : List.copyOf(parameters);
+        }
+
+        String kind() {
+            return parameters == null ? "view" : "function";
+        }
+    }
+
+    /** An access point that is not deployed here, and why in a word or two. */
+    public record Unmade(String path, String why) {
+    }
+
+    /** How the comment of what lite deployed for the access point {@code path} ends. */
+    public static String mark(String path) {
+        return "(access point " + path + ", deployed by legend-lite)";
+    }
+
+    /** The comment of what is deployed for {@code path}: its description, then its {@link #mark}. */
+    public static String comment(@Nullable String description, String path) {
+        return description == null || description.strip().isEmpty() ? mark(path) : description.strip() + " " + mark(path);
+    }
+
+    /** {@code name}, a bare one, as the database's catalog holds it. */
+    public abstract String held(String name);
+
+    /** The statements that raise where a view or a function named as one of {@code made} is there and its comment does
+     *  not end in that one's {@link #mark}. Their schemas are there by then. */
+    public abstract List<RenderedStatement> othersRefused(List<Made> made);
+
+    /** The statements that make {@code view}, {@code made}, in place of lite's own of its name. */
+    public abstract List<String> making(SqlDdl.CreateView view, Made made);
+
+    /** The statements that make {@code function}, {@code made}, in place of lite's own of its name. */
+    public abstract List<String> making(SqlDdl.CreateFunction function, Made made);
+
+    /** The statements sent once every one is made, where making did not already drop lite's own of a name that is no
+     *  longer the one made: a function of other parameters, a view where a function is now, or the other way. */
+    public List<String> tidying(List<Made> made) {
+        return List.of();
+    }
+
+    /** The statement that answers {@link #ANSWER}: a row for each of {@code made} and of {@code unmade}, in their
+     *  order, then one for each view and function {@code made}'s schemas hold whose comment ends in the mark of another
+     *  access point, which no deploy makes any more. */
+    public abstract String answer(List<Made> made, List<Unmade> unmade);
+
+    // ---- what the three share
+
+    /** The refusal of {@code m}'s name, taken by somebody else's. */
+    final String taken(Made m) {
+        return dialect.newWriter().expr(SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.DEPLOYED_NAME_TAKEN,
+                List.of(new SqlExpr.StringLit(m.path()), new SqlExpr.StringLit(heldName(m))))), 0).text();
+    }
+
+    final String heldName(Made m) {
+        return held(m.schema()) + "." + held(m.name());
+    }
+
+    final String literal(String text) {
+        return dialect.stringLit(text);
+    }
+
+    final String named(Made m) {
+        return dialect.keptName(m.schema(), m.name());
+    }
+
+    /** {@code made}'s schemas, each once, in order. */
+    static List<String> schemas(List<Made> made) {
+        return new ArrayList<>(made.stream().map(Made::schema).collect(Collectors.toCollection(LinkedHashSet::new)));
+    }
+
+    /** The rows the model itself gives, each a SELECT of an order and {@link #ANSWER}'s three, their columns named by
+     *  {@code column}. */
+    final List<String> known(List<Made> made, List<Unmade> unmade, java.util.function.UnaryOperator<String> column) {
+        List<String> rows = new ArrayList<>();
+        for (Made m : made) {
+            rows.add(row(rows.size(), literal(m.path()), literal(heldName(m)), literal(m.kind()), column));
+        }
+        for (Unmade u : unmade) {
+            rows.add(row(rows.size(), literal(u.path()), "NULL", literal("left out: " + u.why()), column));
+        }
+        return rows;
+    }
+
+    private static String row(int order, String path, String name, String kind,
+            java.util.function.UnaryOperator<String> column) {
+        return "SELECT " + order + " AS " + column.apply("ord") + ", " + path + " AS " + column.apply(ANSWER.get(0)) + ", "
+                + name + " AS " + column.apply(ANSWER.get(1)) + ", " + kind + " AS " + column.apply(ANSWER.get(2));
+    }
+
+    /** {@code made}'s paths, as a list of literals. */
+    final String paths(List<Made> made) {
+        return made.stream().map(m -> literal(m.path())).collect(Collectors.joining(", "));
+    }
+}

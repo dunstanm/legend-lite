@@ -209,6 +209,44 @@ public class Snowflake extends AnsiSqlRenderer {
         return new SnowflakeBatchLanding();
     }
 
+    @Override
+    public DeployedViews deployedViews() {
+        return new SnowflakeDeployedViews(new Snowflake());
+    }
+
+    /** {@inheritDoc} With the grants of the one before it. */
+    @Override
+    protected String createView(com.legend.sql.SqlDdl.CreateView v) {
+        return "CREATE OR REPLACE VIEW " + keptName(v.schema(), v.name()) + " " + keptNames(v.columns())
+                + " COPY GRANTS COMMENT = " + stringLit(v.comment()) + " AS " + keptText(v.body(), List.of(), v.raises());
+    }
+
+    /** {@inheritDoc} With the grants of the one before it of the same parameter types. */
+    @Override
+    protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
+        String body = keptText(f.body(), f.parameters(), f.raises());
+        if (body.contains("$$")) {
+            throw new DialectCapability("the function " + f.schema() + "." + f.name() + " would hold $$ in its text, which"
+                    + " ends a function's text on Snowflake");
+        }
+        return "CREATE OR REPLACE FUNCTION " + keptName(f.schema(), f.name()) + "(" + f.parameters().stream().map(p ->
+                storedName(p.name(), false) + " " + castTypeName(p.type())).collect(java.util.stream.Collectors.joining(", "))
+                + ") COPY GRANTS RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
+                        + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
+                + ") LANGUAGE SQL COMMENT = " + stringLit(f.comment()) + " AS $$ " + body + " $$";
+    }
+
+    @Override
+    protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
+        return storedName(parameter.name(), false);
+    }
+
+    /** {@inheritDoc} A view's text is read in the view's own schema. */
+    @Override
+    protected String keptSchema() {
+        return SnowflakeBatchLanding.SCHEMA;
+    }
+
     /** {@inheritDoc} The standard spelling. */
     @Override
     protected SqlWriter insertSelect(com.legend.sql.SqlDml.InsertSelect is) {
@@ -1544,7 +1582,7 @@ public class Snowflake extends AnsiSqlRenderer {
             // the binary collation (the B2d.3 audit's M4, 2026-11-12): not measured on Snowflake, so refused by name
             case BINARY_COLLATE -> throw new com.legend.sql.DialectCapability("a binary collation (texts ordered by their"
                     + " code points) reached Snowflake, whose binary collation is not measured");
-            case TODAY -> writer.append("current_date");
+            case TODAY -> writer.append(keptText() ? "CAST(SYSDATE() AS DATE)" : "current_date");
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DECIMAL_TO_TEXT -> writer.expr(varcharCast(c.args().get(0)), parentPrec);
             case BOOL_TO_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");
@@ -1688,7 +1726,7 @@ public class Snowflake extends AnsiSqlRenderer {
             case CURRENT_USER_FN -> writer.append("CURRENT_USER()");
 
             // ---- temporal
-            case NOW -> writer.append("CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
+            case NOW -> writer.append(keptText() ? "SYSDATE()" : "CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)");
             case EXTRACT -> writer.piece(extract(a));
             case DATE_TRUNC -> writer.piece(dateTrunc(a));
             // seconds as a DOUBLE: whole seconds, then the fraction's microseconds
@@ -2512,6 +2550,11 @@ public class Snowflake extends AnsiSqlRenderer {
         DatePart part = part(a.get(0));
         SqlExpr x = a.get(1);
         String unit = unit(part).toLowerCase(java.util.Locale.ROOT);
+        if (part == DatePart.WEEK && keptText()) {
+            // the Monday, whichever day the reader's session begins a week on
+            return w -> w.append("CAST(DATEADD(DAY, 1 - DAYOFWEEKISO(").expr(x, 0).append("), ").expr(x, 0)
+                    .append(") AS DATE)");
+        }
         return switch (part) {
             case YEAR, QUARTER, MONTH, WEEK -> w -> w.append("CAST(DATE_TRUNC('" + unit + "', ").expr(x, 0)
                     .append(") AS DATE)");
@@ -2570,6 +2613,10 @@ public class Snowflake extends AnsiSqlRenderer {
      *  weeks, months, years before 1970); a TIMESTAMP whatever the input. TIME_SLICE has no sub-second unit. */
     private SqlWriter.Piece timeBucket(List<SqlExpr> a) {
         DatePart unit = part(a.get(0));
+        if (unit == DatePart.WEEK && keptText()) {
+            throw new DialectCapability("a time bucket of weeks in a view or a function on Snowflake: TIME_SLICE begins a"
+                    + " week on the day its reader's session says, and no other spelling is built");
+        }
         String slice = switch (unit) {
             case YEAR, MONTH, WEEK, DAY, HOUR, MINUTE, SECOND -> unit(unit);
             case QUARTER, MILLISECOND, MICROSECOND, NANOSECOND, DAY_OF_YEAR, ISO_DAY_OF_WEEK -> throw new DialectCapability("a "

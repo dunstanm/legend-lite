@@ -120,6 +120,51 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         }
     }
 
+    /** What the text under way is written with where the database keeps it (a view's, a function's), or null in a
+     *  statement a run sends. One render at a time, as {@link #raiseSites}. */
+    private @com.legend.base.Nullable Kept kept;
+
+    private record Kept(List<com.legend.sql.SqlDdl.Parameter> parameters, List<com.legend.sql.SqlDdl.Worded> raises) {
+    }
+
+    /** Whether the text under way is one the database keeps and any session reads: it then says what a statement of a
+     *  run leaves to its session's settings. */
+    protected final boolean keptText() {
+        return kept != null;
+    }
+
+    /** {@code body} as a text the database keeps: each parameter the argument of its name ({@link #argument}), each
+     *  raise its words, a table named with no schema in {@link #keptSchema}. Refused where it would bind a value. */
+    protected final String keptText(SqlQuery body, List<com.legend.sql.SqlDdl.Parameter> parameters,
+            List<com.legend.sql.SqlDdl.Worded> raises) {
+        if (kept != null) {
+            throw new IllegalStateException("a kept text written inside another");
+        }
+        kept = new Kept(parameters, raises);
+        try {
+            RenderedStatement written = renderStatement(body);
+            if (!written.binds().isEmpty() || !written.regions().isEmpty()) {
+                throw new DialectCapability("a view's or a function's text holds every value it reads, and this one would"
+                        + " be handed " + written.binds().stream().map(RenderedStatement.Bind::parameter).distinct().toList()
+                        + " when it runs");
+            }
+            return written.sql();
+        } finally {
+            kept = null;
+        }
+    }
+
+    /** A function's argument where its body reads it: the {@code position}th, from 1. */
+    protected String argument(int position, com.legend.sql.SqlDdl.Parameter parameter) {
+        throw new DialectCapability("a function's argument (" + parameter.name() + "): " + product() + " writes none");
+    }
+
+    /** The schema a kept text names a table in that a statement names in none; null where the database finds a
+     *  text's tables once, as it is kept. */
+    protected @com.legend.base.Nullable String keptSchema() {
+        return null;
+    }
+
     /** {@inheritDoc} This dialect's own {@link #render}, in the single-line mode {@link #inline} writes a subquery
      *  in. */
     @Override
@@ -671,7 +716,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "Dual renders as FROM-clause omission — caller bug");
             case SqlSource.Table t -> {
                 // a tabular function is CALLED (upstream: schema.fn())
-                writer.append(tableName(t.name(), t.quoting())).append(t.call() ? "()" : "");
+                String schema = kept == null || t.call() || t.storedTypes().isEmpty() || t.name().indexOf('.') > 0
+                        ? null : keptSchema();
+                writer.append(tableName(schema == null ? t.name() : schema + "." + t.name(), t.quoting()))
+                        .append(t.call() ? "()" : "");
                 if (t.alias() != null) {
                     writer.append(" AS ").append(aliasIdent(t.alias()));
                 }
@@ -1325,6 +1373,14 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     protected final SqlExpr site(SqlExpr.RaiseText r) {
         if (r.kind() == com.legend.sql.RaiseKind.USER_FAIL) {
             return r.operands().get(0);
+        }
+        if (kept != null) {
+            for (com.legend.sql.SqlDdl.Worded worded : kept.raises()) {
+                if (worded.kind() == r.kind() && worded.operands().equals(r.operands())) {
+                    return new SqlExpr.StringLit(worded.words());
+                }
+            }
+            throw new IllegalStateException("a raise of " + r.kind() + " in a kept text, and nothing words it");
         }
         if (raiseSites == null) {
             throw new IllegalStateException("a raise of " + r.kind() + " written outside a statement's render: no"
@@ -2350,6 +2406,14 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      * answering as its literal does: docs/execution-plan-boundary-2026-10-05/probes/literal-results.txt).
      */
     protected SqlWriter placeholder(SqlWriter writer, SqlExpr.PlanParam p) {
+        if (kept != null) {
+            for (int i = 0; i < kept.parameters().size(); i++) {
+                if (kept.parameters().get(i).name().equals(p.name())) {
+                    return writer.append(argument(i + 1, kept.parameters().get(i)));
+                }
+            }
+            throw new IllegalStateException("the parameter " + p.name() + " in a kept text, and no argument of that name");
+        }
         com.legend.sql.DeclaredKind declared = p.declared();
         ParameterType type = declared == null ? null : parameterType(declared);
         if (type == null) {
@@ -2699,7 +2763,33 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     + ddlQualified(dt.schema(), dt.table(), dt.quoting()) + ";";
             case com.legend.sql.SqlDdl.CreateSchema cs -> createSchema(cs);
             case com.legend.sql.SqlDdl.DropSchema ds -> dropSchema(ds);
+            case com.legend.sql.SqlDdl.CreateView v -> createView(v);
+            case com.legend.sql.SqlDdl.CreateFunction f -> createFunction(f);
         };
+    }
+
+    /** A view's making ({@link com.legend.sql.SqlDdl.CreateView}): refused here, written by a dialect whose database
+     *  lite deploys views on. */
+    protected String createView(com.legend.sql.SqlDdl.CreateView v) {
+        throw new DialectCapability("a view kept in the database (" + v.schema() + "." + v.name() + ") is not built on "
+                + product());
+    }
+
+    /** A function's making ({@link com.legend.sql.SqlDdl.CreateFunction}): as {@link #createView}. */
+    protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
+        throw new DialectCapability("a function kept in the database (" + f.schema() + "." + f.name() + ") is not built"
+                + " on " + product());
+    }
+
+    /** {@code schema.name} of a view or a function, each a store's bare name ({@link #storedName}). */
+    final String keptName(String schema, String name) {
+        return storedName(schema, false) + "." + storedName(name, false);
+    }
+
+    /** {@code names}, each a store's bare name, in brackets. */
+    final String keptNames(List<String> names) {
+        return "(" + names.stream().map(n -> storedName(n, false)).collect(java.util.stream.Collectors.joining(", "))
+                + ")";
     }
 
     /** A schema's drop with what it holds ({@link com.legend.sql.SqlDdl.DropSchema}): the ANSI statement here; a

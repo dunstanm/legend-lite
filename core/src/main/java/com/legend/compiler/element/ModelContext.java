@@ -258,6 +258,11 @@ public interface ModelContext extends StoreLookups {
      *  enters with its connections, made where the door makes its model -- never a planner's parameter). */
     ModelContext withConnectionData(com.legend.model.ConnectionData data);
 
+    /** This context, its deployment {@code deployment} read as keeping history alone: a query on it then runs on its
+     *  history target, whatever live one it has ({@code Compiler.executesOn}). A view, as
+     *  {@link #withConnectionData}'s. */
+    ModelContext onHistoryOf(String deployment);
+
     /** Whether {@code fqn} names a MODEL-store connection (Json/Xml/
      *  ModelChain) — defined, but carrying no database type, so dialect
      *  selection skips rather than refuses it. No default: a context that
