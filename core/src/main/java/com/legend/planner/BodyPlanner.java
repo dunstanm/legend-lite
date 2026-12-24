@@ -106,7 +106,7 @@ public final class BodyPlanner {
     public static void collectStores(TypedSpec n, Set<String> out) {
         n.eachNode(t -> {
             if (t instanceof TypedTableReference tr) {
-                out.add(tr.store());
+                out.add(tr.connectedStore());
             }
         });
     }
