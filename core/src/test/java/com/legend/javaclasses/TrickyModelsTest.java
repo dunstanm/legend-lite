@@ -177,6 +177,39 @@ class TrickyModelsTest {
     }
 
     @Test
+    void classesThatShareNoPropertyNameTheirMembersAlike() throws Exception {
+        // two subclasses with a property each of one name, and a third whose property is named as their adder
+        String model = """
+                Class s::Shape { id: String[1]; }
+                Class s::Circle extends s::Shape { name: String[1]; tag: String[*]; }
+                Class s::Square extends s::Shape { name: String[1]; tag: String[*]; }
+                Class s::Tri extends s::Shape { addTag: String[0..1]; getName: String[0..1]; }
+                """;
+        ClassLoader records = loaded(model, Map.of("style", "record", "accessors", "bean"));
+        for (String type : List.of("s.CircleImpl", "s.SquareImpl")) {
+            assertEquals(String.class, records.loadClass(type).getMethod("getName").getReturnType(), type);
+        }
+        for (String style : List.of("bean", "immutable")) {
+            ClassLoader loader = loaded(model, Map.of("style", style, "builder", "true"));
+            for (String type : List.of("s.Circle", "s.Square")) {
+                Class<?> builder = loader.loadClass(type + "$Builder");
+                assertEquals(builder, builder.getMethod("addTag", String.class).getReturnType(), type);
+                assertEquals(builder, builder.getMethod("addAllTag", Collection.class).getReturnType(), type);
+            }
+        }
+        // where one class holds both, the made-up name moves aside, in the class above as in the one below
+        String below = model + "Class s::Dot extends s::Circle { addTag: String[0..1]; }\n";
+        ClassLoader loader = loaded(below, Map.of("style", "immutable", "builder", "true"));
+        for (String type : List.of("s.Circle", "s.Dot")) {
+            assertEquals(1, java.util.Arrays.stream(loader.loadClass(type + "$Builder").getMethods())
+                    .filter(m -> m.getName().equals("addTag_")).map(m -> m.getParameterTypes()[0]).distinct()
+                    .count(), type);
+        }
+        Class<?> square = loader.loadClass("s.Square$Builder");
+        assertEquals(square, square.getMethod("addTag", String.class).getReturnType());
+    }
+
+    @Test
     void aTypeToldOfOneMemberTwiceKeepsIt() {
         Src file = new Src("p", Set.of(), "    ");
         file.openType("class T");

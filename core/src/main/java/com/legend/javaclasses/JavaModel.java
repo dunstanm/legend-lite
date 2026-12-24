@@ -84,7 +84,6 @@ final class JavaModel {
     private final Map<String, List<String>> subs = new HashMap<>();
     private final Map<String, List<Prop>> all = new HashMap<>();
     private final Map<String, List<Prop>> declared = new HashMap<>();
-    private final Map<String, Set<String>> familyNames = new HashMap<>();
     private final Map<String, List<String>> families = new HashMap<>();
     private final Set<String> refusals = new TreeSet<>();
 
@@ -129,23 +128,8 @@ final class JavaModel {
         }
     }
 
-    /** The Java names of every property of the classes joined to {@code path} by supertypes, above, below and
-     *  beside it. A name the writer makes up for one of them is free of all of these, so that the types, which
-     *  inherit and implement each other's methods, agree on it. */
-    Set<String> familyNames(String path) {
-        Set<String> known = familyNames.get(path);
-        if (known != null) {
-            return known;
-        }
-        Set<String> names = new TreeSet<>();
-        for (String each : family(path)) {
-            all(each).forEach(p -> names.add(p.javaName()));
-        }
-        family(path).forEach(each -> familyNames.put(each, names));
-        return names;
-    }
-
-    /** The classes joined to {@code path} by supertypes, itself among them, in the order of their paths. */
+    /** The classes joined to {@code path} by supertypes, above, below and beside it, itself among them, in the
+     *  order of their paths. A name the writer makes up for a property is chosen for all of them at once. */
     List<String> family(String path) {
         List<String> known = families.get(path);
         if (known != null) {

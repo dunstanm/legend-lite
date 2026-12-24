@@ -117,45 +117,67 @@ final class JavaWriter {
 
     /**
      * The name the writer makes up for a member of {@code p}: {@code add} and {@code addAll}, a builder's methods
-     * for a list, and {@code get}, a record's getter beside its components. Each is chosen once for the family of
-     * classes {@code path} is in, since those types inherit and implement each other's methods and must agree: it
-     * is no property's name among them, and no two of them are one name over the same parameter types.
+     * for a list, and {@code get}, a record's getter beside its components. Each is chosen once, for every class
+     * that holds the property, since those types inherit and implement each other's methods and must agree. It
+     * differs from what Java would take it for in any class that holds the property: another property's name, and
+     * a name made up for another property over the same parameter types. Two classes that hold no property in
+     * common, two subclasses of one class with a property each of one name, name their members alike.
      */
     private String madeUp(String path, String member, Prop p) {
         List<String> family = model.family(path);
         Map<String, String> names = madeUp.get(family.get(0));
         if (names == null) {
             names = new HashMap<>();
-            Set<String> properties = model.familyNames(path);
-            Set<String> signatures = new TreeSet<>();
+            // each property with every property some class holds beside it
+            Map<String, Set<Prop>> beside = new HashMap<>();
+            for (String each : family) {
+                List<Prop> held = model.all(each);
+                held.forEach(q -> beside.computeIfAbsent(of(q), k -> new java.util.LinkedHashSet<>()).addAll(held));
+            }
+            Map<String, Set<String>> made = new HashMap<>();
             for (String each : family) {
                 for (Prop q : model.all(each)) {
-                    String of = q.owner() + "." + q.pureName();
+                    Set<Prop> others = java.util.Objects.requireNonNull(beside.get(of(q)));
                     String called = Names.capitalized(q.javaName());
-                    if (q.many() && !names.containsKey("add:" + of)) {
-                        names.put("add:" + of, free("add" + called, "(" + q.elementType() + ")", properties,
-                                signatures));
-                        names.put("addAll:" + of, free("addAll" + called, "(java.util.Collection)", properties,
-                                signatures));
+                    if (q.many() && !names.containsKey("add:" + of(q))) {
+                        names.put("add:" + of(q), free("add" + called, "(" + q.elementType() + ")", q, others, made));
+                        names.put("addAll:" + of(q), free("addAll" + called, "(java.util.Collection)", q, others,
+                                made));
                     }
-                    if (record && !fluent && !names.containsKey("get:" + of)) {
-                        names.put("get:" + of, free(beanGetter(q), "()", properties, signatures));
+                    if (record && !fluent && !names.containsKey("get:" + of(q))) {
+                        names.put("get:" + of(q), free(beanGetter(q), "()", q, others, made));
                     }
                 }
             }
             madeUp.put(family.get(0), names);
         }
-        return java.util.Objects.requireNonNull(names.get(member + ":" + p.owner() + "." + p.pureName()));
+        return java.util.Objects.requireNonNull(names.get(member + ":" + of(p)));
     }
 
-    /** {@code wanted}, with {@code _} added until it is no property's name and, over {@code parameters}, no name
-     *  made up before it. */
-    private static String free(String wanted, String parameters, Set<String> properties, Set<String> signatures) {
+    /** The property itself, whichever class holds it: the class that declares it and its name there. */
+    private static String of(Prop p) {
+        return p.owner() + "." + p.pureName();
+    }
+
+    /** {@code wanted} for a member of {@code q}, with {@code _} added until, among the properties {@code beside}
+     *  it in some class, it is no property's name and, over {@code parameters}, no name made up for one. */
+    private static String free(String wanted, String parameters, Prop q, Set<Prop> beside,
+            Map<String, Set<String>> made) {
         String name = wanted;
-        while (properties.contains(name) || !signatures.add(name + parameters)) {
+        while (taken(name, parameters, beside, made)) {
             name += "_";
         }
+        made.computeIfAbsent(of(q), k -> new TreeSet<>()).add(name + parameters);
         return name;
+    }
+
+    private static boolean taken(String name, String parameters, Set<Prop> beside, Map<String, Set<String>> made) {
+        for (Prop held : beside) {
+            if (held.javaName().equals(name) || made.getOrDefault(of(held), Set.of()).contains(name + parameters)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** {@code name}, with {@code _} added until it is none of {@code taken}, which then holds it too. */

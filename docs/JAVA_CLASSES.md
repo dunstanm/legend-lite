@@ -43,9 +43,10 @@ A name stays as the model has it. A name Java cannot spell (`class`, `odd name`)
 JSON annotations keep the model's own name. A name the written class needs for itself moves aside the same way: a
 property named `serialVersionUID` or `java` gets `_`, and the constant `PURE_PATH` becomes `PURE_PATH_` in a type
 that has a property or a value of that name. A method the writer names itself takes `_` where a property of the
-class, or of a class above or below it, has that name, or where a name made up before it is the same over the
-same parameter types: a builder's `addTag` beside a property `addTag` is `addTag_`, in every builder of the
-hierarchy, and a record's bean getter `getX` beside a component `getX` is `getX_`.
+class, or of a class above or below it, has that name, or where a name made up for another property of such a
+class is the same over the same parameter types: a builder's `addTag` beside a property `addTag` is `addTag_`, in
+every builder of the hierarchy, and a record's bean getter `getX` beside a component `getX` is `getX_`. Two
+classes that hold no property in common never rename each other's methods.
 
 ## Presets
 

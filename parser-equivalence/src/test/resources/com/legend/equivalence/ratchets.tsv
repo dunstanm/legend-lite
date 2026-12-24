@@ -428,7 +428,7 @@ own_corpus.matched:src/test/java/com/legend/integration/WritePlansH2Test.java	3
 
 own_corpus.matched:src/test/java/com/legend/javaclasses/GeneratedClassesRunTest.java	2
 
-own_corpus.matched:src/test/java/com/legend/javaclasses/TrickyModelsTest.java	57
+own_corpus.matched:src/test/java/com/legend/javaclasses/TrickyModelsTest.java	62
 
 own_corpus.matched:src/test/java/com/legend/javaclasses/Zoo.java	62
 
