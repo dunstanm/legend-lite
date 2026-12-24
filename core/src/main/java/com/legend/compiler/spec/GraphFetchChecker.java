@@ -6,6 +6,7 @@ import com.legend.platform.CoreFn;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.Property;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedFrom;
 import com.legend.compiler.spec.typed.TypedGraphFetch;
 import com.legend.compiler.spec.typed.TypedGraphTree;
 import com.legend.compiler.spec.typed.TypedSerialize;
@@ -51,9 +52,11 @@ final class GraphFetchChecker {
                 .findFirst().orElseThrow(() -> new TypeInferenceException(
                         "no registered 'graphFetchChecked' overload accepts "
                         + arity + " argument(s)"));
-        return new TypedGraphFetch(c.source(), c.tree(),
-                new ExprType(sig.returnType(), sig.returnMultiplicity()),
-                true);
+        if (!(sig.returnType() instanceof Type.GenericType of) || of.arguments().size() != 1) {
+            throw new IllegalStateException("graphFetchChecked answers Checked<T>, not " + sig.returnType().typeName());
+        }
+        Type answer = new Type.GenericType(of.rawFqn(), List.of(c.source().info().type()), of.multArguments());
+        return new TypedGraphFetch(c.source(), c.tree(), new ExprType(answer, sig.returnMultiplicity()), true);
     }
 
     static TypedSpec serialize(Typer t, AppliedFunction af, Env env) {
@@ -103,7 +106,7 @@ final class GraphFetchChecker {
         if (!(second instanceof GraphFetchLiteral tree)) {
             throw new TypeInferenceException(fn + " expects (classCollection, #{Class{…}}#)");
         }
-        TypedSpec source = t.synth(af.parameters().get(0), env);
+        TypedSpec source = fetchOverFrom(t.synth(af.parameters().get(0), env));
         rootSubTypes(tree);
         // serialize over a CHECKED projection: the tree validates against
         // the FETCHED class (the Checked carrier is envelope-only)
@@ -121,6 +124,16 @@ final class GraphFetchChecker {
                     com.legend.error.CompileKind.MISSING, List.of("class", tree.className()));
         }
         return new Checked(source, validate(t, ct.fqn(), tree.subTrees(), tree.subTypeTrees(), fn, env));
+    }
+
+    /** {@code from(graphFetch(x))} as {@code graphFetch(from(x))}: a from() hands on the value it is of. */
+    private static TypedSpec fetchOverFrom(TypedSpec source) {
+        if (source instanceof TypedFrom from && !from.executeRows()
+                && fetchOverFrom(from.source()) instanceof TypedGraphFetch fetch) {
+            return new TypedGraphFetch(from.withSource(fetch.source(), fetch.source().info()), fetch.tree(),
+                    fetch.info(), fetch.checked());
+        }
+        return source;
     }
 
     /** A tree written as a VALUE ({@link com.legend.compiler.spec.typed.TypedGraphTreeValue}): legend-engine's
