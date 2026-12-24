@@ -2049,14 +2049,14 @@ junit_test(
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
     visibility = ["//gates:__pkg__"],
-) for database, env, others in [
+) for database, env, others, milestoned in [
     # a load there signs in as every client of Google's does; the test's own session by the account's properties.
-    # Its class has more cases of its own than Snowflake's, and two in a shard made the job's longest (346 s)
-    ("BigQuery", ["GOOGLE_APPLICATION_CREDENTIALS"], 33),
-    ("Snowflake", [], 30),
+    # Its cases have a shard each: two in a shard made the job's longest (346 s)
+    ("BigQuery", ["GOOGLE_APPLICATION_CREDENTIALS"], 34, 41),
+    ("Snowflake", [], 30, 40),
 ] for which, its, shards in [
     ("", "--exclude-tag=milestoned", others),
-    ("milestoned_", "--include-tag=milestoned", 40),
+    ("milestoned_", "--include-tag=milestoned", milestoned),
 ]]
 
 # (THE DATA DELIVERY MATRIX ON POSTGRES, :data_delivery_matrix_postgres_test (A1, 2026-11-10): the matrix runs every door,
