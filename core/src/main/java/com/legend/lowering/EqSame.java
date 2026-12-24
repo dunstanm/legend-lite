@@ -7,6 +7,7 @@ import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
+import com.legend.sql.SqlSelect;
 import java.util.List;
 
 /**
@@ -367,6 +368,11 @@ public final class EqSame {
      *  delivered row's key or digest, beside the column that keeps it, the two of one type. */
     public static SqlExpr ofThePlansOwn(SqlExpr a, SqlExpr b) {
         return SqlExpr.Call.of(SqlFn.EQUAL, a, b);
+    }
+
+    /** {@link #ofThePlansOwn(SqlExpr, SqlExpr)} of {@code a} and the one column of some row of {@code rows}. */
+    public static SqlExpr ofThePlansOwn(SqlExpr a, SqlSelect rows) {
+        return new SqlExpr.InSubquery(a, rows);
     }
 
     /** Two maps are the same when their entries are, in any order: each map as the list of its (key, value)
