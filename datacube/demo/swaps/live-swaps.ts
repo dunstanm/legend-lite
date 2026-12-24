@@ -23,7 +23,7 @@ const LANDED: Readonly<Record<string, readonly string[]>> = {
     'PR_RATE_PAYOUT', 'PR_AMOUNT_PAYOUT', 'PR_CASHFLOW', 'MD_MARKET', 'MD_CURVE_KNOT', 'MD_FIXING', 'RATE_CURVE_POINT', 'MD_CURVE', 'MD_RATE_INDEX',
     'MD_DISCOUNT_BINDING', 'MD_INDEX_BINDING', 'CC_CALENDAR', 'CC_HOLIDAY', 'PR_JOINT_CALENDAR', 'PR_CALENDAR_DAY', 'RSK_VALUATION', 'SWAP_RESULT',
     'RSK_RISK_FACTOR', 'RSK_STRESS_SCENARIO', 'RSK_SCENARIO_SET', 'RSK_SCENARIO_SET_MEMBER', 'RSK_SCENARIO_SHOCK', STRESS,
-    'FIT_QUOTE', 'FIT_PART', 'FIT_KNOT', 'FIT_TERM', 'FIT_WEIGHT', 'FIT_INVERSE', 'FIT_RESULT', 'FIT_JACOBIAN', 'FIT_CHECK', 'FIT_STATE', 'FIT_ELIM'],
+    'MD_QUOTE', 'MD_CURVE_NODE', 'PR_QUOTE_RATE_PAYOUT', 'FIT_PART', 'FIT_KNOT', 'FIT_TERM', 'FIT_WEIGHT', 'FIT_INVERSE', 'FIT_RESULT', 'FIT_JACOBIAN', 'FIT_CHECK', 'FIT_STATE', 'FIT_ELIM'],
   'store::DB': ['BUSINESS_UNIT', 'DESK', 'TRADER', 'BOOK', 'COUNTERPARTY', 'FX_RATE'],
 };
 
@@ -139,6 +139,8 @@ export async function openLiveSwaps(o: LiveSwapsOptions): Promise<LiveSwaps> {
   // the next fit, and for the screens that turn a DV01 at a point into one to a quote.
   // a fit's rounds at most; and when it is done: its largest step within 1e-12 of a rate, and no quoted swap's own rate 1e-10 from its quote
   const [CAP, TOL] = [40, '1.0e-12, 1.0e-10'];
+  // where a fit starts: each point at its own quote, on the day the library dates its quote's contract to
+  const seeds = planned('swaps::fit::seeds()');
   const fit = (markets: readonly string[]) => {
     const asked = `[${markets.map((m) => `'${m}'`).join(', ')}]`;
     const plans = {
@@ -180,13 +182,14 @@ export async function openLiveSwaps(o: LiveSwapsOptions): Promise<LiveSwaps> {
     };
   };
   const [opening, moving] = [fit([OPEN, NOW]), fit([NOW])];
-  const equations = [['FIT_KNOT', planned('swaps::fit::knots()')], ['FIT_PART', planned('swaps::fit::equations()')], ['FIT_WEIGHT', planned('swaps::fit::weights()->select(~[B, I, F, J, C0, C1, W])')], ['FIT_TERM', planned('swaps::fit::terms()')]] as const;
+  const equations = [['FIT_KNOT', planned('swaps::fit::knots()')], ['FIT_PART', planned('swaps::fit::equations()')], ['FIT_WEIGHT', planned('swaps::fit::weights()->select(~[B, I, F, J, C0, C1, W, QUOTE_ID])')], ['FIT_TERM', planned('swaps::fit::terms()')]] as const;
   await land(world.first());
   await live.fill('PR_CALENDAR_DAY', await days);
   const landed = since();
   const equate = async (): Promise<void> => {
     for (const [table, plan] of equations) await live.fill(table, await plan);
   };
+  await live.fill('MD_CURVE_KNOT', await seeds);
   await equate();
   // the first inverse is at the knots the market's day began with, each at its own quote; the second at what the fit found
   await opening.differentiate();
