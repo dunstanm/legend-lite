@@ -354,7 +354,7 @@ class JsonM2MIntegrationTest {
     @Test
     @DisplayName("a runtime may bind a mapping, and another one that includes it")
     void aMappingAndOneThatIncludesItAreEachBound() {
-        String model = CLASSES + BASE + "Mapping m::Top ( include mapping m::Base )\n"
+        String model = CLASSES + BASE + "###Mapping\nMapping m::Top ( include mapping m::Base )\n"
                 + runtime("One", "m::Base") + runtime("Two", "m::Top");
         assertEquals("[{\"fullName\":\"One X\",\"age\":30}]", people(model, "m::One"));
         assertEquals("[{\"fullName\":\"Two X\",\"age\":30}]", people(model, "m::Two"));

@@ -124,12 +124,16 @@ final class JsonSourceFrame {
                 com.legend.builtin.Pure.Lite.TRUST_ONE, 1);
         Map<String, TypedSpec> bindings = new LinkedHashMap<>();
         for (var p : cls.properties()) {
+            // a list of objects has no reader yet: with no binding, a read through it is refused by name
+            if (p.multiplicity().isMany() && Type.asClassType(p.type()) instanceof Type.ClassType ct
+                    && !PlatformTypes.isVariant(ct)) {
+                continue;
+            }
             TypedSpec v = new TypedNativeCall(getFn, List.of(data,
                     new TypedCString(p.name(),
                             new ExprType(Type.Primitive.STRING, one))),
                     new ExprType(variant, zeroOne));
-            boolean object = Type.asClassType(p.type()) instanceof Type.ClassType ct && !PlatformTypes.isVariant(ct);
-            if (p.multiplicity().isMany() && !object) {
+            if (p.multiplicity().isMany()) {
                 Type any = new Type.ClassType(PlatformTypes.ANY);
                 bindings.put(p.name(), new TypedNativeCall(fn(ctx, com.legend.builtin.Pure.Lite.VALUES_IN, 3),
                         List.of(v, new TypedTypeRef(p.type(), ExprType.one(p.type())),
@@ -152,7 +156,7 @@ final class JsonSourceFrame {
         }
         if (bindings.isEmpty()) {
             throw new NotImplementedException("JSON-sourced class '" + classFqn
-                    + "' declares no properties — nothing to realize");
+                    + "' declares no scalar properties — nothing to realize");
         }
         return new ClassSource(mappingFqn, classFqn, "json", pipeline,
                 rowVar, bindings, rowType, false, context);
