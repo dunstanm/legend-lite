@@ -9,10 +9,11 @@ The parity rows: the stress corpus on legend-lite, a row a test, and the feature
   bazel run //scripts/corpus:update_parity                run the corpus and write the files again
 
 parity/stress-rows.tsv holds one line a test: what legend-engine does with it (quarantine.py), what lite does with it
-on DuckDB and why, and the pair matrix's constructs it reaches (stacking.py). parity/features.tsv holds one line a
-feature of executed.py and stacking.py: whether a test that passes on legend-engine reaches it, and whether one that
-lite also gets right does. Both are written by a run of the corpus (//compatibility/test-runner:stress_verdicts) and
-pinned: a pull request that moves a row shows the row in its diff.
+on DuckDB and why, and the features it reaches: every one of executed.py's and stacking.py's, or the class mapping's
+choices (classmap.py). Two features one test reaches are a pair. parity/features.tsv holds one line a feature of executed.py, stacking.py and classmap.py: whether a test that
+passes on legend-engine reaches it, and whether one that lite also gets right does. Both are written by a run of the
+corpus (//compatibility/test-runner:stress_verdicts) and pinned: a pull request that moves a row shows the row in its
+diff.
 
 parity/emit-rows.tsv is the floor: legend-engine's engine model integration tests at the pin (emit_models.py), a line for
 each model's compile and each test, with the features the model's authors tag it with. They are a floor to pass, never
@@ -78,6 +79,8 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"^harness: (?:\w+: )?", "refused", None),
     (r"no class admits the body", "refused", "a service whose query takes a parameter"),
     # a class the mapping could not be read for says why after the dispatch's own words: the reason is the cause
+    (r"PropertyMapping 'EnumeratedColumn' for property '[^']*' is not supported under ~groupBy", "refused",
+     "an enumeration property under a mapping's ~groupBy"),
     (r"failed to normalize this class: ", "refused", None),
     (r"has 0 mappings binding class .*class-query dispatch needs exactly one", "refused",
      "no mapping of the test runtime binds the class"),
@@ -86,7 +89,13 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"closing quote and the next comma", "refused", "test data: a quoted CSV cell"),
     (r"^execute: property '[^']*' of class '[^']*' is not mapped in mapping", "refused",
      "a property lite finds no mapping for"),
+    (r"^execute: class '[^']*' is not mapped in mapping", "refused", "a class lite finds no mapping for"),
+    (r"^execute: u_serial_ord__", "refused", "a union cut and fetched as a graph"),
+    (r"routed to a non-root mapping set", "refused", "a property lite looks for in another mapping of the class"),
+    (r"milestone filter pushdown through TypedGroupBy", "refused", "a mapping's ~groupBy over a milestoned table"),
+    (r"union key thread '[^']*' reads column", "refused", "a union of mappings with ~groupBy or ~distinct"),
     (r"names member set '[^']*', which mapping .* do not bind", "refused", "a union that names a set lite does not have"),
+    (r"reference names unresolvable even after isolation", "refused", "a column lite loses after a join"),
     (r"expected StrictTime, got String", "refused", "a StrictTime property over a column lite reads as text"),
     (r"does not bind to a connection", "refused", "the query reads a store the test runtime does not bind"),
     (r"an instance literal has no row scope", "refused", "an instance literal with no row scope"),
@@ -152,7 +161,8 @@ def family(name: str) -> str:
     table = {"A": "mapping", "B": "mapping", "C2": "mapping", "C5": "mapping", "D": "store", "E2": "model-to-model",
              "E3": "cross-store", "E4": "mapping", "E5": "relation mapping", "E6": "mapping", "U": "mapping",
              "O9": "store", "S9": "semi-structured", "Q": "query", "Q4": "query", "M3": "milestoning",
-             "M5": "model-to-model", "R6": "relation mapping", "C8": "constraints", "T8": "tests", "V8": "service"}
+             "M5": "model-to-model", "R6": "relation mapping", "C8": "constraints", "T8": "tests", "V8": "service",
+             "CM": "class mapping"}
     for key in (code, code[0]):
         if key in table:
             return table[key]
@@ -170,6 +180,7 @@ def engine_verdict(name: str, quarantine) -> str:
 
 
 def write(directory: Path, rows_out: Path, features_out: Path) -> None:
+    import classmap
     import executed
     import model
     import quarantine
@@ -179,6 +190,10 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
     specs = executed.all_specs(c)
     engine_bad = set(quarantine.ENGINE_QUARANTINE) | set(quarantine.HANGS)
     constructs = stacking.profile(c, specs, set())
+    for name, feats in executed.by_service(c, specs).items():
+        constructs[name] |= feats
+    mapped = {f"stress::{m.name}": set(classmap.feature_names(m)) for m in classmap.models()}
+    constructs.update(mapped)
 
     refused = read_refused(directory)
     rows = []
@@ -202,14 +217,16 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
             worst[name] = "wrong" if "wrong" in (verdict, worst.get(name)) else "refused"
             causes[name].add(cause)
     ran = {testable(r[0]) for r in rows}
-    never = {s.name for s in specs} - ran
+    never = ({s.name for s in specs} | set(mapped)) - ran
     if never:
         raise SystemExit(f"parity.py: the run has no row for {len(never)} services the generators emit: "
                          f"{sorted(never)[:5]}")
 
     def reached(bad: set[str]) -> set[str]:
-        """The features a testable outside `bad` reaches: executed.py's, and stacking.py's constructs."""
+        """The features a testable outside `bad` reaches: executed.py's, stacking.py's constructs, and
+        classmap.py's choices."""
         out = {n for n, ok, _w in executed.report(c, specs, bad) if ok}
+        out |= {f for name, feats in mapped.items() if name not in bad for f in feats}
         return out | {f for feats in stacking.profile(c, specs, bad).values() for f in feats}
 
     untestable = {n for n, ok, _w in executed.report(c, specs, engine_bad) if ok is None}

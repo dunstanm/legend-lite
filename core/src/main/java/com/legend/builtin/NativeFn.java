@@ -674,6 +674,13 @@ public final class NativeFn {
         public static Optional<SubtypeForm> of(@com.legend.base.Nullable com.legend.model.FunctionId id) {
             return id == null ? Optional.empty() : Optional.ofNullable(BY_ID.get(id));
         }
+
+        /** Whether {@code id} declares {@code subType} or {@code whenSubType}: a store reads either as the subtype's own
+         *  columns, absent on a row of another type. */
+        public static boolean isDowncast(@com.legend.base.Nullable com.legend.model.FunctionId id) {
+            SubtypeForm form = of(id).orElse(null);
+            return form == SUB_TYPE || form == WHEN_SUB_TYPE;
+        }
     }
 
     /** forms single resolver / checker sites rewrite: tdsContains (EXISTS), variant get, alloyConfig, an execution environment's get, the from() mapping markers, the relational-mapper post-processor. */

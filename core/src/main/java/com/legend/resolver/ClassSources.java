@@ -99,6 +99,9 @@ public final class ClassSources {
     /** The classes this resolution made through a model-to-model mapping (the stamp's: a qualified property a graph
      *  fetch reads off such a class is the audience's own Java's, as its transforms are). */
     private final java.util.Set<String> composedClasses = new java.util.HashSet<>();
+    /** The subclasses whose properties a source built here binds on a superclass's own rows, where nothing says which
+     *  rows are the subclass's objects. */
+    private final java.util.Set<String> castOnParentRows = new java.util.HashSet<>();
 
     void setConstructedRows(
             java.util.function.Function<String, Map<String, List<List<String>>>> rows,
@@ -1174,6 +1177,9 @@ public final class ClassSources {
                             sub.pipeline(), pipeline)) {
                 continue;
             }
+            if (!cb.classFqn().equals(classFqn)) {
+                castOnParentRows.add(cb.classFqn());
+            }
             java.util.Set<String> subSlots =
                     Pipelines.slotAliases(sub.pipeline());
             String pfx = com.legend.model.ClassMapping
@@ -1350,7 +1356,16 @@ public final class ClassSources {
                     composedPipeline.info(), TypedFilter.Stamp.NONE /* composed pipeline body */);
         }
         Map<String, TypedSpec> composed = new LinkedHashMap<>();
+        List<String> mappedAgain = binding instanceof MappingDefinition.ClassBinding.Pure set
+                ? set.mappedAgain() : List.of();
         for (Map.Entry<String, TypedSpec> e : ctor.properties().entrySet()) {
+            if (mappedAgain.contains(e.getKey())) {
+                composed.put(e.getKey(), new TypedRefusal(e.getKey(), classFqn, new NotImplementedException(
+                        CatalogFeature.M2M_TRANSFORM,
+                        "its model-to-model set in '" + mappingFqn + "' maps it by more than one line, whose values"
+                                + " together are the property's"), e.getValue().info()));
+                continue;
+            }
             if (readsUnmapped(e.getValue(), srcVar, inner)) {
                 continue;   // as unmapped as the property it passes on
             }
@@ -1752,6 +1767,12 @@ public final class ClassSources {
             }
         }
         return false;
+    }
+
+    /** Whether a source built so far reads {@code subclass}'s properties on a superclass's own rows: a cast there reads
+     *  them on every row, the subclass's or not. */
+    boolean castsOnParentRows(String subclass) {
+        return castOnParentRows.contains(subclass);
     }
 
     /** Both pipelines scan the SAME leftmost physical table. */

@@ -6,5 +6,5 @@ Their class, `SingleExecutionParameters`, comes into the prelude with two bodies
 `rebuildRuntime` does not: it calls `mergeRuntimes` and `getRuntimeWithModelQueryConnection`, which lite does not have,
 and only `runtimeComponents` reads it, which lite refuses by name.
 
-So `our functions` 16,827 to 16,826 (three gone, two new), `our bodies typed` 17,933 to 17,931 (three gone, one new),
-`our bodies FAILED` 941 to 942 (`rebuildRuntime`), `ours only` 4,719 to 4,718. No other line moved.
+So `our functions` goes down by one (three gone, two new), `our bodies typed` by two (three gone, one new) and
+`ours only` by one; `our bodies FAILED` goes up by one (`rebuildRuntime`). No other line moved.

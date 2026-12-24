@@ -33,6 +33,7 @@ import seed
 import shapes
 import aggregates
 import checks
+import classmap
 import environments
 import mapping_tests
 import graphs
@@ -97,6 +98,9 @@ MAPPING_TESTS_FILE = STRESS / "99-mapping-tests.pure"
 SEMI_FILE = STRESS / "99-semi-services.pure"
 # Explicit join types (docs/STRESS_CORPUS_PLAN_2026_10_19.md, Phase 9): outer.py's services over the outer:: pack.
 OUTER_FILE = STRESS / "99-outer-services.pure"
+# How a class is mapped, crossed with how a query reaches it (docs/designs/2026-12-23-parity-program.md, part 4):
+# classmap.py's models, their mappings, runtimes and data with their services.
+CLASSMAP_FILE = STRESS / "99-classmap-services.pure"
 # A query that names its own runtime, or an execution environment's by key: environments.py's services, each re-asking one.
 ENVIRONMENTS_FILE = STRESS / "99-environment-services.pure"
 
@@ -626,6 +630,7 @@ def generate() -> dict[Path, str]:
             VOCAB_FILE: vocab_text, UNREACHED_FILE: unreached_text, M2M_FILE: m2m_text, GAP_FILE: gap_text,
             RELMAP_FILE: relmap_text, CHECKS_FILE: checks_text, MAPPING_TESTS_FILE: mapping_tests_text,
             SEMI_FILE: semi_text, OUTER_FILE: outer_text, M2M_CROSS_FILE: cross_text,
+            CLASSMAP_FILE: classmap.render(classmap.models()),
             ENVIRONMENTS_FILE: ENVIRONMENTS_HEADER + "\n###Service\n" + environments.render(emitted) + "\n"}
 
 

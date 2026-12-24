@@ -50,7 +50,11 @@ Joins: `Pr_TermsInstrument`, `Pr_TermsPayout`, `Pr_TermsCashflow`, `Pr_PayoutRat
 - **A trade not done by then, or cancelled, has no row.** One of quantity 0 has only its payments.
 - **Values are in each payout's own currency,** and are not summed across currencies.
 - **Priced so far:** swaps, FRAs and deposits: fixed, term-rate and overnight legs, known amounts, cashflows that another
-  system booked, and a trade's own payments. A lookback, a shift and a lock-out are refused (`UNPRICED_TERMS`).
+  system booked, and a trade's own payments.
+- **An overnight rate may be read some days early** (`LOOKBACK_DAYS`), with the days that weigh it moved too
+  (`IS_OBSERVATION_SHIFT`; ISDA's observation period shift). A lookback without that shift, and a lock-out, are refused
+  (`UNPRICED_TERMS`), and so is a shifted period that lies on closed days alone, which has no days to read
+  (`INVALID_PAYOUT`).
 - **The reasons a trade is refused for** are listed in the version 1 design, under Refusals.
 
 ### What a basis point is worth

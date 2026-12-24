@@ -1,7 +1,8 @@
 # A service that leaves its runtime to its query
 
-2026-12-24, constructs SV-32 and SV-35 of `docs/ENGINE_SURFACE.tsv`. Each shape was run as a service test on
-legend-engine and on lite, over two mappings of one table.
+2026-12-24, construct SV-32 of `docs/ENGINE_SURFACE.tsv`; SV-35 (an environment's `runtimeComponents`) is read and
+refused by name, and stays open. Each shape was run as a service test on legend-engine and on lite, over two mappings
+of one table.
 
 | the query ends with | legend-engine | lite before | lite now |
 |---|---|---|---|

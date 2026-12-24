@@ -28,6 +28,7 @@ number that flatters, and an optimistic default would rebuild exactly that.
 """
 from __future__ import annotations
 
+import functools
 import sys
 
 import re
@@ -72,6 +73,7 @@ _SUBSTITUTION = re.compile(r"include\s+[\w:]+\s*\[[\w:]+\s*->")
 _INCLUDE = re.compile(r"^\s*include\s+([\w:]+)\s*(?:\[[^\]]*\])?\s*$", re.M)
 
 
+@functools.cache
 def include_closure() -> dict[str, set[str]]:
     """mapping -> itself and every mapping it includes, transitively."""
     import density
@@ -122,6 +124,7 @@ _SET_IMPL = re.compile(
     r"(?:Relational|Relation|Operation|Pure|XStore|AggregationAware)\b", re.M)
 
 
+@functools.cache
 def class_features() -> dict[tuple[str, str], set[str]]:
     """(mapping, class) -> the taxonomy ids that class mapping's body uses.
 
@@ -150,6 +153,7 @@ def class_features() -> dict[tuple[str, str], set[str]]:
     return out
 
 
+@functools.cache
 def mapping_features() -> dict[str, set[str]]:
     """mapping -> constructs declared at MAPPING level, belonging to no class."""
     import density
@@ -362,6 +366,11 @@ def report(c: model.Corpus, specs, quarantined: set[str]) -> list[tuple[str, boo
     return out
 
 
+def by_service(c: model.Corpus, specs) -> dict[str, set[str]]:
+    """The features each service reaches: `report`'s own predicates, asked of it alone."""
+    return {s.name: {name for name, ok, _why in report(c, [s], set()) if ok} for s in specs}
+
+
 def _outer_features(specs, quarantined: set[str], add) -> None:
     """Explicit join types (the improvement plan's Phase 9, outer.py), each executed when a passing service over a
     class of that typing runs, on either database (OJT_ on H2, OJR_ on DuckDB)."""
@@ -410,7 +419,7 @@ def _test_form_features(specs, quarantined: set[str], add) -> None:
         f"{emitted[n].short}" for n in mapping_tests.MIRRORED
         if n in emitted and mapping_tests.test_mapping(emitted[n].mapping or mapping_tests.DEFAULT_MAPPING)
         not in quarantined))
-    shaped = sorted(n.split("::")[-1] for n in shapes.SHAPED if n not in quarantined)
+    shaped = sorted(n.split("::")[-1] for n in shapes.SHAPED if n in emitted and n not in quarantined)
     add("T8  several tests in a suite", shaped)
     add("T8  several assertions in a test", shaped)
     add("T8  EqualTo assertion", shaped)
@@ -787,10 +796,11 @@ def all_specs(c: model.Corpus):
     # the walking generators leave uncovered (literals.FIXTURE_TABLES says why the packs are apart).
     # The trader features last, outside spread's baseline (features.py).
     import checks
+    import deepstack
     import outer
     import semi
 
-    return (base + spread.build(c, seeded, base) + literals.build() + intraday.build()
+    return (base + deepstack.build(c, seeded, tables) + spread.build(c, seeded, base) + literals.build() + intraday.build()
             + vocab.build(c, tables) + unreached.build(c, tables) + checks.specs(c) + semi.specs(c)
             + outer.specs(c) + features.build())
 

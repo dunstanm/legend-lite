@@ -24,6 +24,7 @@ public enum CatalogFeature {
     GRAPH_FETCH("q-graph-fetch"),
     SEVERAL_SETS("u2-router-union"),
     MERGE("u4-merge-operation"),
+    POLYMORPHIC_QUERY("u9-polymorphic-query-subtype-over-inheritance"),
     EXECUTION_ENVIRONMENT("v8-execution-environment-by-key");
 
     private final String id;
