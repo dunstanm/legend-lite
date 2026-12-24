@@ -2427,7 +2427,7 @@ public final class MappingNormalizer {
         return switch (pm) {
             case PropertyMapping.EnumeratedExpression ee -> new CtorField(ee.propertyName(),
                     translateEnumeratedSource(ee.propertyName(), ee.enumMappingId(),
-                            RelOpTranslator.translate(ee.expression(), tableScope, null,
+                            RelOpTranslator.value(ee.expression(), tableScope, null,
                                     rowBind, pipeline.view()),
                             md, ownerClassFqn, model),
                     false);
@@ -2442,7 +2442,7 @@ public final class MappingNormalizer {
                     false);
             case PropertyMapping.Expression expr -> new CtorField(expr.propertyName(),
                     DeclaredCoercions.coerceToDeclaredNumeric(
-                            RelOpTranslator.translate(expr.expression(), tableScope, null,
+                            RelOpTranslator.value(expr.expression(), tableScope, null,
                                     rowBind, pipeline.view()),
                             expr.propertyName(), ownerClassFqn, model),
                     false);
@@ -2461,7 +2461,7 @@ public final class MappingNormalizer {
                 Map<String, ValueSpecification> scope = new LinkedHashMap<>(tableScope);
                 String terminalTable = pipeline.aliasToTargetTable.get(alias);
                 if (terminalTable != null) scope.put(terminalTable, subRow);
-                ValueSpecification read = RelOpTranslator.translate(
+                ValueSpecification read = RelOpTranslator.value(
                         jtc.terminalColumn(), scope, null, rowBind, pipeline.view());
                 yield new CtorField(jtc.propertyName(),
                         jtc.enumMapped()

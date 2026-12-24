@@ -1766,6 +1766,11 @@ public final class Lowerer {
         return foldOrIsolate(base, "groupBy", b -> buildGroupBy(b, g));
     }
 
+    private static boolean enumeration(TypedGroupBy g, String key) {
+        return Type.requireRelationSchema(g.info().type()).columns().stream()
+                .anyMatch(c -> c.name().equals(key) && c.type() instanceof Type.EnumType);
+    }
+
     private SqlSelect buildGroupBy(SqlSelect base0, TypedGroupBy g) {
         // CALENDAR AGGREGATIONS (task G1): calendar natives in agg maps
         // LEFT-join the fiscal calendar table (twice per distinct
@@ -1783,8 +1788,9 @@ public final class Lowerer {
                     ? scalar(LambdaBinding.last(k.fn().get()), (v, name) -> resolveOrThrow(base, name))
                     : resolveOrThrow(base, k.column());
             // an enum-DECODE key groups on its RAW source (C1.4, engine
-            // parity); the projection keeps the decoded name
-            SqlExpr key = com.legend.sql.DecodeShapes.sourceExpr(e).orElse(e);
+            // parity); the projection keeps the decoded name. A String's own
+            // CASE of the same shape groups on what it answers
+            SqlExpr key = enumeration(g, k.column()) ? com.legend.sql.DecodeShapes.sourceExpr(e).orElse(e) : e;
             // a NULL key (a typed empty: a property no class declares) groups
             // as a value of the contract's declared type, CAST(NULL AS t): a
             // constant key is an expression only where it is typed (Postgres,
