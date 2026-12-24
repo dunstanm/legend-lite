@@ -1402,6 +1402,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return relationalMappers.containsKey(fqn);
     }
 
+    /** The execution environment {@code fqn}, if present. */
+    public Optional<com.legend.model.ExecutionEnvironmentDefinition> findExecutionEnvironment(String fqn) {
+        return Optional.ofNullable(executionEnvironments.get(fqn));
+    }
+
     /** The execution environments, in registration order. */
     public java.util.Collection<com.legend.model.ExecutionEnvironmentDefinition> executionEnvironments() {
         return Collections.unmodifiableCollection(executionEnvironments.values());

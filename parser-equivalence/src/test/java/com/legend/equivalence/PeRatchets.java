@@ -255,10 +255,17 @@ public final class PeRatchets {
                     + " writes legend-engine's mapping feature tests as SemiStructuredTests writes the others; one piece is"
                     + " in both files, and the sweep counts it in the first",
             "own_corpus.rejected:src/test/java/com/legend/parser/MaterializedViewTest.java 0 -> 1, a new test file"
-                    + " (2026-12-24, the first pull request of docs/designs/2026-12-24-materialized-views.md, signed by"
-                    + " the user that day): its stores, a database that includes the ###Lakehouse ingests its views are"
-                    + " in and read, lite's own declared grammar, which legend-engine refuses"
-                    + " (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)");
+                    + " (2026-12-24, the first pull request of step 2 of"
+                    + " docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user that day): its"
+                    + " stores, a database that includes the ###Lakehouse ingests its views are in and read, lite's own"
+                    + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
+                    + " LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/TableIsOneValueTest.java 0 -> 1 (2026-12-24, PR"
+                    + " #525's review): its one generic function, nd::pick<T>, a piece of its own beside the model."
+                    + " legend-pure declares its own functions with type parameters (first<T>, head<T>) and lite reads"
+                    + " them; legend-engine's grammar reads none on a function, so the reference parser refuses the"
+                    + " piece. A table's first() written in such a function is what the test asserts. The file's"
+                    + " other elements match");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

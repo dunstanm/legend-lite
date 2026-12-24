@@ -100,7 +100,7 @@ public record FunctionDefinition(
         typeParameters = typeParameters == null ? List.of() : List.copyOf(typeParameters);
         multiplicityParameters = multiplicityParameters == null ? List.of() : List.copyOf(multiplicityParameters);
         parameters = parameters == null ? List.of() : List.copyOf(parameters);
-        body = List.copyOf(body);
+        body = body instanceof SetBody ? body : List.copyOf(body);
         stereotypes = stereotypes == null ? List.of() : List.copyOf(stereotypes);
         taggedValues = taggedValues == null ? List.of() : List.copyOf(taggedValues);
         // synthesizedFrom intentionally nullable: null == user-written.

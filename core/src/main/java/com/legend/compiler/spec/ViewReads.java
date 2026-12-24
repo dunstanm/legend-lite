@@ -25,8 +25,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * An ingest's materialized view read as a relation (docs/designs/2026-12-24-materialized-views.md): a dataset made by a
- * function of other datasets ({@link IngestDefinition#isView}). The model keeps no table for one, since its columns are
+ * An ingest's materialized view read as a relation (docs/designs/2026-12-24-materialized-views-and-availability.md,
+ * step 2): a dataset made by a function of other datasets ({@link IngestDefinition#isView}). The model keeps no table for one, since its columns are
  * its function's, and a function is typed on demand (AGENTS.md invariant 6): the typer types it at each read of the
  * view ({@code Typer.readFunction}), as it types an access point's. The read is then a read of the view's table, in the
  * schema its ingest's dataset group names: the function's columns, then those its write mode adds. What lands the
@@ -117,7 +117,9 @@ final class ViewReads {
             if (n instanceof TypedGetAll) {
                 throw new TypeInferenceException(where + "'s function reads a class" + datasets + ", by #I{...}#");
             }
-            if (n instanceof TypedTableReference read && !model.ingestMakes(read.store(), read.table())) {
+            // the record of a dataset's batches is read as its dataset's table is
+            if (n instanceof TypedTableReference read && !model.ingestMakes(read.store(), read.historyOf() != null
+                    ? read.historyOf() : read.table())) {
                 throw new TypeInferenceException(where + "'s function reads the table '" + read.table() + "' of "
                         + read.store() + ", which no ingest makes" + datasets + ", and a dataset read straight"
                         + " from a store's table is a plain read of it, |#>{db.table}#");

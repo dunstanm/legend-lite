@@ -22,10 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * An ingest's materialized view, a dataset made by a function of other datasets
- * (docs/designs/2026-12-24-materialized-views.md; register: ingest-function-dataset): the model is built without
- * typing one; a read of it is a read of its table, typed by its function when the read is typed, with the columns its
- * write mode adds; a view reads datasets, views and what a store includes of them; what a view cannot be is refused by
- * name. Nothing lands a view's rows yet: here its table is one the test's own store declares, filled by its test data.
+ * (docs/designs/2026-12-24-materialized-views-and-availability.md, step 2; register: ingest-function-dataset): the
+ * model is built without typing one; a read of it is a read of its table, typed by its function when the read is
+ * typed, with the columns its write mode adds; a view reads datasets, views and what a store includes of them; what a
+ * view cannot be is refused by name. Nothing lands a view's rows yet: here its table is one the test's own store
+ * declares, filled by its test data.
  */
 class MaterializedViewTest {
 

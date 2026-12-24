@@ -1507,6 +1507,16 @@ public class ExtendCheckerTest extends AbstractDatabaseTest {
         }
 
         @Test
+        @DisplayName("bitShiftLeft of a negative number and of zero, by a literal and by a column")
+        void testBitShiftLeftOfANegativeNumber() {
+            var r = executeRelation("|#TDS\nk, val, n\n1, -1, 1\n2, -5, 3\n3, 0, 62\n5, 7, 0\n6, -1, 62\n#"
+                    + "->sort(ascending(~k))->project(~[a: x | $x.val->bitShiftLeft(1),"
+                    + " b: x | $x.val->bitShiftLeft($x.n->toOne()), c: x | $x.val->bitShiftLeft(0)])");
+            assertEquals("[[-2, -2, -1], [-10, -40, -5], [0, 0, 0], [14, 7, 7],"
+                    + " [-2, -4611686018427387904, -1]]", r.rows().stream().map(Object::toString).toList().toString());
+        }
+
+        @Test
         @DisplayName("bitShiftRight")
         void testBitShiftRight() {
             var r = executeRelation("|#TDS\nval\n8\n#->extend(~c: x | $x.val->bitShiftRight(3))");

@@ -152,6 +152,12 @@ public interface ModelContext extends StoreLookups {
     Optional<com.legend.model.RuntimeDefinition> findRuntime(
             @com.legend.base.Nullable String fqn);
 
+    /** The execution environment for {@code fqn}, if present &mdash; the mapping and runtime a
+     *  {@code ->from(environment->get(key))} names by key. */
+    default Optional<com.legend.model.ExecutionEnvironmentDefinition> findExecutionEnvironment(String fqn) {
+        return Optional.empty();
+    }
+
     /** The {@code ###Data} element for {@code fqn}, if present &mdash; what a
      *  test suite's {@code Reference #{ path }#} names. */
     default Optional<com.legend.model.DataDefinition> findData(String fqn) {

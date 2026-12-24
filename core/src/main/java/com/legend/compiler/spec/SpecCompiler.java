@@ -57,7 +57,6 @@ public final class SpecCompiler {
      *  once, however many sets extend one. */
     private final java.util.Set<TypedFunction> raised =
             java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-
     private final ModelContext ctx;
 
     /** A compiler of lite's own edition. */
@@ -127,15 +126,16 @@ public final class SpecCompiler {
         return compile(fn, true);
     }
 
-    /** {@link #compile(TypedFunction)} with every part of {@code fn} typed from its own code: what a set that extends
-     *  another must type the same as ({@link #checkSet}; the comparison is {@code ExtendedSetTest}'s). */
+    /** {@link #compile(TypedFunction)} with {@code fn} typed whole, from its body written as Pure: what a set typed
+     *  from its record, with its parent's parts, must type the same as ({@link #checkSet}; the comparison is
+     *  {@code ExtendedSetTest}'s). */
     CompiledFunction compileWhole(TypedFunction fn) {
         return compile(fn, false);
     }
 
-    private CompiledFunction compile(TypedFunction fn, boolean fromParent) {
+    private CompiledFunction compile(TypedFunction fn, boolean fromRecord) {
         com.legend.base.RunScope.planning("type a spec");
-        CompiledFunction cached = fromParent ? memo.get(fn) : null;
+        CompiledFunction cached = fromRecord ? memo.get(fn) : null;
         if (cached != null) {
             return cached;
         }
@@ -151,7 +151,8 @@ public final class SpecCompiler {
         List<TypedRefusal> refused = relationalSetFunction(fn) ? new java.util.ArrayList<>() : null;
         try {
             // flat: check() never re-enters compile(); a set that extends another asks for its parent's first
-            cf = refused != null && fromParent ? checkSet(fn, refused) : check(fn, refused);
+            cf = fromRecord && fn.body().orElse(null) instanceof com.legend.model.SetBody set
+                    ? checkSet(fn, set, refused) : check(fn, refused, false);
         } catch (TypeInferenceException e) {
             // Positions stopgap: name the ENCLOSING FUNCTION (synth FQNs
             // encode owner+property, e.g. test::Person$prop$age) — the
@@ -197,43 +198,45 @@ public final class SpecCompiler {
                 refusing.add(fn);
             }
         }
-        if (fromParent) {
+        if (fromRecord) {
             memo.put(fn, cf);
         }
         return cf;
     }
 
     /**
-     * A relational set's function typed. Where its set extends another of its mapping, the parts of its function that
-     * are its parent's stand as the parent's function typed them ({@link ExtendedSet}), and the rest is typed as any
-     * function's is. It is typed whole, from its own code, where there is no such parent or no such part; where the
-     * parent's function raises (a parent's error is no error of a set that extends it); and where it maps rows of
-     * another type than its parent's, so that a value typed for the parent's rows is not its own.
+     * A table's or a view's set's function typed from the set's record. Where its set extends another of its mapping,
+     * the parts of its function that are its parent's stand as the parent's function typed them ({@link ExtendedSet}),
+     * and the rest is typed from its own record. It is typed whole where there is no such parent or no such part;
+     * where the parent's function raises (a parent's error is no error of a set that extends it); and where it maps
+     * rows of another type than its parent's, so that a value typed for the parent's rows is not its own.
      */
-    private CompiledFunction checkSet(TypedFunction fn, List<TypedRefusal> refused) {
-        TypedFunction parent = ExtendedSet.parentOf(fn, ctx);
-        if (parent == null || raised.contains(parent)) {
-            return check(fn, refused);
+    private CompiledFunction checkSet(TypedFunction fn, com.legend.model.SetBody set,
+            @com.legend.base.Nullable List<TypedRefusal> refused) {
+        TypedFunction parent = refused == null ? null : ExtendedSet.parentOf(fn, ctx);
+        if (refused == null || parent == null || raised.contains(parent)) {
+            return check(fn, refused, true);
         }
         CompiledFunction typedParent;
         try {
             typedParent = compile(parent);
         } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException e) {
             raised.add(parent);
-            return check(fn, refused);
+            return check(fn, refused, true);
         }
-        Map<ValueSpecification, TypedSpec> shared = ExtendedSet.shared(fn, parent, typedParent);
+        Map<ValueSpecification, TypedSpec> shared = ExtendedSet.shared(set, parent, typedParent);
         if (shared.isEmpty()) {
-            return check(fn, refused);
+            return check(fn, refused, true);
         }
         List<TypedRefusal> met = new ArrayList<>();
-        CompiledFunction typed = typer.withPretyped(shared, () -> check(fn, met));
+        CompiledFunction typed = typer.withPretyped(shared, () -> check(fn, met, true));
         if (!ExtendedSet.sameRows(typed, typedParent)) {
-            return check(fn, refused);
+            return check(fn, refused, true);
         }
         refused.addAll(met);
         return typed;
     }
+
 
     /** Whether {@code fn} is a relational set's function: the one body the typer leaves a refused property in
      *  ({@link Env#withSetFunction}, {@code NewChecker}). */
@@ -332,25 +335,14 @@ public final class SpecCompiler {
      * are the common path; earlier statements in a multi-statement body are
      * inferred.
      */
-    private CompiledFunction check(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
-        return typer.inFunctionScope(fn, () -> checkBody(fn, refused));
+    private CompiledFunction check(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused,
+            boolean fromRecord) {
+        return typer.inFunctionScope(fn, () -> checkBody(fn, refused, fromRecord));
     }
 
-    /** {@code refused}: a relational set's function's refusals, added as the typer writes each; null for any other
-     *  function. */
-    private CompiledFunction checkBody(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
-        // a store view lite did not lift has no body to type: what needs it meets the view's wall (a gap of lite's,
-        // or the model's error raised at run)
-        RuntimeException viewWall = com.legend.compiler.spec.typed.TypedViewRelation.wallOf(fn);
-        if (viewWall != null) {
-            throw viewWall;
-        }
-        List<ValueSpecification> body = fn.body().orElseThrow(() -> new TypeInferenceException(
-                "cannot type-check '" + fn.qualifiedName() + "': it has no body (native or dependency)"));
-        if (body.isEmpty()) {
-            throw new TypeInferenceException("function '" + fn.qualifiedName() + "' has an empty body");
-        }
-
+    /** The scope {@code fn}'s body is typed in. {@code refused}: a relational set's function's refusals, added as the
+     *  typer writes each; null for any other function. */
+    private Env scopeOf(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused) {
         Env scope = Env.empty();
         // generated-source escape (pure NewValidator parity): a
         // mapping-synth ctor body ($class$ marker — the engine's own
@@ -386,7 +378,50 @@ public final class SpecCompiler {
                 }
             }
         }
+        return scope;
+    }
+
+    /** {@code value}, the value of {@code fn}'s last statement, which must conform to the return {@code fn}
+     *  declares. */
+    private TypedSpec returning(TypedFunction fn, TypedSpec value) {
         ExprType declaredReturn = new ExprType(fn.returnType(), fn.returnMultiplicity());
+        // The return-position conformance names the CONTRACT: the
+        // generic "expected X, got Y" reads like an inner expression
+        // error, and callers (the corpus included) grep for the
+        // declared-return wording.
+        try {
+            typer.requireConforms(value.info(), declaredReturn);
+        } catch (TypeInferenceException e) {
+            throw new TypeInferenceException("declares return type "
+                    + simpleName(declaredReturn.type().typeName())
+                    + " but body returns " + simpleName(value.info().type().typeName())
+                    + " (" + e.getMessage() + ")");
+        }
+        return value;
+    }
+
+    /** {@code refused}: a relational set's function's refusals, added as the typer writes each; null for any other
+     *  function. {@code fromRecord}: a body held as a set's record is typed from the record ({@link SetChecker}),
+     *  its rows typed as a statement is; else from the Pure it reads as. */
+    private CompiledFunction checkBody(TypedFunction fn, @com.legend.base.Nullable List<TypedRefusal> refused,
+            boolean fromRecord) {
+        // a store view lite did not lift has no body to type: what needs it meets the view's wall (a gap of lite's,
+        // or the model's error raised at run)
+        RuntimeException viewWall = com.legend.compiler.spec.typed.TypedViewRelation.wallOf(fn);
+        if (viewWall != null) {
+            throw viewWall;
+        }
+        List<ValueSpecification> body = fn.body().orElseThrow(() -> new TypeInferenceException(
+                "cannot type-check '" + fn.qualifiedName() + "': it has no body (native or dependency)"));
+        if (body.isEmpty()) {
+            throw new TypeInferenceException("function '" + fn.qualifiedName() + "' has an empty body");
+        }
+
+        Env scope = scopeOf(fn, refused);
+        if (fromRecord && body instanceof com.legend.model.SetBody set) {
+            TypedSpec rows = typeBody(set.rows(), scope, Expected.infer());
+            return new CompiledFunction(fn, List.of(returning(fn, SetChecker.check(typer, set, rows, scope))));
+        }
 
         List<TypedSpec> typed = new ArrayList<>(body.size());
         int last = body.size() - 1;
@@ -406,18 +441,7 @@ public final class SpecCompiler {
             }
             TypedSpec stmt = typeBody(body.get(i), scope, Expected.infer());
             if (i == last) {
-                // The return-position conformance names the CONTRACT: the
-                // generic "expected X, got Y" reads like an inner expression
-                // error, and callers (the corpus included) grep for the
-                // declared-return wording.
-                try {
-                    typer.requireConforms(stmt.info(), declaredReturn);
-                } catch (TypeInferenceException e) {
-                    throw new TypeInferenceException("declares return type "
-                            + simpleName(declaredReturn.type().typeName())
-                            + " but body returns " + simpleName(stmt.info().type().typeName())
-                            + " (" + e.getMessage() + ")");
-                }
+                returning(fn, stmt);
             }
             typed.add(stmt);
             if (stmt instanceof TypedLet let) {

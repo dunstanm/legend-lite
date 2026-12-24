@@ -334,7 +334,10 @@ class OwnCorpusConformanceTest {
                 // bumps are always okay"): ComparisonProvenanceTest's model of functions generic over relations
                 // (x::twos<T>, x::keep<T>), where a generic body's comparison and a body's lambda typed into one must
                 // name the function they were written in
-                Map.entry("PURE-DIALECT-generics", 18),
+                // 18 -> 19 (2026-12-24, PR #525's review; the user's standing word of 2026-11-24, "parser bumps are
+                // always okay"): TableIsOneValueTest's nd::pick<T>, a generic function in which a table's first() must
+                // still be the table
+                Map.entry("PURE-DIALECT-generics", 19),
                 Map.entry("DIALECT-milestoning-range", 1),
                 Map.entry("ENGINE-TEST-SCOPED-section", 1),
                 Map.entry("LITE-DESIGN-inline-association", 2),
@@ -373,9 +376,9 @@ class OwnCorpusConformanceTest {
                 // 14 -> 15 (2026-12-22, step 2 of the same page, the load
                 // command): LoadCommandTest's model
                 // (OWN_CORPUS_DECISIONS §16)
-                // 15 -> 16 (2026-12-24, the first pull request of
-                // docs/designs/2026-12-24-materialized-views.md, signed by
-                // the user that day): MaterializedViewTest's stores, a
+                // 15 -> 16 (2026-12-24, the first pull request of step 2 of
+                // docs/designs/2026-12-24-materialized-views-and-availability.md,
+                // signed by the user that day): MaterializedViewTest's stores, a
                 // database that includes the ingests its views are in and
                 // read (OWN_CORPUS_DECISIONS §16)
                 Map.entry("LITE-DESIGN-lakehouse", 16),

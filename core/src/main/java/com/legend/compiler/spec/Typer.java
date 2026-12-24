@@ -759,7 +759,8 @@ final class Typer {
             // #P{product.accessPoint}#: the access point's function, typed at each read
             case com.legend.protocol.spec.DataProductAccessor dp -> accessPointRead(dp, env);
             // #I{ingest.DATASET}#: a read of the table the ingest makes
-            case com.legend.protocol.spec.IngestAccessor in -> tableReference(IngestReads.table(ctx, in));
+            case com.legend.protocol.spec.IngestAccessor in ->
+                    IngestReads.of(ctx, in, tableReference(IngestReads.table(ctx, in)));
             case com.legend.protocol.spec.GqlIsland gi ->
                     throw new com.legend.error.NotImplementedException(
                             "#GQL{...}# expression islands are not compilable"
@@ -1421,6 +1422,7 @@ final class Typer {
             case DROP -> SlicingChecker.drop(this, af, env);
             case SLICE -> SlicingChecker.slice(this, af, env);
             case LATEST -> IngestReads.latest(this, af, env);
+            case FOR_VECTOR_JSON -> IngestReads.forVector(this, af, env);
             case FILTER -> {
                 // the meta::json member idiom (keyValuePairs->filter by key)
                 // is a JSON access, never a collection filter
@@ -1612,6 +1614,10 @@ final class Typer {
         if (ctx.findRuntime(ref.fullPath()).isPresent()) {
             return new TypedPackageableRef(ref.fullPath(), ExprType.one(new Type.ClassType(
                     com.legend.compiler.element.type.PlatformTypes.PACKAGEABLE_RUNTIME)));
+        }
+        if (ctx.findExecutionEnvironment(ref.fullPath()).isPresent()) {
+            return new TypedPackageableRef(ref.fullPath(), ExprType.one(new Type.ClassType(
+                    com.legend.compiler.element.type.PlatformTypes.EXECUTION_ENVIRONMENT)));
         }
         // a CONNECTION element stays Any[1] — the prelude carries no
         // PackageableConnection; its typing is owed with the connection natives
