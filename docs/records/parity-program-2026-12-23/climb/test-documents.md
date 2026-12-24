@@ -11,7 +11,8 @@ connection's class, as legend-engine's `ModelStoreTestConnectionFactory` does. A
 each class's document by name. A runtime's named JSON connection is read as one written in place is
 (`ModelContext.jsonConnections`).
 
-**Refused by name.** A document where the runtime binds no JSON connection, or several; instances written in Pure; XML;
+**Refused by name.** A suite that gives data, and no document to the runtime's JSON connection (legend-engine fails it
+too). A document where the runtime binds no JSON connection, or several; instances written in Pure; XML;
 and a document for a function's own test, whose `from()` reads the project's.
 
 **Tests.** `ServiceTestDocumentsTest`, its verdicts legend-engine's but for the function's.
