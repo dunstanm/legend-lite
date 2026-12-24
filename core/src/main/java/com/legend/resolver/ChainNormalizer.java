@@ -132,7 +132,8 @@ public final class ChainNormalizer {
         }
         List<TypedSpec> body = new java.util.ArrayList<>(column.body());
         body.set(body.size() - 1, value.args().get(0));
-        return new TypedLambda(column.parameters(), body, column.info(), column.quoted());
+        // a call of a call says the same twice
+        return ofItsValues(new TypedLambda(column.parameters(), body, column.info(), column.quoted()));
     }
 
     /** Whether the values of {@code n} are stored objects, or are read off them by navigation alone: a list in the query
@@ -145,7 +146,9 @@ public final class ChainNormalizer {
                     && i.elseBranch().map(ChainNormalizer::fromAnObject).orElse(true);
             case TypedPropertyAccess read -> fromAnObject(read.source());
             case com.legend.compiler.spec.typed.TypedMilestonedAccess read -> fromAnObject(read.source());
-            case com.legend.compiler.spec.typed.TypedMap each -> fromAnObject(each.source());
+            // what the mapper answers is the map's values: read off its parameter, not written or computed there
+            case com.legend.compiler.spec.typed.TypedMap each -> fromAnObject(each.source())
+                    && fromAnObject(each.mapper().body().getLast());
             case TypedFilter some -> fromAnObject(some.source());
             case TypedCast as -> fromAnObject(as.source());
             case TypedSortBy sorted -> fromAnObject(sorted.source());

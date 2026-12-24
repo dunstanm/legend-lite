@@ -59,7 +59,9 @@ class ToOneManyIntegrationTest {
             "$x.titles()                                   | [1, a];[1, b];[2, null];[3, c]",
             "$x.tasks->filter(k~$k.pri > 1).title->toOneMany() | [1, a];[2, null];[3, c]",
             "if($x.id == 1, ~$x.name, ~$x.name)->toOneMany() | [1, Ann];[2, Bob];[3, null]",
-            "$x.name->toOneMany()                          | [1, Ann];[2, Bob];[3, null]"})
+            "$x.name->toOneMany()                          | [1, Ann];[2, Bob];[3, null]",
+            "$x.titles()->toOneMany()                      | [1, a];[1, b];[2, null];[3, c]",
+            "$x.tasks->toOneMany()->toOneMany().title->toOneMany()->toOneMany() | [1, a];[1, b];[2, null];[3, c]"})
     void aPropertysValuesAreTheirRows(String read, String rows) {
         assertEquals(List.of(rows.split(";")),
                 rows("|t::Person.all()->project([x|$x.id, x|" + read.replace('~', '|') + "], ['id', 'v'])"));
@@ -96,6 +98,11 @@ class ToOneManyIntegrationTest {
     @Test
     void writtenValuesChosenByAStoredOneAreChecked() {
         assertRaises("if($x.id == 1, |['p', 'q'], |[])->toOneMany()");
+    }
+
+    @Test
+    void valuesAMapWritesAreChecked() {
+        assertRaises("$x->map(k|if($k.id == 1, |['p', 'q'], |[]))->toOneMany()");
     }
 
     private static void assertRaises(String written) {
