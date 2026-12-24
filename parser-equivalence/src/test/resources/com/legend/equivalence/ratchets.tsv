@@ -130,7 +130,7 @@ own_corpus.matched:src/test/java/com/legend/compiler/element/GraphEdgesTest.java
 
 own_corpus.matched:src/test/java/com/legend/compiler/element/MappingIncludesTest.java	8
 
-own_corpus.matched:src/test/java/com/legend/compiler/element/PureModelContextTest.java	15
+own_corpus.matched:src/test/java/com/legend/compiler/element/PureModelContextTest.java	20
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/AmbiguousOverloadMessageTest.java	3
 
@@ -349,6 +349,8 @@ own_corpus.matched:src/test/java/com/legend/integration/SQLiteIntegrationTest.ja
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestParametersTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java	5
+
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestStoresTest.java	12
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestSubstringTest.java	6
 
