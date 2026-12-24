@@ -694,7 +694,7 @@ final class GraphEmission {
         String target = ((TypedGetAll) step.target()).classFqn();
         return !step.routes().isEmpty() || sources.binds(cs.mappingOf(step), target)
                 ? sources.stepTarget(cs, target, step)
-                : sources.get(dispatch.apply(context, target), target, ClassSources.lineSet(step, target), cs.context());
+                : sources.get(dispatch.apply(context, target), target, ClassSources.lineSet(step), cs.context());
     }
 
     private TypedSpec rewriteNavReads(TypedSpec n, ClassSource cs,
