@@ -80,7 +80,7 @@ corpus	DuckDB	meta::relational::tests::mapping::classMappingFilterWithInnerJoin	
 corpus	DuckDB	meta::relational::tests::mapping::dataType	5	2641	53367	0	0	0
 corpus	DuckDB	meta::relational::tests::mapping::dates::datetime	8	4240	70473	7	0	0
 corpus	DuckDB	meta::relational::tests::mapping::dates::strictdate	4	1722	30260	3	0	0
-corpus	DuckDB	meta::relational::tests::mapping::distinct	21	6051	140301	24	0	0
+corpus	DuckDB	meta::relational::tests::mapping::distinct	21	6159	141732	24	0	0
 corpus	DuckDB	meta::relational::tests::mapping::dynajoin	6	3118	72956	5	0	0
 corpus	DuckDB	meta::relational::tests::mapping::embedded	18	4774	104662	6	92	0
 corpus	DuckDB	meta::relational::tests::mapping::embedded::advanced	28	5195	205533	4	19	0
@@ -393,7 +393,7 @@ corpus	H2	meta::relational::tests::mapping::classMappingFilterWithInnerJoin	31	1
 corpus	H2	meta::relational::tests::mapping::dataType	4	2912	46270	0	0	1
 corpus	H2	meta::relational::tests::mapping::dates::datetime	7	4758	71972	7	0	1
 corpus	H2	meta::relational::tests::mapping::dates::strictdate	4	2024	32740	3	0	0
-corpus	H2	meta::relational::tests::mapping::distinct	21	7516	153225	24	0	0
+corpus	H2	meta::relational::tests::mapping::distinct	21	7630	154672	24	0	0
 corpus	H2	meta::relational::tests::mapping::dynajoin	6	3578	76760	5	0	0
 corpus	H2	meta::relational::tests::mapping::embedded	18	5425	114921	6	100	0
 corpus	H2	meta::relational::tests::mapping::embedded::advanced	28	6117	221217	4	87	0
