@@ -364,7 +364,7 @@ own_corpus.matched:src/test/java/com/legend/integration/ServiceTestSubstringTest
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestUnjudgedAssertionTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/integration/StoreNullArmIntegrationTest.java	6
+own_corpus.matched:src/test/java/com/legend/integration/StoreNullArmIntegrationTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/integration/StoreSubstitutionIntegrationTest.java	12
 
