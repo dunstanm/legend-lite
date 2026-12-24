@@ -1846,6 +1846,10 @@ final class TemporalFrame {
                             replaceScan(d.source(), wrap), d.columns(), d.info());
             case TypedProject pr -> new TypedProject(replaceScan(pr.source(), wrap),
                     pr.columns(), pr.info());
+            // the values a ~distinct set is distinct by, computed over the versions the date selects
+            case com.legend.compiler.spec.typed.TypedExtend e ->
+                    new com.legend.compiler.spec.typed.TypedExtend(
+                            replaceScan(e.source(), wrap), e.columns(), e.info());
             // a grouped set: the versions the date selects are what it groups
             case com.legend.compiler.spec.typed.TypedGroupBy g ->
                     new com.legend.compiler.spec.typed.TypedGroupBy(

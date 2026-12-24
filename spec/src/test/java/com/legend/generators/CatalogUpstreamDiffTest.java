@@ -350,7 +350,9 @@ class CatalogUpstreamDiffTest {
     // 190 -> 192 (2026-12-24, the parity program's time-and-functions lane): meta::legend::lite::arraySum and
     // arrayToString, the store's array_sum and array_to_string, which answer nothing over an array with no element;
     // upstream has them as dynafunctions, not as Pure functions (NativeCatalogGovernanceTest, ENGINE_VOCAB_SHIMS)
-    private static final int NOT_UPSTREAM_MAX = 192;
+    // 192 -> 193 (2026-12-24, PR #535's audit): meta::legend::lite::valuesIn, a list property's values in a JSON document
+    // at its declared multiplicity (lite-INTERNAL, the JSON source's two readers); legend-engine reads a document in Java
+    private static final int NOT_UPSTREAM_MAX = 193;
     private static final int MISSING_MAX = 191;
     private static final int UNREADABLE_MAX = 16;
 
