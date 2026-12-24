@@ -891,7 +891,7 @@ public final class ClassSources {
      *  database's is no value. */
     static boolean sumsWhatMayBeNone(PureSet set, TypedSpec transform) {
         if (transform instanceof TypedNativeCall c && !c.args().isEmpty()
-                && c.callee().qualifiedName().equals("meta::pure::functions::math::sum")
+                && com.legend.builtin.Pure.AT_MATH_SUM.contains(c.callee().id())
                 && c.args().get(0).info().multiplicity() instanceof Multiplicity.Bounded b && b.lower() == 0
                 && readsVariable(c.args().get(0), set.srcVar())) {
             return true;

@@ -2,7 +2,7 @@
 family	test	engine	duckdb	cause
 graph-fetch	meta::pure::graphFetch::enrichSourceTeeNode::tests::functionCaching::testFunctionCache	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
 graph-fetch	meta::pure::graphFetch::enrichSourceTeeNode::tests::functionCaching::testFunctionCacheWithMultipleFunctions	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
-graph-fetch	meta::pure::graphFetch::tests::XStore::inMemory::inMemory::InMemoryCrossStoreServiceTestSimple	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+graph-fetch	meta::pure::graphFetch::tests::XStore::inMemory::inMemory::InMemoryCrossStoreServiceTestSimple	same	refused	a model-to-model transform lite does not plan yet
 graph-fetch	meta::pure::graphFetch::tests::propertyTreeConversion::tesSubTypeOnRoot_accessFromBaseAndMultipleSubTypes_baseAndSingleSubTypeProperties	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
 graph-fetch	meta::pure::graphFetch::tests::propertyTreeConversion::tesSubTypeOnRoot_accessFromBaseAndMultipleSubTypes_baseTypeProperties	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
 graph-fetch	meta::pure::graphFetch::tests::propertyTreeConversion::tesSubTypeOnRoot_accessFromBaseAndMultipleSubTypes_subTypeProperties	same	refused	out of the program's scope: legend-engine's own functions over a graph fetch tree
@@ -116,37 +116,37 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::autoMapping::test
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::autoMapping::testComplexTypePassThroughWithSubType	same	refused	a function and a mapping of one name
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::autoMapping::testComplexTypePassThroughWithoutAnyOtherProperty	same	refused	a function and a mapping of one name
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::autoMapping::testMultipleComplexTypePassThrough	same	refused	a mapping held in a variable
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::dataQuality::constraintFailureAtNestedPropertyChain	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::dataQuality::constraintFailureAtNestedPropertyChain	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::dataQuality::constraintFailureAtRootChain	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnBothMappings	same	refused	a model-to-model query over a source association
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnBridgeToDestMapping	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnBothMappings	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnBridgeToDestMapping	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::filter::filterOnSourceToBridgeMapping	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithConstantParameter	same	refused	a model-to-model query over a source association
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithVariableParameter	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithConstantParameter	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::parameters::qualifiedPropertyAccessWithVariableParameter	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeFlat	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeFlatChecked	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNested	same	refused	a model-to-model query over a source association
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedChecked	same	refused	a model-to-model query over a source association
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedCheckedMultiObject	same	refused	a model-to-model query over a source association
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedMultiObject	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNested	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedChecked	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedCheckedMultiObject	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::simpleChainSerializeNestedMultiObject	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::chain::simple::testJsonModelConnectionPriorityOverModelChainConnection	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnOptionalFieldCanFail	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnOptionalFieldCanSucceed	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeFieldCanFail	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeFieldCanSucceed	same	refused	a graph fetch leaf that is a derived property over more than its own columns
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeViaQualifiedPropertyCanCompile	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredComplexTypeViaQualifiedPropertyCanCompile	same	refused	a model-to-model transform lite does not plan yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredFieldCanFail	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::constraintOnUnmappedRequiredFieldCanSucceed	same	refused	a graph fetch leaf that is a derived property over more than its own columns
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testGraphFetchWithPackageConflictingPropertyName	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testGraphFetchWithPackageConflictingPropertyName	same	refused	a property its class's own set does not map
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsDistinctConstraint	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsDistinctConstraintWithPrimitiveValues	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsDistinctConstraintWithPrimitiveValues	same	refused	a property its class's own set does not map
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testIsEqualConstraint	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnSourceTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testQueryOnTypeWithFailingConstraintSucceedsWithConstraintsDisabled	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWhenRelatedTargetPropertiesAreNotSpecifiedOnGraphFetchTree	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWithNew	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWithNewPropertyAssociation	same	refused	a graph fetch leaf that is a derived property over more than its own columns
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testTargetConstraintsWhenRequiredPropertiesAreNotSpecifiedOnGraphFetchTree	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testSourceConstraintsWithNewPropertyAssociation	same	refused	an expression over objects lite does not plan yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::constraints::testTargetConstraintsWhenRequiredPropertiesAreNotSpecifiedOnGraphFetchTree	same	refused	a property its class's own set does not map
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::canDefineConstraintAndInheritFromAClassThatDoesNotDefineConstraintsAndFailForInvalidData	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::canDefineConstraintAndInheritFromAClassThatDoesNotDefineConstraintsAndPassForValidData	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::canUseGraphFetchCheckedWhenNoConstraints	same	wrong	a checked fetch leaves out the source record
@@ -156,61 +156,61 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::cons
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsAreInheritedAndPassForValidData	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsFailForInvalidDataOneDefect	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsFailForInvalidDataTwoDefects	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassForValidData	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassWhenUsingGraphFetch	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassForValidData	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::constraintsPassWhenUsingGraphFetch	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnSourceWhenConstraintsSuppressed	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::executionSucceedsForConstraintViolationOnTargetWhenConstraintsSuppressed	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedToAccomodateImplicitConstraintPropertiesOnSource	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedToAccomodateImplicitConstraintPropertiesOnTarget	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedToAccomodateImplicitConstraintPropertiesOnTarget	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::fetchGraphIsExpandedfForInheritedConstraintWithQualifier	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForAParsingErrorWhichCausesMultiplicityConstructionViolationOnSource	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForConstraintViolationOnChildOfTarget	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForAParsingErrorWhichCausesMultiplicityConstructionViolationOnSource	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForConstraintViolationOnChildOfTarget	same	refused	a model-to-model property that is an object or a list, read as a value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForConstraintViolationOnSource	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForConstraintViolationOnTarget	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForMultiplicityConstructionViolationOnSource	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithDefectForMultiplicityConstructionViolationOnSource	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithoutDefectForConstraintViolationOnSourceWhenConstraintsSuppressed	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::returnCheckResultWithoutDefectForConstraintViolationOnTargetWhenConstraintsSuppressed	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::testWordCountForM2MNonRecursiveFunction	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesCauseDefects	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesCauseDefects	same	refused	a model-to-model property that is an object or a list, read as a value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesViaQualifierCauseDefects	same	refused	a graph fetch leaf that is a derived property over more than its own columns
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testBasicExplosion	same	refused	a model-to-model explosion (property*)
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevel	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelNotUsingAllProperties	same	refused	a graph fetch child mapped by an embedded or model-to-model property
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelWithNullResult	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevel	same	refused	a model-to-model property handed on to a class no Pure set maps
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelNotUsingAllProperties	same	refused	a model-to-model property handed on to a class no Pure set maps
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelWithNullResult	same	refused	a model-to-model property handed on to a class no Pure set maps
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionWithEnums	same	refused	a model-to-model explosion (property*)
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithExplosionAtPropertyLevel	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithExplosionAtPropertyLevel	same	refused	a model-to-model property handed on to a class no Pure set maps
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithSetsUsingAndNotUsingExplosion	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMultiplePropertyExplosion	same	refused	a model-to-model explosion (property*)
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testTargetConstraintsViolatedWithExplosion	same	refused	a model-to-model explosion (property*)
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyInput	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyValue	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyInput	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyInput	same	refused	an expression over objects lite does not plan yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithEmptyValue	same	refused	an expression over objects lite does not plan yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyInput	same	refused	an expression over objects lite does not plan yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::extractEnumValue::testExtractEnumValueM2MWithNonEmptyValue	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canExecuteFilterAtSetLevel	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canExecuteFilterAtSetLevel	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMapping	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMappingChecked	same	wrong	a checked fetch leaves out the source record
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMappingOnChildObjects	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::filter::canFilterInAMappingOnChildObjects	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::FilterOnEnum	same	refused	a query called through a function value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::filterOnAssociationChecked	same	refused	unnamed: type: unbound type variable T
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::filterOnAssociationNonChecked	same	refused	a query called through a function value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::simpleFilter	same	refused	a query called through a function value
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::filterGraphFetch::simpleFilterWithParameter	same	refused	a query called through a function value
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::match::checkMatchReturnMultiplicity	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::match::checkMatchReturnMultiplicity	same	refused	an expression over objects lite does not plan yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::mergeObjectsModelChainMapping	same	refused	all() over a class mapped by several sets
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::testMergeNonRoot	same	refused	all() over a class mapped by several sets
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::testPartialMerge	same	refused	all() over a class mapped by several sets
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::merge::testSimplemerge	same	refused	all() over a class mapped by several sets
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersions	same	refused	a milestoned property in a model-to-model transform
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersionsInRange	same	refused	a milestoned property in a model-to-model transform
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersions	same	refused	a property its class's own set does not map
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedModelsWithAllVersionsInRange	same	refused	a property its class's own set does not map
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSource	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithAllVersions	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedManyMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedManyMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform lite does not plan yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndMilestonedSource	same	refused	unnamed: TypeInferenceException: in function 'meta::pure::mapping::modelToModel::test::alloy::milestoning::mo
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedOptionalMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndMilestonedSource	same	refused	a milestoned property in a model-to-model transform
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform lite does not plan yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedMilestonedTargetAndNonMilestonedSourceWithVariableDate	same	refused	a model-to-model transform lite does not plan yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNestedOptionalMilestonedTargetAndNonMilestonedSource	same	refused	a model-to-model transform lite does not plan yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndMilestonedSource	same	refused	unnamed: MappingResolutionException: fetch of temporal class 'meta::pure::mapping::modelToModel::test::alloy:
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithNonMilestonedTargetAndNonMilestonedSource	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::milestoning::model::testM2MMappingWithProcessingTemporalTargetAndNonMilestonedSource	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::multiStep::testMultiLevelModelToModelTransformation	same	refused	a function lite does not have
@@ -224,19 +224,19 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canHandle
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapBetweenClassesWithTheSameName	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapBetweenClassesWithTheSameNameChecked	same	wrong	a checked fetch leaves out the source record
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canMapToAnEnumerationName	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canNavigateSourceAssociationToClassNotSeparatelyMapped	same	refused	unnamed: NotImplementedException: property 'names' of 'meta::pure::mapping::modelToModel::test::alloy::simple
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canNavigateSourceAssociationToClassNotSeparatelyMapped	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumInMapping	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMapping	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMappingFilter	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseFunctionsInAMapping	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMapping	same	refused	an expression over objects lite does not plan yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExternalEnumValuesInMappingFilter	same	refused	an expression over objects lite does not plan yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseFunctionsInAMapping	same	refused	a property its class's own set does not map
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::ignoresUnwantedValues	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapFunction::simpleM2MUsingMap	same	refused	a function lite does not have
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapSourceToTargetBasedOnNameAndType	same	refused	unnamed: MappingResolutionException: property 'name' of class 'meta::pure::mapping::modelToModel::test::alloy
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapSourceToTargetBasedOnNameAndType	same	refused	a model-to-model transform lite does not plan yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityManyIsSupportedForOneValue	same	wrong	a value differs
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityOneIsSupportedForOneValue	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityZeroOneIsSupportedForOneValue	same	wrong	one result is written as a list of one
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithAssociations	same	refused	a model-to-model query over a source association
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithoutAssociations	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithAssociations	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithoutAssociations	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleGraphFetchAndSerialize	same	refused	unnamed: AssertFailed: assertEquals (sql-text, rows underivable — NotImplementedException: a data: source's p
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingEpochDateInMicrosecondsToDate	same	wrong	the database raises
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingUsingExplicitAssert	same	refused	a function lite does not have
@@ -247,13 +247,13 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSer
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultiLevelInheritance	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultipleSubTypes	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithMultipleSubTypesForAutoMapping	same	refused	a function lite does not have
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubType	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeChecked	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeNameOnlyTypeReference	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeNameOnlyTypeReferenceChecked	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubType	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeChecked	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeNameOnlyTypeReference	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeNameOnlyTypeReferenceChecked	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeNameOnlyTypeReferenceHasDefectsIfMultipleClassesMatch	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeSameNameFullyQualifiedSerialize	same	refused	a JSON source class with no plain property of its own
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeWithNestedAssosiationChecked	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeWithNestedAssosiationChecked	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOfOneObjectWithSubTypeWithoutAssoc	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeOneObjectReverse	same	wrong	one result is written as a list of one
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimeNoSubsecondsSerializedWithNanoseconds	same	refused	a serialize option lite does not have
@@ -263,42 +263,42 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportFo
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimeTimezone	same	refused	a serialize option lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimeTimezoneWithNanoseconds	same	refused	a serialize option lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForDateTimeWithDifferentTimezone	same	refused	a serialize option lite does not have
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForEmptyValues	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForPrimitivesAndEnumerations	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForPrimitivesAndEnumerationsChecked	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForEmptyValues	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForPrimitivesAndEnumerations	same	refused	a model-to-model graph fetch child read from an object nested in its source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::supportForPrimitivesAndEnumerationsChecked	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testConcreteFunctionCallWithNoPropertyAccess	same	wrong	a value differs
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testConflictVariableInMapping	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testDefaultIfEmptyFunctionUsageInMapping	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testDisjointUnionWithOptionalProperties	same	refused	unnamed: NotImplementedException: property 'unionOfInputClass' of 'meta::pure::mapping::modelToModel::test::a
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testEqualityOperationsWithEmptyValues	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testConflictVariableInMapping	same	refused	a property its class's own set does not map
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testDefaultIfEmptyFunctionUsageInMapping	same	refused	a property its class's own set does not map
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testDisjointUnionWithOptionalProperties	same	refused	a model-to-model property handed on to a class no Pure set maps
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testEqualityOperationsWithEmptyValues	same	refused	a property its class's own set does not map
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testLargeUnionAtProperty	same	refused	a name two imported packages hold
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testM2MQueryWithMappingUsingSuperTypeProperties	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMappingWithTypeNameAndTypePath	same	refused	a graph fetch over objects
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMappingWithTypeNameAndTypePathAtPropertyLevel	same	refused	a graph fetch over objects
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMappingWithTypeNameAndTypePathOnEnum	same	refused	a graph fetch over objects
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMatchInMapping	same	refused	a model-to-model transform lite cannot compose yet
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMatchInMapping	same	refused	a model-to-model graph fetch child read from an object nested in its source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testMultiLevelUnion	same	refused	a name two imported packages hold
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testNewOperatorInMapping	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testPrimitiveTypeMapping	same	refused	a graph fetch child mapped by an embedded or model-to-model property
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testNewOperatorInMapping	same	wrong	one result is written as a list of one
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testPrimitiveTypeMapping	same	refused	unnamed: TypeInferenceException: in function 'meta::pure::mapping::modelToModel::test::shared::dest::Primitiv
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testPrimitiveTypeMapping2	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::testSimpleUnionAtProperty	same	refused	a name two imported packages hold
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::unmappedOptionalPropertiesAreEmpty	same	refused	a graph fetch leaf that is a derived property over more than its own columns
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::unmappedOptionalPropertiesAreEmpty	same	refused	a model-to-model transform lite does not plan yet
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::mostSpecific::testAbstractPropertyRoutes	same	refused	a JSON source class with no plain property of its own
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::mostSpecific::testMostSpecificWins	same	refused	a JSON source class with no plain property of its own
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_instanceOf	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_instanceOf_Checked	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_match	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_match_functionCall	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf_checked	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf_returnBooleanValue	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match_functionCall	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match_functionCall_checked	same	refused	a model-to-model transform lite cannot compose yet
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testSingleSubType	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testSingleSubType_Checked	same	refused	a model-to-model transform that passes on the whole source object
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSource	same	refused	a model-to-model query over a source association
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSourceWithType	same	refused	a model-to-model query over a source association
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_instanceOf	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_instanceOf_Checked	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_match	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_match_functionCall	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf_checked	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_instanceOf_returnBooleanValue	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match_functionCall	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match_functionCall_checked	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testSingleSubType	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testSingleSubType_Checked	same	refused	a subtype test or a match over a source's object
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSource	same	refused	a model-to-model property handed on to a class no Pure set maps
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSourceWithType	same	refused	a model-to-model property handed on to a class no Pure set maps
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::units::testModelToModelMappingOfUnitToUnitInSameMeasure	same	refused	a Measure's unit as a type
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::units::testModelToModelMappingOfUnitToUnitTypeAndValue	same	refused	a Measure's unit as a type
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::units::testModelToModelMappingOfUnitTypeAndValueToUnit	same	refused	a Measure's unit as a type
@@ -362,35 +362,35 @@ semi-structured	meta::relational::tests::semistructured::flattening::relationFun
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlattening	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlatteningFollowedBySubType	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiFlatten	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiLevelFlatten	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiLevelFlatten	same	refused	an expression over objects lite does not plan yet
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiLevelFlattenMerging	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyArrayIndexing	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyFiltering	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyFlattening	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
 semi-structured	meta::relational::tests::semistructured::flattening::testMultiArrayOlapWithNestedIfExists	same	refused	a Binding on a column
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectAt	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectFold	same	refused	unnamed: NotImplementedException: object-space expression node TypedFold is not substitutable yet (HN vocabul
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectFold	same	refused	an expression over objects lite does not plan yet
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectIsEmpty	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectIsNotEmpty	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectSize	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterAtIndex	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterAtIndex	same	refused	an expression over objects lite does not plan yet
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirst	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstInIfElse	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstJoinStrings	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstWithEnumComparison	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFold	same	refused	unnamed: NotImplementedException: object-space expression node TypedFold is not substitutable yet (HN vocabul
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFold	same	refused	an expression over objects lite does not plan yet
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterJoinStrings	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterJoinStringsPrefixSuffix	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterMap	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterOnly	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterSize	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterWithIsEmpty	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterWithIsEmpty	same	refused	an expression over objects lite does not plan yet
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyArrayIndexing	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyArrayIndexingFollowedBySubType	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyFlattening	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyFlatteningFollowedBySubType	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiFlatten	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiLevelFlatten	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiLevelFlatten	same	refused	an expression over objects lite does not plan yet
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiLevelFlattenMerging	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayConcatenate	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayGroupByAggJoin	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
@@ -411,20 +411,20 @@ semi-structured	meta::relational::tests::semistructured::inheritance::testSemiSt
 semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtSubClassNestedUsingProjectWithFunctions	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::join::testJoinOnSemiStructuredProperty	same	refused	the store function explodeSemiStructured
 semi-structured	meta::relational::tests::semistructured::join::testJoinOnSemiStructuredPropertyWithQPFilter	same	refused	the store function explodeSemiStructured
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchComplexProperty	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchMultilevel	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithComplexFilter	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithDifferentMultiplicities	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithMultipleProject	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithMultipleProjectUsingCol	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithVariableAccess	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchComplexProperty	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchMultilevel	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithComplexFilter	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithDifferentMultiplicities	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithMultipleProject	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithMultipleProjectUsingCol	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
-semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithVariableAccess	same	refused	unnamed: NotImplementedException: object-space expression node TypedMatchRuntime is not substitutable yet (HN
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchComplexProperty	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchMultilevel	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithComplexFilter	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithDifferentMultiplicities	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithMultipleProject	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithMultipleProjectUsingCol	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::relationFunctionMapping::testSemiStructuredMatchWithVariableAccess	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchComplexProperty	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchMultilevel	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithComplexFilter	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithDifferentMultiplicities	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithMultipleProject	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithMultipleProjectUsingCol	same	refused	an expression over objects lite does not plan yet
+semi-structured	meta::relational::tests::semistructured::match::testSemiStructuredMatchWithVariableAccess	same	refused	an expression over objects lite does not plan yet
 semi-structured	meta::relational::tests::semistructured::multiBinding::relationFunctionMapping::testSemiStructuredPropertyAccessFromMultipleBindingMapping	same	same	
 semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredPropertyAccessFromMultipleBindingMapping	same	same	
 semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredPropertyAccessFromSingleBindingMapping	same	same	

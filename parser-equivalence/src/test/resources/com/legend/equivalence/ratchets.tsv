@@ -218,7 +218,7 @@ own_corpus.matched:src/test/java/com/legend/edge/PureOnlyTextsEditionTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/equalitymeasure/EqualityMeasure.java	2
 
-own_corpus.matched:src/test/java/com/legend/error/RefusalFeatureTest.java	16
+own_corpus.matched:src/test/java/com/legend/error/RefusalFeatureTest.java	15
 
 own_corpus.matched:src/test/java/com/legend/exec/ContainsOverloadTest.java	3
 
@@ -351,6 +351,8 @@ own_corpus.matched:src/test/java/com/legend/integration/MilestonedGroupByTest.ja
 own_corpus.matched:src/test/java/com/legend/integration/ModelToModelEnumerationTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/integration/ModelToModelNavigationTest.java	39
+
+own_corpus.matched:src/test/java/com/legend/integration/ModelToModelOverJsonTest.java	12
 
 own_corpus.matched:src/test/java/com/legend/integration/NullableColumnInAMappingIntegrationTest.java	5
 
@@ -588,7 +590,7 @@ own_corpus.matched:src/test/java/com/legend/rcorpus/LibraryPlatformNamespaceGuar
 
 own_corpus.matched:src/test/java/com/legend/resolver/ChainTypeDispatchTest.java	7
 
-own_corpus.matched:src/test/java/com/legend/resolver/ClassSourceTest.java	11
+own_corpus.matched:src/test/java/com/legend/resolver/ClassSourceTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/resolver/JsonSourceFrameArrayTextTest.java	1
 

@@ -1,5 +1,6 @@
 package com.legend.resolver;
 
+import com.legend.builtin.Pure;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
@@ -30,11 +31,10 @@ import com.legend.compiler.spec.typed.TypedSlice;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
-
 import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
-
+import com.legend.model.FunctionId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -92,38 +92,29 @@ final class SourceQueries {
     record Written(TypedSpec query, StoreResolver.Context context) {}
 
     private final ClassSources sources;
-    private final BiFunction<TypedFrom, StoreResolver.Context, StoreResolver.Context> fromContext;
     private final IntSupplier fresh;
     private final java.util.function.Function<ClassSource, String> held;
     private final BiFunction<StoreResolver.Context, String, String> dispatch;
-    private StoreResolver.Context context = StoreResolver.Context.NONE;
+    private final StoreResolver.Context context;
     private StoreResolver.@com.legend.base.Nullable Context sourceContext;
-    private boolean inMapping;
-    private boolean checked;
 
-    SourceQueries(ClassSources sources,
-            BiFunction<TypedFrom, StoreResolver.Context, StoreResolver.Context> fromContext, IntSupplier fresh,
+    SourceQueries(ClassSources sources, IntSupplier fresh,
             java.util.function.Function<ClassSource, String> held,
-            BiFunction<StoreResolver.Context, String, String> dispatch) {
+            BiFunction<StoreResolver.Context, String, String> dispatch, StoreResolver.Context context) {
+        this.context = context;
         this.held = held;
         this.dispatch = dispatch;
         this.sources = sources;
-        this.fromContext = fromContext;
         this.fresh = fresh;
     }
 
     /** {@code n}, a terminal over an object chain, over the source of the set its root class is mapped by; null where
      *  its root class is not mapped in Pure. */
-    @com.legend.base.Nullable Written of(TypedSpec n, StoreResolver.Context outer) {
+    @com.legend.base.Nullable Written of(TypedSpec n) {
         TypedGetAll root = root(n);
-        if (root == null) {
+        if (root == null || context.isNone()) {
             return null;
         }
-        context = RoutingContext.spineContext(n, outer, fromContext);
-        if (context.isNone()) {
-            return null;
-        }
-        sourceContext = null;
         try {
             Val v = eval(n, Map.of());
             // the class's whole objects are its set's own rows
@@ -141,9 +132,7 @@ final class SourceQueries {
 
     /** The properties of {@code classFqn} a query over it in {@code in} reads; null where no one Pure set is the
      *  class's there. */
-    @com.legend.base.Nullable List<String> readable(String classFqn, StoreResolver.Context in) {
-        context = in;
-        sourceContext = null;
+    @com.legend.base.Nullable List<String> readable(String classFqn) {
         TypedGetAll all = new TypedGetAll(classFqn, List.of(), false, false,
                 new ExprType(new Type.ClassType(classFqn), Multiplicity.Bounded.ZERO_MANY), null);
         if (!(extent(all) instanceof Mapped m)) {
@@ -227,7 +216,7 @@ final class SourceQueries {
     private Val eval(TypedSpec n, Map<String, Val> env) {
         return switch (n) {
             case TypedVariable v -> env.getOrDefault(v.name(), new Plain(v));
-            case TypedGetAll g -> inMapping ? new Plain(g) : extent(g);
+            case TypedGetAll g -> env.containsKey(SOURCE) ? new Plain(g) : extent(g);
             case TypedFrom f -> {
                 if (Type.asClassType(f.info().type()) instanceof Type.ClassType) {
                     yield eval(f.source(), env);
@@ -283,7 +272,7 @@ final class SourceQueries {
             }
             case TypedSerialize sz -> {
                 TypedSpec src = sz.source();
-                boolean was = checked;
+                boolean checked = false;
                 if (src instanceof TypedGraphFetch gf) {
                     checked = gf.checked();
                     src = gf.source();
@@ -292,10 +281,9 @@ final class SourceQueries {
                 if (!(s instanceof Mapped m)) {
                     throw new Cannot("a tree over a class not mapped in Pure");
                 }
-                List<TypedGraphTree> tree = tree(sz.tree(), m.set());
+                List<TypedGraphTree> tree = tree(sz.tree(), m.set(), checked);
                 TypedSpec out = new TypedSerialize(new TypedGraphFetch(m.base(), tree, m.base().info(), checked), tree,
                         sz.config(), sz.info(), sz.readThroughExecuteValues());
-                checked = was;
                 yield new Plain(out);
             }
             case TypedPropertyAccess pa -> {
@@ -462,10 +450,10 @@ final class SourceQueries {
 
     // ---- a graph fetch's tree --------------------------------------------
 
-    private List<TypedGraphTree> tree(List<TypedGraphTree> nodes, ClassSources.PureSet set) {
+    private List<TypedGraphTree> tree(List<TypedGraphTree> nodes, ClassSources.PureSet set, boolean checked) {
         List<TypedGraphTree> out = new ArrayList<>();
         for (TypedGraphTree t : nodes) {
-            out.add(t.value() == null ? node(t, set) : again(t, set));
+            out.add(t.value() == null ? node(t, set, checked) : again(t, set, checked));
         }
         if (checked && nodes.stream().allMatch(t -> t.value() == null)) {
             for (ClassSources.Constraint c : sources.constraints(set.classFqn())) {
@@ -488,17 +476,18 @@ final class SourceQueries {
     }
 
     /** A node an earlier layer wrote: its value, read through the next mapping. */
-    private TypedGraphTree again(TypedGraphTree t, ClassSources.PureSet set) {
+    private TypedGraphTree again(TypedGraphTree t, ClassSources.PureSet set, boolean checked) {
         TypedLambda l = java.util.Objects.requireNonNull(t.value());
         TypedVariable v = new TypedVariable("_g" + fresh.getAsInt(), ExprType.one(set.from()));
         Val value = eval(l.body().get(0), new HashMap<>(Map.of(l.parameters().get(0), new Mapped(v, set))));
         if (value instanceof Mapped m) {
-            return TypedGraphTree.of(t.property(), over(v, m.child()), t.valueClass(), tree(t.children(), m.set()));
+            return TypedGraphTree.of(t.property(), over(v, m.child()), t.valueClass(),
+                    tree(t.children(), m.set(), checked));
         }
         return TypedGraphTree.of(t.property(), over(v, ((Plain) value).n()), t.valueClass(), t.children());
     }
 
-    private TypedGraphTree node(TypedGraphTree t, ClassSources.PureSet set) {
+    private TypedGraphTree node(TypedGraphTree t, ClassSources.PureSet set, boolean checked) {
         if (t.subTypeFqn() != null) {
             throw new Cannot("a subtype's tree");
         }
@@ -507,7 +496,7 @@ final class SourceQueries {
         String key = t.alias() != null ? t.alias() : sources.graphKey(set.classFqn(), t);
         if (value instanceof Mapped m) {
             List<TypedGraphTree> kids = t.children().isEmpty() ? sources.scalarTree(m.set()) : t.children();
-            return TypedGraphTree.of(key, over(v, m.child()), m.set().classFqn(), tree(kids, m.set()));
+            return TypedGraphTree.of(key, over(v, m.child()), m.set().classFqn(), tree(kids, m.set(), checked));
         }
         TypedSpec n = ((Plain) value).n();
         String cls = Type.asClassType(n.info().type()) instanceof Type.ClassType c ? c.fqn() : null;
@@ -542,9 +531,11 @@ final class SourceQueries {
             }
             return eval(d.body(), env);
         }
+        if (sources.ctx().findAssociationOf(set.classFqn(), t.property()).isPresent()) {
+            throw new AsRows();   // an association between sets joins their rows
+        }
         var p = sources.ctx().findProperty(set.classFqn(), t.property()).orElse(null);
-        if (p == null || !(p.multiplicity() instanceof Multiplicity.Bounded b) || b.lower() > 0
-                || sources.ctx().findAssociationOf(set.classFqn(), t.property()).isPresent()) {
+        if (p == null || !(p.multiplicity() instanceof Multiplicity.Bounded b) || b.lower() > 0) {
             throw new Cannot("property " + t.property() + " has no transform");
         }
         if (Type.asClassType(p.type()) instanceof Type.ClassType) {
@@ -559,9 +550,26 @@ final class SourceQueries {
                 new Type.Param(body.info().type(), body.info().multiplicity()))));
     }
 
-    private static final Set<String> KEEPS = Set.of("first", "head", "last", "at", "toOne", "toOneMany", "take",
-            "drop", "slice", "limit", "init", "tail", "reverse", "removeDuplicates", "distinct", "sort", "sortBy");
-    private static final Set<String> SUMS = Set.of("size", "count", "isEmpty", "isNotEmpty", "exists", "forAll");
+    /** The natives that hand on the objects they are given: some of them, or all in another order. */
+    private static final Set<FunctionId> KEEPS = ids(Pure.AT_COLLECTION_FIRST, Pure.AT_COLLECTION_HEAD,
+            Pure.AT_COLLECTION_LAST, Pure.AT_COLLECTION_AT, Pure.AT_MULTIPLICITY_TO_ONE,
+            Pure.AT_MULTIPLICITY_TO_ONE_MANY, Pure.AT_COLLECTION_TAKE, Pure.AT_COLLECTION_DROP,
+            Pure.AT_COLLECTION_SLICE, Pure.AT_COLLECTION_LIMIT, Pure.AT_COLLECTION_INIT, Pure.AT_COLLECTION_TAIL,
+            Pure.AT_COLLECTION_REVERSE, Pure.AT_COLLECTION_REMOVE_DUPLICATES, Pure.AT_COLLECTION_DISTINCT,
+            Pure.AT_COLLECTION_SORT, Pure.AT_COLLECTION_SORT_BY);
+    /** The natives that answer one value of the objects they are given. */
+    private static final Set<FunctionId> SUMS = ids(Pure.AT_COLLECTION_SIZE, Pure.AT_COLLECTION_COUNT,
+            Pure.AT_COLLECTION_IS_EMPTY, Pure.AT_COLLECTION_IS_NOT_EMPTY, Pure.AT_COLLECTION_EXISTS,
+            Pure.AT_COLLECTION_FOR_ALL);
+
+    @SafeVarargs
+    private static Set<FunctionId> ids(List<FunctionId>... natives) {
+        Set<FunctionId> out = new java.util.LinkedHashSet<>();
+        for (List<FunctionId> n : natives) {
+            out.addAll(n);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
 
     private Val call(TypedNativeCall c, Map<String, Val> env) {
         if (c.args().isEmpty()) {
@@ -578,9 +586,9 @@ final class SourceQueries {
         }
         Mapped m = (Mapped) head;
         String name = c.callee().qualifiedName();
-        String simple = name.substring(name.lastIndexOf(':') + 1);
-        if (!name.startsWith("meta::pure::functions::")
-                || !KEEPS.contains(simple) && !SUMS.contains(simple)) {
+        FunctionId id = c.callee().id();
+        boolean keeps = KEEPS.contains(id);
+        if (!keeps && !SUMS.contains(id)) {
             throw new Cannot("an object of " + m.set().classFqn() + " given to " + name);
         }
         List<TypedSpec> args = new ArrayList<>();
@@ -588,32 +596,42 @@ final class SourceQueries {
         for (TypedSpec a : c.args().subList(1, c.args().size())) {
             args.add(a instanceof TypedLambda l ? bound(l, m, m.base(), env) : plain(a, env));
         }
-        if (toOne(m.base()) && args.size() == 1 && KEEPS.contains(simple)) {
+        if (toOne(m.base()) && args.size() == 1 && keeps) {
             return m;
         }
         TypedSpec there = and(m.when(), there(m.base()));
         TypedSpec out = c.withChildren(args);
-        if (toOne(m.base()) && args.size() == 1 && Set.of("isNotEmpty", "isEmpty").contains(simple)) {
+        boolean isThere = Pure.AT_COLLECTION_IS_NOT_EMPTY.contains(id);
+        if (toOne(m.base()) && args.size() == 1 && (isThere || Pure.AT_COLLECTION_IS_EMPTY.contains(id))) {
             TypedSpec is = there == null ? new com.legend.compiler.spec.typed.TypedCBoolean(true,
                     ExprType.one(Type.Primitive.BOOLEAN)) : there;
-            return new Plain(simple.equals("isNotEmpty") ? is : not(is));
+            return new Plain(isThere ? is : not(is));
         }
         if (m.when() != null) {
-            if (simple.equals("exists")) {
+            if (Pure.AT_COLLECTION_EXISTS.contains(id)) {
                 return new Plain(java.util.Objects.requireNonNull(and(m.when(), out)));
             }
             throw new Cannot("a filtered object given to " + name);
         }
-        return KEEPS.contains(simple) ? new Mapped(out.withInfo(at(m.base(), c.info())), m.set()) : new Plain(out);
+        return keeps ? new Mapped(out.withInfo(at(m.base(), c.info())), m.set()) : new Plain(out);
     }
 
     // ---- the mapping -----------------------------------------------------
+
+    /** In an environment where a set's own source is read: a class there is the source's, read as it is. */
+    private static final String SOURCE = "\u0000source";
 
     private Val extent(TypedGetAll g) {
         if (g.setId() != null && g.setId().startsWith("\u0000")) {
             return new Plain(g);
         }
-        String mapping = dispatch.apply(context, g.classFqn());
+        String mapping;
+        try {
+            mapping = dispatch.apply(context, g.classFqn());
+        } catch (MappingResolutionException unmapped) {
+            // no one mapping is the class's here, so no Pure set is: whatever reads it there says so
+            return new Plain(g);
+        }
         ClassSources.PureSet set = sources.pureSet(mapping, g.classFqn(), g.setId(), context);
         if (set == null) {
             return new Plain(g);
@@ -631,9 +649,7 @@ final class SourceQueries {
         if (!g.milestoning().isEmpty() || g.versionSweep() || g.forEachDate()) {
             extent = dated(extent, g);
         }
-        inMapping = true;
-        TypedSpec base = ((Plain) evalIn(extent, Map.of())).n();
-        inMapping = false;
+        TypedSpec base = ((Plain) evalIn(extent, Map.of(SOURCE, new Plain(g)))).n();
         return new Mapped(base, set);
     }
 

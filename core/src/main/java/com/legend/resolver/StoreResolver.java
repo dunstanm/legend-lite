@@ -480,8 +480,8 @@ public final class StoreResolver {
         TypedSpec over = n.children().isEmpty() ? null : n.children().get(0);
         if (over != null && anchors.spaceOf(n) == Space.ANCHORED
                 && objectSpace(over instanceof TypedGraphFetch gf0 ? gf0.source() : over)) {
-            SourceQueries.Written w = new SourceQueries(sources, this::fromContext, () -> freshVarCounter++,
-                    this::held, this::dispatch).of(n, context);
+            SourceQueries.Written w = new SourceQueries(sources, () -> freshVarCounter++, this::held,
+                    this::dispatch, RoutingContext.spineContext(n, context, this::fromContext)).of(n);
             if (w != null) {
                 return resolveNode(w.query(), w.context());
             }
@@ -3305,8 +3305,6 @@ public final class StoreResolver {
 
     private record NodeFrame(ClassSource cs, Pipelines.Materialized m, TypedSpec base, String rowVar) {}
 
-    private @com.legend.base.Nullable NodeFrame lastFrame;
-
     private final Map<String, ClassSource> correlatedSources = new LinkedHashMap<>();
 
     private static boolean valued(List<TypedGraphTree> tree) {
@@ -3334,13 +3332,13 @@ public final class StoreResolver {
             cols.add(new Type.Column(c.name(), r.type(), r.multiplicity()));
         }
         TemporalFrame caller = temporal;
-        NodeFrame frame;
+        List<NodeFrame> read = new ArrayList<>();
         Map<String, TypedLambda> leaves = new LinkedHashMap<>();
         try {
-            TypedProject p = (TypedProject) resolveObject(new TypedProject(chain, columns,
+            TypedProject p = (TypedProject) resolveChain(new TypedProject(chain, columns,
                     new ExprType(new Type.RelationType(cols),
-                            com.legend.compiler.element.type.Multiplicity.Bounded.ONE)), context);
-            frame = java.util.Objects.requireNonNull(lastFrame);
+                            com.legend.compiler.element.type.Multiplicity.Bounded.ONE)), context, read::add);
+            NodeFrame frame = read.get(0);
             for (TypedFuncCol c : p.columns()) {
                 leaves.put(c.name(), c.fn());
             }
@@ -3551,6 +3549,11 @@ public final class StoreResolver {
             return valuedNode(chain, vz.tree(), null, context, true, false, chain.info(),
                     vz.source() instanceof TypedGraphFetch vc && vc.checked());
         }
+        return resolveChain(top, context, frame -> { });
+    }
+
+    /** {@code top} over its class's rows; {@code at} is handed the rows its lambdas were read over. */
+    private TypedSpec resolveChain(TypedSpec top, Context context, java.util.function.Consumer<NodeFrame> at) {
         OpChain phase1 = collectOpChain(top, context);
         List<TypedSpec> ops = phase1.ops();
         top = DateSplit.splitDatedHeads(ops, phase1.top(), temporal, synthetics);
@@ -3766,19 +3769,17 @@ public final class StoreResolver {
 
         // 4. The relation-shaping boundary: info UNCHANGED.
         final TypedSpec base = pipeline;
-        final Pipelines.Materialized fm = m;
-        final String fv = fresh;
-        lastFrame = new NodeFrame(cs, m, pipeline, fresh);
-        Function<TypedLambda, TypedLambda> sub = fn ->
-                substitution(cs, fm, assocs, assocEnds, existsSubs, aggReads, inQueryReads, false, fv, fn)
-                        .rewriteLambda(fn);
+        final NodeFrame read = new NodeFrame(cs, m, pipeline, fresh);
+        at.accept(read);
+        Function<TypedLambda, TypedLambda> sub = fn -> substitution(cs, read.m(), assocs, assocEnds, existsSubs,
+                aggReads, inQueryReads, false, read.rowVar(), fn).rewriteLambda(fn);
         // An agg map may be the BARE instance var (x|$x : y|$y->count()) —
         // COUNT(*)-style; it becomes the identity over the row.
         Function<TypedAggCol, TypedAggCol> subAgg = a ->
                 new TypedAggCol(a.name(),
                         isBareUserVar(a.map())
-                                ? substitution(cs, fm, assocs, assocEnds, existsSubs,
-                                        aggReads, inQueryReads, false, fv,
+                                ? substitution(cs, read.m(), assocs, assocEnds, existsSubs,
+                                        aggReads, inQueryReads, false, read.rowVar(),
                                         a.map()).identityLambda(a.map())
                                 : sub.apply(a.map()),
                         a.reduce(),
@@ -4099,8 +4100,8 @@ public final class StoreResolver {
      *  refused every other, as unmapped or by the reason its transform is not supported. */
     public List<String> mappedProperties(String mappingFqn, String runtimeFqn, String classFqn) {
         Context c = new Context(mappingFqn, runtimeFqn);
-        List<String> read = new SourceQueries(sources, this::fromContext, () -> freshVarCounter++, this::held,
-                this::dispatch).readable(classFqn, c);
+        List<String> read = new SourceQueries(sources, () -> freshVarCounter++, this::held, this::dispatch, c)
+                .readable(classFqn);
         if (read != null) {
             return read.stream().filter(p -> ctx.findProperty(classFqn, p).isPresent()).toList();
         }
