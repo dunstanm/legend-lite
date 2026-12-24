@@ -2196,37 +2196,40 @@ public final class Lowerer {
                     o.ascending(), Sorts.nullsOf(new TypedSort.TypedSortKey("", o.ascending(),
                             o.nullOrder()), false), null));
         }
-        // Reducer EXTRA arguments (joinStrings('_') carries its separator;
-        // percentile carries p [+ ascending, continuous]): literal args ride
-        // along after the value; variable refs are the reducer's own
-        // collection params; anything ELSE is unsupported and must be LOUD.
+        // A reducer's arguments, each by its place. First the group's values: the reduce's own collection, bare, made
+        // distinct or cast. Then its constants (joinStrings('_') carries its separator; percentile carries p
+        // [+ ascending, continuous]): a literal, or a variable that is not the reduce's (a query's parameter), bound as
+        // the value it is. Anything ELSE is unsupported and must be LOUD. Read by their kind until the parity
+        // program's aggregates (2026-12-24), any variable was taken for the collection: joinStrings($separator)
+        // dropped its separator, and a reducer over a parameter's list answered the group's figure.
         List<SqlExpr> extra = new ArrayList<>();
         List<Boolean> flags = new ArrayList<>();
         TypedCast valueCast = null;
         boolean distinctValues = false;
         boolean descending = false;
-        for (TypedSpec argSpec : call.args()) {
-            if (argSpec instanceof TypedNativeCall dn
-                    && dn.callee().qualifiedName().equals(
-                            "meta::pure::functions::collection::distinct")
-                    && dn.args().size() == 1
-                    && dn.args().get(0) instanceof TypedVariable) {
-                // y|$y->distinct()->count(): DISTINCT inside the SQL
-                // aggregate (engine: count(distinct(col)))
-                distinctValues = true;
-            } else if (argSpec instanceof TypedCBoolean b) {
+        TypedSpec values = call.args().get(0);
+        if (values instanceof TypedNativeCall dn
+                && dn.callee().qualifiedName().equals(
+                        "meta::pure::functions::collection::distinct")
+                && dn.args().size() == 1
+                && theCollection(a, dn.args().get(0))) {
+            // y|$y->distinct()->count(): DISTINCT inside the SQL
+            // aggregate (engine: count(distinct(col)))
+            distinctValues = true;
+        } else if (values instanceof TypedCast vc && theCollection(a, vc.source())) {
+            // $x->cast(@T)->plus(): the grouped VALUES cast before
+            // reducing — a value-cast on the aggregated expression.
+            valueCast = vc;
+        } else if (!theCollection(a, values)) {
+            throw notAReducersArgument(values);
+        }
+        for (TypedSpec argSpec : call.args().subList(1, call.args().size())) {
+            if (argSpec instanceof TypedCBoolean b) {
                 flags.add(b.value());
-            } else if (constantArgument(argSpec)) {
+            } else if (constantArgument(argSpec) || argSpec instanceof TypedVariable && !theCollection(a, argSpec)) {
                 extra.add(scalar(argSpec, (v, name) -> resolveOrThrow(base, name)));
-            } else if (argSpec instanceof TypedCast vc
-                    && vc.source() instanceof TypedVariable) {
-                // $x->cast(@T)->plus(): the grouped VALUES cast before
-                // reducing — a value-cast on the aggregated expression.
-                valueCast = vc;
-            } else if (!(argSpec instanceof TypedVariable)) {
-                throw new IllegalStateException("aggregate reducer argument of kind "
-                        + argSpec.getClass().getSimpleName()
-                        + " is not supported (literals only)");
+            } else {
+                throw notAReducersArgument(argSpec);
             }
         }
         Aggregates.AggFlavor flavor = Aggregates.aggFlavor(fn, flags, extra.size());
@@ -2577,12 +2580,17 @@ public final class Lowerer {
         };
     }
 
-    /** Whether {@code call} reduces the group's values: a reducer that reads the reduce's own collection. One over a
-     *  query parameter's list is a scalar, and so is a {@code plus} written between values ({@code $y->sum() + 1}),
-     *  whose operands are a list in place and no group. */
+    /** Whether {@code call} reduces the group's values: a reducer whose values, its first argument, read the reduce's
+     *  own collection. One over anything else is a scalar (a query parameter's list; a {@code plus} written between
+     *  values, {@code $y->sum() + 1}, whose operands are a list in place and no group). An ema is its window's fold
+     *  wherever it is written: any other value in its values' place is refused by name
+     *  ({@link #requireEmaArguments}). */
     private static boolean reduces(TypedAggCol a, TypedNativeCall call) {
-        return Aggregates.reducerOrNull(call.callee()) != null && !call.args().isEmpty()
-                && readsTheCollection(a, call.args().get(0))
+        SqlAgg.Fn fn = Aggregates.reducerOrNull(call.callee());
+        if (fn == null || call.args().isEmpty()) {
+            return false;
+        }
+        return fn == SqlAgg.Fn.EMA || readsTheCollection(a, call.args().get(0))
                 && !(call.args().get(0) instanceof TypedCollection run
                         && run.elements().stream().anyMatch(e -> !(e instanceof TypedVariable)));
     }
@@ -2605,8 +2613,7 @@ public final class Lowerer {
                         overReducers(base, a, thenB), elseB == null ? new SqlExpr.NullLit() : overReducers(base, a, elseB)));
             }
             // whether a group holds a value: their count
-            case TypedNativeCall c when c.args().size() == 1 && c.args().get(0) instanceof TypedVariable group
-                    && a.reduce().parameters().contains(group.name())
+            case TypedNativeCall c when c.args().size() == 1 && theCollection(a, c.args().get(0))
                     && (isFamily(c, Pure.AT_COLLECTION_IS_EMPTY) || isFamily(c, Pure.AT_COLLECTION_IS_NOT_EMPTY)) -> {
                 TypedSpec value = aggSelectorBody(a);
                 boolean empty = isFamily(c, Pure.AT_COLLECTION_IS_EMPTY);
@@ -2633,6 +2640,16 @@ public final class Lowerer {
             case TypedCast c when readsTheCollection(a, c.source()) -> cast(c, overReducers(base, a, c.source()));
             default -> scalar(e, noScope());
         };
+    }
+
+    /** Whether {@code e} is the reduce's collection itself: a variable of {@code a}'s reduce parameters. */
+    private static boolean theCollection(TypedAggCol a, TypedSpec e) {
+        return e instanceof TypedVariable v && a.reduce().parameters().contains(v.name());
+    }
+
+    private static IllegalStateException notAReducersArgument(TypedSpec argSpec) {
+        return new IllegalStateException("aggregate reducer argument of kind " + argSpec.getClass().getSimpleName()
+                + " is not supported (literals only)");
     }
 
     /** Whether {@code e} reads the reduce's collection: one of {@code a}'s reduce parameters. */

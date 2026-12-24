@@ -63,6 +63,12 @@ class AggregateUnderAScalarIntegrationTest {
     }
 
     @Test
+    @DisplayName("a reducer's own argument from a parameter is the value it is")
+    void aParameterAsAnArgument() {
+        assertEquals("[A,A-A, B,B, C,C]", withParameter("{z: String[1]|", "x|$x.s", "$y->joinStrings($z)", Map.of("z", "-")));
+    }
+
+    @Test
     @DisplayName("over a window and a whole relation")
     void overAWindow() {
         assertEquals("[[A, 1, 6], [A, 4, 6], [C, 7, 8]]", rows("->filter(r|$r.v->isNotEmpty())"
@@ -71,15 +77,19 @@ class AggregateUnderAScalarIntegrationTest {
     }
 
     private static String withParameter(String parameter, String reduce, Map<String, Object> values) {
+        return withParameter(parameter, "x|$x.v", reduce, values);
+    }
+
+    private static String withParameter(String parameter, String map, String reduce, Map<String, Object> values) {
         var backend = LaneFloor.backend();
         try (Sessions.Session connection = backend.openSession()) {
             ExecutionPlan plan = Compiler.query(Compiler.compileModel(backend.withStorelessRuntime("")), parameter
-                    + ROWS.substring(1) + "->groupBy(~s, ~w: x|$x.v:y|" + reduce + ")->sort(~s->ascending())}")
+                    + ROWS.substring(1) + "->groupBy(~s, ~w: " + map + ":y|" + reduce + ")->sort(~s->ascending())}")
                     .executionPlan(StorelessRuntime.RUNTIME);
             List<String> lines = List.of(PlanCases.write(plan, connection, values, PlanCases.Written.CSV::writer).split("\r\n"));
             return lines.subList(1, lines.size()).toString();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
         }
     }
 
