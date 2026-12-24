@@ -6,9 +6,7 @@ package com.legend.integration;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.legend.error.CatalogFeature;
 import com.legend.error.DataError;
-import com.legend.error.NotImplementedException;
 import com.legend.exec.Sessions;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
@@ -76,16 +74,17 @@ class ToOneManyIntegrationTest {
                 rows("|t::Person.all()->filter(x|$x.tasks->isNotEmpty())->toOneMany()->project([x|$x.id], ['id'])"));
     }
 
-    /** Refused by name, with the call or without it, until lite reads them; the objects themselves are asked. */
     @ParameterizedTest
-    @ValueSource(strings = {"$x.tasks.title->toOneMany()->exists(t|$t == 'a')", "$x.tasks.title->exists(t|$t == 'a')",
-            "$x.titles()->exists(t|$t == 'a')", "$x.tasks.title->toOneMany()->forAll(t|$t == 'a')",
-            "$x.name->toOneMany()->exists(t|$t == 'Ann')"})
-    void existsOverOneValueAnObjectIsRefused(String condition) {
-        assertEquals(CatalogFeature.EXISTS_OVER_TO_MANY, NotImplementedException.featureOf(assertThrows(NotImplementedException.class,
-                () -> rows("|t::Person.all()->filter(x|" + condition + ")->project([x|$x.id], ['id'])"))));
-        assertEquals(List.of("[1]"), rows("|t::Person.all()->filter(x|$x.tasks->toOneMany()->exists(t|$t.title == 'a'))"
-                + "->project([x|$x.id], ['id'])"));
+    @ValueSource(strings = {"$x.tasks.title->toOneMany()->exists(t|$t == 'a')", "$x.titles()->exists(t|$t == 'a')",
+            "$x.name->toOneMany()->exists(t|$t == 'Ann')", "$x.tasks->toOneMany()->exists(t|$t.title == 'a')"})
+    void existsAsksThem(String condition) {
+        assertEquals(List.of("[1]"), rows("|t::Person.all()->filter(x|" + condition + ")->project([x|$x.id], ['id'])"));
+    }
+
+    @Test
+    void existsAsksAWholeQuerysValues() {
+        assertEquals(List.of("[true]"), rows("|t::Person.all().tasks.title->toOneMany()->exists(t|$t == 'c')"));
+        assertEquals(List.of("[false]"), rows("|t::Person.all().name->exists(n|$n == 'Zed')"));
     }
 
     @Test

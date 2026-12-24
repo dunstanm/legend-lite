@@ -18,8 +18,6 @@ import com.legend.compiler.spec.typed.TypedPackageableRef;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedSpec;
-import com.legend.error.CatalogFeature;
-import com.legend.error.NotImplementedException;
 
 import java.util.List;
 import java.util.function.Function;
@@ -86,37 +84,29 @@ public final class ChainNormalizer {
     /**
      * A query over stored objects without the {@code toOneMany()} calls on them and on what it reads off them: inside a
      * store query the call says how many values are expected and checks nothing, as {@code toOne()} does. One over
-     * values the query itself wrote keeps its check.
+     * values the query itself wrote keeps its check, and one that {@code exists} or {@code forAll} asks stays.
      */
-    static TypedSpec withoutToOneMany(TypedSpec query, ModelContext ctx) {
-        return query.rewriteNodes(n -> true, n -> {
-            if (!(n instanceof TypedNativeCall c) || c.args().isEmpty() || !fromAnObject(c.args().get(0))) {
-                return n;
+    static TypedSpec withoutToOneMany(TypedSpec query) {
+        return query.rewriteNodes(n -> !isAskedOfToOneMany(n), n -> {
+            if (isAskedOfToOneMany(n)) {
+                // the values are a joined row each where a row reads them, and the call makes each the list these ask
+                TypedNativeCall values = (TypedNativeCall) n.children().get(0);
+                return n.mapChildren(k -> k == values ? values.mapChildren(ChainNormalizer::withoutToOneMany)
+                        : withoutToOneMany(k));
             }
-            if (Pure.AT_MULTIPLICITY_TO_ONE_MANY.contains(c.callee().id())) {
-                return c.args().get(0);
-            }
-            if ((Pure.AT_COLLECTION_EXISTS.contains(c.callee().id()) || Pure.AT_COLLECTION_FOR_ALL.contains(c.callee().id()))
-                    && isOneValueAnObject(c.args().get(0), ctx)) {
-                throw new NotImplementedException(CatalogFeature.EXISTS_OVER_TO_MANY, "exists() and forAll() over the"
-                        + " values of a property that holds one an object are not supported yet: ask the objects"
-                        + " themselves, as $x.tasks->exists(t|$t.title == 'a')");
-            }
-            return n;
+            return isToOneMany(n) && fromAnObject(n.children().get(0)) ? n.children().get(0) : n;
         });
     }
 
-    /** Whether {@code n} reads a property that holds at most one plain value in each object, however many are reached: its
-     *  values are a joined row each, never a list. */
-    private static boolean isOneValueAnObject(TypedSpec n, ModelContext ctx) {
-        return switch (n) {
-            case TypedPropertyAccess pa -> Type.asClassType(pa.info().type()) == null
-                    && Type.asClassType(pa.source().info().type()) instanceof Type.ClassType owner
-                    && ctx.findProperty(owner.fqn(), pa.property()).filter(p -> !p.multiplicity().isMany()).isPresent();
-            case com.legend.compiler.spec.typed.TypedMap m -> isOneValueAnObject(m.mapper().body().getLast(), ctx);
-            case TypedFilter f -> isOneValueAnObject(f.source(), ctx);
-            default -> false;
-        };
+    private static boolean isToOneMany(TypedSpec n) {
+        return n instanceof TypedNativeCall c && Pure.AT_MULTIPLICITY_TO_ONE_MANY.contains(c.callee().id());
+    }
+
+    /** {@code exists} or {@code forAll} straight over the {@code toOneMany()} of plain values. */
+    private static boolean isAskedOfToOneMany(TypedSpec n) {
+        return n instanceof TypedNativeCall c
+                && (Pure.AT_COLLECTION_EXISTS.contains(c.callee().id()) || Pure.AT_COLLECTION_FOR_ALL.contains(c.callee().id()))
+                && isToOneMany(c.args().get(0)) && Type.asClassType(c.args().get(0).info().type()) == null;
     }
 
     /** Whether the values of {@code n} are stored objects, or are read off one: a list in the query is neither, whatever

@@ -10,7 +10,6 @@ package com.legend.error;
  */
 public enum CatalogFeature {
     DYNAFUNCTION("a3-dynafunction"),
-    EXISTS_OVER_TO_MANY("q4-exists-over-a-to-many"),
     FILTER_VIA_JOIN("b3-filter-via-join"),
     GROUP_BY("b5-groupby"),
     M2M_COMPLEX_PROPERTY("m5-m2m-complex-property-passthrough"),
