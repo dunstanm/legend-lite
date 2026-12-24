@@ -1637,7 +1637,7 @@ public final class AssertVerdicts {
             return false;
         }
         // an ordinary let, not a frame
-        return !com.legend.compiler.spec.typed.Lets.binds(letPrefix, v.name());
+        return com.legend.compiler.spec.typed.Lets.bound(v, letPrefix) == v;
     }
 
     /** The {@code $exp->forAll(e|$act->contains($e))} SUBSET shape:

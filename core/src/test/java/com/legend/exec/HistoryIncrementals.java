@@ -374,7 +374,7 @@ abstract class HistoryIncrementals {
     @Test
     void aFileThatIsNotRefusedIsWhatItsKeysHold() throws Exception {
         Random random = new Random(20261224);
-        HistoryLoads.Project p = project(DELETES, "[ T" + COLUMNS + "; ]");
+        HistoryLoads.Project p = project(DELETES, "[ T" + COLUMNS + PARTITIONED + "; ]");
         List<Map<String, String>> sent = new ArrayList<>();
         Map<String, String> open = new TreeMap<>();
         Map<String, Integer> answers = new TreeMap<>();

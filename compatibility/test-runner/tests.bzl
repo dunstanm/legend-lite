@@ -56,6 +56,7 @@ COMPAT_TEST_SRCS = [
     "src/test/java/com/legend/integration/EmitTool.java",
     "src/test/java/com/legend/integration/FunctionSuitesTest.java",
     "src/test/java/com/legend/integration/MappingSuitesTest.java",
+    "src/test/java/com/legend/integration/RelationAssertionTest.java",
     "src/test/java/com/legend/integration/RelationToOneGuardEdgeTest.java",
     "src/test/java/com/legend/integration/ServiceTestDocumentsTest.java",
     "src/test/java/com/legend/integration/ServiceTestExecutionsTest.java",

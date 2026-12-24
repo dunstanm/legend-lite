@@ -1339,7 +1339,7 @@ public final class NameResolver {
                 String className = resolveName(u.className(), scope);
                 yield className.equals(u.className()) ? u
                         : new ClassMapping.Union(className, u.setId(),
-                                u.extendsSetId(), u.root(), u.memberSetIds());
+                                u.extendsSetId(), u.root(), u.memberSetIds(), u.merge());
             }
             case ClassMapping.Inheritance ih -> {
                 String className = resolveName(ih.className(), scope);
