@@ -35,6 +35,9 @@ class DistinctMappingIntegrationTest {
             Class d::Worker { name: String[0..1]; firm: d::Firm[0..1]; }
             Class d::ThroughAJoin { name: String[0..1]; }
             Class d::Kept { name: String[0..1]; }
+            Class d::Summed { name: String[0..1]; total: Integer[0..1]; }
+            Class d::KeptPlain { name: String[0..1]; }
+            Class d::KeptJoined { name: String[0..1]; firm: String[0..1]; }
             Class d::Site { sid: Integer[1]; }
             Class d::Routed { name: String[0..1]; sites: d::Site[*]; }
             Class d::Inlined { name: String[0..1]; inner: d::Inner[0..1]; }
@@ -76,6 +79,12 @@ class DistinctMappingIntegrationTest {
                 name: case(equal([d::DB]PERSON.KIND, 'E'), [d::DB]@PF | [d::DB]FIRM.NAME, 'x') }
               *d::Kept: Relational { ~filter [d::DB]@PF | [d::DB]Bolt ~distinct ~mainTable [d::DB]PERSON
                 name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') }
+              *d::Summed: Relational { ~distinct ~groupBy([d::DB]PERSON.KIND) ~mainTable [d::DB]PERSON
+                name: [d::DB]PERSON.KIND, total: sum([d::DB]@PF | [d::DB]FIRM.ID) }
+              *d::KeptPlain: Relational { ~filter [d::DB]@PF | [d::DB]Bolt ~distinct ~mainTable [d::DB]PERSON
+                name: [d::DB]PERSON.KIND }
+              *d::KeptJoined: Relational { ~filter [d::DB]@PF | [d::DB]Bolt ~distinct ~mainTable [d::DB]PERSON
+                name: [d::DB]PERSON.KIND, firm: [d::DB]@PF | [d::DB]FIRM.NAME }
               *d::Site: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(s1, s2) }
               d::Site[s1]: Relational { ~mainTable [d::DB]FIRM sid: [d::DB]FIRM.ID }
               d::Site[s2]: Relational { ~mainTable [d::DB]FIRM sid: [d::DB]FIRM.ID }
@@ -163,6 +172,10 @@ class DistinctMappingIntegrationTest {
     @DisplayName("a ~filter through a join keeps rows and gives no key")
     void notByItsFiltersJoin() {
         assertEquals("[[other]]", answer("d::Kept.all()->project(~[name: x|$x.name])"));
+        assertEquals("[[C], [null]]", answer("d::KeptPlain.all()->project(~[name: x|$x.name])"));
+        assertEquals("[[C, Bolt], [C, Bolt], [null, Bolt]]",
+                answer("d::KeptJoined.all()->project(~[name: x|$x.name, firm: x|$x.firm])"));
+        assertEquals("[[C], [C], [null]]", answer("d::KeptJoined.all()->project(~[name: x|$x.name])"));
     }
 
     @Test
@@ -202,6 +215,13 @@ class DistinctMappingIntegrationTest {
         assertEquals("[[1, D], [1, EX], [1, E], [1, null], [2, C]]", Lean.run(grouped,
                 "d::Plain.all()->project(~[id: x|$x.id, name: x|$x.name])", "d::RT", connection).rows().stream()
                 .map(String::valueOf).sorted().toList().toString());
+    }
+
+    @Test
+    @DisplayName("a grouped set that sums through a join answers: the join is the sum's, and gives no key")
+    void aGroupThatSumsThroughAJoin() {
+        assertEquals("[[C, 5], [D, null], [E, 1], [EX, 1], [null, 2]]",
+                answer("d::Summed.all()->project(~[name: x|$x.name, total: x|$x.total])"));
     }
 
     @Test

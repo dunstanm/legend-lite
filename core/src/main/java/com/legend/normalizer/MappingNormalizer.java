@@ -2192,7 +2192,10 @@ public final class MappingNormalizer {
         if (rcm.distinct()) {
             List<ColSpec> values = new ArrayList<>();
             Set<String> mappedCols = new LinkedHashSet<>();
-            boolean plainColumns = lineSlots.isEmpty();
+            // which form the distinct takes is one fact, what it lists another: a plain select of the columns only
+            // where the pipeline carries no slot at all, a filter's or a value's among them (a select above a slot is
+            // refused downstream); the list names the lines' own slots alone
+            boolean plainColumns = p.aliasToTargetTable.isEmpty();
             // an association's line from this set is its line too, written in the association's mapping
             joinKeys.addAll(AssociationSynthesis.keysFrom(rcm, mainTable, md, model));
             if (grouped) {
