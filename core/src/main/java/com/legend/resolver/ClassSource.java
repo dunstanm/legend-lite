@@ -37,6 +37,9 @@ import java.util.Map;
  * @param rowType    the pipeline's output row schema
  * @param over       the source a model-to-model set is composed over, its
  *                   source class's; null for a set that reads its own rows
+ * @param merged     whether any of its rows are a merge operation's, its own, those of the source it is composed
+ *                   over or those a navigation re-roots it on: a graph fetch of them, which would make one object of
+ *                   those the merge matches, is refused
  * @param context    what it was read in: the mapping and runtime, the chain,
  *                   the JSON connections, and the constructed tree whose
  *                   instances it reads as inline rows. Every navigation
@@ -55,6 +58,7 @@ public record ClassSource(
         @com.legend.base.Nullable ClassSource over,
         String composedPrefix,
         @com.legend.base.Nullable String castGate,
+        boolean merged,
         StoreResolver.Context context) {
 
     /** The setId of a resolver-built UNION source (an operation-set union
@@ -73,16 +77,22 @@ public record ClassSource(
      * do not conform were made to RAISE by the chain's gate filter. */
     public ClassSource withCastGate(@com.legend.base.Nullable String gate) {
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, rowVar,
-                bindings, rowType, over, composedPrefix, gate, context);
+                bindings, rowType, over, composedPrefix, gate, merged, context);
     }
 
     ClassSource(String mappingFqn, String classFqn,
             @com.legend.base.Nullable String setId, TypedSpec pipeline,
             String rowVar, Map<String, TypedSpec> bindings,
             Type.RelationType rowType,
-            @com.legend.base.Nullable ClassSource over, StoreResolver.Context context) {
+            @com.legend.base.Nullable ClassSource over, boolean merged, StoreResolver.Context context) {
         this(mappingFqn, classFqn, setId, pipeline, rowVar, bindings,
-                rowType, over, "", null, context);
+                rowType, over, "", null, merged, context);
+    }
+
+    /** This source, some of whose rows are a merge operation's. */
+    ClassSource asMerged() {
+        return new ClassSource(mappingFqn, classFqn, setId, pipeline, rowVar,
+                bindings, rowType, over, composedPrefix, castGate, true, context);
     }
 
     /** A FLATTENED (re-rooted) source: this class's own physical columns
@@ -91,7 +101,7 @@ public record ClassSource(
      * (the depth leg, 2026-09-02). Empty on a root source. */
     public ClassSource withComposedPrefix(String prefix) {
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, rowVar,
-                bindings, rowType, over, prefix, castGate, context);
+                bindings, rowType, over, prefix, castGate, merged, context);
     }
 
     /** A source composed over no other (relational sets, synthesized
@@ -101,9 +111,9 @@ public record ClassSource(
             @com.legend.base.Nullable String setId,
             TypedSpec pipeline, String rowVar,
             Map<String, TypedSpec> bindings, Type.RelationType rowType,
-            StoreResolver.Context context) {
+            boolean merged, StoreResolver.Context context) {
         this(mappingFqn, classFqn, setId, pipeline, rowVar, bindings,
-                rowType, null, context);
+                rowType, null, merged, context);
     }
 
     /** The mapping that {@code step}, a navigate step of this source's pipeline, finds its target in: that of the

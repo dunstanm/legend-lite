@@ -37,7 +37,7 @@ Database types planned with it: H2.
 | `VAR_POP` | emulated | `h2Aggregate: VAR_POP` |  | 2 |
 | `MEDIAN` | emulated | `h2Aggregate: MEDIAN` |  | 6 |
 | `MODE` | emulated | `h2Aggregate: MODE` |  | 6 |
-| `STRING_AGG` | emulated | `h2Aggregate: STRING_AGG` |  | 506 |
+| `STRING_AGG` | emulated | `stringAgg` |  | 506 |
 | `LIST` | emulated | `by its operands: composed / …LIST` |  | 1 |
 | `QUANTILE_CONT` | emulated | `by its operands: …PERCENTILE_CONT / …QUANTILE_CONT` |  | 1 |
 | `QUANTILE_DISC` | emulated | `by its operands: …PERCENTILE_DISC / …QUANTILE_DISC` |  | 1 |
