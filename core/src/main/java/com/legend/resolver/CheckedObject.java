@@ -8,6 +8,7 @@ import com.legend.compiler.element.TypedConstraint;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.CompiledFunction;
 import com.legend.compiler.spec.typed.TypedGraphTree;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -61,7 +62,8 @@ record CheckedObject(Set<String> above, ConstraintReads added, boolean written, 
             if (inFull || read.contains(needs.get(i))) {
                 own.add(all.get(i));
             } else if (bare) {
-                throw new NotImplementedException("a checked graph fetch reaches '" + cs.classFqn()
+                throw new NotImplementedException(CatalogFeature.GRAPH_FETCH,
+                        "a checked graph fetch reaches '" + cs.classFqn()
                         + "' below an object of a class it is already inside, without what the constraint '"
                         + all.get(i).constraint().name() + "' reads");
             }
