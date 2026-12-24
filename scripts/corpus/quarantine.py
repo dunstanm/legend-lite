@@ -24,6 +24,8 @@ broken in one engine and correct in the other, so each harness carries its own l
 """
 from __future__ import annotations
 
+import nested
+
 # testable fqn -> (finding id, one-line reason)
 #
 # F6, the fan-out battery (94-fanout-services.pure). F5_TraderChildCounts was deliberately NOT quarantined until
@@ -456,6 +458,13 @@ ENGINE_QUARANTINE.update({
     "stress::CM_Union_ToOne_Back_Graph": ("F107", "a graph fetch through a union back to a class above it fails"),
     "stress::CM_Func_Enum_Kept": ("F108", "a filter on an enumeration column of a relation mapping fails"),
 })
+
+# F178 and F179 -- nested.py's: a projection over a JSON connection, and a query's filter over a chain above one.
+ENGINE_QUARANTINE.update({f"stress::{name}": ("F178", "a projection over a JSON model connection is refused")
+                          for name, _shape, _route, form in nested.services() if form != "graph"})
+ENGINE_QUARANTINE.update({
+    f"stress::NJ_{shape}_{route}": ("F179", "a query's filter over a model chain above JSON fails plan generation")
+    for shape in ("Where", "Where_Many") for route in ("Over", "Under")})
 
 # F29 -- a graph fetch returning exactly ONE row serializes `values` as a bare OBJECT
 # rather than a one-element ARRAY. Two rows produce an array from the same query shape, the

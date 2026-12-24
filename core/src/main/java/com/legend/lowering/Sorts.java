@@ -161,28 +161,37 @@ final class Sorts {
     /**
      * {@code sortBy(rel, key-lambda)} — ORDER BY over the lowered key
      * EXPRESSION (TypedSort is column-name-keyed; sortBy's key is a
-     * per-row lambda). Fold.sortFolds decides extend-vs-isolate, same as
-     * sort; the key expression resolves against the base select's row.
+     * per-row lambda). Over a sorted source it composes as {@link #sort}
+     * does, Pure's sort being stable: the source's keys follow as
+     * tie-breakers, in the one select while no row is cut from it.
      */
     static SqlSelect sortBy(Lowerer lw, TypedSortBy sb) {
         SqlSelect src = lw.relation(sb.source());
-        SqlSelect base = Fold.sortFolds(src) ? src : lw.isolate(src);
+        SqlSelect base = src.limit() == null && src.offset() == null ? src : isolateOrdered(lw, src);
         // One isolate retry on an unfoldable key ref (a computed projection
         // column): behind the subselect it is a plain output column.
-        SqlSelect fin1 = base;
         if (Resolution.attempt(() -> lw.scalar(LambdaBinding.last(sb.key()),
-                (v, name) -> lw.resolveOrThrow(fin1, name)))
+                (v, name) -> lw.resolveOrThrow(base, name)))
                 instanceof Resolution.Resolved r) {
-            // TDS/collection sortBy = the engine-drop-in surface: NO null
-            // placement (backend default), per the corpus expected values
-            return base.withOrderBy(List.of(
-                    new SqlSelect.SortKey(r.expr(), sb.ascending(), null, null)));
+            return sortedBy(base, r.expr(), sb.ascending());
         }
-        SqlSelect iso = lw.isolate(base);
-        SqlExpr key = lw.scalar(LambdaBinding.last(sb.key()),
-                (v, name) -> lw.resolveOrThrow(iso, name));
-        return iso.withOrderBy(List.of(
-                new SqlSelect.SortKey(key, sb.ascending(), null, null)));
+        SqlSelect iso = isolateOrdered(lw, base);
+        return sortedBy(iso, lw.scalar(LambdaBinding.last(sb.key()),
+                (v, name) -> lw.resolveOrThrow(iso, name)), sb.ascending());
+    }
+
+    /** {@code base} by {@code key}, then by the keys it had. */
+    private static SqlSelect sortedBy(SqlSelect base, SqlExpr key, boolean ascending) {
+        List<SqlSelect.SortKey> keys = new ArrayList<>();
+        // TDS/collection sortBy = the engine-drop-in surface: NO null
+        // placement (backend default), per the corpus expected values
+        keys.add(new SqlSelect.SortKey(key, ascending, null, null));
+        for (SqlSelect.SortKey k : base.orderBy()) {
+            if (keys.stream().noneMatch(had -> had.expr().equals(k.expr()))) {
+                keys.add(k);
+            }
+        }
+        return base.withOrderBy(keys);
     }
 
     private static SqlSelect sortOnto(SqlSelect base, TypedSort s, SqlSelect src) {
