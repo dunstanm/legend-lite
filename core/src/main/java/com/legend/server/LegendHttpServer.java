@@ -656,29 +656,44 @@ public class LegendHttpServer {
 
         @Override
         public void write(byte[] b, int off, int len) throws IOException {
-            OutputStream out = raw;
-            if (out == null) {
-                if (count + len <= held.length) {
-                    System.arraycopy(b, off, held, count, len);
-                    count += len;
-                    return;
-                }
-                // the answer goes: its headers, its length not stated, then what was held
-                head();
-                raw = exchange.stream(200);
-                out = raw;
-                out.write(held, 0, count);
-                count = 0;
+            if (raw == null && count + len <= held.length) {
+                System.arraycopy(b, off, held, count, len);
+                count += len;
+                return;
             }
-            out.write(b, off, len);
+            try {
+                OutputStream out = raw;
+                if (out == null) {
+                    // the answer goes: its headers, its length not stated, then what was held
+                    head();
+                    raw = exchange.stream(200);
+                    out = raw;
+                    out.write(held, 0, count);
+                    count = 0;
+                }
+                out.write(b, off, len);
+            } catch (IOException failed) {
+                throw gone(failed);
+            }
         }
 
         @Override
         public void flush() throws IOException {
             OutputStream out = raw;
             if (out != null) {
-                out.flush();
+                try {
+                    out.flush();
+                } catch (IOException failed) {
+                    throw gone(failed);
+                }
             }
+        }
+
+        /** The run marked stopped, its client gone: a run's control alone says why it stopped, and the transport's
+         *  watch never sees a client that only stalls, and may see one that left after this write has failed. */
+        private IOException gone(IOException failed) {
+            exchange.runControl().mark(com.legend.base.RunControl.Reason.GONE);
+            return failed;
         }
 
         @Override

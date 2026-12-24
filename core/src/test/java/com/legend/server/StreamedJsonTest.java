@@ -79,12 +79,7 @@ final class StreamedJsonTest {
     @DisplayName("lite's query/run in JSON: chunked over HTTP/1.1, held whole over HTTP/1.0, byte for byte the route's"
             + " answer in process, its run's id in its header")
     void litesJsonAnswer() throws IOException {
-        Map<String, Object> request = new LinkedHashMap<>();
-        request.put("model", model);
-        request.put("query", Json.parse(com.legend.door.Parse.lambdaJson(QUERY, false)));
-        request.put("runtime", "bench::RT");
-        request.put("format", "json");
-        String body = Json.toCompact(request);
+        String body = liteBody("json");
         LiteV1Api.Buffered held = new LiteV1Api.Buffered();
         LiteV1Api.Answer whole = held.answer(LiteV1Api.route(LiteV1Planning.API + "query/run", body,
                 ConnectionResolver.liteRunner(dir.toString()), LiteV1Api.Models.COMPILED, held));
@@ -203,6 +198,35 @@ final class StreamedJsonTest {
         } finally {
             failing.stop();
         }
+    }
+
+    @Test
+    @DisplayName("a client whose connection fails as its answer is written ends its run as a client gone, on both doors"
+            + " and in either format: never a defect")
+    void aFailedWriteOfTheAnswerIsTheClientGone() throws IOException {
+        LegendHttpServer routes = Call.server(null, dir.toString(), com.legend.edge.EdgeServer.UPSTREAM);
+        for (int takes : List.of(0, 100_000)) {
+            for (String format : List.of("json", "arrow")) {
+                Call.Answered lite = Call.sendTaking(takes, routes, "/api/lite/v1/query/run", liteBody(format));
+                String said = String.valueOf(lite.thrown());
+                assertEquals(Call.Outcome.CUT, lite.outcome(), format + ": " + said);
+                assertTrue(said.contains("(499)") && said.contains("\"kind\":\"gone\""), format + ": " + said);
+            }
+            Call.Answered engine = Call.sendTaking(takes, routes, "/api/pure/v1/execution/execute", engineBody(QUERY));
+            String said = String.valueOf(engine.thrown());
+            assertEquals(Call.Outcome.CUT, engine.outcome(), said);
+            assertTrue(said.contains("its client is gone"), said);
+        }
+    }
+
+    /** lite's {@code query/run} request for {@link #QUERY} over the bench's model, in {@code format}. */
+    private static String liteBody(String format) {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("model", model);
+        request.put("query", Json.parse(com.legend.door.Parse.lambdaJson(QUERY, false)));
+        request.put("runtime", "bench::RT");
+        request.put("format", format);
+        return Json.toCompact(request);
     }
 
     /** legend-engine's {@code execute} request for {@code query} over the bench's model. */
