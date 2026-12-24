@@ -349,6 +349,18 @@ public final class ClassSources {
         }
     }
 
+    /** Whether {@code source}'s rows are a merge operation's, its own or those it is composed over. */
+    boolean merges(ClassSource source) {
+        MappingDefinition mapping = ctx.findMapping(source.mappingFqn()).orElse(null);
+        if (mapping != null && findBinding(mapping, source.classFqn(), new LinkedHashSet<>())
+                instanceof MappingDefinition.ClassBinding.Operation op && op.merge()
+                && (source.setId() == null || source.setId().equals(ClassSource.UNION_SET_ID)
+                        || source.setId().equals(com.legend.model.SetId.of(op)))) {
+            return true;
+        }
+        return source.over() != null && merges(source.over());
+    }
+
     /** Whether {@code source} has the lines of the set {@code setId}: that set, one that extends it, or a union one of
      *  whose arms does. A source no set of the mapping gives, or a line's set it has not, is not judged. */
     private boolean hasLinesOf(ClassSource source, String setId, MappingDefinition mapping) {

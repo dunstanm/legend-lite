@@ -481,7 +481,8 @@ public final class MappingNormalizer {
                                         declaredPrimaryKeyColumns(cm),
                                         cm instanceof ClassMapping.Inheritance,
                                         ledger.operationMembers.getOrDefault(
-                                                ResolvedMapping.idOf(cm), List.of()))
+                                                ResolvedMapping.idOf(cm), List.of()),
+                            cm instanceof ClassMapping.Union merged && merged.merge())
                                 : new MappingDefinition.ClassBinding.Pure(
                                         cm.className(), cm.setId(),
                                         cm.extendsSetId(), /*root*/ false,
@@ -549,7 +550,8 @@ public final class MappingNormalizer {
                             declaredPrimaryKeyColumns(cm),
                             cm instanceof ClassMapping.Inheritance,
                             ledger.operationMembers.getOrDefault(
-                                    ResolvedMapping.idOf(cm), List.of()))
+                                    ResolvedMapping.idOf(cm), List.of()),
+                            cm instanceof ClassMapping.Union merged && merged.merge())
                     : new MappingDefinition.ClassBinding.Pure(
                             cm.className(), cm.setId(), cm.extendsSetId(),
                             cm.root(), fn.qualifiedName(),

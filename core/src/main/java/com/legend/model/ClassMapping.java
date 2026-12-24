@@ -448,13 +448,17 @@ public sealed interface ClassMapping permits ClassMapping.Relational,
      * member sets' extents. Synthesized as
      * {@code concatenate(project(set1), project(set2)) -> map(^Class(...))}
      * over the members' SHARED scalar properties.
+     *
+     * @param merge whether it is a merge operation: its extent is the union's, and a graph fetch, which would make one
+     *              object of the members' that its lambda matches, is refused
      */
     record Union(
             String className,
             @com.legend.base.Nullable String setId,
             @com.legend.base.Nullable String extendsSetId,
             boolean root,
-            List<String> memberSetIds) implements ClassMapping {
+            List<String> memberSetIds,
+            boolean merge) implements ClassMapping {
         public Union {
             Objects.requireNonNull(className, "Class name cannot be null");
             memberSetIds = memberSetIds == null ? List.of() : List.copyOf(memberSetIds);

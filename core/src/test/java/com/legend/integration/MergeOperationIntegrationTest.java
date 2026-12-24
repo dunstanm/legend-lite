@@ -1,0 +1,103 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.integration;
+
+import com.legend.exec.Sessions;
+import com.legend.testbackend.Fixture;
+import com.legend.testing.LaneFloor;
+import com.legend.testing.Lean;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** A class mapped by a merge operation over relational sets. */
+@org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
+class MergeOperationIntegrationTest {
+
+    private static final String MODEL = """
+            ###Pure
+            Class g::T { k: String[1]; a: String[0..1]; b: String[0..1]; }
+            Class g::Flat { k: String[1]; }
+
+            ###Relational
+            Database g::DB
+            (
+              Table A (K VARCHAR(9) PRIMARY KEY, A VARCHAR(9), B VARCHAR(9))
+              Table B (K VARCHAR(9) PRIMARY KEY, A VARCHAR(9), B VARCHAR(9))
+            )
+
+            ###Mapping
+            Mapping g::M
+            (
+              g::T[one]: Relational { ~mainTable [g::DB] A k: [g::DB] A.K, a: [g::DB] A.A }
+              g::T[two]: Relational { ~mainTable [g::DB] B k: [g::DB] B.K, b: [g::DB] B.B }
+              *g::T[all]: Operation
+              {
+                meta::pure::router::operations::merge_OperationSetImplementation_1__SetImplementation_MANY_
+                ([one, two], {x: g::T[1], y: g::T[1] | $x.k == $y.k})
+              }
+              *g::Flat: Pure { ~src g::T k: $src.k }
+            )
+
+            ###Connection
+            RelationalDatabaseConnection g::Conn { store: g::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+
+            ###Runtime
+            Runtime g::RT { mappings: [ g::M ]; connections: [ g::DB: [ c: g::Conn ] ]; }
+            """;
+
+    private static final Map<String, List<List<String>>> ROWS = Map.of(
+            "A", List.of(List.of("k1", "a1", "x"), Arrays.asList("k2", null, "x")),
+            "B", List.of(List.of("k1", "y", "b1"), List.of("k3", "y", "b3")));
+
+    private Sessions.Session connection;
+
+    @BeforeEach
+    void setUp() {
+        connection = LaneFloor.backend().openSession();
+        try (Fixture s = Fixture.on(connection)) {
+            s.seed(com.legend.Compiler.parseModel(MODEL).elements(), ROWS);
+        }
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (connection != null && !Sessions.closed(connection)) {
+            connection.close();
+        }
+    }
+
+    private String answer(String query) {
+        return Lean.run(MODEL, query, "g::RT", connection).rows().toString();
+    }
+
+    @Test
+    @DisplayName("its rows are its sets', each absent where its own set maps nothing")
+    void itsRowsAreItsSets() {
+        assertEquals("[[k1, a1, null], [k1, null, b1], [k2, null, null], [k3, null, b3]]", answer(
+                "g::T.all()->project([t|$t.k, t|$t.a, t|$t.b], ['k', 'a', 'b'])->sort([asc('k'), asc('b')])")
+                .replace("[k1, null, b1], [k1, a1, null]", "[k1, a1, null], [k1, null, b1]"));
+        assertEquals("[[k3]]", answer("g::T.all()->filter(t|$t.b == 'b3')->project([t|$t.k], ['k'])"));
+        assertEquals("[[k1], [k1], [k2], [k3]]", answer("g::Flat.all()->project([t|$t.k], ['k'])->sort(asc('k'))"));
+    }
+
+    @Test
+    @DisplayName("a graph fetch, which would make one object of those it matches, is refused")
+    void aGraphFetchIsRefused() {
+        for (String type : List.of("T", "Flat")) {
+            String refusal = String.valueOf(assertThrows(RuntimeException.class, () -> answer("g::" + type
+                    + ".all()->graphFetch(#{g::" + type + "{k}}#)->serialize(#{g::" + type + "{k}}#)")).getMessage());
+            assertTrue(refusal.contains("a merge operation merges"), refusal);
+        }
+    }
+}

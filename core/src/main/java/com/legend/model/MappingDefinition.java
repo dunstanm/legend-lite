@@ -358,13 +358,15 @@ public record MappingDefinition(
                 String functionFqn,
                 List<String> primaryKeyColumns,
                 boolean inheritance,
-                List<String> memberSetIds) implements ClassBinding {
+                List<String> memberSetIds,
+                boolean merge) implements ClassBinding {
             /** {@code memberSetIds}: the ARMS of the stack in member order —
              * the set ids the function's body concatenates (a set's own id,
              * or the class-derived id of a class-level set), recorded by
              * the synthesis that emitted the body so no reader walks the
              * body. An inheritance operation with ONE mapped member is
-             * that member's own synthesis (no stack): one id. */
+             * that member's own synthesis (no stack): one id. {@code merge}:
+             * a merge operation's ({@link ClassMapping.Union#merge}). */
             public Operation {
                 Objects.requireNonNull(classFqn, "classFqn");
                 Objects.requireNonNull(functionFqn, "functionFqn");
