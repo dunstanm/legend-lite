@@ -95,6 +95,39 @@ class SilentNetworkPostgresTest {
         }
     }
 
+    /** A connection lost under its query before the deadline (its server gone, a keepalive nothing answered) is the
+     *  environment's failure, told as one: not the query's, nor a stop's. */
+    @Test
+    void aRequestWhoseConnectionIsLostIsAnsweredAsTheEnvironmentsFailure() throws Exception {
+        Duration ample = Duration.ofMinutes(2);
+        Served.Carried carried = Served.on(LegendHttpServer.LITE, Transport.Listen.DEFAULT_STALL,
+                new Transport.Limits(PLACES, 4, 64L << 20, Duration.ofSeconds(1), ample));
+        try (SilentNetwork network = new SilentNetwork(EmbeddedPostgres.shared().port());
+                HttpClient client = HttpClient.newHttpClient();
+                Sessions.Session watching = TestBackends.of(DatabaseType.Postgres).openSession();
+                Fixture database = Fixture.on(watching);
+                Sessions.Session locking = TestBackends.of(DatabaseType.Postgres).openSession();
+                Fixture locks = Fixture.on(locking)) {
+            carried.server().start();
+            locks.execute("BEGIN");
+            locks.execute("LOCK TABLE " + TABLE + " IN ACCESS EXCLUSIVE MODE");
+            CompletableFuture<HttpResponse<String>> asked = client.sendAsync(ask(carried,
+                    one(database, "SELECT current_database()"), network.port(), ample),
+                    HttpResponse.BodyHandlers.ofString());
+            while (!asked.isDone() && one(database, "SELECT count(*) FROM pg_locks WHERE relation = '" + TABLE
+                    + "'::regclass AND NOT granted").equals("0")) {
+                Thread.sleep(10);
+            }
+            network.close();
+            HttpResponse<String> lost = asked.get();
+            locks.execute("ROLLBACK");
+            assertEquals(500, lost.statusCode(), lost.body());
+            assertEquals("internal", ((Json.Obj) Json.parse(lost.body())).getString("kind"), lost.body());
+        } finally {
+            carried.server().stop();
+        }
+    }
+
     /** The request answered once by a server of its own: a process's first run loads what every later one finds loaded,
      *  which on a busy machine takes longer than {@link #DEADLINE}. */
     private static void warmUp(HttpClient client, String database, int port) throws Exception {
