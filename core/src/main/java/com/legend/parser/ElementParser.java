@@ -2033,7 +2033,8 @@ public final class ElementParser implements TokenStreamCursor {
         List<List<String>> rows = new ArrayList<>();
         boolean first = true;
         for (String line : linesOf(body)) {
-            if (line.strip().isEmpty()) {
+            // a blank line under the columns is a row of one empty cell, as legend-engine's grammar has it
+            if (first && line.strip().isEmpty()) {
                 continue;
             }
             List<String> cells = csvCells(line);

@@ -31,7 +31,16 @@ class ServiceTestRelationRowsTest {
                         firms.FIRM:
                           CODE,NAME
                           A,Acme;
-                      }#; two | names() => (JSON) '[{"n":"Ann"},{"n":"Ray, Bob"}]'; ) }
+                      }#; two | names() => (JSON) '[{"n":"Ann"},{"n":"Ray, Bob"}]'; )
+              blankLines ( rd::DB: Relation #{ default.PERSON:
+
+            ID,NAME
+
+            1,Ann
+
+            2,Bob
+
+            ; }#; two | names() => (JSON) '[{"n":"Ann"},{"n":"Bob"}]'; ) }
             ###Data
             Data rd::Rows { Relation
                       #{
@@ -75,7 +84,19 @@ class ServiceTestRelationRowsTest {
                           CODE,NAME
                           A,Acme;
                       }# ]; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"name":"Ann","on":"2024-01-02","firm":"Acme"},{"id":2,"name":"Ray, Bob","on":"2024-02-03","firm":"Acme"}]'; }#; }# ]; },
-                    referred: { data: [ rd::DB: Reference #{ rd::Rows }# ]; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"name":"Ann","on":"2024-01-02","firm":"Acme"},{"id":2,"name":"Ray, Bob","on":"2024-02-03","firm":"Acme"}]'; }#; }# ]; }
+                    referred: { data: [ rd::DB: Reference #{ rd::Rows }# ]; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"name":"Ann","on":"2024-01-02","firm":"Acme"},{"id":2,"name":"Ray, Bob","on":"2024-02-03","firm":"Acme"}]'; }#; }# ]; },
+                    blankLines: { data: [ rd::DB: Relation
+                      #{
+                        default.PERSON:
+                          ID,NAME,ON_DAY,FIRM
+                          
+                          1,Ann,2024-01-02,A
+
+                          2,"Ray, Bob",2024-02-03,A;
+                        firms.FIRM:
+                          CODE,NAME
+                          A,Acme;
+                      }# ]; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"name":"Ann","on":"2024-01-02","firm":"Acme"},{"id":2,"name":"Ray, Bob","on":"2024-02-03","firm":"Acme"}]'; }#; }# ]; }
                   ];
                 }
               ]
@@ -168,6 +189,21 @@ class ServiceTestRelationRowsTest {
             CODE,NAME; }# ] ]
                 tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[]'; }#; }# ] } ] } ]
             }
+            Service rd::BlankTds
+            {
+              pattern: '/BlankTds'; documentation: '';
+              execution: Single { query: |rd::P.all()->project([x|$x.id, x|$x.name, x|$x.on, x|$x.firm], ['id','n','on','firm'])->sort([asc('id')]); mapping: rd::M; runtime: rd::R; }
+              testSuites: [ s: { data: [ connections: [ c: Relation #{ default.PERSON:
+            ID,NAME,ON_DAY
+
+            1,Ann,2024-01-02
+
+            2,Bob,2024-02-03;
+            firms.FIRM:
+            CODE,NAME
+            A,Acme; }# ] ]
+                tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"n":"Ann","on":"2024-01-02","firm":null},{"id":2,"n":"Bob","on":"2024-02-03","firm":null}]'; }#; }# ] } ] } ]
+            }
             Service rd::OwnLine
             {
               pattern: '/OwnLine'; documentation: '';
@@ -256,18 +292,17 @@ class ServiceTestRelationRowsTest {
 
     @Test
     void theRowsFillTheTables() {
-        String blank = ": refused by name: the test data's relation default.PERSON has a row of 0 cells under 3 columns";
         try (ServiceTestRunner runner = new ServiceTestRunner(Compiler.compileModel(MODEL),
                 () -> ServiceSessions.of(LaneFloor.backend()), ServiceTestRunner.Sessions.SHARED,
                 LaneFloor.backend().type())) {
-            assertEquals(List.of("rd::names.two", "rd::M.here", "rd::M.referred", "rd::Empty.t", "rd::Quoted.t",
+            assertEquals(List.of("rd::names.two", "rd::names.two", "rd::M.here", "rd::M.referred", "rd::M.blankLines", "rd::Empty.t", "rd::Quoted.t",
                     "rd::Referred.t", "rd::Wrong.t: a: $[1] expected {id=2, n=Ray, Bob, on=2024-02-03, firm=Acme} has"
                             + " no equal element in the actual array (nearest actual {id=2, n=null, on=2024-02-03,"
                             + " firm=null} differs: $[1].firm expected 'Acme', got null)",
                     "rd::ShortRow.t: refused by name: the test data's relation default.PERSON has a row of 2 cells under 3"
                             + " columns",
                     "rd::NoSchema.t: refused by name: the test data's relation PERSON is no schema and table",
-                    "rd::NoRows.t", "rd::OwnLine.t", "rd::BlankLast.t", "rd::BlankBetween.t" + blank, "rd::BlankFirst.t" + blank,
+                    "rd::NoRows.t", "rd::BlankTds.t", "rd::OwnLine.t", "rd::BlankLast.t", "rd::BlankBetween.t", "rd::BlankFirst.t",
                     "rd::Extra.t", "rd::ThreeParts.t"),
                     Own.model(MODEL).elements().stream().flatMap(e -> runner.run(e).stream())
                             .map(r -> r.testable() + "." + r.testId() + (r.pass() ? "" : ": " + r.reason())).toList());
