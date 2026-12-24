@@ -1827,6 +1827,7 @@ final class GraphEmission {
             String ownerFqn, TypedGraphTree node, TypedNewInstance ctor,
             StoreResolver.Context context, TypedSpec parentPipeline,
             @com.legend.base.Nullable TypedSpec otherwiseFallback) {
+        DocumentInstance.notWhole(ctor, node.property());
         var prop = ctx.findProperty(ownerFqn, node.property())
                 .orElseThrow(() -> new IllegalStateException(
                         "resolver bug: graph child '" + node.property()

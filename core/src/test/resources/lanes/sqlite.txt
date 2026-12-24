@@ -16,6 +16,7 @@
 # "cannot be cast to", the BE audit 2's S2).
 # 2026-12-23 (LookedUpValuesTest and LookedUpRowsTest, new): 2 lines -- SQLite answers a subquery of two rows with the first
 # of them, where DuckDB, H2 and the warehouses refuse it (docs/records/pricing-2026-12-20/spikes/BUGS.md 36).
+BindingMappingIntegrationTest#readsAnInheritedKey	measured 2026-12-24 (a key's JSON null, read as text, is the text 'null'): expected: <[[1, A-1, A-1, false], [2, null, null, true], [3, null, null, true]]> but was: <[[1, A-1, A-1, false], [2, null, NULL, false], [3, null, null, true]]>
 ClassWritesExecutionTest#anEmbeddedPropertysSubPropertiesAreItsColumns	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 ClassWritesExecutionTest#whatIsNotDirectIsRefusedByName	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 CypherDomainWritesTest#writesOnThePlatform	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'

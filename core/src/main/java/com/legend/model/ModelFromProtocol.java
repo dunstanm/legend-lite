@@ -223,7 +223,8 @@ public final class ModelFromProtocol {
             // includes and excludes, each a path joined by ","
             case Protocol.PBinding b -> new GenericSectionElementDefinition("ExternalFormat", "Binding",
                     b.qualifiedName(), Map.of(BINDING_INCLUDES, String.join(",", b.modelIncludes()),
-                            BINDING_EXCLUDES, String.join(",", b.modelExcludes())), null);
+                            BINDING_EXCLUDES, String.join(",", b.modelExcludes()),
+                            BINDING_CONTENT_TYPE, b.contentType()), null);
             case Protocol.PServiceStoreDefinition s -> carried("ServiceStore", "ServiceStore", s.qualifiedName());
             // the schemas and tables a relational mapper renames, by pointer (checked only: lite renames nothing yet)
             case Protocol.PRelationalMapper m -> new RelationalMapperDefinition(m.qualifiedName(),
@@ -270,6 +271,7 @@ public final class ModelFromProtocol {
     /** The field of a carried Binding that lists its model unit's includes, and its excludes (paths joined by ","). */
     public static final String BINDING_INCLUDES = "modelIncludes";
     public static final String BINDING_EXCLUDES = "modelExcludes";
+    public static final String BINDING_CONTENT_TYPE = "contentType";
 
     private static PackageableElement carried(String section, String kind, String qualifiedName) {
         return new GenericSectionElementDefinition(section, kind, qualifiedName, Map.of(), null);

@@ -949,6 +949,7 @@ final class Substitution {
                 var partial = embeddedPartialOf(
                         target.bindings().get(headPath.get(0)));
                 if (partial != null && predLeavesIn(pl, partial)) {
+                    DocumentInstance.notWhole(partial, headPath.get(0));
                     return rewriteEmbeddedExists(pl, partial);
                 }
             }
@@ -1383,7 +1384,7 @@ final class Substitution {
                 }
             }
             if (cur != null) {
-                return renameRowVar(cur);
+                return renameRowVar(DocumentInstance.notWhole(cur, path.get(path.size() - 1)));
             }
             // HEAD-JOIN + EMBEDDED TAIL ($p.employees.address.name — the
             // assoc TARGET maps 'address' as an embedded ctor): walk the
@@ -2545,7 +2546,7 @@ final class Substitution {
                             + target.classFqn() + "' is not mapped in mapping '"
                             + target.mappingFqn() + "'", target.classFqn());
                 }
-                return renameRowVar(leafExpr);
+                return renameRowVar(DocumentInstance.notWhole(leafExpr, leaf));
             }
             // OTHERWISE per-leaf dispatch (V1 §D.5): leaf in the embedded
             // partial => parent-alias read, no join; any other leaf =>

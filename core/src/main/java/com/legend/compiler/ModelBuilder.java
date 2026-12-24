@@ -205,6 +205,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             modelChainConnections = new java.util.LinkedHashMap<>();
     /** Each binding's model unit: its includes and its excludes, each paths joined by "," ({@link #bindingClasses}). */
     private final Map<String, String[]> bindingUnits = new java.util.HashMap<>();
+    /** The bindings whose content is JSON. */
+    private final java.util.Set<String> jsonBindings = new java.util.HashSet<>();
     /** The persistences and persistence contexts ({@code ###Persistence}), in registration order: checked by the
      *  model's integrity pass. */
     private final Map<String, com.legend.model.PersistenceDefinition> persistences = new java.util.LinkedHashMap<>();
@@ -471,6 +473,10 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                         bindingUnits.put(ge.qualifiedName(), new String[] {
                                 ge.fields().get(com.legend.model.ModelFromProtocol.BINDING_INCLUDES),
                                 ge.fields().getOrDefault(com.legend.model.ModelFromProtocol.BINDING_EXCLUDES, "")});
+                    }
+                    if ("Binding".equals(ge.kind()) && "application/json".equals(
+                            ge.fields().get(com.legend.model.ModelFromProtocol.BINDING_CONTENT_TYPE))) {
+                        jsonBindings.add(ge.qualifiedName());
                     }
                 }
                 case FunctionDefinition fd -> appendFunction(fd);
@@ -1410,6 +1416,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** Whether {@code fqn} names a binding ({@code ###ExternalFormat}). */
     public boolean isBinding(String fqn) {
         return "Binding".equals(sectionElementKinds.get(fqn));
+    }
+
+    /** Whether {@code fqn} names a binding whose content is JSON. */
+    public boolean isJsonBinding(String fqn) {
+        return jsonBindings.contains(fqn);
     }
 
     /** The classes binding {@code fqn}'s model unit holds (legend-engine's meta::pure::model::unit::resolve): each
