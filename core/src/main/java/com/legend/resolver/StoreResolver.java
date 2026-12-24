@@ -276,6 +276,7 @@ public final class StoreResolver {
             }
             stmt = SubQueryLift.lift(stmt, context, letBindings, this::storeRooted, this::nested);
             out.add(ObjectReferenceDecode.rewrite(resolveNode(stmt, context), ctx, sources));
+            corrSubs.refuseTypeTestsOfUnsaidRows(stmt);
         }
         for (int i = 0; i < out.size(); i++) {
             out.set(i, onFormPass(out.get(i), callees.and()));

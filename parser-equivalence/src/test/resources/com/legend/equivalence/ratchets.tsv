@@ -434,6 +434,8 @@ own_corpus.matched:src/test/java/com/legend/integration/UserFunctionIntegrationT
 
 own_corpus.matched:src/test/java/com/legend/integration/VariantIntegrationTest.java	5
 
+own_corpus.matched:src/test/java/com/legend/integration/WhenSubTypeIntegrationTest.java	14
+
 own_corpus.matched:src/test/java/com/legend/integration/WindowFunctionTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/WritePlansH2Test.java	3

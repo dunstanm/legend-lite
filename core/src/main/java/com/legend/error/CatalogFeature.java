@@ -23,7 +23,8 @@ public enum CatalogFeature {
     DERIVED_PROPERTY("q-derived-property"),
     GRAPH_FETCH("q-graph-fetch"),
     SEVERAL_SETS("u2-router-union"),
-    MERGE("u4-merge-operation");
+    MERGE("u4-merge-operation"),
+    POLYMORPHIC_QUERY("u9-polymorphic-query-subtype-over-inheritance");
 
     private final String id;
 
