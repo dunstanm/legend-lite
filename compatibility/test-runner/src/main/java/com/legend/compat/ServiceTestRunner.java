@@ -449,7 +449,7 @@ public final class ServiceTestRunner implements AutoCloseable {
         for (Protocol.PStoreTestData d : test.storeTestData()) {
             Protocol.PEmbeddedDataValue data = d.data();
             if (data != null) {
-                addProvision(provisions, List.of(d.store().path()), data, null);
+                addProvision(provisions, List.of(d.store().path()), data);
             }
         }
         if (provisions.isEmpty()) {
@@ -492,7 +492,7 @@ public final class ServiceTestRunner implements AutoCloseable {
                 throw new Refused("the suite gives data to " + d.storePath() + ", which the function's runtime " + named
                         + " does not bind");
             }
-            addProvision(provisions, List.of(d.storePath()), d.data(), named);
+            addProvision(provisions, List.of(d.storePath()), d.data());
         }
         if (!provisions.documents().isEmpty()) {
             // the function's own from() names the runtime whose documents its classes are read from
@@ -703,7 +703,11 @@ public final class ServiceTestRunner implements AutoCloseable {
                 List<String> stores = connections.get(cd.id());
                 if (stores != null) {
                     given.add(cd.id());
-                    addProvision(out, stores, cd.data(), runtime.qualifiedName());
+                    if (stores.contains(MODEL_STORE)) {
+                        out.documents().add(document(cd, runtime));
+                    } else {
+                        addProvision(out, stores, cd.data());
+                    }
                 }
             }
             connections.forEach((id, stores) -> {
@@ -718,16 +722,21 @@ public final class ServiceTestRunner implements AutoCloseable {
             }
         }
         if (data.serviceTestData() != null) {
+            int documents = out.documents().size();
             for (Protocol.PServiceTestSuite.PResolverData rd : data.serviceTestData()) {
                 if (rd.data() != null) {
-                    addProvision(out, List.of(rd.elementPath()), rd.data(), runtime.qualifiedName());
+                    addProvision(out, List.of(rd.elementPath()), rd.data());
                 } else {
                     // referenceDataResolver: the element's own resolvers name the stores
                     DataDefinition dd = ctx.findData(rd.elementPath()).orElseThrow(
                             () -> new Skip("data element '" + rd.elementPath()
                                     + "' is not in the model"));
-                    addResolvers(out, dd, runtime.qualifiedName());
+                    addResolvers(out, dd);
                 }
+            }
+            if (out.documents().size() != documents) {
+                throw new Refused("the suite gives the model store data by the store, not by the connection of runtime '"
+                        + runtime.qualifiedName() + "' that reads it");
             }
         }
         return out;
@@ -747,7 +756,7 @@ public final class ServiceTestRunner implements AutoCloseable {
         return out;
     }
 
-    private void addResolvers(Given out, DataDefinition dd, @com.legend.base.Nullable String runtime) {
+    private void addResolvers(Given out, DataDefinition dd) {
         if (dd.body().resolvers().isEmpty()) {
             throw new Skip("data element '" + dd.qualifiedName()
                     + "' names no store to provision (no resolvers)");
@@ -757,17 +766,15 @@ public final class ServiceTestRunner implements AutoCloseable {
                 DataDefinition inner = ctx.findData(r.elementPointer().path()).orElseThrow(
                         () -> new Skip("data element '" + r.elementPointer().path()
                                 + "' is not in the model"));
-                addResolvers(out, inner, runtime);
+                addResolvers(out, inner);
             } else {
-                addProvision(out, List.of(r.elementPointer().path()), r.data(), runtime);
+                addProvision(out, List.of(r.elementPointer().path()), r.data());
             }
         }
     }
 
-    /** Resolves references down to a concrete value and records it; {@code runtime}, the one whose model connection a
-     *  bare document is for. */
-    private void addProvision(Given out, List<String> stores, Protocol.PEmbeddedDataValue v,
-            @com.legend.base.Nullable String runtime) {
+    /** Resolves references down to a concrete value and records it. */
+    private void addProvision(Given out, List<String> stores, Protocol.PEmbeddedDataValue v) {
         Protocol.PEmbeddedDataValue value = v;
         while (value instanceof Protocol.PDataReference ref) {
             String path = ref.dataElement().path();
@@ -775,7 +782,7 @@ public final class ServiceTestRunner implements AutoCloseable {
                     () -> new Skip("data element '" + path + "' is not in the model"));
             if (dd.body().value() == null) {
                 // a resolver-form element: its own store keys apply
-                addResolvers(out, dd, runtime);
+                addResolvers(out, dd);
                 return;
             }
             value = dd.body().value();
@@ -784,15 +791,6 @@ public final class ServiceTestRunner implements AutoCloseable {
         // was a skip): a store's relational rows and the model store's documents are provisioned; the rest is a feature
         // not implemented yet, by name
         String feature = "a service test's data for the store " + String.join(", ", stores);
-        if (stores.contains(MODEL_STORE) && value instanceof Protocol.PExternalFormatData document) {
-            List<JsonModelConnection> bound = ctx.jsonConnections(runtime);
-            if (bound.size() != 1) {
-                throw new Refused("the test's document is for the runtime's one JSON connection, and " + runtime
-                        + " binds " + bound.size());
-            }
-            out.documents().add(read(bound.get(0).className(), document, feature));
-            return;
-        }
         if (stores.contains(MODEL_STORE) && value instanceof Protocol.PModelStoreData models) {
             for (Protocol.PModelData m : models.modelData()) {
                 if (!(m instanceof Protocol.PModelEmbeddedData e)) {
@@ -821,6 +819,17 @@ public final class ServiceTestRunner implements AutoCloseable {
             }
         }
         out.tables().add(new Provision(stores, csv));
+    }
+
+    /** The document {@code given} is, for the class {@code runtime}'s one JSON connection reads. */
+    private JsonModelConnection document(Protocol.PServiceTestSuite.PSuiteConnData given, RuntimeDefinition runtime) {
+        List<JsonModelConnection> bound = ctx.jsonConnections(runtime.qualifiedName());
+        if (bound.size() != 1) {
+            throw new Refused("the test's document is for the runtime's one JSON connection, and "
+                    + runtime.qualifiedName() + " binds " + bound.size());
+        }
+        String feature = "a service test's data for the store " + MODEL_STORE;
+        return read(bound.get(0).className(), document(given.data(), feature), feature);
     }
 
     /** {@code value}, or the data element it refers to, as the one document it is. */
@@ -1179,6 +1188,6 @@ public final class ServiceTestRunner implements AutoCloseable {
      *  (composed here from the product's {@code EmbeddedDataKinds.name}: the edge audit's J40 delete, 2026-11-18). */
     private static String notImplemented(Protocol.PEmbeddedDataValue value, String feature) {
         return feature + ": " + com.legend.protocol.EmbeddedDataKinds.name(value) + " data is not implemented yet"
-                + " (legend-lite loads a relational store's CSV rows alone; census M17)";
+                + " (legend-lite loads a relational store's CSV rows and a model store's JSON alone; census M17)";
     }
 }
