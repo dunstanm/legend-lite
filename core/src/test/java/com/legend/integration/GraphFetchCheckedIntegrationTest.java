@@ -46,9 +46,9 @@ class GraphFetchCheckedIntegrationTest {
             s.execute("CREATE TABLE T_FIRM (ID INTEGER PRIMARY KEY, LEGAL_NAME VARCHAR(100))");
             s.execute("CREATE TABLE T_PERSON (ID INTEGER PRIMARY KEY, FIRST_NAME VARCHAR(100),"
                     + " LAST_NAME VARCHAR(100), FIRM_ID INTEGER)");
-            s.execute("INSERT INTO T_FIRM VALUES (1, 'Dupes'), (2, 'Clean'), (3, 'Empty')");
+            s.execute("INSERT INTO T_FIRM VALUES (1, 'Dupes'), (2, 'Clean'), (3, 'Empty'), (4, 'Mono')");
             s.execute("INSERT INTO T_PERSON VALUES (1, 'Ann', 'Smith', 1), (2, 'Ann', 'Smith', 1),"
-                    + " (3, 'Bob', 'Jones', 1), (4, 'Ann', 'Smith', 2), (5, 'Ann', 'Stone', 2)");
+                    + " (3, 'Bob', 'Jones', 1), (4, 'Ann', 'Smith', 2), (5, 'Ann', 'Stone', 2), (6, 'Cher', NULL, 4)");
             // NESTED constraints: persons -> firm (to-one) -> addresses (to-many)
             s.execute("CREATE TABLE T_NFIRM (ID INTEGER PRIMARY KEY, LEGAL_NAME VARCHAR(100))");
             s.execute("CREATE TABLE T_NPERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(100),"
@@ -350,5 +350,114 @@ class GraphFetchCheckedIntegrationTest {
                 "an empty to-many property is Pure's []: " + json);
         assertTrue(json.contains("\"legalName\":\"Good Firm\",\"addresses\":[{\"street\":\"Main St\"}"),
                 "a to-many property's elements in order: " + json);
+    }
+
+    private static final String REACHED_MODEL = FIRM_MODEL.replace(
+            FIRM_MODEL.substring(FIRM_MODEL.indexOf("Class test::Person"), FIRM_MODEL.indexOf("###Relational")), """
+            Class test::Person
+            [
+              notBob: $this.firstName != 'Bob',
+              notOfClean: $this.firm.legalName != 'Clean'
+            ]
+            { firstName: String[1]; lastName: String[0..1]; }
+            Class test::Named [ named: ($this.legalName != 'Dupes') && ($this.id > 0) ] { id: Integer[1]; legalName: String[1]; }
+            Class test::Firm extends test::Named
+            [
+              someAnn: $this.employees->exists(e|$e.firstName == 'Ann'),
+              allSmith: $this.employees->forAll(row|$row.lastName == 'Smith'),
+              staffed: $this.employees->size() > 0,
+              oneOfItsName: $this.employees->filter(e|$e.lastName != $this.legalName)->count() == 2,
+              noneOfItsName: !$this.employees->exists(row|$row.lastName == $this.legalName),
+              allKnown: $this.employees->forAll(e|$e.lastName->toOne()->length() > 3)
+            ]
+            { }
+            Association test::Employment { firm: test::Firm[1]; employees: test::Person[*]; }
+            """)
+            .replace("""
+            LEGAL_NAME,
+                    employees: [store::FDB] @FirmPerson
+                }""", """
+            LEGAL_NAME,
+                    id: [store::FDB] T_FIRM.ID
+                }
+                test::Employment: Relational
+                {
+                    AssociationMapping ( firm: [store::FDB] @FirmPerson, employees: [store::FDB] @FirmPerson )
+                }""");
+
+    /** Each object's defects, {@code id@path}, {@code ?} after an id for one that could not be evaluated. */
+    private String defects(String model, String runtime, String root, String tree) {
+        String t = "#{" + root + " {" + tree + "}}#";
+        String json = Lean.run(model, root + ".all()->graphFetchChecked(" + t + ")->serialize(" + t + ")", runtime, conn)
+                .json();
+        StringBuilder out = new StringBuilder();
+        for (Object o : (java.util.List<?>) com.legend.sql.Json.parse(json)) {
+            java.util.Map<?, ?> object = (java.util.Map<?, ?>) o;
+            out.append(((java.util.Map<?, ?>) object.get("value")).values().iterator().next()).append(':');
+            for (Object d : (java.util.List<?>) object.get("defects")) {
+                java.util.Map<?, ?> defect = (java.util.Map<?, ?>) d;
+                out.append(' ').append(defect.get("id"))
+                        .append(((String) defect.get("message")).startsWith("Unable to evaluate") ? "?" : "");
+                String sep = "@";
+                for (Object n : (java.util.List<?>) defect.get("path")) {
+                    java.util.Map<?, ?> hop = (java.util.Map<?, ?>) n;
+                    out.append(sep).append(hop.get("propertyName"))
+                            .append(hop.get("index") == null ? "" : "[" + hop.get("index") + "]");
+                    sep = ".";
+                }
+            }
+            out.append('\n');
+        }
+        return out.toString();
+    }
+
+    /** A constraint may ask of a to-many property (exists, forAll, size, a filter that reads the object too), and the
+     *  objects it so reaches are checked though the query does not fetch them. The answers are legend-engine's. */
+    @Test
+    void aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn() {
+        assertEquals("""
+                Dupes: named allSmith oneOfItsName notBob@employees[2]
+                Clean: allSmith notOfClean@employees[0] notOfClean@employees[1]
+                Empty: someAnn staffed oneOfItsName
+                Mono: someAnn allSmith oneOfItsName allKnown?
+                """, defects(REACHED_MODEL, "test::FRT", "test::Firm", "legalName"));
+    }
+
+    /** A class met again on the way down is checked only by what is read of it anyway: a firm's other employees by
+     *  their names, not by their firm. */
+    @Test
+    void aClassMetAgainIsCheckedByWhatWasReadOfIt() {
+        assertEquals("""
+                Ann: named@firm allSmith@firm oneOfItsName@firm notBob@firm.employees[2]
+                Ann: named@firm allSmith@firm oneOfItsName@firm notBob@firm.employees[2]
+                Bob: notBob named@firm allSmith@firm oneOfItsName@firm notBob@firm.employees[2]
+                Ann: notOfClean allSmith@firm
+                Ann: notOfClean allSmith@firm
+                Cher: someAnn@firm allSmith@firm oneOfItsName@firm allKnown?@firm
+                """, defects(REACHED_MODEL, "test::FRT", "test::Person", "firstName"));
+    }
+
+    /** An object that is not there is not checked, and what a constraint reads of it is nothing. */
+    @Test
+    void anAbsentObjectHasNoDefects() {
+        String model = NESTED_MODEL.replace("hasName: $this.name != ''", """
+                hasName: $this.name != '',
+                  firmNamed: $this.firm.legalName != '',
+                  streets: $this.firm.addresses->forAll(a|$a.street != '')""");
+        assertEquals("""
+                Ann: streets hasStreet@firm.addresses[1]
+                Bob: firmNamed named@firm
+                Cid:
+                """, defects(model, "test::NRT", "test::Person", "name"));
+    }
+
+    /** What legend-engine checks in a way of its own is refused, never answered without its defects. */
+    @Test
+    void aReachNotDoneIsRefusedByName() {
+        String shared = REACHED_MODEL.replace("notBob: $this.firstName != 'Bob',",
+                "notBob: $this.firstName != 'Bob', twice: $this.firm.employees->exists(e|$e.firm.legalName == 'x'),");
+        assertTrue(org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.NotImplementedException.class,
+                () -> defects(shared, "test::FRT", "test::Person", "firstName")).getMessage()
+                .startsWith("a checked graph fetch reaches 'test::Firm' below an object of a class it is already"));
     }
 }

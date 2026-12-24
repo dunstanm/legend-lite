@@ -1863,6 +1863,16 @@ public final class Lowerer {
         }
         List<SqlExpr.CheckedDefects.Hoist> hoists = new ArrayList<>();
         for (var child : g.nested()) {
+            if (child.defectsOnly()) {
+                enclosing.push(own);
+                try {
+                    CheckedEnvelope.childTerm(fr, serializeGraph(child.node(), false),
+                            child, hoists, this::nextAlias, List.of());
+                } finally {
+                    enclosing.pop();
+                }
+                continue;
+            }
             kv.add(new SqlExpr.StringLit(child.property()));
             if (child.node().arrayWrap()) {
                 arrayProps.add(child.property());

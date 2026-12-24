@@ -3194,7 +3194,9 @@ public final class StoreResolver {
         if (tree != null) {
             // GRAPH terminal: LEAF paths feed slot demand; class-typed
             // children correlate — buildGraphNode materializes them
-            InnerDemand.treeDemandPaths(tree, cs0, ctx, projectionPaths);
+            InnerDemand.treeDemandPaths(!checkedEnvelope ? tree : new GraphEmission(ctx, sources, assocMaterial,
+                    temporal, this::dispatch, () -> freshVarCounter++).readOfRoot(cs0.classFqn(), tree),
+                    cs0, ctx, projectionPaths);
         } else {
             for (TypedLambda fn : terminalLambdas(top)) {
                 for (TypedSpec b : fn.body()) {
