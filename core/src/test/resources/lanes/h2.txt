@@ -161,6 +161,8 @@ PricingValuesTest#theBookGainsWhatQuantLibSaysForABasisPointOnEachPoint	measured
 PricingValuesTest#theBookIsWorthWhatQuantLibSays	measured 2026-12-22: UNNEST reached a dialect without an unnest placement
 RelationApiIntegrationTest$SelectProjectTests#testProjectStructArrayCrossProduct	measured 2026-10-29: Should use UNNEST for array access ==> expected: <true> but was: <false>
 RelationApiIntegrationTest$SelectProjectTests#testProjectStructArrayWithEmptyArray	measured 2026-10-29: Should use LEFT JOIN LATERAL for empty array support ==> expected: <true> but was: <false>
+ScalarFunctionIntegrationTest#anEnumerationValuesNameInsideALambda	measured 2026-12-24: UNNEST reached a dialect without an unnest placement
+ScalarFunctionIntegrationTest#anIfWithAListOnOneSideIsAList	measured 2026-12-24: UNNEST reached a dialect without an unnest placement
 ScalarFunctionIntegrationTest#testBitAnd	measured 2026-10-29: BIT_AND reached a dialect without bit-op support
 ScalarFunctionIntegrationTest#testBitOr	measured 2026-10-29: BIT_OR reached a dialect without bit-op support
 ScalarFunctionIntegrationTest#testBitShiftLeft	measured 2026-10-29: BIT_SHIFT_LEFT reached a dialect without bit-op support
