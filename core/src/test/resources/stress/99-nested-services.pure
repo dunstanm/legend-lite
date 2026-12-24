@@ -1974,6 +1974,12 @@ JsonModelConnection nested::Json
    url: 'data:application/json,[{"id":1,"main":{"name":"M","code":"m1","city":"Oslo","staff":[{"who":"Ann","age":41},{"who":"Bo","age":25}]},"firms":[{"name":"F","code":"f1","city":"Rome","staff":[{"who":"Cy","age":52},{"who":"Di","age":30}]},{"name":"G","code":"g1","city":"Oslo","staff":[]},{"name":"H","code":"h1","city":"Rome","staff":[{"who":"Ed","age":38}]}]},{"id":2,"main":{"name":"G","code":"g2","city":"Bonn","staff":[]},"firms":[]},{"id":3,"firms":[{"name":"H","code":"h2","city":"Rome","staff":[{"who":null,"age":61}]}]},{"id":4,"main":null,"firms":[{"name":"F","code":"f2","city":"Bonn","staff":[{"who":"Flo","age":null}]}]},{"id":5,"main":{"name":null,"code":"n1","city":"Rome","staff":[{"who":"Gus","age":33}]},"firms":[{"code":"n2","city":"Oslo","staff":[]}]},{"id":6,"main":{"name":"K","code":"k1","city":"Bonn","staff":[{"who":"Hal","age":47}]}},{"id":7,"main":{"name":"T","code":"t1","city":"Oslo","staff":[{"who":"Ivy","age":29}]},"firms":[{"name":"F","code":"f3","city":"Rome","staff":[{"who":"Jo","age":44}]}]},{"id":7,"main":{"name":"T","code":"t1","city":"Oslo","staff":[{"who":"Ivy","age":29}]},"firms":[{"name":"F","code":"f3","city":"Rome","staff":[{"who":"Jo","age":44}]}]},{"id":8,"firms":[{"name":"P","code":"p1","city":"Bonn","staff":[{"who":"Kay","age":36}]},{"name":"P","code":"p1","city":"Bonn","staff":[{"who":"Kay","age":36}]}]}]';
 }
 
+JsonModelConnection nested::Other
+{
+   class: nested::src::Group;
+   url: 'data:application/json,[{"id":99,"main":{"name":"Z","code":"z1","city":"Oslo","staff":[{"who":"Zed","age":50}]},"firms":[{"name":"Z","code":"z2","city":"Oslo","staff":[{"who":"Zoe","age":51}]}]}]';
+}
+
 ###Data
 Data nested::Records
 {
@@ -1987,6 +1993,18 @@ Data nested::Records
 ###Runtime
 
 Runtime nested::run::One_direct
+{
+   mappings: [ nested::map::One_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::One_held
 {
    mappings: [ nested::map::One_direct ];
    connections:
@@ -2043,6 +2061,18 @@ Runtime nested::run::One_Deep_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::One_Deep_held
+{
+   mappings: [ nested::map::One_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -2087,6 +2117,18 @@ Runtime nested::run::One_Deep_under
 }
 
 Runtime nested::run::Many_direct
+{
+   mappings: [ nested::map::Many_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Many_held
 {
    mappings: [ nested::map::Many_direct ];
    connections:
@@ -2143,6 +2185,18 @@ Runtime nested::run::Many_Deep_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Many_Deep_held
+{
+   mappings: [ nested::map::Many_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -2187,6 +2241,18 @@ Runtime nested::run::Many_Deep_under
 }
 
 Runtime nested::run::Both_direct
+{
+   mappings: [ nested::map::Both_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Both_held
 {
    mappings: [ nested::map::Both_direct ];
    connections:
@@ -2243,6 +2309,18 @@ Runtime nested::run::Computed_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_held
+{
+   mappings: [ nested::map::Computed_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -2287,6 +2365,18 @@ Runtime nested::run::Computed_under
 }
 
 Runtime nested::run::Computed_One_direct
+{
+   mappings: [ nested::map::Computed_One_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_One_held
 {
    mappings: [ nested::map::Computed_One_direct ];
    connections:
@@ -2343,6 +2433,18 @@ Runtime nested::run::Computed_Absent_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_Absent_held
+{
+   mappings: [ nested::map::Computed_Absent_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -2387,6 +2489,18 @@ Runtime nested::run::Computed_Absent_under
 }
 
 Runtime nested::run::LineFilter_direct
+{
+   mappings: [ nested::map::LineFilter_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::LineFilter_held
 {
    mappings: [ nested::map::LineFilter_direct ];
    connections:
@@ -2443,6 +2557,18 @@ Runtime nested::run::LineFilter_Deep_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::LineFilter_Deep_held
+{
+   mappings: [ nested::map::LineFilter_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -2487,6 +2613,18 @@ Runtime nested::run::LineFilter_Deep_under
 }
 
 Runtime nested::run::ChildFilter_direct
+{
+   mappings: [ nested::map::ChildFilter_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_held
 {
    mappings: [ nested::map::ChildFilter_direct ];
    connections:
@@ -2543,6 +2681,18 @@ Runtime nested::run::ChildFilter_One_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_One_held
+{
+   mappings: [ nested::map::ChildFilter_One_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -2587,6 +2737,18 @@ Runtime nested::run::ChildFilter_One_under
 }
 
 Runtime nested::run::ChildFilter_Deep_direct
+{
+   mappings: [ nested::map::ChildFilter_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_Deep_held
 {
    mappings: [ nested::map::ChildFilter_Deep_direct ];
    connections:
@@ -2643,6 +2805,18 @@ Runtime nested::run::RootFilter_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_held
+{
+   mappings: [ nested::map::RootFilter_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -2687,6 +2861,18 @@ Runtime nested::run::RootFilter_under
 }
 
 Runtime nested::run::RootFilter_Many_direct
+{
+   mappings: [ nested::map::RootFilter_Many_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Many_held
 {
    mappings: [ nested::map::RootFilter_Many_direct ];
    connections:
@@ -2743,6 +2929,18 @@ Runtime nested::run::RootFilter_Empty_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Empty_held
+{
+   mappings: [ nested::map::RootFilter_Empty_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -2787,6 +2985,18 @@ Runtime nested::run::RootFilter_Empty_under
 }
 
 Runtime nested::run::Size_direct
+{
+   mappings: [ nested::map::Size_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Size_held
 {
    mappings: [ nested::map::Size_direct ];
    connections:
@@ -2843,6 +3053,18 @@ Runtime nested::run::Size_Filtered_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Filtered_held
+{
+   mappings: [ nested::map::Size_Filtered_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -2887,6 +3109,18 @@ Runtime nested::run::Size_Filtered_under
 }
 
 Runtime nested::run::Size_Child_direct
+{
+   mappings: [ nested::map::Size_Child_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Child_held
 {
    mappings: [ nested::map::Size_Child_direct ];
    connections:
@@ -2943,6 +3177,18 @@ Runtime nested::run::Size_Deep_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Deep_held
+{
+   mappings: [ nested::map::Size_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -2987,6 +3233,18 @@ Runtime nested::run::Size_Deep_under
 }
 
 Runtime nested::run::Value_direct
+{
+   mappings: [ nested::map::Value_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Value_held
 {
    mappings: [ nested::map::Value_direct ];
    connections:
@@ -3043,6 +3301,18 @@ Runtime nested::run::Value_Computed_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Value_Computed_held
+{
+   mappings: [ nested::map::Value_Computed_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -3087,6 +3357,18 @@ Runtime nested::run::Value_Computed_under
 }
 
 Runtime nested::run::Values_direct
+{
+   mappings: [ nested::map::Values_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Values_held
 {
    mappings: [ nested::map::Values_direct ];
    connections:
@@ -3143,6 +3425,18 @@ Runtime nested::run::Values_Deep_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Deep_held
+{
+   mappings: [ nested::map::Values_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -3187,6 +3481,18 @@ Runtime nested::run::Values_Deep_under
 }
 
 Runtime nested::run::Values_Joined_direct
+{
+   mappings: [ nested::map::Values_Joined_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Joined_held
 {
    mappings: [ nested::map::Values_Joined_direct ];
    connections:
@@ -3243,6 +3549,18 @@ Runtime nested::run::Values_Main_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Main_held
+{
+   mappings: [ nested::map::Values_Main_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -3293,6 +3611,18 @@ Runtime nested::run::Values_Sorted_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Sorted_held
+{
+   mappings: [ nested::map::Values_Sorted_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -3337,6 +3667,18 @@ Runtime nested::run::Values_Sorted_under
 }
 
 Runtime nested::run::RootFilter_Deep_direct
+{
+   mappings: [ nested::map::RootFilter_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Deep_held
 {
    mappings: [ nested::map::RootFilter_Deep_direct ];
    connections:
@@ -3412,6 +3754,18 @@ Runtime nested::run::First_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::First_held
+{
+   mappings: [ nested::map::First_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -3456,6 +3810,18 @@ Runtime nested::run::First_under
 }
 
 Runtime nested::run::Where_direct
+{
+   mappings: [ nested::map::Where_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Where_held
 {
    mappings: [ nested::map::Where_direct ];
    connections:
@@ -3512,6 +3878,18 @@ Runtime nested::run::Where_Many_direct
    [
       ModelStore:
          [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Where_Many_held
+{
+   mappings: [ nested::map::Where_Many_direct ];
+   connections:
+   [
+      ModelStore:
+         [
             json: nested::Json
          ]
    ];
@@ -3551,6 +3929,44 @@ Runtime nested::run::Where_Many_under
                   }
                }#,
             json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::One_over_given
+{
+   mappings: [ nested::map::One_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::One_under_given
+{
+   mappings: [ nested::map::One_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::One_under_First ];
+                  }
+               }#,
+            json: nested::Other
          ]
    ];
 }
@@ -3809,7 +4225,7 @@ Service stress::NJ_One_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, main { name } } }#)->serialize(#{ nested::to::Group { id, main { name } } }#);
       mapping: nested::map::One_direct;
-      runtime: nested::run::One_direct;
+      runtime: nested::run::One_held;
    }
    testSuites:
    [
@@ -4164,7 +4580,7 @@ Service stress::NJ_One_Deep_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, main { name, staff { who } } } }#)->serialize(#{ nested::to::Group { id, main { name, staff { who } } } }#);
       mapping: nested::map::One_Deep_direct;
-      runtime: nested::run::One_Deep_direct;
+      runtime: nested::run::One_Deep_held;
    }
    testSuites:
    [
@@ -4519,7 +4935,7 @@ Service stress::NJ_Many_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { name } } }#)->serialize(#{ nested::to::Group { id, firms { name } } }#);
       mapping: nested::map::Many_direct;
-      runtime: nested::run::Many_direct;
+      runtime: nested::run::Many_held;
    }
    testSuites:
    [
@@ -4825,7 +5241,7 @@ Service stress::NJ_Many_Deep_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { name, staff { who, age } } } }#)->serialize(#{ nested::to::Group { id, firms { name, staff { who, age } } } }#);
       mapping: nested::map::Many_Deep_direct;
-      runtime: nested::run::Many_Deep_direct;
+      runtime: nested::run::Many_Deep_held;
    }
    testSuites:
    [
@@ -5131,7 +5547,7 @@ Service stress::NJ_Both_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, main { name }, firms { code } } }#)->serialize(#{ nested::to::Group { id, main { name }, firms { code } } }#);
       mapping: nested::map::Both_direct;
-      runtime: nested::run::Both_direct;
+      runtime: nested::run::Both_held;
    }
    testSuites:
    [
@@ -5437,7 +5853,7 @@ Service stress::NJ_Computed_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { label } } }#)->serialize(#{ nested::to::Group { id, firms { label } } }#);
       mapping: nested::map::Computed_direct;
-      runtime: nested::run::Computed_direct;
+      runtime: nested::run::Computed_held;
    }
    testSuites:
    [
@@ -5792,7 +6208,7 @@ Service stress::NJ_Computed_One_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, main { label } } }#)->serialize(#{ nested::to::Group { id, main { label } } }#);
       mapping: nested::map::Computed_One_direct;
-      runtime: nested::run::Computed_One_direct;
+      runtime: nested::run::Computed_One_held;
    }
    testSuites:
    [
@@ -6147,7 +6563,7 @@ Service stress::NJ_Computed_Absent_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { label } } }#)->serialize(#{ nested::to::Group { id, firms { label } } }#);
       mapping: nested::map::Computed_Absent_direct;
-      runtime: nested::run::Computed_Absent_direct;
+      runtime: nested::run::Computed_Absent_held;
    }
    testSuites:
    [
@@ -6502,7 +6918,7 @@ Service stress::NJ_LineFilter_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { name } } }#)->serialize(#{ nested::to::Group { id, firms { name } } }#);
       mapping: nested::map::LineFilter_direct;
-      runtime: nested::run::LineFilter_direct;
+      runtime: nested::run::LineFilter_held;
    }
    testSuites:
    [
@@ -6808,7 +7224,7 @@ Service stress::NJ_LineFilter_Deep_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { name, staff { who } } } }#)->serialize(#{ nested::to::Group { id, firms { name, staff { who } } } }#);
       mapping: nested::map::LineFilter_Deep_direct;
-      runtime: nested::run::LineFilter_Deep_direct;
+      runtime: nested::run::LineFilter_Deep_held;
    }
    testSuites:
    [
@@ -7163,7 +7579,7 @@ Service stress::NJ_ChildFilter_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { name } } }#)->serialize(#{ nested::to::Group { id, firms { name } } }#);
       mapping: nested::map::ChildFilter_direct;
-      runtime: nested::run::ChildFilter_direct;
+      runtime: nested::run::ChildFilter_held;
    }
    testSuites:
    [
@@ -7518,7 +7934,7 @@ Service stress::NJ_ChildFilter_One_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, main { name } } }#)->serialize(#{ nested::to::Group { id, main { name } } }#);
       mapping: nested::map::ChildFilter_One_direct;
-      runtime: nested::run::ChildFilter_One_direct;
+      runtime: nested::run::ChildFilter_One_held;
    }
    testSuites:
    [
@@ -7824,7 +8240,7 @@ Service stress::NJ_ChildFilter_Deep_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { name, staff { who } } } }#)->serialize(#{ nested::to::Group { id, firms { name, staff { who } } } }#);
       mapping: nested::map::ChildFilter_Deep_direct;
-      runtime: nested::run::ChildFilter_Deep_direct;
+      runtime: nested::run::ChildFilter_Deep_held;
    }
    testSuites:
    [
@@ -8081,7 +8497,7 @@ Service stress::NJ_RootFilter_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, main { name } } }#)->serialize(#{ nested::to::Group { id, main { name } } }#);
       mapping: nested::map::RootFilter_direct;
-      runtime: nested::run::RootFilter_direct;
+      runtime: nested::run::RootFilter_held;
    }
    testSuites:
    [
@@ -8436,7 +8852,7 @@ Service stress::NJ_RootFilter_Many_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { name } } }#)->serialize(#{ nested::to::Group { id, firms { name } } }#);
       mapping: nested::map::RootFilter_Many_direct;
-      runtime: nested::run::RootFilter_Many_direct;
+      runtime: nested::run::RootFilter_Many_held;
    }
    testSuites:
    [
@@ -8742,7 +9158,7 @@ Service stress::NJ_RootFilter_Empty_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { name } } }#)->serialize(#{ nested::to::Group { id, firms { name } } }#);
       mapping: nested::map::RootFilter_Empty_direct;
-      runtime: nested::run::RootFilter_Empty_direct;
+      runtime: nested::run::RootFilter_Empty_held;
    }
    testSuites:
    [
@@ -9097,7 +9513,7 @@ Service stress::NJ_Size_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, size } }#)->serialize(#{ nested::to::Group { id, size } }#);
       mapping: nested::map::Size_direct;
-      runtime: nested::run::Size_direct;
+      runtime: nested::run::Size_held;
    }
    testSuites:
    [
@@ -9452,7 +9868,7 @@ Service stress::NJ_Size_Filtered_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, size } }#)->serialize(#{ nested::to::Group { id, size } }#);
       mapping: nested::map::Size_Filtered_direct;
-      runtime: nested::run::Size_Filtered_direct;
+      runtime: nested::run::Size_Filtered_held;
    }
    testSuites:
    [
@@ -9758,7 +10174,7 @@ Service stress::NJ_Size_Child_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { code, size } } }#)->serialize(#{ nested::to::Group { id, firms { code, size } } }#);
       mapping: nested::map::Size_Child_direct;
-      runtime: nested::run::Size_Child_direct;
+      runtime: nested::run::Size_Child_held;
    }
    testSuites:
    [
@@ -10113,7 +10529,7 @@ Service stress::NJ_Size_Deep_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, size } }#)->serialize(#{ nested::to::Group { id, size } }#);
       mapping: nested::map::Size_Deep_direct;
-      runtime: nested::run::Size_Deep_direct;
+      runtime: nested::run::Size_Deep_held;
    }
    testSuites:
    [
@@ -10468,7 +10884,7 @@ Service stress::NJ_Value_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, one } }#)->serialize(#{ nested::to::Group { id, one } }#);
       mapping: nested::map::Value_direct;
-      runtime: nested::run::Value_direct;
+      runtime: nested::run::Value_held;
    }
    testSuites:
    [
@@ -10823,7 +11239,7 @@ Service stress::NJ_Value_Computed_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, one } }#)->serialize(#{ nested::to::Group { id, one } }#);
       mapping: nested::map::Value_Computed_direct;
-      runtime: nested::run::Value_Computed_direct;
+      runtime: nested::run::Value_Computed_held;
    }
    testSuites:
    [
@@ -11178,7 +11594,7 @@ Service stress::NJ_Values_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, many } }#)->serialize(#{ nested::to::Group { id, many } }#);
       mapping: nested::map::Values_direct;
-      runtime: nested::run::Values_direct;
+      runtime: nested::run::Values_held;
    }
    testSuites:
    [
@@ -11533,7 +11949,7 @@ Service stress::NJ_Values_Deep_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, many } }#)->serialize(#{ nested::to::Group { id, many } }#);
       mapping: nested::map::Values_Deep_direct;
-      runtime: nested::run::Values_Deep_direct;
+      runtime: nested::run::Values_Deep_held;
    }
    testSuites:
    [
@@ -11888,7 +12304,7 @@ Service stress::NJ_Values_Joined_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, one } }#)->serialize(#{ nested::to::Group { id, one } }#);
       mapping: nested::map::Values_Joined_direct;
-      runtime: nested::run::Values_Joined_direct;
+      runtime: nested::run::Values_Joined_held;
    }
    testSuites:
    [
@@ -12243,7 +12659,7 @@ Service stress::NJ_Values_Main_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, many } }#)->serialize(#{ nested::to::Group { id, many } }#);
       mapping: nested::map::Values_Main_direct;
-      runtime: nested::run::Values_Main_direct;
+      runtime: nested::run::Values_Main_held;
    }
    testSuites:
    [
@@ -12598,7 +13014,7 @@ Service stress::NJ_Values_Sorted_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, many } }#)->serialize(#{ nested::to::Group { id, many } }#);
       mapping: nested::map::Values_Sorted_direct;
-      runtime: nested::run::Values_Sorted_direct;
+      runtime: nested::run::Values_Sorted_held;
    }
    testSuites:
    [
@@ -12953,7 +13369,7 @@ Service stress::NJ_RootFilter_Deep_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, firms { name } } }#)->serialize(#{ nested::to::Group { id, firms { name } } }#);
       mapping: nested::map::RootFilter_Deep_direct;
-      runtime: nested::run::RootFilter_Deep_direct;
+      runtime: nested::run::RootFilter_Deep_held;
    }
    testSuites:
    [
@@ -13345,7 +13761,7 @@ Service stress::NJ_First_Held
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, main { name } } }#)->serialize(#{ nested::to::Group { id, main { name } } }#);
       mapping: nested::map::First_direct;
-      runtime: nested::run::First_direct;
+      runtime: nested::run::First_held;
    }
    testSuites:
    [
@@ -13651,7 +14067,7 @@ Service stress::NJ_Where_Held
    {
       query: |nested::to::Group.all()->filter(x | $x.main.name == 'M' || $x.main.name == 'G')->graphFetch(#{ nested::to::Group { id, main { name } } }#)->serialize(#{ nested::to::Group { id, main { name } } }#);
       mapping: nested::map::Where_direct;
-      runtime: nested::run::Where_direct;
+      runtime: nested::run::Where_held;
    }
    testSuites:
    [
@@ -14006,7 +14422,7 @@ Service stress::NJ_Where_Many_Held
    {
       query: |nested::to::Group.all()->filter(x | $x.firms->exists(f | $f.name == 'F'))->graphFetch(#{ nested::to::Group { id, firms { name } } }#)->serialize(#{ nested::to::Group { id, firms { name } } }#);
       mapping: nested::map::Where_Many_direct;
-      runtime: nested::run::Where_Many_direct;
+      runtime: nested::run::Where_Many_held;
    }
    testSuites:
    [
@@ -14166,7 +14582,7 @@ Service stress::NJ_One_Over_Given
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, main { name } } }#)->serialize(#{ nested::to::Group { id, main { name } } }#);
       mapping: nested::map::One_over;
-      runtime: nested::run::One_over;
+      runtime: nested::run::One_over_given;
    }
    testSuites:
    [
@@ -14214,7 +14630,7 @@ Service stress::NJ_One_Under_Given
    {
       query: |nested::to::Group.all()->graphFetch(#{ nested::to::Group { id, main { name } } }#)->serialize(#{ nested::to::Group { id, main { name } } }#);
       mapping: nested::map::One_under;
-      runtime: nested::run::One_under;
+      runtime: nested::run::One_under_given;
    }
    testSuites:
    [
