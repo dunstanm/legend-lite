@@ -37,8 +37,10 @@ relational tests. These are three families it does not run. They are a floor lit
 ## What to know before taking a cause
 
 - **A cause is what stops a test first.** Another may wait behind it.
-- **Two files do not parse** in lite, `simpleObject.pure` and `testOnSourceRoot.pure`. Their own tests have rows, and so
-  do the tests elsewhere that use a mapping they declare.
+- **Two files did not parse** until 2026-12-24, `simpleObject.pure` and `testOnSourceRoot.pure`, and 54 tests waited on
+  them. In legend-pure a class mapping ends at the first line with no comma after it, and nothing reads the rest; the
+  grammar lite reads upstream's Pure files with now does the same. The product's grammars still refuse both spellings,
+  as legend-engine's does.
 - **One more relational `paramTest.Test`**, the write test `testNonRelationalToRelational`, has no row yet.
 - **No `wrong` row names a register row yet,** and nothing fails a pull request for it, though the design's part 6 asks
   for both. It is so for the stress rows too (`STEP-1.md`).

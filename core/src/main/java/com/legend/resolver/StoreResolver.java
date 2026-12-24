@@ -253,6 +253,7 @@ public final class StoreResolver {
                     : com.legend.compiler.spec.typed.TypedSubst.renameBinders(stmt00, reserved, queryScope);
             TypedSpec stmt = ChainNormalizer.normalize(chainDispatch.runtimeIfsAsUnions(stmt0, this::storeRooted), ctx,
                     pr -> java.util.Optional.ofNullable(trackedElementClass(pr)));
+            stmt = storeRooted(stmt) ? ChainNormalizer.withoutToOneMany(stmt) : stmt;
             // milestoning-date let env (engine inScopeVars, M:648):
             // shared by reference with every TemporalFrame
             if (stmt instanceof com.legend.compiler.spec.typed.TypedLet l) {
@@ -1666,11 +1667,10 @@ public final class StoreResolver {
      * ({@code ^C(...)}) are not store reads — an object-space query over
      * them keeps the constructed-instance route. */
     private boolean storeRooted(TypedSpec n) {
-        return n instanceof com.legend.compiler.spec.typed.TypedGetAll
-                || n instanceof com.legend.compiler.spec.typed.TypedPackageableRef pr && trackedElementClass(pr) != null
-                || n instanceof com.legend.compiler.spec.typed.TypedUserCall uc
-                        && com.legend.compiler.spec.typed.StoreElementIdentity.isTableIdentity(uc)
-                || n.children().stream().anyMatch(this::storeRooted);
+        return n.anyNode(k -> k instanceof com.legend.compiler.spec.typed.TypedGetAll
+                || k instanceof com.legend.compiler.spec.typed.TypedPackageableRef pr && trackedElementClass(pr) != null
+                || k instanceof com.legend.compiler.spec.typed.TypedUserCall uc
+                        && com.legend.compiler.spec.typed.StoreElementIdentity.isTableIdentity(uc));
     }
 
     /** Every {@code getAll} class FQN beneath {@code n} — D1's tracked-

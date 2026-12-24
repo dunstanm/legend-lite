@@ -315,13 +315,39 @@ final class CollectionLanes {
             case com.legend.compiler.spec.typed.TypedCast c -> buildsEmptySlots(c.source());
             case com.legend.compiler.spec.typed.TypedMap inner -> {
                 java.util.List<TypedSpec> body = inner.mapper().body();
-                yield inner.source().info().multiplicity().requireBounded("lowering").isMany()
+                TypedSpec answer = body.get(body.size() - 1);
+                // (a function that answers a list leaves the slots of each list it answers)
+                yield answer.info().multiplicity().requireBounded("lowering").isMany() ? buildsEmptySlots(answer)
+                        : inner.source().info().multiplicity().requireBounded("lowering").isMany()
                         && body.get(body.size() - 1).info().multiplicity()
                                 instanceof com.legend.compiler.element.type.Multiplicity.Bounded b
                         && b.lower() == 0 && b.upper() != null && b.upper() <= 1 && valueLane(inner);
             }
+            // what orders, joins or thins the elements it is given keeps their slots
+            case com.legend.compiler.spec.typed.TypedNativeCall call when KEEPS_SLOTS.contains(call.callee().id()) ->
+                    call.args().stream().anyMatch(CollectionLanes::buildsEmptySlots);
+            case com.legend.compiler.spec.typed.TypedSortBy sorted -> buildsEmptySlots(sorted.source());
+            case com.legend.compiler.spec.typed.TypedConcatenate both -> buildsEmptySlots(both.left())
+                    || buildsEmptySlots(both.right());
             default -> false;
         };
+    }
+
+    private static final java.util.Set<com.legend.model.FunctionId> KEEPS_SLOTS =
+            java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(com.legend.model.FunctionId.all(
+                    com.legend.builtin.Pure.AT_COLLECTION_SORT, com.legend.builtin.Pure.AT_COLLECTION_REVERSE,
+                    com.legend.builtin.Pure.AT_COLLECTION_CONCATENATE, com.legend.builtin.Pure.AT_COLLECTION_ADD,
+                    com.legend.builtin.Pure.AT_COLLECTION_SORT_BY, com.legend.builtin.Pure.AT_COLLECTION_SORT_BY_REVERSED,
+                    com.legend.builtin.Pure.AT_COLLECTION_DISTINCT, com.legend.builtin.Pure.AT_COLLECTION_REMOVE_DUPLICATES,
+                    com.legend.builtin.Pure.AT_COLLECTION_REMOVE_DUPLICATES_BY)));
+
+    /** {@code lowered}, the list {@code list} lowers to, with its empty slots dropped where the query's text shows it is
+     *  built with some ({@link #buildsEmptySlots}): what every reader of a list by position, or of its emptiness, reads.
+     *  A mixed list keeps its own size: its positions are its elements. */
+    static com.legend.sql.SqlExpr withoutEmptySlots(TypedSpec list, com.legend.sql.SqlExpr lowered) {
+        return Equalities.aList(lowered) && !(lowered instanceof com.legend.sql.SqlExpr.TaggedList
+                || lowered instanceof com.legend.sql.SqlExpr.CompactList) && buildsEmptySlots(list)
+                ? new com.legend.sql.SqlExpr.CompactList(lowered) : lowered;
     }
 
     /** Whether {@code spec} is declared to hold at most one value and possibly none (through an upcast). */

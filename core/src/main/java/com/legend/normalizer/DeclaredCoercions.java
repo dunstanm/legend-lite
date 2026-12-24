@@ -14,7 +14,6 @@ import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 import com.legend.protocol.TypeExpression;
 import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.TypeAnnotation;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.List;
@@ -62,8 +61,7 @@ final class DeclaredCoercions {
         // its SQL/plan text never spells it) — castAsDeclared casts at
         // execution, reads bare in the engine-text funnel
         return Calls.exact(Pure.Lite.CAST_AS_DECLARED, List.of(value,
-                new TypeAnnotation.Named(
-                        new TypeExpression.NameRef(simple))));
+                Calls.type(simple)));
     }
 
     /**
@@ -145,8 +143,7 @@ final class DeclaredCoercions {
             return Calls.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read));
         }
         return Calls.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read,
-                new TypeAnnotation.Named(
-                        new TypeExpression.NameRef(declared))));
+                Calls.type(declared)));
     }
 
     /**
@@ -208,8 +205,7 @@ final class DeclaredCoercions {
         }
         if ("Boolean".equals(declared)) {
             return Calls.exact(Pure.Lite.CAST_AS_DECLARED, List.of(read,
-                    new TypeAnnotation.Named(
-                            new TypeExpression.NameRef(declared))));
+                    Calls.type(declared)));
         }
         boolean cast = switch (declared) {
             case "DateTime" -> "StrictDate".equals(colKind);
@@ -217,8 +213,7 @@ final class DeclaredCoercions {
         };
         if (cast) {
             return Calls.platform("cast", List.of(read,
-                    new TypeAnnotation.Named(
-                            new TypeExpression.NameRef(declared))));
+                    Calls.type(declared)));
         }
         Set<String> numeric = Set.of("Float", "Decimal", "Integer", "Number");
         if (numeric.contains(declared) && numeric.contains(colKind)) {
@@ -249,8 +244,7 @@ final class DeclaredCoercions {
             // fc2fe6bd3 — double arithmetic over the column:
             // 0.8499999999999943 for 0.85.)
             return Calls.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read,
-                    new TypeAnnotation.Named(
-                            new TypeExpression.NameRef(declared))));
+                    Calls.type(declared)));
         }
         // a NUMERIC property over a VARCHAR column parses by EMISSION —
         // the engine's H2 reader converts numeric strings at read

@@ -230,7 +230,14 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/rcorpus/SemiStructuredTests.java 0 -> 1, a new test file"
                     + " (2026-12-24, step 6 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it"
                     + " writes each of legend-engine's semi-structured tests as a Pure function round the test's own names"
-                    + " and data, so the pieces in its text are no program alone; the parser reads each whole when it runs");
+                    + " and data, so the pieces in its text are no program alone; the parser reads each whole when it runs",
+            "own_corpus.rejected:src/test/java/com/legend/parser/PureMappingEndTest.java 0 -> 1, a new test file"
+                    + " (2026-12-24, the parity program's Pure tests): its one model, whose class mapping's lines are a %s"
+                    + " the test fills, with the spellings legend-engine's grammar refuses among them",
+            "own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java 28 -> 24 (2026-12-24, the"
+                    + " parity program's climb): the test of one gap is deleted with the gap, a model-to-model"
+                    + " property through an enumeration mapping (its one enumeration, two classes and mapping);"
+                    + " ModelToModelEnumerationTest, a new file, holds its answers");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
