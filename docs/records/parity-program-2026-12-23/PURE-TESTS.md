@@ -26,9 +26,11 @@ relational tests. These are four families it does not run. They are a floor lite
   and model chain. Model to model, over JSON (`store/m2m/tests/mft`): simple, filtered, union, merged and exploded. Each has
   the same 25 queries (`core/pure/test/mft/collectionTests.pure`). `MappingFeatureTests` reads the collections' literals
   and writes each pair as a relational test.
-  - 383 have an answer to match, 329 of them relational. For the other 157 upstream states none: legend-engine refuses the query (`refused`), or
-    its own tests leave it out as a defect of its own (`left out`). They are out of the counts, and lite's column says
-    whether it `answers`.
+  - 383 have an answer to match, 329 of them relational. For the other 157 upstream states none: legend-engine refuses the
+    query (`refused`), or its own tests leave it out as a defect of its own (`left out`). They are out of the counts.
+  - Lite answers 44 of the 148 legend-engine refuses: `extra`, the design's name for them. 36 are a table asked of a
+    model-to-model mapping, 8 a graph over a `~distinct` set. The design wants a register row for each kind; none is
+    written yet.
   - Written otherwise than upstream, for the question to reach lite: a graph's `serialize` before the `from`, where
     upstream has it after and lite refuses it ("object-space operation TypedGraphFetch is not supported yet"); a setup
     file's blank line as the line of dashes lite's reader ends a table at; an empty cell for `TDSNull`.
@@ -47,11 +49,13 @@ relational tests. These are four families it does not run. They are a floor lite
 
 ## The mapping feature tests' wrong answers
 
-- **`first()` of a table takes its first row** (11). `project(...)` is one value, so its `first()` is the whole table, in
-  Pure and on legend-engine (run 2026-12-24, a table of both kinds). Lite cuts it to a row.
+- **`first()` of a table takes its first row** (11). legend-engine answers the whole table (run 2026-12-24, a table of both
+  kinds): `project(...)` is one value, and Pure's `first<T>(set:T[*])` of one value is that value. Finding F41
+  (`docs/UPSTREAM_FINDINGS.md`) calls the same answer a defect of legend-engine's, and lite's one row right. The owner's to
+  rule (PR #525); the rows count it as wrong until then.
 - **legend-engine's graph fetch passes over `first()`** (7). `Person.all()->first()->graphFetch(...)` answers every
   person there (run: `project` after it too), where Pure's is the first alone, as lite answers. A difference for the owner.
-- **legend-engine's model-to-model fetch passes over `drop()`, `slice()` and `take()`** (4), **and its query's filter
+- **legend-engine's model-to-model fetch passes over `drop()`, `slice()`, `take()` and `sortBy()`** (5), **and its query's filter
   replaces the mapping's `~filter`** (1): a mapping that keeps John alone, asked for Joe, answers Joe. Both by upstream's own
   expected text, not run here. Lite answers as Pure does. Differences for the owner too.
 - **Which rows a cut keeps where nothing orders them** (2): `take(1)` over a `~distinct` set. Neither is wrong.

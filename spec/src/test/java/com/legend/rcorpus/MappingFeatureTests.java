@@ -41,7 +41,7 @@ import java.util.stream.Collectors;
  * queries ({@code core/pure/test/mft/collectionTests.pure}) and what each answers, the error it raises, or why
  * legend-engine leaves it out. Upstream's adapter runs them by reflection. Here each pair of a collection and a query is
  * written as a relational test of the corpus, by upstream's own comparison: a table's header, then its rows in any order; a
- * graph's JSON. The product's test runner judges it.
+ * graph's JSON text, its objects in their order. The product's test runner judges it.
  */
 final class MappingFeatureTests {
 
@@ -298,8 +298,10 @@ final class MappingFeatureTests {
             if (!json.startsWith(envelope) || !json.endsWith("}")) {
                 throw new IllegalStateException(c.name() + ": not a graph's answer: " + json);
             }
-            assertion = "assertJsonStringsEqual(" + literal(json.substring(envelope.length(), json.length() - 1))
-                    + ", $result.values->toOne())";
+            // the JSON's assert says what differs; upstream compares the text, so the order of the objects counts too
+            String values = literal(json.substring(envelope.length(), json.length() - 1));
+            assertion = "assertJsonStringsEqual(" + values + ", $result.values->toOne());\n"
+                    + "  meta::pure::functions::asserts::assertEquals(" + values + ", $result.values->toOne())";
         }
         return "function <<meta::pure::profiles::test.Test>> " + name + "(): Boolean[1]\n{\n"
                 + "  let runtime = ^meta::core::runtime::Runtime(connectionStores = ["

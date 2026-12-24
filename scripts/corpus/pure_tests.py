@@ -92,8 +92,8 @@ def mapping_feature_difference(test: str) -> str | None:
         return "legend-engine's graph fetch passes over first()"
     if re.search(r"::testDistinctMapping::(slice|take)TDS$", test):
         return "which rows a cut keeps where nothing orders them"
-    if re.search(r"::modelToModel::.*::(drop|slice|take)GraphFetch$", test):
-        return "legend-engine's model-to-model fetch passes over drop(), slice() and take()"
+    if re.search(r"::modelToModel::.*::(drop|slice|sort|take)GraphFetch$", test):
+        return "legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()"
     if test.endswith("::filter::testFilterMapping::filterGraphFetch") and "::modelToModel::" in test:
         return "legend-engine's model-to-model query filter replaces the mapping's"
     return None
@@ -128,6 +128,8 @@ def write(out: Path, verdicts: list[Path]) -> None:
             family, test, kind, reason, engine = line.split("\t")
             if engine == "same":
                 rows.append((family, test, engine, *classify(test, kind, reason)))
+            elif engine == "refused" and kind == "pass":
+                rows.append((family, test, engine, "extra", "lite answers a query legend-engine refuses"))
             else:
                 # upstream states no answer: legend-engine refuses the query, or its own tests leave it out as a defect
                 rows.append((family, test, engine, "answers" if kind == "pass" else "refused",
@@ -153,11 +155,13 @@ def board(rows: list[dict[str, str]]) -> list[str]:
     for family in sorted({r["family"] for r in rows}):
         by = Counter(r["duckdb"] for r in scoped if r["family"] == family)
         apart = sum(r["family"] == family for r in rows) - sum(by.values())
+        extra = by.pop("extra", 0)
         out.append(f"{family}: tests {sum(by.values())}: same {by['same']}, refused {by['refused']}, wrong {by['wrong']}"
+                   + (f"; extra {extra}, answered by lite and refused by legend-engine" if extra else "")
                    + (f"; {apart} more out of scope" if apart else ""))
     causes: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
     for r in scoped:
-        if r["duckdb"] != "same":
+        if r["duckdb"] not in ("same", "extra"):
             causes[(r["duckdb"], r["cause"])][r["family"]] += 1
     out += ["", "THE WORK LIST"]
     for (verdict, cause), families in sorted(causes.items(), key=lambda kv: (-sum(kv[1].values()), kv[0])):
