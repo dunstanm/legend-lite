@@ -1963,6 +1963,9 @@ public final class UserCallInliner {
             }
             case com.legend.compiler.spec.typed.TypedFrom f when f.runtimeValue() != null && quotedFrames.isEmpty() ->
                     readRuntime(f, f.runtimeValue());
+            // here, where a let or a call no longer stands between the serialize and its fetch
+            case com.legend.compiler.spec.typed.TypedSerialize sz when quotedFrames.isEmpty() ->
+                    ((com.legend.compiler.spec.typed.TypedSerialize) sz.mapChildren(this::rewrite)).overItsFetch();
             // Resolver OUTPUT vocabulary — never present pre-H; fails loud
             // here on a pipeline reordering rather than silently rebuilding.
             case TypedSerializeGraph sg -> throw new IllegalStateException(

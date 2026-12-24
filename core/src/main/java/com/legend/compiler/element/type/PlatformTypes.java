@@ -69,6 +69,8 @@ public final class PlatformTypes {
     public static final String VARIANT = "meta::pure::metamodel::variant::Variant";
     public static final String LIST = "meta::pure::functions::collection::List";
     public static final String PAIR = "meta::pure::functions::collection::Pair";
+    /** {@code Checked<T>}: an object a checked graph fetch answers, with its defects. */
+    public static final String CHECKED = "meta::pure::dataQuality::Checked";
     public static final String FUNCTION = "meta::pure::metamodel::function::Function";
     /** The m3 function-carrier hierarchy under {@link #FUNCTION}:
      * {@code LambdaFunction<F>} and {@code ConcreteFunctionDefinition<F>}

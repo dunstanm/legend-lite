@@ -5,8 +5,8 @@ import com.legend.error.TypeInferenceException;
 import com.legend.platform.CoreFn;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.Property;
+import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
-import com.legend.compiler.spec.typed.TypedFrom;
 import com.legend.compiler.spec.typed.TypedGraphFetch;
 import com.legend.compiler.spec.typed.TypedGraphTree;
 import com.legend.compiler.spec.typed.TypedSerialize;
@@ -106,12 +106,12 @@ final class GraphFetchChecker {
         if (!(second instanceof GraphFetchLiteral tree)) {
             throw new TypeInferenceException(fn + " expects (classCollection, #{Class{…}}#)");
         }
-        TypedSpec source = fetchOverFrom(t.synth(af.parameters().get(0), env));
+        TypedSpec source = t.synth(af.parameters().get(0), env);
         rootSubTypes(tree);
         // serialize over a CHECKED projection: the tree validates against
         // the FETCHED class (the Checked carrier is envelope-only)
-        Type srcType = source instanceof TypedGraphFetch gf && gf.checked()
-                ? gf.source().info().type() : source.info().type();
+        Type srcType = source.info().type() instanceof Type.GenericType g
+                && g.rawFqn().equals(PlatformTypes.CHECKED) ? g.arguments().get(0) : source.info().type();
         if (!(srcType instanceof Type.ClassType ct)) {
             throw new TypeInferenceException(fn + " requires a class-typed source, got "
                     + srcType.typeName());
@@ -124,16 +124,6 @@ final class GraphFetchChecker {
                     com.legend.error.CompileKind.MISSING, List.of("class", tree.className()));
         }
         return new Checked(source, validate(t, ct.fqn(), tree.subTrees(), tree.subTypeTrees(), fn, env));
-    }
-
-    /** {@code from(graphFetch(x))} as {@code graphFetch(from(x))}: a from() hands on the value it is of. */
-    private static TypedSpec fetchOverFrom(TypedSpec source) {
-        if (source instanceof TypedFrom from && !from.executeRows()
-                && fetchOverFrom(from.source()) instanceof TypedGraphFetch fetch) {
-            return new TypedGraphFetch(from.withSource(fetch.source(), fetch.source().info()), fetch.tree(),
-                    fetch.info(), fetch.checked());
-        }
-        return source;
     }
 
     /** A tree written as a VALUE ({@link com.legend.compiler.spec.typed.TypedGraphTreeValue}): legend-engine's

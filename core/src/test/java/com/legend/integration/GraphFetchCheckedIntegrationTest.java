@@ -551,20 +551,35 @@ class GraphFetchCheckedIntegrationTest {
     /** legend-engine's own order: {@code from} between the fetch and its serialize. */
     @Test
     void aFromBeforeTheSerializeIsTheQuerysOwn() {
-        fromBeforeTheSerialize("graphFetch");
+        fromBeforeTheSerialize("graphFetch", "test::Person");
     }
 
     @Test
     void aFromBeforeTheSerializeOfACheckedFetchIsTheQuerysOwn() {
-        fromBeforeTheSerialize("graphFetchChecked");
+        fromBeforeTheSerialize("graphFetchChecked", "meta::pure::dataQuality::Checked<test::Person>");
     }
 
-    private void fromBeforeTheSerialize(String fetch) {
-        String tree = "#{test::Person {name, firm {legalName}}}#";
-        String all = "test::Person.all()->" + fetch + "(" + tree + ")";
-        assertEquals(Lean.run(NESTED_MODEL, all + "->serialize(" + tree + ")", "test::NRT", conn).json(),
-                Lean.run(NESTED_MODEL, all + "->from(test::NM, test::NRT)->serialize(" + tree + ")", "test::NRT", conn)
-                        .json());
+    /** The answer of {@code fetch} without a {@code from}, whether the {@code from} is written beside it or a let or a
+     *  function stands between the two, or between the {@code from} and the serialize. */
+    private void fromBeforeTheSerialize(String fetch, String type) {
+        String tree = "(#{test::Person {name, firm {legalName}}}#)";
+        String all = "test::Person.all()->" + fetch + tree;
+        String from = "->from(test::NM, test::NRT)";
+        String model = NESTED_MODEL + "###Pure" + function("test::fetched", type, all + from) + function("test::bare", type, all);
+        String answer = Lean.run(NESTED_MODEL, all + "->serialize" + tree, "test::NRT", conn).json();
+        assertTrue(answer.contains("Good Firm"), answer);
+        for (String query : java.util.List.of(all + from + "->serialize" + tree,
+                "{|let r = " + all + from + "; $r->serialize" + tree + ";}",
+                "{|let r = " + all + "; $r" + from + "->serialize" + tree + ";}",
+                "{|let r = " + all + "; $r->serialize" + tree + ";}",
+                "test::fetched()->serialize" + tree,
+                "test::bare()" + from + "->serialize" + tree)) {
+            assertEquals(answer, Lean.run(model, query, "test::NRT", conn).json(), query);
+        }
+    }
+
+    private static String function(String name, String type, String body) {
+        return "\nfunction " + name + "(): " + type + "[*] { " + body + " }";
     }
 
     /** Of several, the {@code from} nearest the fetch is the fetch's, whatever runtime the query is run with. */
