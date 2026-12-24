@@ -328,6 +328,8 @@ own_corpus.matched:src/test/java/com/legend/integration/MetamodelStoreSubstituti
 
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelStoreTest.java	2
 
+own_corpus.matched:src/test/java/com/legend/integration/MilestonedGroupByTest.java	5
+
 own_corpus.matched:src/test/java/com/legend/integration/ModelToModelNavigationTest.java	39
 
 own_corpus.matched:src/test/java/com/legend/integration/OrElseTest.java	4
