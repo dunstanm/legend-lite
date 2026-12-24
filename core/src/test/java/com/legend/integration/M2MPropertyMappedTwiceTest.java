@@ -31,6 +31,10 @@ class M2MPropertyMappedTwiceTest {
             Class model::Root { name: String[1]; label: String[0..1]; children: model::Child[*]; }
             Class model::Child { text: String[1]; }
 
+            Class <<temporal.businesstemporal>> model::Dated { text: String[1]; }
+            Class model::Swept { name: String[1]; kids: model::Dated[*]; }
+            Class model::Mixed { name: String[1]; kids: model::Dated[*]; }
+
             ###Relational
             Database store::DB ( Table RAW (NAME VARCHAR(100) PRIMARY KEY, NICK VARCHAR(100)) )
 
@@ -49,6 +53,22 @@ class M2MPropertyMappedTwiceTest {
                 }
                 *model::Child[a]: Pure { ~src model::Raw text: $src.name + '_a' }
                 model::Child[b]: Pure { ~src model::Raw text: $src.name + '_b' }
+                model::Swept: Pure
+                {
+                    ~src model::Raw
+                    name: $src.name,
+                    kidsAllVersions[k1]: $src,
+                    kidsAllVersions[k2]: $src
+                }
+                model::Mixed: Pure
+                {
+                    ~src model::Raw
+                    name: $src.name,
+                    kids[k1]: $src,
+                    kidsAllVersions[k2]: $src
+                }
+                *model::Dated[k1]: Pure { ~src model::Raw text: $src.name + '_k1' }
+                model::Dated[k2]: Pure { ~src model::Raw text: $src.name + '_k2' }
             )
             Mapping model::Including ( include model::Base )
 
@@ -94,10 +114,14 @@ class M2MPropertyMappedTwiceTest {
     }
 
     private void refused(String query, String property) {
+        refused(query, property, "model::Root");
+    }
+
+    private void refused(String query, String property, String owner) {
         for (String runtime : RUNTIMES) {
             NotImplementedException e = assertThrows(NotImplementedException.class,
                     () -> Lean.run(MODEL, query, runtime, connection), query + " over " + runtime);
-            assertTrue(e.getMessage().contains("property '" + property + "' of 'model::Root' is not supported")
+            assertTrue(e.getMessage().contains("property '" + property + "' of '" + owner + "' is not supported")
                     && e.getMessage().contains("by more than one line"), query + ": " + e.getMessage());
         }
     }
@@ -125,5 +149,15 @@ class M2MPropertyMappedTwiceTest {
         refused(fetch("name, label"), "label");
         refused("model::Root.all()->project(~[l: x | $x.label])", "label");
         refused("model::Root.all()->filter(x | $x.label == 'ann')->project(~[n: x | $x.name])", "label");
+    }
+
+    /** A milestoned property's lines, under its all-versions name or one under each, are one property's. */
+    @Test
+    void soIsAMilestonedPropertysAllVersions() {
+        for (String owner : List.of("model::Swept", "model::Mixed")) {
+            assertEquals("Ann", Lean.run(MODEL, owner + ".all()->project(~[n: x | $x.name])", "test::Base", connection)
+                    .rows().get(0).get(0));
+            refused(owner + ".all()->project(~[t: x | $x.kidsAllVersions.text])", "kids", owner);
+        }
     }
 }
