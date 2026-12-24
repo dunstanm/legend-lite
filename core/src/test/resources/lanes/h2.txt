@@ -149,6 +149,10 @@ StructFilterIntegrationTest#testExistsInSelectFilterLegalName	measured 2026-10-2
 StructFilterIntegrationTest#testExistsInSelectFilterLegalNameP3	measured 2026-10-29: UNNEST reached a dialect without an unnest placement
 StructFilterIntegrationTest#testExistsInSelectFilterNoMatch	measured 2026-10-29: UNNEST reached a dialect without an unnest placement
 StructFilterIntegrationTest#testStructFilterSimpleProperty	measured 2026-10-29: UNNEST reached a dialect without an unnest placement
+ToOneManyIntegrationTest#aCallAFunctionReadsStays[#1]	measured 2026-12-24 (a new test): collection exists reached a dialect without a list-predicate encoding
+ToOneManyIntegrationTest#aCallAFunctionReadsStays[#2]	measured 2026-12-24 (a new test): collection exists reached a dialect without a list-predicate encoding
+ToOneManyIntegrationTest#valuesAMapWritesAreChecked	measured 2026-12-24 (a new test; LIST_FILTER reached a dialect without a list encoding): Unexpected exception type thrown, expected: <com.legend.error.DataError> but was: <com.legend.sql.DialectCapability>
+ToOneManyIntegrationTest#writtenValuesChosenByAStoredOneAreChecked	measured 2026-12-24 (a new test; LIST_FILTER reached a dialect without a list encoding): Unexpected exception type thrown, expected: <com.legend.error.DataError> but was: <com.legend.sql.DialectCapability>
 TypeConversionCheckerTest$SqlGeneration#testPivotCastFilterSql	measured 2026-10-29: Should contain PIVOT keyword: SELECT "t1"."city" AS "city", "t1"."2011__|__total" AS "2011__|__total", "t1"."2012__|__to
 TypeInferenceIntegrationTest#anyAudit_T1_path5_classTypeParamWithClassDefs	measured 2026-10-29: LIST_GET reached a dialect without a list encoding
 TypeInferenceIntegrationTest#anyAudit_T2_path6_nestedStructProperty	measured 2026-10-29: LIST_GET reached a dialect without a list encoding
