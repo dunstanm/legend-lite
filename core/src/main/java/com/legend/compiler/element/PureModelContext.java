@@ -863,6 +863,23 @@ public final class PureModelContext implements ModelContext {
                 .flatMap(lift -> findFunction(lift.fqn()).stream().findFirst());
     }
 
+    /** {@code cd}'s supertypes checked as this phase checks them, the error about {@code cd}: for a hierarchy walk
+     *  that climbs to a supertype before this phase has checked the class. */
+    public static void checkSuperTypes(com.legend.model.ClassDefinition cd, ModelBuilder model) {
+        ModelIntegrity.withElement(cd.qualifiedName(),
+                () -> ModelIntegrity.checkSuperTypes(cd, new TypeClassifier(model)), null);
+    }
+
+    /** The type a set of the mapping {@code mappingFqn} maps checked as this phase checks it (a type, and a class),
+     *  the error about that mapping: for what reads a mapping's sets before this phase has checked the mapping. */
+    public static void checkMappedClass(String mappingFqn, String mapped, ModelBuilder model) {
+        ModelIntegrity.withElement(mappingFqn, () -> {
+            TypeClassifier classifier = new TypeClassifier(model);
+            classifier.classify(com.legend.protocol.TypeExpression.nameRef(mapped), List.of());
+            ModelIntegrity.requireMappedClass(mappingFqn, mapped, classifier);
+        }, null);
+    }
+
     @Override
     public Optional<Type.RelationType> findTable(String dbFqn, String name) {
         Objects.requireNonNull(dbFqn, "dbFqn");

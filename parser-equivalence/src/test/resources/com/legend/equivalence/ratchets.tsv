@@ -75,7 +75,7 @@ own_corpus.matched:src/test/java/com/legend/PlatformPureTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/QueryRuntimeTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/ReferenceIntegrityTest.java	74
+own_corpus.matched:src/test/java/com/legend/ReferenceIntegrityTest.java	103
 
 own_corpus.matched:src/test/java/com/legend/RelationCountAssertsEdgeTest.java	1
 
