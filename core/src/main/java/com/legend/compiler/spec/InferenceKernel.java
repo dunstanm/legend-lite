@@ -932,20 +932,24 @@ public final class InferenceKernel {
             // resolves to the bound schema struct and the container
             // rides through the generic descent below — a table type
             // leaves resolution as GenericType(Relation, [schema]).
-            case Type.GenericType g -> new Type.GenericType(g.rawFqn(),
-                    g.arguments().stream().map(a -> resolve(a, b)).toList(),
-                    // Result<T|m>-style multiplicity arguments resolve
-                    // through the SAME bindings the if/let machinery
-                    // fills (leg 2 — dropping them erased Result's m)
-                    g.multArguments().stream()
-                            .map(m -> resolveMultIfBound(m, b)).toList());
+            case Type.GenericType g -> {
+                List<Type> arguments = each(g.arguments(), a -> resolve(a, b));
+                // Result<T|m>-style multiplicity arguments resolve
+                // through the SAME bindings the if/let machinery
+                // fills (leg 2 — dropping them erased Result's m)
+                List<Multiplicity> mults = each(g.multArguments(), m -> resolveMultIfBound(m, b));
+                yield arguments == g.arguments() && mults == g.multArguments()
+                        ? g : new Type.GenericType(g.rawFqn(), arguments, mults);
+            }
 
             case Type.SchemaAlgebra sa -> resolveSchemaAlgebra(sa, b);
             // dynamicColumns (pivot templates) RIDE resolution — rebuilding
             // without them silently degraded downstream pivot column typing
             // to SQL-type derivation (audit finding).
-            case Type.RelationType r -> new Type.RelationType(
-                    resolveColumns(r.columns(), b), r.dynamicColumns());
+            case Type.RelationType r -> {
+                List<Type.Column> columns = each(r.columns(), c -> resolveColumn(c, b));
+                yield columns == r.columns() ? r : new Type.RelationType(columns, r.dynamicColumns());
+            }
 
             // A function-typed OUTPUT carries solved variables inside its
             // params/result (preval's Function<{->T[*]}> — the identity
@@ -954,14 +958,9 @@ public final class InferenceKernel {
             // inner variables ride through untouched (the pre-descent
             // leaf behavior, kept for higher-order shapes solved later).
             case Type.FunctionType f -> {
-                List<Type.Param> ps = new ArrayList<>(f.params().size());
-                for (Type.Param p : f.params()) {
-                    ps.add(new Type.Param(resolveIfSolvable(p.type(), b),
-                            resolveMultIfBound(p.multiplicity(), b)));
-                }
-                yield new Type.FunctionType(ps, new Type.Param(
-                        resolveIfSolvable(f.result().type(), b),
-                        resolveMultIfBound(f.result().multiplicity(), b)));
+                List<Type.Param> params = each(f.params(), p -> resolveParam(p, b));
+                Type.Param result = resolveParam(f.result(), b);
+                yield params == f.params() && result == f.result() ? f : new Type.FunctionType(params, result);
             }
 
             // Leaves: no variables to substitute.
@@ -988,12 +987,33 @@ public final class InferenceKernel {
                 ? b.mult(v.name()).orElse(m) : m;
     }
 
-    private List<Type.Column> resolveColumns(List<Type.Column> columns, Bindings b) {
-        List<Type.Column> out = new ArrayList<>(columns.size());
-        for (Type.Column c : columns) {
-            out.add(new Type.Column(c.name(), resolve(c.type(), b), c.multiplicity()));
+    /** {@code items} with {@code resolved} applied to each: the list itself where it changes none, so that resolving
+     *  a type that names no variable (a table's row, most often) builds nothing. */
+    private static <E> List<E> each(List<E> items, java.util.function.UnaryOperator<E> resolved) {
+        List<E> out = null;
+        for (int i = 0; i < items.size(); i++) {
+            E item = items.get(i);
+            E now = resolved.apply(item);
+            if (out == null && now != item) {
+                out = new ArrayList<>(items.size());
+                out.addAll(items.subList(0, i));
+            }
+            if (out != null) {
+                out.add(now);
+            }
         }
-        return out;
+        return out == null ? items : out;
+    }
+
+    private Type.Column resolveColumn(Type.Column c, Bindings b) {
+        Type type = resolve(c.type(), b);
+        return type == c.type() ? c : new Type.Column(c.name(), type, c.multiplicity());
+    }
+
+    private Type.Param resolveParam(Type.Param p, Bindings b) {
+        Type type = resolveIfSolvable(p.type(), b);
+        Multiplicity mult = resolveMultIfBound(p.multiplicity(), b);
+        return type == p.type() && mult == p.multiplicity() ? p : new Type.Param(type, mult);
     }
 
     /** {@code T+V} (union of schemas) and {@code T-Z} (drop named columns). */
