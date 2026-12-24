@@ -181,10 +181,11 @@ class ParkedWorkLedgerTest {
             Map.entry("PARK-38 the element kinds lite carries by name are not compiled",
                     new Anchor("private static PackageableElement carried\\(String section, String kind, String qualifiedName\\)",
                             List.of("ModelFromProtocol.java"))),
-            // PARK-39 (the same day): the class mappings the door skips -- merge and unknown Operations, and a
+            // PARK-39 (the same day): the class mappings the door skips -- a merge of sets that are not relational (a
+            // merge of relational ones is kept since 2026-12-24), unknown Operations, and a
             // ServiceStore's or MongoDB's -- so the mapping compiles and a query of the class says it is unmapped
             Map.entry("PARK-39 the class mappings lite skips compile as no mapping",
-                    new Anchor("return null;    // parse-and-skip, as above",
+                    new Anchor("return null;    // not kept: its set is counted",
                             List.of("MappingFromProtocol.java")))));
 
     private record Anchor(String pattern, List<String> files) {

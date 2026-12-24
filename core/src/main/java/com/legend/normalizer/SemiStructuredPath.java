@@ -3,6 +3,7 @@
 
 package com.legend.normalizer;
 
+import com.legend.compiler.spec.Calls;
 import com.legend.protocol.spec.CInteger;
 import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.ValueSpecification;
@@ -24,6 +25,15 @@ final class SemiStructuredPath {
             Pattern.DOTALL);
 
     private SemiStructuredPath() {
+    }
+
+    /** {@code document}'s value at {@code path}, as Pure's {@code get}s. */
+    static ValueSpecification read(ValueSpecification document, String path) {
+        ValueSpecification value = document;
+        for (ValueSpecification step : steps(path)) {
+            value = Calls.platform("get", List.of(value, step));
+        }
+        return value;
     }
 
     /** The keys {@code path} steps through, in order: a String each member, an Integer each element. */
