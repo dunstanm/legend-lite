@@ -377,6 +377,7 @@ write_source_files(
 test_suite(
     name = "parity_test",
     tests = [
+        ":refusals_test",
         ":update_parity_tests",
         ":update_pure_tests_tests",
     ],
