@@ -22,6 +22,7 @@ class ServiceTestExecutionsTest {
             Class ex::P { name: String[0..1]; }
             ###Relational
             Database ex::DB ( Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) )
+            Database ex::DB3 ( Table T (ID INTEGER PRIMARY KEY, NAME VARCHAR(32)) )
             Database ex::DB2 ( Table U (ID INTEGER PRIMARY KEY) )
             ###Mapping
             Mapping ex::Plain ( *ex::P: Relational { ~mainTable [ex::DB] T name: [ex::DB] T.NAME } )
@@ -36,6 +37,9 @@ class ServiceTestExecutionsTest {
             Runtime ex::Other { mappings: [ ex::Plain ]; connections: [ ex::DB: [ d: ex::D ] ]; }
             Runtime ex::Two { mappings: [ ex::Plain ]; connections: [ ex::DB: [ c: ex::C ], ex::DB2: [ e: ex::E ] ]; }
             Runtime ex::Listed { mappings: [ ex::Plain ]; connectionStores: [ ex::C: [ ex::DB ] ]; }
+            Runtime ex::ReadFirst { mappings: [ ex::Plain ]; connectionStores: [ ex::C: [ ex::DB, ex::DB2 ] ]; }
+            Runtime ex::SameTable { mappings: [ ex::Plain ]; connectionStores: [ ex::C: [ ex::DB3, ex::DB ] ]; }
+            Runtime ex::ReadLast { mappings: [ ex::Plain ]; connectionStores: [ ex::C: [ ex::DB2, ex::DB ] ]; }
             Runtime ex::Seeded { mappings: [ ex::Plain ]; connections: [ ex::DB: [ c: ex::S ] ]; }
             Runtime ex::SeededBoth { mappings: [ ex::Plain, ex::Upper ]; connections: [ ex::DB: [ c: ex::S ] ]; }
             Runtime ex::Own { mappings: [ ex::Upper ]; connections: [ ex::DB: [ c: ex::C ] ]; }
@@ -128,6 +132,24 @@ class ServiceTestExecutionsTest {
               execution: Single { query: |ex::P.all()->project(~[n: x|$x.name])->sort(~n->ascending()); mapping: ex::Plain; runtime: ex::Listed; }
               testSuites: [ s: { data: [ connections: [ 'ex::C': Relational #{ default.T: 'ID,NAME\\n1,Ann\\n2,Bob\\n'; }# ] ] tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"},{"n":"Bob"}]'; }#; }# ] } ] } ]
             }
+            Service ex::ByNameOfItsStoresFirst
+            {
+              pattern: '/ByNameOfItsStoresFirst'; documentation: '';
+              execution: Single { query: |ex::P.all()->project(~[n: x|$x.name])->sort(~n->ascending()); mapping: ex::Plain; runtime: ex::ReadFirst; }
+              testSuites: [ s: { data: [ connections: [ 'ex::C': Relational #{ default.T: 'ID,NAME\\n1,Ann\\n2,Bob\\n'; }# ] ] tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"},{"n":"Bob"}]'; }#; }# ] } ] } ]
+            }
+            Service ex::TwoStoresOfOneTable
+            {
+              pattern: '/TwoStoresOfOneTable'; documentation: '';
+              execution: Single { query: |ex::P.all()->project(~[n: x|$x.name])->sort(~n->ascending()); mapping: ex::Plain; runtime: ex::SameTable; }
+              testSuites: [ s: { data: [ connections: [ 'ex::C': Relational #{ default.T: 'ID,NAME\\n1,Ann\\n2,Bob\\n'; }# ] ] tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"},{"n":"Bob"}]'; }#; }# ] } ] } ]
+            }
+            Service ex::ByNameOfItsStoresLast
+            {
+              pattern: '/ByNameOfItsStoresLast'; documentation: '';
+              execution: Single { query: |ex::P.all()->project(~[n: x|$x.name])->sort(~n->ascending()); mapping: ex::Plain; runtime: ex::ReadLast; }
+              testSuites: [ s: { data: [ connections: [ 'ex::C': Relational #{ default.T: 'ID,NAME\\n1,Ann\\n2,Bob\\n'; }# ] ] tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"n":"Ann"},{"n":"Bob"}]'; }#; }# ] } ] } ]
+            }
             """;
 
     @Test
@@ -148,7 +170,8 @@ class ServiceTestExecutionsTest {
                 "ex::Places.lost" + noData("c", "ex::Both"), "ex::OwnData.t", "ex::OwnDataOfTwo.t", "ex::OwnDataByKey.plain",
                 "ex::OwnDataByKey.upper", "ex::OwnDataByKey.wrong: key 'upper': " + noRow("Ann"),
                 "ex::HalfGiven.t" + noData("e", "ex::Two"), "ex::ByName.t" + noData("d", "ex::Other"),
-                "ex::ByNameOfItsStores.t"),
+                "ex::ByNameOfItsStores.t", "ex::ByNameOfItsStoresFirst.t",
+                "ex::TwoStoresOfOneTable.t", "ex::ByNameOfItsStoresLast.t"),
                 verdicts);
     }
 
