@@ -23,7 +23,8 @@ The verdicts:
   wrong     lite answers other rows, or the database raises where there is an answer
   refused   lite says it cannot: the product, the test runner, or a test no runner here starts
 The cause is read from lite's own message by CAUSES below, until a refusal carries its feature's id. A cause says
-what lite's message says, never what is thought to lie behind it.
+what lite's message says, never what is thought to lie behind it. A wrong answer the user has ruled lite keeps names
+the ruling instead (RULED).
 """
 from __future__ import annotations
 
@@ -78,6 +79,9 @@ CAUSES: list[tuple[str, str, str | None]] = [
      "a model-to-model transform that navigates inside an expression"),
     (r"crosses a MODEL-TO-MODEL cast binding", "refused",
      "a projection through a model-to-model property over an association of its source"),
+    (r"class-typed property '[^']*' used as a whole value", "refused", "a class-typed property used as a whole value"),
+    (r"^execute: property '[^']*' of class '[^']*' has no binding in mapping", "refused",
+     "a property lite finds no binding for"),
     (r"^execute: property '[^']*' of class '[^']*' is not mapped in mapping", "refused",
      "a property lite finds no mapping for"),
     (r"expected StrictTime, got String", "refused", "a StrictTime property over a column lite reads as text"),
@@ -87,6 +91,20 @@ CAUSES: list[tuple[str, str, str | None]] = [
     (r"Collection element must have a multiplicity", "refused", "a collection of optional values"),
 ]
 _CAUSES = [(re.compile(rx), v, c) for rx, v, c in CAUSES]
+
+# The wrong answers the user has ruled lite keeps: the ruling -- a register row, or an item of
+# docs/DIFFERENCES_FROM_LEGEND_ENGINE.md -- and the services it decides. A service lite now gets right is taken out.
+RULED: dict[str, str] = {
+    "ruled: a Float is a double (S20)":
+        "CV0_CurvePillars DSLocal_ExposureLine DSLocal_PriceSourceRecord LE0_ExposureLines MD1_ObservationHistory "
+        "PL17_UnitConversionPair PL18_UnitLabels SRCX_All SRCX_ConsolidatedTapeSource SRCX_ExchangeFeedSource",
+    "ruled: round as legend-engine rounds (S422)": "VN_Round VP_Round",
+    "ruled: dateDiff as legend-engine counts (S425)": "MO2_Confirmations REGX_All REGX_LiquidityCoverageReport",
+    "ruled: indexOf and substring as legend-engine's (differences, item 1)":
+        "VF_IndexOf VN_IndexOf VP_IndexOf VT_ExtendString",
+    "ruled: == over an absent value as legend-engine's (differences, item 28)":
+        "TQ_AndNotOr_Root TQ_NotOr_Hop TQ_NotOr_Root",
+}
 
 
 def classify(kind: str, reason: str) -> tuple[str, str]:
@@ -165,14 +183,21 @@ def write(directory: Path, rows_out: Path, features_out: Path) -> None:
 
     rows = []
     seen = set()
+    ruled = {f"stress::{name}": ruling for ruling, names in RULED.items() for name in names.split()}
+    kept = set()
     for test, kind, reason in sorted(read_ledgers(directory)):
         if test in seen:
             raise SystemExit(f"parity.py: the run names {test} twice")
         seen.add(test)
         verdict, cause = classify(kind, reason)
         name = testable(test)
+        if verdict == "wrong" and name in ruled:
+            cause = ruled[name]
+            kept.add(name)
         feats = " ".join(sorted(slug(f) for f in constructs.get(name, ())))
         rows.append((test, engine_verdict(name, quarantine), verdict, cause, feats))
+    if set(ruled) - kept:
+        raise SystemExit(f"parity.py: no wrong answer any more, take it out of RULED: {sorted(set(ruled) - kept)}")
     _write_tsv(rows_out, "the stress corpus on legend-lite, a row a test", ROWS_HEADER, rows)
 
     # a testable counts for lite when every one of its tests is the same
@@ -269,7 +294,9 @@ def scoreboard(rows: list[dict[str, str]], features: list[dict[str, str]]) -> li
                f"wrong {by['wrong']}, no test {by['no test']}; pairs right in lite {len(lite_pairs)} of "
                f"{len(engine_pairs)}; the floor: not measured yet")
     verdicts = Counter(r["duckdb"] for r in rows)
-    out.append(f"tests {len(rows)}: same {verdicts['same']}, refused {verdicts['refused']}, wrong {verdicts['wrong']}")
+    ruled = sum(r["cause"] in RULED for r in rows)
+    out.append(f"tests {len(rows)}: same {verdicts['same']}, refused {verdicts['refused']}, wrong {verdicts['wrong']} "
+               f"({ruled} of them ruled)")
     out.append("")
     out.append("THE WORK LIST: the tests lite does not answer the same, by cause")
     causes = Counter((r["duckdb"], r["cause"]) for r in rows if r["duckdb"] != "same")
