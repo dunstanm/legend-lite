@@ -421,8 +421,6 @@ own_corpus.matched:src/test/java/com/legend/integration/StreamingIntegrationTest
 
 own_corpus.matched:src/test/java/com/legend/integration/SubclassSetLineIntegrationTest.java	13
 
-own_corpus.matched:src/test/java/com/legend/integration/TableIsOneValueTest.java	5
-
 own_corpus.matched:src/test/java/com/legend/integration/TdsContainsIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/TimeseriesLibraryTest.java	17
@@ -974,6 +972,8 @@ own_corpus.rejected:src/test/java/com/legend/integration/StressTest.java	4
 own_corpus.rejected:src/test/java/com/legend/integration/StressTest100K.java	1
 
 own_corpus.rejected:src/test/java/com/legend/integration/StressTestComplexQueries.java	1
+
+own_corpus.rejected:src/test/java/com/legend/integration/TableIsOneValueTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/integration/TimeseriesLibraryTest.java	2
 

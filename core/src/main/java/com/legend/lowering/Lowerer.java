@@ -1524,12 +1524,20 @@ public final class Lowerer {
         if (frame != null && frame.nodes.contains(spec) && !frame.lowering.contains(spec)) {
             return sharedRead(frame, spec);
         }
-        // POSITIONAL reads over a relation: at(n) IS slice(n, n+1);
+        // POSITIONAL reads over ROWS: at(n) IS slice(n, n+1);
         // first()/head() IS limit 1 — row selection, not value extraction
         if (spec instanceof TypedNativeCall pc
                 && !pc.args().isEmpty()
                 && Type.relationValued(pc.args().get(0).info())) {
             String fqn = pc.callee().qualifiedName();
+            if (Type.isRelation(pc.info().type()) && Type.oneTable(pc.args().get(0).info())
+                    && (fqn.equals("meta::pure::functions::collection::at")
+                                    && pc.args().get(pc.args().size() - 1) instanceof TypedCInteger
+                            || fqn.equals("meta::pure::functions::collection::first")
+                            || fqn.equals("meta::pure::functions::collection::head"))) {
+                // a table is one value: the inliner answers these with the table (CallNodes.ofOneTable)
+                throw new IllegalStateException(fqn + " of one table reached the lowering");
+            }
             if (fqn.equals("meta::pure::functions::collection::at")
                     && pc.args().size() == 2
                     && pc.args().get(1) instanceof TypedCInteger n) {

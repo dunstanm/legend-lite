@@ -491,11 +491,12 @@ public final class UserCallInliner {
         }
     }
 
-    /** {@code n} with each comparison a function's body kept for its call ({@code TypedRunTimeComparison}) answered:
-     *  every function the query reaches stands in it now, each argument in its parameter's place, so the types the
-     *  comparison's sides have here are the types they have. */
+    /** {@code n} with each comparison a function's body kept for its call ({@code TypedRunTimeComparison}) answered,
+     *  and each call that picks the one value of a table answered by the table ({@link CallNodes#ofOneTable}): every
+     *  function the query reaches stands in it now, each argument in its parameter's place, so the types a call's
+     *  arguments have here are the types they have. */
     private TypedSpec atTheCall(TypedSpec n) {
-        return n.rewriteNodes(c -> true, this::answeredAtTheCall);
+        return n.rewriteNodes(c -> true, kids -> CallNodes.ofOneTable(answeredAtTheCall(kids)));
     }
 
     /** {@code kids}, a node whose children are answered. */
@@ -1017,6 +1018,15 @@ public final class UserCallInliner {
         }
     }
 
+    /** The type an argument binds its parameter's type variables with: {@code reduced}'s, but {@code typed}'s where
+     *  the call handed a table's rows ({@code $tds.rows}, a row collection) and the reduced argument is the table:
+     *  the rows view is erased as the argument is reduced, and the function was typed over rows. */
+    private static ExprType rowsAsHanded(ExprType typed, ExprType reduced) {
+        boolean rows = typed.type() instanceof com.legend.compiler.element.type.Type.RelationType
+                && typed.multiplicity().isMany();
+        return rows && com.legend.compiler.element.type.Type.isRelation(reduced.type()) ? typed : reduced;
+    }
+
     /**
      * GENERIC INSTANTIATION at the inlining seam — monomorphization at the
      * application (Phase 5 batch 147, row 15), applied to the WHOLE body:
@@ -1043,7 +1053,7 @@ public final class UserCallInliner {
             for (int i = 0; i < callee.parameters().size() && i < args.size(); i++) {
                 try {
                     kernel.unify(callee.parameters().get(i).type(),
-                            args.get(i).info().type(), b);
+                            rowsAsHanded(call.args().get(i).info(), args.get(i).info()).type(), b);
                 } catch (TypeInferenceException e) {
                     // admitted by another of the resolver's rules (supertype
                     // instantiation, relation widening): that binding stays

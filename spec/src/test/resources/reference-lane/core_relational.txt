@@ -13,11 +13,11 @@ ours only	4729
 reference typed, we FAILED	803
 
 == buckets
-AGREE	80516
+AGREE	81069
 OVERLOAD	70
 PACKAGE	18
 DRIFT	0
-ABSENT	82343
+ABSENT	81790
 PROPERTY_AS_CALL	0
 EXTRA	18575
 
@@ -997,7 +997,7 @@ ABSENT	assertNotEmpty			22
 ABSENT	assertSameElements			2
 ABSENT	assertSize			5
 ABSENT	assertTestData			26
-ABSENT	at			604
+ABSENT	at			62
 ABSENT	average			2
 ABSENT	buildClass			1
 ABSENT	buildUniqueName			2
@@ -1072,7 +1072,6 @@ ABSENT	filter			2946
 ABSENT	findFunctionSequenceMultiplicity			1
 ABSENT	firmProjected			12
 ABSENT	firmProjected1			1
-ABSENT	first			11
 ABSENT	flatten			13
 ABSENT	fold			303
 ABSENT	format			5

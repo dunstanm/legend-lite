@@ -3492,7 +3492,7 @@ core	DuckDB	meta::pure::functions::collection::contains_Any_MANY__Any_1__Boolean
 core	DuckDB	meta::pure::functions::collection::contains_Z_MANY__Z_1__Function_1__Boolean_1_	1	429	5644	0	0	0
 core	DuckDB	meta::pure::functions::collection::exists_T_MANY__Function_1__Boolean_1_	1	511	6000	0	85	0
 core	DuckDB	meta::pure::functions::collection::find_T_MANY__Function_1__T_$0_1$_	4	1183	21385	0	0	0
-core	DuckDB	meta::pure::functions::collection::first_T_MANY__T_$0_1$_	3	207	4709	0	0	0
+core	DuckDB	meta::pure::functions::collection::first_T_MANY__T_$0_1$_	3	199	4703	0	0	0
 core	DuckDB	meta::pure::functions::collection::forAll_T_MANY__Function_1__Boolean_1_	3	262	6057	0	0	0
 core	DuckDB	meta::pure::functions::collection::greatest_X_$1_MANY$__X_1_	4	1578	28913	3	96	0
 core	DuckDB	meta::pure::functions::collection::greatest_X_MANY__X_$0_1$_	1	48	1459	0	0	0

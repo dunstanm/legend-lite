@@ -46,9 +46,6 @@ final class CallNodes {
      * provenance channel (leg 2). */
     static TypedSpec mint(ImplementationTable implementations, TypedFunction chosen,
             List<TypedSpec> args, ExprType out, com.legend.protocol.@com.legend.base.Nullable SourceInfo pos) {
-        if (oneTable(chosen, args)) {
-            return args.get(0);
-        }
         // A call is a NATIVE node when the platform runs the declaration by its
         // own rule or form (the table's row), or when there is no body to run;
         // a bodied declaration the platform REFUSES stays a user call — the
@@ -63,18 +60,31 @@ final class CallNodes {
                 : new TypedUserCall(chosen, args, out, pos);
     }
 
-    /** Whether the call picks the one value of a table: a table is one value, not its rows, so its {@code first()},
-     *  {@code head()}, {@code last()} and {@code at(0)} are the table. ({@code $tds.rows} is the rows, many.) */
-    private static boolean oneTable(TypedFunction chosen, List<TypedSpec> args) {
-        if (args.isEmpty() || !Type.isRelation(args.get(0).info().type())
-                || !args.get(0).info().multiplicity().equals(com.legend.compiler.element.type.Multiplicity.Bounded.ONE)) {
-            return false;
+    /** {@code n}, or the table it picks the one value of: a table is one value, not its rows, so its {@code first()},
+     *  {@code head()}, {@code last()} and {@code at(0)} are the table, and no other place of it is in range.
+     *  ({@code $tds.rows} is the rows, many.) The call's own type says which it picks, a table or a row: the
+     *  type-checker gave it its collection's element type. Asked once every function the query reaches is inlined:
+     *  a call written in a generic function has its type, and a place held in a {@code let} its number, only then. */
+    static TypedSpec ofOneTable(TypedSpec n) {
+        if (!(n instanceof TypedNativeCall call) || call.args().isEmpty() || !Type.isRelation(call.info().type())
+                || !Type.oneTable(call.args().get(0).info())) {
+            return n;
         }
-        com.legend.model.FunctionId id = chosen.id();
-        return args.size() == 1 && (Pure.AT_COLLECTION_FIRST.contains(id) || Pure.AT_COLLECTION_HEAD.contains(id)
-                        || Pure.AT_COLLECTION_LAST.contains(id))
-                || args.size() == 2 && Pure.AT_COLLECTION_AT.contains(id)
-                        && args.get(1) instanceof com.legend.compiler.spec.typed.TypedCInteger n
-                        && n.value().longValue() == 0;
+        TypedSpec table = call.args().get(0);
+        com.legend.model.FunctionId id = call.callee().id();
+        if (call.args().size() == 1 && (Pure.AT_COLLECTION_FIRST.contains(id) || Pure.AT_COLLECTION_HEAD.contains(id)
+                || Pure.AT_COLLECTION_LAST.contains(id))) {
+            return table;
+        }
+        if (call.args().size() == 2 && Pure.AT_COLLECTION_AT.contains(id)
+                && call.args().get(1) instanceof com.legend.compiler.spec.typed.TypedCInteger place) {
+            if (place.value().longValue() == 0) {
+                return table;
+            }
+            throw new com.legend.error.TypeInferenceException("at(" + place.value() + ") of a table: a table is one"
+                    + " value, so at(0) is the table and no other place is in range (its rows are its .rows, and"
+                    + " slice(" + place.value() + ", " + (place.value().longValue() + 1) + ") cuts to that row)");
+        }
+        return n;
     }
 }

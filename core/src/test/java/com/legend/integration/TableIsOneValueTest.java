@@ -25,6 +25,7 @@ class TableIsOneValueTest {
     private static final String MODEL = """
             ###Pure
             Class nd::Deal { k: String[1]; }
+            function nd::pick<T>(x: T[*]): T[0..1] { $x->first() }
             ###Relational
             Database nd::DB ( Table T ( K VARCHAR(8) PRIMARY KEY ) )
             ###Mapping
@@ -89,6 +90,33 @@ class TableIsOneValueTest {
             RuntimeException raised = assertThrows(RuntimeException.class, () -> rows(table + "->first()->toOne()"));
             assertTrue(raised.getMessage().contains("to multiplicity [1]"), raised.getMessage());
             assertEquals("[[a]]", rows(table.replace("all()", "all()->filter(d|$d.k == 'a')") + "->first()->toOne()"));
+        }
+    }
+
+    /** The call reads the same wherever its table and its place become known: written in a generic function, or with
+     *  the place held in a let. */
+    @Test
+    void itIsTheTableHoweverTheCallIsReached() {
+        for (String table : TABLES) {
+            assertEquals("[[a], [b], [c]]", rows(table + "->nd::pick()"), table);
+            assertEquals("[[a], [b], [c]]", rows("{|let i = 0; " + table + "->at($i);}"), table);
+            assertEquals("[[a], [b], [c]]", rows("{|let t = " + table + "; $t->first();}"), table);
+        }
+        // and its rows' first is one row, reached the same ways
+        assertEquals("[[a]]", rows(TABLES.get(0) + ".rows->nd::pick()"));
+        assertEquals("[[a]]", rows("{|let r = " + TABLES.get(0) + ".rows; $r->first();}"));
+        assertEquals("[[b]]", rows("{|let i = 1; " + TABLES.get(0) + ".rows->at($i);}"));
+    }
+
+    /** One value has one place: any other is out of range, as legend-pure raises and legend-engine refuses. */
+    @Test
+    void noOtherPlaceOfItIsInRange() {
+        for (String table : TABLES) {
+            for (String query : List.of(table + "->at(1)", "{|let i = 2; " + table + "->at($i);}")) {
+                RuntimeException refused = assertThrows(RuntimeException.class, () -> rows(query), query);
+                assertTrue(refused.getMessage().contains("a table is one value"), refused.getMessage());
+            }
+            assertEquals("[[b]]", rows(table + "->slice(1, 2)"));
         }
     }
 }
