@@ -597,10 +597,14 @@ public final class LiteV1Api {
         /** The fields in the order written, each its value's place: a key written twice at its first place with its
          *  last value, as {@code Json.parse} keeps it. */
         private final Map<String, Integer> fields;
+        /** Each field whose value is a string, that string: read as the fields were found, so a model's text is
+         *  gone through once. */
+        private final Map<String, String> strings;
 
-        private Request(String body, Map<String, Integer> fields) {
+        private Request(String body, Map<String, Integer> fields, Map<String, String> strings) {
             this.body = body;
             this.fields = fields;
+            this.strings = strings;
         }
 
         /** Whether the request holds the field {@code key}. */
@@ -621,14 +625,21 @@ public final class LiteV1Api {
      */
     public static Request read(String body, String what, java.util.Set<String> optional, String... keys) {
         Map<String, Integer> fields = new LinkedHashMap<>();
+        Map<String, String> strings = new java.util.HashMap<>();
         try {
             JsonCursor c = JsonCursor.of(body, REQUEST);
             if (c.kind() != JsonCursor.OBJECT) {
                 throw new IllegalArgumentException("the request body is not a JSON object");
             }
             c.enterObject();
-            for (String k; (k = c.nextKey()) != null; c.skip()) {
+            for (String k; (k = c.nextKey()) != null; ) {
                 fields.put(k, c.offset());
+                if (c.kind() == JsonCursor.STRING) {
+                    strings.put(k, c.string());
+                } else {
+                    strings.remove(k);
+                    c.skip();
+                }
             }
             c.end();
         } catch (IllegalArgumentException e) {
@@ -648,14 +659,14 @@ public final class LiteV1Api {
                 throw new MalformedRequest(what + " names no " + key + " (it holds " + holds + ")");
             }
         }
-        return new Request(body, fields);
+        return new Request(body, fields, strings);
     }
 
     /** {@code request}'s {@code key}, a string, else refused by name. */
     public static String text(Request request, String key) {
-        JsonCursor c = request.at(key);
-        if (c != null && c.kind() == JsonCursor.STRING) {
-            return c.string();
+        String value = request.strings.get(key);
+        if (value != null) {
+            return value;
         }
         throw new MalformedRequest("the request's " + key + " is not a string");
     }
