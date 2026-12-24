@@ -179,10 +179,22 @@ public interface DatabaseConnector {
     /** How long a server may take to answer a connection's open before it fails, by {@link #serverAccess}. */
     static final java.time.Duration OPENS_WITHIN = java.time.Duration.ofSeconds(10);
 
+    /** How a server that is gone is told from one still working on a query, which sends nothing either: a connection
+     *  silent for this long is asked for a sign of life (a TCP keepalive), which the server's system answers. */
+    static final java.time.Duration ASKED_AFTER = java.time.Duration.ofSeconds(10);
+
+    /** How long one that did not answer is given before it is asked again. */
+    static final java.time.Duration ASKED_EVERY = java.time.Duration.ofSeconds(5);
+
+    /** How many go unanswered before the connection is lost, and a read on it fails. A network that is out for as long
+     *  as they span, 25 seconds, and comes back loses no query: fewer would find a dead server sooner, and end healthy
+     *  queries in a shorter outage. */
+    static final int UNANSWERED = 6;
+
     /** The driver's properties a connection to a SERVER database this connector's opening names ({@link
      *  Sessions.Opening.Url}) is opened with, pooled or not (the serving path's step 6, pooling): the bounds of its
-     *  open, which many drivers leave unbounded ({@code DriverTimeoutsTest} opens each on a server that never
-     *  answers). None, by default: the driver's own. */
+     *  open and its keepalive, which many drivers leave unbounded and off ({@code DriverTimeoutsTest} holds each to
+     *  both). None, by default: the driver's own. */
     default java.util.Properties serverAccess() {
         return new java.util.Properties();
     }
