@@ -2832,7 +2832,7 @@ public final class MappingNormalizer {
             // type. Names are FQNs here (NameResolver runs before the
             // normalizer). Two mappings for the SAME enum need the id
             // spelled — loud, never arbitrary.
-            ClassDefinition owner = model.knowledge().hierarchyClass(ownerClassFqn).orElseThrow(() -> new IllegalStateException("F7.8: class unresolved at MappingNormalizer#8 (this default NEVER fired on the corpus census; a miss here is a real model gap): " + ownerClassFqn));
+            ClassDefinition owner = model.knowledge().mappedClass(md.qualifiedName(), ownerClassFqn);
             TypeExpression propType = owner == null ? null
                     : model.knowledge().propertyType(owner, propertyName);
             String enumFqn = propType instanceof TypeExpression.NameRef nr ? nr.name() : null;

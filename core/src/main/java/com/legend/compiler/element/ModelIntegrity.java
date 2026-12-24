@@ -816,10 +816,10 @@ final class ModelIntegrity {
             return;
         }
         List<List<String>> paths = new java.util.ArrayList<>();
-        if (data.data() instanceof com.legend.protocol.Protocol.PTestPayload.RelationElements re) {
-            re.elements().forEach(e -> paths.add(e.paths()));
-        } else if (data.data() instanceof com.legend.protocol.Protocol.PTestPayload.Reference ref) {
-            model.findData(ref.path()).ifPresent(dd -> {
+        if (data.data() instanceof com.legend.protocol.Protocol.PRelationData re) {
+            re.relationElements().forEach(e -> paths.add(e.paths()));
+        } else if (data.data() instanceof com.legend.protocol.Protocol.PDataReference ref) {
+            model.findData(ref.dataElement().path()).ifPresent(dd -> {
                 if (dd.body().value() instanceof com.legend.protocol.Protocol.PRelationData rd) {
                     rd.relationElements().forEach(e -> paths.add(e.paths()));
                 }
@@ -1187,7 +1187,7 @@ final class ModelIntegrity {
     }
 
     /** Attach the element FQN to escaping ModelExceptions (positions wave). */
-    private static void withElement(String elementFqn, Runnable work,
+    static void withElement(String elementFqn, Runnable work,
             java.util.@com.legend.base.Nullable Map<String, String> wallSink) {
         try {
             work.run();
@@ -1206,20 +1206,10 @@ final class ModelIntegrity {
         }
     }
 
-    /** Class references: property/derived types + realizer functions + constraint shapes.
-     * D6b additions: duplicate stored-property names (engine parity:
-     * "Found duplicated property") and EAGER multiplicity-bound
-     * validation — the {@code Bounded} constructor guard otherwise fires
-     * lazily at first class demand as a raw, unattributed
-     * {@code IllegalArgumentException}. (Derived-property NAME dups stay
-     * accepted: qualified properties legally overload.) */
-    private static void checkClass(ClassDefinition cd, TypeClassifier classifier,
-                                   FunctionCompiler functions, ModelBuilder model) {
+    /** A class's supertypes: each a type that exists, and a class. {@link #checkClass}'s first check, and a hierarchy
+     *  walk's that climbs to a supertype the model has no class for ({@link PureModelContext#checkSuperTypes}). */
+    static void checkSuperTypes(ClassDefinition cd, TypeClassifier classifier) {
         List<String> typeParams = cd.typeParams();
-        requireAnnotations(cd.stereotypes(), cd.taggedValues(), model);
-        for (ClassDefinition.PropertyDefinition pd : cd.properties()) {
-            requireAnnotations(pd.stereotypes(), pd.taggedValues(), model);
-        }
         for (com.legend.protocol.TypeExpression sup : cd.superClasses()) {
             // a supertype is a type that exists (its head and each argument: classify) and a class, in legend-engine's
             // words (ClassCompilerExtension: "Invalid supertype", the class by its NAME), which legend-pure refuses too
@@ -1243,6 +1233,23 @@ final class ModelIntegrity {
                         List.of(com.legend.protocol.Protocol.splitFqn(cd.qualifiedName())[1], supFqn));
             }
         }
+    }
+
+    /** Class references: property/derived types + realizer functions + constraint shapes.
+     * D6b additions: duplicate stored-property names (engine parity:
+     * "Found duplicated property") and EAGER multiplicity-bound
+     * validation — the {@code Bounded} constructor guard otherwise fires
+     * lazily at first class demand as a raw, unattributed
+     * {@code IllegalArgumentException}. (Derived-property NAME dups stay
+     * accepted: qualified properties legally overload.) */
+    private static void checkClass(ClassDefinition cd, TypeClassifier classifier,
+                                   FunctionCompiler functions, ModelBuilder model) {
+        List<String> typeParams = cd.typeParams();
+        requireAnnotations(cd.stereotypes(), cd.taggedValues(), model);
+        for (ClassDefinition.PropertyDefinition pd : cd.properties()) {
+            requireAnnotations(pd.stereotypes(), pd.taggedValues(), model);
+        }
+        checkSuperTypes(cd, classifier);
         java.util.Set<String> propertyNames = new java.util.HashSet<>();
         for (ClassDefinition.PropertyDefinition pd : cd.properties()) {
             if (!propertyNames.add(pd.name())) {
@@ -1427,10 +1434,7 @@ final class ModelIntegrity {
             }
         }
         for (MappingDefinition.ClassBinding cb : md.classBindings()) {
-            if (!classifier.isClassFqn(cb.classFqn())) {
-                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL, "mapping '" + md.qualifiedName()
-                      + "' binds unknown class '" + cb.classFqn() + "'");
-            }
+            requireMappedClass(md.qualifiedName(), cb.classFqn(), classifier);
             String site = "mapping '" + md.qualifiedName()
                     + "' class binding for '" + cb.classFqn() + "'";
             functions.requireFunction(cb.functionFqn(), site);
@@ -1462,10 +1466,16 @@ final class ModelIntegrity {
             requireStore(store, model);
         }
         for (String mapped : waiting.mappedClasses()) {
-            if (!classifier.isClassFqn(mapped)) {
-                throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
-                        "mapping '" + waiting.mappingFqn() + "' binds unknown class '" + mapped + "'");
-            }
+            requireMappedClass(waiting.mappingFqn(), mapped, classifier);
+        }
+    }
+
+    /** A type a mapping maps is a class: its kind, not its catalog entry (the native catalog lists the primitives
+     *  among its classes, and what reads a mapping's sets holds no class for one). */
+    static void requireMappedClass(String mappingFqn, String mapped, TypeClassifier classifier) {
+        if (!(classifier.findType(mapped).orElse(null) instanceof com.legend.compiler.element.type.Type.ClassType)) {
+            throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.MODEL,
+                    "mapping '" + mappingFqn + "' binds unknown class '" + mapped + "'");
         }
     }
 

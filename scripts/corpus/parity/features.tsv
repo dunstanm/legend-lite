@@ -8,7 +8,7 @@ a5-enum-transformer	mapping	in	A5  enum transformer	tested	right
 a6-embedded	mapping	in	A6  embedded	tested	right	
 a7-otherwise	mapping	in	A7  Otherwise	tested	right	
 a8-inline	mapping	in	A8  Inline	tested	right	
-a9-binding-transformer	mapping	in	A9  Binding transformer	tested	refused	a property lite finds no mapping for; test data: a quoted CSV cell; the query reads a store the test runtime does not bind; the test runner: test data for several stores
+a9-binding-transformer	mapping	in	A9  Binding transformer	tested	right	
 b10-scope-block	mapping	in	B10 scope block	tested	right	
 b2-filter	mapping	in	B2  ~filter	tested	right	
 b3-filter-via-join	mapping	in	B3  ~filter via join	tested	right	
@@ -16,7 +16,7 @@ b4-distinct	mapping	in	B4  ~distinct	tested	right
 b5-groupby	mapping	in	B5  ~groupBy	tested	right	
 b6-primarykey	mapping	in	B6  ~primaryKey	tested	right	
 b9-extends-id	mapping	in	B9  extends [id]	tested	right	
-c2-store-substitution	mapping	in	C2  store substitution	tested	refused	the query reads a store the test runtime does not bind
+c2-store-substitution	mapping	in	C2  store substitution	tested	right	
 c5-local-property	mapping	in	C5  local property +	tested	right	
 c8-constraint-exists-forall	constraints	in	C8  constraint exists/forAll	tested	refused	a graph fetch leaf that is a derived property over another class
 c8-constraint-if	constraints	in	C8  constraint if	tested	right	
