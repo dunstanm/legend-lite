@@ -1516,18 +1516,18 @@ public final class ClassSources {
                                     false)).toList(),
                             ma.sweep(), ma.info());
             case TypedNativeCall c ->
-                    c.withChildren(c.args().stream().map(a -> substituteSourceReads(a,
-                                    srcVar, inner, classFqn, mappingFqn, false)).toList());
-            case TypedCollection c -> c.withChildren(c.elements().stream().map(a -> substituteSourceReads(a,
-                                    srcVar, inner, classFqn, mappingFqn, false)).toList());
+                    c.withChildren(c.args().stream().map(a -> DocumentInstance.usedIn(c, substituteSourceReads(a,
+                                    srcVar, inner, classFqn, mappingFqn, false))).toList());
+            case TypedCollection c -> c.withChildren(c.elements().stream().map(a -> DocumentInstance.usedIn(c,
+                                    substituteSourceReads(a, srcVar, inner, classFqn, mappingFqn, false))).toList());
             case TypedIf i ->
                     new TypedIf(
                             substituteSourceReads(i.condition(), srcVar, inner,
                                     classFqn, mappingFqn, false),
-                            substituteSourceReads(i.thenBranch(), srcVar, inner,
-                                    classFqn, mappingFqn, false),
-                            i.elseBranch().map(e2 -> substituteSourceReads(e2,
-                                    srcVar, inner, classFqn, mappingFqn, false)),
+                            DocumentInstance.usedIn(i, substituteSourceReads(i.thenBranch(), srcVar, inner,
+                                    classFqn, mappingFqn, false)),
+                            i.elseBranch().map(e2 -> DocumentInstance.usedIn(i, substituteSourceReads(e2,
+                                    srcVar, inner, classFqn, mappingFqn, false))),
                             i.info());
             case TypedLambda l -> {
                 if (l.parameters().contains(srcVar)) {
@@ -1545,8 +1545,8 @@ public final class ClassSources {
                             + " parameter");
                 }
                 yield new TypedLambda(l.parameters(),
-                        l.body().stream().map(b -> substituteSourceReads(b,
-                                srcVar, inner, classFqn, mappingFqn, false)).toList(),
+                        l.body().stream().map(b -> DocumentInstance.usedIn(l, substituteSourceReads(b,
+                                srcVar, inner, classFqn, mappingFqn, false))).toList(),
                         l.info());
             }
             case TypedCString ignored -> n;

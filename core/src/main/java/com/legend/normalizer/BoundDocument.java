@@ -65,9 +65,10 @@ final class BoundDocument {
             ModelBuilder model) {
         within.add(classFqn);
         Map<String, KeyExpression> keys = new LinkedHashMap<>();
+        Set<String> declared = new HashSet<>();   // a subclass's property hides its superclass's, read here or not
         for (ClassDefinition declaring : model.knowledge().lineage(classFqn)) {
             for (ClassDefinition.PropertyDefinition p : declaring.properties()) {
-                if (keys.containsKey(p.name()) || !toOne(p) || !(p.type() instanceof TypeExpression.NameRef type)) {
+                if (!declared.add(p.name()) || !toOne(p) || !(p.type() instanceof TypeExpression.NameRef type)) {
                     continue;
                 }
                 ValueSpecification at = Calls.platform("get", List.of(document, new CString(p.name())));

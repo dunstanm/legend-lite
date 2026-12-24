@@ -243,4 +243,44 @@ class BindingMappingIntegrationTest {
         assertEquals("[[1, 7], [2, 0], [3, null]]", rows(model,
                 "b::Flat.all()->project([f|$f.id, f|$f.qty], ['id', 'qty'])->sort(asc('id'))").toString());
     }
+
+    private static String composed(String line) {
+        return MODEL.replace("###Mapping\n", "###Pure\nClass b::Flat { id: Integer[1]; e: Boolean[0..1];"
+                + " qty: Integer[0..1]; }\n\n###Mapping\n").replace("  *b::Book: Relational\n",
+                "  *b::Flat: Pure { ~src b::Deal " + line + " qty: $src.body.qty }\n  *b::Book: Relational\n");
+    }
+
+    @Test
+    @DisplayName("a model-to-model line that asks whether the document's object is there is refused, and it alone")
+    void refusesWhetherItIsThereInAModelToModelMapping() {
+        for (String asked : List.of("$src.body->isEmpty()", "$src.note->isEmpty()", "$src.body.dates->isEmpty()",
+                "$src.body.dates->isNotEmpty()", "$src.body.dates->size() == 0", "$src.body->toOne().dates->isEmpty()",
+                "if($src.body.dates->isEmpty(), |true, |false)", "$src.body->exists(b|$b.qty->isEmpty())")) {
+            String line = composed("id: $src.id, e: " + asked + ",");
+            for (String query : List.of("b::Flat.all()->project([f|$f.id, f|$f.e], ['id', 'e'])",
+                    "b::Flat.all()->filter(f|$f.e->toOne())->project([f|$f.id], ['id'])",
+                    "b::Flat.all()->graphFetch(#{b::Flat{id, e}}#)->serialize(#{b::Flat{id, e}}#)")) {
+                assertTrue(refusal(line, query).contains("is read through a Binding"), asked + ": " + query);
+            }
+            assertEquals("[[1, 7], [2, 0], [3, null]]", rows(line,
+                    "b::Flat.all()->project([f|$f.id, f|$f.qty], ['id', 'qty'])->sort(asc('id'))").toString(), asked);
+        }
+        for (String filter : List.of("$src.body->isEmpty()", "$src.body.dates->isEmpty()")) {
+            assertTrue(refusal(composed("~filter " + filter + " id: $src.id,"),
+                    "b::Flat.all()->project([f|$f.id], ['id'])").contains("is read through a Binding"), filter);
+        }
+        // a key of it is asked as any value is
+        assertEquals("[[1, false], [2, false], [3, true]]", rows(composed("id: $src.id, e: $src.body.qty->isEmpty(),"),
+                "b::Flat.all()->project([f|$f.id, f|$f.e], ['id', 'e'])->sort(asc('id'))").toString());
+        assertEquals("[[2]]", rows(composed("~filter $src.body.qty == 0 id: $src.id,"),
+                "b::Flat.all()->project([f|$f.id], ['id'])").toString());
+    }
+
+    @Test
+    @DisplayName("a property a subclass declares again is the subclass's: a to-many one is refused, not read as its base's")
+    void aPropertyDeclaredAgainIsTheSubclasss() {
+        String model = MODEL.replace("Class b::Base { ref: String[0..1]; }",
+                "Class b::Base { ref: String[0..1]; tags: String[0..1]; }");
+        assertTrue(refusal(model, "b::Deal.all()->project([d|$d.body.tags], ['v'])").contains("is not mapped"));
+    }
 }

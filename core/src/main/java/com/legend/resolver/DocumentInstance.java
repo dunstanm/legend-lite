@@ -4,12 +4,14 @@
 package com.legend.resolver;
 
 import com.legend.builtin.NativeFn;
+import com.legend.builtin.Pure;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNewInstance;
+import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.error.NotImplementedException;
 
@@ -30,11 +32,26 @@ final class DocumentInstance {
 
     /** {@code read}, unless it is such an instance used whole. */
     static TypedSpec notWhole(TypedSpec read, String property) {
-        if (Pipelines.unwrapToOne(read) instanceof TypedNewInstance instance && is(instance)) {
+        if (folded(read) instanceof TypedNewInstance instance && is(instance)) {
             throw new NotImplementedException("'" + SyntheticHeads.realHead(property) + "' is read through a Binding:"
                     + " reading it whole, or whether it is there, is not supported yet -- read one of its properties");
         }
         return read;
+    }
+
+    /** {@code composed}, a value a model-to-model line's expression uses: refused where it is such an instance whole. */
+    static TypedSpec usedIn(TypedSpec expression, TypedSpec composed) {
+        // toOne hands its value on: what uses that is asked in its turn
+        return expression instanceof TypedNativeCall c && Pure.isToOneCall(c.callee().qualifiedName()) ? composed
+                : notWhole(composed, composed instanceof TypedPropertyAccess pa ? pa.property()
+                        : composed.info().type().typeName());
+    }
+
+    /** {@code read} with its reads of a constructor's properties made: the value itself. */
+    private static TypedSpec folded(TypedSpec read) {
+        TypedSpec value = Pipelines.unwrapToOne(read);
+        return value instanceof TypedPropertyAccess pa && folded(pa.source()) instanceof TypedNewInstance of
+                && of.properties().get(pa.property()) instanceof TypedSpec at ? folded(at) : value;
     }
 
     /** The document whose keys {@code instance}'s properties are, or null for any other instance. */
