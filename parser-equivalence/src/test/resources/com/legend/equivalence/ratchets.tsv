@@ -989,6 +989,8 @@ own_corpus.rejected:src/test/java/com/legend/protocol/sql/PostgresToPureTest.jav
 
 own_corpus.rejected:src/test/java/com/legend/protocol/sql/iq/IqIslandRoundTripTest.java	1
 
+own_corpus.rejected:src/test/java/com/legend/rcorpus/SemiStructuredTests.java	1
+
 own_corpus.rejected:src/test/java/com/legend/resolver/NavPrefixCollisionTemporalTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/resolver/ResolveGraphUnionProbeTest.java	5
