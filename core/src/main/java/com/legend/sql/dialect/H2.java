@@ -1552,6 +1552,16 @@ public class H2 extends AnsiSqlRenderer {
         return super.variantAwareCast(writer, c);
     }
 
+    /** {@inheritDoc} H2 has no list filter; a list written with one element is it, or the empty list. */
+    @Override
+    protected SqlWriter compactList(SqlWriter writer, SqlExpr.CompactList cl, int parentPrec) {
+        return cl.list() instanceof SqlExpr.ArrayLit one && one.elements().size() == 1
+                ? writer.expr(new SqlExpr.Case(List.of(new SqlExpr.Case.When(
+                        SqlExpr.Call.of(SqlFn.IS_NULL, one.elements().get(0)), new SqlExpr.ArrayLit(List.of(), one.type()))),
+                        one, SqlExpr.Reason.DIALECT), parentPrec)
+                : super.compactList(writer, cl, parentPrec);
+    }
+
     /** {@code JSON_TYPE}: H2 has no {@code json_type} (2026-11-05: the database judge's canon reached it once H2's JSON
      *  navigation was spelled); its kind read from the SQL standard's {@code IS JSON} predicates and the value's text
      *  ({@code CAST} to VARCHAR keeps the JSON spelling), named as {@link #jsonKindName} names it -- probed on 2.5.252

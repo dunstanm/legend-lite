@@ -1512,11 +1512,16 @@ final class Fold {
         return out == null ? s : s.withProjections(out);
     }
 
-    /** A fetched leaf as its object writes it: a list's elements each as one is, and no list as the empty one. */
-    static SqlExpr jsonLeaf(SqlExpr e, com.legend.compiler.element.type.Type t) {
-        if (!(e.type() instanceof com.legend.sql.TypeFact.Typed held
-                && held.type() instanceof com.legend.sql.SqlType.Array)) {
-            return jsonDateWrap(e, t);
+    /** A fetched {@code leaf} as its object writes {@code e}: a list's elements each as one is, no list as the empty
+     *  one, and the one value a mapping gives a property declared a list as the list of it. */
+    static SqlExpr jsonLeaf(SqlExpr e, com.legend.compiler.spec.typed.TypedFuncCol leaf) {
+        com.legend.compiler.element.type.Type.Param result = leaf.fn().functionType().result();
+        com.legend.compiler.element.type.Type t = result.type();
+        com.legend.sql.SqlType held = e.type() instanceof com.legend.sql.TypeFact.Typed known ? known.type() : null;
+        if (!(held instanceof com.legend.sql.SqlType.Array)) {
+            SqlExpr one = jsonDateWrap(e, t);
+            return result.multiplicity().isMany() && held != null && held != com.legend.sql.SqlType.Scalar.JSON
+                    ? new SqlExpr.CompactList(new SqlExpr.ArrayLit(List.of(one))) : one;
         }
         SqlExpr.Column x = SqlExpr.Column.derived(null, "x");
         SqlExpr one = jsonDateWrap(x, t);
@@ -1559,17 +1564,6 @@ final class Fold {
         }
         return new SqlExpr.Case(arms, iso, SqlExpr.Reason.OPERATOR);
     }
-
-
-    /** The serialize leaf's DECLARED result type (the lambda's
-     * FunctionType result — the resolver stamps the MODEL property type
-     * there; the body's own info is column-typed). */
-    static com.legend.compiler.element.type.Type leafResultType(
-            com.legend.compiler.spec.typed.TypedFuncCol leaf) {
-        return leaf.fn().functionType().result().type();
-    }
-
-
 
     /** A TDS cell's print text (the Lowerer's makeString-over-row-cells
      * arm): booleans ride the semantic node — the reference prints

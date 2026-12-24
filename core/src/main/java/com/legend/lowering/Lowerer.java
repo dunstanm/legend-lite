@@ -1859,8 +1859,7 @@ public final class Lowerer {
         for (TypedFuncCol leaf : g.leaves()) {
             kv.add(new SqlExpr.StringLit(leaf.name()));
             kv.add(GraphAggDecorrelate.apply(fr, Fold.jsonLeaf(
-                    envelopeScalar(leaf, fr[0], "serialize leaf"),
-                    Fold.leafResultType(leaf)), this::nextAlias));
+                    envelopeScalar(leaf, fr[0], "serialize leaf"), leaf), this::nextAlias));
         }
         List<SqlExpr.CheckedDefects.Hoist> hoists = new ArrayList<>();
         for (var child : g.nested()) {
@@ -1914,9 +1913,7 @@ public final class Lowerer {
                 pkv.addAll(kv);
                 for (TypedFuncCol leaf : p.leaves()) {
                     pkv.add(new SqlExpr.StringLit(leaf.name()));
-                    pkv.add(Fold.jsonLeaf(
-                            envelopeScalar(leaf, fr[0], "subType patch leaf"),
-                            Fold.leafResultType(leaf)));
+                    pkv.add(Fold.jsonLeaf(envelopeScalar(leaf, fr[0], "subType patch leaf"), leaf));
                 }
                 for (var child : p.children()) {
                     pkv.add(new SqlExpr.StringLit(child.property()));
@@ -2040,8 +2037,7 @@ public final class Lowerer {
             kv.add(new SqlExpr.StringLit(leaf.name()));
             switch (attempt(() -> scalar(LambdaBinding.last(leaf.fn()),
                     (v, name) -> resolveOrThrow(base, name)))) {
-                case Resolution.Resolved r -> kv.add(Fold.jsonLeaf(
-                        r.expr(), Fold.leafResultType(leaf)));
+                case Resolution.Resolved r -> kv.add(Fold.jsonLeaf(r.expr(), leaf));
                 case Resolution.Unfoldable u -> throw new IllegalStateException(
                         "embedded serialize leaf '" + leaf.name()
                                 + "' references column '" + u.column()
