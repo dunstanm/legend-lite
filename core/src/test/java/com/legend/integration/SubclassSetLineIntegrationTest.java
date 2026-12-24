@@ -141,11 +141,19 @@ class SubclassSetLineIntegrationTest extends AbstractDatabaseTest {
         for (boolean first : List.of(true, false)) {
             String model = MODEL.replace(staff, first ? staffOfRoot + ", " + staff : staff + ", " + staffOfRoot)
                     .replace(sitter, first ? sitterOfRoot + ", " + sitter : sitter + ", " + sitterOfRoot);
-            for (String property : List.of("staff", "sitter")) {
-                assertEquals("[[1, p-ten], [2, p-eleven], [3, null], [4, null]]", Lean.run(model,
-                        "t::Desk.all()->project(~[id: x|$x.id, n: x|$x." + property + ".name])->sort(~id->ascending())",
-                        "t::RT", connection).rows().toString(), property + ", the root's line first: " + first);
+            // a grouped set emits its joins in a stage of its own, over the groups
+            String grouped = model.replace("*t::Desk[d]: Relational { ",
+                    "*t::Desk[d]: Relational { ~groupBy([t::DB]DESK.ID, [t::DB]DESK.EMP) ");
+            for (String each : List.of(model, grouped)) {
+                for (String property : List.of("staff", "sitter")) {
+                    assertEquals("[[1, p-ten], [2, p-eleven], [3, null], [4, null]]", Lean.run(each,
+                            "t::Desk.all()->project(~[id: x|$x.id, n: x|$x." + property
+                                    + ".name])->sort(~id->ascending())",
+                            "t::RT", connection).rows().toString(), property + ", the root's line first: " + first
+                                    + (each == grouped ? ", grouped" : ""));
+                }
             }
+            org.junit.jupiter.api.Assertions.assertNotEquals(model, grouped);
         }
         String noRoot = MODEL.replace(staff, staff + ", staff[m]: [t::DB]@DeskEmp")
                 .replace(sitter, sitter + ", sitter[d, m]: [t::DB]@DeskEmp");
