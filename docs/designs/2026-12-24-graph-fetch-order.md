@@ -1,0 +1,80 @@
+# A graph fetch sorts only where the program asks (2026-12-24)
+
+**Signed off:** the user, 2026-12-24: "do all the graph fetch fixes", to the question whether to build the sort fix with
+this page, S131's amendment and the corrected tests. The rule is theirs of the same day: "even sorting inside in product
+is bad unless asked for by user/query".
+
+## The problem
+
+Every graph fetch sorts by primary key, its objects and every array below them, though no query asks for it:
+
+```sql
+SELECT json_group_array(json_object('name', t0.NAME, 'people',
+         (SELECT json_group_array(json_object('name', t1.NAME) ORDER BY t1.ID ASC) FROM PERSON AS t1 WHERE ...))
+       ORDER BY t0.ID ASC) FROM FIRM AS t0
+```
+
+It was written on 2026-07-29 so that five of legend-engine's tests would compare in a stable order. Tests and product
+share one compiler, so the product got it too. On DuckDB, over 3 million objects:
+
+| | with the sort | without |
+|---|---|---|
+| the first object arrives after | 170 ms | 20 ms |
+| the whole answer | 1,019 ms | 570 ms |
+
+A database must read every row before it can sort, so nothing streams until then. legend-engine writes no such sort
+(`relationalGraphFetch.pure`, 4.145.0), so removing it brings lite closer to upstream and adds no difference.
+
+## The rulings it rests on
+
+- **"Product SQL carries no ordering it did not ask for"** (the user, 2026-09-20), built for tables then and never for
+  graph fetches.
+- **S131**: a sorted side compares in order, one with no sort in any. Its row still listed a JSON document's arrays as to
+  follow; this change amends it.
+- **Tenet 6 of the six**, no modes in the core: the answer is not a flag that sorts for tests.
+
+## The approach
+
+1. **The sort is deleted, not switched off.** A graph fetch's statement has an `ORDER BY` only where the program defines
+   the order: a sort in the query, or in the function its mapping reads.
+2. **An order asked for holds.** `Person.all()->sortBy(p | $p.name)` is written once, by the envelope the objects are
+   built in. Under a `take(n)` it is written twice, inside to choose the rows and outside to order them, as an inner
+   order promises nothing outside.
+3. **The judges compare an array with no order of its own in any order, at every level of the document.** What has an
+   order is `OrderView`'s to say, as it already is for rows; `UnorderedArrays` asks it of each array of a tree. The host
+   judge compares such an array as a multiset. The database judge writes both sides' in one order, by the elements' own
+   text, and compares the texts. An array with an order still compares in it.
+4. **The same sort leaves joined texts over a union mapping.** A `joinStrings` over a mapping's several sets numbered
+   and sorted their rows. It stays where the query itself writes a `concatenate`, whose order Pure defines.
+
+## What it leaves, each for the user to see
+
+- **A checked fetch's arrays compare strictly.** A defect names its element by its place (`addresses[1]`), so moving
+  elements would move what it says. Place and array are read from one array, so they agree at every run.
+- **A constraint over a to-many still picks one row by primary key** (`GraphEmission.firstOf`), where its predicate has
+  no value for some element. It orders no answer: without it the same data could pass at one run and fail at the next.
+- **Nine databases' own judge refuses such an array by name**: BigQuery, ClickHouse, Databricks, Deephaven, MariaDB,
+  MongoDB, MySQL, Snowflake and Trino, for which no order of texts by code point is measured. DuckDB, H2, Postgres and
+  SQLite have one. The host judge compares on all.
+- **There is no way to ask for a sorted child array** but a mapping whose function sorts. Before, every child came by
+  key; a program that leaned on that has nothing to write in its place yet. A follow-up.
+- **The objects of two class queries put together by `concatenate`** come left side first because the databases answer
+  so, not because the SQL says it, as tables and values did already.
+- **One statement grows**, by 33 characters: a `sortByReversed(...)->take(3)` over a table with no primary key, which
+  had no order outside its limit and could answer its three rows in any.
+
+## The proof
+
+- `GraphFetchOrderTest`: no fetch that asks for no order writes one, over every shape of tree (children, embedded, a
+  subtype's, a union's, a model-to-model's, checked, with object references); one that asks is answered in it.
+- `FetchedArraysInAnyOrderTest`, `EqualityJsonOrderTest`: both judges, on DuckDB, H2 and SQLite, pass an array in any
+  order, and fail one with a wrong, missing or repeated element, or a sorted one out of order.
+- legend-engine's whole relational corpus, on both databases, by both judges: no verdict moves.
+- Lite's own tests had the key's order written into their goldens in sixteen places. Each asks for its order now, or
+  compares in any.
+- The size pins: every graph fetch's SQL gets shorter, but the statement above.
+
+## Tier and landing
+
+Tier 2, one pull request, with `run-cloud` on its last commit: a graph fetch runs on Snowflake in
+`LookedUpRowsTest`. The user's word is above.

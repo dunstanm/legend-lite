@@ -40,7 +40,7 @@ public record JsonOrder(List<List<String>> arrays) {
     }
 
     /** The place of {@code property}'s value. */
-    public JsonOrder at(String property) {
+    public JsonOrder at(Object property) {
         return written() ? this : new JsonOrder(arrays.stream()
                 .filter(path -> !path.isEmpty() && path.getFirst().equals(property))
                 .map(path -> path.subList(1, path.size())).toList());

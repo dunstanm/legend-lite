@@ -415,7 +415,7 @@ public final class Equality {
                 return path + " expected keys " + em.keySet() + ", got " + am.keySet();
             }
             for (Object k : em.keySet()) {
-                String d = firstDiff(em.get(k), am.get(k), path + "." + k, leaf, order.at(String.valueOf(k)));
+                String d = firstDiff(em.get(k), am.get(k), path + "." + k, leaf, order.at(k));
                 if (d != null) {
                     return d;
                 }

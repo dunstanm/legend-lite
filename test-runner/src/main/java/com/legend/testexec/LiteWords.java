@@ -273,31 +273,29 @@ public final class LiteWords {
     }
 
     private static String arranged(String min, JsonOrder order) {
-        if (order.written() || min.length() < 3) {
+        boolean array = min.startsWith("[");
+        if (order.written() || min.length() < 3 || !array && !min.startsWith("{")) {
             return min;
         }
-        if (min.startsWith("[")) {
-            List<String> elements = new java.util.ArrayList<>();
-            parts(min).forEach(e -> elements.add(arranged(e, order.elements())));
-            if (order.free()) {
-                java.util.Collections.sort(elements);
-            }
-            return "[" + String.join(order.free() ? ", " : ",", elements) + "]";
+        boolean free = array && order.free();
+        List<String> parts = new java.util.ArrayList<>();
+        for (String part : parts(min)) {
+            parts.add(array ? arranged(part, order.elements()) : arrangedMember(part, order));
         }
-        if (min.startsWith("{")) {
-            List<String> members = new java.util.ArrayList<>();
-            for (String member : parts(min)) {
-                int end = 1;
-                while (member.charAt(end) != '"') {
-                    end += member.charAt(end) == '\\' ? 2 : 1;
-                }
-                Object key = com.legend.sql.Json.parse(member.substring(0, end + 1));
-                members.add(member.substring(0, end + 2)
-                        + arranged(member.substring(end + 2), order.at(String.valueOf(key))));
-            }
-            return "{" + String.join(",", members) + "}";
+        if (free) {
+            java.util.Collections.sort(parts);
         }
-        return min;
+        return min.charAt(0) + String.join(free ? ", " : ",", parts) + min.charAt(min.length() - 1);
+    }
+
+    private static String arrangedMember(String member, JsonOrder object) {
+        int end = 1;
+        while (member.charAt(end) != '"') {
+            end += member.charAt(end) == '\\' ? 2 : 1;
+        }
+        Object key = com.legend.sql.Json.parse(member.substring(0, end + 1));
+        return member.substring(0, end + 2) + arranged(member.substring(end + 2),
+                object.at(java.util.Objects.requireNonNull(key, "key")));
     }
 
     /** The elements of {@code min}, a minified array, or the members of an object. */
