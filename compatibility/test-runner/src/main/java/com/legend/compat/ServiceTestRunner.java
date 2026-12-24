@@ -702,6 +702,10 @@ public final class ServiceTestRunner implements AutoCloseable {
                             + runtime.qualifiedName() + "'");
                 }
             });
+            if (out.documents().isEmpty() && !ctx.jsonConnections(runtime.qualifiedName()).isEmpty()) {
+                throw new Refused("the suite gives data, and no document to the JSON connection of runtime '"
+                        + runtime.qualifiedName() + "'");
+            }
         }
         if (data.serviceTestData() != null) {
             for (Protocol.PServiceTestSuite.PResolverData rd : data.serviceTestData()) {
