@@ -83,8 +83,9 @@ class IncludeRulesTest {
                 """;
         ParsedModel resolved = NameResolver.resolve(com.legend.testing.Own.model(ops));
         ModelBuilder index = ModelBuilder.from(resolved);
+        SynthesizedNames names = new SynthesizedNames(resolved);
         Map<String, ResolvedMapping> rm = MappingPrePass.run(resolved, index, null,
-                new LiftedViews(resolved, index));
+                new LiftedViews(resolved, index, names), names);
         assertEquals(List.of("u2b"), rm.get("w::Top").unionOf("w::Person").memberSetIds());
     }
 
