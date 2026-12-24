@@ -154,10 +154,8 @@ class EngineMappingRulesTest {
             """;
 
     @Test
-    @DisplayName("a class whose root is a merge Operation's set compiles: a set the model does not keep is counted")
+    @DisplayName("a class whose root is a merge Operation's set compiles, and the set is counted")
     void aMergeOperationIsARootOfItsClass() {
-        // the model keeps no merge Operation: the count reads the sets as written
-        // (LegacyMappingDefinition.writtenSets), of which the merge Operation's is one
         assertNotNull(Compiler.compileModel(MERGE));
         // and unstarred it is three sets and no root
         ModelException e = refused(with(MERGE, "*surface::MergeTgt[mgRoot]", "surface::MergeTgt[mgRoot]"));

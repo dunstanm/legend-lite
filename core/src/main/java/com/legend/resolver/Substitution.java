@@ -408,7 +408,28 @@ final class Substitution {
                     Type.@com.legend.base.Nullable RelationType readRowType,
                     Map<String, String> targetMilestoneColumns,
                     Map<String, SubNav> subNavs,
-                    boolean filteredTarget) {
+                    boolean filteredTarget,
+                    @com.legend.base.Nullable ClassSource target) {
+
+        /** This head, of the source {@code target} whose rows ride the composed pipeline: what a flatten of it
+         *  re-roots on ({@link NavProvenance}). */
+        AssocSub of(ClassSource target) {
+            return new AssocSub(prefix, targetRowVar, targetBindings, targetClassFqn, targetSlotAliases,
+                    targetSlotPrefixes, readVar, readRowType, targetMilestoneColumns, subNavs, filteredTarget, target);
+        }
+
+        AssocSub(String prefix, String targetRowVar,
+                 Map<String, TypedSpec> targetBindings, String targetClassFqn,
+                 Set<String> targetSlotAliases,
+                 Map<String, String> targetSlotPrefixes,
+                 @com.legend.base.Nullable String readVar,
+                 Type.@com.legend.base.Nullable RelationType readRowType,
+                 Map<String, String> targetMilestoneColumns,
+                 Map<String, SubNav> subNavs, boolean filteredTarget) {
+            this(prefix, targetRowVar, targetBindings, targetClassFqn,
+                    targetSlotAliases, targetSlotPrefixes, readVar,
+                    readRowType, targetMilestoneColumns, subNavs, filteredTarget, null);
+        }
 
         AssocSub(String prefix, String targetRowVar,
                  Map<String, TypedSpec> targetBindings, String targetClassFqn,
@@ -793,7 +814,7 @@ final class Substitution {
         // consumed by the SUBTYPE_KEY switch arm instead
         if (n instanceof TypedPropertyAccess pa0
                 && pa0.source() instanceof TypedNativeCall sc
-                && com.legend.builtin.NativeFn.SubtypeForm.of(sc.callee().id()).orElse(null) == com.legend.builtin.NativeFn.SubtypeForm.SUB_TYPE
+                && com.legend.builtin.NativeFn.SubtypeForm.isDowncast(sc.callee().id())
                 && !sc.args().isEmpty()
                 && Type.asClassType(sc.info().type()) instanceof Type.ClassType sct) {
             // IDENTITY cast (subType(@Product) over a Product-typed nav —
@@ -3141,7 +3162,7 @@ final class Substitution {
      * registries never saw the scan) stays loud. */
     private @com.legend.base.Nullable TypedSpec subTypeLeafRead(TypedPropertyAccess pa) {
         if (!(pa.source() instanceof TypedNativeCall nc)
-                || com.legend.builtin.NativeFn.SubtypeForm.of(nc.callee().id()).orElse(null) != com.legend.builtin.NativeFn.SubtypeForm.SUB_TYPE
+                || !com.legend.builtin.NativeFn.SubtypeForm.isDowncast(nc.callee().id())
                 || nc.args().isEmpty()
                 || !(nc.args().get(0) instanceof TypedVariable v)
                 || !v.name().equals(target.userVar())

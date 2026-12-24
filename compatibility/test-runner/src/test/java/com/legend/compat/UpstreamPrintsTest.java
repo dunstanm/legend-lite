@@ -17,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -731,6 +732,40 @@ class UpstreamPrintsTest {
                             null, wrong, options(new RawLedger.Recorder()), null));
             assertEquals("a printed side the plan states answers TEXT was answered INTEGER by the edge's printer",
                     e.getMessage());
+        }
+    }
+
+    @Test
+    @DisplayName("an executed serialize's values asked for as one: exactly one object bare, none or two the array, as"
+            + " legend-engine's JsonBuilder writes them")
+    void anExecutedSerializesValuesAskedForAsOne() throws Exception {
+        try (Sessions.Session c = com.legend.testbackend.TestBackends.platform().openSession()) {
+            for (var written : Map.of(
+                    "[{\"name\":\"a\"}]", "{\"n\":\"a\"}",
+                    "[]", "[]",
+                    "[{\"name\":\"a\"},{\"name\":\"b\"}]", "[{\"n\":\"a\"},{\"n\":\"b\"}]").entrySet()) {
+                com.legend.compiler.element.ModelContext ctx = com.legend.Compiler.compileModel(
+                        com.legend.testbackend.StorelessRuntime.with("""
+                                ###Pure
+                                Class t::S { name: String[1]; }
+                                Class t::T { n: String[1]; }
+                                ###Mapping
+                                Mapping t::M ( *t::T: Pure { ~src t::S n: $src.name } )
+                                ###Runtime
+                                Runtime t::RT { mappings: [t::M]; connections: [ ModelStore: [ json: #{
+                                  JsonModelConnection { class: t::S; url: 'data:application/json,%s'; } }# ] ]; }
+                                """.formatted(written.getKey()), com.legend.database.Databases.PLATFORM));
+                String let = "|let r = meta::pure::router::execute(|t::T.all()->graphFetch(#{t::T{n}}#)"
+                        + "->serialize(#{t::T{n}}#), t::M, t::RT.runtimeValue, []); ";
+                for (String values : List.of("$r.values", "$r.values->toOne()")) {
+                    String assertion = "assertJsonStringsEqual('%s', " + values + ");";
+                    run(UpstreamPrints.marked(typed(ctx, let + assertion.formatted(written.getValue()))), c);
+                    run(UpstreamPrints.marked(typed(ctx, let + "let json = " + values + "; "
+                            + "assertJsonStringsEqual('" + written.getValue() + "', $json);")), c);
+                    assertThrows(com.legend.error.AssertFailed.class, () -> run(UpstreamPrints.marked(typed(ctx,
+                            let + assertion.formatted("{\"n\":\"x\"}"))), c), values);
+                }
+            }
         }
     }
 

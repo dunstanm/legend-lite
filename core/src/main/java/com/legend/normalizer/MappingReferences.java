@@ -277,7 +277,7 @@ final class MappingReferences {
 
     /** The class a run of lines maps, or null where the model has none of the name (refused by that name,
      *  elsewhere). */
-    private static @com.legend.base.Nullable ClassDefinition linesClass(String owner, ModelBuilder model) {
+    static @com.legend.base.Nullable ClassDefinition linesClass(String owner, ModelBuilder model) {
         return MissProbe.knownMiss(model.knowledge().hierarchyClass(owner));
     }
 
@@ -1076,10 +1076,14 @@ final class MappingReferences {
                 }
                 for (PropertyMapping pm : rcm.propertyMappings()) {
                     if (GroupBySynthesis.isAggregatePm(pm)
-                            && ((PropertyMapping.Expression) pm).expression()
-                                    instanceof RelationalOperation.FunctionCall fc
+                            && GroupBySynthesis.pmAsRelationalOp(pm) instanceof RelationalOperation.FunctionCall fc
                             && fc.args().size() == 1) {
                         noTarget(fc.args().get(0));
+                    }
+                    if (pm instanceof PropertyMapping.EnumeratedColumn
+                            || pm instanceof PropertyMapping.EnumeratedExpression
+                            || pm instanceof PropertyMapping.JoinTerminalColumn jtc && jtc.enumMapped()) {
+                        terminal(pm, rcm.className(), new LinkedHashSet<>());
                     }
                 }
                 return;
