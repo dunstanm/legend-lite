@@ -102,8 +102,9 @@ final class CalendarAgg {
     SqlExpr caseValue(TypedNativeCall call, SqlExpr value) {
         Ctx ctx = rows.get(call);
         if (ctx == null) {
-            throw new NotImplementedException(CatalogFeature.FUNCTION_IN_A_FILTER, "the calendar function '" + call.callee().qualifiedName()
-                    + "' is answered in a column and in an aggregate's value, and nowhere else");
+            throw new NotImplementedException(CatalogFeature.FUNCTION_IN_A_FILTER, "the calendar function '"
+                    + call.callee().qualifiedName() + "' in this place (a filter, a sort's or a group's key, a pivot):"
+                    + " lite answers one in a column, a window's or a group's aggregate");
         }
         // the family is a closed type: a calendar call that is not a
         // CalendarFn is a catalog/enum mismatch, loud here

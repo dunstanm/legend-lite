@@ -8,7 +8,8 @@ another, in a column, beside other columns, under another function, over a navig
 fails.
 
 **What changed.** The two calendar rows of a call are joined wherever a column or an aggregate holds it, and the call is
-lowered as the value it is (`CalendarAgg`). In a filter it is refused by name.
+lowered as the value it is (`CalendarAgg`): in a column, and in a group's, a window's and a whole relation's aggregate. A
+sorted relation keeps its order. In a filter, a key and a pivot it is refused by name.
 
 **How it was compared.** The 32 functions in 20 forms each (640 queries): the reports' ends on a weekend, in January, at a
 year's end and on a day the calendar has not; a filter before; other reducers; other aggregates beside; a navigation; no
