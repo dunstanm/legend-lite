@@ -38,5 +38,5 @@ A pair is two features one test reaches. Until this change it counted 41 constru
 - The deep-stack services (`deepstack.py`, 2,562 of them) were in no scoreboard: `all_specs` left them out.
 - A construct a property is mapped with counts where a query reads that property, not wherever its class is read.
 
-    before (main):  features in scope 148: right in lite 137; pairs right in lite 376 of 382; tests 6531
-    after:          features in scope 197: right in lite 186; pairs right in lite 1936 of 2004; tests 6793
+    before (main):  features in scope 148: right in lite 141; pairs right in lite 376 of 382; tests 6531
+    after:          features in scope 197: right in lite 190; pairs right in lite 1953 of 2004; tests 6793

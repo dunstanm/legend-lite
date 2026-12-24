@@ -18,7 +18,7 @@ b6-primarykey	mapping	in	B6  ~primaryKey	tested	right
 b9-extends-id	mapping	in	B9  extends [id]	tested	right	
 c2-store-substitution	mapping	in	C2  store substitution	tested	right	
 c5-local-property	mapping	in	C5  local property +	tested	right	
-c8-constraint-exists-forall	constraints	in	C8  constraint exists/forAll	tested	refused	q-derived-property
+c8-constraint-exists-forall	constraints	in	C8  constraint exists/forAll	tested	right	
 c8-constraint-if	constraints	in	C8  constraint if	tested	right	
 c8-constraint-navigation	constraints	in	C8  constraint navigation	tested	right	
 c8-constraint-over-an-enumeration	constraints	in	C8  constraint over an enumeration	tested	right	
@@ -26,7 +26,7 @@ c8-constraint-over-dates	constraints	in	C8  constraint over dates	tested	right
 c8-constraint-string-function	constraints	in	C8  constraint string function	tested	right	
 c8-constraint-warn-with-a-message	constraints	in	C8  constraint Warn with a message	tested	right	
 c8-graphfetchchecked	constraints	in	C8  graphFetchChecked	tested	right	
-c8-nested-defect-path	constraints	in	C8  nested defect path	tested	wrong	a value differs; q-derived-property
+c8-nested-defect-path	constraints	in	C8  nested defect path	tested	right	
 c8-unchecked-fetch-of-a-constrained-class	constraints	in	C8  unchecked fetch of a constrained class	tested	right	
 cm-asks-absent	class mapping	in	CM asks absent	tested	right	
 cm-asks-back	class mapping	in	CM asks back	tested	right	
@@ -176,7 +176,7 @@ r6-relation-union	relation mapping	in	R6  relation union	tested	right
 r6-relation-window-function	relation mapping	in	R6  relation window function	tested	right	
 r6-relation-xstore-association	relation mapping	in	R6  relation XStore association	tested	right	
 s9-binding-over-a-semi-structured-column	semi-structured	in	S9  Binding over a semi-structured column	tested	right	
-s9-semi-structured-array-function	semi-structured	in	S9  semi-structured array function	tested	refused	a3-dynafunction
+s9-semi-structured-array-function	semi-structured	in	S9  semi-structured array function	tested	right	
 s9-semi-structured-array-index	semi-structured	in	S9  semi-structured array index	tested	right	
 s9-semi-structured-explode	semi-structured	in	S9  semi-structured explode	tested	refused	a function lite does not have; test data: a quoted CSV cell
 s9-semi-structured-filter	semi-structured	in	S9  semi-structured filter	tested	right	
@@ -184,7 +184,7 @@ s9-semi-structured-flatten	semi-structured	in	S9  semi-structured flatten	tested
 s9-semi-structured-navigation	semi-structured	in	S9  semi-structured navigation	tested	right	
 s9-semi-structured-quoted-key	semi-structured	in	S9  semi-structured quoted key	tested	right	
 s9-semi-structured-store-filter	semi-structured	in	S9  semi-structured store filter	tested	right	
-s9-semi-structured-wildcard-path	semi-structured	in	S9  semi-structured wildcard path	tested	refused	a3-dynafunction
+s9-semi-structured-wildcard-path	semi-structured	in	S9  semi-structured wildcard path	tested	right	
 t8-equalto-assertion	tests	in	T8  EqualTo assertion	tested	right	
 t8-mapping-test-suite	tests	in	T8  mapping test suite	tested	right	
 t8-several-assertions-in-a-test	tests	in	T8  several assertions in a test	tested	right	

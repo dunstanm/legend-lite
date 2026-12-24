@@ -2847,3 +2847,16 @@ to multiplicity [1]" (`resolveTableAliasColumn`). So does the second addition ov
 model-to-model transform that already added text to the name. One addition passes, and so do two over a column of the
 row itself. Pinned by `stress::MXC_DeskName_Compute_KeptByDesk_Link2` (quarantined). Repro:
 `scripts/corpus/repro/concat-of-concat-over-link/`, ten services, of which four fail.
+
+## F111 — a checked graph fetch does not check the objects below an inherited property
+
+`graphFetchChecked` checks each object of the tree and the objects below it, but goes on only through the properties
+the fetched class declares itself. Where `Clerk extends Person` and `firm` is `Person`'s, `Person.all()` reports a defect
+of the firm under the path `firm`, and of its addresses under `firm.addresses[1]`; `Clerk.all()`, over the same rows and
+the same tree, reports none. A constraint of the subclass that reads the firm (`$this.firm.legalName != 'bad'`) is
+reported itself, and the firm it reads is not checked, where a class that declares `firm` and the same constraint
+reports both. The code is `createLegacyAllConstraintsMethod` (`legendJavaPlatformBinding/shared/constraints.pure`): its
+calls for the objects below are made from `$typeInfo.properties`, the class's own, where the class's constraints are
+taken with its supertypes'. Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the model of
+`GraphFetchCheckedIntegrationTest.anObjectBelowAnInheritedPropertyIsChecked`. Lite reports the defects (register:
+checked-below-inherited-property).

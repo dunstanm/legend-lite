@@ -319,26 +319,26 @@ stress::CKU_Deal / CKU_Deal_suite / expected_rows	same	same		a5-enum-transformer
 stress::CKU_Desk / CKU_Desk_suite / expected_rows	same	same		b6-primarykey c8-unchecked-fetch-of-a-constrained-class q-graph-fetch q-query-filter q1-filter-in
 stress::CKU_Line / CKU_Line_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey c8-unchecked-fetch-of-a-constrained-class q-graph-fetch q-query-filter q1-filter-in
 stress::CK_ActiveDeskOpened / CK_ActiveDeskOpened_suite / expected_rows	same	same		b6-primarykey c8-constraint-over-dates c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
-stress::CK_BasketChecked / CK_BasketChecked_suite / expected_rows	same	refused	q-derived-property	a5-enum-transformer b6-primarykey c8-graphfetchchecked q-graph-fetch
-stress::CK_BasketDeskChecked / CK_BasketDeskChecked_suite / expected_rows	same	refused	q-derived-property	b6-primarykey c8-graphfetchchecked q-graph-fetch
-stress::CK_BasketDeskDefect / CK_BasketDeskDefect_suite / expected_rows	same	refused	q-derived-property	b6-primarykey c8-graphfetchchecked c8-nested-defect-path q-graph-fetch q-query-filter q1-filter-in t8-mapping-test-suite
-stress::CK_BasketLineDefects / CK_BasketLineDefects_suite / expected_rows	same	refused	q-derived-property	b6-primarykey c8-graphfetchchecked c8-nested-defect-path q-graph-fetch q-query-filter q1-filter-in
+stress::CK_BasketChecked / CK_BasketChecked_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey c8-graphfetchchecked q-graph-fetch
+stress::CK_BasketDeskChecked / CK_BasketDeskChecked_suite / expected_rows	same	same		b6-primarykey c8-graphfetchchecked q-graph-fetch
+stress::CK_BasketDeskDefect / CK_BasketDeskDefect_suite / expected_rows	same	same		b6-primarykey c8-graphfetchchecked c8-nested-defect-path q-graph-fetch q-query-filter q1-filter-in t8-mapping-test-suite
+stress::CK_BasketLineDefects / CK_BasketLineDefects_suite / expected_rows	same	same		b6-primarykey c8-graphfetchchecked c8-nested-defect-path q-graph-fetch q-query-filter q1-filter-in
 stress::CK_CancelAfterTrade / CK_CancelAfterTrade_suite / expected_rows	same	same		b6-primarykey c8-constraint-over-dates c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
 stress::CK_CancelledHasDate / CK_CancelledHasDate_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey c8-constraint-over-an-enumeration c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
 stress::CK_CcyUpper / CK_CcyUpper_suite / expected_rows	same	same		b6-primarykey c8-constraint-string-function c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
 stress::CK_DealChecked / CK_DealChecked_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey c8-graphfetchchecked q-graph-fetch t8-mapping-test-suite
 stress::CK_DeskChecked / CK_DeskChecked_suite / expected_rows	same	same		b6-primarykey c8-graphfetchchecked q-graph-fetch
 stress::CK_DeskCodeShape / CK_DeskCodeShape_suite / expected_rows	same	same		b6-primarykey c8-constraint-string-function c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
-stress::CK_EuDeskInEur / CK_EuDeskInEur_suite / expected_rows	same	refused	q-derived-property	b6-primarykey c8-constraint-navigation c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
+stress::CK_EuDeskInEur / CK_EuDeskInEur_suite / expected_rows	same	same		b6-primarykey c8-constraint-navigation c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
 stress::CK_FeeWithinNotional / CK_FeeWithinNotional_suite / expected_rows	same	same		b6-primarykey c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
 stress::CK_ForwardMatures / CK_ForwardMatures_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey c8-constraint-if c8-constraint-over-an-enumeration c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
-stress::CK_HasLiveLine / CK_HasLiveLine_suite / expected_rows	same	refused	q-derived-property	b6-primarykey c8-constraint-exists-forall c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
-stress::CK_LineBasketChecked / CK_LineBasketChecked_suite / expected_rows	same	refused	q-derived-property	b6-primarykey c8-graphfetchchecked q-graph-fetch
-stress::CK_LineBasketDefects / CK_LineBasketDefects_suite / expected_rows	same	wrong	a value differs	b6-primarykey c8-graphfetchchecked c8-nested-defect-path q-graph-fetch q-query-filter q1-filter-in t8-mapping-test-suite
-stress::CK_LineChecked / CK_LineChecked_suite / expected_rows	same	wrong	a value differs	a5-enum-transformer b6-primarykey c8-graphfetchchecked q-graph-fetch
+stress::CK_HasLiveLine / CK_HasLiveLine_suite / expected_rows	same	same		b6-primarykey c8-constraint-exists-forall c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
+stress::CK_LineBasketChecked / CK_LineBasketChecked_suite / expected_rows	same	same		b6-primarykey c8-graphfetchchecked q-graph-fetch
+stress::CK_LineBasketDefects / CK_LineBasketDefects_suite / expected_rows	same	same		b6-primarykey c8-graphfetchchecked c8-nested-defect-path q-graph-fetch q-query-filter q1-filter-in t8-mapping-test-suite
+stress::CK_LineChecked / CK_LineChecked_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey c8-graphfetchchecked q-graph-fetch
 stress::CK_LineOfBasket / CK_LineOfBasket_suite / expected_rows	same	same		b6-primarykey c8-constraint-navigation c8-constraint-string-function c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
-stress::CK_LinesBeforeClose / CK_LinesBeforeClose_suite / expected_rows	same	refused	q-derived-property	b6-primarykey c8-constraint-exists-forall c8-constraint-over-dates c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
-stress::CK_LinesInCcy / CK_LinesInCcy_suite / expected_rows	same	refused	q-derived-property	b6-primarykey c8-constraint-exists-forall c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
+stress::CK_LinesBeforeClose / CK_LinesBeforeClose_suite / expected_rows	same	same		b6-primarykey c8-constraint-exists-forall c8-constraint-over-dates c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
+stress::CK_LinesInCcy / CK_LinesInCcy_suite / expected_rows	same	same		b6-primarykey c8-constraint-exists-forall c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
 stress::CK_MaturityAfterSettle / CK_MaturityAfterSettle_suite / expected_rows	same	same		b6-primarykey c8-constraint-over-dates c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
 stress::CK_NotionalCap / CK_NotionalCap_suite / expected_rows	same	same		b6-primarykey c8-constraint-warn-with-a-message c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
 stress::CK_RefShape / CK_RefShape_suite / expected_rows	same	same		b6-primarykey c8-constraint-string-function c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
@@ -346,7 +346,7 @@ stress::CK_RegionKnown / CK_RegionKnown_suite / expected_rows	same	same		b6-prim
 stress::CK_SettleNotBeforeTrade / CK_SettleNotBeforeTrade_suite / expected_rows	same	same		b6-primarykey c8-constraint-over-dates c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
 stress::CK_SettledWithinWeek / CK_SettledWithinWeek_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey c8-constraint-over-an-enumeration c8-constraint-over-dates c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
 stress::CK_SideSign / CK_SideSign_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey c8-constraint-if c8-constraint-over-an-enumeration c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
-stress::CK_SwapHasTwoLines / CK_SwapHasTwoLines_suite / expected_rows	same	refused	q-derived-property	a5-enum-transformer b6-primarykey c8-constraint-if c8-constraint-over-an-enumeration c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
+stress::CK_SwapHasTwoLines / CK_SwapHasTwoLines_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey c8-constraint-if c8-constraint-over-an-enumeration c8-graphfetchchecked q-graph-fetch q-query-filter q1-filter-in
 stress::CLIX_All / CLIX_All_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection
 stress::CLIX_BrokerDealerClient / CLIX_BrokerDealerClient_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection
 stress::CLIX_CentralBankClient / CLIX_CentralBankClient_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection
@@ -4501,9 +4501,9 @@ stress::MT_AllMapping / VR_Extend / expected_rows	same	same
 stress::MT_AllMapping / VT_Extend / expected_rows	same	same		
 stress::MT_CheckMapping / CKP_Deals / expected_rows	same	same		
 stress::MT_CheckMapping / CKU_Deal / expected_rows	same	same		
-stress::MT_CheckMapping / CK_BasketDeskDefect / expected_rows	same	refused	q-derived-property	
+stress::MT_CheckMapping / CK_BasketDeskDefect / expected_rows	same	same		
 stress::MT_CheckMapping / CK_DealChecked / expected_rows	same	same		
-stress::MT_CheckMapping / CK_LineBasketDefects / expected_rows	same	wrong	a value differs	
+stress::MT_CheckMapping / CK_LineBasketDefects / expected_rows	same	same		
 stress::MT_ComboMapping / CB_C8 / expected_rows	same	same		
 stress::MT_ComboMapping / CB_C9 / expected_rows	same	same		
 stress::MT_DenseMapping / DMD_AccountingRule / expected_rows	same	same		
@@ -5285,17 +5285,17 @@ stress::SD_ExplodeAny / SD_ExplodeAny_suite / expected_rows	same	refused	a funct
 stress::SD_Fee / SD_Fee_suite / expected_rows	F90	same		a3-dynafunction q-projection
 stress::SD_Flatten / SD_Flatten_suite / expected_rows	same	refused	unnamed: execute: multi-hop navigation body.legs.venue through an embedded/slot head is n	a9-binding-transformer q-navigation-depth-3 q-projection s9-semi-structured-flatten
 stress::SD_FlattenLegs / SD_FlattenLegs_suite / expected_rows	same	refused	unnamed: execute: multi-hop navigation body.legs.hop through an embedded/slot head is not	a9-binding-transformer q-navigation-depth-3 q-projection s9-semi-structured-flatten
-stress::SD_HopList / SD_HopList_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
+stress::SD_HopList / SD_HopList_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
 stress::SD_Index / SD_Index_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-array-index
-stress::SD_LegCount / SD_LegCount_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
-stress::SD_MaxQty / SD_MaxQty_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
+stress::SD_LegCount / SD_LegCount_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
+stress::SD_MaxQty / SD_MaxQty_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
 stress::SD_Numbers / SD_Numbers_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-navigation
-stress::SD_OnXnas / SD_OnXnas_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
+stress::SD_OnXnas / SD_OnXnas_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
 stress::SD_Quoted / SD_Quoted_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-quoted-key
 stress::SD_RefFilter / SD_RefFilter_suite / expected_rows	same	same		a3-dynafunction q-projection q-query-filter s9-semi-structured-filter
-stress::SD_SortedHops / SD_SortedHops_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
+stress::SD_SortedHops / SD_SortedHops_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
 stress::SD_StoreFilter / SD_StoreFilter_suite / expected_rows	same	same		a3-dynafunction b2-filter d6-filter q-projection s9-semi-structured-store-filter
-stress::SD_SumQty / SD_SumQty_suite / expected_rows	same	refused	a3-dynafunction	a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
+stress::SD_SumQty / SD_SumQty_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
 stress::SD_Text / SD_Text_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-navigation
 stress::SECX_All / SECX_All_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection q-qualified-property
 stress::SECX_AmortisationTriggerItem / SECX_AmortisationTriggerItem_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property

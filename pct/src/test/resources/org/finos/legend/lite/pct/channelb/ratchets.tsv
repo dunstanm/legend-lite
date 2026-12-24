@@ -1,16 +1,16 @@
 # pct's measured ratchet values (PctRatchets) -- regenerate: bazel run //pct:update_ratchets
 channel_b.essential.discovered	345
 channel_b.essential.judge.statements	477
-channel_b.essential.judge.chars	669633
-channel_b.essential.judge.plan	13202039
+channel_b.essential.judge.chars	668569
+channel_b.essential.judge.plan	13196896
 channel_b.grammar.discovered	137
 channel_b.grammar.judge.statements	172
 channel_b.grammar.judge.chars	364979
 channel_b.grammar.judge.plan	7382144
 channel_b.relation.discovered	469
 channel_b.relation.judge.statements	469
-channel_b.relation.judge.chars	1163143
-channel_b.relation.judge.plan	21321012
+channel_b.relation.judge.chars	1163067
+channel_b.relation.judge.plan	21320078
 channel_b.standard.discovered	205
 channel_b.standard.judge.statements	221
 channel_b.standard.judge.chars	729039
