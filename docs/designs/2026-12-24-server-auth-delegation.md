@@ -23,8 +23,9 @@ at `12cc8b50`) reads one header, `Origin`, knows one user, `anonymous`, and refu
   callbacks?"). So the plug says who to sign in as; it opens nothing.
 - **G4 and G11:** a plan is SQL and data and names no user. **Invariant 4:** a request that cannot run as its caller
   is refused, never run as someone else. **Loading is a command:** "Whoever runs it is the caller."
-- **The one-seam goal.** The plug is one more interface at the door's input, on the user's word (asked below). The
-  guard counts a type the edge or a test implements; lite's tests use the shipped one, so no pin moves.
+- **The one-seam goal.** By that ruling's words the plug is a hook, one more at the door's input, and such a list
+  grows only on the user's word: their sentence above, asked again below. No pin of its guard moves, since the guard
+  counts a type the edge or a test implements and lite's tests use the shipped one.
 
 ## The approach
 
@@ -101,8 +102,8 @@ With every pull request, on Postgres 16 with two users, each with a password of 
 1. **The shipped implementation is the caller's own user and password** (assumed). The other simple one, a trusted
    header and a shared account that takes the caller's role, is the bigger build and is in the list above.
 2. **Lite's server sits behind your TLS front** (assumed): the password crosses that hop.
-3. **The plug is a new interface at the server's door** (assumed yes, from your sentence): the one-seam goal's list
-   of them grows only on your word.
+3. **The plug is a new hook at the server's door,** by the one-seam goal's words (assumed yes, from your sentence):
+   that list grows only on your word.
 4. **A new difference from legend-engine, with its register row** (assumed yes): its server signs in as the model's
    `auth:` says, lite's as the caller.
 5. **A deployed view or function refuses `currentUserId()`** until step 3 writes it (#562): not this page's work.
