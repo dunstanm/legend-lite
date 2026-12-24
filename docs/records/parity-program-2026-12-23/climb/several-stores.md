@@ -7,9 +7,10 @@ test database of its own (`TestRuntimeBuilder`).
 
 **What changed.** Every store given data is bound to the one test connection, and the connection's data is every
 store's, each table looked up in the store that declares it. One database holds them all, so a table that two of the
-stores declare is refused by name: a read of one store's would answer the other's rows.
+stores declare, their names' case aside, is refused by name: a read of one store's would answer the other's rows.
 
 **What is left.** `H_IssuerBinding` and `H_IssuerBindingBool` run now, and meet a property mapped by a Binding
-transformer, which lite does not map.
+transformer, which lite does not map. The feature row of the Binding transformer reads `right` all the same: the corpus
+credits it to `H_Issuer`, whose class has one and whose query does not project it.
 
 **Tests.** `ServiceTestStoresTest`, its answers legend-engine's.
