@@ -327,7 +327,7 @@ public final class ClassSources {
             }
         }
         ClassSource read = new ClassSource(set.mappingFqn(), classFqn, set.setId(), set.pipeline(), set.rowVar(), bindings,
-                set.rowType(), set.over(), set.composedPrefix(), set.castGate(), set.context());
+                set.rowType(), set.over(), set.composedPrefix(), set.castGate(), set.merged(), set.context());
         stacks.alias(set, read);
         return read;
     }

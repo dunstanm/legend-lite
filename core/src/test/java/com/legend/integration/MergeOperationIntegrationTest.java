@@ -33,6 +33,8 @@ class MergeOperationIntegrationTest {
             Class g::P { id: String[1]; ts: g::T[*]; }
             Class g::Q { id: String[1]; ps: g::P[*]; }
             Class g::HP { id: String[1]; ts: g::T[*]; }
+            Class g::SP { id: String[1]; ss: g::S[*]; }
+            Class g::Apart { id: String[1]; ts: g::T[*]; }
 
             ###Relational
             Database g::DB
@@ -57,6 +59,7 @@ class MergeOperationIntegrationTest {
               *g::Flat: Pure { ~src g::T k: $src.k }
               *g::S: Operation { meta::pure::router::operations::inheritance_OperationSetImplementation_1__SetImplementation_MANY_() }
               *g::P: Relational { ~mainTable [g::DB] P id: [g::DB] P.K }
+              *g::Apart: Relational { ~mainTable [g::DB] P id: [g::DB] P.K, ts[one]: [g::DB] @PA, ts[two]: [g::DB] @PB }
               g::Either[merged]: Pure { ~src g::T k: $src.k }
               g::Either[plain]: Pure { ~src g::P k: $src.id }
               *g::Either[either]: Operation { meta::pure::router::operations::union_OperationSetImplementation_1__SetImplementation_MANY_(merged, plain) }
@@ -74,6 +77,7 @@ class MergeOperationIntegrationTest {
               *g::P: Relational { ~mainTable [g::DB] P id: [g::DB] P.K, ts[all]: [g::DB] @PA }
               *g::Q: Relational { ~mainTable [g::DB] B id: [g::DB] B.K, ps: [g::DB] @PB }
               *g::HP: Pure { ~src g::P id: $src.id, ts: $src.ts }
+              *g::SP: Relational { ~mainTable [g::DB] P id: [g::DB] P.K, ss[all]: [g::DB] @PA }
               *g::Flat: Pure { ~src g::T k: $src.k }
             )
 
@@ -139,6 +143,8 @@ class MergeOperationIntegrationTest {
                 "g::P.all().ts->filter(t|$t.k == 'k1')", "g::Q.all().ps.ts", "g::HP.all().ts")) {
             refused(from, "g::T{k,a,b}", "g::LineRT");
         }
+        // and by a line of its superclass's property that names it
+        refused("g::SP.all().ss", "g::S{k}", "g::LineRT");
     }
 
     private void refused(String from, String tree, String runtime) {
@@ -157,5 +163,14 @@ class MergeOperationIntegrationTest {
         assertEquals("[[k1], [k1], [k2], [k3]]", answer("g::S.all()->project([s|$s.k], ['k'])->sort(asc('k'))"));
         assertEquals("[[k1, k1], [k1, k1], [k4, null]]",
                 answer("g::P.all()->project([p|$p.id, p|$p.ts.k], ['id', 'k'])->sort(asc('id'))", "g::LineRT"));
+    }
+
+    @Test
+    @DisplayName("a property whose lines name its sets apart reads each set's rows, fetched too, as legend-engine does")
+    void linesThatNameItsSetsApart() {
+        assertEquals("[[{\"id\":\"k1\",\"ts\":[{\"k\":\"k1\"},{\"k\":\"k1\"}]}], [{\"id\":\"k4\",\"ts\":[]}]]", answer(
+                "g::Apart.all()->sortBy(p|$p.id)->graphFetch(#{g::Apart{id,ts{k}}}#)->serialize(#{g::Apart{id,ts{k}}}#)"));
+        assertEquals("[[k1, k1], [k1, k1], [k4, null]]",
+                answer("g::Apart.all()->project([p|$p.id, p|$p.ts.k], ['id', 'k'])->sort(asc('id'))"));
     }
 }
