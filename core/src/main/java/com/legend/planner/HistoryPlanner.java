@@ -221,7 +221,7 @@ public final class HistoryPlanner {
             }
             dates.forEach((column, its) -> read.add(Arrays.asList(column, its.format() == null ? null : its.words(),
                     its.zone())));
-            if (!layout.equals(WrittenLayout.UNSAID)) {
+            if (!layout.equals(WrittenLayout.HEADED)) {
                 read.add(Arrays.asList(String.valueOf(layout.delimiter()), layout.quote() == null ? null
                         : String.valueOf(layout.quote()), layout.escape() == null ? null : String.valueOf(layout.escape()),
                         layout.header(), layout.named()));

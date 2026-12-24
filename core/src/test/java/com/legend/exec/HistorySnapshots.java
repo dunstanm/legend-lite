@@ -55,7 +55,7 @@ abstract class HistorySnapshots {
     }
 
     private HistoryLoads.Project project(HistoryLoads.Db database, String datasets, String more) {
-        return on.new Project(database, "t::Snap", "Snapshot<CSV> writeMode=BatchMilestoned", datasets, more);
+        return on.new Project(database, "t::Snap", "Snapshot<" + HistoryLoads.HEADED + "> writeMode=BatchMilestoned", datasets, more);
     }
 
     // ---- legend-engine's own cases

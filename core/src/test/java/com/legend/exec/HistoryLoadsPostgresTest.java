@@ -106,7 +106,7 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
     @Test
     void currentRowsHaveAnIndexOfTheirOwn() throws Exception {
         Db database = database();
-        Project p = new Project(database, "t::Snap", "Snapshot<CSV> writeMode=BatchMilestoned",
+        Project p = new Project(database, "t::Snap", "Snapshot<" + HEADED + "> writeMode=BatchMilestoned",
                 "[ T( ID: BigInt[1], 'Free Text': Varchar(9)[1] ) pk=[ ID, 'Free Text' ]; ]", "");
         p.load(null, "T", "ID,Free Text\n1,a\n");
         p.load(null, "T", "ID,Free Text\n2,a\n");

@@ -666,10 +666,17 @@ public final class DeploymentPlanner {
                 problems.add(of + ": " + e.getMessage());
                 return;
             }
-            if (WrittenLayout.said(ingest)) {
-                problems.add(of + " says how its files are laid out (fieldDelimiter, recordDelimiter,"
-                        + " headerRowsToSkipCount, parseHeader, quoteCharacter, escapeCharacter, replaceInvalidCharacters),"
-                        + " which a live target does not follow yet");
+            Protocol.PIngestReadMode read = ingest.ingest().readMode();
+            if (read != null && "CSV".equals(read.formatType())) {
+                try {
+                    if (!WrittenLayout.of(ingest).equals(WrittenLayout.HEADED)) {
+                        problems.add(of + " lays its files out otherwise than a live target reads them yet: with a comma"
+                                + " between values, a double quote around one and a first line of the columns' names"
+                                + " (CSV(parseHeader=true, quoteCharacter='\"'))");
+                    }
+                } catch (IllegalArgumentException e) {
+                    problems.add(of + ": " + e.getMessage());
+                }
             }
             if (target != Target.TAB && WrittenTimes.said(ingest)) {
                 problems.add(of + " says how its files write their dates and times (dateFormat, timestampFormat,"

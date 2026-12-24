@@ -13,35 +13,25 @@ import com.legend.sql.dialect.BatchLanding;
 /**
  * HOW AN INGEST'S CSV FILES ARE LAID OUT, as its format says it ({@code fieldDelimiter}, {@code recordDelimiter},
  * {@code headerRowsToSkipCount}, {@code parseHeader}, {@code quoteCharacter}, {@code escapeCharacter} and
- * {@code replaceInvalidCharacters}). A format that says none of them is laid out as lite's files always were: a comma
- * between values, a double quote around one, and a first line of the columns' names. One that says any takes, for each it
- * leaves out, the default of legend-studio's own model of the format: a comma, lines that end in a new line, no line at
- * the top that is no row, no header read, no quote and no escape. What lite cannot follow is refused by name.
+ * {@code replaceInvalidCharacters}). What it leaves out is as legend-studio's own model of the format has it: a comma,
+ * lines that end in a new line, no line at the top that is no row, no header read, no quote and no escape. What lite
+ * cannot follow is refused by name.
  */
 final class WrittenLayout {
 
-    /** A file whose format says nothing of its layout. */
-    static final BatchLanding.Layout UNSAID = new BatchLanding.Layout(',', '"', null, 1, true);
+    /** A comma between values, a double quote around one, written twice inside it, and a first line of the columns'
+     *  names ({@code CSV(parseHeader=true, quoteCharacter='"')}): all that a live target's readers read, and how every
+     *  file was read before a format could say its layout, so a batch read so records none. */
+    static final BatchLanding.Layout HEADED = new BatchLanding.Layout(',', '"', null, 1, true);
 
     private WrittenLayout() {
     }
 
-    private static Protocol.PIngestLayout layout(IngestDefinition ingest) {
-        Protocol.PIngestReadMode read = ingest.ingest().readMode();
-        return read == null || read.format() == null ? Protocol.PIngestLayout.UNSAID : read.format().layout();
-    }
-
-    /** Whether {@code ingest}'s format says anything of its files' layout. */
-    static boolean said(IngestDefinition ingest) {
-        return !layout(ingest).equals(Protocol.PIngestLayout.UNSAID);
-    }
-
     /** How the files of {@code ingest} are laid out. */
     static BatchLanding.Layout of(IngestDefinition ingest) {
-        Protocol.PIngestLayout said = layout(ingest);
-        if (said.equals(Protocol.PIngestLayout.UNSAID)) {
-            return UNSAID;
-        }
+        Protocol.PIngestReadMode read = ingest.ingest().readMode();
+        Protocol.PIngestLayout said = read == null || read.format() == null ? Protocol.PIngestLayout.UNSAID
+                : read.format().layout();
         char delimiter = said.fieldDelimiter() == null ? ',' : character("fieldDelimiter", said.fieldDelimiter());
         Character quote = said.quoteCharacter() == null ? null : (Character) character("quoteCharacter",
                 said.quoteCharacter());

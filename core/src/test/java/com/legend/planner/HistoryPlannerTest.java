@@ -260,19 +260,28 @@ class HistoryPlannerTest {
         assertEquals(List.of(), problems(three, "t::Cloud"));
     }
 
-    /** A format that says its layout in full as one that says nothing is laid out, a header that is read and a double
-     *  quote, lands by the same plan. */
+    /** What a format leaves out of its layout is legend-studio's own default, a format that says nothing among them: a
+     *  comma, no line at the top that is no row, no header read, no quote. A layout is the same however it is said. */
     @Test
-    void aFormatThatSaysNothingOfItsLayoutHasAHeaderAndADoubleQuote() {
+    void aFormatThatSaysNothingOfItsLayoutHasNoHeaderAndNoQuote() {
         Map<String, DataRef> files = Map.of("TRADES", file("a.csv", "a"));
         for (String on : KEEPING) {
             String plain = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES), "t::Trades", on), "t::D", "t::Trades",
                     files, Set.of(), null));
-            for (String said : List.of("CSV(parseHeader=true, quoteCharacter='\"')", "CSV(fieldDelimiter=',', recordDelimiter="
-                    + "'\\n', headerRowsToSkipCount=1, parseHeader=true, quoteCharacter='\"', escapeCharacter='\"')")) {
+            assertTrue(plain.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\",\",\"header\":false}"), plain);
+            assertEquals(plain, PlanJson.write(PlanJson.read(plain)));
+            for (String said : List.of("CSV(fieldDelimiter=',')", "CSV(fieldDelimiter=',', recordDelimiter='\\n',"
+                    + " headerRowsToSkipCount=0, parseHeader=false, replaceInvalidCharacters=false)")) {
                 assertEquals(plain, PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", said), "t::Trades",
                         on), "t::D", "t::Trades", files, Set.of(), null)), said);
             }
+            String headed = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(parseHeader=true,"
+                    + " quoteCharacter='\"')"), "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null));
+            assertTrue(headed.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\",\",\"quote\":\"\\\"\",\"header\":true}"),
+                    headed);
+            assertEquals(headed, PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(fieldDelimiter=',',"
+                    + " recordDelimiter='\\n', headerRowsToSkipCount=1, parseHeader=true, quoteCharacter='\"', escapeCharacter='\"')"),
+                    "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null)));
             String bars = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(fieldDelimiter='|')"),
                     "t::Trades", on), "t::D", "t::Trades", files, Set.of(), null));
             assertTrue(bars.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\"|\",\"header\":false}"), bars);
@@ -280,10 +289,9 @@ class HistoryPlannerTest {
             String escaped = PlanJson.write(HistoryPlanner.load(model(snapshots(TRADES).replace("CSV", "CSV(quoteCharacter='\\'',"
                     + " escapeCharacter='\\\\', headerRowsToSkipCount=1)"), "t::Trades", on), "t::D", "t::Trades", files, Set.of(),
                     null));
-            assertTrue(escaped.contains("\"delimiter\":\",\",\"quote\":\"'\",\"escape\":\"\\\\\",\"header\":false,\"skipped\":1}"), escaped);
+            assertTrue(escaped.contains("\"delimiter\":\",\",\"quote\":\"'\",\"escape\":\"\\\\\",\"header\":false,\"skipped\":1}"),
+                    escaped);
             assertEquals(escaped, PlanJson.write(PlanJson.read(escaped)));
-            assertTrue(plain.contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\",\",\"quote\":\"\\\"\",\"header\":true}"),
-                    plain);
         }
     }
 

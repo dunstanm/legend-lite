@@ -41,7 +41,7 @@ class DuckDbIngestPlansTest {
             [
               NAMES( ID: Varchar(8)[1], NAME: Varchar(20), GONE: Boolean ) pk=[ ID ] writeMode=BatchMilestoned;
             ]
-            Ingest t::StartOfDay Snapshot<CSV>
+            Ingest t::StartOfDay Snapshot<CSV(parseHeader=true, quoteCharacter='"')>
             [
               HELD( ID: Varchar(8)[1], QTY: Double ) pk=[ ID ] writeMode=BatchMilestoned;
               MARKS( ID: Varchar(8)[1], PX: Double ) pk=[ ID ] writeMode=AppendOnly;

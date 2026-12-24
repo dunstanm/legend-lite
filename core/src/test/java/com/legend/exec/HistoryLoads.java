@@ -102,6 +102,15 @@ abstract class HistoryLoads {
         Sessions.releaseKeptFiles();
     }
 
+    /** A CSV file as most of these cases write theirs: a first line of the columns' names, and a double quote around a
+     *  value. A format says so: one that says nothing has neither. */
+    static final String HEADED = "CSV(parseHeader=true, quoteCharacter='\"')";
+
+    /** {@code format}, a CSV format with settings of its own, of such a file. */
+    static String headed(String format) {
+        return HEADED.substring(0, HEADED.length() - 1) + ", " + format.strip().substring("CSV(".length());
+    }
+
     // ---- a project whose ingest lands on a database
 
     /** A model with one ingest of {@code datasets}, landing as {@code lands} says, deployed on {@code database}, and what
@@ -112,7 +121,7 @@ abstract class HistoryLoads {
         final ExecutionPlan.Target target;
 
         Project(Db database, String ingest, String datasets) {
-            this(database, ingest, "CSV", datasets);
+            this(database, ingest, HEADED, datasets);
         }
 
         Project(Db database, String ingest, String format, String datasets) {
@@ -385,7 +394,7 @@ abstract class HistoryLoads {
      *  was updated last, in whatever order its versions came, to the last digit of a second its column keeps. */
     @Test
     void theLastVersionOfATickIsRead() throws Exception {
-        Project p = new Project(database(), "t::Ticks", "Delta<CSV> writeMode=AppendOnly", "[ TICKS( TS: Timestamp[1], SYMBOL:"
+        Project p = new Project(database(), "t::Ticks", "Delta<" + HEADED + "> writeMode=AppendOnly", "[ TICKS( TS: Timestamp[1], SYMBOL:"
                 + " Varchar(64)[1], SEQ: Int[1], UPDATED_AT: Timestamp, DATA: Variant ) pk=[ TS, SYMBOL, SEQ ]"
                 + " storageLayoutClusterColumns=[ TS, SYMBOL ]; ]", """
                 ###DataProduct
@@ -623,10 +632,10 @@ abstract class HistoryLoads {
      *  zone it names; a value written any other way is refused. */
     @Test
     void aFileIsReadAsItsIngestSaysItIsWritten() throws Exception {
-        Project p = new Project(database(), "t::One", """
+        Project p = new Project(database(), "t::One", headed("""
                 CSV(dateFormat='M/d/yyyy', timestampFormat='dd-MMM-yyyy hh:mm:ss a', timeZone='America/New_York',
                   columnOverrides=[ ColumnOverride(column='BOOKED', dateFormat='yyyyMMdd'), ColumnOverride(column='ID'),
-                    ColumnOverride(column='SEEN', timestampFormat='yyyy-MM-dd\\'T\\'H:mm:ss.SSS', timeZone='UTC') ])""",
+                    ColumnOverride(column='SEEN', timestampFormat='yyyy-MM-dd\\'T\\'H:mm:ss.SSS', timeZone='UTC') ])"""),
                 "[ T( ID: BigInt, DAY: StrictDate, BOOKED: StrictDate, AT: Timestamp, SEEN: Timestamp ) pk=[ ID ]; ]");
         String header = "ID,DAY,BOOKED,AT,SEEN";
         Map<String, String> otherwise = new HashMap<>(Map.of(
@@ -662,7 +671,7 @@ abstract class HistoryLoads {
     @Test
     void aFormatWritesEveryDigitItsDatabaseKeeps() throws Exception {
         String format = "yyyy-MM-dd HH:mm:ss." + "S".repeat(digits());
-        Project p = new Project(database(), "t::One", "CSV(timestampFormat='" + format + "')",
+        Project p = new Project(database(), "t::One", headed("CSV(timestampFormat='" + format + "')"),
                 "[ T( ID: BigInt, AT: Timestamp ) pk=[ ID ]; ]");
         String at = "2026-12-22 09:30:00." + "123456789".substring(0, digits());
         refused(p, "ID,AT", Map.of("1," + at.substring(0, at.length() - 1), "a value in its column AT is not written as "
@@ -672,7 +681,7 @@ abstract class HistoryLoads {
     }
 
     /** A file laid out as its ingest says: what parts its values, what encloses one, and the lines at its top that are no
-     *  rows. A format that says any of it takes legend-studio's own default for the rest: no header, and no quote. */
+     *  rows. What a format leaves out is legend-studio's own default: a comma, no header, and no quote. */
     @Test
     void aFileIsLaidOutAsItsIngestSays() throws Exception {
         Db database = database();
@@ -684,8 +693,8 @@ abstract class HistoryLoads {
                 + " id"));
         assertEquals(List.of("BARS,2,false,0,0,0,0"), bars.load(null, "BARS", ""), "a file of no rows has no line");
 
-        // one setting said: the comma is upstream's default too, and so are no header and no quote
-        Project commas = new Project(database, "t::Commas", "CSV(fieldDelimiter=',')", "[ COMMAS( ID: BigInt, NAME: String ); ]");
+        // a format that says nothing: a comma, no header and no quote
+        Project commas = new Project(database, "t::Commas", "CSV", "[ COMMAS( ID: BigInt, NAME: String ); ]");
         commas.load(null, "COMMAS", "1,\"a\"\n");
         assertEquals(List.of("1,\"a\""), commas.rows("SELECT id, name FROM commas"));
 
@@ -707,8 +716,8 @@ abstract class HistoryLoads {
         return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).mostHeaderLines();
     }
 
-    /** A header that is read is the columns' names in their order, as it is where the format says nothing; one that is
-     *  only left out is not read at all. More lines than a database's reader leaves out are refused by name. */
+    /** A header that is read is the columns' names in their order; one that is only left out is not read at all. More
+     *  lines than a database's reader leaves out are refused by name. */
     @Test
     void aHeaderIsReadOrLeftOut() throws Exception {
         Db database = database();
@@ -780,7 +789,7 @@ abstract class HistoryLoads {
     /** A zone alone: the standard form is that zone's own clock, so a time that says another is refused. */
     @Test
     void aTimeIsItsZones() throws Exception {
-        Project p = new Project(database(), "t::One", "CSV(timeZone='Asia/Tokyo')",
+        Project p = new Project(database(), "t::One", headed("CSV(timeZone='Asia/Tokyo')"),
                 "[ T( ID: BigInt, DAY: StrictDate, AT: Timestamp ); ]");
         String words = "a value in its column AT is not written as yyyy-MM-dd HH:mm:ss";
         refused(p, "ID,DAY,AT", Map.of("1,,2026-12-22 09:00:00Z", words, "1,,2026-12-22T09:00:00+09:00", words,
@@ -798,13 +807,13 @@ abstract class HistoryLoads {
         for (String zone : List.of("Europe/London+1", "America/New_York5", "Etc/GMT+15", "Nowhere/Land")) {
             for (String format : List.of("timeZone='" + zone + "'", "timeZone='UTC', columnOverrides=[ ColumnOverride("
                     + "column='AT', timeZone='" + zone + "') ]")) {
-                Project p = new Project(database, "t::One", "CSV(" + format + ")", "[ T( AT: Timestamp ); ]");
+                Project p = new Project(database, "t::One", headed("CSV(" + format + ")"), "[ T( AT: Timestamp ); ]");
                 String said = refused(zone, () -> p.load(null, "T", "AT\n"));
                 assertTrue(said.contains("the database has no time zone named " + zone), said);
                 assertEquals(List.of(), p.everything());
             }
         }
-        Project p = new Project(database, "t::One", "CSV(timeZone='Etc/GMT+5')", "[ T( AT: Timestamp ); ]");
+        Project p = new Project(database, "t::One", headed("CSV(timeZone='Etc/GMT+5')"), "[ T( AT: Timestamp ); ]");
         p.load(null, "T", "AT\n2026-07-04 12:00\n");
         assertEquals(List.of("2026-07-04 17:00:00"), p.rows("SELECT CAST(t.at AS VARCHAR) FROM t"));
     }
