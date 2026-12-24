@@ -405,6 +405,8 @@ own_corpus.matched:src/test/java/com/legend/integration/ServiceTestDocumentsTest
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestExecutionsTest.java	35
 
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestOwnRuntimeTest.java	11
+
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestParametersTest.java	17
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java	5

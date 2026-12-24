@@ -273,9 +273,11 @@ public class SpecBodyCensusTest {
         // own testIsPrimitive and testIsEnum (is.pure) ask is of a primitive, which the type-checker refuses at every
         // door since c0dc609 (register S463, the user's ruling of 2026-12-03): walled with that reason in WalledBodies,
         // where until now they were this census's two UNWALLED boot failures
-        org.junit.jupiter.api.Assertions.assertTrue(walled.size() <= 28,
+        // 28 -> 29 (2026-12-24, #532, an execution environment's get): SingleExecutionParameters, get's answer, comes
+        // into the prelude with rebuildRuntime, which merges a runtime while the query runs: walled with its reason
+        org.junit.jupiter.api.Assertions.assertTrue(walled.size() <= 29,
                 () -> "spec body census WALLED rows GREW: " + walled.size()
-                        + " > 28 (shrink-only; a new wall needs its reason in WalledBodies):\n  "
+                        + " > 29 (shrink-only; a new wall needs its reason in WalledBodies):\n  "
                         + String.join("\n  ", walled.keySet()));
         // THE STANDARD-LIBRARY PIN (platform architecture study, 2026-09-24):
         // every body in the five core_functions_* repositories — library and PCT
