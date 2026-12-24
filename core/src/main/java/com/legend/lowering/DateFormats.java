@@ -55,14 +55,14 @@ final class DateFormats {
                 continue;
             }
             String rest = pattern.substring(i);
-            // a fraction is its whole run of S: three, six or nine digits, and no other count has a part
+            // a fraction is its whole run of S: three, or refused below (legend-pure writes the value's own digits for
+            // a longer run, legend-engine pads to six or nine, and until one is ruled neither is guessed)
             int fraction = 0;
             while (fraction < rest.length() && rest.charAt(fraction) == 'S') {
                 fraction++;
             }
-            boolean readable = fraction == 0 || fraction == 3 || fraction == 6 || fraction == 9;
+            boolean readable = fraction == 0 || fraction == 3;
             Object[][] tokens = {
-                    {"SSSSSSSSS", DateFmt.Part.SUBSEC_NANO}, {"SSSSSS", DateFmt.Part.SUBSEC_MICRO},
                     {"yyyy", DateFmt.Part.YEAR4}, {"SSS", DateFmt.Part.SUBSEC_MIN},
                     {"MM", DateFmt.Part.MONTH2}, {"dd", DateFmt.Part.DAY2},
                     {"HH", DateFmt.Part.HOUR2}, {"hh", DateFmt.Part.HOUR12},
@@ -144,6 +144,16 @@ final class DateFormats {
         }
         throw new com.legend.error.ModelException(com.legend.error.LegendCompileException.Phase.LOWER,
                 "Could not find end of date format starting at index " + open + " of: " + format);
+    }
+
+    /** {@code pattern} with each unquoted {@code T} quoted, a date's and a time's separator as text. */
+    static String quotingT(String pattern) {
+        StringBuilder out = new StringBuilder(pattern);
+        List<Integer> at = unquoted(pattern, 'T');
+        for (int k = at.size() - 1; k >= 0; k--) {
+            out.replace(at.get(k), at.get(k) + 1, "\"T\"");
+        }
+        return out.toString();
     }
 
     /** The places {@code letter} stands in {@code pattern} outside its quoted text, quotes read as

@@ -2270,7 +2270,8 @@ final class Scalars {
             // legend-engine's own form per database is its edition's isNumericAsTheDatabase (L4; its table's row from 2026-11-26)
             RULES.put(f, (n, args) -> SqlExpr.Call.of(SqlFn.IS_NUMERIC, args.get(0)));
         }
-        // convertTimeZone(time, zone, format) is upstream's format('%t{[zone]format}', time): the one zoned text
+        // convertTimeZone(time, zone, format) is upstream's format('%t{[zone]format}', time): the one zoned text; an
+        // unquoted T, which legend-engine takes and %t does not, is text
         for (com.legend.model.FunctionId f : com.legend.model.FunctionId.all(Pure.AT_DATE_CONVERT_TIME_ZONE,
                 Pure.AT_LEGEND_LITE_CONVERT_TIME_ZONE_FORMAT)) {
             RULES.put(f, (n, args) -> {
@@ -2278,7 +2279,7 @@ final class Scalars {
                     throw new NotImplementedException(
                             "convertTimeZone needs a LITERAL format string");
                 }
-                return zonedText(args.get(1), fmt.value(), args.get(0));
+                return zonedText(args.get(1), DateFormats.quotingT(fmt.value()), args.get(0));
             });
         }
         // sqlNull() — the relational store's NULL literal dynafunction
@@ -3429,11 +3430,11 @@ final class Scalars {
         if (offsetSuffix) {
             pat = pat.substring(0, pat.length() - 1);
         }
-        if (!DateFormats.unquoted(pat, 'Z').isEmpty()) {
+        if (!DateFormats.unquoted(pat, 'Z').isEmpty() || !DateFormats.unquoted(pat, 'X').isEmpty()) {
             // a construct not implemented, refused by name as DateFormats refuses an unsupported token (the C4 final fix
             // round's B4, 2026-11-14: until then a bare IllegalStateException, which the server answered 500 as a bug)
             throw new NotImplementedException(
-                    "a zone-shifted date pattern supports Z only as a suffix: " + pattern);
+                    "a zone-shifted date pattern supports Z only as a suffix, and no X: " + pattern);
         }
         SqlExpr wall = SqlExpr.Call.of(SqlFn.TIMEZONE, zone,
                 SqlExpr.Call.of(SqlFn.TIMEZONE, new SqlExpr.StringLit("UTC"), arg));

@@ -10,9 +10,10 @@ answers are the test's: a summer and a winter instant, in zones each side of UTC
 **A mapping's too.** It read its format as the parse functions do, so `hh` was the 24-hour hour, a quoted `"T"` kept its
 quotes and `dd/MM/yy` answered `04/06/yy`. It takes the same rule now.
 
-**Found beside it.** `SSSSSS` wrote the milliseconds twice, in `format`'s `%t` as well. A run of three, six or nine is one
-fraction; another count is refused by name.
+**Found beside it, in `format`'s `%t` as well.** `SSSSSS` wrote the milliseconds twice, and `X` in a zone wrote UTC's `Z`
+beside the zone's time. Both are refused by name now. Legend-pure writes the value's own digits for a long run of `S`, and
+legend-engine pads to six or nine: the owner's to rule.
 
-**What is left.** Refused by name: a two-digit year, a month's or a weekday's name, and `SSS` on H2.
+**What is left.** Refused by name: those two, a two-digit year, a month's or a weekday's name, and `SSS` on H2.
 
 **Test.** `ConvertTimeZoneIntegrationTest`, on DuckDB and H2; SQLite has no time zones.
