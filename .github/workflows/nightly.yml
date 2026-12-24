@@ -350,9 +350,9 @@ jobs:
       runs-on: ${{ inputs.linux_runner || vars.NIGHT_RUNNER_LINUX || 'ubuntu-24.04' }}
       platform: linux
       mode: suites
-      suites: cloud_snowflake_ts_island,cloud_snowflake_ts_replay,cloud_snowflake_history,cloud_snowflake_essential,cloud_snowflake_grammar_unclassified,cloud_snowflake_relation,cloud_snowflake_standard,cloud_databricks_essential,cloud_databricks_grammar_unclassified,cloud_databricks_relation,cloud_databricks_standard,cloud_bigquery_history,cloud_bigquery_essential,cloud_bigquery_grammar_unclassified,cloud_bigquery_relation,cloud_bigquery_standard
+      suites: cloud_snowflake_ts_island,cloud_snowflake_ts_replay,cloud_snowflake_history,cloud_snowflake_essential,cloud_snowflake_grammar_unclassified,cloud_snowflake_relation,cloud_snowflake_standard,cloud_databricks_essential,cloud_databricks_grammar_unclassified,cloud_databricks_relation,cloud_databricks_standard,cloud_bigquery_history_loads,cloud_bigquery_history_milestoned,cloud_bigquery_essential,cloud_bigquery_grammar_unclassified,cloud_bigquery_relation,cloud_bigquery_standard
       nightly: true
-      max-parallel: 16
+      max-parallel: 17
       test-jobs: 28
       # a step cut by its timeout is never re-run here (auto-rerun.yml)
       step-timeout: 100

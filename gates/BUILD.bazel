@@ -1236,13 +1236,28 @@ test_suite(
     ],
 )
 
-# an ingest's files landed as history on a cloud database, its cases at once
+# an ingest's files landed as history on a cloud database, its cases at once. BigQuery's are two jobs: a job runs 28
+# cases at once, and in one job the milestoned cases, the long ones, all waited behind the others (they began 58 to
+# 229 s in, the longest then took 269 s: 7 min 56 s for the job, run 51656611469)
+test_suite(
+    name = "cloud_bigquery_history_loads",
+    tags = ["manual"],
+    tests = ["//core:history_loads_bigquery_test"],
+)
+
+test_suite(
+    name = "cloud_bigquery_history_milestoned",
+    tags = ["manual"],
+    tests = ["//core:history_milestoned_loads_bigquery_test"],
+)
+
+# BigQuery's history loads, its two jobs above
 test_suite(
     name = "cloud_bigquery_history",
     tags = ["manual"],
     tests = [
-        "//core:history_loads_bigquery_test",
-        "//core:history_milestoned_loads_bigquery_test",
+        ":cloud_bigquery_history_loads",
+        ":cloud_bigquery_history_milestoned",
     ],
 )
 
