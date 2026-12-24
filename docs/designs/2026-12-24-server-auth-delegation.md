@@ -31,7 +31,7 @@ view, and a function with its owner's rights as step 3 deploys one, each keep th
 
 | How the session became alice's | The view answers | The function answers |
 |---|---|---|
-| Signed in as alice | alice's rows | alice's rows |
+| Signed in as alice, with a password or with a Kerberos ticket | alice's rows | alice's rows |
 | Signed in as a shared account, then `SET ROLE alice` | the shared account's rows | the shared account's rows |
 | Signed in as a superuser, then `SET SESSION AUTHORIZATION alice` | alice's rows | alice's rows |
 
@@ -52,8 +52,7 @@ step 3 measures of its own views governs them; this table only says which sessio
 - **It keeps a pool for each connection and caller,** closed after ten minutes unused (`ConnectionStateManager`).
 
 Lite's parser reads all of those words and refuses any other by name. Its `load` and `deploy` sign in with two of them
-(`UserNamePassword` on Postgres, `SnowflakePublic` on Snowflake). So upstream gives a model no word that means "as the
-caller, with their token".
+(`UserNamePassword` on Postgres, `SnowflakePublic` on Snowflake).
 
 ## The rulings it rests on
 
@@ -72,7 +71,7 @@ caller, with their token".
 ## The approach
 
 An access point keeps each reader's own rows: `...->filter(p | $p.owner == currentUserId())`. Alice's page, or her
-script, sends her single sign-on's token with the request of today. Bob sends his. Nothing else differs:
+script, sends the request of today with one header more, which says who she is. Bob's says who he is:
 
 ```
 curl https://lite.example.com/api/lite/v1/query/run \
@@ -80,87 +79,101 @@ curl https://lite.example.com/api/lite/v1/query/run \
      -d @positions.json       # as today: the model, the query #P{trades::Desk.positions}#, the runtime, the format
 ```
 
-Alice gets the rows the database gives alice, Bob the rows it gives bob. With no token the answer is `401`: "connection
-'trades::Postgres' is signed in to as the caller, and this request carries no token". The server is started with the
-databases it may sign callers in to:
+Alice gets the rows the database gives alice, Bob the rows it gives bob. Without the header the answer is `401`:
+"connection 'trades::Postgres' is signed in to as the caller, and this request does not say who that is". The server is
+started with the databases it may sign callers in to:
 
 ```
 java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferred_username
 ```
 
-1. **The request carries a bearer token** of the company's single sign-on, in the `Authorization` header, put there by
-   the page or the script: never a cookie, so no other page can make a browser send it. Lite makes no sign-in page and
-   no token of its own.
-2. **The database checks the token; lite does not.** The server hands it to the database as the sign-in. A token that
-   is forged or expired is refused by the database, and the caller is answered `401` in the database's words. The
-   server holds no password of its own for any database, so it can never read more than its caller can.
-3. **A token goes only to a database named when the server started** (`--as-caller-on`), and only over TLS or on the
-   same machine. A model travels in the request, and it names its database: without the list, a model could send its
-   reader's token to a host of its author's choosing. A database not on the list is refused by name before anything is
-   sent.
+1. **One door, two ways to say who is calling,** each the company's own: a token of its single sign-on
+   (`Authorization: Bearer`), or a Kerberos ticket (`Authorization: Negotiate`, which a browser in the company's domain
+   sends by itself). Never a cookie, so no other page can make a browser send either. Lite makes no sign-in page, no
+   token and no list of users.
+2. **The database decides who the caller is.** A token is handed to the database as the sign-in; lite does not check
+   it. A ticket is first accepted by the server, with a key of its own in the company's Kerberos: that is how it
+   receives the ticket the caller delegated to it, which then signs in to the database. The database refuses a token or
+   a ticket that is forged or expired, and the caller is answered `401` in its words. The server holds no password for
+   any database, so it can never read more than its caller can.
+3. **A token or a ticket goes only to a database named when the server started** (`--as-caller-on`), and a token only
+   over TLS or on the same machine. A model travels in the request, and it names its database: without the list, a
+   model could send its reader's token to a host of its author's choosing. A database not on the list is refused by
+   name before anything is sent.
 4. **At the server every sign-in is the caller's.** A connection's `auth:` in the model says how its operator's
    commands sign in (`load`, `deploy`), from the operator's environment. The server never reads those secrets. A
    connection that needs no sign-in (DuckDB, a database in memory) is opened as today.
-5. **The user enters at the door, beside the plan,** as the environment enters `load`. The planner never sees a token:
-   the plan of a query is the same bytes for every caller and names none. What the server keeps between requests is
+5. **The user enters at the door, beside the plan,** as the environment enters `load`. The planner never sees a token
+   or a name: the plan of a query is the same bytes for every caller. What the server keeps between requests is
    compiled models, which depend on no caller; it keeps no answer.
-6. **Sessions.** In the first version none is kept: sign in, run, close, and the token is gone with the request. Then a
-   session is kept in the pool there is, whose key is the database, who it opened as and its setup. "Who" is the
-   SHA-256 of the token, so a session is lent only to a request that carries the very token the database accepted. It is
-   closed after 10 idle minutes or 30 minutes, as any, and never outlives the token's own end; a token that does not
-   say when it ends is not kept. The users share the compiled model, the plan and the server's limits. They never share
-   a session, a token or an answer.
-7. **A secret is in no model, plan, log or error.** The token lives in the request's memory and the driver's sign-in,
-   for the request's time and no longer: the query log is written from what the planner sees, which is never the token;
-   a pool's key holds its digest; an error carries the database's words, which the proof searches for it.
+6. **Sessions.** In the first version none is kept: sign in, run, close, and the token or ticket is gone with the
+   request. Then a session is kept in the pool there is, whose key is the database, who it opened as and its setup.
+   "Who" is what the caller proved: the token itself (its SHA-256), or the name of an accepted ticket. A session is
+   closed after 10 idle minutes or 30 minutes, as any, and never outlives its token or ticket; a token that does not say
+   when it ends is not kept. The users share the compiled model, the plan and the server's limits. They never share a
+   session, a token, a ticket or an answer.
+7. **A secret is in no model, plan, log or error.** A token or a ticket lives in the request's memory and the driver's
+   sign-in, for the request's time and no longer: the query log is written from what the planner sees, which is never
+   either; a pool's key holds a digest or a name; an error carries the database's words, which the proof searches.
 8. **`load`, `deploy`, `refresh`, `check` and `publish` are not delegated.** They are commands an operator runs as
    themselves, as the phase's page ruled for `load`.
 
 **Each database:** what its administrator sets up once, what the server sends, and what was measured by hand on
-2026-12-24 from this session (medians; with each database's Python driver, not lite's own).
+2026-12-24 from this session (medians; the token rows with each database's Python driver, not lite's own).
 
-- **Postgres.** It must take the single sign-on's token as the password, as Azure's and Google's managed Postgres do
-  (their documents). The server sends the token, and as the user the name it reads in it (`--caller-name` says which
-  claim). To sign in, read a view and close took 8.4 ms on this machine, and the read alone 0.10 ms on an open session;
-  the pool's page measured 56 ms at a 10 ms round trip, 81 ms with TLS. Postgres 18 has an OAuth sign-in of its own,
-  which the driver lite pins (42.7.13) does not hold: it waits for the driver. A Postgres that knows only its own
-  passwords cannot be delegated to.
-- **Snowflake.** An External OAuth integration names the single sign-on and which claim is the user's login. The server
-  sends the token. A key's sign-in took 195 ms, and a statement on an open session 103 ms. A token's sign-in was not
+- **Postgres, with a token.** It must take the single sign-on's token as the password, as Azure's and Google's managed
+  Postgres do (their documents). The server sends the token, and as the user the name it reads in it (`--caller-name`
+  says which claim). With a password standing for the token: to sign in, read a view and close took 8.4 ms on this
+  machine, and the read alone 0.10 ms on an open session; the pool's page measured 56 ms at a 10 ms round trip, 81 ms
+  with TLS. Postgres 18 has an OAuth sign-in of its own, which the driver lite pins (42.7.13) does not hold. A
+  Postgres that knows only its own passwords cannot be delegated to with a token.
+- **Postgres, with a ticket.** Any Postgres built with Kerberos, told to trust the company's. The server needs a key of
+  its own there and the right to be delegated to. Tried end to end, with the JDK's own Kerberos, the pinned driver and
+  no new jar: a middle server accepted alice's ticket (1.4 ms) and signed in to Postgres 16 with the ticket she
+  delegated, and the view and the function answered alice's rows, and bob's for bob (12 ms to sign in, read and close).
+  A ticket not delegated signed nobody in. Not tried: delegation limited to named services.
+- **Snowflake** takes a token and no ticket. An External OAuth integration names the single sign-on and which claim is
+  the user's login. A key's sign-in took 195 ms, and a statement on an open session 103 ms. A token's sign-in was not
   tried: the test account has no integration.
-- **BigQuery.** A workforce pool names the single sign-on. There is no session: each statement carries a token of
-  Google's, which the server gets for the caller's in one call that needs no secret (not tried). A statement took
-  293 ms and ran as its token's account; BigQuery refused a bad token with `401`. For such a user `SESSION_USER()` is
-  Google's own long name for them, not an email (its documents), so a filter there compares with that.
-- **Databricks.** Token federation names the single sign-on, and the server gets Databricks' token for the caller's in
-  one call that needs no secret (its documents). Nothing was measured: there is no test account yet.
+- **BigQuery** takes a token and no ticket. A workforce pool names the single sign-on. There is no session: each
+  statement carries a token of Google's, which the server gets for the caller's in one call that needs no secret (not
+  tried). A statement took 293 ms and ran as its token's account; BigQuery refused a bad token with `401`. For such a
+  user `SESSION_USER()` is Google's own long name for them, not an email (its documents).
+- **Databricks** takes a token and no ticket. Token federation names the single sign-on, and the server gets
+  Databricks' token for the caller's in one call that needs no secret (its documents). Nothing was measured: there is
+  no test account yet.
 - **DuckDB** has no users: `current_user` is the word `duckdb` for everyone. **Deephaven:** lite refuses
   `currentUserId()` there by name today.
 
 ## The choices, each with its downside
 
-1. **Who checks the token: the database alone** (recommended). Downside: a bad token costs a refused sign-in, not a
+1. **Tokens first** (recommended, and assumed until the user says how their people sign in). A token reaches all four
+   databases the Lakehouse lands on; a ticket reaches Postgres alone. Downside: the Postgres must be one that takes a
+   token, and a page has to get the token and carry it. *Or Kerberos first:* a browser sends the ticket by itself, a
+   Postgres of one's own takes it, and it is legend-engine's own way. Downside: Postgres only; the server needs a key
+   and the right to be delegated to; its test needs a Kerberos server in the build, a test-only jar.
+2. **A token is checked by the database alone** (recommended). Downside: a bad token costs a refused sign-in, not a
    cheap refusal at the server; routes that reach no database (compile, plan, saved queries) stay as open as they are,
    and their user stays `anonymous`. *Or lite checks it first,* against the single sign-on's keys: every route is
    guarded and a name is known. Downside: lite becomes a judge of who somebody is, with an address, keys and an
    audience to configure and to get wrong, and either a new jar in the server or a signature check of lite's own.
-2. **Become the user by signing in with their token** (recommended), never by a shared account that switches to them.
+3. **Become the user by signing in as them** (recommended), never by a shared account that switches to them.
    Measured above: `SET ROLE` gives the wrong rows, and the switch that is right needs the server to hold a
-   superuser's password. Downside: each database is set up once to accept the tokens, and a sign-in costs 8 ms on
-   Postgres where the switch cost 0.2 ms.
-3. **The door says who signs in, not the model** (recommended): one connection serves the operator's `load` and the
-   callers' reads. Downside: a new difference from legend-engine, whose server follows the model's `auth:`, with its
-   register row; a model cannot ask the server for a shared account. *Or the model says,* and lite gives upstream's
-   `auth: OAuth` the meaning it lacks there: then a deployment needs a second connection to the same database for its
-   readers, since `load` signs in with the first.
-4. **Keep no session at first, then keep one a token** (recommended). Downside: until then every request pays the
+   superuser's password. Downside: each database is set up once to accept the tokens or tickets, and a sign-in costs
+   8 to 12 ms on Postgres where the switch cost 0.2 ms.
+4. **The door says who signs in, not the model** (recommended): one connection serves the operator's `load` and the
+   callers' reads. Downside: a new difference from legend-engine, whose server follows the model's `auth:` (only its
+   `DelegatedKerberos` means the caller), with its register row; a model cannot ask the server for a shared account.
+   *Or the model says:* then a deployment needs a second connection to the same database for its readers, since
+   `load` signs in with the first.
+5. **Keep no session at first, then keep one a caller** (recommended). Downside: until then every request pays the
    sign-in above. On Postgres a kept session is a process of the database for each user of the last ten minutes, so
    keeping comes with a limit on how many, and a measurement.
-5. **On a database with no users nothing changes** (recommended): DuckDB goes on answering `duckdb`, as legend-engine's
+6. **On a database with no users nothing changes** (recommended): DuckDB goes on answering `duckdb`, as legend-engine's
    does, and Deephaven goes on refusing. Downside: on DuckDB a row-level filter keeps nobody's rows and does not say
    why. *Or DuckDB refuses `currentUserId()` by name:* honest, but tests' answers move (lite's own and legend-engine's
    expect one there), and it is a new difference from legend-engine.
-6. **TLS is the company's front, not lite's** (recommended): lite's server stays plain HTTP behind it, as today.
+7. **TLS is the company's front, not lite's** (recommended): lite's server stays plain HTTP behind it, as today.
    Downside: lite cannot tell that the hop to it was private; whoever runs it must see to that. *Or the server serves
    TLS itself:* new settings and certificates in lite.
 
@@ -169,32 +182,35 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 - **Sign in as a shared account,** or switch a shared session to a user. **Decide who may read what:** the database's
   own grants and views do.
 - **Check, make or renew a token, or show a sign-in page.** A page or a script brings its token.
-- **Delegate with a Kerberos ticket.** It fits the same door (the browser's `Negotiate`, a delegated ticket handed to
-  Postgres), and needs a key for the server and a domain to test against: a phase of its own if the user's sign-on is
-  Kerberos.
+- **Turn a ticket into a token.** A company on Kerberos alone reaches Postgres; for Snowflake, BigQuery and Databricks
+  its people bring a token.
 - **Legend-engine's own route** (`pure/v1/execution/execute`), which goes on refusing such a connection by name.
 - **Change a plan, its format, its SQL or any test's answer.**
 
 ## The phases, each one the user can stop after
 
-1. **Postgres, nothing kept.** The header (which an allowed page may then send), the list of databases, the sign-in,
-   the refusals, and the browser client's `LiteServer` taking a token from its page. Refused by name: every other
-   database's sign-in, a token with no name in it, a host not listed.
+1. **Postgres, nothing kept,** with the way the user's people sign in: a token as assumed, or a ticket. The header
+   (which an allowed page may then send), the list of databases, the sign-in, the refusals, and for a token the browser
+   client's `LiteServer` taking one from its page. Refused by name: every other database's sign-in, the other way in, a
+   token with no name in it, a host not listed.
 2. **Kept sessions,** with their limit and their measurement.
 3. **Snowflake.** It needs, once, from an administrator of the test account: one integration and a second user.
 4. **BigQuery and Databricks,** each with its own Lakehouse step: neither is opened by lite at all today.
+5. **The other way in on Postgres,** if it is wanted.
 
 ## The proof
 
-- **With every pull request, on Postgres 16 with two users,** each user's token her password there, as on a managed
-  Postgres:
-  - one request, sent with alice's token and with bob's: each gets her own rows, through `currentUserId()` in the query
-    and through a row policy of the database's own; the two plans are the same bytes and name neither;
-  - no token, a wrong token, a token with no name, a database not listed: each refused by name with `401`, and for the
-    first and the last nothing reached the database;
+- **With every pull request, on Postgres 16 with two users:**
+  - one request, sent as alice and as bob: each gets her own rows, through `currentUserId()` in the query and through a
+    row policy of the database's own; the two plans are the same bytes and name neither;
+  - no header, a wrong token or ticket, a token with no name, a database not listed: each refused by name with `401`,
+    and for the first and the last nothing reached the database;
   - after each request no session is left in the database; once sessions are kept, bob is never lent alice's, and a
-    session is closed at its token's end;
+    session is closed when its token or ticket ends;
   - the token is in no plan, no line of the query log and no error.
+- **How the two users sign in there.** With tokens: each user's token is her password, as on a managed Postgres, and
+  nothing new is needed. With tickets: a Kerberos server started by the test (a test-only jar, on the user's word),
+  and a Postgres built with Kerberos, which the one here is and the tests' own has yet to be shown to be.
 - **What a cloud test account with one user can show:** on BigQuery, that a statement runs as its token's account and
   that BigQuery refuses a bad token (both seen today). On Snowflake as it is, nothing of a token's sign-in: the test
   role has no right to make an integration (looked, 2026-12-24). With one integration, which Snowflake lets name a test
@@ -203,12 +219,12 @@ java -jar server_deploy.jar --as-caller-on db.example.com --caller-name preferre
 
 ## For the user to say, and what is assumed until they do
 
-1. **Your single sign-on:** assumed to give each user a signed token (OpenID Connect: Entra, Okta and the like). If it
-   is Kerberos, phase 1 is the Kerberos one instead.
+1. **How your people sign in:** assumed a single sign-on that gives each a signed token (OpenID Connect: Entra, Okta
+   and the like). If it is Kerberos, phase 1 is built with tickets.
 2. **Which database first:** assumed Postgres, because two users can be tested here on every pull request, then
    Snowflake.
-3. **Your Postgres:** assumed one that takes the sign-on's token as a password (a managed one, or yours with a
-   checker). If it knows only its own passwords, it cannot be delegated to this way.
+3. **Your Postgres:** assumed one that takes the sign-on's token as a password. If it knows only its own passwords, a
+   ticket is the way in that works on it today.
 4. **Lite's server sits behind your TLS front:** assumed yes.
 5. **The Snowflake test account** may be given one integration and a second user by its administrator: assumed no until
    said, and phase 3 waits for it.
