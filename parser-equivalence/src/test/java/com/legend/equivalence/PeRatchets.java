@@ -249,7 +249,7 @@ public final class PeRatchets {
                     + " legend-pure's grammar reads a negative number as a default (M3CoreParser.g4, instanceLiteral)"
                     + " and lite follows it; legend-engine's refuses one (run on the engine runner: Unexpected"
                     + " token). The generator writing each as a Java literal is what the test asserts. The file's"
-                    + " other 34 elements match");
+                    + " other elements match");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

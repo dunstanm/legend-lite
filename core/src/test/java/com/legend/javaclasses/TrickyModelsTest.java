@@ -94,6 +94,84 @@ class TrickyModelsTest {
     }
 
     @Test
+    void aClassBesideAPackageOfItsNameInAnotherCaseIsWritten() throws Exception {
+        String model = "Class a::Trade { x: String[1]; }\nClass a::trade::Leg { y: a::Trade[0..1]; }\n";
+        assertEquals(Set.of("a/Trade.java", "a/trade/Leg.java"), sources(model, Map.of()).keySet());
+        loaded(model, Map.of());
+        loaded(model, Map.of("inheritance", "interfaces"));
+    }
+
+    @Test
+    void aCopyingConstructorCopiesWhateverElseTheSuperclassTakes() throws Exception {
+        // the superclass's one property is of the subclass's type, so its constructor of all properties takes one
+        String model = "Class p::Parent { child: p::Child[0..1]; }\n"
+                + "Class p::Child extends p::Parent { x: String[0..1]; }\n";
+        Map<String, String> settings = Map.of("style", "bean", "all-args-constructor", "true", "copy-constructor",
+                "true");
+        ClassLoader loader = loaded(model, settings);
+        Class<?> child = loader.loadClass("p.Child");
+        Object held = made(loader, "p.Child");
+        Object original = made(loader, "p.Child");
+        call(original, "setChild", held);
+        call(original, "setX", "x");
+        Object copy = child.getConstructor(child).newInstance(original);
+        assertTrue(call(copy, "getChild") == held, "the copy holds what the original holds, not the original");
+        assertEquals(original, copy);
+        // and the constructor of all properties still holds what it is given
+        Object given = child.getConstructor(child, String.class).newInstance(original, "y");
+        assertTrue(call(given, "getChild") == original);
+
+        // where the two constructors would be one, the class is refused and says which options to change
+        List<String> reasons = refused("Class a::Node { next: a::Node[0..1]; }\n"
+                + "Class a::Sub extends a::Node { x: String[0..1]; }\n", settings);
+        assertEquals(List.of("a::Node: its one property is of its own type, so the constructor that takes every"
+                + " property and the one that copies another would be one constructor (turn off"
+                + " all-args-constructor or copy-constructor, or exclude the class)"), reasons);
+        loaded("Class a::Node { next: a::Node[0..1]; }\n", Map.of("style", "bean", "copy-constructor", "true"));
+    }
+
+    @Test
+    void aBuildersAddersKeepOneNameDownAHierarchy() throws Exception {
+        String model = "Class b::P { tag: String[*]; }\nClass b::C extends b::P { addTag: String[0..1]; }\n";
+        for (String style : List.of("bean", "immutable")) {
+            ClassLoader loader = loaded(model, Map.of("style", style, "builder", "true"));
+            Object builder = loader.loadClass("b.C").getMethod("builder").invoke(null);
+            call(builder, "addTag_", "one");
+            call(builder, "addTag", "the property");
+            Object c = call(builder, "build");
+            assertEquals(List.of("one"), call(c, "getTag"), style);
+            assertEquals("the property", call(c, "getAddTag"), style);
+            // the superclass's builder names its method as the subclass's does
+            Object above = loader.loadClass("b.P").getMethod("builder").invoke(null);
+            call(above, "addTag_", "one");
+            assertEquals(List.of("one"), call(call(above, "build"), "getTag"), style);
+        }
+    }
+
+    @Test
+    void twoMembersOfOneSignatureAreRefusedByName() {
+        // the names made up for the two lists' adders meet: nothing the writer can name apart
+        String model = "Class n::T { tag: String[*]; tag_: String[*]; addTag: String[0..1]; }\n";
+        List<String> reasons = refused(model, Map.of("style", "immutable", "builder", "true"));
+        assertEquals(List.of("n::T: its Java type T would declare addTag_(String) twice, for two of its properties'"
+                + " names make one member (rename one in the model, or exclude the class)"), reasons);
+        assertEquals(Set.of("n/T.java"), sources(model, Map.of("style", "immutable")).keySet());
+    }
+
+    @Test
+    void aRecordsGettersStandBesideItsComponents() throws Exception {
+        String model = "Class r::G { x: String[0..1]; getX: String[0..1]; flag: Boolean[1]; isFlag: Boolean[1]; }\n"
+                + "Class r::Sub extends r::G { getFlag: String[0..1]; }\n";
+        for (String inheritance : List.of("classes", "interfaces")) {
+            Map<String, String> settings = Map.of("style", "record", "accessors", "bean", "primitives", "true",
+                    "inheritance", inheritance);
+            loaded(model, settings);
+            String g = sources(model, settings).get("r/G.java");
+            assertTrue(g.contains(" getX_()") && g.contains(" isFlag_()") && g.contains(" getGetX()"), g);
+        }
+    }
+
+    @Test
     void keysDeclaredBelowAClassWithNoneDecideEquality() throws Exception {
         String model = """
                 Class k::Base { note: String[0..1]; }
@@ -252,6 +330,40 @@ class TrickyModelsTest {
     }
 
     @Test
+    void aDefaultIsWrittenOnlyWhereItsJavaTypeHoldsTheVeryNumber() throws Exception {
+        String model = """
+                Class x::N
+                {
+                    exact: Number[1] = 0.12345678901234567890123D;
+                    half: Number[1] = 0.5;
+                    whole: Number[1] = 7;
+                    precise: Decimal[1] = 0.12345678901234567890123D;
+                    quarter: Decimal[1] = 0.25D;
+                    tenth: Float[1] = 0.1;
+                    odd: Float[1] = 16777217.0;
+                }
+                """;
+        Object n = made(loaded(model, Map.of("style", "bean")), "x.N");
+        assertEquals(new java.math.BigDecimal("0.12345678901234567890123"), call(n, "getExact"));
+        assertEquals(0.5d, call(n, "getHalf"));
+        assertEquals(7L, call(n, "getWhole"));
+        assertEquals(new java.math.BigDecimal("0.12345678901234567890123"), call(n, "getPrecise"));
+        assertEquals(0.1d, call(n, "getTenth"));
+        assertEquals(16777217.0d, call(n, "getOdd"));
+
+        // a Double and a Float take a default they can hold, and leave one whose digits they would lose
+        Map<String, String> narrow = Map.of("style", "bean", "decimal", "Double", "float", "Float");
+        Object m = made(loaded(model, narrow), "x.N");
+        assertNull(call(m, "getPrecise"));
+        assertEquals(0.25d, call(m, "getQuarter"));
+        assertEquals(0.1f, call(m, "getTenth"));
+        assertNull(call(m, "getOdd"));
+        String written = sources(model, narrow).get("x/N.java");
+        String note = "The model gives it a default that is not a literal Java can hold here: it is not written.";
+        assertEquals(2, written.split(java.util.regex.Pattern.quote(note), -1).length - 1, written);
+    }
+
+    @Test
     void anAssociationToAClassNotWrittenIsSaidOrTakesItsJavaType() throws Exception {
         String model = """
                 Class e::Kept { name: String[1]; }
@@ -296,7 +408,6 @@ class TrickyModelsTest {
                     java: String[0..1];
                 }
                 Class c::B { tag: String[*]; addTag: String[0..1]; addAllTag: String[0..1]; }
-                Class c::Node { next: c::Node[0..1]; }
                 """;
         for (Map<String, String> settings : List.<Map<String, String>>of(
                 Map.of("style", "bean", "all-args-constructor", "true", "copy-constructor", "true", "serializable",
@@ -337,6 +448,21 @@ class TrickyModelsTest {
                 files.get("t/B.java"));
         assertTrue(files.get("t/C.java").contains(" processingDate;"), files.get("t/C.java"));
         assertFalse(files.get("t/C.java").contains(" businessDate;"), files.get("t/C.java"));
+
+        // two temporal supertypes bring one date, whichever way the supertypes are written
+        String two = """
+                Class <<temporal.businesstemporal>> u::A { x: String[1]; }
+                Class <<temporal.businesstemporal>> u::B { y: String[1]; }
+                Class u::C extends u::A, u::B { z: String[1]; }
+                """;
+        for (String inheritance : List.of("classes", "interfaces")) {
+            ClassLoader loader = loaded(two, Map.of("style", "bean", "milestoning", "fields", "inheritance",
+                    inheritance));
+            Object c = made(loader, inheritance.equals("classes") ? "u.C" : "u.CImpl");
+            long dates = java.util.Arrays.stream(c.getClass().getMethods())
+                    .filter(m -> m.getName().equals("getBusinessDate")).count();
+            assertEquals(1, dates, inheritance);
+        }
     }
 
     @Test

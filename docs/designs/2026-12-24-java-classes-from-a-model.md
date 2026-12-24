@@ -125,8 +125,10 @@ its superclass's), withers, `Optional` getters, primitives, null and multiplicit
 not written; a relation-typed property is refused by name.
 
 **The proof, as run:** every value of every option, in each style and each way of writing supertypes, compiled at its
-Java release (over 400 combinations); the generated classes of the tests' own models loaded and used, those with
-clashing names, defaults, keys and associations that loop among them; Jackson reading and writing them; all six
+Java release (over 400 combinations), once over a model of hard shapes and once over a model of hard names (the
+writer's own locals, methods and nested types as properties, the JDK's and the annotation libraries' types as
+classes); the generated classes of the tests' own models loaded and used, those with clashing names, defaults, keys
+and associations that loop among them; Jackson reading and writing them; all six
 presets over the stress corpus, compiled. `//core:javaclasses_test`, on every pull request. The page's measure above
 asked for more than this of the corpus: its classes are compiled, not loaded or checked member by member against the
 model.

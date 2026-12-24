@@ -28,7 +28,21 @@ class EveryOptionCompilesTest {
             Knob.HEADER, List.of("A licence.\nTwo lines */ of it."), Knob.JSON_TYPE_PROPERTY, List.of("kind"),
             Knob.ONLY, List.of("zoo::Puppy,other"), Knob.EXCLUDE, List.of("other,zoo::Object"));
 
+    /** The same for the model of hard names, whose classes the two that choose classes name. */
+    private static final Map<Knob, List<String>> HARD_TEXTS = texts(Map.of(
+            Knob.ONLY, List.of("hard::MoreTags,hard::Uses"), Knob.EXCLUDE, List.of("hard::Empty,hard::One")));
+
+    private static Map<Knob, List<String>> texts(Map<Knob, List<String>> others) {
+        Map<Knob, List<String>> out = new LinkedHashMap<>(TEXTS);
+        out.putAll(others);
+        return out;
+    }
+
     static List<Map<String, String>> combinations() {
+        return combinations(TEXTS);
+    }
+
+    static List<Map<String, String>> combinations(Map<Knob, List<String>> texts) {
         List<Map<String, String>> out = new ArrayList<>();
         for (String style : List.of("bean", "immutable", "record")) {
             for (String inheritance : List.of("classes", "interfaces")) {
@@ -37,7 +51,7 @@ class EveryOptionCompilesTest {
                 base.put("inheritance", inheritance);
                 out.add(base);
                 for (Knob knob : Knob.values()) {
-                    List<String> values = knob.choices().isEmpty() ? TEXTS.getOrDefault(knob, List.of())
+                    List<String> values = knob.choices().isEmpty() ? texts.getOrDefault(knob, List.of())
                             : knob.choices();
                     for (String value : values) {
                         if (knob != Knob.STYLE && knob != Knob.INHERITANCE && !value.equals(knob.byDefault())) {
@@ -78,11 +92,21 @@ class EveryOptionCompilesTest {
 
     @Test
     void everyValueOfEveryOptionCompiles() throws Exception {
+        compiles(Zoo.model(), combinations());
+    }
+
+    @Test
+    void everyValueOfEveryOptionCompilesOverTheHardNames() throws Exception {
+        compiles(Zoo.of(Zoo.HARD), combinations(HARD_TEXTS));
+    }
+
+    private static void compiles(com.legend.compiler.element.ModelContext model, List<Map<String, String>> combinations)
+            throws Exception {
         Map<Integer, Map<String, String>> byRelease = new TreeMap<>();
         Map<String, Map<String, String>> asked = new TreeMap<>();
         List<String> refused = new ArrayList<>();
         int number = 0;
-        for (Map<String, String> settings : combinations()) {
+        for (Map<String, String> settings : combinations) {
             Map<String, String> named = new LinkedHashMap<>(settings);
             String under = "c" + number++;
             named.put("package-prefix", under);
@@ -95,7 +119,7 @@ class EveryOptionCompilesTest {
             }
             Map<String, String> written;
             try {
-                written = JavaClassGenerator.generate(Zoo.model(), options);
+                written = JavaClassGenerator.generate(model, options);
             } catch (JavaClassGenerator.Refused cannot) {
                 refused.add(settings + ": " + cannot.getMessage());
                 continue;
@@ -106,7 +130,7 @@ class EveryOptionCompilesTest {
         // what cannot be had together is refused where the options are read, in words: a record before Java 17 or
         // with an Optional getter, a sealed type before Java 17, a bean nothing could set
         assertTrue(refused.stream().allMatch(r -> r.contains("needs java=17") || r.contains("optional=getters")
-                || r.contains("setters=none") || r.contains("zoo::Dog: it has 2 supertypes (several-supertypes=refuse)")),
+                || r.contains("setters=none") || r.contains(": it has 2 supertypes (several-supertypes=refuse)")),
                 refused.toString());
         assertTrue(asked.size() > 400, "combinations compiled: " + asked.size());
         Path out = Files.createTempDirectory("javaclasses");

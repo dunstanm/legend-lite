@@ -34,6 +34,9 @@ final class JavaWriter {
 
     private static final Set<String> FLOATING = Set.of("double", "float");
 
+    /** How the model writes a number: whole, as a Float, or as a Decimal. */
+    private enum Written { INTEGER, FLOAT, DECIMAL }
+
     /** The model's negation, by which it writes a negative number. */
     private static final Set<String> NEGATIONS = Set.of(com.legend.compiler.element.type.PlatformTypes.MINUS);
 
@@ -47,6 +50,7 @@ final class JavaWriter {
     private final JavaClassOptions o;
     private final Map<String, Set<String>> typesByPackage = new HashMap<>();
     private final Map<String, Shape> byJavaType = new HashMap<>();
+    private final List<String> twice = new ArrayList<>();
     private final boolean bean;
     private final boolean record;
     private final boolean fluent;
@@ -82,6 +86,9 @@ final class JavaWriter {
             } else {
                 put(files, file(shape, shape.javaName()), new Unit(shape, shape.javaName()).type(false));
             }
+        }
+        if (!twice.isEmpty()) {
+            throw new JavaClassGenerator.Refused(twice);
         }
         return files;
     }
@@ -184,6 +191,10 @@ final class JavaWriter {
         }
 
         private String done() {
+            // two members of one name and parameter types: Java refuses the type, so it is refused here, by name
+            s.twice().forEach(member -> twice.add(path + ": its Java type " + name + " would declare " + member
+                    + " twice, for two of its properties' names make one member (rename one in the model, or"
+                    + " exclude the class)"));
             return s.text(o.get(Knob.HEADER), MARKER + " from " + path + ". Do not edit: it is written again from"
                     + " the model.");
         }
@@ -252,7 +263,15 @@ final class JavaWriter {
                 return p.javaName();
             }
             String get = ("boolean".equals(primitive(p)) ? "is" : "get") + Names.capitalized(p.javaName());
-            return OBJECTS_OWN.contains(get) ? get + "_" : get;
+            if (OBJECTS_OWN.contains(get)) {
+                get += "_";
+            }
+            // a record's components are methods of their own names: a getter beside them takes a name none has
+            Set<String> components = record ? model.familyNames(path) : Set.of();
+            while (components.contains(get)) {
+                get += "_";
+            }
+            return get;
         }
 
         private static String setter(Prop p) {
@@ -489,10 +508,11 @@ final class JavaWriter {
                         Names.literal(c.value());
                 case com.legend.protocol.spec.CBoolean c when type.equals("java.lang.Boolean") ->
                         String.valueOf(c.value());
-                case com.legend.protocol.spec.CInteger c -> number(type, sign + c.value(), true);
+                case com.legend.protocol.spec.CInteger c -> number(type, sign + c.value(), Written.INTEGER);
                 case com.legend.protocol.spec.CFloat c -> Double.isFinite(c.value())
-                        ? number(type, sign + c.value(), false) : null;
-                case com.legend.protocol.spec.CDecimal c -> number(type, sign + c.value().toPlainString(), false);
+                        ? number(type, sign + c.value(), Written.FLOAT) : null;
+                case com.legend.protocol.spec.CDecimal c ->
+                        number(type, sign + c.value().toPlainString(), Written.DECIMAL);
                 case com.legend.protocol.spec.CDate c when type.equals("java.time.LocalDate")
                         && c.value() instanceof com.legend.values.PureDateLiteral.StrictDate day ->
                         t(type) + ".of(" + day.year() + ", " + day.month() + ", " + day.day() + ")";
@@ -506,25 +526,35 @@ final class JavaWriter {
             };
         }
 
-        private @Nullable String number(String type, String digits, boolean whole) {
+        /** The Java of the number the model writes as {@code digits}, held as {@code type}: null where that type
+         *  cannot hold the very number, which is then not written at all. A {@code Number} takes the Java type of
+         *  the number's own kind. */
+        private @Nullable String number(String type, String digits, Written kind) {
+            boolean whole = kind == Written.INTEGER;
             int bits = whole ? new java.math.BigInteger(digits).bitLength() : Integer.MAX_VALUE;
             return switch (type) {
                 case "java.lang.Long" -> bits < 64 ? digits + "L" : null;
                 case "java.lang.Integer" -> bits < 32 ? digits : null;
-                case "java.lang.Double" -> Double.isFinite(Double.parseDouble(digits)) ? digits + "d" : null;
-                case "java.lang.Float" -> inFloat(digits) ? digits + "f" : null;
-                case "java.lang.Number" -> bits < 64 ? digits + "L" : whole ? null : digits + "d";
+                case "java.lang.Double" -> readsBack(digits, false) ? digits + "d" : null;
+                case "java.lang.Float" -> readsBack(digits, true) ? digits + "f" : null;
+                case "java.lang.Number" -> kind == Written.DECIMAL ? number("java.math.BigDecimal", digits, kind)
+                        : kind == Written.FLOAT ? digits + "d"
+                        : number(bits < 64 ? "java.lang.Long" : "java.math.BigInteger", digits, kind);
                 case "java.math.BigInteger" -> whole ? "new " + t(type) + "(\"" + digits + "\")" : null;
                 case "java.math.BigDecimal" -> "new " + t(type) + "(\"" + digits + "\")";
                 default -> null;
             };
         }
 
-        /** Whether a {@code float} literal can say {@code digits}: Java refuses one too large, or too small to
-         *  be other than zero. */
-        private static boolean inFloat(String digits) {
-            float said = Float.parseFloat(digits);
-            return Float.isFinite(said) && (said != 0 || Double.parseDouble(digits) == 0);
+        /** Whether a {@code double}, or a {@code float}, holds the very number {@code digits} says: read into
+         *  one and written back, it is the same number. */
+        private static boolean readsBack(String digits, boolean single) {
+            double read = single ? Float.parseFloat(digits) : Double.parseDouble(digits);
+            if (!Double.isFinite(read)) {
+                return false;
+            }
+            String back = single ? Float.toString(Float.parseFloat(digits)) : Double.toString(read);
+            return new java.math.BigDecimal(back).compareTo(new java.math.BigDecimal(digits)) == 0;
         }
 
         // ---- an enumeration --------------------------------------------------------------------------------
@@ -604,16 +634,16 @@ final class JavaWriter {
             }
             for (Prop p : shape.own().stream().filter(p -> model.all(path).contains(p)).toList()) {
                 propDoc(p, "The model's");
-                s.line(returned(p) + " " + getter(p) + "();").blank();
+                s.declaration(returned(p) + " " + getter(p) + "();").blank();
             }
             for (Prop p : model.all(path)) {
                 boolean mine = shape.own().contains(p);
                 if (bean && o.is(Knob.SETTERS, "void") && mine) {
-                    s.line("void " + setter(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
+                    s.declaration("void " + setter(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
                 } else if (bean && o.is(Knob.SETTERS, "fluent")) {
-                    s.line(name + " " + setter(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
+                    s.declaration(name + " " + setter(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
                 } else if (!bean && o.on(Knob.WITHERS)) {
-                    s.line(name + " " + wither(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
+                    s.declaration(name + " " + wither(p) + "(" + typed(p) + " " + p.javaName() + ");").blank();
                 }
             }
             if (o.on(Knob.BUILDER) && !shape.isAbstract()) {
@@ -730,13 +760,12 @@ final class JavaWriter {
             if (!bean || o.on(Knob.ALL_ARGS) && !all.isEmpty()) {
                 constructor(visible, inherited, declared, all, parent != null);
             }
-            // a class whose one property is of its own type: the constructor taking it is the one taking all
-            boolean sameAsAllArgs = o.on(Knob.ALL_ARGS) && all.size() == 1 && !all.get(0).many()
-                    && all.get(0).elementType().equals(shape.javaPackage() + "." + name);
-            if (bean && o.on(Knob.COPY_CONSTRUCTOR) && !sameAsAllArgs) {
+            if (bean && o.on(Knob.COPY_CONSTRUCTOR)) {
                 s.open(visible + name + "(" + name + " other)");
                 if (parent != null) {
-                    s.line("super(other);");
+                    // named as its superclass, so that it is the superclass's copying constructor Java picks and
+                    // not one that takes a property of this class's type
+                    s.line("super((" + t(model.shape(parent).javaType()) + ") other);");
                 }
                 declared.forEach(p -> s.line("this." + p.javaName() + " = "
                         + (p.many() ? mutableCopy("other." + p.javaName()) : "other." + p.javaName()) + ";"));
@@ -996,8 +1025,6 @@ final class JavaWriter {
                         + (starts == null ? "" : " = " + starts) + ";");
             }
             s.blank().open((leaf ? "private " : "protected ") + builder + "()").close().blank();
-            Set<String> methods = new TreeSet<>();
-            all.forEach(p -> methods.add(p.javaName()));
             for (Prop p : all) {
                 String field = "this." + p.javaName();
                 if (p.many()) {
@@ -1007,12 +1034,10 @@ final class JavaWriter {
                     s.line(field + " = " + p.javaName() + " == null ? " + emptyCollection() + " : "
                             + mutableCopy(p.javaName()) + ";").line("return this;").close().blank();
                     overridden(known, p);
-                    s.open("public " + builder + " " + free("add" + Names.capitalized(p.javaName()), methods) + "("
-                            + element(p) + " value)");
+                    s.open("public " + builder + " " + adder("add", p) + "(" + element(p) + " value)");
                     s.line(field + ".add(value);").line("return this;").close().blank();
                     overridden(known, p);
-                    s.open("public " + builder + " " + free("addAll" + Names.capitalized(p.javaName()), methods)
-                            + "(" + values + " values)");
+                    s.open("public " + builder + " " + adder("addAll", p) + "(" + values + " values)");
                     s.line(field + ".addAll(values);").line("return this;").close().blank();
                 } else {
                     overridden(known, p);
@@ -1040,6 +1065,17 @@ final class JavaWriter {
                 s.line("return built;");
             }
             s.close().close().blank();
+        }
+
+        /** The builder's method that adds to the list {@code p}: a name no property of the class's family has, so
+         *  the builders above and below, whose methods it overrides or is overridden by, name it alike. */
+        private String adder(String verb, Prop p) {
+            String called = verb + Names.capitalized(p.javaName());
+            Set<String> taken = model.familyNames(path);
+            while (taken.contains(called)) {
+                called += "_";
+            }
+            return called;
         }
 
         private void overridden(List<Prop> known, Prop p) {

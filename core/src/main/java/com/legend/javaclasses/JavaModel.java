@@ -84,6 +84,7 @@ final class JavaModel {
     private final Map<String, List<String>> subs = new HashMap<>();
     private final Map<String, List<Prop>> all = new HashMap<>();
     private final Map<String, List<Prop>> declared = new HashMap<>();
+    private final Map<String, Set<String>> familyNames = new HashMap<>();
     private final Set<String> refusals = new TreeSet<>();
 
     private JavaModel(JavaClassOptions options) {
@@ -104,7 +105,53 @@ final class JavaModel {
             }
         }
         model.refuseSharedNames();
+        model.refuseSharedConstructors();
         return model;
+    }
+
+    /** A bean whose one property is of its own type: the constructor that takes every property and the one that
+     *  copies another would be the same constructor, and Java has one of a signature. */
+    private void refuseSharedConstructors() {
+        if (!options.is(Knob.STYLE, "bean") || !options.on(Knob.ALL_ARGS) || !options.on(Knob.COPY_CONSTRUCTOR)) {
+            return;
+        }
+        for (Shape shape : shapes.values()) {
+            if (shape.enumeration() || split(shape.path())) {
+                continue;
+            }
+            List<Prop> props = all(shape.path());
+            if (props.size() == 1 && !props.get(0).many() && props.get(0).elementType().equals(shape.javaType())) {
+                refusals.add(shape.path() + ": its one property is of its own type, so the constructor that takes"
+                        + " every property and the one that copies another would be one constructor (turn off"
+                        + " all-args-constructor or copy-constructor, or exclude the class)");
+            }
+        }
+    }
+
+    /** The Java names of every property of the classes joined to {@code path} by supertypes, above, below and
+     *  beside it. A name the writer makes up for one of them is free of all of these, so that the types, which
+     *  inherit and implement each other's methods, agree on it. */
+    Set<String> familyNames(String path) {
+        Set<String> known = familyNames.get(path);
+        if (known != null) {
+            return known;
+        }
+        Set<String> family = new LinkedHashSet<>();
+        grow(path, family);
+        Set<String> names = new TreeSet<>();
+        for (String each : family) {
+            all(each).forEach(p -> names.add(p.javaName()));
+        }
+        family.forEach(each -> familyNames.put(each, names));
+        return names;
+    }
+
+    private void grow(String path, Set<String> family) {
+        Shape shape = shapes.get(path);
+        if (shape != null && !shape.enumeration() && family.add(path)) {
+            shape.supers().forEach(up -> grow(up, family));
+            subs(path).forEach(down -> grow(down, family));
+        }
     }
 
     /** The name of the class's implementation, where it is written as an interface and one. */
@@ -129,11 +176,14 @@ final class JavaModel {
                 }
             }
         }
+        // a type and a package of one name: Java tells the two apart by case, as a file and a folder are
+        Map<String, String> types = new HashMap<>();
+        shapes.values().forEach(shape -> types.put(shape.javaType(), shape.path()));
         Set<String> told = new HashSet<>();
         for (Shape shape : shapes.values()) {
-            String inside = shape.javaPackage().toLowerCase(java.util.Locale.ROOT);
+            String inside = shape.javaPackage();
             for (int dot = inside.length(); dot > 0; dot = inside.lastIndexOf('.', dot - 1)) {
-                String type = owners.get(inside.substring(0, dot));
+                String type = types.get(inside.substring(0, dot));
                 if (type != null && told.add(inside.substring(0, dot))) {
                     refusals.add(type + ": its Java type is named as the Java package " + shape.javaPackage()
                             + " is, which holds " + shape.path() + " (a type and a package cannot share a name: give"
@@ -244,6 +294,8 @@ final class JavaModel {
     /** The reading of one model: its classes, enumerations and associations into {@link Shape}s. */
     private static final class Reader {
         /** The dates a temporal class is read as of, by its stereotype. */
+        private static final String TEMPORAL = "temporal";
+
         private static final Map<String, List<String>> TEMPORAL_DATES = Map.of(
                 "businesstemporal", List.of("businessDate"), "processingtemporal", List.of("processingDate"),
                 "bitemporal", List.of("processingDate", "businessDate"));
@@ -497,7 +549,8 @@ final class JavaModel {
             String[] date = javaType(Type.Primitive.DATE);
             for (String name : names) {
                 if (date != null && own.stream().noneMatch(p -> p.pureName().equals(name))) {
-                    out.add(new Prop(path, name, name, date[0], null, 0, 1, null, false, false, null,
+                    // the date is the stereotype's, not the class's: two supertypes that bring it bring one property
+                    out.add(new Prop(TEMPORAL, name, name, date[0], null, 0, 1, null, false, false, null,
                             List.of("The date the instance is read as of."), false, "Date", false));
                 }
             }

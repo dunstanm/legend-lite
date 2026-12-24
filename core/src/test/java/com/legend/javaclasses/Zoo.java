@@ -67,6 +67,78 @@ final class Zoo {
             Association zoo::Friends { friends: zoo::Toy[*]; friendOf: zoo::Toy[*]; }
             """;
 
+    /** A model of the names the writer uses itself: its own locals, methods, nested types and constants as
+     *  properties; the types of java.lang, java.util, java.time and the annotation libraries as classes of one
+     *  package beside a class that uses every type; properties named as other properties' getters, setters and
+     *  adders; two temporal supertypes; a class with nothing, with one property, with a property of its subclass. */
+    static final String HARD = """
+            ###Pure
+            Enum hard::E { pureName, PURE_PATH, fromPureName, values, valueOf, name, ordinal, E, value }
+            Class hard::Locals
+            {
+                o: String[0..1]; that: String[0..1]; other: String[0..1]; value: String[0..1]; values: String[*];
+                built: String[0..1]; given: String[0..1]; result: String[0..1]; hash: Integer[0..1];
+                builder: String[0..1]; build: String[0..1]; name: String[1]; size: Integer[0..1];
+                equals: String[0..1]; hashCode: Integer[0..1]; toString: String[0..1]; getClass: String[0..1];
+                clone: String[0..1]; Objects: String[0..1]; Override: String[0..1]; String: String[0..1];
+                Object: String[0..1]; List: String[*]; PURE_PATH: String[0..1]; serialVersionUID: Integer[0..1];
+                java: String[0..1]; pureName: String[0..1]; e: hard::E[0..1]; Locals: String[0..1];
+            }
+            Class hard::Nested { Builder: String[0..1]; Fields: String[0..1]; Impl: String[0..1]; NestedImpl: String[0..1]; }
+            Class hard::Getters
+            {
+                x: String[0..1]; getX: String[0..1]; isX: Boolean[0..1]; setX: String[0..1]; withX: String[0..1];
+                flag: Boolean[1]; isFlag: Boolean[1];
+            }
+            Class hard::Tags { tag: String[*]; }
+            Class hard::MoreTags extends hard::Tags { addTag: String[0..1]; addAllTag: String[*]; allTag: String[*]; }
+            Class hard::Parent { child: hard::Child[0..1]; }
+            Class hard::Child extends hard::Parent { x: String[0..1]; }
+            Class hard::Empty { }
+            Class hard::One { only: String[1]; }
+            Class <<temporal.businesstemporal>> hard::TA { a: String[0..1]; }
+            Class <<temporal.businesstemporal>> hard::TB { b: String[0..1]; }
+            Class <<temporal.bitemporal>> hard::TC extends hard::TA, hard::TB { c: String[0..1]; }
+            Class hard::Defaults
+            {
+                a: Integer[1] = 3000000000; n: Number[1] = 0.12345678901234567890123D; f: Float[1] = 0.1;
+                d: Decimal[1] = 0.12345678901234567890123D; i: Number[1] = 5; g: Float[1] = 16777217.0;
+                s: String[1] = 'a"b'; whole: Float[1] = 2.0; day: StrictDate[1] = %2020-02-29;
+                e: hard::E[1] = hard::E.value;
+            }
+            Class hard::Uses
+            {
+                d: StrictDate[0..1]; t: DateTime[0..1]; any: Date[0..1]; n: Decimal[0..1]; num: Number[0..1];
+                i: Integer[1]; f: Float[1]; b: Boolean[1]; l: String[*]; two: Integer[2]; e: hard::E[1];
+                <<equality.Key>> key: String[1]; many: hard::Uses[*];
+            }
+            Class hard::Long { v: String[0..1]; }
+            Class hard::Double { v: String[0..1]; }
+            Class hard::Deprecated { v: String[0..1]; }
+            Class hard::Serializable { v: String[0..1]; }
+            Class hard::Optional { v: String[0..1]; }
+            Class hard::Collection { v: String[0..1]; }
+            Class hard::Collections { v: String[0..1]; }
+            Class hard::ArrayList { v: String[0..1]; }
+            Class hard::LinkedHashSet { v: String[0..1]; }
+            Class hard::Set { v: String[0..1]; }
+            Class hard::Temporal { v: String[0..1]; }
+            Class hard::LocalDate { v: String[0..1]; }
+            Class hard::ZonedDateTime { v: String[0..1]; }
+            Class hard::BigDecimal { v: String[0..1]; }
+            Class hard::BigInteger { v: String[0..1]; }
+            Class hard::JsonProperty { v: String[0..1]; }
+            Class hard::JsonIgnore { v: String[0..1]; }
+            Class hard::Generated { v: String[0..1]; }
+            Class hard::Nullable { v: String[0..1]; }
+            Class hard::NotNull { v: String[0..1]; }
+            Class hard::Valid { v: String[0..1]; }
+            Class hard::Size { v: String[0..1]; }
+            Class hard::SerializedName { v: String[0..1]; }
+            Class hard::IllegalArgumentException { v: String[0..1]; }
+            Association hard::Peers { peers: hard::Locals[*]; peerOf: hard::Locals[*]; }
+            """;
+
     private static final Map<String, ModelContext> COMPILED = new HashMap<>();
 
     static ModelContext model() {

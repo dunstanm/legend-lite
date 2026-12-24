@@ -32,16 +32,20 @@ file it did not write: each of its files carries a mark, a comment line that sta
 | `<<typemodifiers.abstract>>` | an abstract class |
 | `<<equality.Key>>` properties | they alone decide `equals` and `hashCode`, as in Pure, whichever class of a hierarchy declares them |
 | an association | a property on each end (in a bean), never part of `equals`, `hashCode` or `toString`. A stored property of the same name hides the end, as in the model. An end that leads to a class not written (excluded, or outside `only`) is left out and the class's Javadoc names it; one that leads to a class given a Java type takes that type |
-| a default that is a literal | the bean's field, and the builder's, start with it: a string, a Boolean, a number (a negative one too), a StrictDate, an enumeration's value. Any other default, and a number its Java type cannot hold, is not written, and the property's Javadoc says so |
+| a default that is a literal | the bean's field, and the builder's, start with it: a string, a Boolean, a number (a negative one too), a StrictDate, an enumeration's value. A number is written only where its Java type holds that very number (a `Number` takes `Long`, `Double` or `BigDecimal` as the model wrote it). Any other default, and a number its Java type would round or cannot hold, is not written, and the property's Javadoc says so |
 | `doc.doc`, `<<doc.deprecated>>` | Javadoc, `@Deprecated` |
 | derived properties, constraints | named in the class's Javadoc and not written: the model computes them |
 | a relation, a measure, a class with type parameters | refused, naming the class and the property |
-| two types that would be one file | refused, naming both: two names that differ only by case, a class named as another's implementation (`Thing` and `ThingImpl` with `inheritance=interfaces`), a class named as a package (`a::Foo` beside `a::Foo::Bar`) |
+| two types that would be one file | refused, naming both: two names that differ only by case, a class named as another's implementation (`Thing` and `ThingImpl` with `inheritance=interfaces`), a class named exactly as a package (`a::Foo` beside `a::Foo::Bar`; `a::Trade` beside `a::trade::Leg` is written) |
+| two members that would be one | refused, naming the class and the member: a type that would declare a method or a constructor twice. With `all-args-constructor` and `copy-constructor`, that is a bean whose one property is of its own type |
 
 A name stays as the model has it. A name Java cannot spell (`class`, `odd name`) gets `_` (`_class`, `odd_name`), and
 JSON annotations keep the model's own name. A name the written class needs for itself moves aside the same way: a
 property named `serialVersionUID` or `java` gets `_`, and the constant `PURE_PATH` becomes `PURE_PATH_` in a type
-that has a property or a value of that name.
+that has a property or a value of that name. A method the writer names itself takes `_` where a property of the
+class, or of a class above or below it, has that name: a builder's `addTag` beside a property `addTag` is
+`addTag_`, in every builder of the hierarchy, and a record's bean getter `getX` beside a component `getX` is
+`getX_`.
 
 ## Presets
 
@@ -121,5 +125,7 @@ Each is `--name value` on the command line and `name=value` in a properties file
 - An association's back end is not written to JSON, so a graph that loops is written once: `@JsonIgnore` with
   Jackson, `@JsonbTransient` with JSON-B, and with Gson a `transient` field (which Java's own serialization skips
   too).
-- With `milestoning=fields`, a temporal class below a temporal class holds only the dates the classes above it do not.
+- With `milestoning=fields`, a temporal class below a temporal class holds only the dates the classes above it do
+  not, and two temporal supertypes bring one date.
+- A subclass's copying constructor copies through its superclass's, whatever else that superclass's constructors take.
 - `generated=javax` on Java 11 and later needs the `java.compiler` module where your project is modular.
