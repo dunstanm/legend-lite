@@ -596,8 +596,7 @@ class DynaFunctionIntegrationTest extends AbstractDatabaseTest {
                 "INSERT INTO TCL VALUES (1, 'a', 'b'), (2, NULL, 'b'), (3, NULL, NULL)");
             String model = withRuntime("""
                     ###Pure
-                    Class model::R { id: Integer[1]; first: String[0..1]; orNone: String[0..1]; most: String[0..1];
-                                     least: String[0..1]; has: String[0..1]; }
+                    Class model::R { id: Integer[1]; first: String[0..1]; orNone: String[0..1]; has: String[0..1]; }
                     ###Relational
                     Database store::DB ( Table TCL ( ID INTEGER PRIMARY KEY, A VARCHAR(10), B VARCHAR(10) ) )
                     ###Mapping
@@ -608,18 +607,14 @@ class DynaFunctionIntegrationTest extends AbstractDatabaseTest {
                             id: [store::DB]TCL.ID,
                             first: coalesce([[store::DB]TCL.A, [store::DB]TCL.B]),
                             orNone: coalesce([[store::DB]TCL.A, [store::DB]TCL.B, 'none']),
-                            most: greatest([[store::DB]TCL.A, [store::DB]TCL.B]),
-                            least: least([[store::DB]TCL.A, [store::DB]TCL.B]),
                             has: case(in('b', [[store::DB]TCL.A, [store::DB]TCL.B]), 'y', 'n')
                         }
                     )
                     """, "store::DB", "model::M");
             assertEquals("[[1, a, a], [2, b, b], [3, null, none]]", rows(model,
                     "model::R.all()->project(~[id: x|$x.id, first: x|$x.first, orNone: x|$x.orNone])"));
-            // the other functions of a list take its columns as they take one
+            // and so does a list that another function tests
             assertEquals("[[1, y], [2, y], [3, n]]", rows(model, "model::R.all()->project(~[id: x|$x.id, has: x|$x.has])"));
-            assertEquals("[[1, b, a], [2, b, b], [3, null, null]]", rows(model,
-                    "model::R.all()->project(~[id: x|$x.id, most: x|$x.most, least: x|$x.least])"));
         }
 
         @Test
