@@ -11,7 +11,7 @@ key of it (`ChainNormalizer.reversed`), and a sort over a sorted source keeps th
 over two sorts answer Pure's rows on every database, and the sort tests' SQL is smaller (the lean SQL baseline went down).
 
 **The difference.** legend-engine passes over both, and over `first`, `last` and `reverse`: every object comes back. Lite
-answers Pure's rows (register: `order-functions-over-stored-objects`, for the owner's word).
+answers Pure's rows (register: `order-functions-over-stored-objects`, ruled by the user, 2026-12-24).
 
 **Where they are answered, and refused by name elsewhere.** A cut counts rows, and the rows are the objects only where
 each object is one row. So `tail()` and `init()` are answered over the class's objects filtered, sorted by a key and cut
