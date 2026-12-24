@@ -202,17 +202,22 @@ final class StreamedJsonTest {
 
     @Test
     @DisplayName("a client whose connection fails as its answer is written ends its run as a client gone, on both doors"
-            + " and in either format: never a defect")
+            + " and in either format, its open statements cancelled: never a defect")
     void aFailedWriteOfTheAnswerIsTheClientGone() throws IOException {
         LegendHttpServer routes = Call.server(null, dir.toString(), com.legend.edge.EdgeServer.UPSTREAM);
+        java.util.concurrent.atomic.AtomicInteger cancels = new java.util.concurrent.atomic.AtomicInteger();
         for (int takes : List.of(0, 100_000)) {
             for (String format : List.of("json", "arrow")) {
-                Call.Answered lite = Call.sendTaking(takes, routes, "/api/lite/v1/query/run", liteBody(format));
+                Call.Answered lite = Call.sendTaking(takes, routes, "/api/lite/v1/query/run", liteBody(format),
+                        cancels::incrementAndGet);
+                assertEquals(1, cancels.getAndSet(0), format + ": the run's open statements are cancelled");
                 String said = String.valueOf(lite.thrown());
                 assertEquals(Call.Outcome.CUT, lite.outcome(), format + ": " + said);
                 assertTrue(said.contains("(499)") && said.contains("\"kind\":\"gone\""), format + ": " + said);
             }
-            Call.Answered engine = Call.sendTaking(takes, routes, "/api/pure/v1/execution/execute", engineBody(QUERY));
+            Call.Answered engine = Call.sendTaking(takes, routes, "/api/pure/v1/execution/execute", engineBody(QUERY),
+                    cancels::incrementAndGet);
+            assertEquals(1, cancels.getAndSet(0), "the run's open statements are cancelled");
             String said = String.valueOf(engine.thrown());
             assertEquals(Call.Outcome.CUT, engine.outcome(), said);
             assertTrue(said.contains("its client is gone"), said);

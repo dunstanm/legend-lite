@@ -148,11 +148,15 @@ final class Call implements Exchange {
     }
 
     /** {@code target} posted {@code body} by a client whose connection fails once it has taken {@code takes} bytes of a
-     *  streamed answer: the write past them throws, as a transport's does. */
-    static Answered sendTaking(int takes, LegendHttpServer server, String target, String body) {
+     *  streamed answer: the write past them throws, as a transport's does. {@code cancel} is one more of the run's open
+     *  statements, told of the run's stop as each is. */
+    static Answered sendTaking(int takes, LegendHttpServer server, String target, String body,
+            com.legend.base.RunControl.Cancel cancel) {
         Call call = new Call("POST", target, "HTTP/1.1", List.of(), body.getBytes(StandardCharsets.UTF_8));
         call.takes = takes;
-        return call.answeredBy(server);
+        try (var watched = call.control.watch(cancel)) {
+            return call.answeredBy(server);
+        }
     }
 
     private Answered answeredBy(LegendHttpServer server) {

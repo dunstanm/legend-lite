@@ -689,10 +689,10 @@ public class LegendHttpServer {
             }
         }
 
-        /** The run marked stopped, its client gone: a run's control alone says why it stopped, and the transport's
-         *  watch never sees a client that only stalls, and may see one that left after this write has failed. */
+        /** The run stopped, its client gone, its open statements cancelled here: a run's control alone says why it
+         *  stopped, and the transport's watch never sees a client that only stalls, and stops nothing after this. */
         private IOException gone(IOException failed) {
-            exchange.runControl().mark(com.legend.base.RunControl.Reason.GONE);
+            exchange.runControl().stop(com.legend.base.RunControl.Reason.GONE);
             return failed;
         }
 
