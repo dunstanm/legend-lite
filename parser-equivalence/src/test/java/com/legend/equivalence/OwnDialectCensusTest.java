@@ -147,6 +147,10 @@ class OwnDialectCensusTest {
                     // a generic function's table let read twice lowered once, 2026-12-12 (PR #250, the lean SQL; the S112
                     // extension above; the user's standing word of 2026-11-24, "parser bumps are always okay")
                     "LetSharingTest.java",
+                    // a table's first() written in a generic function, 2026-12-24 (PR #525's review; the S112 extension
+                    // above; the user's standing word of 2026-11-24, "parser bumps are always okay"): one generic
+                    // function, a piece apart from the file's model
+                    "TableIsOneValueTest.java",
                     // a user-declared primitive's property read as its base's, 2026-12-17 (REVIEWED, PR #333, the
                     // normalizer on demand's step 2 fidelity; the user's standing word of 2026-11-24, "parser bumps are
                     // always okay"): legend-pure's `Primitive` declaration, the case legend-pure's own core_relational
@@ -181,6 +185,9 @@ class OwnDialectCensusTest {
                     // 0 -> 1 (2026-12-12, PR #250, with the host's declaration above): its generic function's model
                     // (OwnCorpusConformanceTest's signatures 27 -> 28)
                     java.util.Map.entry("LetSharingTest.java", 1),
+                    // 0 -> 1 (2026-12-24, PR #525's review, with the host's declaration above): its one generic function
+                    // (OwnCorpusConformanceTest's generics 18 -> 19)
+                    java.util.Map.entry("TableIsOneValueTest.java", 1),
                     // 0 -> 1 (2026-12-17, PR #333, with the host's declaration above): its model of user-declared
                     // primitives (OwnCorpusConformanceTest's PURE-DIALECT-primitive 0 -> 1)
                     java.util.Map.entry("MappingFidelityIntegrationTest.java", 1),

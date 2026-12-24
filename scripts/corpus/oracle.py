@@ -2024,8 +2024,9 @@ RELATION_IMPL = {
                                                       int(page) * int(size)],
     "concatenate": lambda a, b: _rows(a) + _rows(b),
     "size": lambda rows: len(_rows(rows)),
-    "first": lambda rows: next(iter(_rows(rows)), None),
-    "last": lambda rows: (_rows(rows) or [None])[-1],
+    # a relation is one value, so its first and its last are the relation
+    "first": lambda rows: _rows(rows),
+    "last": lambda rows: _rows(rows),
     "groupBy": _rel_group,
     "aggregate": _rel_group,
     "join": _rel_join,

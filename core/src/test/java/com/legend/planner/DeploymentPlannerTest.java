@@ -672,6 +672,31 @@ class DeploymentPlannerTest {
                 + " cannot be landed: the deployment t::InTabDeployment's ingest t::Feed's dataset TRADES keeps nothing");
     }
 
+    /** A live target keeps the current rows alone, so a read of a dataset's history is refused by name there, in a tab
+     *  and on a Deephaven server alike, and on a runtime, of which lite cannot tell what it keeps. */
+    @Test
+    void whatOnlyAHistoryTargetKeepsIsRefusedByNameElsewhere() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT + QUERIED);
+        String at = "->forVectorJSON('{\"t__Feed\": {\"batchId\": 2}}')";
+        Map<String, String> reads = new java.util.LinkedHashMap<>();
+        reads.put("|#I{t::Feed.QUOTES}#" + at, "the query reads the table QUOTES of t::Feed as it was at a batch");
+        reads.put("|#I{t::Feed.TRADES}#" + at + "->filter(r|$r.PX > 1.0)", "the table TRADES of t::Feed as it was at a"
+                + " batch");
+        reads.put("|#>{t::DB.QUOTES}#" + at, "the table QUOTES of t::DB as it was at a batch");
+        reads.put("|#I{t::Feed.QUOTES|metadata}#", "the query reads the record of the batches of the table QUOTES of t::Feed");
+        for (Map.Entry<String, String> read : reads.entrySet()) {
+            for (String on : List.of("t::InTabDeployment", "t::TapeOnServer")) {
+                refusedOn(ctx, on, read.getKey(), read.getValue() + ", which a history target keeps: a query on the"
+                        + " deployment " + on + " runs on its live target");
+                refusedOn(ctx, on, read.getKey(), "which keeps the current rows alone");
+            }
+            refusedOn(ctx, "t::OnTab", read.getKey(), read.getValue() + ", which a deployment's history target keeps:"
+                    + " runtime 't::OnTab' is no deployment, and lite cannot tell that its database keeps batches");
+        }
+        refusedOn(ctx, "t::InTabDeployment", "|#I{t::Books.BOOKS|metadata}#", "the query reads the dataset t::Books.BOOKS:"
+                + " the deployment t::InTabDeployment does not load it");
+    }
+
     /** A mapping whose store is substituted by the deployment's reads the datasets the deployment loads. */
     @Test
     void aSubstitutedStoresTablesAreTheDeploymentsDatasets() {
