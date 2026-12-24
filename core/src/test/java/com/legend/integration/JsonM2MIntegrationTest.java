@@ -261,4 +261,56 @@ class JsonM2MIntegrationTest {
         assertFilters("$p.words->size() > 1", "[{\"n\":\"a\"}]");
         assertFilters("$p.words->isEmpty()", "[{\"n\":\"b\"}]");
     }
+
+    /** What {@code query} answers of each document, through the set a declared runtime's document makes and through
+     *  the frame a second runtime's is read by, which agree; its error's text where it raises. */
+    private String bounded(String multiplicity, String type, String document, String query) {
+        String model = """
+                ###Pure
+                Class m::S { v: Number[3]; }
+                Class m::P { v: Number[*]; size: Integer[1]; }
+                ###Mapping
+                Mapping m::M ( *m::P: Pure { ~src m::S v: $src.v, size: $src.v->size() } )
+                ###Relational
+                Database m::DB ( )
+                ###Connection
+                RelationalDatabaseConnection m::C { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                JsonModelConnection m::First { class: m::S; url: 'data:application/json,[1]'; }
+                JsonModelConnection m::Second { class: m::S; url: 'data:application/json,[2]'; }
+                ###Runtime
+                Runtime m::RT { mappings: [ m::M ]; connections: [ m::DB: [ env: m::C ], ModelStore: [ json: m::First ] ]; }
+                Runtime m::Beside { mappings: [ m::M ]; connections: [ m::DB: [ env: m::C ], ModelStore: [ json: m::Second ] ]; }
+                """.replace("Number[3]", type + "[" + multiplicity + "]").replace("Number[*]", type + "[*]");
+        String first = answer(model.replace("[1]'", document + "'").replace("[2]'", "[]'"), query, "m::RT");
+        assertEquals(first, answer(model.replace("[2]'", document + "'").replace("[1]'", "[]'"), query, "m::Beside"));
+        return first;
+    }
+
+    private String answer(String model, String query, String runtime) {
+        try {
+            return Lean.run(model, query, runtime, connection).rows().toString();
+        } catch (com.legend.sql.DialectCapability refused) {
+            throw refused;
+        } catch (RuntimeException raised) {
+            return raised.getMessage();
+        }
+    }
+
+    @Test
+    @DisplayName("a list of plain values holds as many as its property's multiplicity says, and no null")
+    void testListOfPlainValuesInItsBounds() {
+        String sizes = "m::P.all()->project(~[n: p|$p.size])->sort(~n->ascending())";
+        assertEquals("[[0], [1], [2]]", bounded("0..3", "String", "[{\"v\":[\"x\",\"y\"]},{\"v\":\"z\"},{}]", sizes));
+        assertEquals("[[1], [2]]", bounded("1..*", "String", "[{\"v\":[\"x\",\"y\"]},{\"v\":\"z\"}]", sizes));
+        assertEquals("[[2]]", bounded("2", "Integer", "[{\"v\":[1,2]}]", sizes));
+        assertRaises("to multiplicity [0..3]", bounded("0..3", "String", "[{\"v\":[\"a\",\"b\",\"c\",\"d\"]}]", sizes));
+        assertRaises("to multiplicity [1..*]", bounded("1..*", "String", "[{\"v\":[]}]", sizes));
+        assertRaises("to multiplicity [1..*]", bounded("1..*", "String", "[{}]", sizes));
+        assertRaises("null cannot be cast to Integer", bounded("*", "Integer", "[{\"v\":[1,null,2]}]", sizes));
+        assertRaises("null cannot be cast to String", bounded("*", "String", "[{\"v\":[null]}]", sizes));
+    }
+
+    private static void assertRaises(String words, String answer) {
+        assertTrue(answer.contains(words), answer);
+    }
 }

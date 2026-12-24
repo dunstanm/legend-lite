@@ -429,6 +429,10 @@ public final class Pure {
          *  the kind, which Pure's Variant has no function for (the Cypher island's predicates over values the
          *  rows hold as Variants, 2026-10-17); null of a null Variant. */
         public static final String IS_KIND = PKG + "isKind";
+        /** The values a JSON document gives a list property, {@code valuesIn(json, @T, @[m])}: an array's elements, or
+         *  the one value written without its array; none where it is absent. A null among them, or a number of them
+         *  the property's multiplicity refuses, raises. */
+        public static final String VALUES_IN = PKG + "valuesIn";
         /** The value at the smallest or the largest of text keys ({@code minBy}, {@code maxBy} over
          *  {@code rowMapper(value, key)} rows, the lowering's ARG_MIN and ARG_MAX): what Cypher's {@code min} and
          *  {@code max} over values of several kinds answer, the key the island's orderability text (the Cypher
@@ -1036,7 +1040,7 @@ public final class Pure {
                     Lite.MERGE_INSTANCES, Lite.DELETE_INSTANCES, Lite.LINK, Lite.UNLINK, Lite.TIME_OF, Lite.AT_TIME,
                     Lite.INSTANT_IN,
                     Lite.LOCAL_IN,
-                    Lite.ELEMENT_ID, Lite.IS_KIND, Lite.MIN_BY, Lite.MAX_BY, Lite.DATE_TIME_OF_TEXT, Lite.TIME_OF_TEXT,
+                    Lite.ELEMENT_ID, Lite.IS_KIND, Lite.VALUES_IN, Lite.MIN_BY, Lite.MAX_BY, Lite.DATE_TIME_OF_TEXT, Lite.TIME_OF_TEXT,
                     Lite.QUOTIENT, Lite.SQL_SUBSTRING, Lite.SQL_POSITION, Lite.SQL_TRIM)
                     .map(Pure::liteLocalName)
                     .collect(java.util.stream.Collectors.collectingAndThen(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new), java.util.Collections::unmodifiableSet));
@@ -1729,6 +1733,8 @@ public final class Pure {
     /** Whether a Variant holds a value of a JSON kind ({@link Lite#IS_KIND}: the kind named as Cypher names them,
      *  the lowering's JSON_TYPE test, {@code SqlExpr.JsonKindLit}); null of a null Variant. */
     public static final NativeFunctionDefinition IS_KIND__VARIANT_0_1__STRING_1 = signature("native function meta::legend::lite::isKind(variant:meta::pure::metamodel::variant::Variant[0..1], kind:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::Boolean[0..1];");
+    /** A list property's values in a JSON document ({@link Lite#VALUES_IN}). */
+    public static final NativeFunctionDefinition VALUES_IN__VARIANT_0_1__T_1__ANY_Z = signature("native function meta::legend::lite::valuesIn<T|z>(json:meta::pure::metamodel::variant::Variant[0..1], type:T[1], size:meta::pure::metamodel::type::Any[z]):T[z];");
     /** The value at the smallest (largest) text key over {@code rowMapper(value, key)} rows ({@link Lite#MIN_BY},
      *  {@link Lite#MAX_BY}: the lowering's ARG_MIN and ARG_MAX, a text key where Pure's own take a number). */
     public static final NativeFunctionDefinition LITE_MIN_BY__ROW_MAPPER_MANY = signature("native function meta::legend::lite::minBy<T>(colRows:meta::pure::functions::math::mathUtility::RowMapper<T, meta::pure::metamodel::type::String>[*]):T[0..1];");
@@ -3348,6 +3354,7 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_TYPE_RAISE = com.legend.model.FunctionId.ofAll(TYPE_RAISE__STRING_1__STRING_1__STRING_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_UNLINK = com.legend.model.FunctionId.ofAll(UNLINK__RELATION_1__CLASS_1__COL_SPEC_1__COL_SPEC_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_UPDATE = com.legend.model.FunctionId.ofAll(UPDATE__ACCESSOR_1__FUNCTION_1__FUNC_COL_SPEC_ARRAY_1);
+    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_VALUES_IN = com.legend.model.FunctionId.ofAll(VALUES_IN__VARIANT_0_1__T_1__ANY_Z);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_WITHOUT = com.legend.model.FunctionId.ofAll(WITHOUT__RELATION_1__COL_SPEC_1, WITHOUT__RELATION_1__COL_SPEC_ARRAY_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_WRITE_INSTANCES = com.legend.model.FunctionId.ofAll(WRITE_INSTANCES__RELATION_1__CLASS_1__COL_SPEC_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_TEST_MAY_EXECUTE_LEGEND_TEST = com.legend.model.FunctionId.ofAll(MAY_EXECUTE_LEGEND_TEST);

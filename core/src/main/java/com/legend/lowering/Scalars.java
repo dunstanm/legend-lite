@@ -1492,9 +1492,7 @@ final class Scalars {
             if (!(args.get(1) instanceof SqlExpr.StringLit lit)) {
                 throw new IllegalStateException("isKind: the kind must be a string literal, was " + args.get(1));
             }
-            SqlExpr type = SqlExpr.Call.of(SqlFn.JSON_TYPE, args.get(0));
-            java.util.function.Function<com.legend.sql.JsonKind, SqlExpr> is = k -> SqlExpr.Call.of(SqlFn.EQUAL,
-                    type, new SqlExpr.JsonKindLit(k));
+            java.util.function.Function<com.legend.sql.JsonKind, SqlExpr> is = k -> isOfKind(args.get(0), k);
             return switch (lit.value()) {
                 case "string" -> is.apply(com.legend.sql.JsonKind.STRING);
                 case "boolean" -> is.apply(com.legend.sql.JsonKind.BOOLEAN);
@@ -1507,6 +1505,8 @@ final class Scalars {
                 default -> throw new IllegalStateException("isKind: no JSON kind named " + lit.value());
             };
         });
+        RULES.put(com.legend.model.FunctionId.of(Pure.VALUES_IN__VARIANT_0_1__T_1__ANY_Z),
+                (n, args) -> ListEncodings.valuesIn(n, args.get(0)));
         // collection::distinct IS removeDuplicates (legend-engine's distinct.pure is defined over it): ONE rule, so
         // a mixed list's elements are compared by kind and value under both (until 2026-11-29 this was a copy of
         // removeDuplicates' rule without its mixed-list reading, and [1, 1D]->distinct() held two elements)
@@ -2876,6 +2876,11 @@ final class Scalars {
             com.legend.protocol.@com.legend.base.Nullable SourceInfo pos) {
         return new SqlExpr.Case(List.of(new SqlExpr.Case.When(cond,
                 PureSql.raise(msg, pos))), value, SqlExpr.Reason.RAISE);
+    }
+
+    /** Whether {@code json} holds a value of {@code kind}, the database's JSON kind test. */
+    static SqlExpr isOfKind(SqlExpr json, com.legend.sql.JsonKind kind) {
+        return SqlExpr.Call.of(SqlFn.EQUAL, SqlExpr.Call.of(SqlFn.JSON_TYPE, json), new SqlExpr.JsonKindLit(kind));
     }
 
     static SqlExpr str(SqlExpr x) {

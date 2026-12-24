@@ -10,13 +10,12 @@ import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedCast;
-import com.legend.compiler.spec.typed.TypedCollection;
 import com.legend.compiler.spec.typed.TypedCString;
-import com.legend.compiler.spec.typed.TypedIf;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSourceUrl;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedTypeRef;
 import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.error.NotImplementedException;
 
@@ -137,7 +136,11 @@ final class JsonSourceFrame {
                             new ExprType(Type.Primitive.STRING, one))),
                     new ExprType(variant, zeroOne));
             if (p.multiplicity().isMany()) {
-                bindings.put(p.name(), valuesOf(ctx, v, p.type()));
+                Type any = new Type.ClassType(PlatformTypes.ANY);
+                bindings.put(p.name(), new TypedNativeCall(fn(ctx, com.legend.builtin.Pure.Lite.VALUES_IN, 3),
+                        List.of(v, new TypedTypeRef(p.type(), ExprType.one(p.type())),
+                                new TypedTypeRef(any, new ExprType(any, p.multiplicity()))),
+                        new ExprType(p.type(), p.multiplicity())));
                 continue;
             }
             if (!PlatformTypes.isVariant(p.type())) {
@@ -159,23 +162,6 @@ final class JsonSourceFrame {
         }
         return new ClassSource(mappingFqn, classFqn, "json", pipeline,
                 rowVar, bindings, rowType, context);
-    }
-
-    /** The values a document gives a list property, {@code json}: an array's elements, or the one value written without
-     *  its array, as the normalizer's own set of a JSON source reads it. */
-    private static TypedSpec valuesOf(ModelContext ctx, TypedSpec json, Type element) {
-        var one = Multiplicity.Bounded.ONE;
-        TypedSpec isList = new TypedNativeCall(fn(ctx, com.legend.builtin.Pure.Lite.IS_KIND, 2),
-                List.of(json, new TypedCString("list", new ExprType(Type.Primitive.STRING, one))),
-                new ExprType(Type.Primitive.BOOLEAN, Multiplicity.Bounded.ZERO_ONE));
-        ExprType many = new ExprType(element, Multiplicity.Bounded.ZERO_MANY);
-        return new TypedIf(new TypedNativeCall(fn(ctx, com.legend.builtin.Pure.IS_TRUE__BOOLEAN_01.qualifiedName(), 1),
-                        List.of(isList), new ExprType(Type.Primitive.BOOLEAN, one)),
-                new TypedCast(json, element, many, com.legend.builtin.Pure.AT_VARIANT_CONVERT_TO_MANY.get(0)),
-                java.util.Optional.of(new TypedNativeCall(
-                        fn(ctx, com.legend.builtin.Pure.CONCATENATE__T_MANY__T_MANY.qualifiedName(), 2),
-                        List.of(new TypedCast(json, element, new ExprType(element, Multiplicity.Bounded.ZERO_ONE),
-                                TypedCast.PURE_CAST), new TypedCollection(List.of(), many)), many)), many);
     }
 
     private static TypedFunction fn(ModelContext ctx, String fqn, int arity) {

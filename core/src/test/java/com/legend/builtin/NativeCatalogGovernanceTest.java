@@ -206,7 +206,11 @@ class NativeCatalogGovernanceTest {
         // through the doors): sqlTrim, SQL's TRIM by name (the spaces), which the #SQL and #IQ islands write so that
         // Pure's trim takes Pure's meaning (every white-space character up to a space; register S443) -- as sqlSubstring
         // and sqlPosition above
-        assertTrue(Pure.INTERNAL_DESUGAR.size() <= 41,
+        // 41 -> 42 (2026-12-24, PR #535's audit: a JSON source's list of plain values): valuesIn(json, @T, @[m]), a list
+        // property's values in a document at its declared multiplicity, which the normalizer's JSON set and the store
+        // resolver's JSON frame both write (each wrote the read out in full before); legend-engine reads a document in
+        // Java and has no function for it
+        assertTrue(Pure.INTERNAL_DESUGAR.size() <= 42,
                 "INTERNAL_DESUGAR grew: " + Pure.INTERNAL_DESUGAR);
         // +4 2026-08-16: lessThan/lessThanEqual/greaterThan/
         // greaterThanEqual Any-shims — engine DynaFunc ordering
