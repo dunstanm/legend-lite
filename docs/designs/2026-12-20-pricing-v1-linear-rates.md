@@ -48,6 +48,12 @@ shift and a lock-out wait for floating-rate bonds, the contracts that use them, 
 it", to "Do you approve all four?", of which the second was "Leave two rare overnight variants for later: a lookback
 without the matching day shift, and a lock-out."
 
+**Amended 2026-12-24**: `INVALID_PAYOUT` is also for two things an overnight leg's terms can say ("Refusals"). Signed
+off by the user, 2026-12-24: "Only the sentence", to "Do you approve these three changes to that page: (1) add one
+sentence for two new refusals (a shifted period with no days to read, and overnight terms on a rate that is not
+overnight); (2) leave the one Snowflake run for later; (3) leave the `cashflows` export for later?" The Snowflake run
+and the `cashflows` export stay as this page has them.
+
 This page is version 1 of pricing in lite, and phase 1 of the architecture page,
 `2026-12-21-pricing-and-risk-architecture.md`. It was first written on 2026-12-20 and revised on 2026-12-21 to fit that
 page. The work starts with the architecture page's spikes. dunstanm's review continues alongside them, and can still
@@ -304,7 +310,8 @@ Nothing is stored. No existing table can hold a trade's value by model and scena
 
 Seven are added, and each names the row that asked:
 - **`INVALID_PAYOUT`:** a payout whose terms are missing or held twice; that leaves out a convention or names one not on
-  its list; or whose dates make no schedule.
+  its list; or whose dates make no schedule. Also one that gives overnight terms to a rate that is not overnight, or
+  whose shift leaves a period no days to read its rate over.
 - **`MISSING_CSA`:** a trade with no CSA of its own, whose two entities have none either.
 - **`INVALID_CURVE`:** a curve with no definition, or one that leaves out a value or names one not on its list.
 - **`MISSING_RATE_INDEX`:** a payout or a binding that names an index with no conventions.
