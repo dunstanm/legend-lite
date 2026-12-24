@@ -81,6 +81,8 @@ CAUSES: list[tuple[str, str, str | None]] = [
      "a mapping whose dynafunction lite does not have"),
     (r"failed to normalize this class: \(INNER\) mapping ~filter '[^']*' has a NULL-TOLERANT condition", "refused",
      "an inner-joined mapping ~filter whose condition is true of an absent value"),
+    (r"failed to normalize this class: M2M enum transformer", "refused",
+     "a model-to-model property through an enumeration mapping"),
     (r"failed to normalize this class: ", "refused", None),
     (r"has 0 mappings binding class .*class-query dispatch needs exactly one", "refused",
      "no mapping of the test runtime binds the class"),

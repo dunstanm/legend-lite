@@ -8,24 +8,24 @@ legend-engine-core-emit-tests/grammar-nested-association	compile	same	same		gram
 legend-engine-core-emit-tests/grammar-profile	compile	same	same		grammar:association grammar:enumeration grammar:function grammar:profile
 legend-engine-core-emit-tests/grammar-qualified-property	compile	same	same		grammar:enumeration grammar:qualified-property
 legend-engine-core-emit-tests/m2m-derived-source-property	compile	same	same		execution:test-data grammar:derived-property grammar:qualified-property mapping:m2m-derived-source-property mapping:mapping
-legend-engine-core-emit-tests/m2m-derived-source-property	demo::m2m::derived::PersonMapping / derivedSourceSuite / janeDoe	same	refused	the test runner: test data given as a model store's instances	execution:test-data grammar:derived-property grammar:qualified-property mapping:m2m-derived-source-property mapping:mapping
-legend-engine-core-emit-tests/m2m-derived-source-property	demo::m2m::derived::PersonMapping / derivedSourceSuite / johnSmith	same	refused	the test runner: test data given as a model store's instances	execution:test-data grammar:derived-property grammar:qualified-property mapping:m2m-derived-source-property mapping:mapping
+legend-engine-core-emit-tests/m2m-derived-source-property	demo::m2m::derived::PersonMapping / derivedSourceSuite / janeDoe	same	same		execution:test-data grammar:derived-property grammar:qualified-property mapping:m2m-derived-source-property mapping:mapping
+legend-engine-core-emit-tests/m2m-derived-source-property	demo::m2m::derived::PersonMapping / derivedSourceSuite / johnSmith	same	same		execution:test-data grammar:derived-property grammar:qualified-property mapping:m2m-derived-source-property mapping:mapping
 legend-engine-core-emit-tests/m2m-enumeration-mapping	compile	same	same		execution:test-data grammar:enumeration mapping:enumeration-mapping mapping:mapping
-legend-engine-core-emit-tests/m2m-enumeration-mapping	demo::m2m::enumeration::InstrumentMapping / enumerationSuite / lowerCaseIsinBuy	same	refused	the test runner: test data given as a model store's instances	execution:test-data grammar:enumeration mapping:enumeration-mapping mapping:mapping
-legend-engine-core-emit-tests/m2m-enumeration-mapping	demo::m2m::enumeration::InstrumentMapping / enumerationSuite / upperCaseCusipSell	same	refused	the test runner: test data given as a model store's instances	execution:test-data grammar:enumeration mapping:enumeration-mapping mapping:mapping
+legend-engine-core-emit-tests/m2m-enumeration-mapping	demo::m2m::enumeration::InstrumentMapping / enumerationSuite / lowerCaseIsinBuy	same	refused	a model-to-model property through an enumeration mapping	execution:test-data grammar:enumeration mapping:enumeration-mapping mapping:mapping
+legend-engine-core-emit-tests/m2m-enumeration-mapping	demo::m2m::enumeration::InstrumentMapping / enumerationSuite / upperCaseCusipSell	same	refused	a model-to-model property through an enumeration mapping	execution:test-data grammar:enumeration mapping:enumeration-mapping mapping:mapping
 legend-engine-core-emit-tests/m2m-legacy-mapping-test	compile	same	same		execution:legacy-mapping-test execution:test-data mapping:m2m-transform mapping:mapping
 legend-engine-core-emit-tests/m2m-legacy-mapping-test	demo::m2m::legacy::PersonMapping / legacy / allPersons	same	refused	the test runner: a mapping's tests	execution:legacy-mapping-test execution:test-data mapping:m2m-transform mapping:mapping
 legend-engine-core-emit-tests/m2m-legacy-mapping-test	demo::m2m::legacy::PersonMapping / legacy / filteredPersons	same	refused	the test runner: a mapping's tests	execution:legacy-mapping-test execution:test-data mapping:m2m-transform mapping:mapping
 legend-engine-core-emit-tests/m2m-transform	compile	same	same		execution:test-data mapping:m2m-transform mapping:mapping
-legend-engine-core-emit-tests/m2m-transform	demo::m2m::transform::EmployeeMapping / transformSuite / activeEmployee	same	refused	the test runner: test data given as a model store's instances	execution:test-data mapping:m2m-transform mapping:mapping
-legend-engine-core-emit-tests/m2m-transform	demo::m2m::transform::EmployeeMapping / transformSuite / inactiveEmployee	same	refused	the test runner: test data given as a model store's instances	execution:test-data mapping:m2m-transform mapping:mapping
+legend-engine-core-emit-tests/m2m-transform	demo::m2m::transform::EmployeeMapping / transformSuite / activeEmployee	same	same		execution:test-data mapping:m2m-transform mapping:mapping
+legend-engine-core-emit-tests/m2m-transform	demo::m2m::transform::EmployeeMapping / transformSuite / inactiveEmployee	same	same		execution:test-data mapping:m2m-transform mapping:mapping
 legend-engine-emit-junit/artifact-generation	compile	same	same		execution:file-generation
 legend-engine-emit-junit/class-simple	compile	same	same		
 legend-engine-emit-junit/compile-failure	compile	fails, as written to	same		
 legend-engine-emit-junit/file-generation	compile	same	same		execution:file-generation
 legend-engine-emit-junit/m2m-passing	compile	same	same		mapping:mapping
-legend-engine-emit-junit/m2m-passing	demo::PersonM2MMapping / fullNameSuite / janeDoe	same	refused	the test runner: test data given as a model store's instances	mapping:mapping
-legend-engine-emit-junit/m2m-passing	demo::PersonM2MMapping / fullNameSuite / johnSmith	same	refused	the test runner: test data given as a model store's instances	mapping:mapping
+legend-engine-emit-junit/m2m-passing	demo::PersonM2MMapping / fullNameSuite / janeDoe	same	same		mapping:mapping
+legend-engine-emit-junit/m2m-passing	demo::PersonM2MMapping / fullNameSuite / johnSmith	same	same		mapping:mapping
 legend-engine-emit-junit/model-generation	compile	same	same		execution:model-generation
 legend-engine-emit-tests/service-with-binding	compile	same	same		execution:external-format-binding execution:service execution:service-test grammar:derived-property
 legend-engine-emit-tests/service-with-binding	demo::service::PersonService / serviceSuite / allPersons	same	same		execution:external-format-binding execution:service execution:service-test grammar:derived-property
@@ -39,13 +39,13 @@ legend-engine-emit/diamond	compile	same	same
 legend-engine-emit/file-generation	compile	same	same		execution:file-generation
 legend-engine-emit/left-dep	compile	same	same		
 legend-engine-emit/m2m-mixed	compile	same	same		mapping:mapping
-legend-engine-emit/m2m-mixed	demo::PersonM2MMapping / fullNameSuite / failing	fails, as written to	refused	the test runner: test data given as a model store's instances	mapping:mapping
-legend-engine-emit/m2m-mixed	demo::PersonM2MMapping / fullNameSuite / passing	same	refused	the test runner: test data given as a model store's instances	mapping:mapping
+legend-engine-emit/m2m-mixed	demo::PersonM2MMapping / fullNameSuite / failing	fails, as written to	same		mapping:mapping
+legend-engine-emit/m2m-mixed	demo::PersonM2MMapping / fullNameSuite / passing	same	same		mapping:mapping
 legend-engine-emit/m2m-passing	compile	same	same		execution:data-element mapping:mapping
-legend-engine-emit/m2m-passing	demo::PersonM2MMapping / fullNameSuite / janeDoe	same	refused	the test runner: test data given as a model store's instances	execution:data-element mapping:mapping
-legend-engine-emit/m2m-passing	demo::PersonM2MMapping / fullNameSuite / johnSmith	same	refused	the test runner: test data given as a model store's instances	execution:data-element mapping:mapping
+legend-engine-emit/m2m-passing	demo::PersonM2MMapping / fullNameSuite / janeDoe	same	same		execution:data-element mapping:mapping
+legend-engine-emit/m2m-passing	demo::PersonM2MMapping / fullNameSuite / johnSmith	same	same		execution:data-element mapping:mapping
 legend-engine-emit/m2m-with-dep	compile	same	same		mapping:mapping
-legend-engine-emit/m2m-with-dep	demo::primary::PrimaryMapping / primarySuite / primaryTest	same	refused	the test runner: test data given as a model store's instances	mapping:mapping
+legend-engine-emit/m2m-with-dep	demo::primary::PrimaryMapping / primarySuite / primaryTest	same	same		mapping:mapping
 legend-engine-emit/model-generation	compile	same	same		execution:model-generation
 legend-engine-emit/right-dep	compile	same	same		
 legend-engine-emit/shared-dep	compile	same	same		
