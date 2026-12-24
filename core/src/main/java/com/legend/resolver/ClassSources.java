@@ -1352,6 +1352,7 @@ public final class ClassSources {
         for (Map.Entry<String, TypedSpec> e : ctor.properties().entrySet()) {
             if (mappedAgain.contains(e.getKey())) {
                 composed.put(e.getKey(), new TypedRefusal(e.getKey(), classFqn, new NotImplementedException(
+                        CatalogFeature.M2M_TRANSFORM,
                         "its model-to-model set in '" + mappingFqn + "' maps it by more than one line, whose values"
                                 + " together are the property's"), e.getValue().info()));
                 continue;

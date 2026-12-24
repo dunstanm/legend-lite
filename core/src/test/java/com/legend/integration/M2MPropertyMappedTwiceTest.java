@@ -123,6 +123,7 @@ class M2MPropertyMappedTwiceTest {
                     () -> Lean.run(MODEL, query, runtime, connection), query + " over " + runtime);
             assertTrue(e.getMessage().contains("property '" + property + "' of '" + owner + "' is not supported")
                     && e.getMessage().contains("by more than one line"), query + ": " + e.getMessage());
+            assertEquals(com.legend.error.CatalogFeature.M2M_TRANSFORM, NotImplementedException.featureOf(e), query);
         }
     }
 
