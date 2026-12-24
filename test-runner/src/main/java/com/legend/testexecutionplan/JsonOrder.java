@@ -5,6 +5,7 @@ package com.legend.testexecutionplan;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * WHICH ARRAYS OF A JSON DOCUMENT HAVE NO ORDER OF THEIR OWN: a fetch's rows arrive in whatever order the database
@@ -39,11 +40,23 @@ public record JsonOrder(List<List<String>> arrays) {
         return arrays.contains(ROOT);
     }
 
-    /** The place of {@code property}'s value. */
-    public JsonOrder at(Object property) {
+    /** The order of a document that holds this one's at {@code properties}. */
+    public JsonOrder within(List<String> properties) {
+        return new JsonOrder(arrays.stream()
+                .map(path -> Stream.concat(properties.stream(), path.stream()).toList()).toList());
+    }
+
+    /** The place of {@code key}'s value. */
+    public JsonOrder at(Object key) {
         return written() ? this : new JsonOrder(arrays.stream()
-                .filter(path -> !path.isEmpty() && path.getFirst().equals(property))
+                .filter(path -> !path.isEmpty() && names(key, path.getFirst()))
                 .map(path -> path.subList(1, path.size())).toList());
+    }
+
+    /** Whether {@code key} is {@code property}'s: its name, or its call, whose arguments each door writes its own way. */
+    private static boolean names(Object key, String property) {
+        return key.equals(property)
+                || key instanceof String call && call.startsWith(property + "(") && call.endsWith(")");
     }
 
     /** The place each element of the array here is at. */

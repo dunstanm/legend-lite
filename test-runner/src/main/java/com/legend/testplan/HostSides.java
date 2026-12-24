@@ -6,6 +6,7 @@ import com.legend.testexecutionplan.HostJudgment;
 import com.legend.compiler.spec.SpecCompiler;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.executionplan.ExecutionPlan;
+import com.legend.testexecutionplan.JsonOrder;
 import com.legend.testexecutionplan.TestPlan;
 
 import java.util.ArrayList;
@@ -134,20 +135,26 @@ public final class HostSides {
     /** {@code check} with what its sides' plans say of each document it compares: which arrays have no order of their
      *  own. */
     private static Check documentsRead(Check check, Planned planned) {
-        return new Check(check.asks(), documentsRead(check.judgment(), planned.sides()));
+        return new Check(check.asks(), documentsRead(check.judgment(), check.asks(), planned.sides()));
     }
 
-    private static HostJudgment documentsRead(HostJudgment judgment, List<JudgePlans.PlannedSide> sides) {
+    private static HostJudgment documentsRead(HostJudgment judgment, List<Ask> asks,
+            List<JudgePlans.PlannedSide> sides) {
         return switch (judgment) {
-            case HostJudgment.Json j -> new HostJudgment.Json(JsonArrayOrder.below(j.order(), sides.get(1).root()));
-            case HostJudgment.Messaged m -> new HostJudgment.Messaged(documentsRead(m.inner(), sides), m.innerSides(),
-                    m.unplanned());
+            case HostJudgment.Json j -> {
+                JsonOrder document = JsonArrayOrder.below(j.order(), sides.get(1).root());
+                yield new HostJudgment.Json(asks.get(1).arg() instanceof com.legend.compiler.spec.typed.TypedPrinted p
+                        ? document.within(p.within()) : document);
+            }
+            case HostJudgment.Messaged m -> new HostJudgment.Messaged(documentsRead(m.inner(), asks, sides),
+                    m.innerSides(), m.unplanned());
             case HostJudgment.Unrolled u -> {
                 List<HostJudgment.Part> parts = new ArrayList<>(u.parts().size());
                 int at = 0;
                 for (HostJudgment.Part p : u.parts()) {
                     parts.add(new HostJudgment.Part(p.assertion(), documentsRead(p.judgment(),
-                            sides.subList(at, at + p.asks())), p.asks(), p.message(), p.messageShape()));
+                            asks.subList(at, at + p.asks()), sides.subList(at, at + p.asks())), p.asks(), p.message(),
+                            p.messageShape()));
                     at += p.asks();
                 }
                 yield new HostJudgment.Unrolled(parts);

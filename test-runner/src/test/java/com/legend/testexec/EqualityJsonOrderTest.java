@@ -64,6 +64,24 @@ class EqualityJsonOrderTest {
     }
 
     @Test
+    @DisplayName("a key that calls a property is that property's, however its arguments are written")
+    void aKeyThatCallsAProperty() {
+        assertNull(diff("{\"employees(%2020-01-01)\":[1,2]}", "{\"employees(%2020-01-01)\":[2,1]}", EMPLOYEES));
+        assertNotNull(diff("{\"employeesOf(1)\":[1,2]}", "{\"employeesOf(1)\":[2,1]}", EMPLOYEES));
+    }
+
+    @Test
+    @DisplayName("the order of a document another one holds is that of its place there")
+    void aDocumentWithinAnother() {
+        String expected = "{\"builder\":[1,2],\"values\":[" + B + "," + X + "]}";
+        String actual = "{\"builder\":[1,2],\"values\":[" + X_SWAPPED + "," + B + "]}";
+        JsonOrder within = BOTH.within(List.of("values"));
+        assertNull(diff(expected, actual, within));
+        assertNotNull(diff(expected, actual, BOTH));
+        assertNotNull(diff(expected, actual.replace("[1,2]", "[2,1]"), within));
+    }
+
+    @Test
     @DisplayName("an object compares as a document")
     void anObjectRoot() {
         assertNull(diff(B, B, ROOT));

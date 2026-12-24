@@ -13,8 +13,9 @@ import com.legend.compiler.spec.typed.TypedSerializeGraph;
 import com.legend.compiler.spec.typed.TypedSpec;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -36,14 +37,14 @@ public final class UnorderedArrays {
     }
 
     /** Those below the root of the document {@code resolved}, a side after the store resolver, answers: each by the
-     *  properties that lead to it. */
+     *  names of the properties that lead to it. */
     public static List<List<String>> of(TypedSpec resolved) {
-        Set<List<String>> out = new LinkedHashSet<>();
-        document(resolved, List.of(), out);
-        return List.copyOf(out);
+        Map<List<String>, Boolean> unordered = new LinkedHashMap<>();
+        document(resolved, List.of(), unordered);
+        return unordered.entrySet().stream().filter(Map.Entry::getValue).map(Map.Entry::getKey).toList();
     }
 
-    private static void document(TypedSpec s, List<String> path, Set<List<String>> out) {
+    private static void document(TypedSpec s, List<String> path, Map<List<String>, Boolean> out) {
         switch (s) {
             case TypedSerializeGraph g -> {
                 if (g.checkedConstraints() == null) {   // a defect names an element by its place
@@ -64,19 +65,25 @@ public final class UnorderedArrays {
         }
     }
 
-    private static void properties(TypedSerializeGraph g, List<String> path, Set<List<String>> out) {
+    private static void properties(TypedSerializeGraph g, List<String> path, Map<List<String>, Boolean> out) {
         List<TypedSerializeGraph.Child> children = new ArrayList<>(g.nested());
         g.subTypePatches().forEach(p -> children.addAll(p.children()));
         for (TypedSerializeGraph.Child c : children) {
             TypedSerializeGraph node = c.node();
-            List<String> here = below(path, c.property());
+            List<String> here = below(path, name(c.property()));
             // an inline child is read off its parent's own row: one element at most
-            if (node.arrayWrap() && !node.inlineChild()
-                    && OrderView.of(node.source(), List.of()) == OrderView.INCIDENTAL) {
-                out.add(here);
+            if (node.arrayWrap() && !node.inlineChild()) {
+                // two arrays at one place, as two subtypes' are: neither may be sorted
+                out.merge(here, OrderView.of(node.source(), List.of()) == OrderView.INCIDENTAL, Boolean::logicalAnd);
             }
             properties(node, here, out);
         }
+    }
+
+    /** The name of the property whose key is {@code key}: one called with arguments has the call for its key. */
+    private static String name(String key) {
+        int call = key.indexOf('(');
+        return call > 0 && key.endsWith(")") ? key.substring(0, call) : key;
     }
 
     private static List<String> below(List<String> path, String property) {
