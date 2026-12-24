@@ -374,7 +374,7 @@ public final class PureV1Routes {
                     }
                     out.flush();
                 } catch (java.io.IOException e) {
-                    throw new java.io.UncheckedIOException(e);
+                    throw response.unwritten(e);
                 }
                 return "";
             });
@@ -441,7 +441,7 @@ public final class PureV1Routes {
                             facts(query))));
                     frame.finish();
                 } catch (java.io.IOException e) {
-                    throw new java.io.UncheckedIOException(e);
+                    throw response.unwritten(e);
                 }
                 return "";
             });

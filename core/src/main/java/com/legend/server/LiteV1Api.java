@@ -104,6 +104,13 @@ public final class LiteV1Api {
          *  exchange, only its answer's response (the serving path's D29, ruled 2026-12-13). */
         public abstract com.legend.base.RunControl control();
 
+        /** What a route throws where a write of its answer failed: the run's stop, where its control was stopped (its
+         *  client gone, its deadline passed), else the failure itself. */
+        public final RuntimeException unwritten(java.io.IOException failed) {
+            com.legend.base.RunControl.Stopped stopped = control().stoppedBy(failed);
+            return stopped != null ? stopped : new java.io.UncheckedIOException(failed);
+        }
+
         /** Whether any of the opened body has gone to the client. Until some has, the host still answers a failure
          *  as its refusal, so a stream that failed writes no ending into what is held (the serving path's step 7;
          *  the audit of PR #300, S1, 2026-12-15: the ending, written into the held bytes, could push them out as a

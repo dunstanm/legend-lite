@@ -179,7 +179,7 @@ public final class LiteV1Planning {
                         shaped.whole();
                     }
                 } catch (java.io.IOException e) {
-                    throw new java.io.UncheckedIOException(e);
+                    throw response.unwritten(e);
                 }
                 java.util.Objects.requireNonNull(shaped != null ? shaped.execution
                         : java.util.Objects.requireNonNull(rows).execution, "the run told its answer no execution");
