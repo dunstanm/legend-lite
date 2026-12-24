@@ -31,6 +31,7 @@ class DistinctMappingIntegrationTest {
             Class d::Joined { name: String[0..1]; firm: String[0..1]; }
             Class d::Host { id: Integer[1]; inner: d::Inner[0..1]; }
             Class d::Inner { name: String[0..1]; }
+            Class d::HostOfAnOtherwise { name: String[0..1]; works: d::Firm[0..1]; }
             Class d::HostOfAJoin { name: String[0..1]; inner: d::Inner[0..1]; }
             Class d::Firm { fid: Integer[1]; firmName: String[0..1]; }
             Class d::Worker { name: String[0..1]; firm: d::Firm[0..1]; }
@@ -91,6 +92,9 @@ class DistinctMappingIntegrationTest {
               d::Site[s2]: Relational { ~mainTable [d::DB]FIRM sid: [d::DB]FIRM.ID }
               *d::Routed: Relational { ~distinct ~mainTable [d::DB]PERSON
                 name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other'), sites[s1]: [d::DB]@PF, sites[s2]: [d::DB]@PI }
+              *d::HostOfAnOtherwise: Relational { ~distinct ~mainTable [d::DB]PERSON
+                name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other'),
+                works ( firmName: concat('g', [d::DB]PERSON.KIND) ) Otherwise ([d_Firm]: [d::DB]@PF) }
               *d::HostOfAJoin: Relational { ~distinct ~mainTable [d::DB]PERSON
                 name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other'), inner ( name: [d::DB]@PF | [d::DB]FIRM.NAME ) }
               *d::Inlined: Relational { ~distinct ~mainTable [d::DB]PERSON name: concat([d::DB]PERSON.KIND, 'x'), inner() Inline[in1] }
@@ -176,6 +180,19 @@ class DistinctMappingIntegrationTest {
                 answer("d::HostOfAJoin.all()->project(~[name: x|$x.name, firm: x|$x.inner.name])"));
     }
 
+    /** Legend-engine answers two rows, other and staff, and cannot run the other two (register
+     *  distinct-embedded-line). */
+    @Test
+    @DisplayName("an Otherwise counts by its embedded lines' values and by its join's key")
+    void byAnOtherwisesLines() {
+        assertEquals("[[other], [other], [other], [other], [other], [staff]]",
+                answer("d::HostOfAnOtherwise.all()->project(~[name: x|$x.name])"));
+        assertEquals("[[other, gC], [other, gC], [other, gD], [other, gEX], [other, g], [staff, gE]]",
+                answer("d::HostOfAnOtherwise.all()->project(~[name: x|$x.name, firm: x|$x.works.firmName])"));
+        assertEquals("[[other, 1], [other, 2], [other, 2], [other, 3], [other, null], [staff, 1]]",
+                answer("d::HostOfAnOtherwise.all()->project(~[name: x|$x.name, firm: x|$x.works.fid])"));
+    }
+
     /** Legend-engine refuses each: "Store distinct not allowed in graph fetch flow" (register
      *  distinct-set-graph-fetch). */
     @Test
@@ -190,16 +207,18 @@ class DistinctMappingIntegrationTest {
                     + "{\"firmName\":\"Bolt\"}}], [{\"name\":\"staff\"," + firm + "{\"firmName\":\"Acme\"}}]]",
                     fetched(owner[0], "{name," + owner[1] + "{firmName}}"), owner[0]);
         }
-        assertEquals(3, Lean.run(MODEL, fetch("d::Firm", "{fid,staff{name}}"), "d::RT", connection).rows().size());
+        // the second firm's two persons are one object; the first's two come in either order
+        String staff = "{\"name\":\"staff\"}";
+        String other = "{\"name\":\"other\"}";
+        String firms = fetched("d::Firm", "{fid,staff{name}}");
+        org.junit.jupiter.api.Assertions.assertTrue(List.of(staff + "," + other, other + "," + staff).stream()
+                .map(first -> "[[{\"fid\":1,\"staff\":[" + first + "]}], [{\"fid\":2,\"staff\":[" + other
+                        + "]}], [{\"fid\":3,\"staff\":[" + other + "]}]]").anyMatch(firms::equals), firms);
     }
 
     private String fetched(String type, String tree) {
-        return answer(fetch(type, tree));
-    }
-
-    private static String fetch(String type, String tree) {
         String whole = "#{" + type + tree + "}#";
-        return type + ".all()->graphFetch(" + whole + ")->serialize(" + whole + ")";
+        return answer(type + ".all()->graphFetch(" + whole + ")->serialize(" + whole + ")");
     }
 
     @Test
