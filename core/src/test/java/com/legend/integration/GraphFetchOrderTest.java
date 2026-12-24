@@ -198,6 +198,16 @@ class GraphFetchOrderTest {
     }
 
     @Test
+    @DisplayName("a union's objects are sorted and cut together, not each set's apart")
+    void aUnionIsSortedAndCutAsOne() {
+        assertEquals("[{name:Tom},{name:Rex}]", answer(fetch("t::Pet.all()->sortByReversed(p|$p.name)", "t::Pet{name}")));
+        assertEquals("[{name:Rex}]", answer(fetch("t::Pet.all()->sortBy(p|$p.name)->take(1)", "t::Pet{name}")));
+        assertEquals("[{name:Tom}]", answer(fetch("t::Pet.all()->sortBy(p|$p.name)->drop(1)", "t::Pet{name}")));
+        assertEquals("[{name:Rex,toys:[{kind:rope}]}]", answer(
+                fetch("t::Pet.all()->sortBy(p|$p.name)->slice(0,1)", "t::Pet{name,->subType(@t::Dog){toys{kind}}}")));
+    }
+
+    @Test
     @DisplayName("an array below is in the order of the relation it is read from")
     void aSortedRelationsRowsKeepTheirOrder() {
         assertEquals("[{name:Acme,ranked:[{name:Mia}]},{name:Beta,ranked:[{name:Zoe},{name:Kim},{name:Adam}]}]",

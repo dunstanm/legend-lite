@@ -45,7 +45,6 @@ CAUSES: list[tuple[str, str]] = [
     # the mapping feature tests' (the second: a union of the sets the first refuses)
     (r"'Embedded' for property '.*' is not supported under ~groupBy|groupByUnionTestMapping' and its includes do not bind",
      "an embedded mapping in a ~groupBy set"),
-    (r"^UnfoldableRef: u_serial_ord__", "a graph fetch of a union cut or sorted first"),
     (r"^IsolationWall: select/distinct columns", "a union of ~distinct sets with a join"),
     (r"resolver bug: undemanded navigation", "an exists back to the class itself, over an embedded mapping"),
     (r"inside an exists/isEmpty predicate is not supported yet", "a cross-store association between two unions; upstream's text gives the second set's people no firm"),
@@ -105,6 +104,8 @@ def mapping_feature_difference(test: str) -> str | None:
         return "which rows a cut keeps where nothing orders them"
     if re.search(r"::modelToModel::.*::(drop|slice|sort|take)GraphFetch$", test):
         return "legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()"
+    if re.search(r"[uU]nionMapping::(drop|slice|sort|take)GraphFetch$", test):
+        return "legend-engine's graph fetch cuts and sorts each set of a union apart (F103)"
     if test.endswith("::filter::testFilterMapping::filterGraphFetch") and "::modelToModel::" in test:
         return "the expected text ignores the mapping's ~filter; legend-engine, run, applies it as lite does"
     return None

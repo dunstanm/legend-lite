@@ -793,6 +793,14 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **To write a service both take,** give `get` the service's parameter as its first key, or make the service a `Single`.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
 
+### 58. A union sorted or cut before a graph fetch is sorted and cut as one (the graph fetch's order, 2026-12-24; put to the user, register `union-cut-before-a-graph-fetch`)
+- **You write** a sort or a cut of a class mapped by a union, then a graph fetch:
+  `Person.all()->sortBy(x|$x.id->toOne())->limit(2)->graphFetch(...)`.
+- **legend-engine** sorts and cuts each set of the union apart: over two sets, `limit(2)` answers four objects, two of
+  each. Before a projection it makes the same cut once.
+- **Lite** sorts and cuts the union's objects together, as Pure does, in every edition: two objects.
+- **Measured:** legend-engine 4.145.0 (F103 in `docs/UPSTREAM_FINDINGS.md`).
+
 ## Gaps lite has today (not differences by design)
 
 - **H2 functions lite does not write yet** are refused by name, never answered wrongly: `greatest`, `least`, `mode`,
