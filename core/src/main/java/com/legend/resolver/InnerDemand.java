@@ -692,7 +692,7 @@ final class InnerDemand {
             // leaf (stc_<Sub>___<leaf>), exactly as the substitution's
             // own inlining reads it (one funnel, batch 107)
             if (am.source() instanceof com.legend.compiler.spec.typed.TypedNativeCall sc
-                    && com.legend.builtin.NativeFn.SubtypeForm.of(sc.callee().id()).orElse(null) == com.legend.builtin.NativeFn.SubtypeForm.SUB_TYPE
+                    && com.legend.builtin.NativeFn.SubtypeForm.isDowncast(sc.callee().id())
                     && !sc.args().isEmpty()
                     && Substitution.pathOf(sc.args().get(0), userVar) != null) {
                 for (com.legend.compiler.spec.typed.TypedSpec mb : am.mapper().body()) {
