@@ -1766,15 +1766,22 @@ public final class Lowerer {
         return foldOrIsolate(base, "groupBy", b -> buildGroupBy(b, g));
     }
 
+    /** The calendar rows of the calendar calls this query makes. */
+    private final CalendarAgg calendars = new CalendarAgg();
+
+    /** {@code base}, the calendar rows the aggregates' values read joined to it. */
+    private SqlSelect withCalendars(SqlSelect base, List<TypedAggCol> aggs) {
+        java.util.Map<String, CalendarAgg.Ctx> joined = new java.util.HashMap<>();
+        SqlSelect out = base;
+        for (TypedAggCol a : aggs) {
+            out = calendars.join(out, LambdaBinding.last(a.map()), joined,
+                    spec -> scalar(spec, (v, name) -> resolveOrThrow(base, name)), () -> aliasCounter++);
+        }
+        return out;
+    }
+
     private SqlSelect buildGroupBy(SqlSelect base0, TypedGroupBy g) {
-        // CALENDAR AGGREGATIONS (task G1): calendar natives in agg maps
-        // LEFT-join the fiscal calendar table (twice per distinct
-        // date/end/type) before the aggs lower over it
-        java.util.Map<TypedAggCol, CalendarAgg.Ctx> calCtx =
-                new java.util.IdentityHashMap<>();
-        SqlSelect base = CalendarAgg.joinCalendars(base0, g.aggs(), calCtx,
-                spec -> scalar(spec, (v, name) -> resolveOrThrow(base0, name)),
-                () -> aliasCounter++);
+        SqlSelect base = withCalendars(base0, g.aggs());
         List<OutputCol> contract = outputsOf(g.info());
         List<SqlExpr> keys = new ArrayList<>(g.keys().size());
         List<SqlSelect.Projection> ps = new ArrayList<>();
@@ -1798,7 +1805,7 @@ public final class Lowerer {
                             && c.name().equals(k.column()) ? null : k.column(),
                     Fold.named(contract, k.column())));
         }
-        AggCols ac = aggCols(base, g.aggs(), calCtx, contract);
+        AggCols ac = aggCols(base, g.aggs(), contract);
         ps.addAll(ac.ps());
         return ac.base().withGroupBy(keys)
                 .withProjections(ps);
@@ -2071,7 +2078,7 @@ public final class Lowerer {
         SqlSelect src = relation(a.source());
         SqlSelect base = Fold.groupByFolds(src) ? src : isolate(src);
         return foldOrIsolate(base, "aggregate", b -> {
-            AggCols ac = aggCols(b, a.aggs(), null, outputsOf(a.info()));
+            AggCols ac = aggCols(withCalendars(b, a.aggs()), a.aggs(), outputsOf(a.info()));
             return ac.base().withProjections(ac.ps());
         });
     }
@@ -2082,11 +2089,10 @@ public final class Lowerer {
     }
 
     private AggCols aggCols(SqlSelect base, List<TypedAggCol> aggs,
-            java.util.@com.legend.base.Nullable Map<TypedAggCol, CalendarAgg.Ctx> cal,
             List<OutputCol> contract) {
         List<SqlSelect.Projection> ps = new ArrayList<>(aggs.size());
         for (TypedAggCol a : aggs) {
-            SqlExpr av = aggValue(base, a, cal == null ? null : cal.get(a));
+            SqlExpr av = aggValue(base, a);
             if (Windows.holdsEma(av)) {
                 throw Windows.unordered();
             }
@@ -2121,10 +2127,6 @@ public final class Lowerer {
         return r;
     }
 
-    private SqlExpr aggValue(SqlSelect base, TypedAggCol a) {
-        return aggValue(base, a, null);
-    }
-
     /** The aggregate's per-row selector body. A singleton COLLECTION-LITERAL
      * selector (agg(x|[$x.emps.age], y|$y->sum())) unwraps: Pure collection
      * literals flatten — the per-row aggregated value IS the element ([xs]
@@ -2141,8 +2143,7 @@ public final class Lowerer {
         return mapBody;
     }
 
-    private SqlExpr aggValue(SqlSelect base, TypedAggCol a,
-            CalendarAgg.@com.legend.base.Nullable Ctx calendar) {
+    private SqlExpr aggValue(SqlSelect base, TypedAggCol a) {
         TypedSpec reduceBody = LambdaBinding.last(a.reduce());
         // A cast WRAPPING the reducer (y|$y->plus()->cast(@Integer)) rides
         // AROUND the SQL aggregate: unwrap, lower the inner reducer, re-wrap
@@ -2283,17 +2284,6 @@ public final class Lowerer {
                 && !distinctValues && valueCast == null
                 && !Fold.unionBacked(base.from())) {
             return new SqlAgg.Reducer(fn, List.of(), false, java.util.List.of());
-        }
-        // CALENDAR native in map position: the value is the CASE over the
-        // pre-joined calendar aliases; the fn's VALUE argument aggregates
-        if (calendar != null
-                && CalendarAgg.calendarCallOf(mapBody)
-                        instanceof TypedNativeCall calCall) {
-            SqlExpr calVal = scalar(calCall.args().get(3),
-                    (v, name) -> resolveOrThrow(base, name));
-            return new SqlAgg.Reducer(fn,
-                    List.of(CalendarAgg.caseValue(calCall, calendar, calVal)),
-                    false, java.util.List.of());
         }
         SqlExpr value = scalar(mapBody, (v, name) -> resolveOrThrow(base, name));
         if (valueCast != null) {
@@ -2443,6 +2433,12 @@ public final class Lowerer {
                     + manyCols.get(1).name()
                     + "') — only single-column row explosion is built");
         }
+        // (a calendar's row is joined to a row of the base: to no group, and beside no column a bare star would read)
+        if (columns.stream().anyMatch(c -> CalendarAgg.calls(LambdaBinding.last(c.fn())))
+                && (!base.groupBy().isEmpty() || keepExisting && base.from() instanceof SqlSource.Join)) {
+            base = isolate(base);
+        }
+        java.util.Map<String, CalendarAgg.Ctx> calendarRows = new java.util.HashMap<>();
         if (!manyCols.isEmpty()
                 && (!base.groupBy().isEmpty() || base.distinct())) {
             base = isolate(base);
@@ -2485,8 +2481,15 @@ public final class Lowerer {
             // no row: every variable read is an enclosing row's)
             ColumnResolver reads = scopedResolver(base,
                     c.fn().parameters().isEmpty() ? null : c.fn().parameters().get(0), budget);
-            switch (attempt(() -> scalar(body, reads))) {
+            SqlSource[] calendared = {target.from()};
+            SqlSelect over = target;
+            switch (attempt(() -> {
+                calendared[0] = calendars.join(over, body, calendarRows, spec -> scalar(spec, reads),
+                        () -> aliasCounter++).from();
+                return scalar(body, reads);
+            })) {
                 case Resolution.Resolved r -> {
+                    target = target.withFrom(calendared[0]);
                     if (manyCols.contains(c)) {
                         Type elemT = Type.schemaView(info.type()) instanceof Type.RelationType rt
                                 ? rt.columns().stream()
@@ -4248,6 +4251,8 @@ public final class Lowerer {
             // known types compared by the database, so it is refused (invariant 4; the outside audit of 2026-11-27)
             case com.legend.compiler.spec.typed.TypedRunTimeComparison x -> runTimeComparison(x, columns);
             case TypedNativeCall g when RowGetters.isRowGetter(g) -> RowGetters.read(g, columns);
+            case TypedNativeCall c when CalendarAgg.isCall(c) ->
+                    calendars.caseValue(c, scalar(c.args().get(3), columns));
             // A literal BEYOND long (the parser kept it a BigInteger)
             // renders as a plain numeric literal — DuckDB reads HUGEINT.
             case TypedCInteger c -> c.value() instanceof java.math.BigInteger big

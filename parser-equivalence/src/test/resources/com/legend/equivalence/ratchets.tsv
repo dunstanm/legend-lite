@@ -260,6 +260,8 @@ own_corpus.matched:src/test/java/com/legend/integration/AssociationIntegrationTe
 
 own_corpus.matched:src/test/java/com/legend/integration/AssociationLinesTest.java	7
 
+own_corpus.matched:src/test/java/com/legend/integration/CalendarColumnIntegrationTest.java	6
+
 own_corpus.matched:src/test/java/com/legend/integration/ComputedProjectIntegrationTest.java	14
 
 own_corpus.matched:src/test/java/com/legend/integration/CsvJsonColumnTest.java	2
