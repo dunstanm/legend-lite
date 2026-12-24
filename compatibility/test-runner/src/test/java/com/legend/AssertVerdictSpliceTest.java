@@ -425,6 +425,23 @@ class AssertVerdictSpliceTest {
     }
 
     @Test
+    @DisplayName("a sorted graph read through its frame compares its objects in order; an unsorted one in any")
+    void sortedGraphComparesInOrder() throws Exception {
+        String graph = "->graphFetch(#{e::Person{name}}#)->serialize(#{e::Person{name}}#), e::M, e::RT.runtimeValue, []);"
+                + " assertJsonStringsEqual(";
+        String unsorted = "{|let result = execute(|e::Person.all()" + graph;
+        String sorted = "{|let result = execute(|e::Person.all()->sortBy(p|$p.name)" + graph;
+        String inOrder = "'[{\"name\":\"p1\"},{\"name\":\"p2\"}]', ";
+        String swapped = "'[{\"name\":\"p2\"},{\"name\":\"p1\"}]', ";
+        for (String read : new String[] {"$result.values);}", "$result.values->toOne());}"}) {
+            assertEquals(Boolean.TRUE, run(unsorted + swapped + read).one());
+            assertEquals(Boolean.TRUE, run(sorted + inOrder + read).one());
+            assertThrows(com.legend.error.AssertFailed.class, () -> run(sorted + swapped + read));
+            assertThrows(com.legend.error.AssertFailed.class, () -> runProduct(sorted + swapped + read));
+        }
+    }
+
+    @Test
     @DisplayName("assert condition + assertSize over frame reads adjudicate")
     void conditionAndSizeLanesSplice() throws Exception {
         Object c = run(
