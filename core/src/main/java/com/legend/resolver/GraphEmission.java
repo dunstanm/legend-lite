@@ -596,7 +596,7 @@ final class GraphEmission {
                 continue;
             }
             for (var con : tc.constraints()) {
-                out.add(new TypedSerializeGraph.CheckedConstraint(con.name(),
+                out.add(new TypedSerializeGraph.CheckedConstraint(con.name(), con.externalId().orElse(null),
                         constraintFnCol("constraint$" + con.name(),
                                 con.predicateFqn(), cs, slotPrefixes,
                                 stripped, rowVar, rowType, context, toRow),

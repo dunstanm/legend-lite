@@ -155,7 +155,7 @@ public record TypedSerializeGraph(TypedSpec source, String rowVar,
      * is null where the constraint has no {@code ~message}: its defect's words
      * are the one catalog's ({@code ErrorKind.CONSTRAINT_VIOLATED}), written by
      * the lowering (stage B's B2b S3, 2026-11-24). */
-    public record CheckedConstraint(String id, TypedFuncCol predicate,
+    public record CheckedConstraint(String id, @com.legend.base.Nullable String externalId, TypedFuncCol predicate,
             @com.legend.base.Nullable TypedFuncCol message, String level, String definerFqn) {
     }
 
@@ -309,7 +309,7 @@ public record TypedSerializeGraph(TypedSpec source, String rowVar,
                 TypedFuncCol message = c.message();
                 TypedFuncCol msg = message == null ? null : new TypedFuncCol(message.name(),
                         (TypedLambda) kids.get(i++), message.documentation());
-                ccs.add(new CheckedConstraint(c.id(), pr, msg, c.level(), c.definerFqn()));
+                ccs.add(new CheckedConstraint(c.id(), c.externalId(), pr, msg, c.level(), c.definerFqn()));
             }
         }
         TypedSpec.expectChildren(kids, i, "TypedSerializeGraph");

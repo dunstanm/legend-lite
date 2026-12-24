@@ -8,7 +8,7 @@ a5-enum-transformer	mapping	in	A5  enum transformer	tested	right
 a6-embedded	mapping	in	A6  embedded	tested	right	
 a7-otherwise	mapping	in	A7  Otherwise	tested	right	
 a8-inline	mapping	in	A8  Inline	tested	right	
-a9-binding-transformer	mapping	in	A9  Binding transformer	tested	refused	a property lite finds no mapping for; test data: a quoted CSV cell; the query reads a store the test runtime does not bind; the test runner: test data for several stores
+a9-binding-transformer	mapping	in	A9  Binding transformer	tested	right	
 b10-scope-block	mapping	in	B10 scope block	tested	right	
 b2-filter	mapping	in	B2  ~filter	tested	right	
 b3-filter-via-join	mapping	in	B3  ~filter via join	tested	right	
@@ -24,7 +24,7 @@ c8-constraint-navigation	constraints	in	C8  constraint navigation	tested	right
 c8-constraint-over-an-enumeration	constraints	in	C8  constraint over an enumeration	tested	right	
 c8-constraint-over-dates	constraints	in	C8  constraint over dates	tested	right	
 c8-constraint-string-function	constraints	in	C8  constraint string function	tested	right	
-c8-constraint-warn-with-a-message	constraints	in	C8  constraint Warn with a message	tested	wrong	a value differs
+c8-constraint-warn-with-a-message	constraints	in	C8  constraint Warn with a message	tested	right	
 c8-graphfetchchecked	constraints	in	C8  graphFetchChecked	tested	right	
 c8-nested-defect-path	constraints	in	C8  nested defect path	tested	wrong	a graph fetch leaf that is a derived property over another class; a value differs
 c8-unchecked-fetch-of-a-constrained-class	constraints	in	C8  unchecked fetch of a constrained class	tested	right	
@@ -128,24 +128,24 @@ r6-relation-window-function	relation mapping	in	R6  relation window function	tes
 r6-relation-xstore-association	relation mapping	in	R6  relation XStore association	tested	right	
 s9-binding-over-a-semi-structured-column	semi-structured	in	S9  Binding over a semi-structured column	tested	refused	a property lite finds no mapping for; test data: a quoted CSV cell
 s9-semi-structured-array-function	semi-structured	in	S9  semi-structured array function	tested	refused	a mapping whose dynafunction lite does not have
-s9-semi-structured-array-index	semi-structured	in	S9  semi-structured array index	tested	wrong	a value differs; test data: a quoted CSV cell
+s9-semi-structured-array-index	semi-structured	in	S9  semi-structured array index	tested	right	
 s9-semi-structured-explode	semi-structured	in	S9  semi-structured explode	tested	refused	a function lite does not have; test data: a quoted CSV cell
 s9-semi-structured-filter	semi-structured	in	S9  semi-structured filter	tested	right	
 s9-semi-structured-flatten	semi-structured	in	S9  semi-structured flatten	tested	refused	a property lite finds no mapping for; test data: a quoted CSV cell
 s9-semi-structured-navigation	semi-structured	in	S9  semi-structured navigation	tested	right	
-s9-semi-structured-quoted-key	semi-structured	in	S9  semi-structured quoted key	tested	wrong	a value differs; test data: a quoted CSV cell
+s9-semi-structured-quoted-key	semi-structured	in	S9  semi-structured quoted key	tested	right	
 s9-semi-structured-store-filter	semi-structured	in	S9  semi-structured store filter	tested	right	
 s9-semi-structured-wildcard-path	semi-structured	in	S9  semi-structured wildcard path	tested	refused	a mapping whose dynafunction lite does not have
-t8-equalto-assertion	tests	in	T8  EqualTo assertion	tested	refused	the test runner: an assertion kind it does not judge
-t8-mapping-test-suite	tests	in	T8  mapping test suite	tested	refused	the test runner: a mapping's tests
-t8-several-assertions-in-a-test	tests	in	T8  several assertions in a test	tested	refused	the test runner: an assertion kind it does not judge
-t8-several-tests-in-a-suite	tests	in	T8  several tests in a suite	tested	refused	the test runner: an assertion kind it does not judge
+t8-equalto-assertion	tests	in	T8  EqualTo assertion	tested	right	
+t8-mapping-test-suite	tests	in	T8  mapping test suite	tested	right	
+t8-several-assertions-in-a-test	tests	in	T8  several assertions in a test	tested	right	
+t8-several-tests-in-a-suite	tests	in	T8  several tests in a suite	tested	right	
 u1-densemapping-respelling	mapping	in	U1  DenseMapping respelling	tested	right	
 u2-router-union	mapping	in	U2  router union	tested	right	
 u3-inheritance-dispatch	mapping	in	U3  inheritance dispatch	tested	right	
 u4-merge-operation	mapping	in	U4  merge operation	tested	refused	all() over a class mapped by several sets
 u5-corpus-profile	mapping	in	U5  corpus profile	tested	right	
 u6-join-chain-ending-in-an-expression	mapping	in	U6  join chain ending in an expression	tested	right	
-u7-join-not-equal	mapping	in	U7  join not-equal	tested	wrong	a value differs
+u7-join-not-equal	mapping	in	U7  join not-equal	tested	right	
 u8-join-numeric-constant	mapping	in	U8  join numeric constant	tested	right	
 u9-polymorphic-query-subtype-over-inheritance	mapping	in	U9  polymorphic query (subType over inheritance)	tested	right	

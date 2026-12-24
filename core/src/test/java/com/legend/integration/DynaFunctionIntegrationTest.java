@@ -78,6 +78,10 @@ class DynaFunctionIntegrationTest extends AbstractDatabaseTest {
                 .collect(Collectors.toList());
     }
 
+    private String rows(String model, String query) {
+        return exec(model, query).rows().stream().map(String::valueOf).sorted().toList().toString();
+    }
+
     private Object scalar(Lean.Result r) {
         return r.rows().get(0).get(0);
     }
@@ -540,6 +544,49 @@ class DynaFunctionIntegrationTest extends AbstractDatabaseTest {
             var vals = colBool(result, 0);
             assertTrue(vals.contains(true));
             assertTrue(vals.contains(false));
+        }
+
+        /** Wherever a store writes it: an absent value is neither equal nor unequal, unless a not() says so. */
+        @Test
+        @DisplayName("!= and <> are the store's own, and match nothing on a NULL")
+        void testNotEqualOverNull() {
+            sql("CREATE TABLE TNE (ID INT, A VARCHAR(10), B VARCHAR(10))",
+                "INSERT INTO TNE VALUES (1, 'x', 'x'), (2, 'x', 'y'), (3, 'x', NULL), (4, NULL, NULL)");
+            for (String op : List.of("!=", "<>")) {
+                String model = withRuntime("""
+                        ###Pure
+                        Class model::R { id: Integer[1]; different: Boolean[0..1]; other: model::R[*]; }
+                        ###Relational
+                        Database store::DB
+                        (
+                            Table TNE ( ID INTEGER PRIMARY KEY, A VARCHAR(10), B VARCHAR(10) )
+                            Filter Different(TNE.A != TNE.B)
+                            View V ( ~filter Different ID: TNE.ID PRIMARY KEY )
+                            Join Other(TNE.A = {target}.A and {target}.B != TNE.A)
+                        )
+                        ###Mapping
+                        Mapping model::M
+                        (
+                            *model::R[all]: Relational
+                            {
+                                id: [store::DB]TNE.ID,
+                                different: [store::DB]TNE.A != [store::DB]TNE.B,
+                                other[all]: [store::DB]@Other
+                            }
+                            model::R[kept]: Relational { ~filter [store::DB]Different id: [store::DB]TNE.ID }
+                        )
+                        Mapping model::Filtered ( model::R: Relational { ~filter [store::DB]Different id: [store::DB]TNE.ID } )
+                        Mapping model::OfView ( model::R: Relational { id: [store::DB]V.ID } )
+                        """.replace("!=", op), "store::DB", "model::M");
+                assertEquals("[[1, false], [2, true], [3, null], [4, null]]", rows(model,
+                        "model::R.all()->project(~[id: x|$x.id, different: x|$x.different])"), op);
+                assertEquals("[[1, 2], [2, 2], [3, 2], [4, null]]", rows(model,
+                        "model::R.all()->project(~[id: x|$x.id, other: x|$x.other.id])"), op);
+                for (String mapping : List.of("model::Filtered", "model::OfView")) {
+                    assertEquals("[[2]]", rows(model, "model::R.all()->project(~[id: x|$x.id])->from(" + mapping
+                            + ", test::RT)"), op + " " + mapping);
+                }
+            }
         }
 
         @Test

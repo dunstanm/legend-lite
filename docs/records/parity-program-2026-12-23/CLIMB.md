@@ -4,6 +4,9 @@ The design: `docs/designs/2026-12-23-parity-program.md`. Each entry says what th
 changed, and how the rows moved on DuckDB. The counts are the rows' own (`bazel run //scripts/corpus:parity`); none is
 a pin.
 
+From the third on, an entry is its own file in `climb/`, named by its cause, so that lanes working side by side do not
+meet in this one. How a lane works: `LANES.md`.
+
 ## 1. A service whose query takes a parameter (171 tests)
 
 **What the rows named.** 171 tests refused with "no class admits the body": every stress service whose query declares
