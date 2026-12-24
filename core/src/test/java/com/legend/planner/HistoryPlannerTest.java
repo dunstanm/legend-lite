@@ -441,15 +441,15 @@ class HistoryPlannerTest {
             String trades = "|#I{t::Trades.TRADES}#";
             assertEquals("select t0.id as id, t0.qty as qty, t0.lake_digest as lake_digest, t0.lake_in_id as lake_in_id,"
                     + " 999999999 as lake_out_id\nfrom trades as t0\nwhere t0.lake_in_id <= 102 and t0.lake_out_id >= 102",
-                    sql(ctx, trades + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", ""), on);
+                    sql(ctx, trades + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "").replace("`", ""), on);
             assertEquals(sql(ctx, trades + AT), sql(ctx, "|#>{t::Trades.TRADES}#" + AT), on);
             assertEquals(sql(ctx, trades + AT), sql(ctx, "|meta::lakehouse::forVectorJSON(#I{t::Trades.TRADES}#,"
                     + " '{\"t__Trades\": {\"batchId\": 102}}')"), on);
-            String log = sql(ctx, "|#I{t::Log.LOG}#" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "");
+            String log = sql(ctx, "|#I{t::Log.LOG}#" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "").replace("`", "");
             assertEquals("select t0.id as id, t0.note as note\nfrom log as t0\nwhere t0.lake_in_id <= 7 and t0.lake_out_id"
                     + " >= 7", log, on);
             String both = sql(ctx, trades + "->join(#I{t::Log.LOG}#->rename(~ID, ~LOG), JoinKind.INNER, {a, b|$a.QTY =="
-                    + " $b.LOG})" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "");
+                    + " $b.LOG})" + AT).toLowerCase(java.util.Locale.ROOT).replace("\"", "").replace("`", "");
             assertTrue(both.contains("where t0.lake_in_id <= 102 and t0.lake_out_id >= 102") && both.contains(
                     "where t2.lake_in_id <= 7 and t2.lake_out_id >= 7"), both);
         }
