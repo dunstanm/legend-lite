@@ -1299,3 +1299,84 @@ function pricing::refusals(valuations: Relation<(VALUATION_ID:String[1], MARKET_
     ->project(~[VALUATION_ID: v|$v.VALUATION_ID, MODEL_ID: v|$model, TRADE_ID: v|$v.TRADE_ID, PART: v|$v.PART, PART_ID: v|$v.PART_ID,
         REASON: v|$v.WHY->toOne()->substring(0, $v.WHY->toOne()->indexOf(':')), DETAIL: v|$v.WHY->toOne()->substring($v.WHY->toOne()->indexOf(':') + 2)])
 }
+
+// ---- what a contract pays ----------------------------------------------------------------------------------------------
+
+// What each contract asked still pays after each valuation's day, a row a cashflow, as PR_CASHFLOW holds one: its days, the part of a
+// year it lasts and what its rate is read over.  No curve and no fixing is read.  A payout's period is FIXED, TERM_INDEX,
+// OVERNIGHT_INDEX, or FRA where it is paid at its start; a known amount is FIXED for a year at a rate of 1.  The cashflows another
+// system booked are given as they stand.  Terms that cannot be used stop the query, by name.
+function pricing::cashflows(valuations: Relation<(VALUATION_ID:String[1], MARKET_ID:String[1], VALUATION_TS:DateTime[1])>[1], contracts: Relation<(INSTRUMENT_ID:String[1])>[1]):
+  Relation<(VALUATION_ID:String[1], INSTRUMENT_ID:String[1], TERMS_VERSION:Integer[1], LEG_ID:String[1], CF_IDX:Integer[1], CCY:String[1], COUPON_TYPE:String[1], RATE_INDEX:String[0..1], ACCRUAL_START_DATE:StrictDate[1], ACCRUAL_END_DATE:StrictDate[1],
+    FIXING_DATE:StrictDate[0..1], OBS_START_DATE:StrictDate[0..1], OBS_END_DATE:StrictDate[0..1], PAY_DATE:StrictDate[1], DCF:Float[1], OBS_DCF:Float[0..1], NOTIONAL:Float[1], FIXED_RATE:Float[1], SPREAD:Float[1], PAY_RECEIVE:Float[1])>[1]
+{
+  let every = pricing::markets::runs($valuations);
+  let runs = $every->filter(r|$r.WHY->isEmpty())->project(~[RUN: r|$r.RUN, DAY: r|$r.DAY->toOne(), TS: r|$r.TS]);
+  let asked = $contracts->select(~[INSTRUMENT_ID])->distinct();
+  let stated = pricing::terms::stated($runs->join($asked, JoinKind.INNER, {r, c|true})->project(~[RUN: r|$r.RUN, DAY: r|$r.DAY, TS: r|$r.TS, CONTRACT: r|$r.INSTRUMENT_ID, CSA: r|'']));
+  let calendars = pricing::markets::calendars();
+  let indices = pricing::markets::indices($calendars);
+  // no market: every currency and every index reads curve 0, which is 1 on every day, so a period's ANNUITY is the part of a year it lasts
+  let discounting = $runs->join(#>{pricing::Store.PR_RATE_PAYOUT}#->select(~[CCY])->concatenate(#>{pricing::Store.PR_AMOUNT_PAYOUT}#->select(~[CCY]))->distinct(), JoinKind.INNER, {r, c|true})
+    ->project(~[DR: r|$r.RUN, DCCY: r|$r.CCY, DCSA: r|'', DISCOUNT: r|0, DWHY: r|[]->cast(@String)]);
+  let projecting = $runs->join(#>{pricing::Store.PR_RATE_PAYOUT}#->filter(p|$p.RATE_INDEX->isNotEmpty())->select(~[RATE_INDEX])->distinct(), JoinKind.INNER, {r, c|true})
+    ->project(~[QR: r|$r.RUN, QINDEX: r|$r.RATE_INDEX->toOne(), QCSA: r|'', PROJECTION: r|0, QWHY: r|[]->cast(@String)]);
+  let legs = pricing::terms::legs(pricing::terms::payouts($stated->filter(c|$c.WHY->isEmpty())->without(~WHY), $discounting, $projecting, $indices->select(~[RATE_INDEX, INDEX_NO, IS_TERM, IWHY]), $calendars));
+  let rules = pricing::periods::rules($legs->filter(l|$l.WHY->isEmpty())->without(~[RUN, CONTRACT, CSA, PAYOUT_ID, CCY, SIGNED, RATE, RATE_INDEX, WHY]));
+  let days = pricing::periods::days($rules->select(~[CAL, PAY_CAL, INDEX_NO])->join($indices->project(~[IX: i|$i.INDEX_NO, FIX_CAL: i|$i.FIX_CAL]), JoinKind.LEFT, {r, i|$r.INDEX_NO == $i.IX})
+    ->join(#TDS
+        W
+        0
+        1
+        2
+      #, JoinKind.INNER, {r, w|true})->project(~[CAL: r|if($r.W == 0, |$r.CAL, |if($r.W == 1, |$r.PAY_CAL, |$r.FIX_CAL->coalesce($r.CAL)))])->distinct(), $calendars);
+  let open = $days->filter(d|$d.IS_OPEN)->project(~[OPEN_KEY: d|($d.CAL * 100000) + $d.NTH, OPEN: d|$d.DATE, OPEN_END: d|$d.E]);
+  let dated = pricing::periods::dated($rules->without(~[PHASE, KEPT]), $runs->project(~[CURVE: r|0, RUN: r|$r.RUN, DAY: r|$r.DAY]), $days, $open, $days->project(~[KEY: d|$d.N, LOG: d|0.0])->distinct());
+  // what a term rate is read over
+  let term = pricing::rates::term($dated->join($indices->filter(i|$i.IS_TERM)->without(~[RATE_INDEX, IS_TERM, IWHY])->rename(~INDEX_NO, ~IX), JoinKind.INNER, {p, i|$p.INDEX_NO == $i.IX})->without(~[ENDS, IX]), $days, $open)
+    ->project(~[TR: p|$p.PR, TI: p|$p.I, TRUN: p|$p.RUN, FIXES: p|$p.FIXES, FROM: p|$p.FROM, UNTIL: p|$p.UNTIL, OVER: p|$p.OVER]);
+  // the days that weigh an overnight rate: the period's own, or those so many open days before, a closed day counting as the next open one
+  let nightly = $dated->join($indices->filter(i|!$i.IS_TERM)->project(~[IX: i|$i.INDEX_NO, FIX_CAL: i|$i.FIX_CAL, INDEX_DAYS: i|$i.INDEX_DAYS]), JoinKind.INNER, {p, i|$p.INDEX_NO == $i.IX})
+    ->extend(~[AK: p|($p.FIX_CAL * 100000) + pricing::days::number($p.STARTS), ZK: p|($p.FIX_CAL * 100000) + pricing::days::number($p.ENDS)])
+    ->join($days->project(~[AK0: d|$d.DAY_KEY, AN: d|if($d.IS_OPEN, |$d.NTH, |$d.NTH + 1)]), JoinKind.LEFT, {p, d|$p.AK == $d.AK0})
+    ->join($days->project(~[ZK0: d|$d.DAY_KEY, ZN: d|if($d.IS_OPEN, |$d.NTH, |$d.NTH + 1)]), JoinKind.LEFT, {p, d|$p.ZK == $d.ZK0})
+    ->extend(~[AO: p|(($p.FIX_CAL * 100000) + $p.AN->toOne()) - $p.FIXING_OFFSET, ZO: p|(($p.FIX_CAL * 100000) + $p.ZN->toOne()) - $p.FIXING_OFFSET])
+    ->join($open->project(~[AO0: o|$o.OPEN_KEY, A: o|$o.OPEN]), JoinKind.LEFT, {p, o|$p.AO == $o.AO0})
+    ->join($open->project(~[ZO0: o|$o.OPEN_KEY, Z: o|$o.OPEN]), JoinKind.LEFT, {p, o|$p.ZO == $o.ZO0})
+    ->project(~[NR: p|$p.RULE, NI: p|$p.I, NRUN: p|$p.RUN, IS_SHIFTED: p|$p.FIXING_OFFSET > 0, SEEN_FROM: p|if($p.FIXING_OFFSET == 0, |$p.STARTS, |$p.A), SEEN_UNTIL: p|if($p.FIXING_OFFSET == 0, |$p.ENDS, |$p.Z),
+        IS_SEEN: p|$p.AN->isNotEmpty() && $p.ZN->isNotEmpty(), A_DAY: p|if($p.INDEX_DAYS == 1, |1.0 / 360.0, |1.0 / 365.0)]);
+
+  $legs->join($stated->project(~[SR: c|$c.RUN, SC: c|$c.CONTRACT, VERSION: c|$c.VERSION]), JoinKind.INNER, {l, c|($l.RUN == $c.SR) && ($l.CONTRACT == $c.SC)})
+    ->join($dated->project(~[PR: p|$p.RULE, I: p|$p.I, PRUN: p|$p.RUN, DAY: p|$p.DAY, STARTS: p|$p.STARTS, ENDS: p|$p.ENDS, PAID_AT: p|$p.PAID_AT, ANNUITY: p|$p.ANNUITY]),
+        JoinKind.LEFT, {l, p|($l.RULE == $p.PR) && ($l.RUN == $p.PRUN) && ($p.I >= $l.LOW) && ($p.I <= $l.HIGH)})
+    ->join($term, JoinKind.LEFT, {l, t|($l.PR->toOne() == $t.TR) && ($l.I->toOne() == $t.TI) && ($l.RUN == $t.TRUN)})
+    ->join($nightly, JoinKind.LEFT, {l, n|($l.PR->toOne() == $n.NR) && ($l.I->toOne() == $n.NI) && ($l.RUN == $n.NRUN)})
+    // one already paid is no row
+    ->filter(l|$l.WHY->isNotEmpty() || ($l.PR->isNotEmpty() && ($l.ANNUITY->isEmpty() || ($l.PAID_AT->toOne() > pricing::days::number($l.DAY->toOne())))))
+    ->extend(~[FLOATS: l|$l.RATE_INDEX != '', IS_EARLY: l|pricing::codes::isEarly($l.READING)])
+    ->project(~[RUN: l|$l.RUN, INSTRUMENT_ID: l|$l.CONTRACT, TERMS_VERSION: l|$l.VERSION, LEG_ID: l|$l.PAYOUT_ID, CF_IDX: l|floor(($l.I->coalesce($l.LOW) - $l.LOW) / $l.STEP) + 1, CCY: l|$l.CCY,
+        COUPON_TYPE: l|if(!$l.FLOATS, |'FIXED', |if($l.IS_EARLY, |'FRA', |if($l.TR->isNotEmpty(), |'TERM_INDEX', |'OVERNIGHT_INDEX'))), RATE_INDEX: l|if($l.FLOATS, |$l.RATE_INDEX, |[]),
+        ACCRUAL_START_DATE: l|$l.STARTS, ACCRUAL_END_DATE: l|$l.ENDS, FIXING_DATE: l|$l.FIXES, OBS_START_DATE: l|$l.FROM->coalesce($l.SEEN_FROM), OBS_END_DATE: l|$l.UNTIL->coalesce($l.SEEN_UNTIL),
+        PAY_DATE: l|adjust(%1900-01-01, $l.PAID_AT->toOne(), DurationUnit.DAYS)->cast(@StrictDate), DCF: l|$l.ANNUITY,
+        OBS_DCF: l|$l.OVER->coalesce(dateDiff($l.SEEN_FROM->toOne(), $l.SEEN_UNTIL->toOne(), DurationUnit.DAYS) * $l.A_DAY->toOne()),
+        NOTIONAL: l|abs($l.SIGNED), FIXED_RATE: l|if(!$l.FLOATS, |$l.RATE, |if($l.IS_EARLY, |0.0 - $l.RATE, |0.0)), SPREAD: l|if($l.FLOATS && !$l.IS_EARLY, |$l.RATE, |0.0), PAY_RECEIVE: l|if($l.SIGNED < 0.0, |-1.0, |1.0),
+        WHY: l|if($l.WHY->isNotEmpty(), |$l.WHY,
+          |if($l.ANNUITY->isEmpty() || ($l.TR->isNotEmpty() && ($l.FIXES->isEmpty() || $l.FROM->isEmpty() || $l.UNTIL->isEmpty())) || ($l.NR->isNotEmpty() && (($l.IS_SEEN != true) || $l.SEEN_FROM->isEmpty() || $l.SEEN_UNTIL->isEmpty())),
+            |'MISSING_CALENDAR_DAY: a calendar does not reach a day it needs',
+          |if(($l.IS_SHIFTED == true) && ($l.SEEN_FROM == $l.SEEN_UNTIL), |'INVALID_PAYOUT: its shift leaves a period no days to read its rate over', |[])))])
+    ->concatenate($stated->filter(c|$c.WHY->isEmpty())->join(#>{pricing::Store.PR_CASHFLOW}#, JoinKind.INNER, {c, f|($c.CONTRACT == $f.INSTRUMENT_ID) && ($c.VERSION == $f.TERMS_VERSION) && ($f.PAY_DATE > $c.DAY)})
+      ->project(~[RUN: f|$f.RUN, INSTRUMENT_ID: f|$f.CONTRACT, TERMS_VERSION: f|$f.VERSION, LEG_ID: f|$f.LEG_ID, CF_IDX: f|$f.CF_IDX, CCY: f|$f.CCY, COUPON_TYPE: f|$f.COUPON_TYPE, RATE_INDEX: f|$f.RATE_INDEX,
+          ACCRUAL_START_DATE: f|$f.ACCRUAL_START_DATE, ACCRUAL_END_DATE: f|$f.ACCRUAL_END_DATE, FIXING_DATE: f|$f.FIXING_DATE, OBS_START_DATE: f|$f.OBS_START_DATE, OBS_END_DATE: f|$f.OBS_END_DATE, PAY_DATE: f|$f.PAY_DATE, DCF: f|$f.DCF, OBS_DCF: f|$f.OBS_DCF,
+          NOTIONAL: f|$f.NOTIONAL, FIXED_RATE: f|$f.FIXED_RATE, SPREAD: f|$f.SPREAD, PAY_RECEIVE: f|$f.PAY_RECEIVE, WHY: f|[]->cast(@String)]))
+    ->concatenate($stated->filter(c|$c.WHY->isNotEmpty())->project(~[RUN: c|$c.RUN, INSTRUMENT_ID: c|$c.CONTRACT, TERMS_VERSION: c|$c.VERSION, LEG_ID: c|'', CF_IDX: c|0, CCY: c|'', COUPON_TYPE: c|'', RATE_INDEX: c|[]->cast(@String),
+          ACCRUAL_START_DATE: c|[]->cast(@StrictDate), ACCRUAL_END_DATE: c|[]->cast(@StrictDate), FIXING_DATE: c|[]->cast(@StrictDate), OBS_START_DATE: c|[]->cast(@StrictDate), OBS_END_DATE: c|[]->cast(@StrictDate), PAY_DATE: c|[]->cast(@StrictDate), DCF: c|[]->cast(@Float), OBS_DCF: c|[]->cast(@Float),
+          NOTIONAL: c|0.0, FIXED_RATE: c|0.0, SPREAD: c|0.0, PAY_RECEIVE: c|0.0, WHY: c|$c.WHY]))
+    ->concatenate($every->filter(r|$r.WHY->isNotEmpty())->join($asked, JoinKind.INNER, {r, c|true})->project(~[RUN: c|$c.RUN, INSTRUMENT_ID: c|$c.INSTRUMENT_ID, TERMS_VERSION: c|0, LEG_ID: c|'', CF_IDX: c|0, CCY: c|'', COUPON_TYPE: c|'', RATE_INDEX: c|[]->cast(@String),
+          ACCRUAL_START_DATE: c|[]->cast(@StrictDate), ACCRUAL_END_DATE: c|[]->cast(@StrictDate), FIXING_DATE: c|[]->cast(@StrictDate), OBS_START_DATE: c|[]->cast(@StrictDate), OBS_END_DATE: c|[]->cast(@StrictDate), PAY_DATE: c|[]->cast(@StrictDate), DCF: c|[]->cast(@Float), OBS_DCF: c|[]->cast(@Float),
+          NOTIONAL: c|0.0, FIXED_RATE: c|0.0, SPREAD: c|0.0, PAY_RECEIVE: c|0.0, WHY: c|$c.WHY]))
+    ->join($every->project(~[R: r|$r.RUN, VALUATION_ID: r|$r.VALUATION_ID]), JoinKind.INNER, {v, r|$v.RUN == $r.R})
+    ->filter(v|if($v.WHY->isEmpty(), |true, |fail($v.WHY->toOne() + ' (contract ' + $v.INSTRUMENT_ID + if($v.LEG_ID == '', |'', |', ' + $v.LEG_ID) + ', at ' + $v.VALUATION_ID + ')')))
+    ->project(~[VALUATION_ID: v|$v.VALUATION_ID, INSTRUMENT_ID: v|$v.INSTRUMENT_ID, TERMS_VERSION: v|$v.TERMS_VERSION, LEG_ID: v|$v.LEG_ID, CF_IDX: v|$v.CF_IDX, CCY: v|$v.CCY, COUPON_TYPE: v|$v.COUPON_TYPE, RATE_INDEX: v|$v.RATE_INDEX,
+        ACCRUAL_START_DATE: v|$v.ACCRUAL_START_DATE->toOne(), ACCRUAL_END_DATE: v|$v.ACCRUAL_END_DATE->toOne(), FIXING_DATE: v|$v.FIXING_DATE, OBS_START_DATE: v|$v.OBS_START_DATE, OBS_END_DATE: v|$v.OBS_END_DATE, PAY_DATE: v|$v.PAY_DATE->toOne(),
+        DCF: v|$v.DCF->toOne(), OBS_DCF: v|$v.OBS_DCF, NOTIONAL: v|$v.NOTIONAL, FIXED_RATE: v|$v.FIXED_RATE, SPREAD: v|$v.SPREAD, PAY_RECEIVE: v|$v.PAY_RECEIVE]);
+}
