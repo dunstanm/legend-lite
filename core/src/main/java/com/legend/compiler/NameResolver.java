@@ -704,22 +704,28 @@ public final class NameResolver {
      *  and the resolver would have made of the same spelling. One table per process, filled on demand: its inputs
      *  are the platform's static tables. */
     public static CallNames builtCallNames(String name, int arity) {
-        String key = name + '/' + arity;
-        CallNames hit = BUILT.get(key);
-        if (hit != null) {
-            return hit;
+        CallNames[] byArity = BUILT.get(name);
+        if (byArity != null && arity < byArity.length && byArity[arity] != null) {
+            return byArity[arity];
         }
         CallNames made = decide(name, resolveCallCandidates(name, QUERY_SCOPE), true, arity,
                 QUERY_SCOPE.knownFqns());
         if (made.found()) {
             // a trivial answer (a full name, or a bare name nothing declares) is not kept: the table holds only
             // what the platform's tables say, and a long-lived process cannot grow it with spellings
-            BUILT.putIfAbsent(key, made);
+            BUILT.compute(name, (spelling, kept) -> {
+                CallNames[] next = java.util.Arrays.copyOf(kept == null ? new CallNames[0] : kept,
+                        Math.max(arity + 1, kept == null ? 0 : kept.length));
+                next[arity] = made;
+                return next;
+            });
         }
         return made;
     }
 
-    private static final java.util.concurrent.ConcurrentHashMap<String, CallNames> BUILT =
+    /** {@link #builtCallNames}'s answers by spelling, then by arity: a lookup makes no key. An array is replaced,
+     *  never written in place, so a reader sees one whole. */
+    private static final java.util.concurrent.ConcurrentHashMap<String, CallNames[]> BUILT =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     private static Scope querycope() {

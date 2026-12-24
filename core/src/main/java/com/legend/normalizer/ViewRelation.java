@@ -15,9 +15,7 @@ import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.ColSpec;
 import com.legend.protocol.spec.ColSpecArray;
-import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.PackageableElementPtr;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 
@@ -59,9 +57,7 @@ final class ViewRelation {
                 model.findView(ref.database(), table).orElseGet(MissProbe::miss);
         return view != null
                 ? md.views().body(view)
-                : Calls.platform("tableReference", List.of(
-                        new PackageableElementPtr(ref.database()),
-                        new CString(table)));
+                : Calls.tableRead(ref.database(), table);
     }
 
     /**
@@ -108,8 +104,7 @@ final class ViewRelation {
                 model.findView(db, phys).orElseGet(MissProbe::miss);
         ValueSpecification source = innerView != null
                 ? views.body(innerView)
-                : Calls.platform("tableReference",
-                        List.of(new PackageableElementPtr(db), new CString(phys)));
+                : Calls.tableRead(db, phys);
         // JOIN-NAVIGATING view columns (orderPnl: @Join | T.COL) hoist as
         // slots on a real Pipeline — the same pass-2 machinery PM bodies
         // use; the JoinNavigation arm of RelOpTranslator then resolves

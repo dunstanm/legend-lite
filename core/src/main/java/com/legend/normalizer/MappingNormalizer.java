@@ -2075,8 +2075,7 @@ public final class MappingNormalizer {
         // the table a string — the same shapes #>{db.TABLE}# produces, so
         // TableReferenceChecker serves both surfaces.
         Pipeline p = new Pipeline(sourceOverride != null ? sourceOverride
-                : Calls.platform("tableReference",
-                        List.of(new PackageableElementPtr(mainDb), new CString(mainTable))),
+                : Calls.tableRead(mainDb, mainTable),
                 ledger, md.views(), md.names());
         UnionSynthesis.classifyUnionRoutes(md, rcm, model, p);
 
@@ -3176,7 +3175,7 @@ public final class MappingNormalizer {
         List<com.legend.protocol.spec.NewInstance.KeyBinding> bindings = new ArrayList<>(fields.size() + again.size());
         fields.forEach((name, key) -> bindings.add(new com.legend.protocol.spec.NewInstance.KeyBinding(name, key)));
         again.forEach((name, key) -> bindings.add(new com.legend.protocol.spec.NewInstance.KeyBinding(name, key)));
-        return Calls.platform("new", List.of(
+        return Calls.carrier(AppliedFunction.NEW, List.of(
                 new PackageableElementPtr(fqnNN),
                 new NewInstance(fqnNN, List.of(), bindings)));
     }

@@ -657,6 +657,30 @@ class DeploymentPlannerTest {
                 + " cannot be landed: the deployment t::InTabDeployment's ingest t::Feed's dataset TRADES keeps nothing");
     }
 
+    /** A mapping whose store is substituted by the deployment's reads the datasets the deployment loads. */
+    @Test
+    void aSubstitutedStoresTablesAreTheDeploymentsDatasets() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT + QUERIED + """
+                ###Relational
+                Database t::Own ( Table QUOTES (SYM VARCHAR(8) PRIMARY KEY) Table BOOKS (BOOK VARCHAR(8) PRIMARY KEY) )
+                ###Pure
+                Class t::Book { book: String[1]; }
+                ###Mapping
+                Mapping t::OverOwn
+                (
+                  t::Quote: Relational { ~mainTable [t::Own] QUOTES sym: [t::Own] QUOTES.SYM }
+                  t::Book: Relational { ~mainTable [t::Own] BOOKS book: [t::Own] BOOKS.BOOK }
+                )
+                Mapping t::OverTape ( include t::OverOwn[t::Own->t::DB] )
+                """);
+        String quotes = "|t::Quote.all()->project(~[sym: q|$q.sym])->from(%s, t::OnTab)";
+        assertTrue(planOn(ctx, quotes.formatted("t::OverTape"), "t::InTabDeployment").contains("QUOTES"));
+        refusedOn(ctx, "t::InTabDeployment", quotes.formatted("t::OverOwn"), "the query reads the table QUOTES of"
+                + " t::Own, which no ingest makes: the deployment t::InTabDeployment does not load it");
+        refusedOn(ctx, "t::InTabDeployment", "|t::Book.all()->project(~[b: q|$q.book])->from(t::OverTape,"
+                + " t::OnTab)", "the query reads the dataset t::Books.BOOKS: the deployment t::InTabDeployment does not load it");
+    }
+
     /** Every dataset and access point, with the deployments a query on it runs on, or why there is none. */
     @Test
     void theTablesAQueryOpensAndWhere() {
