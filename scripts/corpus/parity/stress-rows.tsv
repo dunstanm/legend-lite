@@ -930,7 +930,7 @@ stress::DMD_TreasuryTransaction / DMD_TreasuryTransaction_suite / expected_rows	
 stress::DMD_TrialBalance / DMD_TrialBalance_suite / expected_rows	same	same		b10-scope-block b6-primarykey q-projection u1-densemapping-respelling
 stress::DMD_VariationMargin / DMD_VariationMargin_suite / expected_rows	same	same		b10-scope-block b6-primarykey q-projection u1-densemapping-respelling
 stress::DMF_Account / DMF_Account_suite / expected_rows	same	same		q-projection
-stress::DMF_AccountingRule / DMF_AccountingRule_suite / expected_rows	same	same		q-projection v8-execution-environment-by-key
+stress::DMF_AccountingRule / DMF_AccountingRule_suite / expected_rows	same	same		q-projection
 stress::DMF_AccrualSchedule / DMF_AccrualSchedule_suite / expected_rows	same	same		q-projection
 stress::DMF_Agreement / DMF_Agreement_suite / expected_rows	same	same		q-projection
 stress::DMF_AuditTrail / DMF_AuditTrail_suite / expected_rows	same	same		q-projection
@@ -941,7 +941,7 @@ stress::DMF_CCPMarginCall / DMF_CCPMarginCall_suite / expected_rows	same	same		q
 stress::DMF_CashFlow / DMF_CashFlow_suite / expected_rows	same	same		q-projection
 stress::DMF_CashForecast / DMF_CashForecast_suite / expected_rows	same	same		q-projection
 stress::DMF_Classification / DMF_Classification_suite / expected_rows	same	same		q-projection
-stress::DMF_ClearedTrade / DMF_ClearedTrade_suite / expected_rows	same	same		q-projection v8-execution-environment-by-key
+stress::DMF_ClearedTrade / DMF_ClearedTrade_suite / expected_rows	same	same		q-projection
 stress::DMF_ClearingFee / DMF_ClearingFee_suite / expected_rows	same	same		q-projection
 stress::DMF_ClearingHouse / DMF_ClearingHouse_suite / expected_rows	same	same		q-projection
 stress::DMF_ClearingMember / DMF_ClearingMember_suite / expected_rows	same	same		q-projection
@@ -970,7 +970,7 @@ stress::DMF_ImpliedVolPoint / DMF_ImpliedVolPoint_suite / expected_rows	same	sam
 stress::DMF_IncomeStatement / DMF_IncomeStatement_suite / expected_rows	same	same		q-projection
 stress::DMF_InitialMargin / DMF_InitialMargin_suite / expected_rows	same	same		q-projection
 stress::DMF_IntercompanyLoan / DMF_IntercompanyLoan_suite / expected_rows	same	same		q-projection
-stress::DMF_JournalEntry / DMF_JournalEntry_suite / expected_rows	same	same		q-projection v8-execution-environment-by-key
+stress::DMF_JournalEntry / DMF_JournalEntry_suite / expected_rows	same	same		q-projection
 stress::DMF_KYCRecord / DMF_KYCRecord_suite / expected_rows	same	same		q-projection
 stress::DMF_LegalEntity / DMF_LegalEntity_suite / expected_rows	same	same		b6-primarykey q-projection
 stress::DMF_LiquidityPool / DMF_LiquidityPool_suite / expected_rows	same	same		q-projection
@@ -1545,7 +1545,7 @@ stress::DSDeep_TradeCaptureEntitlement / DSDeep_TradeCaptureEntitlement_suite / 
 stress::DSDeep_TradeCorrection / DSDeep_TradeCorrection_suite / expected_rows	same	same		b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter
 stress::DSDeep_TradeException / DSDeep_TradeException_suite / expected_rows	same	same		b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter
 stress::DSDeep_TradeLifecycleEvent / DSDeep_TradeLifecycleEvent_suite / expected_rows	same	same		b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter
-stress::DSDeep_TradeReport / DSDeep_TradeReport_suite / expected_rows	same	same		b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter t8-mapping-test-suite v8-a-query-s-own-runtime
+stress::DSDeep_TradeReport / DSDeep_TradeReport_suite / expected_rows	same	same		b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter t8-mapping-test-suite
 stress::DSDeep_TradeReportStatus / DSDeep_TradeReportStatus_suite / expected_rows	same	same		b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter
 stress::DSDeep_Trader / DSDeep_Trader_suite / expected_rows	same	same		b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter
 stress::DSDeep_TransactionCost / DSDeep_TransactionCost_suite / expected_rows	same	same		b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter
@@ -1901,7 +1901,7 @@ stress::DSGroup_RiskAppetiteMetric / DSGroup_RiskAppetiteMetric_suite / expected
 stress::DSGroup_RiskFreePrincipalCross / DSGroup_RiskFreePrincipalCross_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-groupby q-navigation-depth-3 q-projection q-query-filter
 stress::DSGroup_RunOffEntity / DSGroup_RunOffEntity_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-groupby q-navigation-depth-3 q-projection q-query-filter
 stress::DSGroup_SafekeepingFee / DSGroup_SafekeepingFee_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-groupby q-navigation-depth-3 q-projection q-query-filter
-stress::DSGroup_SalesCredit / DSGroup_SalesCredit_suite / expected_rows	same	same		b2-filter d6-filter q-groupby q-navigation-depth-3 q-projection q-query-filter t8-mapping-test-suite v8-a-query-s-own-runtime
+stress::DSGroup_SalesCredit / DSGroup_SalesCredit_suite / expected_rows	same	same		b2-filter d6-filter q-groupby q-navigation-depth-3 q-projection q-query-filter t8-mapping-test-suite
 stress::DSGroup_ScheduleAmendment / DSGroup_ScheduleAmendment_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-groupby q-navigation-depth-3 q-projection q-query-filter
 stress::DSGroup_SeagullStructure / DSGroup_SeagullStructure_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-groupby q-navigation-depth-3 q-projection q-query-filter
 stress::DSGroup_SectorConcentrationLimit / DSGroup_SectorConcentrationLimit_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-groupby q-navigation-depth-3 q-projection q-query-filter
@@ -3656,12 +3656,12 @@ stress::D_TransactionCostDense / D_TransactionCostDense_suite / expected_rows	sa
 stress::D_VolatilitySurfaceDense / D_VolatilitySurfaceDense_suite / expected_rows	same	same		b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter
 stress::E0_ExecutedByQuery / E0_ExecutedByQuery_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
 stress::E1_ExecutedByMapping / E1_ExecutedByMapping_suite / expected_rows	same	same		a5-enum-transformer b2-filter b6-primarykey d6-filter q-projection t8-mapping-test-suite
-stress::EE_DMF_AccountingRule / EE_DMF_AccountingRule_suite / expected_rows_DENSE	same	same		
-stress::EE_DMF_AccountingRule / EE_DMF_AccountingRule_suite / expected_rows_FLAT	same	same		
-stress::EE_DMF_ClearedTrade / EE_DMF_ClearedTrade_suite / expected_rows_DENSE	same	same		
-stress::EE_DMF_ClearedTrade / EE_DMF_ClearedTrade_suite / expected_rows_FLAT	same	same		
-stress::EE_DMF_JournalEntry / EE_DMF_JournalEntry_suite / expected_rows_DENSE	same	same		
-stress::EE_DMF_JournalEntry / EE_DMF_JournalEntry_suite / expected_rows_FLAT	same	same		
+stress::EE_DMF_AccountingRule / EE_DMF_AccountingRule_suite / expected_rows_DENSE	same	same		q-projection q1-parameter-1 v8-execution-environment-by-key
+stress::EE_DMF_AccountingRule / EE_DMF_AccountingRule_suite / expected_rows_FLAT	same	same		q-projection q1-parameter-1 v8-execution-environment-by-key
+stress::EE_DMF_ClearedTrade / EE_DMF_ClearedTrade_suite / expected_rows_DENSE	same	same		q-projection q1-parameter-1 v8-execution-environment-by-key
+stress::EE_DMF_ClearedTrade / EE_DMF_ClearedTrade_suite / expected_rows_FLAT	same	same		q-projection q1-parameter-1 v8-execution-environment-by-key
+stress::EE_DMF_JournalEntry / EE_DMF_JournalEntry_suite / expected_rows_DENSE	same	same		q-projection q1-parameter-1 v8-execution-environment-by-key
+stress::EE_DMF_JournalEntry / EE_DMF_JournalEntry_suite / expected_rows_FLAT	same	same		q-projection q1-parameter-1 v8-execution-environment-by-key
 stress::EMPX_All / EMPX_All_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection q-qualified-property
 stress::EMPX_CertifiedAlgorithmDeveloper / EMPX_CertifiedAlgorithmDeveloper_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
 stress::EMPX_CertifiedTrader / EMPX_CertifiedTrader_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
@@ -3892,8 +3892,8 @@ stress::FXXX_ReverseKnockIn / FXXX_ReverseKnockIn_suite / expected_rows	same	sam
 stress::FXXX_SeagullStructure / FXXX_SeagullStructure_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
 stress::FXXX_TargetRedemptionForward / FXXX_TargetRedemptionForward_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
 stress::FXXX_WindowBarrierOption / FXXX_WindowBarrierOption_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
-stress::G0_TradeTree / G0_TradeTree_suite / expected_rows	same	same		b2-filter d6-filter q-graph-fetch t8-mapping-test-suite v8-a-query-s-own-runtime
-stress::G1_UnionTree / G1_UnionTree_suite / expected_rows	same	same		b6-primarykey e6-operation-union q-graph-fetch t8-mapping-test-suite v8-a-query-s-own-runtime
+stress::G0_TradeTree / G0_TradeTree_suite / expected_rows	same	same		b2-filter d6-filter q-graph-fetch t8-mapping-test-suite
+stress::G1_UnionTree / G1_UnionTree_suite / expected_rows	same	same		b6-primarykey e6-operation-union q-graph-fetch t8-mapping-test-suite
 stress::G2_MilestonedTree / G2_MilestonedTree_suite / expected_rows	same	same		b6-primarykey composite-pk milestoning q-graph-fetch q-milestoned-as-of t8-mapping-test-suite
 stress::G3_UnionTreeWithEnum / G3_UnionTreeWithEnum_suite / expected_rows	F10	same		a5-enum-transformer b6-primarykey e6-operation-union q-graph-fetch
 stress::GG_AccountingRuleTree / GG_AccountingRuleTree_suite / expected_rows	same	same		q-graph-fetch
@@ -5127,14 +5127,14 @@ stress::OJT_NoLabelInner / OJT_NoLabelInner_suite / expected_rows	same	same		b2-
 stress::OJT_NoLabelMixed / OJT_NoLabelMixed_suite / expected_rows	same	same		b2-filter b3-filter-via-join d6-filter o9-filter-through-an-inner-join o9-filter-through-an-outer-join q-projection
 stress::OJT_NoLabelOuter / OJT_NoLabelOuter_suite / expected_rows	same	same		b2-filter b3-filter-via-join d6-filter o9-filter-through-an-outer-join q-projection
 stress::OJT_NoLabelPlain / OJT_NoLabelPlain_suite / expected_rows	same	same		b2-filter b3-filter-via-join d6-filter o9-filter-through-an-untyped-join q-projection
-stress::OR_DSDeep_TradeReport / OR_DSDeep_TradeReport_suite / expected_rows	same	same		
-stress::OR_DSGroup_SalesCredit / OR_DSGroup_SalesCredit_suite / expected_rows	same	same		
-stress::OR_G0_TradeTree / OR_G0_TradeTree_suite / expected_rows	same	same		
-stress::OR_G1_UnionTree / OR_G1_UnionTree_suite / expected_rows	same	same		
-stress::OR_Q0_TradeInstrSectorCptyTraderBook / OR_Q0_TradeInstrSectorCptyTraderBook_suite / expected_rows	same	same		
-stress::OR_Q10_TradeFilterSortLimit / OR_Q10_TradeFilterSortLimit_suite / expected_rows	same	same		
-stress::OR_RMR_Deals / OR_RMR_Deals_suite / expected_rows	same	same		
-stress::OR_VT_Extend / OR_VT_Extend_suite / expected_rows	same	same		
+stress::OR_DSDeep_TradeReport / OR_DSDeep_TradeReport_suite / expected_rows	same	same		b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter v8-a-query-s-own-runtime
+stress::OR_DSGroup_SalesCredit / OR_DSGroup_SalesCredit_suite / expected_rows	same	same		b2-filter d6-filter q-groupby q-navigation-depth-3 q-projection q-query-filter v8-a-query-s-own-runtime
+stress::OR_G0_TradeTree / OR_G0_TradeTree_suite / expected_rows	same	same		b2-filter d6-filter q-graph-fetch v8-a-query-s-own-runtime
+stress::OR_G1_UnionTree / OR_G1_UnionTree_suite / expected_rows	same	same		b6-primarykey e6-operation-union q-graph-fetch v8-a-query-s-own-runtime
+stress::OR_Q0_TradeInstrSectorCptyTraderBook / OR_Q0_TradeInstrSectorCptyTraderBook_suite / expected_rows	same	same		a5-enum-transformer b2-filter d6-filter q-navigation-depth-3 q-projection v8-a-query-s-own-runtime
+stress::OR_Q10_TradeFilterSortLimit / OR_Q10_TradeFilterSortLimit_suite / expected_rows	same	same		a5-enum-transformer b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter v8-a-query-s-own-runtime
+stress::OR_RMR_Deals / OR_RMR_Deals_suite / expected_rows	same	same		q-projection v8-a-query-s-own-runtime
+stress::OR_VT_Extend / OR_VT_Extend_suite / expected_rows	same	same		q-projection q4-tds-extend v8-a-query-s-own-runtime
 stress::OT0_TradeBook / OT0_TradeBook_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection q-qualified-property
 stress::OT1_SwapLegs / OT1_SwapLegs_suite / expected_rows	same	same		a10-src-tgt-ids b6-primarykey q-projection
 stress::OT2_NotionalByAssetClass / OT2_NotionalByAssetClass_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection
@@ -5305,8 +5305,8 @@ stress::PRXX_ShareIssuanceAuthority / PRXX_ShareIssuanceAuthority_suite / expect
 stress::PRXX_ShareholderProposal / PRXX_ShareholderProposal_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
 stress::PRXX_SplitVoteInstruction / PRXX_SplitVoteInstruction_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
 stress::PRXX_VoteConfirmationItem / PRXX_VoteConfirmationItem_suite / expected_rows	same	same		b2-filter b9-extends-id d6-filter q-derived-property q-projection q-qualified-property
-stress::Q0_TradeInstrSectorCptyTraderBook / Q0_TradeInstrSectorCptyTraderBook_suite / expected_rows	same	same		a5-enum-transformer b2-filter d6-filter q-navigation-depth-3 q-projection t8-mapping-test-suite v8-a-query-s-own-runtime
-stress::Q10_TradeFilterSortLimit / Q10_TradeFilterSortLimit_suite / expected_rows	same	same		a5-enum-transformer b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter t8-mapping-test-suite v8-a-query-s-own-runtime
+stress::Q0_TradeInstrSectorCptyTraderBook / Q0_TradeInstrSectorCptyTraderBook_suite / expected_rows	same	same		a5-enum-transformer b2-filter d6-filter q-navigation-depth-3 q-projection t8-mapping-test-suite
+stress::Q10_TradeFilterSortLimit / Q10_TradeFilterSortLimit_suite / expected_rows	same	same		a5-enum-transformer b2-filter d6-filter q-navigation-depth-3 q-projection q-query-filter t8-mapping-test-suite
 stress::Q11_TradeMonster9Joins / Q11_TradeMonster9Joins_suite / expected_rows	same	same		a5-enum-transformer b2-filter d6-filter q-navigation-depth-3 q-projection t8-mapping-test-suite
 stress::Q1_TradeBookDeskInstrTrader / Q1_TradeBookDeskInstrTrader_suite / expected_rows	same	same		a5-enum-transformer b2-filter d6-filter q-navigation-depth-3 q-projection t8-mapping-test-suite
 stress::Q2_PnLBookDeskTrader / Q2_PnLBookDeskTrader_suite / expected_rows	same	same		b2-filter d6-filter q-navigation-depth-3 q-projection t8-mapping-test-suite
@@ -5450,7 +5450,7 @@ stress::RMR_DealBooks / RMR_DealBooks_suite / expected_rows	same	same		q-project
 stress::RMR_DealDesk / RMR_DealDesk_suite / expected_rows	same	same		a10-src-tgt-ids b2-filter d6-filter q-projection
 stress::RMR_DealDeskTop / RMR_DealDeskTop_suite / expected_rows	same	same		a10-src-tgt-ids b2-filter d6-filter q-projection t8-equalto-assertion t8-several-assertions-in-a-test t8-several-tests-in-a-suite
 stress::RMR_DealDeskTop / RMR_DealDeskTop_suite / in_order	same	same		a10-src-tgt-ids b2-filter d6-filter q-projection t8-equalto-assertion t8-several-assertions-in-a-test t8-several-tests-in-a-suite
-stress::RMR_Deals / RMR_Deals_suite / expected_rows	same	same		q-projection t8-mapping-test-suite v8-a-query-s-own-runtime
+stress::RMR_Deals / RMR_Deals_suite / expected_rows	same	same		q-projection t8-mapping-test-suite
 stress::RMR_DealsLarge / RMR_DealsLarge_suite / expected_rows	same	same		q-projection q-query-filter
 stress::RMR_DealsTop / RMR_DealsTop_suite / expected_rows	same	same		q-projection t8-equalto-assertion t8-several-assertions-in-a-test t8-several-tests-in-a-suite
 stress::RMR_DealsTop / RMR_DealsTop_suite / in_order	same	same		q-projection t8-equalto-assertion t8-several-assertions-in-a-test t8-several-tests-in-a-suite
@@ -6994,7 +6994,7 @@ stress::VT_Concatenate / VT_Concatenate_suite / expected_rows	same	same		q-proje
 stress::VT_DenseRank / VT_DenseRank_suite / expected_rows	same	same		q-projection q4-tds-olapgroupby
 stress::VT_Distinct / VT_Distinct_suite / expected_rows	same	same		q-projection q4-tds-restrict-rename-distinct
 stress::VT_Drop / VT_Drop_suite / expected_rows	same	same		q-projection q4-tds-ordinal
-stress::VT_Extend / VT_Extend_suite / expected_rows	same	same		q-projection q4-tds-extend t8-mapping-test-suite v8-a-query-s-own-runtime
+stress::VT_Extend / VT_Extend_suite / expected_rows	same	same		q-projection q4-tds-extend t8-mapping-test-suite
 stress::VT_ExtendString / VT_ExtendString_suite / expected_rows	F37	wrong	a value differs	q-projection q4-tds-extend
 stress::VT_JoinInner / VT_JoinInner_suite / expected_rows	same	same		q-projection q4-tds-join
 stress::VT_JoinLeft / VT_JoinLeft_suite / expected_rows	same	same		q-projection q4-tds-join
