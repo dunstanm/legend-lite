@@ -169,40 +169,12 @@ public interface ModelContext extends StoreLookups {
         return com.legend.model.IngestDefinition.isView(dataset, read -> ingestMakes(read.database(), read.name()));
     }
 
-    /** Whether an ingest makes the table {@code name} ({@code T} or {@code SCHEMA.T}) as a read of {@code database}
-     *  finds it: a dataset of its own, a view among them, or of a store it includes. */
-    default boolean ingestMakes(String database, String name) {
-        return ingestMakes(database, name, this::findIngest);
-    }
-
-    /** The materialized view a read of {@code table} ({@code VIEW}, or {@code SCHEMA.VIEW}) of {@code database} finds:
-     *  the database's own where it is an ingest, else one of the stores it includes, in order. The model keeps no table
-     *  for a view, whose columns are its function's. */
+    /** The materialized view a read of {@code table} ({@code VIEW}, or {@code SCHEMA.VIEW}) of {@code database} names:
+     *  the dataset of the store that has the name ({@code StoreLookups.findDatasetOwner}, the one order a name is looked
+     *  up in), where that is an ingest's view. The model keeps no table for a view, whose columns are its function's. */
     default Optional<com.legend.model.IngestDefinition.View> findIngestView(String database, String table) {
-        return Optional.ofNullable(ingestView(database, table, new java.util.HashSet<>()));
-    }
-
-    private com.legend.model.IngestDefinition.@com.legend.base.Nullable View ingestView(String database, String table,
-            java.util.Set<String> seen) {
-        if (!seen.add(database)) {
-            return null;
-        }
-        com.legend.model.IngestDefinition ingest = findIngest(database).orElse(null);
-        if (ingest != null) {
-            for (com.legend.protocol.Protocol.PIngestDataset d : ingest.ingest().datasets()) {
-                com.legend.model.IngestDefinition.View view = new com.legend.model.IngestDefinition.View(ingest, d);
-                if (isView(d) && view.named(table)) {
-                    return view;
-                }
-            }
-        }
-        for (String included : findDatabase(database).map(d -> d.includes()).orElse(java.util.List.of())) {
-            com.legend.model.IngestDefinition.View view = ingestView(included, table, seen);
-            if (view != null) {
-                return view;
-            }
-        }
-        return null;
+        return findDatasetOwner(database, table).flatMap(this::findIngest).flatMap(ingest -> ingest.dataset(table)
+                .filter(this::isView).map(d -> new com.legend.model.IngestDefinition.View(ingest, d)));
     }
 
     /** The {@code ###Lakehouse} deployment for {@code fqn}, if present &mdash; what an environment lands, from where,

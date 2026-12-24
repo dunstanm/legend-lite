@@ -106,35 +106,17 @@ public final class DataProducts {
         return tables;
     }
 
-    /** The dataset {@code table} ({@code T}, or {@code SCHEMA.T}) of {@code database} is; null where no ingest makes the
-     *  table. */
+    /** The dataset {@code table} ({@code T}, or {@code SCHEMA.T}) of {@code database} is, a materialized view among
+     *  them, which has no table in the model; null where no ingest makes the table. */
     static @com.legend.base.Nullable Dataset datasetOf(ModelContext ctx, String database, String table) {
-        String owner = ownerOf(ctx, database, table, new HashSet<>());
-        if (owner == null) {
-            // a materialized view is a dataset with no table in the model: its columns are its function's
-            return ctx.findIngestView(database, table).map(v -> new Dataset(v.ingest().qualifiedName(),
-                    v.dataset().name())).orElse(null);
-        }
-        return ctx.findIngest(owner).isEmpty() ? null
-                : new Dataset(owner, ctx.findOwnTableDefinition(owner, table).orElseThrow().name());
+        String owner = ownerOf(ctx, database, table);
+        return owner == null ? null : ctx.findIngest(owner).flatMap(ingest -> ingest.dataset(table)).map(d ->
+                new Dataset(owner, d.name())).orElse(null);
     }
 
-    /** The database that declares {@code table}, as a read of {@code database} finds it: its own table first, then its
-     *  includes' in order; null where none does. */
-    static @com.legend.base.Nullable String ownerOf(ModelContext ctx, String database, String table, Set<String> seen) {
-        if (!seen.add(database)) {
-            return null;
-        }
-        if (ctx.findOwnTableDefinition(database, table).isPresent()) {
-            return database;
-        }
-        for (String included : ctx.findDatabase(database).map(d -> d.includes()).orElse(List.of())) {
-            String owner = ownerOf(ctx, included, table, seen);
-            if (owner != null) {
-                return owner;
-            }
-        }
-        return null;
+    /** The store that has {@code table}, as a read of {@code database} finds it; null where none does. */
+    static @com.legend.base.Nullable String ownerOf(ModelContext ctx, String database, String table) {
+        return ctx.findDatasetOwner(database, table).orElse(null);
     }
 
     /** {@code table} of {@code database} added to what is read: the dataset it is, or a table no ingest makes. */

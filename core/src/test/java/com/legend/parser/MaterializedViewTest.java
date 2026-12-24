@@ -232,8 +232,7 @@ class MaterializedViewTest {
             assertTrue(ctx.findIngestView("m::Over", "V").isPresent(), model);
             assertFalse(ctx.findOwnTableDefinition("m::Over", "V").isPresent(), model);
             assertEquals(List.of(), Compiler.compileErrors(model), model);
-            assertEquals(List.of("SYMBOL", "BID"), com.legend.compiler.element.type.Type.relationSchema(Compiler.query(ctx,
-                    "|#I{m::Over.V}#").resultType().type()).columns().stream().map(c -> c.name()).toList(), model);
+            assertEquals(List.of("SYMBOL", "BID"), names(ctx, "|#I{m::Over.V}#"), model);
         }
         String raw = "###Relational\nDatabase m::Raw ( Table QUOTE (SYMBOL VARCHAR(12) PRIMARY KEY) )\n"
                 + "Database m::DB ( include m::Raw include Ingest m::Feed )\n";
@@ -255,6 +254,55 @@ class MaterializedViewTest {
                 "|#I{m::Views.V}#").resultType());
         assertTrue(String.valueOf(e.getMessage()).contains("#I{m::Feed.QUOTE|incoming}# reads the batches an incremental"
                 + " materialized view has not read yet"), e.getMessage());
+    }
+
+    /** A name is looked up in one order, a view found where a table of its ingest would be: a store that reaches a view
+     *  through one store it includes, and a table of the same name through a later one, reads the view, whoever asks; and
+     *  the table where the two are the other way round. */
+    @Test
+    void aViewIsFoundWhereATableOfItsIngestWouldBe() {
+        String ingests = """
+                ###Lakehouse
+                Ingest t::Feed Delta<CSV> writeMode=AppendOnly [ Q( ID: Varchar(20)[1], BID: BigInt ); ]
+                Ingest t::A Delta<CSV> writeMode=AppendOnly [ X( |#I{t::Feed.Q}# ) writeMode=AppendOnly; ]
+                Ingest t::W
+                [
+                  V( |#>{t::DB.X}# ) writeMode=AppendOnly;
+                  F( |#>{t::DB.X}#->filter(r|1 == 1) ) writeMode=AppendOnly;
+                ]
+                """;
+        String viewFirst = ingests + """
+                ###Relational
+                Database t::Raw ( Table X ( RAWCOL VARCHAR(12) PRIMARY KEY ) )
+                Database t::Mid ( include Ingest t::A )
+                Database t::DB ( include t::Mid include t::Raw )
+                """;
+        ModelContext view = Compiler.compileModel(viewFirst);
+        assertEquals(List.of(), Compiler.compileErrors(viewFirst));
+        assertEquals("t::A", view.findDatasetOwner("t::DB", "X").orElseThrow());
+        assertTrue(view.findIngestView("t::DB", "X").isPresent());
+        assertFalse(view.findTable("t::DB", "X").isPresent(), "a mapping, or any reader of a table, finds none");
+        assertTrue(view.findIngestView("t::W", "V").isPresent());
+        for (String read : List.of("|#>{t::DB.X}#", "|#I{t::W.V}#", "|#I{t::W.F}#")) {
+            assertEquals(List.of("ID", "BID"), names(view, read), read);
+        }
+        String tableFirst = viewFirst.replace("include t::Mid include t::Raw", "include t::Raw include t::Mid");
+        ModelContext table = Compiler.compileModel(tableFirst);
+        assertEquals("t::Raw", table.findDatasetOwner("t::DB", "X").orElseThrow());
+        assertFalse(table.findIngestView("t::DB", "X").isPresent());
+        assertFalse(table.findIngestView("t::W", "V").isPresent(), "a plain read of a store's table");
+        for (String read : List.of("|#>{t::DB.X}#", "|#I{t::W.V}#")) {
+            assertEquals(List.of("RAWCOL"), names(table, read), read);
+        }
+        assertEquals(List.of("the view t::W.F's function reads the table 'X' of t::DB, which no ingest makes: a view reads"
+                + " datasets, and a dataset read straight from a store's table is a plain read of it, |#>{db.table}#"),
+                Compiler.compileErrors(tableFirst));
+    }
+
+    /** The names of the columns {@code query} answers. */
+    private static List<String> names(ModelContext ctx, String query) {
+        return com.legend.compiler.element.type.Type.relationSchema(Compiler.query(ctx, query).resultType().type())
+                .columns().stream().map(c -> c.name()).toList();
     }
 
     /** A dataset made by a plain read of a store's own table is what it was: a pull or a stream, its columns the

@@ -63,7 +63,12 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
     /** Whether a read of {@code table} ({@code D}, or {@code SCHEMA.D}) of this ingest names one of its datasets, a view
      *  among them: by what the ingest declares, whether or not its database is made yet. */
     public boolean makes(String table) {
-        return ingest.datasets().stream().anyMatch(d -> names(d, table));
+        return dataset(table).isPresent();
+    }
+
+    /** The dataset a read of {@code table} ({@code D}, or {@code SCHEMA.D}) of this ingest names. */
+    public Optional<Protocol.PIngestDataset> dataset(String table) {
+        return ingest.datasets().stream().filter(d -> names(d, table)).findFirst();
     }
 
     private boolean names(Protocol.PIngestDataset d, String table) {

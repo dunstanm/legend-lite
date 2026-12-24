@@ -89,15 +89,12 @@ final class TableReferenceChecker {
     }
 
     /** The materialized view of an ingest that {@code named} reads, which has no table in the model since its columns
-     *  are its function's ({@link ViewReads}); null where it reads a table, a relational view, or nothing the model
-     *  has. */
+     *  are its function's ({@link ViewReads}): found where a table of its ingest would be, in the one order a read's
+     *  name is looked up in ({@code StoreLookups.findDatasetOwner}). Null where the name is a table's, a relational
+     *  view's, or nothing the model has. */
     static com.legend.model.IngestDefinition.@com.legend.base.Nullable View view(
             com.legend.compiler.element.ModelContext model, Named named) {
-        if (model.findTable(named.database(), named.resolved()).isPresent()
-                || model.findViewFunction(named.database(), named.carried()).isPresent()) {
-            return null;
-        }
-        return model.findIngestView(named.database(), named.carried()).orElse(null);
+        return model.findIngestView(named.database(), named.resolved()).orElse(null);
     }
 
     /** {@code named} typed as a read of the table, or of the relational view, the model has by that name. */
