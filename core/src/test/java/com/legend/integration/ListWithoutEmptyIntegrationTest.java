@@ -99,4 +99,25 @@ class ListWithoutEmptyIntegrationTest {
         answers("b", null, twice + "->first()");
         answers("a", null, twice + "->last()");
     }
+
+    @Test
+    @DisplayName("a list ordered by a key, thinned or added to keeps no empty")
+    void orderedAndThinned() {
+        answers("b", null, HOPS + "->sortBy(x|$x)->last()");
+        answers("b", null, HOPS + "->sortByReversed(x|$x)->first()");
+        answers("b", null, HOPS + "->removeDuplicates()->first()");
+        answers("b", null, HOPS + "->distinct()->first()");
+        answers("b", null, HOPS + "->removeDuplicatesBy(x|$x)->first()");
+        answers("b", "z", HOPS + "->add('z')->first()");
+        answers("a", "z", HOPS + "->add('z')->take(2)->last()");
+    }
+
+    @Test
+    @DisplayName("a list of variants holds none for an absent member")
+    void variants() {
+        String members = "$d.DOC->get('legs')->toMany(@meta::pure::metamodel::variant::Variant)->map(l|$l->get('hop'))";
+        answers("b", null, members + "->first()->to(@String)");
+        answers("a", null, members + "->last()->to(@String)");
+        answers(false, true, members + "->isEmpty()");
+    }
 }

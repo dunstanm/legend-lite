@@ -1095,6 +1095,16 @@ public class SQLite extends AnsiSqlRenderer {
         return changed ? body.withChildren(mapped) : body;
     }
 
+    /** A list of Variants holds an empty as a JSON null, which reads as its text. */
+    @Override
+    protected SqlWriter compactList(SqlWriter writer, SqlExpr.CompactList cl, int parentPrec) {
+        if (listElement(cl.list()) != SqlType.Scalar.JSON) {
+            return super.compactList(writer, cl, parentPrec);
+        }
+        return writer.piece(overElements(cl.list(), "x", "__o", null, w -> w.append("json(" + param("x") + ")"),
+                w -> w.append(param("x") + " <> 'null'")));
+    }
+
     /** {@code (SELECT json_group_array(select ORDER BY o) FROM elements [WHERE where])}, NULL for a NULL list: the
      *  elements kept in list order. */
     private SqlWriter.Piece overElements(SqlExpr xs, String e, String o, @com.legend.base.Nullable String i,

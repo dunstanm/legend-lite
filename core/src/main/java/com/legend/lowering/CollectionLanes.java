@@ -323,9 +323,10 @@ final class CollectionLanes {
                                 instanceof com.legend.compiler.element.type.Multiplicity.Bounded b
                         && b.lower() == 0 && b.upper() != null && b.upper() <= 1 && valueLane(inner);
             }
-            // what orders or joins the elements it is given keeps their slots
+            // what orders, joins or thins the elements it is given keeps their slots
             case com.legend.compiler.spec.typed.TypedNativeCall call when KEEPS_SLOTS.contains(call.callee().id()) ->
                     call.args().stream().anyMatch(CollectionLanes::buildsEmptySlots);
+            case com.legend.compiler.spec.typed.TypedSortBy sorted -> buildsEmptySlots(sorted.source());
             case com.legend.compiler.spec.typed.TypedConcatenate both -> buildsEmptySlots(both.left())
                     || buildsEmptySlots(both.right());
             default -> false;
@@ -335,7 +336,10 @@ final class CollectionLanes {
     private static final java.util.Set<com.legend.model.FunctionId> KEEPS_SLOTS =
             java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(com.legend.model.FunctionId.all(
                     com.legend.builtin.Pure.AT_COLLECTION_SORT, com.legend.builtin.Pure.AT_COLLECTION_REVERSE,
-                    com.legend.builtin.Pure.AT_COLLECTION_CONCATENATE)));
+                    com.legend.builtin.Pure.AT_COLLECTION_CONCATENATE, com.legend.builtin.Pure.AT_COLLECTION_ADD,
+                    com.legend.builtin.Pure.AT_COLLECTION_SORT_BY, com.legend.builtin.Pure.AT_COLLECTION_SORT_BY_REVERSED,
+                    com.legend.builtin.Pure.AT_COLLECTION_DISTINCT, com.legend.builtin.Pure.AT_COLLECTION_REMOVE_DUPLICATES,
+                    com.legend.builtin.Pure.AT_COLLECTION_REMOVE_DUPLICATES_BY)));
 
     /** {@code lowered}, the list {@code list} lowers to, with its empty slots dropped where the query's text shows it is
      *  built with some ({@link #buildsEmptySlots}): what every reader of a list by position, or of its emptiness, reads.

@@ -8,8 +8,9 @@ that NULL as an element: over hops `b`, `a` and an absent one, `last()` was empt
 and `map` were right.
 
 **What changed.** Each reads its list through one helper, `CollectionLanes.withoutEmptySlots`, which drops the NULLs where
-the query's text shows the list is built with some; no other statement grows. It now sees them through a `sort`, a
-`reverse`, a `concatenate` and a `map` that answers lists.
+the query's text shows the list is built with some; no other statement grows. It now sees them through a `sort`,
+`sortBy`, `reverse`, `concatenate`, `add`, `distinct` and `removeDuplicates`, and a `map` that answers lists. On SQLite,
+where a list of Variants holds an absent one as a JSON null, that null is dropped too.
 
 **What is left,** each a longer statement, which the SQL size pins do not allow without the owner's word:
 
