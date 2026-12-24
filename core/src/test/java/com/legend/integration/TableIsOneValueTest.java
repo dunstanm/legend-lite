@@ -114,6 +114,28 @@ class TableIsOneValueTest {
         }
     }
 
+    /** A query an {@code execute} runs is read once by itself and again where it stands: its rows' picks stay rows'. */
+    @Test
+    void itsRowsPicksStayRowsInAQueryThatIsExecuted() {
+        String model = MODEL + GENERIC + """
+                function nd::row(): meta::pure::tds::TDSRow[1] { nd::Deal.all()->project([d|$d.k], ['k']).rows->toOne() }
+                function nd::query(): meta::pure::metamodel::function::FunctionDefinition<{->Any[*]}>[1] { {|nd::Deal.all()->project([d|$d.k], ['k']).rows->toOne()} }
+                """;
+        String run = ", nd::M, nd::RT.runtimeValue, []).values";
+        for (String table : TABLES) {
+            for (String several : List.of("execute(|" + table + ".rows->toOne()" + run, "execute(|" + table + ".rows->nd::one()" + run,
+                    "{|let r = execute(|" + table + ".rows->toOne()" + run + "; $r;}", "execute(|nd::row()" + run,
+                    "execute(nd::query()" + run)) {
+                RuntimeException raised = assertThrows(RuntimeException.class, () -> rows(model, several), several);
+                assertTrue(raised.getMessage().contains("to multiplicity [1]"), raised.getMessage());
+            }
+            assertEquals("[[a], [b], [c]]", rows(model, "execute(|" + table + "->toOne()" + run), table);
+            assertThrows(com.legend.error.NotImplementedException.class,
+                    () -> rows(model, "execute(|" + table + ".rows->last()" + run), table);
+            assertEquals("[[b]]", rows(model, "execute(|" + table + ".rows->at(1)" + run), table);
+        }
+    }
+
     /** The call reads the same wherever its table and its place become known: written in a generic function, or with
      *  the place held in a let. */
     @Test

@@ -3,13 +3,16 @@
 
 package com.legend.integration;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.legend.exec.Sessions;
+import com.legend.testbackend.Fixture;
 import com.legend.testbackend.StorelessRuntime;
 import com.legend.testbackend.TestBackend;
 import com.legend.testing.LaneFloor;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -36,5 +39,48 @@ class RelationToOneGuardEdgeTest {
             assertTrue(words.contains("Cannot cast a collection of size " + com.legend.result.RaiseWords.COMPUTED + " to"),
                     query + " at the edge: " + words);
         }
+    }
+
+    private static final String MODEL = """
+            ###Pure
+            Class nd::Deal { k: String[1]; }
+            ###Relational
+            Database nd::DB ( Table T ( K VARCHAR(8) PRIMARY KEY ) )
+            ###Mapping
+            Mapping nd::M ( nd::Deal: Relational { ~mainTable [nd::DB]T k: [nd::DB]T.K } )
+            ###Connection
+            RelationalDatabaseConnection nd::Conn { store: nd::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            ###Runtime
+            Runtime nd::RT { mappings: [ nd::M ]; connections: [ nd::DB: [ env: nd::Conn ] ]; }
+            """;
+
+    /** An upstream's code writes its own {@code toOne()} inside a store query, which is a {@code toOne()} still. */
+    @Test
+    @DisplayName("D2 at the edge: the toOne() of a stored table is the table, and its rows' in an executed query is one row")
+    void aStoredTablesOwnIsTheTable() throws Exception {
+        TestBackend backend = LaneFloor.backend();
+        try (Sessions.Session session = backend.openSession(com.legend.edge.PureText.ENGINE_CONNECTION_DATA)) {
+            try (Fixture seed = Fixture.on(session)) {
+                seed.seed(com.legend.Compiler.parseModel(MODEL).elements(),
+                        java.util.Map.of("T", List.of(List.of("a"), List.of("b"), List.of("c"))));
+            }
+            for (String table : List.of("nd::Deal.all()->project([d|$d.k], ['k'])", "nd::Deal.all()->project(~[k: d|$d.k])")) {
+                assertEquals("[[a], [b], [c]]", rows(table + "->toOne()", session), table);
+                assertEquals("[[a], [b], [c]]", rows(table + "->first()->toOne()", session), table);
+            }
+            // and in the query a test body executes, which is read once by itself and again in the body
+            String executed = "{|let r = execute(|nd::Deal.all()->project([d|$d.k], ['k'])%s, nd::M, nd::RT.runtimeValue, []);"
+                    + " assertSize($r.values->at(0).rows, 3);}";
+            assertTrue(com.legend.testing.EdgeProgram.run(MODEL, executed.formatted("->toOne()"), "nd::RT", session).passed());
+            String words = com.legend.edge.PureMessages.compile(assertThrows(Exception.class, () -> com.legend.testing.EdgeProgram.run(
+                    MODEL, "{|let r = execute(|nd::Deal.all()->project([d|$d.k], ['k']).rows->toOne(), nd::M,"
+                    + " nd::RT.runtimeValue, []); assertSize($r.values, 1);}", "nd::RT", session)));
+            assertTrue(words.contains("Cannot cast a collection of size "), words);
+        }
+    }
+
+    private static String rows(String query, Sessions.Session session) {
+        return com.legend.testing.EdgeProgram.last(MODEL, "{|" + query + "}", "nd::RT", session,
+                com.legend.testing.EdgeProgram.upstream()).rows().toString();
     }
 }

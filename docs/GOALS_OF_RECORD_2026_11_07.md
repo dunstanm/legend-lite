@@ -325,7 +325,9 @@ lane's memory also needs fixing: it keeps one seeded DuckDB per test runtime ope
   type so relation[*] I guess is an array of tables"):** `toOne()` of one table is that table, as Pure and legend-engine
   answer. A table is one value, `Relation[1]`; many tables would be `Relation[*]`, and only there is there a count to
   check. The guard in SQL stays for a table's rows: `$tds.rows->toOne()`, like `toOne()` of objects, still holds them to
-  one. A table that may be absent (`Relation[0..1]`) still has its rows counted, a gap.
+  one. Two gaps, both older than this: a table that may be absent (`Relation[0..1]`) still has its rows counted; and
+  the rows are not counted once another step has read them (`$tds.rows->filter(...)->toOne()`, and the same after
+  `sortBy`, `take`, `slice`, `drop`, `distinct` or a `toOne()` before it), so several are answered where Pure raises.
 - **D3. The SQL comment stamp: RULED (2026-11-07).**
   - **Product:** traceability without editing SQL at run time. At planning, the dialect writes a fixed comment naming the
     plan and the statement. Exec records the per-execution id beside the plan id in lite's own trace. Where a database
