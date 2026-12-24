@@ -773,7 +773,7 @@ class UpstreamPrintsTest {
     @DisplayName("a fetch's arrays as legend-engine writes them, in its envelope and under a key it spells its own way: in"
             + " any order where the program gives them none, in its order where it sorts")
     void aFetchsArraysAsLegendEngineWritesThem() throws Exception {
-        com.legend.compiler.element.ModelContext ctx = com.legend.Compiler.compileModel("""
+        String model = """
                 ###Pure
                 Class t::Firm { name: String[1]; staff: t::Person[*];
                   since(d: DateTime[1]) { $this.staff->filter(p|$p.hired >= $d) }: t::Person[*]; }
@@ -793,18 +793,19 @@ class UpstreamPrintsTest {
                 RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
                 ###Runtime
                 Runtime t::RT { mappings: [t::M]; connections: [ t::DB: [ c: t::C ] ]; }
-                """);
+                """;
+        com.legend.compiler.element.ModelContext ctx = com.legend.Compiler.compileModel(model);
         String tree = "#{t::Firm{name,since(%2020-01-01T00:00:00){name}}}#";
         String acme = "{\"name\":\"Acme\",\"since(2020-01-01T00:00:00+0000)\":[{\"name\":\"Zoe\"},{\"name\":\"Kim\"}]}";
         String swapped = "{\"name\":\"Acme\",\"since(2020-01-01T00:00:00+0000)\":[{\"name\":\"Kim\"},{\"name\":\"Zoe\"}]}";
         String beta = "{\"name\":\"Beta\",\"since(2020-01-01T00:00:00+0000)\":[]}";
         try (Sessions.Session c = com.legend.testbackend.TestBackends.platform().openSession()) {
             try (com.legend.testbackend.Fixture tables = com.legend.testbackend.Fixture.on(c)) {
-                tables.execute("CREATE TABLE FIRM (ID INTEGER, NAME VARCHAR(20))");
-                tables.execute("CREATE TABLE PERSON (ID INTEGER, FIRM INTEGER, NAME VARCHAR(20), HIRED TIMESTAMP)");
-                tables.execute("INSERT INTO FIRM VALUES (1, 'Acme'), (2, 'Beta')");
-                tables.execute("INSERT INTO PERSON VALUES (1, 1, 'Zoe', '2021-01-01'), (2, 1, 'Kim', '2022-01-01'),"
-                        + " (3, 1, 'Adam', '2019-01-01')");
+                tables.seed(com.legend.Compiler.parseModel(model).elements(), java.util.Map.of(
+                        "FIRM", List.of(List.of("1", "Acme"), List.of("2", "Beta")),
+                        "PERSON", List.of(List.of("1", "1", "Zoe", "2021-01-01T00:00:00"),
+                                List.of("2", "1", "Kim", "2022-01-01T00:00:00"),
+                                List.of("3", "1", "Adam", "2019-01-01T00:00:00"))));
             }
             for (boolean sorted : new boolean[] {false, true}) {
                 String fetch = "|t::Firm.all()" + (sorted ? "->sortBy(f|$f.name)" : "") + "->graphFetch(" + tree
