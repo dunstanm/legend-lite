@@ -53,6 +53,7 @@ CAUSES: list[tuple[str, str]] = [
     (r"a property of source class '.*' its own mapping leaves out",
      "a model-to-model transform that reads a property the source's own mapping leaves out"),
     (r"M2M explosion", "a model-to-model explosion (property*)"),
+    (r"maps it by more than one line", "a property a model-to-model set maps on several lines"),
     (r"mapped through multiple set IDs", "all() over a class mapped by several sets"),
     (r"^MappingResolutionException: class '.*' is not mapped", "a model connection of objects as the source"),
     (r"ambiguous overload of '.*::mapping::", "a function and a mapping of one name"),
