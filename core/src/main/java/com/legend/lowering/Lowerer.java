@@ -401,6 +401,13 @@ public final class Lowerer {
      * Here, because every position passes here: a window's column and a reducer's input never pass {@link #scalar}.
      */
     private SqlExpr written(TypedNativeCall call, List<SqlExpr> args) {
+        if (CalendarAgg.calendarCallOf(call) != null) {
+            // (a window's or a group's value has no place in the subquery that reads the calendar: read as a column)
+            if (args.stream().anyMatch(CalendarAgg::overRows)) {
+                throw new UnfoldableRef("a calendar function's argument computed over a window or a group");
+            }
+            return CalendarAgg.ofARow(call, args, () -> aliasCounter++);
+        }
         SqlExpr e = Scalars.lower(positiveConditions.contains(call) && isFamily(call, NullSemantics.GUARDED)
                 ? NullSemantics.asTheirRowsHold(call) : call, args, implementations);
         if (e instanceof SqlExpr.Call erf && erf.fn() == SqlFn.ERF && !targetFor("erf").erf()) {
@@ -1871,6 +1878,16 @@ public final class Lowerer {
         }
         List<SqlExpr.CheckedDefects.Hoist> hoists = new ArrayList<>();
         for (var child : g.nested()) {
+            if (child.defectsOnly()) {
+                enclosing.push(own);
+                try {
+                    CheckedEnvelope.childTerm(fr, serializeGraph(child.node(), false),
+                            child, hoists, this::nextAlias, List.of());
+                } finally {
+                    enclosing.pop();
+                }
+                continue;
+            }
             kv.add(new SqlExpr.StringLit(child.property()));
             if (child.node().arrayWrap()) {
                 arrayProps.add(child.property());

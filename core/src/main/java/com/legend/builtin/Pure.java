@@ -409,6 +409,10 @@ public final class Pure {
         public static final String CONVERT_DATE_FORMAT = PKG + "convertDateFormat";
         public static final String CONVERT_DATE_TIME_FORMAT = PKG + "convertDateTimeFormat";
         public static final String CONVERT_TIME_ZONE_FORMAT = PKG + "convertTimeZoneFormat";
+        /** The store's {@code array_sum} and {@code array_to_string}, which answer nothing over an array with no
+         *  element, where Pure's {@code sum} answers 0 and its {@code joinStrings} the empty string. */
+        public static final String ARRAY_SUM = PKG + "arraySum";
+        public static final String ARRAY_TO_STRING = PKG + "arrayToString";
         /** date::adjust semantics; the FQN marks the LEGACY-print channel:
          *  engine legacy H2 prints the dateadd unit UPPERCASE
          *  (extensionDefaults.pure mapToDBUnitType) while the new
@@ -1049,7 +1053,8 @@ public final class Pure {
                     Lite.LESS_THAN_ANY, Lite.LESS_THAN_EQUAL_ANY,
                     Lite.GREATER_THAN_ANY, Lite.GREATER_THAN_EQUAL_ANY,
                     Lite.PARSE_DATE_FORMAT, Lite.CONVERT_DATE_FORMAT,
-                    Lite.CONVERT_DATE_TIME_FORMAT, Lite.CONVERT_TIME_ZONE_FORMAT)
+                    Lite.CONVERT_DATE_TIME_FORMAT, Lite.CONVERT_TIME_ZONE_FORMAT,
+                    Lite.ARRAY_SUM, Lite.ARRAY_TO_STRING)
                     .map(Pure::liteLocalName)
                     .collect(java.util.stream.Collectors.collectingAndThen(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new), java.util.Collections::unmodifiableSet));
 
@@ -1761,6 +1766,10 @@ public final class Pure {
     public static final NativeFunctionDefinition INSTANT_IN__DATE_1__STRING_1 = signature("native function meta::legend::lite::instantIn(local:meta::pure::metamodel::type::Date[1], zone:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::DateTime[1];");
     public static final NativeFunctionDefinition LOCAL_IN__DATE_1__STRING_1 = signature("native function meta::legend::lite::localIn(instant:meta::pure::metamodel::type::Date[1], zone:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::DateTime[1];");
     public static final NativeFunctionDefinition CONVERT_TIME_ZONE_FORMAT__DATE_0_1__STRING_1__STRING_1 = signature("native function meta::legend::lite::convertTimeZoneFormat(d:meta::pure::metamodel::type::DateTime[0..1], tz:meta::pure::metamodel::type::String[1], fmt:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::String[0..1];");
+
+    /** The store's array reducers that answer nothing over no element ({@link Lite#ARRAY_SUM}). */
+    public static final NativeFunctionDefinition ARRAY_SUM__T_MANY = signature("native function meta::legend::lite::arraySum<T>(values:T[*]):T[0..1];");
+    public static final NativeFunctionDefinition ARRAY_TO_STRING__STRING_MANY__STRING_1 = signature("native function meta::legend::lite::arrayToString(values:meta::pure::metamodel::type::String[*], separator:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::String[0..1];");
 
     /** Relational FORMAT dynafunctions (convertDate('MMMyyyy') et al) — lite natives. */
     public static final NativeFunctionDefinition CONVERT_DATE_FORMAT__STRING_0_1__STRING_1 = signature("native function meta::legend::lite::convertDateFormat(str:meta::pure::metamodel::type::String[0..1], fmt:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::StrictDate[0..1];");
@@ -3216,6 +3225,8 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_LEGEND_EXECUTE_LEGEND_QUERY = com.legend.model.FunctionId.ofAll(EXECUTE_LEGEND_QUERY__FN_1__PAIR_MANY__EXTENSION_MANY, EXECUTE_LEGEND_QUERY__FN_1__PAIR_MANY__EXECUTION_CONTEXT_1__EXTENSION_MANY);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_ACOS_AS_THE_DATABASE = com.legend.model.FunctionId.ofAll(ACOS_AS_THE_DATABASE__NUMBER_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_ADJUST_TEMPORAL = com.legend.model.FunctionId.ofAll(ADJUST_TEMPORAL__DATE_1__INTEGER_1__DURATION_UNIT_1);
+    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_ARRAY_SUM = com.legend.model.FunctionId.ofAll(ARRAY_SUM__T_MANY);
+    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_ARRAY_TO_STRING = com.legend.model.FunctionId.ofAll(ARRAY_TO_STRING__STRING_MANY__STRING_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_AS_OF_JOIN_WITH_PREFIX = com.legend.model.FunctionId.ofAll(AS_OF_JOIN_WITH_PREFIX__RELATION_1__RELATION_1__FUNCTION_1__FUNCTION_1__STRING_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_ASIN_AS_THE_DATABASE = com.legend.model.FunctionId.ofAll(ASIN_AS_THE_DATABASE__NUMBER_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_ASOR_DECODE_PK_MAP = com.legend.model.FunctionId.ofAll(ASOR_DECODE_PK_MAP__STRING_1__STRING_1);
