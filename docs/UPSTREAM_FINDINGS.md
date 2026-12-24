@@ -2861,17 +2861,27 @@ taken with its supertypes'. Run on 2026-12-24 by `//tools/engine-runner:testable
 `GraphFetchCheckedIntegrationTest.anObjectBelowAnInheritedPropertyIsChecked`. Lite reports the defects (register:
 checked-below-inherited-property).
 
-## F112 — an object one set of a union reaches is given to every set's object of the same row
+## F112 — what a set of a union, a merge or an inheritance leaves out: fails in a constraint, and is answered from another set's row elsewhere
 
-Where two sets of a class read the same table under a union (or a merge), and only the first maps the class-typed
-property `n`, a graph fetch that reaches the class through a property gives `n` to both sets' objects:
-`P{id, ts{k, n{nid}}}` answers `ts: [{k: k1, n: {nid: k1}}, {k: k1, n: {nid: k1}}]`, where Pure has no `n` for the second
-set's object. A constraint is checked over that graph, so `$this.ts->forAll(t|$t.n->isNotEmpty())` holds. A value is
-another matter: a tree or a constraint that reads `b`, which the first set leaves out, fails ("Property \"b\" is not
-mapped in the set: \"one\"", `relationalGraphFetch.pure` line 668), whatever reads it (`exists`, `forAll`, a `filter`,
-a count of `$this.ts.b`). And at the union's own root a constraint that reads `n` fails as well ("The system is trying to
-get an element at offset 0 where the collection is of size 0", `pureToSQLQuery.pure` line 1909). A derived property in
-the tree is answered for both: `hasB() { $this.b->isNotEmpty() }` is true of the two objects of the row, the one whose
-set leaves `b` out included. Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the model of
-`MergeOperationIntegrationTest` with a union in the merge's place. Lite refuses a constraint's or a derived property's
-read of either by name.
+Where the objects of a class come from several sets and one set leaves out a property that an expression reads,
+legend-engine does one of three things, none of them Pure's (the object of that set has no such value).
+
+- **A constraint fails.** A value: "Property \"b\" is not mapped in the set: \"one\"" (`relationalGraphFetch.pure` line
+  668), whatever reads it (`exists`, `forAll`, a `filter`, a count of `$this.ts.b`), over a union, a merge or an
+  inheritance alike; a property of an embedded object: "Cannot find a mapping for property 'y' in an embedded mapping".
+  An object, in the class's own constraint: "The system is trying to get an element at offset 0 where the collection is
+  of size 0" (`pureToSQLQuery.pure` line 1909).
+- **An object below another object is given to every set's object of the same row.** Two sets of a class read the same
+  table under a union (or a merge), and only the first maps the class-typed `n`: `P{id, ts{k, n{nid}}}` answers
+  `ts: [{k: k1, n: {nid: k1}}, {k: k1, n: {nid: k1}}]`. A constraint is checked over that graph, so
+  `$this.ts->forAll(t|$t.n->isNotEmpty())` holds.
+- **A derived property is answered from another set, or fails.** Over that union, `hasB() { $this.b->isNotEmpty() }` is
+  true of both objects of the row, the one whose set leaves `b` out included. Over an inheritance whose subclasses read
+  different tables, `rv() { $this.v->isNotEmpty() }` is true of every object of the subclass whose set leaves `v` out
+  (the other set's column, read by its name on this set's table), and `rd() { $this.o.nid }` fails
+  ("meta::pure::router::store::routing::Void not supported!"). A subtype's derived property under `->subType(@X)` is
+  answered as Pure means where X's own set maps what it reads, whatever its sibling's set leaves out.
+
+Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the models of `MergeOperationIntegrationTest` (with
+a union in the merge's place too) and `InheritanceSetsExpressionTest`. Lite refuses by name a constraint's or a derived
+property's read of what a set it runs over leaves out, and answers the subtype's.

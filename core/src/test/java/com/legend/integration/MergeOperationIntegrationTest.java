@@ -200,6 +200,16 @@ class MergeOperationIntegrationTest {
                 .replace("*g::Q: Relational", "*g::N: Relational { ~mainTable [g::DB] B nid: [g::DB] B.K }\n  *g::Q: Relational");
     }
 
+    /** {@code model} with {@code g::T.m}, an object embedded in {@code g::ByLine}'s two sets: its {@code x} in both, its
+     *  {@code y} in the first, and in the second when {@code both}. */
+    private static String withM(String model, boolean both) {
+        String one = "*g::T[one]: Relational { ~mainTable [g::DB] A k: [g::DB] A.K, a: [g::DB] A.A";
+        String two = "g::T[two]: Relational { ~mainTable [g::DB] A k: [g::DB] A.K, b: [g::DB] A.B";
+        return model.replace("b: String[0..1]; }", "b: String[0..1]; m: g::E[0..1]; } Class g::E { x: String[0..1]; y: String[0..1]; }")
+                .replace(one + " }", one + ", m ( x: [g::DB] A.K, y: [g::DB] A.A ) }")
+                .replace(two + " }", two + (both ? ", m ( x: [g::DB] A.K, y: [g::DB] A.A ) }" : ", m ( x: [g::DB] A.K ) }"));
+    }
+
     /** {@code model} with {@code g::ByLine}'s operation the set {@code g::T} is read by. */
     private static String atTheRoot(String model) {
         return model.replace("*g::T[one]: Relational { ~mainTable [g::DB] A", "g::T[one]: Relational { ~mainTable [g::DB] A")
@@ -281,6 +291,16 @@ class MergeOperationIntegrationTest {
     }
 
     @Test
+    @DisplayName("a property of an embedded object that one of its sets leaves out is refused")
+    void aConstraintOverAnEmbeddedObjectsProperty() {
+        for (String model : List.of(MODEL, UNION)) {
+            String one = withM(model, false);
+            leftOut(one, "g::P", "$this.ts->forAll(t|$t.m.y->isNotEmpty())", "m.y", "two");
+            leftOut(one, "g::P", "$this.ts->filter(t|$t.m.y == 'a1')->size() == 2", "m.y", "two");
+        }
+    }
+
+    @Test
     @DisplayName("a derived property that reads what one of a union's sets leaves out is refused")
     void aDerivedPropertyOverWhatASetLeavesOut() {
         String model = UNION.replace("b: String[0..1]; }", "b: String[0..1]; hasB() { $this.b->isNotEmpty() }: Boolean[1]; }");
@@ -299,6 +319,14 @@ class MergeOperationIntegrationTest {
             assertEquals("k1: k4:", defects(both, "g::P", "id", "$this.ts->forAll(t|$t.n->isNotEmpty())", "g::P{id}"));
             assertEquals("k1: k4:c",
                     defects(both, "g::P", "id", "$this.ts->exists(t|$t.n->exists(x|$x.nid == 'k1'))", "g::P{id}"));
+        }
+        for (String model : List.of(MODEL, UNION)) {
+            String both = withM(model, true);
+            assertEquals("k1: k4:", defects(both, "g::P", "id", "$this.ts->forAll(t|$t.m.y->isNotEmpty())", "g::P{id}"));
+            assertEquals("k1: k4:c",
+                    defects(both, "g::P", "id", "$this.ts->filter(t|$t.m.y == 'a1')->size() == 2", "g::P{id}"));
+            assertEquals("k1: k4:", defects(withM(model, false), "g::P", "id",
+                    "$this.ts->forAll(t|$t.m.x->isNotEmpty())", "g::P{id}"));
         }
         assertEquals("k1:c k4:", defects(UNION, "g::P", "id", "$this.ts->filter(t|$t.k == 'k1')->size() < 1", "g::P{id}"));
         assertEquals("k1: k1: k2:c k2:c",

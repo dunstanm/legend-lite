@@ -320,6 +320,8 @@ own_corpus.matched:src/test/java/com/legend/integration/IncludedExtendingSetTest
 
 own_corpus.matched:src/test/java/com/legend/integration/InheritanceIntegrationTest.java	7
 
+own_corpus.matched:src/test/java/com/legend/integration/InheritanceSetsExpressionTest.java	8
+
 own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrationTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	8

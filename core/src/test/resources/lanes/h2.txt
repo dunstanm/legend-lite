@@ -18,6 +18,7 @@
 # make things better we should just do them"): 12 lines went -- H2's maxBy and minBy (an array's first place, ordered)
 # and its time buckets (floored from the epoch) pass them; the windowed maxBy and minBy too, their window written on the
 # array's aggregate (H2.windowCall)
+InheritanceSetsExpressionTest#theClassesOwnConstraintOverWhatEverySetMaps	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 JsonMappingIntegrationTest$ArrayTests#aNullAmongDocuments	measured 2026-12-24 (a document's own elements are read with no list filter): variant navigation reached a dialect without JSON support
 JsonMappingIntegrationTest$ArrayTests#aNullAmongElements	measured 2026-12-24 (lite's H2 dialect writes no tail of a list yet): LIST_TAIL reached a dialect without a list encoding
 JsonMappingIntegrationTest$ArrayTests#aNullAmongValues	measured 2026-12-24 (lite's H2 dialect reads no document's array as a list yet): UNNEST reached a dialect without an unnest placement
