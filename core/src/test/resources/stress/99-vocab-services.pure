@@ -23743,7 +23743,7 @@ Service stress::VG_WavgRate
             w:x|$x.metric
         ])
         ->groupBy(~[k], ~[
-            r: x|meta::pure::functions::math::mathUtility::wavgRowMapper($x.v, $x.w) : agg|$agg->wavg()->greaterThan(300000000.0)
+            r: x|meta::pure::functions::math::wavgUtility::wavgRowMapper($x.v, $x.w) : agg|$agg->wavg()->greaterThan(300000000.0)
         ])
         ->sort(~k->ascending());
         mapping: stress::AllMapping;

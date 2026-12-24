@@ -6472,7 +6472,7 @@ stress::VG_VariancePopulationQuantity / VG_VariancePopulationQuantity_suite / ex
 stress::VG_VariancePopulationRate / VG_VariancePopulationRate_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-then-a-function
 stress::VG_VarianceSampleQuantity / VG_VarianceSampleQuantity_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-then-a-function
 stress::VG_VarianceSampleRate / VG_VarianceSampleRate_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-then-a-function
-stress::VG_WavgRate / VG_WavgRate_suite / expected_rows	same	refused	a function lite does not have	b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-over-pairs q4-aggregate-then-a-function
+stress::VG_WavgRate / VG_WavgRate_suite / expected_rows	same	same		b6-primarykey q-groupby q-projection q4-aggregate-in-a-groupby q4-aggregate-over-pairs q4-aggregate-then-a-function
 stress::VN_AbsDecimal / VN_AbsDecimal_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_AbsFloat / VN_AbsFloat_suite / expected_rows	same	same		b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
 stress::VN_AbsInteger / VN_AbsInteger_suite / expected_rows	F71	wrong	the database raises	b6-primarykey q-projection q4-function-in-a-projection q4-function-through-map
