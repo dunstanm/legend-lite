@@ -9,6 +9,7 @@ import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -101,7 +102,7 @@ final class CalendarAgg {
     SqlExpr caseValue(TypedNativeCall call, SqlExpr value) {
         Ctx ctx = rows.get(call);
         if (ctx == null) {
-            throw new NotImplementedException("the calendar function '" + call.callee().qualifiedName()
+            throw new NotImplementedException(CatalogFeature.FUNCTION_IN_A_FILTER, "the calendar function '" + call.callee().qualifiedName()
                     + "' is answered in a column and in an aggregate's value, and nowhere else");
         }
         // the family is a closed type: a calendar call that is not a
