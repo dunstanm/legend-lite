@@ -46,9 +46,12 @@ class GraphFetchCheckedIntegrationTest {
             s.execute("CREATE TABLE T_FIRM (ID INTEGER PRIMARY KEY, LEGAL_NAME VARCHAR(100))");
             s.execute("CREATE TABLE T_PERSON (ID INTEGER PRIMARY KEY, FIRST_NAME VARCHAR(100),"
                     + " LAST_NAME VARCHAR(100), FIRM_ID INTEGER)");
-            s.execute("INSERT INTO T_FIRM VALUES (1, 'Dupes'), (2, 'Clean'), (3, 'Empty'), (4, 'Mono')");
+            s.execute("INSERT INTO T_FIRM VALUES (1, 'Dupes'), (2, 'Clean'), (3, 'Empty'), (4, 'Mono'),"
+                    + " (5, 'MatchThenNone'), (6, 'NoneThenMatch'), (7, 'MissThenNone'), (8, 'NoneThenMiss')");
             s.execute("INSERT INTO T_PERSON VALUES (1, 'Ann', 'Smith', 1), (2, 'Ann', 'Smith', 1),"
-                    + " (3, 'Bob', 'Jones', 1), (4, 'Ann', 'Smith', 2), (5, 'Ann', 'Stone', 2), (6, 'Cher', NULL, 4)");
+                    + " (3, 'Bob', 'Jones', 1), (4, 'Ann', 'Smith', 2), (5, 'Ann', 'Stone', 2), (6, 'Cher', NULL, 4),"
+                    + " (11, 'Dan', 'Longname', 5), (12, 'Eve', NULL, 5), (14, 'Dan', 'Longname', 6), (13, 'Eve', NULL, 6),"
+                    + " (15, 'Fay', 'Li', 7), (16, 'Gus', NULL, 7), (18, 'Fay', 'Li', 8), (17, 'Gus', NULL, 8)");
             // NESTED constraints: persons -> firm (to-one) -> addresses (to-many)
             s.execute("CREATE TABLE T_NFIRM (ID INTEGER PRIMARY KEY, LEGAL_NAME VARCHAR(100))");
             s.execute("CREATE TABLE T_NPERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(100),"
@@ -420,6 +423,10 @@ class GraphFetchCheckedIntegrationTest {
                 Clean: allSmith notOfClean@employees[0] notOfClean@employees[1]
                 Empty: someAnn staffed oneOfItsName
                 Mono: someAnn allSmith oneOfItsName allKnown?
+                MatchThenNone: someAnn allSmith allKnown?
+                NoneThenMatch: someAnn allSmith allKnown?
+                MissThenNone: someAnn allSmith allKnown
+                NoneThenMiss: someAnn allSmith allKnown?
                 """, defects(REACHED_MODEL, "test::FRT", "test::Firm", "legalName"));
     }
 
@@ -434,6 +441,14 @@ class GraphFetchCheckedIntegrationTest {
                 Ann: notOfClean allSmith@firm
                 Ann: notOfClean allSmith@firm
                 Cher: someAnn@firm allSmith@firm oneOfItsName@firm allKnown?@firm
+                Dan: someAnn@firm allSmith@firm allKnown?@firm
+                Eve: someAnn@firm allSmith@firm allKnown?@firm
+                Eve: someAnn@firm allSmith@firm allKnown?@firm
+                Dan: someAnn@firm allSmith@firm allKnown?@firm
+                Fay: someAnn@firm allSmith@firm allKnown@firm
+                Gus: someAnn@firm allSmith@firm allKnown@firm
+                Gus: someAnn@firm allSmith@firm allKnown?@firm
+                Fay: someAnn@firm allSmith@firm allKnown?@firm
                 """, defects(REACHED_MODEL, "test::FRT", "test::Person", "firstName"));
     }
 
@@ -459,5 +474,31 @@ class GraphFetchCheckedIntegrationTest {
         assertTrue(org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.NotImplementedException.class,
                 () -> defects(shared, "test::FRT", "test::Person", "firstName")).getMessage()
                 .startsWith("a checked graph fetch reaches 'test::Firm' below an object of a class it is already"));
+    }
+
+    /** Elements are asked in their order, and the first that decides does: one that settles the answer, or one the
+     *  predicate has no value for. A comparison of an optional value that is not there is false. */
+    @Test
+    void theFirstElementThatDecidesDoes() {
+        String model = REACHED_MODEL.replace(REACHED_MODEL.substring(REACHED_MODEL.indexOf("someAnn:"),
+                REACHED_MODEL.indexOf("{ }")), """
+                someLong: $this.employees->exists(e|$e.lastName->toOne()->length() > 3),
+                  allLong: $this.employees->forAll(e|$e.lastName->toOne()->length() > 3),
+                  someAfter: $this.employees->exists(e|$e.lastName > 'Aa'),
+                  allAfter: $this.employees->forAll(e|$e.lastName > 'Aa')
+                ]
+                """).replace("notBob: $this.firstName != 'Bob',", "").replace("notOfClean: $this.firm.legalName != 'Clean'",
+                "called: $this.firstName != ''").replace("named: ($this.legalName != 'Dupes') && ($this.id > 0)",
+                "named: $this.legalName != ''");
+        assertEquals("""
+                Dupes:
+                Clean:
+                Empty: someLong someAfter
+                Mono: someLong? allLong? someAfter allAfter
+                MatchThenNone: allLong? allAfter
+                NoneThenMatch: someLong? allLong? allAfter
+                MissThenNone: someLong? allLong allAfter
+                NoneThenMiss: someLong? allLong? allAfter
+                """, defects(model, "test::FRT", "test::Firm", "legalName"));
     }
 }

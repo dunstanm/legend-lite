@@ -10,8 +10,8 @@ constraints read too, and checks the objects it so reaches.
 **What changed.**
 
 - `exists` and `forAll` over a navigation from `$this`, their predicate free to read `$this` as well; `size()` and
-  `count()` of one, filtered or not. An element the predicate has no value for leaves the constraint without one, and
-  its defect says so.
+  `count()` of one, filtered or not. Elements are asked in primary-key
+  order, and the first that decides does: a match, or one the predicate has no value for, which the defect says.
 - Each object is checked as legend-engine does: a constraint with an unmapped property is not; an object only the
   constraints reach is checked in full unless its class is already on the path from the root, then only by what was
   read of it anyway. Its defects are answered with their path and its value is not.
@@ -36,4 +36,4 @@ constraints is refused, as before.
 Three of upstream's own checked fetches pass on H2 now: an object with nothing to check no longer needs what H2 lacks.
 
 **Tests.** `GraphFetchCheckedIntegrationTest`: `aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn`,
-`aClassMetAgainIsCheckedByWhatWasReadOfIt`, `anAbsentObjectHasNoDefects`, `aReachNotDoneIsRefusedByName`.
+`aClassMetAgainIsCheckedByWhatWasReadOfIt`, `anAbsentObjectHasNoDefects`, `theFirstElementThatDecidesDoes`, `aReachNotDoneIsRefusedByName`.

@@ -2360,8 +2360,9 @@ final class GraphEmission {
     }
 
     /** {@code $this.<nav>->exists(e|p)} and {@code forAll} as the native over the correlated rows; null where the
-     *  collection is no navigation off {@code $this}. An element {@code p} has no value for leaves the answer
-     *  without one, as Pure's raise does. */
+     *  collection is no navigation off {@code $this}. Where {@code p} may have no value for an element, the first
+     *  element that decides does: one that settles the answer, or one {@code p} has no value for, as Pure stops at a
+     *  match or raises. */
     private @com.legend.base.Nullable TypedSpec quantified(TypedNativeCall q, SubqueryEnv env, String thisVar,
             Map<String, TypedSpec> binds, String classFqn, String prop) {
         if (!(Pure.AT_COLLECTION_EXISTS.contains(q.callee().id())
@@ -2388,14 +2389,41 @@ final class GraphEmission {
             return holds;
         }
         var maybe = new ExprType(Type.Primitive.BOOLEAN, com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE);
-        TypedSpec absent = new TypedNativeCall(nativeFn(Pure.IS_EMPTY__T_MANY), List.of(body.withInfo(maybe)),
-                new ExprType(Type.Primitive.BOOLEAN, one));
-        TypedSpec someAbsent = new TypedNativeCall(existsCallee(),
-                List.of(hr.rel(), new TypedLambda(List.of(row), List.of(absent), fn)),
-                new ExprType(Type.Primitive.BOOLEAN, one));
-        return new com.legend.compiler.spec.typed.TypedIf(someAbsent,
-                new com.legend.compiler.spec.typed.TypedCollection(List.of(), maybe),
-                java.util.Optional.of(holds), maybe);
+        var bool = new ExprType(Type.Primitive.BOOLEAN, one);
+        boolean exists = Pure.AT_COLLECTION_EXISTS.contains(q.callee().id());
+        TypedSpec absent = new TypedNativeCall(nativeFn(Pure.IS_EMPTY__T_MANY), List.of(body.withInfo(maybe)), bool);
+        TypedSpec settles = exists ? body : new TypedNativeCall(nativeFn(Pure.NOT__BOOLEAN_1), List.of(body), bool);
+        TypedSpec deciding = new TypedFilter(hr.rel(), new TypedLambda(List.of(row), List.of(new TypedNativeCall(
+                nativeFn(Pure.OR__BOOLEAN_1__BOOLEAN_1), List.of(absent, settles), bool)), fn), hr.rel().info(),
+                TypedFilter.Stamp.NONE);
+        return new com.legend.compiler.spec.typed.TypedIf(
+                new TypedNativeCall(nativeFn(Pure.IS_EMPTY__T_MANY), List.of(deciding), bool),
+                new com.legend.compiler.spec.typed.TypedCBoolean(!exists, bool),
+                java.util.Optional.of(firstOf(deciding, hr, row, body.withInfo(maybe))), maybe);
+    }
+
+    /** {@code value} of the first of {@code rel}'s rows, in the order a fetch answers them: by primary key. */
+    private TypedSpec firstOf(TypedSpec rel, HeadRel hr, String row, TypedSpec value) {
+        var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
+        List<com.legend.compiler.spec.typed.TypedSort.TypedSortKey> keys = new ArrayList<>();
+        for (String pk : RelationalRootForm.primaryKeyColumns(hr.target().classFqn(), rel, hr.target().mappingFqn(),
+                ctx)) {
+            hr.targetRow().columns().stream().map(Type.Column::name)
+                    .filter(c -> c.equals(pk) || RelationalRootForm.stripQ(c).equals(pk)).findFirst()
+                    .ifPresent(c -> keys.add(new com.legend.compiler.spec.typed.TypedSort.TypedSortKey(c, true, null)));
+        }
+        TypedSpec ordered = keys.isEmpty() ? rel
+                : new com.legend.compiler.spec.typed.TypedSort(rel, keys, rel.info());
+        Type.RelationType answer = new Type.RelationType(List.of(
+                new Type.Column("v", value.info().type(), value.info().multiplicity())));
+        var fn = new ExprType(new Type.FunctionType(List.of(new Type.Param(hr.targetRow(), one)),
+                new Type.Param(value.info().type(), value.info().multiplicity())), one);
+        TypedSpec values = new com.legend.compiler.spec.typed.TypedProject(ordered,
+                List.of(new TypedFuncCol("v", new TypedLambda(List.of(row), List.of(value), fn))),
+                new ExprType(Type.relation(answer), com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY));
+        return new com.legend.compiler.spec.typed.TypedLimit(values,
+                new com.legend.compiler.spec.typed.TypedCInteger(1L, ExprType.one(Type.Primitive.INTEGER)),
+                new ExprType(Type.relation(answer), com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE));
     }
 
     private static void propertiesRead(TypedSpec n, Set<String> out) {
