@@ -11,8 +11,8 @@ date and other boolean logic , (5) the partition shouldn't close out the rows fr
 
 Steps 4 and 6 of phase 6 (`docs/designs/2026-12-22-lakehouse-end-to-end.md`), as one page. Their words sign the flow,
 its first two steps to build and the choices marked agreed in the list at the end. Two are put to them and not yet
-answered: the barrier as a function (step 4), and their question about partitions. One more, found by this page's
-review, is not yet put to them: a triggered view that is rightly empty (step 3).
+answered: the barrier as a function (step 4), and their question about partitions. Two more, found by this page's
+reviews, are not yet put to them: a triggered view that is rightly empty, and a barrier being asked of each view.
 
 ## The flow
 
@@ -24,10 +24,9 @@ review, is not yet put to them: a triggered view that is rightly empty (step 3).
 | 4. A view's barrier | a triggered view of several feeds waits until a condition of its author's holds, such as "both have landed today's business date" | on the user's go |
 | 5. Watermarks | readers get one complete picture of several datasets and views, the same whenever it is read, and a rule keeps a bad batch from them without stopping a load | on the user's go |
 
-Nothing runs in the background. `load`, `refresh`, `check` (the data quality page's) and `publish` are commands that
-a person or a scheduler of the user's own runs: cron, Airflow, a build job. Each is safe to run twice and ends with 0,
-1 or 2. The cost: someone runs and watches a scheduler, which holds the passwords, and nothing happens "when the data
-arrives" unless whoever delivers it calls `load`. Step 3 takes the order of the commands off the scheduler's hands.
+Nothing runs in the background: `load`, `refresh`, `check` and `publish` are commands that a person or a scheduler of
+the user's own runs, each safe to run twice and ending with 0, 1 or 2. The cost: someone runs and watches a scheduler,
+which holds the passwords, and nothing happens "when the data arrives" unless whoever delivers it calls `load`.
 
 ## The problem
 
@@ -37,10 +36,9 @@ arrives" unless whoever delivers it calls `load`. Step 3 takes the order of the 
 - **Its first use is waiting.** A time series is kept append only, and an access point over it shows each key's newest
   row. On Snowflake that read took 98 seconds at one billion rows, against 3 for a table of the current rows (measured
   with the loads, 2026-12-23). A view is where that table of current rows belongs.
-- **Nothing ties a view to what it reads.** Whoever delivers a file has to know which views read it, and in what
-  order, and run them. A view of two feeds has no "when both are in", and a reader of two datasets cannot say "both as
-  they were when the day was complete". Lite's JSON reader refuses each of upstream's shapes for triggers, barriers
-  and watermarks (measured on `main` at `6d6421e4`).
+- **Nothing ties a view to what it reads.** Whoever delivers a file has to know which views read it, and in what order,
+  and run them. A view of two feeds has no "when both are in", and a reader of two datasets cannot say "both as they
+  were when the day was complete". Lite's JSON reader refuses each of upstream's shapes for these (measured).
 
 ## What upstream publishes (read, not recalled)
 
@@ -69,8 +67,8 @@ or a watermark. How the Lakehouse runs any of this is not written anywhere: each
   inserts/updates/closes out rows directly in the database from tables that already exist - this also uses
   "milestoning" to keep everything reproducible".
 - **The phase's page:** its step 2 is what a load is. Of step 6: "only the shape of a barrier and of an availability is
-  public, not how they run". A read as of a batch is its step 2e's rule, being built, and commands on a deployment go
-  through the one door its step 3 builds.
+  public, not how they run"; its name for that step ends "and schedules", which here is the user's own scheduler, a line
+  to amend there. A read as of a batch is its step 2e's, and commands go through the one door its step 3 builds.
 - **The execution tenet:** the planner writes a refresh, a barrier and a watermark as SQL and data only. **No
   fallbacks:** what is not built is refused by name, never read and then ignored.
 
@@ -123,14 +121,17 @@ Its third batch brings AAPL at 09:32 and NVDA. The second refresh reads that bat
 | MSFT | 09:30 | 410.00 | 1 | 999999999 | untouched: the batch held no MSFT |
 | NVDA | 09:32 | 131.00 | 2 | 999999999 | added |
 
-Its row of `batch_metadata` says what it was computed from: `{"function": "5f1c…", "read": {"md::Ticks": 3}}`.
+Its record says what it was computed from: `{"function": "5f1c…", "landed": […], "read": {"md::Ticks": 3}}`.
 
 ### How a view is a load
 
 1. **`refresh` is to an ingest's views what `load` is to its file-fed datasets:** one batch of the ingest for all of
-   them, in one transaction, under the ingest's lock, with its next number and a row in `batch_metadata` for each,
-   whole or not at all. A view is recomputed after the views it reads. The lock comes first: what a refresh will read,
-   and each view's place in it (4 to 6), are read under it, so two refreshes at once read no batch twice.
+   them, in one transaction, under the ingest's lock, with its next number and a row in `batch_metadata` for each, whole
+   or not at all. A view is recomputed after the views it reads. The order is the phase's, which every database can
+   follow, but for one step. What is missing is made first (a view's table, and an empty private table for its rows,
+   their columns known from the plan), since on Snowflake making a table ends a transaction. Then, in one transaction,
+   the lock is taken before a view's rows are staged: what a refresh will read, and each view's place in it (4 to 6),
+   are read under it, so two refreshes at once read no batch twice.
 2. **The function stands where the file stands.** Its rows, as the SQL lite writes for it as a query, are staged in a
    private table where they are compared with the rows kept, and go straight into the view's table where they are not.
 3. **The function says what a file's read mode says.** One that reads `|incoming` gives a delta, as a `Delta` file
@@ -149,9 +150,9 @@ Its row of `batch_metadata` says what it was computed from: `{"function": "5f1c�
 | One key twice in a delivery | refused | the same; a view's delivery can hold several batches (5), and its function keeps one row of each key over them (below) |
 | The cleaning settings | step 2f's; refused by name until then | the same: they work on the staged rows, whoever staged them |
 | Its table, and reading it | made by its first batch, one whose columns differ from the model's refused; read in every version it keeps, as of a batch, and by `\|metadata` | the same, its columns the function's, in the types lite's plan gives them |
-| Lock, number, record, counts, whole or not at all; the databases | step 2's; DuckDB, Postgres, Snowflake, and BigQuery being built | the same, the lock taken first (1); BigQuery when its loads land |
+| Lock, number, record, counts, whole or not at all; the databases | step 2's; DuckDB, Postgres, Snowflake, and BigQuery being built | the same, but that a view's rows are staged after the lock (1); BigQuery when its loads land |
 | **What it reads** | a file, read by the ingest's format and dates | **datasets, each ingest as of a batch** (4 and 5 below); nothing is parsed |
-| **The same delivery twice** | lands once, by its request id: the caller's, or its files' SHA-256 | **lands once, by its function and the batches it read** (7); a caller's id has nothing to add |
+| **The same delivery twice** | lands once, by its request id: the caller's, or its files' SHA-256; refused where the model has since changed how it is read | **lands once, by its function, how it is landed and the batches it read**; a change to either lands a new batch (7) |
 | **An old delivery sent again** | refused once its rows have changed | **cannot be:** a function over the same batches gives the same rows, where its order leaves nothing open ("What it will not do") |
 | **When it runs** | `load`, by hand or from a scheduler | `refresh`, the same; **step 3 runs it when a dependency is loaded** |
 
@@ -164,19 +165,22 @@ The last four rows are the differences: each is one the source forces, but the l
    the one this refresh reads, and every batch the first time. They have the dataset's columns, its digest where it
    keeps one, then `LAKE_BATCH_ID` and `LAKE_APPEND_TIME`. `|incomingMilestoned` is the same rows, with the columns a
    plain read of the dataset shows.
-6. **The record says what the batch was computed from,** in `batch_source_info`, where a load's says its file: the
-   function, by the SHA-256 of its SQL, and the batch read of each ingest. Nothing else keeps a view's place in what it
-   reads, so its rows and its place land together or not at all.
-7. **The same refresh twice lands once.** A view whose function is the one its last record names, and none of the
-   datasets it reads has had a batch since, is left as it is, and the answer says which batch that was. It ends as
-   `load` does: with 0 where its views are current, 1 where it is refused or fails, 2 where its command line is wrong.
+6. **The record says what the batch was computed from,** in `batch_source_info`, where a load's says its file and how
+   it was read: the function, by the SHA-256 of its SQL; how the view is landed (its key, write mode, partitions and
+   what marks a row deleted); and the batch read of each ingest. Nothing else keeps a view's place in what it reads,
+   so its rows and its place land together or not at all.
+7. **The same refresh twice lands once.** A view whose function and landing are those its last record names, and none of
+   the datasets it reads has had a batch since, is left as it is, and the answer says which batch that was. A change to
+   either makes the view behind and applies from the next batch: a view that gives a snapshot is compared whole under
+   the new ones, and an incremental view lands what comes next under them, a batch of no rows where nothing has come. (A
+   file sent again after such a change is refused: only its sender knows what it should be.) It ends as `load` does:
+   with 0 where its views are current, 1 where it is refused or fails, 2 where its command line is wrong.
 8. **What each batch of a view landed can be worked out again:** it is the function, as a query, read as of the batches
    its record names (`forVectorJSON`), `|incoming` being the batches after those its record before names. A view that
    gives a snapshot holds exactly those rows at each of its batches, within its partitions where it has them.
 
-**What a view may read:** datasets and views that its deployment lands on the same target, `|metadata`, access points
-over those (`#P{}`), and the model's functions. Its function is typed when something first reads the view, never as the
-model is built.
+**A view may read** datasets and views its deployment lands on the same target, `|metadata`, access points over those
+(`#P{}`) and the model's functions. Its function is typed when something first reads the view.
 
 **The tab and Deephaven** do what the user's answers of 2026-12-20 say, and keep no history. In the tab a view is a real
 table of its function's rows, replaced in one transaction after each batch that changes what it reads. On Deephaven
@@ -198,22 +202,21 @@ on connect names it (`docs/records/deephaven-matview-spike-2026-12-20.md`).
 `Ingest md::Views autoTrigger=true [ … ]`: then the `load` above prints its own lines and, after them, the lines
 `refresh` prints for `md::Views`.
 
-- **What it means.** `autoTrigger=true` on an ingest with views is upstream's field with a meaning of lite's. When a
-  `load` or a `refresh` has done its own work, the same run goes on to `refresh` each marked ingest with a view that
-  reads a dataset the run has given a batch, its own ingest's among them, and then those that read its views. An
-  ingest that is not marked is refreshed by hand.
-- **Its order is over views, where the dependency is.** A view is recomputed at most once in a run, after the views
-  it reads, and the views of one ingest that are ready together are one `refresh`, one batch. So an ingest is
-  refreshed once in a run, or again where some of its views read another ingest's views that read its own. No view
-  reads itself (step 2), so the run has an order and an end, and no shape of ingests is refused.
+- **What it means.** `autoTrigger=true` on an ingest with views is upstream's field with lite's meaning: when a `load`
+  or a `refresh` has done its own work, the same run goes on to `refresh` each marked ingest, its own among them, with a
+  view that is behind and reads a dataset of the command's ingest, and then those that read its views.
+- **Its order is over views, where the dependency is.** A view is recomputed at most once in a run, after the views it
+  reads, and the views of one ingest that are ready together are one `refresh`, one batch: an ingest is refreshed again
+  in a run only where some of its views read another ingest's views that read its own. No view reads itself (step 2), so
+  the run has an order and an end.
 - **It is `refresh`, called,** so on a history target alone. Each is a batch of the view's own ingest, after the
   load's batch has landed, and never part of the load's transaction: a view cannot undo a delivery. A view that
   fails is named, the run ends with 1 and the load stays landed.
 - **It asks which views are behind, not what has just landed.** `refresh` leaves a current view as it is. So a
   `load` whose delivery had landed already still goes on: it lands nothing, and brings up a view an earlier run left
   behind. A run ends with 0 only when the delivery has landed and every view it reaches is current.
-- **A view that is rightly empty,** "trades with no price": `load` and `refresh` take `--may-be-empty` with a view's
-  name too, and a run passes it to the refreshes it goes on to (not yet put to the user: the choices).
+- **A view that is rightly empty,** "trades with no price", is refused as an empty snapshot is, and a triggered
+  refresh has no command of its own to say it is meant. How it is allowed is not yet put to the user (the choices).
 
 ## Step 4: a view's barrier, a function (put to the user 2026-12-24, not yet answered)
 
@@ -222,12 +225,9 @@ when prices land. The user: "barriers will need to have complex logic like wait 
 logic". So a barrier is a function, upstream's field `barrier` on the ingest, with a meaning of lite's:
 
 ```
-Ingest trades::Views autoTrigger=true
-  barrier={latest |
-       $latest->filter(r | !$r.is_new
-                        || $r.batch_attributes->get('businessDate')->to(@StrictDate)->isEmpty())->size() == 0
-    && $latest->extend(~DAY: r | $r.batch_attributes->get('businessDate')->to(@StrictDate))
-              ->distinct(~[DAY])->size() == 1}
+Ingest trades::Views autoTrigger=true barrier={latest |
+    $latest->filter(r | !$r.is_new || $r.batch_attributes->get('businessDate')->to(@StrictDate)->isEmpty())->size() == 0
+ && $latest->extend(~DAY: r | $r.batch_attributes->get('businessDate')->to(@StrictDate))->distinct(~[DAY])->size() == 1}
 [ … ]
 ```
 
@@ -238,43 +238,44 @@ availability writes them:
 // trades, and prices or the fallback feed
 barrier: latest | $latest->filter(r | $r.ingest_path == 'trades::Trades' && $r.is_new)->size() == 1
       && ($latest->filter(r | $r.ingest_path->in(['trades::Prices', 'trades::Fallback']) && $r.is_new)->size() > 0);
-
 // every ingest has a new batch
 barrier: latest | $latest->filter(r | !$r.is_new)->size() == 0;
 ```
 
-All three were run as written on DuckDB and on Postgres, over a table of these columns and five sets of batches
-(2026-12-24, a probe that is not committed), and answered as their words say; Snowflake was not run. `get` and `to`
-on a `Variant` are functions lite has today. The brackets are Pure's: it reads `a && b > 0` as `(a && b) > 0`.
+All three were run on DuckDB and on Postgres, over a table of these columns and five sets of batches (2026-12-24, a
+probe that is not committed), and answered as their words say; Snowflake was not run. The brackets are Pure's: it
+reads `a && b > 0` as `(a && b) > 0`.
 
-- **What it is given:** the picture about to be read, a relation with one row for each ingest in scope: the ingests
-  a view's ingest reads, or an availability's own. A row holds that ingest's newest landed batch, in upstream's
-  names where lite has the fact (`ingest_path`, `batch_id`, `batch_attributes`, `ingest_completed_ts_utc`), and two
-  columns of lite's: `last_batch_id`, the batch the view's last refresh read or the last watermark names, and
-  `is_new`, whether the ingest has landed a batch the last picture does not have. Before the first refresh or
-  watermark there is no last picture, and every landed batch is new. An ingest that has landed nothing has a row
-  with no batch, and `is_new` false. Lite has no `event_id` or `appdir_id`.
-- **It answers a Boolean, as a query.** True means: refresh over, or publish, exactly those batches. It is typed
-  against those columns and planned like any other, over `batch_metadata` and lite's own records; the database
-  computes it, and the statements that land a view's batch or record a watermark carry it as their condition.
+- **It is asked of each view,** as upstream's artifact gives each view a `barrierQuery`: the ingest's one function,
+  over a relation with a row for each other ingest that view reads (for an availability, each of its ingests). A row
+  holds that ingest's newest landed batch, in upstream's names where lite has the fact (`ingest_path`, `batch_id`,
+  `batch_attributes`, `ingest_completed_ts_utc`), and two columns of lite's: `last_batch_id`, the batch that view's
+  last refresh read (the last watermark's), and `is_new`, whether the ingest has landed a batch after it. Before a
+  first refresh or watermark every landed batch is new; an ingest that has landed nothing has a row with no batch,
+  and `is_new` false. Lite has no `event_id` or `appdir_id`.
+- **A view's own ingest has no row:** its views land in one batch, a view after the views it reads, and a view that
+  reads no other ingest is not asked. Views that must wait on a delivery are in an ingest of their own.
+- **One refresh lands the views whose barrier holds, and the others wait.** Where A reads trades, and B trades and
+  prices, "every ingest has a new batch" refreshes A when trades land and B when both have. A barrier that names
+  feeds suits an ingest whose views all read them. Only a view that is behind is asked: `refresh` first leaves a
+  current view as it is (step 2, point 7) and ends with 0, whatever its barrier says.
+- **It answers a Boolean, as a query:** true means refresh over, or publish, exactly those batches. It is typed and
+  planned like any other; the database computes it, and the statements that land a batch or record a watermark carry it.
 - **A batch's attributes are given on the command that lands it:** `load … --attribute businessDate=2026-12-24`,
   kept in the batch's own record. A view's batch carries those given to the command whose run made it. This is a
   fact about a delivery, not each row's business time (the held write mode `batch_milestoned_business_temporal`).
-- **No clock.** `now()` and `today()` are refused in a barrier as in a view: a barrier compares batches with each
-  other and with the last picture. A "today" that a use really needs is a parameter of the command, built when asked.
-- **A current view is not asked.** `refresh` first leaves a current view as it is (step 2, point 7) and ends with 0,
-  whatever its barrier says. Only a view that is behind is put to its barrier.
-- **While it does not hold,** a triggered refresh is skipped: the load says the view waits, prints the rows its
+- **No clock:** `now()` and `today()` are refused in a barrier as in a view; a "today" is a parameter of the command.
+- **While it does not hold,** a triggered refresh skips that view: the load says the view waits, prints the rows its
   barrier was given, and can still end with 0, since a held view is not a view left behind. A `refresh` by hand
-  obeys the barrier too, and ends with 1. A barrier that cannot be evaluated is an error that names it.
+  obeys the barrier too, and ends with 1 where a view is held. A barrier that cannot be evaluated is an error.
 
 ## Step 5: watermarks for readers (on the user's go)
 
-**A watermark is a batch for each ingest, written down.** An `Availability` names the ingests that make one picture,
-and optionally rules and a barrier. `publish` records a watermark when some ingest has a batch the last one does not
-have, the barrier holds, every view in it is in step and no rule has a break at those batches. A query then reads
-every dataset at it (`->forWatermarkId('trades::EndOfDay#7')`). The order is `load`, the refreshes it triggers,
-`check`, `publish`: a rule with a break holds the watermark, not the view. Its detail is written on the user's go.
+**A watermark is a batch for each ingest, written down.** An `Availability` names the ingests of one picture, and
+optionally rules and a barrier. `publish` records a watermark when some ingest has a batch the last one lacks, the
+barrier holds, every view in it is in step and no rule has a break at those batches; a query then reads every dataset at
+it (`->forWatermarkId('trades::EndOfDay#7')`). The order is `load`, the refreshes it triggers, `check`, `publish`. Its
+detail is written on the user's go.
 
 Four things must hold, and the rest follows from them:
 
@@ -295,15 +296,13 @@ Four things must hold, and the rest follows from them:
 - **Run anything by itself.** Whoever runs a command is the caller and signs in as `load` does. Upstream's
   `evaluationUser`, `compute` and the `Compute` element, `batchAttributes` and the three generators, notifications,
   `asReproducible` and `reproducible: true`, and an availability's tests are each refused by name.
-- **Rebuild an incremental view whose function changed, or change a view's table once it is made:** a view whose
-  columns have changed is refused by name, as any table is.
-- **A function that reads the clock** (`now()`, `today()`): run again it would give other rows, so on a history target
-  it is refused by name.
-- **A function that asks who is querying** (`currentUserId()`), itself or through an access point or a function it
-  reads: a view is computed once, by whoever runs `refresh`, and stored, so it cannot mean the reader. Refused by name.
+- **Rebuild an incremental view whose function or landing changed, or change a view's table once it is made:** a
+  view whose columns have changed is refused by name, as any table is.
+- **A function that reads the clock** (`now()`, `today()`): refused by name on a history target, since run again it
+  would give other rows. **One that asks who is querying** (`currentUserId()`), itself or through an access point or
+  function it reads: refused by name, since a view is computed once and stored, and cannot mean the reader.
 - **Settle a tie.** A function that picks rows by an order which ties leave open, as the newest row where two have one
-  time, can give other rows run again. Its author makes the order total, as the example does. Lite cannot tell, so
-  it is not refused.
+  time, can give other rows run again. Its author makes the order total, as the example does. Lite cannot tell.
 - **A view with parameters, one over classes, one that reads itself** through views or access points (refused when the
   model is compiled, naming the loop), **one that reads a table that is no dataset or a dataset on another target, and a
   function lite cannot write as one query:** each refused by name.
@@ -322,9 +321,9 @@ lands what a file with its function's rows would land, on the same tables, count
 - Partitions, with each: a view holds its function's rows within the partitions it gives, and any other as it was.
 - A delete mark. Each refusal by name: a snapshot into `AppendOnly`, an empty snapshot without its flag, one key
   twice, the clock, `currentUserId()`, a view that reads itself.
-- What a view's delivery adds: two loads between two refreshes; a load landed in the middle of a refresh is in the
-  next one; the same refresh twice lands once; one that breaks leaves nothing; two at once land no row twice; a
-  view over a view in one batch, and across two ingests.
+- What a view's delivery adds: two loads between two refreshes; a load landed in the middle of a refresh is in the next
+  one; the same refresh twice lands once, and a changed function or landing lands a new batch; one that breaks leaves
+  nothing; two at once land no row twice; a view over a view in one batch, and across two ingests.
 - Speed, in the pull request: an incremental refresh after one more batch within 1 s at 100 million rows on DuckDB,
   3 s at 10 million on Postgres and 15 s at one billion on Snowflake.
 - The tab: after each batch a view holds what its function answers. Deephaven: a view is read from a second session,
@@ -334,41 +333,41 @@ lands what a file with its function's rows would land, on the same tables, count
 unmarked view is untouched. A view that fails leaves the load landed and the run ending with 1; the same command
 again lands nothing, brings that view up and ends with 0. An ingest whose views read its own delivered datasets is
 refreshed once a run. Where one ingest's views read another's, which read the first's, a run refreshes the first
-twice, each view once, and ends with 0. A marked view that is empty lands only where the load says so.
+twice, each view once, and ends with 0.
 
-**A view's barrier, when it is built:** each example above over batches that make it true and false, on every
-history target, the first also over batches that say no business date; a view never refreshed, for which every
-landed batch is new and an ingest that has landed nothing has none; a view held after the first feed's load and
-recomputed once after the second's; a `refresh` by hand that ends with 0 for a current view and with 1 for a held
-one; the clock refused by name. **Watermarks:** each of step 5's four conditions, by a test that fails without it.
+**A view's barrier, when it is built:** each example above over batches that make it true and false, on every history
+target, the first also over batches that say no business date; a view never refreshed, for which every landed batch is
+new and an ingest that has landed nothing has none; two views of one ingest, one refreshed and one held, then recomputed
+once its other feed lands; a `refresh` by hand that ends with 0 for a current view and with 1 for a held one; the clock
+refused by name. **Watermarks:** each of step 5's four conditions, by a test that fails without it.
 
 **Tests whose answer moves** are those that say a view or `|incoming` is refused (`LakehouseIngestTest`,
 `IngestAccessorTest`). Each goes to the user with its pull request.
 
 ## The choices, each marked
 
-The lead session put this flow and its decisions to the user on 2026-12-24. **Agreed** is by their words, the last
-quote at the top where none is given. **Follows** is from "almost identically to ingest". **Not spoken to** is built
-as recommended unless they say otherwise, as they were told. **Not yet answered** was put to them that day.
+The lead session put this flow to the user on 2026-12-24. **Agreed** is by their words, the last quote at the top where
+none is given. **Follows** is from "almost identically to ingest". **Not spoken to** is built as recommended unless they
+say otherwise, as they were told. **Not yet answered** was put to them that day.
 
 - **Agreed: the flow and its order,** with `refresh` and then the trigger built now, and nothing running in the
   background, at the cost said under the flow.
 - **Agreed: a load triggers only the ingests marked `autoTrigger`.** Downsides: a load takes as long as its marked
   views, and a view that fails leaves the load landed and the run ending with 1.
-- **Agreed: a view reads the last batch each source has landed, whether or not a watermark has it.** Downside: a
-  batch that a rule then holds back from readers is already in the view; the corrected batch takes it out of a view
-  that gives a snapshot, and out of an incremental one only for the keys it brings again. Not chosen: `refresh`
-  reads at a watermark.
+- **Agreed: a view reads the last batch each source has landed, whether or not a watermark has it.** Downside: a batch
+  that a rule then holds back from readers is already in the view; the corrected batch takes it out of a snapshot view,
+  and of an incremental one only for the keys it brings again. Not chosen: `refresh` reads at a watermark.
 - **Agreed: a failing rule holds the watermark, never the load.** Downsides: readers who name no watermark still see
   the batch, and a rule with a break holds every later watermark until a corrected batch lands.
 - **Agreed: a view reads datasets its deployment has landed on the same target, not any table,** since a table lite
   did not load has no batches. Put to them as "Views over tables lite did not load: refused in the first version
   unless you want them." Their answer: "6 refuse".
-- **Follows: what an incremental view has "not read yet" is kept in its own batch records and nowhere else.**
-  Downsides: a key leaves it only by a delete mark; it does not see a row that a milestoned source closes; a changed
-  function applies from the next batch; a row that comes late, no newer than the one kept, replaces it until step
-  2f's "the highest version wins"; a function that passes its incoming rows on is refused once two batches bring one
-  key between two refreshes, its ingest's views waiting, until it keeps one row of each key as `LAST_QUOTE` does.
+- **Follows: what an incremental view has "not read yet" is kept in its own batch records and nowhere else.** Downsides:
+  a key leaves it only by a delete mark; it does not see a row that a milestoned source closes; a changed function or
+  landing applies from the next batch, the rows before staying as they were; a row that comes late, no newer than the
+  one kept, replaces it until step 2f's "the highest version wins"; a function that passes its incoming rows on is
+  refused once two batches bring one key between two refreshes, its ingest's views waiting, until it keeps one row of
+  each key as `LAST_QUOTE` does.
 - **Follows: one refresh is one batch of one ingest, for all its views.** Downsides: one view that fails undoes the
   others of that refresh; by hand, views chained across ingests are refreshed in the order the caller runs them.
 - **Follows: a view that gives a snapshot keeps history only where it is declared `BatchMilestoned`;** any other is
@@ -379,41 +378,42 @@ as recommended unless they say otherwise, as they were told. **Not yet answered*
 - **Not spoken to: an incremental view is for a history target alone.** Downside: a model with one does not deploy
   to the tab or Deephaven, which keep no batches to read.
 - **Not yet answered: a barrier is a function** (step 4). A declared barrier, "every source has a new batch", was
-  overruled: "barriers will need to have complex logic like wait for business date and other boolean logic". Step 4
-  is written to that, each part as recommended. *It is given the newest batch of each ingest and answers a Boolean.*
+  overruled: "barriers will need to have complex logic like wait for business date and other boolean logic". Step 4 is
+  written to that, each part as recommended. *It is given the newest batch of each ingest and answers a Boolean.*
   Downside: if Tuesday's trades land before Monday's prices, Monday is never a picture. Or it answers the batches
   themselves: harder to write, and it can publish a day a later delivery has overtaken. Or it is given every landed
-  batch, as upstream's test relation has, and every condition begins by picking the newest. *A batch's attributes
-  are given on the command.* Downside: whoever delivers is trusted to say the date. Upstream's `batchAttributes`, a
-  function computed from the batch's rows, can be added later and would write the same place: no trust in the
-  caller, a meaning that is not public, one more statement in every load. *A `refresh` by hand obeys the barrier.*
-  Downside: an operator who must recompute anyway changes the model. Or it ignores the barrier, and a scheduler
-  that also calls `refresh` defeats it.
+  batch, as upstream's test relation has, and every condition begins by picking the newest. *It is asked of each view,
+  over the ingests that view reads* (from this page's review, not yet put to them). Downside: an ingest's views can move
+  at different times, and a barrier that names feeds is false for a view that does not read them. Or an ingest's views
+  wait together on every feed any of them reads: a view then waits for feeds it does not read, and "new" has no one
+  meaning, the records being each view's. *A batch's attributes are given on the command.* Downside: whoever delivers is
+  trusted to say the date. Upstream's `batchAttributes`, computed from the batch's rows, can be added later and would
+  write the same place. *A `refresh` by hand obeys the barrier.* Downside: an operator who must recompute anyway changes
+  the model. Or it ignores the barrier, and a scheduler that also calls `refresh` defeats it.
 - **Not yet answered: a view with partitions is all there is only within the partitions its rows hold,** as a
   partitioned snapshot is. So a view over a billion rows can give its last days alone, and is compared within them.
   Downside: a partition the function stops giving stays in the view as it was. *The other way:* what a function no
   longer gives is always closed, and a view could never give its last days alone. The user asked: "the partition
-  shouldn't close out the rows from that batch onward?" The lead session answered them that day and waits for their
-  reply: within the partitions a refresh's rows cover, a row the function no longer gives is closed from that batch
-  on; only a partition it gives no row of stays as it was; a view with no partitions closes everything gone.
+  shouldn't close out the rows from that batch onward?" The lead session answered that day and waits for their reply:
+  within the partitions a refresh's rows cover, a row the function no longer gives is closed from that batch on; only a
+  partition it gives no row of stays as it was; a view with no partitions closes everything gone.
 - **Not yet put to the user: a triggered view whose right answer is empty** (step 3; found by this page's review).
-  An empty snapshot is refused unless the command says it is meant, and a triggered refresh has no command of its
-  own. *Recommended:* the command's `--may-be-empty` names views too and is passed to the refreshes a run goes on
-  to. Downside: a view that is empty on most days needs it on every load that can trigger it; without it that run
-  ends with 1 and its ingest's other views stay behind. *Or* a view's empty snapshot lands with no flag: a view that
-  a mistake empties closes all its rows in silence, and step 2's row "An empty snapshot" is no longer "the same".
-  *Or* the model says it of a view, in a word of lite's own.
+  *Recommended:* the command's `--may-be-empty` names views too and is passed to the refreshes a run goes on to.
+  Downside: a view that is empty on most days needs it on every load that can trigger it; without it that run ends with
+  1 and its ingest's other views stay behind. *Or* a view's empty snapshot lands with no flag: a view that a mistake
+  empties closes all its rows in silence, and step 2's row "An empty snapshot" is no longer "the same". *Or* the model
+  says it of a view, in a word of lite's own.
 
 ## Tier and landing
 
 This page lands on the user's word. Each pull request is tier 2 with `Design:` this page. **Built now, `refresh`,** in
-order: (a) a view typed by its function, what it may read, the loops and the refusals, and `load` passing views by;
-(b) `refresh` on DuckDB and Postgres, views that give a snapshot, on step 2e's read as of a batch; (c) incremental
-views; (d) Snowflake, with `run-cloud`, and BigQuery once its loads have landed; (e) the tab; (f) Deephaven's loader.
-No pull request lands a view with partitions before the user's question about them is answered. **Then the
-trigger:** `autoTrigger` read and written, and a load that goes on, through the phase's door for commands. **Each on
-the user's go:** a view's barrier, with a batch's attributes; then watermarks, after step 2e and the data quality
-page. New register rows, each ruled by the user before its pull request lands: how lite runs a view; the two
-`incoming` qualifiers; `autoTrigger`; `barrier` and a batch's attributes; the availability element, `publish` and
-`forWatermarkId`. Amended: `ingest-function-dataset`, `ingest-accessor`, `history-target`, `deployment-element`,
+order: (a) a view typed by its function, what it may read, the loops and the refusals, and `load` passing views by; (b)
+`refresh` on DuckDB and Postgres, views that give a snapshot, on step 2e's read as of a batch; (c) incremental views;
+(d) Snowflake, with `run-cloud`, and BigQuery once its loads have landed; (e) the tab; (f) Deephaven's loader. No pull
+request lands a view with partitions, or lets a triggered view be empty, before the user has answered on each. **Then
+the trigger:** `autoTrigger` read and written, and a load that goes on, through the phase's door for commands. **Each on
+the user's go:** a view's barrier, with a batch's attributes; then watermarks, after step 2e and the data quality page.
+New register rows, each ruled by the user before its pull request lands: how lite runs a view; the two `incoming`
+qualifiers; `autoTrigger`; `barrier` and a batch's attributes; the availability element, `publish` and `forWatermarkId`.
+Amended: `ingest-function-dataset`, `ingest-accessor`, `history-target`, `deployment-element`,
 `lakehouse-ingest-grammar`.
