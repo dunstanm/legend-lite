@@ -3162,6 +3162,12 @@ public final class StoreResolver {
         return top;
     }
 
+    /** What a graph fetch reads of its root's own row: a checked one, what the root's constraints read too. */
+    private List<TypedGraphTree> readOfRoot(List<TypedGraphTree> tree, ClassSource root) {
+        return !checkedEnvelope ? tree : new GraphEmission(ctx, sources, assocMaterial, temporal, this::dispatch,
+                () -> freshVarCounter++).readOfRoot(root.classFqn(), tree);
+    }
+
     private TypedSpec resolveObject(TypedSpec top, Context context) {
         OpChain phase1 = collectOpChain(top, context);
         List<TypedSpec> ops = phase1.ops();
@@ -3194,9 +3200,7 @@ public final class StoreResolver {
         if (tree != null) {
             // GRAPH terminal: LEAF paths feed slot demand; class-typed
             // children correlate — buildGraphNode materializes them
-            InnerDemand.treeDemandPaths(!checkedEnvelope ? tree : new GraphEmission(ctx, sources, assocMaterial,
-                    temporal, this::dispatch, () -> freshVarCounter++).readOfRoot(cs0.classFqn(), tree),
-                    cs0, ctx, projectionPaths);
+            InnerDemand.treeDemandPaths(readOfRoot(tree, cs0), cs0, ctx, projectionPaths);
         } else {
             for (TypedLambda fn : terminalLambdas(top)) {
                 for (TypedSpec b : fn.body()) {

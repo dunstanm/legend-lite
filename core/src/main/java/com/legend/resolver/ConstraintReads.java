@@ -15,22 +15,24 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /** The properties a class's constraints read of an object, as a tree: {@code $this.lines->exists(l|$l.qty > 0)} reads
  *  {@code lines {qty}} (legend-engine's {@code scanProperties}). */
 final class ConstraintReads {
 
     private final TreeMap<String, ConstraintReads> children = new TreeMap<>();
-    private boolean dated;
+    private final Set<String> dated = new TreeSet<>();
 
     Map<String, ConstraintReads> children() {
         return children;
     }
 
-    /** Whether this is read at a date of its own: {@code $this.lines(%2024-01-01)}. */
-    boolean dated() {
-        return dated;
+    /** Whether {@code property} is read at a date of its own: {@code $this.lines(%2024-01-01)}. */
+    boolean dated(String property) {
+        return dated.contains(property);
     }
 
     ConstraintReads child(String property) {
@@ -42,7 +44,7 @@ final class ConstraintReads {
     }
 
     void add(ConstraintReads more) {
-        dated |= more.dated;
+        dated.addAll(more.dated);
         more.children.forEach((k, v) -> child(k).add(v));
     }
 
@@ -79,10 +81,10 @@ final class ConstraintReads {
                 return collect(pa.source(), env).stream().map(o -> o.child(pa.property())).toList();
             }
             case TypedMilestonedAccess ma -> {
-                List<ConstraintReads> to = collect(ma.source(), env).stream().map(o -> o.child(ma.property())).toList();
-                to.forEach(o -> o.dated = true);
+                List<ConstraintReads> from = collect(ma.source(), env);
+                from.forEach(o -> o.dated.add(ma.property()));
                 ma.dates().forEach(d -> collect(d, env));
-                return to;
+                return from.stream().map(o -> o.child(ma.property())).toList();
             }
             default -> {
             }

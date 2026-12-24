@@ -28,7 +28,10 @@ size 0 to multiplicity [1]", lite's "data not available", and `$this.desk->toOne
 violation in lite where legend-engine cannot evaluate it. Both were so before. On H2 and SQLite a checked fetch with
 constraints is refused, as before.
 
-@COUNTS@
+**How the rows moved.** All 14 are `same`; no test left it.
+
+    before: features in scope 148: right in lite 129, refused 18, wrong 1; tests 6283: same 6108, refused 128, wrong 47
+    after:  features in scope 148: right in lite 131, refused 17, wrong 0; tests 6283: same 6122, refused 117, wrong 44
 
 **Tests.** `GraphFetchCheckedIntegrationTest`: `aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn`,
 `aClassMetAgainIsCheckedByWhatWasReadOfIt`, `anAbsentObjectHasNoDefects`, `aReachNotDoneIsRefusedByName`.

@@ -664,7 +664,7 @@ final class GraphEmission {
                     || !CheckedObject.constrained(target, read.getValue(), List.of(), ctx)) {
                 continue;
             }
-            if (read.getValue().dated()) {
+            if (checks.read().dated(property)) {
                 throw new NotImplementedException("a checked graph fetch of '" + cs.classFqn()
                         + "' whose constraints read '" + property + "' at a date of their own");
             }

@@ -319,26 +319,26 @@ stress::CKU_Deal / CKU_Deal_suite / expected_rows	same	same		a5-enum-transformer
 stress::CKU_Desk / CKU_Desk_suite / expected_rows	same	same		b6-primarykey q-graph-fetch q-query-filter
 stress::CKU_Line / CKU_Line_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_ActiveDeskOpened / CK_ActiveDeskOpened_suite / expected_rows	same	same		b6-primarykey q-graph-fetch q-query-filter
-stress::CK_BasketChecked / CK_BasketChecked_suite / expected_rows	same	refused	a graph fetch leaf that is a derived property over another class	a5-enum-transformer b6-primarykey q-graph-fetch
-stress::CK_BasketDeskChecked / CK_BasketDeskChecked_suite / expected_rows	same	refused	a graph fetch leaf that is a derived property over another class	a5-enum-transformer b6-primarykey q-graph-fetch
-stress::CK_BasketDeskDefect / CK_BasketDeskDefect_suite / expected_rows	same	refused	a graph fetch leaf that is a derived property over another class	a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
-stress::CK_BasketLineDefects / CK_BasketLineDefects_suite / expected_rows	same	refused	a graph fetch leaf that is a derived property over another class	a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
+stress::CK_BasketChecked / CK_BasketChecked_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch
+stress::CK_BasketDeskChecked / CK_BasketDeskChecked_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch
+stress::CK_BasketDeskDefect / CK_BasketDeskDefect_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
+stress::CK_BasketLineDefects / CK_BasketLineDefects_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_CancelAfterTrade / CK_CancelAfterTrade_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_CancelledHasDate / CK_CancelledHasDate_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_CcyUpper / CK_CcyUpper_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_DealChecked / CK_DealChecked_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch
 stress::CK_DeskChecked / CK_DeskChecked_suite / expected_rows	same	same		b6-primarykey q-graph-fetch
 stress::CK_DeskCodeShape / CK_DeskCodeShape_suite / expected_rows	same	same		b6-primarykey q-graph-fetch q-query-filter
-stress::CK_EuDeskInEur / CK_EuDeskInEur_suite / expected_rows	same	refused	a graph fetch leaf that is a derived property over another class	a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
+stress::CK_EuDeskInEur / CK_EuDeskInEur_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_FeeWithinNotional / CK_FeeWithinNotional_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_ForwardMatures / CK_ForwardMatures_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
-stress::CK_HasLiveLine / CK_HasLiveLine_suite / expected_rows	same	refused	a graph fetch leaf that is a derived property over another class	a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
-stress::CK_LineBasketChecked / CK_LineBasketChecked_suite / expected_rows	same	refused	a graph fetch leaf that is a derived property over another class	a5-enum-transformer b6-primarykey q-graph-fetch
-stress::CK_LineBasketDefects / CK_LineBasketDefects_suite / expected_rows	same	wrong	a value differs	a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
-stress::CK_LineChecked / CK_LineChecked_suite / expected_rows	same	wrong	a value differs	a5-enum-transformer b6-primarykey q-graph-fetch
+stress::CK_HasLiveLine / CK_HasLiveLine_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
+stress::CK_LineBasketChecked / CK_LineBasketChecked_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch
+stress::CK_LineBasketDefects / CK_LineBasketDefects_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
+stress::CK_LineChecked / CK_LineChecked_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch
 stress::CK_LineOfBasket / CK_LineOfBasket_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
-stress::CK_LinesBeforeClose / CK_LinesBeforeClose_suite / expected_rows	same	refused	a graph fetch leaf that is a derived property over another class	a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
-stress::CK_LinesInCcy / CK_LinesInCcy_suite / expected_rows	same	refused	a graph fetch leaf that is a derived property over another class	a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
+stress::CK_LinesBeforeClose / CK_LinesBeforeClose_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
+stress::CK_LinesInCcy / CK_LinesInCcy_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_MaturityAfterSettle / CK_MaturityAfterSettle_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_NotionalCap / CK_NotionalCap_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_RefShape / CK_RefShape_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
@@ -346,7 +346,7 @@ stress::CK_RegionKnown / CK_RegionKnown_suite / expected_rows	same	same		b6-prim
 stress::CK_SettleNotBeforeTrade / CK_SettleNotBeforeTrade_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_SettledWithinWeek / CK_SettledWithinWeek_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CK_SideSign / CK_SideSign_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
-stress::CK_SwapHasTwoLines / CK_SwapHasTwoLines_suite / expected_rows	same	refused	a graph fetch leaf that is a derived property over another class	a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
+stress::CK_SwapHasTwoLines / CK_SwapHasTwoLines_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-graph-fetch q-query-filter
 stress::CLIX_All / CLIX_All_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection
 stress::CLIX_BrokerDealerClient / CLIX_BrokerDealerClient_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
 stress::CLIX_CentralBankClient / CLIX_CentralBankClient_suite / expected_rows	same	same		b2-filter q-derived-property q-projection
@@ -4239,9 +4239,9 @@ stress::MT_AllMapping / VR_Extend / expected_rows	same	same
 stress::MT_AllMapping / VT_Extend / expected_rows	same	same		
 stress::MT_CheckMapping / CKP_Deals / expected_rows	same	same		
 stress::MT_CheckMapping / CKU_Deal / expected_rows	same	same		
-stress::MT_CheckMapping / CK_BasketDeskDefect / expected_rows	same	refused	a graph fetch leaf that is a derived property over another class	
+stress::MT_CheckMapping / CK_BasketDeskDefect / expected_rows	same	same		
 stress::MT_CheckMapping / CK_DealChecked / expected_rows	same	same		
-stress::MT_CheckMapping / CK_LineBasketDefects / expected_rows	same	wrong	a value differs	
+stress::MT_CheckMapping / CK_LineBasketDefects / expected_rows	same	same		
 stress::MT_ComboMapping / CB_C8 / expected_rows	same	same		
 stress::MT_ComboMapping / CB_C9 / expected_rows	same	same		
 stress::MT_DenseMapping / DMD_AccountingRule / expected_rows	same	same		
