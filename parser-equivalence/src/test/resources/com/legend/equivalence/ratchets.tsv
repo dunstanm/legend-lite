@@ -360,6 +360,8 @@ own_corpus.matched:src/test/java/com/legend/integration/ServiceTestParametersTes
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java	5
 
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestRelationRowsTest.java	21
+
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestStoresTest.java	12
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestSubstringTest.java	6
