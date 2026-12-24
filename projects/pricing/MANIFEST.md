@@ -170,8 +170,8 @@ any contract of fixed and term-rate coupons, one that payouts do not hold among 
 - **A leg's cashflows are one part** of the trade's value: `PART` is `PAYOUT`, and `PART_ID` is their `LEG_ID`. A leg
   with the id and the currency of one of the contract's payouts is one part with it: give it an id of its own to see
   it apart.
-- **One paid on or before the market's day** is worth nothing, and is not checked. Any other that is wrong is refused by
-  its number (`INVALID_CASHFLOW`).
+- **One paid on or before the market's day** is worth nothing. It is not checked, and no curve or rate is read for it.
+  Any other that is wrong is refused by its number (`INVALID_CASHFLOW`).
 
 ## Conventions
 
