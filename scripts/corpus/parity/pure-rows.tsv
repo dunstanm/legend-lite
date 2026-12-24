@@ -238,7 +238,7 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplic
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithAssociations	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::serializeGraphWithoutAssociations	same	refused	a model-to-model transform that reads a property the source's own mapping leaves out
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleGraphFetchAndSerialize	same	refused	unnamed: AssertFailed: assertEquals (sql-text, rows underivable — NotImplementedException: a data: source's p
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingEpochDateInMicrosecondsToDate	same	refused	unnamed: DataError: the statement reading the data: payload NcdNdNaNb (N characters) was refused: Binder Erro
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingEpochDateInMicrosecondsToDate	same	wrong	the database raises
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingUsingExplicitAssert	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleM2MMappingUsingImplicitAssert	same	refused	a function lite does not have
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::simpleSerializeMissingProperty	same	wrong	one result is written as a list of one
