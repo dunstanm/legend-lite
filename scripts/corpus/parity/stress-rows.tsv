@@ -4261,7 +4261,7 @@ stress::MXR_DealSide / MXR_DealSide_suite / expected_rows	same	same		a5-enum-tra
 stress::MXR_DealSideBuys / MXR_DealSideBuys_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
 stress::MXR_DeskLoad / MXR_DeskLoad_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-projection
 stress::MXR_DeskLoadIdle / MXR_DeskLoadIdle_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-projection q-query-filter
-stress::MXR_LocalProperty / MXR_LocalProperty_suite / expected_rows	same	refused	a file lite leaves out	q-projection
+stress::MXR_LocalProperty / MXR_LocalProperty_suite / expected_rows	same	same		q-projection
 stress::MXR_OpenTrade / MXR_OpenTrade_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
 stress::MXR_OpenTradeTop / MXR_OpenTradeTop_suite / expected_rows	same	same		a5-enum-transformer q-projection q-query-filter
 stress::MXR_PartyGrade / MXR_PartyGrade_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-projection
@@ -4299,49 +4299,49 @@ stress::MXR_UsdDeskTrade / MXR_UsdDeskTrade_suite / expected_rows	same	same		a5-
 stress::MXR_UsdDeskTradeTop / MXR_UsdDeskTradeTop_suite / expected_rows	same	same		a5-enum-transformer b2-filter q-projection q-query-filter
 stress::MX_DealActivity / MX_DealActivity_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	e2-pure-m2m-src q-projection
 stress::MX_DealActivityTree / MX_DealActivityTree_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	e2-pure-m2m-src q-graph-fetch
-stress::MX_DealSide / MX_DealSide_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer b2-filter e2-pure-m2m-src q-projection
-stress::MX_DealSideBuys / MX_DealSideBuys_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer b2-filter e2-pure-m2m-src q-projection q-query-filter
-stress::MX_DealSideTree / MX_DealSideTree_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer b2-filter e2-pure-m2m-src q-graph-fetch
-stress::MX_DeskLoad / MX_DeskLoad_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection
-stress::MX_DeskLoadIdle / MX_DeskLoadIdle_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection q-query-filter
-stress::MX_DeskLoadTree / MX_DeskLoadTree_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-graph-fetch
-stress::MX_LocalProperty / MX_LocalProperty_suite / expected_rows	same	refused	a file lite leaves out	c5-local-property e2-pure-m2m-src q-projection
-stress::MX_LocalPropertyTree / MX_LocalPropertyTree_suite / expected_rows	same	refused	a file lite leaves out	c5-local-property e2-pure-m2m-src q-graph-fetch
+stress::MX_DealSide / MX_DealSide_suite / expected_rows	same	same		a5-enum-transformer b2-filter e2-pure-m2m-src q-projection
+stress::MX_DealSideBuys / MX_DealSideBuys_suite / expected_rows	same	same		a5-enum-transformer b2-filter e2-pure-m2m-src q-projection q-query-filter
+stress::MX_DealSideTree / MX_DealSideTree_suite / expected_rows	same	same		a5-enum-transformer b2-filter e2-pure-m2m-src q-graph-fetch
+stress::MX_DeskLoad / MX_DeskLoad_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-projection
+stress::MX_DeskLoadIdle / MX_DeskLoadIdle_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-projection q-query-filter
+stress::MX_DeskLoadTree / MX_DeskLoadTree_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-graph-fetch
+stress::MX_LocalProperty / MX_LocalProperty_suite / expected_rows	same	refused	unnamed: MNM local mapping property '+localTag' collides with a declared property of 'sur	c5-local-property e2-pure-m2m-src q-projection
+stress::MX_LocalPropertyTree / MX_LocalPropertyTree_suite / expected_rows	same	refused	unnamed: MNM local mapping property '+localTag' collides with a declared property of 'sur	c5-local-property e2-pure-m2m-src q-graph-fetch
 stress::MX_OpenTrade / MX_OpenTrade_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src q-projection
 stress::MX_OpenTradeTop / MX_OpenTradeTop_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src q-projection
 stress::MX_OpenTradeTree / MX_OpenTradeTree_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src q-graph-fetch
-stress::MX_PartyGrade / MX_PartyGrade_suite / expected_rows	F87	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection
-stress::MX_PartyGradeTree / MX_PartyGradeTree_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-graph-fetch
+stress::MX_PartyGrade / MX_PartyGrade_suite / expected_rows	F87	same		a5-enum-transformer e2-pure-m2m-src q-projection
+stress::MX_PartyGradeTree / MX_PartyGradeTree_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-graph-fetch
 stress::MX_PartyProfileTree / MX_PartyProfileTree_suite / expected_rows	F86	refused	all() over a class mapped by several sets	e2-pure-m2m-src e6-operation-union q-graph-fetch
-stress::MX_PartyTier / MX_PartyTier_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection
-stress::MX_PartyTierPrime / MX_PartyTierPrime_suite / expected_rows	same	refused	a file lite leaves out	a5-enum-transformer e2-pure-m2m-src q-projection q-query-filter
+stress::MX_PartyTier / MX_PartyTier_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-projection
+stress::MX_PartyTierPrime / MX_PartyTierPrime_suite / expected_rows	same	same		a5-enum-transformer e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TicketTree / MX_TicketTree_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src e6-operation-union q-graph-fetch
 stress::MX_TradeCard / MX_TradeCard_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	e2-pure-m2m-src q-projection
 stress::MX_TradeCardEconomics / MX_TradeCardEconomics_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeCardGb / MX_TradeCardGb_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeCardTop / MX_TradeCardTop_suite / expected_rows	same	refused	a projection through a model-to-model property over an association of its source	e2-pure-m2m-src q-projection
 stress::MX_TradeCardTree / MX_TradeCardTree_suite / expected_rows	same	same		e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeLinkDesk / MX_TradeLinkDesk_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeLinkTier / MX_TradeLinkTier_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeLinkTree / MX_TradeLinkTree_suite / expected_rows	same	refused	a file lite leaves out	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeRef / MX_TradeRef_suite / expected_rows	same	refused	a model-to-model transform that reads a derived property or calls a function	e2-pure-m2m-src q-projection
-stress::MX_TradeRefGroups / MX_TradeRefGroups_suite / expected_rows	same	refused	a model-to-model transform that reads a derived property or calls a function	e2-pure-m2m-src q-groupby q-projection
-stress::MX_TradeRefLarge / MX_TradeRefLarge_suite / expected_rows	same	refused	a model-to-model transform that reads a derived property or calls a function	e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeRefTop / MX_TradeRefTop_suite / expected_rows	same	refused	a model-to-model transform that reads a derived property or calls a function	e2-pure-m2m-src q-projection
+stress::MX_TradeLinkDesk / MX_TradeLinkDesk_suite / expected_rows	same	refused	unnamed: execute: class 'mNm::src::BookRecord' is not mapped in mapping 'mNm::GapViews'	e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeLinkTier / MX_TradeLinkTier_suite / expected_rows	same	refused	unnamed: execute: class 'mNm::src::Party' is not mapped in mapping 'mNm::GapViews'	e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeLinkTree / MX_TradeLinkTree_suite / expected_rows	same	refused	unnamed: execute: class 'mNm::src::Party' is not mapped in mapping 'mNm::GapViews'	e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeRef / MX_TradeRef_suite / expected_rows	same	same		e2-pure-m2m-src q-projection
+stress::MX_TradeRefGroups / MX_TradeRefGroups_suite / expected_rows	same	same		e2-pure-m2m-src q-groupby q-projection
+stress::MX_TradeRefLarge / MX_TradeRefLarge_suite / expected_rows	same	same		e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeRefTop / MX_TradeRefTop_suite / expected_rows	same	same		e2-pure-m2m-src q-projection
 stress::MX_TradeRefTree / MX_TradeRefTree_suite / expected_rows	F84	same		e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeStampJoined / MX_TradeStampJoined_suite / expected_rows	F85	refused	a model-to-model transform that builds an object	e2-pure-m2m-src q-graph-fetch
 stress::MX_TradeStampTree / MX_TradeStampTree_suite / expected_rows	same	refused	a model-to-model transform that builds an object	e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeView / MX_TradeView_suite / expected_rows	same	refused	a model-to-model transform that maps over a value	a3-dynafunction e2-pure-m2m-src q-projection
+stress::MX_TradeView / MX_TradeView_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection
 stress::MX_TradeViewBands / MX_TradeViewBands_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-groupby q-projection
 stress::MX_TradeViewDay / MX_TradeViewDay_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeViewExecuted / MX_TradeViewExecuted_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeViewFiltered / MX_TradeViewFiltered_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeViewLarge / MX_TradeViewLarge_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeViewLargeBand / MX_TradeViewLargeBand_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
-stress::MX_TradeViewNoFees / MX_TradeViewNoFees_suite / expected_rows	same	refused	a model-to-model transform that maps over a value	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeViewNoFees / MX_TradeViewNoFees_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_TradeViewTop / MX_TradeViewTop_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection
-stress::MX_TradeViewTree / MX_TradeViewTree_suite / expected_rows	same	refused	a model-to-model transform that maps over a value	a3-dynafunction e2-pure-m2m-src q-graph-fetch
-stress::MX_TradeViewVenue / MX_TradeViewVenue_suite / expected_rows	same	refused	a model-to-model transform that maps over a value	a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
+stress::MX_TradeViewTree / MX_TradeViewTree_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-graph-fetch
+stress::MX_TradeViewVenue / MX_TradeViewVenue_suite / expected_rows	same	same		a3-dynafunction e2-pure-m2m-src q-projection q-query-filter
 stress::MX_UsdDeskCount / MX_UsdDeskCount_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	b2-filter e2-pure-m2m-src q-groupby q-projection
 stress::MX_UsdDeskTrade / MX_UsdDeskTrade_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	b2-filter e2-pure-m2m-src q-projection
 stress::MX_UsdDeskTradeTop / MX_UsdDeskTradeTop_suite / expected_rows	same	refused	a model-to-model transform that navigates inside an expression	b2-filter e2-pure-m2m-src q-projection
@@ -4389,21 +4389,21 @@ stress::OHTX_TwapAlgorithmOrder / OHTX_TwapAlgorithmOrder_suite / expected_rows	
 stress::OHTX_VwapAlgorithmOrder / OHTX_VwapAlgorithmOrder_suite / expected_rows	same	same		b2-filter q-derived-property q-projection q-qualified-property
 stress::OJR_Booked / OJR_Booked_suite / expected_rows	same	same		a2-join-chain q-projection
 stress::OJR_BookedIn / OJR_BookedIn_suite / expected_rows	same	same		a2-join-chain q-projection
-stress::OJR_NoAccInner / OJR_NoAccInner_suite / expected_rows	same	refused	an inner-joined mapping ~filter whose condition is true of an absent value	b2-filter q-projection
-stress::OJR_NoAccOuter / OJR_NoAccOuter_suite / expected_rows	same	refused	an inner-joined mapping ~filter whose condition is true of an absent value	b2-filter q-projection
+stress::OJR_NoAccInner / OJR_NoAccInner_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJR_NoAccOuter / OJR_NoAccOuter_suite / expected_rows	same	same		b2-filter q-projection
 stress::OJR_NoAccPlain / OJR_NoAccPlain_suite / expected_rows	same	same		b2-filter b3-filter-via-join q-projection
-stress::OJR_NoLabelInner / OJR_NoLabelInner_suite / expected_rows	same	refused	an inner-joined mapping ~filter whose condition is true of an absent value	b2-filter q-projection
-stress::OJR_NoLabelMixed / OJR_NoLabelMixed_suite / expected_rows	same	refused	an inner-joined mapping ~filter whose condition is true of an absent value	b2-filter q-projection
-stress::OJR_NoLabelOuter / OJR_NoLabelOuter_suite / expected_rows	same	refused	an inner-joined mapping ~filter whose condition is true of an absent value	b2-filter q-projection
+stress::OJR_NoLabelInner / OJR_NoLabelInner_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJR_NoLabelMixed / OJR_NoLabelMixed_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJR_NoLabelOuter / OJR_NoLabelOuter_suite / expected_rows	same	same		b2-filter q-projection
 stress::OJR_NoLabelPlain / OJR_NoLabelPlain_suite / expected_rows	same	same		b2-filter b3-filter-via-join q-projection
 stress::OJT_Booked / OJT_Booked_suite / expected_rows	same	same		a2-join-chain q-projection
 stress::OJT_BookedIn / OJT_BookedIn_suite / expected_rows	same	same		a2-join-chain q-projection
-stress::OJT_NoAccInner / OJT_NoAccInner_suite / expected_rows	same	refused	an inner-joined mapping ~filter whose condition is true of an absent value	b2-filter q-projection
-stress::OJT_NoAccOuter / OJT_NoAccOuter_suite / expected_rows	same	refused	an inner-joined mapping ~filter whose condition is true of an absent value	b2-filter q-projection
+stress::OJT_NoAccInner / OJT_NoAccInner_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJT_NoAccOuter / OJT_NoAccOuter_suite / expected_rows	same	same		b2-filter q-projection
 stress::OJT_NoAccPlain / OJT_NoAccPlain_suite / expected_rows	same	same		b2-filter b3-filter-via-join q-projection
-stress::OJT_NoLabelInner / OJT_NoLabelInner_suite / expected_rows	same	refused	an inner-joined mapping ~filter whose condition is true of an absent value	b2-filter q-projection
-stress::OJT_NoLabelMixed / OJT_NoLabelMixed_suite / expected_rows	same	refused	an inner-joined mapping ~filter whose condition is true of an absent value	b2-filter q-projection
-stress::OJT_NoLabelOuter / OJT_NoLabelOuter_suite / expected_rows	same	refused	an inner-joined mapping ~filter whose condition is true of an absent value	b2-filter q-projection
+stress::OJT_NoLabelInner / OJT_NoLabelInner_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJT_NoLabelMixed / OJT_NoLabelMixed_suite / expected_rows	same	same		b2-filter q-projection
+stress::OJT_NoLabelOuter / OJT_NoLabelOuter_suite / expected_rows	same	same		b2-filter q-projection
 stress::OJT_NoLabelPlain / OJT_NoLabelPlain_suite / expected_rows	same	same		b2-filter b3-filter-via-join q-projection
 stress::OT0_TradeBook / OT0_TradeBook_suite / expected_rows	same	same		b6-primarykey q-derived-property q-projection q-qualified-property
 stress::OT1_SwapLegs / OT1_SwapLegs_suite / expected_rows	same	same		a10-src-tgt-ids b6-primarykey q-projection
@@ -5395,13 +5395,13 @@ stress::TQ_EmptyOr_Hop / TQ_EmptyOr_Hop_suite / expected_rows	same	same		a5-enum
 stress::TQ_EmptyOr_Root / TQ_EmptyOr_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_InOrNotIn_Hop / TQ_InOrNotIn_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_InOrNotIn_Root / TQ_InOrNotIn_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_NotAnd_Hop / TQ_NotAnd_Hop_suite / expected_rows	same	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_NotAnd_Hop / TQ_NotAnd_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotAnd_Root / TQ_NotAnd_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEqBool_Hop / TQ_NotEqBool_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEqBool_Root / TQ_NotEqBool_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEq_Hop / TQ_NotEq_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotEq_Root / TQ_NotEq_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_NotGt_Hop / TQ_NotGt_Hop_suite / expected_rows	same	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_NotGt_Hop / TQ_NotGt_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotGt_Root / TQ_NotGt_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInDate_Hop / TQ_NotInDate_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInDate_Root / TQ_NotInDate_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
@@ -5409,7 +5409,7 @@ stress::TQ_NotInGrade_Hop / TQ_NotInGrade_Hop_suite / expected_rows	same	same		a
 stress::TQ_NotInGrade_Root / TQ_NotInGrade_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInName_Hop / TQ_NotInName_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotInName_Root / TQ_NotInName_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
-stress::TQ_NotLe_Hop / TQ_NotLe_Hop_suite / expected_rows	same	wrong	a different number of rows	a5-enum-transformer b6-primarykey q-projection q-query-filter
+stress::TQ_NotLe_Hop / TQ_NotLe_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotLe_Root / TQ_NotLe_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotNot_Hop / TQ_NotNot_Hop_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter
 stress::TQ_NotNot_Root / TQ_NotNot_Root_suite / expected_rows	same	same		a5-enum-transformer b6-primarykey q-projection q-query-filter

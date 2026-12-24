@@ -16,6 +16,6 @@ function `nullSafeEqual`, which such conditions use, is known.
 legend-engine nests the two (`orders LEFT JOIN (allocations INNER JOIN accounts)`), so an order with one allocation
 that has an account and one that has none is one row there. Lite's plain left joins made it two.
 
-**How the rows moved.** All 10 are `same`.
+**How the rows moved.** All 10 are `same`, from refused.
 
 **Tests.** `FilterThroughJoinsTest`: every condition over every typing, its answers legend-engine's own.

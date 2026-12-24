@@ -269,7 +269,7 @@ own_corpus.matched:src/test/java/com/legend/integration/DeliveryFixtures.java	4
 
 own_corpus.matched:src/test/java/com/legend/integration/DuckDBIntegrationTest.java	262
 
-own_corpus.matched:src/test/java/com/legend/integration/DynaFunctionIntegrationTest.java	98
+own_corpus.matched:src/test/java/com/legend/integration/DynaFunctionIntegrationTest.java	101
 
 own_corpus.matched:src/test/java/com/legend/integration/EdgeCasesGoldenTest.java	1
 
@@ -278,6 +278,8 @@ own_corpus.matched:src/test/java/com/legend/integration/EdgeSpellingHookTest.jav
 own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java	43
+
+own_corpus.matched:src/test/java/com/legend/integration/FilterThroughJoinsTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/FoldCheckerTest.java	1
 
@@ -295,7 +297,7 @@ own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.j
 
 own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	38
 
-own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	28
+own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	24
 
 own_corpus.matched:src/test/java/com/legend/integration/LetSharingTest.java	3
 
@@ -320,6 +322,8 @@ own_corpus.matched:src/test/java/com/legend/integration/MetamodelQueryFunctionsT
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelStoreSubstitutionTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/integration/MetamodelStoreTest.java	2
+
+own_corpus.matched:src/test/java/com/legend/integration/ModelToModelEnumerationTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/integration/ModelToModelNavigationTest.java	39
 
@@ -397,7 +401,7 @@ own_corpus.matched:src/test/java/com/legend/lowering/JoinTortureTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/lowering/LowerRelationDuckDbTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/lowering/NullSemanticsTest.java	5
+own_corpus.matched:src/test/java/com/legend/lowering/NullSemanticsTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/lowering/OncePerRowTest.java	4
 
