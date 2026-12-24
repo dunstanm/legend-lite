@@ -30,8 +30,10 @@ constraints is refused, as before.
 
 **How the rows moved.** All 14 are `same`; no test left it.
 
-    before: features in scope 148: right in lite 129, refused 18, wrong 1; tests 6283: same 6108, refused 128, wrong 47
-    after:  features in scope 148: right in lite 131, refused 17, wrong 0; tests 6283: same 6122, refused 117, wrong 44
+    before: features in scope 148: right in lite 129, refused 18, wrong 1; tests 6283: same 6105, refused 128, wrong 50
+    after:  features in scope 148: right in lite 131, refused 17, wrong 0; tests 6283: same 6119, refused 117, wrong 47
+
+Three of upstream's own checked fetches pass on H2 now: an object with nothing to check no longer needs what H2 lacks.
 
 **Tests.** `GraphFetchCheckedIntegrationTest`: `aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn`,
 `aClassMetAgainIsCheckedByWhatWasReadOfIt`, `anAbsentObjectHasNoDefects`, `aReachNotDoneIsRefusedByName`.
