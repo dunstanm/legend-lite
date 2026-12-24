@@ -253,7 +253,7 @@ public final class StoreResolver {
                     : com.legend.compiler.spec.typed.TypedSubst.renameBinders(stmt00, reserved, queryScope);
             TypedSpec stmt = ChainNormalizer.normalize(chainDispatch.runtimeIfsAsUnions(stmt0, this::storeRooted), ctx,
                     pr -> java.util.Optional.ofNullable(trackedElementClass(pr)));
-            stmt = storeRooted(stmt) ? ChainNormalizer.withoutToOneMany(stmt) : stmt;
+            stmt = storeRooted(stmt) ? ChainNormalizer.withoutToOneMany(stmt, ctx) : stmt;
             // milestoning-date let env (engine inScopeVars, M:648):
             // shared by reference with every TemporalFrame
             if (stmt instanceof com.legend.compiler.spec.typed.TypedLet l) {

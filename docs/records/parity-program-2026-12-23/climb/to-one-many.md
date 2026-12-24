@@ -11,8 +11,9 @@ Every form answers what the same query without it answers.
 reads the query (`ChainNormalizer.withoutToOneMany`). A list the query wrote keeps its check, whatever a
 condition around it reads.
 
-**Not here.** `exists` and `forAll` over a list of plain values reached through a join are a raw database error without the
-call, and so now with it; that read is being changed on its own.
+**Not here.** `exists` and `forAll` over the values of a property that holds one in each object (`$x.tasks.title`, `$x.name`)
+were a raw database error, and are refused by name now, with the call or without it. With it an `exists` in a filter used to
+answer, the call hiding the read; the read itself is being built on its own.
 
 A model-to-model transform's own `toOneMany()` still answers a list of one: legend-engine runs a transform in memory for a
 graph fetch, where the call does check, so it is a question of its own.
