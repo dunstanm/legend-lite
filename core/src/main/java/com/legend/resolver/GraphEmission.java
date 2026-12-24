@@ -21,6 +21,7 @@ import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSerializeGraph;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayList;
@@ -389,7 +390,8 @@ final class GraphEmission {
                         + " children are not supported yet (H4b)");
             }
             if (inner instanceof TypedNewInstanceCast) {
-                throw new NotImplementedException("graph property '" + node.property()
+                throw new NotImplementedException(CatalogFeature.M2M_COMPLEX_PROPERTY,
+                        "graph property '" + node.property()
                         + "' is a MODEL-TO-MODEL cast binding — M2M graph"
                         + " children are not supported yet (H5c)");
             }
@@ -920,7 +922,7 @@ final class GraphEmission {
                         node.subTypeFqn()),
                         context, parentRowVar, parentRowType, parentPipeline);
             }
-            throw new NotImplementedException("graph child '" + node.property()
+            throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "graph child '" + node.property()
                     + "' of class '" + cs.classFqn() + "' has no sub-tree — a"
                     + " class-typed leaf serializes nothing; list its properties");
         }
@@ -1060,7 +1062,7 @@ final class GraphEmission {
                 return embeddedChild(cs, node, ctor2, context, parentPipeline,
                         ow2 == null ? null : ow2.args().get(1));
             }
-            throw new NotImplementedException("graph child '" + node.property()
+            throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "graph child '" + node.property()
                     + "' of class '" + cs.classFqn() + "' is mapped as an"
                     + " embedded/join-slot/otherwise/M2M binding — only"
                     + " association children are supported yet (H4b/H5c)");
@@ -1139,7 +1141,7 @@ final class GraphEmission {
             // row or the correlation filters the wrong relation (audit: the
             // m2mAssocChild guard, applied to this sibling too).
             if (!child.rowVar().equals(raw.rowVar())) {
-                throw new NotImplementedException("navigate-slot graph child '"
+                throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "navigate-slot graph child '"
                         + node.property() + "': the child class '" + childClass
                         + "' does not compose the slot target '" + rawTarget
                         + "' — cross-source children are not supported yet");
@@ -1285,7 +1287,7 @@ final class GraphEmission {
                 ? sources.handedOn(cs, cast, aj.target())
                 : sources.get(cs.mappingFqn(), childCls.fqn(), cs.context());
         if (!child.rowVar().equals(aj.target().rowVar())) {
-            throw new NotImplementedException("M2M graph child '" + node.property()
+            throw new NotImplementedException(CatalogFeature.M2M_COMPLEX_PROPERTY, "M2M graph child '" + node.property()
                     + "': the child class '" + childCls.fqn() + "' does not compose"
                     + " the association target '" + aj.target().classFqn()
                     + "' — cross-source M2M children are not supported yet");
@@ -1947,7 +1949,7 @@ final class GraphEmission {
                         continue;
                     }
                 }
-                throw new NotImplementedException("embedded graph child '"
+                throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "embedded graph child '"
                         + node.property() + "." + c.property()
                         + "' is class-typed through a non-ctor binding —"
                         + " not supported yet");
@@ -2639,7 +2641,7 @@ final class GraphEmission {
         }
         var cf = sources.compileSynthFn(d.bodyFunctionFqn());
         if (cf.body().size() != 1) {
-            throw new NotImplementedException("derived graph leaf '" + prop
+            throw new NotImplementedException(CatalogFeature.DERIVED_PROPERTY, "derived graph leaf '" + prop
                     + "' has a multi-statement body — not supported yet");
         }
         // lifted signature = (this, <declared params>...) — call args
@@ -2713,7 +2715,7 @@ final class GraphEmission {
                 && v.name().equals(thisVar)) {
             TypedSpec b = bindings.get(pa.property());
             if (b == null || Type.asClassType(b.info().type()) instanceof Type.ClassType) {
-                throw new NotImplementedException("derived graph leaf '"
+                throw new NotImplementedException(CatalogFeature.DERIVED_PROPERTY, "derived graph leaf '"
                         + prop + "' reads '" + pa.property() + "' which is "
                         + (b == null ? "not a stored binding"
                                 : "class-typed (navigation)")
@@ -2723,7 +2725,7 @@ final class GraphEmission {
             return b;
         }
         if (n instanceof TypedVariable v && v.name().equals(thisVar)) {
-            throw new NotImplementedException("derived graph leaf '" + prop
+            throw new NotImplementedException(CatalogFeature.DERIVED_PROPERTY, "derived graph leaf '" + prop
                     + "' uses $" + thisVar + " as a whole value —"
                     + " not supported yet");
         }
@@ -2798,7 +2800,7 @@ final class GraphEmission {
                     return sub;
                 }
             }
-            throw new NotImplementedException("derived graph leaf '" + prop
+            throw new NotImplementedException(CatalogFeature.DERIVED_PROPERTY, "derived graph leaf '" + prop
                     + "' body node " + n.getClass().getSimpleName()
                     + " referencing $" + thisVar
                     + " is not inlinable yet");

@@ -31,6 +31,7 @@ import com.legend.compiler.spec.typed.TypedProject;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayList;
@@ -2562,7 +2563,8 @@ final class Substitution {
                 if (target.assocs().containsKey(head)) {
                     return assocLeaf(head, leaf);
                 }
-                throw new NotImplementedException("navigation '$" + target.userVar()
+                throw new NotImplementedException(CatalogFeature.M2M_COMPLEX_PROPERTY,
+                        "navigation '$" + target.userVar()
                         + "." + head + "." + leaf + "' crosses a MODEL-TO-MODEL"
                         + " cast binding — not supported yet (H5c)");
             }

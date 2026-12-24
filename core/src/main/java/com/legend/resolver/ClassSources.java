@@ -31,10 +31,12 @@ import com.legend.compiler.spec.typed.TypedRefusal;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import com.legend.model.MappingDefinition;
 import com.legend.model.MappingInclude;
+import com.legend.model.Withheld;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -328,11 +330,12 @@ public final class ClassSources {
         // a union of mixed kinds has no binding: its class finds it, whatever its id; its members have theirs
         String mappingFqn = mapping.qualifiedName();
         List<String> mixed = root == null ? ctx.mixedUnionMembers(mappingFqn, classFqn) : null;
-        java.util.Optional<String> reason = mixed != null && !mixed.contains(setId) ? java.util.Optional.empty()
+        java.util.Optional<Withheld> reason = mixed != null && !mixed.contains(setId) ? java.util.Optional.empty()
                 : withheld(mapping, classFqn, setId, new LinkedHashSet<>());
         if (reason.isPresent() || mixed != null && mixed.contains(setId)) {
-            throw new MappingResolutionException("class '" + classFqn + "' set '" + setId + "' is not mapped in mapping '"
-                    + mappingFqn + "'" + reason.map(r -> " (" + r + ")").orElse(""), classFqn);
+            throw Withheld.refusing(new MappingResolutionException("class '" + classFqn + "' set '" + setId
+                    + "' is not mapped in mapping '" + mappingFqn + "'"
+                    + reason.map(r -> " (" + r.reason() + ")").orElse(""), classFqn), reason.orElse(null));
         }
         return root;
     }
@@ -380,9 +383,9 @@ public final class ClassSources {
     }
 
     /** Why {@code mapping}, or one it includes, writes the set of {@code setId} and does not realize it. */
-    private java.util.Optional<String> withheld(MappingDefinition mapping, String classFqn, String setId,
+    private java.util.Optional<Withheld> withheld(MappingDefinition mapping, String classFqn, String setId,
             LinkedHashSet<String> visited) {
-        java.util.Optional<String> reason = ctx.mappingSetPoison(mapping.qualifiedName(), classFqn, setId);
+        java.util.Optional<Withheld> reason = ctx.mappingSetPoison(mapping.qualifiedName(), classFqn, setId);
         visited.add(mapping.qualifiedName());
         for (MappingInclude inc : mapping.includes()) {
             if (reason.isEmpty() && !visited.contains(inc.mappingPath())) {
@@ -1000,9 +1003,10 @@ public final class ClassSources {
                 return JsonSourceFrame.frame(ctx, mappingFqn, classFqn,
                         jsonUrl, context);
             }
-            throw new MappingResolutionException("class '" + classFqn
+            @com.legend.base.Nullable Withheld withheld = ctx.mappingPoison(mappingFqn, classFqn).orElse(null);
+            throw Withheld.refusing(new MappingResolutionException("class '" + classFqn
                     + "' is not mapped in mapping '" + mappingFqn + "'"
-                    + ctx.mappingPoison(mappingFqn, classFqn).map(r -> " (" + r + ")").orElse(""), classFqn);
+                    + (withheld == null ? "" : " (" + withheld.reason() + ")"), classFqn), withheld);
         }
 
         // the set the normalizer made of a runtime's JSON connection holds that runtime's document: another one the
@@ -1470,7 +1474,7 @@ public final class ClassSources {
                             pa.property(), pa.info());
                 }
                 boolean association = ctx.findAssociationOf(inner.classFqn(), pa.property()).isPresent();
-                throw new NotImplementedException("model-to-model binding of '"
+                throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM, "model-to-model binding of '"
                         + classFqn + "' in '" + mappingFqn + "' navigates '$"
                         + srcVar + "." + pa.property() + "' — "
                         + (association ? "an association of source class '" + inner.classFqn()
@@ -1493,7 +1497,7 @@ public final class ClassSources {
                     yield new TypedVariable(inner.rowVar(),
                             ExprType.one(new Type.ClassType(inner.classFqn())));
                 }
-                throw new NotImplementedException("model-to-model binding of '"
+                throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM, "model-to-model binding of '"
                         + classFqn + "' uses the whole source instance '$"
                         + srcVar + "' — not supported yet (H5b)");
             }
@@ -1561,7 +1565,7 @@ public final class ClassSources {
                 // binding's row reads — loud, never silently mis-scoped.
                 if (l.parameters().contains(inner.rowVar())
                         && readsVar(l, srcVar)) {
-                    throw new NotImplementedException("model-to-model binding of '"
+                    throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM, "model-to-model binding of '"
                             + classFqn + "' in '" + mappingFqn + "' has a lambda"
                             + " parameter named '" + inner.rowVar() + "' shadowing"
                             + " the upstream mapping's row variable — rename the"
@@ -1580,11 +1584,18 @@ public final class ClassSources {
             case TypedCDate ignored -> n;
             case com.legend.compiler.spec.typed.TypedCTime ignored -> n;
             case TypedEnumValue ignored -> n;
-            default -> throw new NotImplementedException(
-                    "model-to-model binding node "
-                            + n.getClass().getSimpleName()
-                            + " is not substitutable yet (H5 vocabulary)");
+            case TypedMap ignored -> throw notComposed(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, n);
+            case com.legend.compiler.spec.typed.TypedUserCall ignored ->
+                    throw notComposed(CatalogFeature.M2M_DERIVED_SOURCE_PROPERTY, n);
+            case TypedNewInstance ignored -> throw notComposed(CatalogFeature.M2M_TARGET_INSTANTIATION, n);
+            default -> throw notComposed(CatalogFeature.M2M_TRANSFORM, n);
         };
+    }
+
+    /** The refusal of a model-to-model transform that holds {@code n}, a node lite does not compose one over yet. */
+    private static NotImplementedException notComposed(CatalogFeature feature, TypedSpec n) {
+        return new NotImplementedException(feature, "model-to-model binding node " + n.getClass().getSimpleName()
+                + " is not substitutable yet (H5 vocabulary)");
     }
 
     /** Whether any {@code $var} read occurs in {@code n}'s subtree. */
@@ -1900,6 +1911,7 @@ public final class ClassSources {
             // walking includes (the poisoned set may live in an included
             // mapping). A 2-binder error is ambiguity, not poisoning.
             StringBuilder why = new StringBuilder();
+            @com.legend.base.Nullable Withheld first = null;
             if (binders.isEmpty()) {
                 java.util.Set<String> seen = new java.util.LinkedHashSet<>();
                 java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(rt.mappings());
@@ -1908,18 +1920,21 @@ public final class ClassSources {
                     if (!seen.add(m)) {
                         continue;
                     }
-                    ctx.mappingPoison(m, classFqn).ifPresent(reason ->
-                            why.append("; '").append(m).append("' failed to normalize "
-                                    + "this class: ").append(reason));
+                    @com.legend.base.Nullable Withheld withheld = ctx.mappingPoison(m, classFqn).orElse(null);
+                    if (withheld != null) {
+                        why.append("; '").append(m).append("' failed to normalize this class: ")
+                                .append(withheld.reason());
+                        first = first == null ? withheld : first;
+                    }
                     ctx.findMapping(m).ifPresent(def -> def.includes().forEach(inc ->
                             queue.add(inc.mappingPath())));
                 }
             }
-            throw new MappingResolutionException("runtime '" + runtimeFqn
+            throw Withheld.refusing(new MappingResolutionException("runtime '" + runtimeFqn
                     + "' has " + binders.size() + " mappings binding class '"
                     + classFqn + "' (of " + rt.mappings().size()
                     + " candidates); class-query dispatch needs exactly one" + why,
-                    classFqn);
+                    classFqn), first);
         }
         return binders.get(0);
     }
