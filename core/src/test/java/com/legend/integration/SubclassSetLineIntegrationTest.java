@@ -32,6 +32,7 @@ class SubclassSetLineIntegrationTest extends AbstractDatabaseTest {
               Table PERSON (ID INTEGER PRIMARY KEY, NAME VARCHAR(20))
               Table EMPLOYEE (ID INTEGER PRIMARY KEY, NAME VARCHAR(20), GRADE VARCHAR(9), DESK INTEGER, LEVEL INTEGER, BOSS INTEGER)
               Join DeskEmp(DESK.EMP = EMPLOYEE.ID)
+              Join DeskPerson(DESK.EMP = PERSON.ID)
               Join DeskStaff(DESK.ID = EMPLOYEE.DESK)
               Join Boss(EMPLOYEE.BOSS = {target}.ID)
               Filter HasLevel(EMPLOYEE.LEVEL is not null)
@@ -127,5 +128,34 @@ class SubclassSetLineIntegrationTest extends AbstractDatabaseTest {
                         + "->serialize(#{t::Desk{id,sitter{name},staff{id}}}#)"));
         assertEquals("[[10, p-ten], [11, p-eleven], [13, p-thirteen]]",
                 rows("t::Person.all()->project(~[id: x|$x.id, n: x|$x.name])->sort(~id->ascending())"));
+    }
+
+    /** Several lines of one property go to the class's root set, the one written first or not; a subclass's set is not
+     *  that, so with no line to the root there is nothing to read. */
+    @Test
+    void besideAnotherLine() {
+        String staff = "staff[e]: [t::DB]@DeskStaff";
+        String sitter = "sitter[d, e]: [t::DB]@DeskEmp";
+        String staffOfRoot = "staff[p]: [t::DB]@DeskPerson";
+        String sitterOfRoot = "sitter[d, p]: [t::DB]@DeskPerson";
+        for (boolean first : List.of(true, false)) {
+            String model = MODEL.replace(staff, first ? staffOfRoot + ", " + staff : staff + ", " + staffOfRoot)
+                    .replace(sitter, first ? sitterOfRoot + ", " + sitter : sitter + ", " + sitterOfRoot);
+            for (String property : List.of("staff", "sitter")) {
+                assertEquals("[[1, p-ten], [2, p-eleven], [3, null], [4, null]]", Lean.run(model,
+                        "t::Desk.all()->project(~[id: x|$x.id, n: x|$x." + property + ".name])->sort(~id->ascending())",
+                        "t::RT", connection).rows().toString(), property + ", the root's line first: " + first);
+            }
+        }
+        String noRoot = MODEL.replace(staff, staff + ", staff[m]: [t::DB]@DeskEmp")
+                .replace(sitter, sitter + ", sitter[d, m]: [t::DB]@DeskEmp");
+        for (String property : List.of("staff", "sitter")) {
+            RuntimeException refused = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                    () -> Lean.run(noRoot, "t::Desk.all()->project(~[n: x|$x." + property + ".name])", "t::RT",
+                            connection));
+            org.junit.jupiter.api.Assertions.assertTrue(refused.getMessage().contains(
+                    "every route of a navigation into 't::Person' pins a set outside the class's root"),
+                    refused.getMessage());
+        }
     }
 }
