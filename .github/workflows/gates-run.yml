@@ -536,6 +536,9 @@ jobs:
           # which must reach the runner (the simple nightly's security review, 2026-12-09)
           tools/cloud-lane-credentials.sh "$db"
           echo "LEGENDLITE_PCT_CLOUD_PROPERTIES=$HOME/.legendlite/cloud-pct.properties" >> "$GITHUB_ENV"
+          # what a client of Google's signs in with where its connection says "the environment's credentials": a load
+          # of the history tests signs in so, by itself
+          if [ "$db" = bigquery ]; then echo "GOOGLE_APPLICATION_CREDENTIALS=$HOME/.legendlite/bigquery-sa.json" >> "$GITHUB_ENV"; fi
       - name: bazel ${{ matrix.lane.cmd }} ${{ matrix.lane.key }}
         # well under the job's 90 minutes: Bazel hung after its last test 4 times in 21 days (PLAN.md 1.3); a timed-out
         # step is an infrastructure failure the auto-rerun workflow retries (the cloud groups: their own, longer)

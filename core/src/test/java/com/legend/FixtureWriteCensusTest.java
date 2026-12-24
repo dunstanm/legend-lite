@@ -149,8 +149,11 @@ class FixtureWriteCensusTest {
      *  rebuilt with a lock for each ingest): the test that a load waits for its own ingest's alone holds that ingest's
      *  lock in a session of its own, by an UPDATE that changes nothing and is rolled back. 977 -> 975 (2026-12-23,
      *  the parity climb): NullSemanticsTest's table and rows are its model's, loaded by the product's own row load
-     *  (testbackend.Fixture.seed), for the two tables its navigations read beside it. */
-    private static final int CEILING = 975;
+     *  (testbackend.Fixture.seed), for the two tables its navigations read beside it. 975 -> 980 (2026-12-24, history
+     *  loads on BigQuery): each test's own dataset on the account, made and dropped, the one the suite's session is in
+     *  (a SET), and a dataset in another part of the world for the test of where a load runs, none of them a row
+     *  (HistoryLoadsBigQueryTest, 5). */
+    private static final int CEILING = 980;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -184,6 +187,7 @@ class FixtureWriteCensusTest {
             // 2026-12-23, history loads on Snowflake: each test's own schema there, made and dropped, and its session's
             // formats (the ceiling's note)
             // 3 -> 4 (2026-12-23): an ingest's lock held by another session (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsBigQueryTest.java", 5),
             Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsSnowflakeTest.java", 4),
             // 2026-11-12, the C checkpoint's MUST-FIX 1: the savepoint's three stand-in texts, typed by Unplanned.sql
             Map.entry("core/src/test/java/com/legend/exec/ProgramRunnerTest.java", 3),
