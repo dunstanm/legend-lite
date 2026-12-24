@@ -942,6 +942,9 @@ _LEFTOVER_PROP = re.compile(r"(?:^|,)\s*(\w+)\s*:\s*\S", re.M)
 # runs, or _COLMAP matches the tail and records the mapping NAME as the property.
 _ENUMCOLMAP = re.compile(
     r"(\w+)\s*:\s*EnumerationMapping\s+(\w+)\s*:\s*\[[\w:]+\]\s*(?:\w+\.)?(\w+)\.(\w+)")
+# The same transformer over an EXPRESSION, `prop: EnumerationMapping <Name>: case(...)`: the transformer is recorded and
+# dropped, leaving `prop: case(...)` for the value forms below.
+_ENUMEXPR = re.compile(r"(\w+)\s*:\s*EnumerationMapping\s+(\w+)\s*:\s*(?=\w+\s*\()")
 _ENUMMAP_HEAD = re.compile(r"^\s*([\w:]+)\s*:\s*EnumerationMapping\s+(\w+)\s*$")
 # An enum value maps from a BRACKETED list of source values or from a SINGLE one, and a
 # source value may be a string, an integer or a reference to another enum. Only the
@@ -2039,6 +2042,9 @@ def _parse_mapping(text: str, c: Corpus, mapping_name: str | None = None) -> Non
                 c.columns.setdefault(cur, {})[prop] = col
                 c.enum_props[(cur, prop)] = mapping
             line = _ENUMCOLMAP.sub("", line)
+            for prop, mapping in _ENUMEXPR.findall(line):
+                c.enum_props[(cur, prop)] = mapping
+            line = _ENUMEXPR.sub(r"\1: ", line)
             # Binding transformers first: their tail is a plain column mapping preceded by
             # a binding path, so _COLMAP would fabricate a property from the binding's name.
             for prop, binding, btbl, bcol in _BINDINGMAP.findall(line):

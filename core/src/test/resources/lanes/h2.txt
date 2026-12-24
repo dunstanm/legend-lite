@@ -18,6 +18,14 @@
 # make things better we should just do them"): 12 lines went -- H2's maxBy and minBy (an array's first place, ordered)
 # and its time buckets (floored from the epoch) pass them; the windowed maxBy and minBy too, their window written on the
 # array's aggregate (H2.windowCall)
+AbsentArgumentIntegrationTest#decodeBase64	measured 2026-12-24: decodeBase64 reached H2, which has no from_base64()
+AbsentArgumentIntegrationTest#shift	measured 2026-12-24: BIT_SHIFT_LEFT reached a dialect without bit-op support
+ListWithoutEmptyIntegrationTest#emptiness	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
+ListWithoutEmptyIntegrationTest#ends	measured 2026-12-24: LIST_GET reached a dialect without a list encoding
+ListWithoutEmptyIntegrationTest#flattened	measured 2026-12-24: LIST_GET reached a dialect without a list encoding
+ListWithoutEmptyIntegrationTest#orderedAndThinned	measured 2026-12-24: LIST_GET reached a dialect without a list encoding
+ListWithoutEmptyIntegrationTest#parts	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
+ListWithoutEmptyIntegrationTest#variants	measured 2026-12-24: LIST_GET reached a dialect without a list encoding
 UserFunctionIntegrationTest$RelationGeneric#aChainOfCallsIsTypedOnceEach	not run 2026-10-29 (T-d2): twenty chained calls of a window-extending generic function lower to twenty nested derived tables; H2's planner re-plans every level per candidate plan (QueryExpressionIndex.getQuery) and exhausts the 512 MB heap in Select.getPlanSQL, which JUnit rethrows as unrecoverable, ending the run; passes on DuckDB and SQLite; the start page's track F
 CorrelatedRelationCheckerTest#aRootMapToOneOverAWindowFilter	measured 2026-10-29: LIST_GET reached a dialect without a list encoding
 CypherIslandIntegrationTest#aMarkedListOfTemporalsReadsItsElementsBackOrIsReadWhole	measured 2026-10-29: LIST_GET reached a dialect without a list encoding
@@ -81,6 +89,7 @@ GetCheckerTest$TypedExtraction#testStringExtraction	measured 2026-11-05 (H2 2.5.
 GetCheckerTest$UntypedFieldAccess#testChainedFieldAccess	measured 2026-11-05 (H2 2.5.252): expected: <Alice> but was: <null>
 GetCheckerTest$UntypedFieldAccess#testDeeplyNested	measured 2026-11-05 (H2 2.5.252): Cannot invoke "java.lang.Number.intValue()" because the return value of "java.util.List.get(int)" is null
 GetCheckerTest$UntypedFieldAccess#testTopLevelField	measured 2026-11-05 (H2 2.5.252): expected: not <null>
+GraphFetchCheckedIntegrationTest#aDefectHasWhatItsConstraintSays	measured 2026-12-23: LIST_FILTER reached a dialect without a list encoding
 GraphFetchCheckedIntegrationTest#falseAndTrueArmsKeepTheirSpellings	measured 2026-10-29: LIST_FILTER reached a dialect without a list encoding
 GraphFetchCheckedIntegrationTest#nestedObjectConstraintsHoistWithPath	measured 2026-10-29: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#nullPredicateReportsUnableToEvaluateDefects	measured 2026-10-29: LIST_FILTER reached a dialect without a list encoding
@@ -108,6 +117,7 @@ JsonMappingIntegrationTest$BothJsonTests#testBothJsonProperties	measured 2026-11
 JsonMappingIntegrationTest$OrderJsonItemsScalarTests#testMixedOrderProperties	measured 2026-11-05 (H2 2.5.252): expected: <Bob> but was: <null>
 JsonMappingIntegrationTest$OrderJsonItemsScalarTests#testOrderJsonProperties	measured 2026-11-05 (H2 2.5.252): expected: <Alice> but was: <null>
 JsonMappingIntegrationTest$OrderScalarItemsJsonTests#testOrderItemJsonProperties	measured 2026-11-05 (H2 2.5.252): No value present
+ModelToModelEnumerationTest#aComputedValueIsReadLikeAColumns	measured 2026-12-23: LIST_GET reached a dialect without a list encoding
 PivotCheckerTest$MultiColumnPivot#testTwoColumnPivot	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; H2 has no EXCLUDE): Should use EXCLUDE to remove pivot columns ==> expected: <true> but was: <false>
 PivotCheckerTest$SqlGeneration#testMultiColumnPivotSql	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; H2 has no EXCLUDE): Should use EXCLUDE clause ==> expected: <true> but was: <false>
 PricingValuesTest#aBookUnderAScenarioIsWorthWhatItsTradesAreOnTheCurvesItMoves	measured 2026-12-23: UNNEST reached a dialect without an unnest placement
@@ -140,6 +150,10 @@ StructFilterIntegrationTest#testExistsInSelectFilterLegalName	measured 2026-10-2
 StructFilterIntegrationTest#testExistsInSelectFilterLegalNameP3	measured 2026-10-29: UNNEST reached a dialect without an unnest placement
 StructFilterIntegrationTest#testExistsInSelectFilterNoMatch	measured 2026-10-29: UNNEST reached a dialect without an unnest placement
 StructFilterIntegrationTest#testStructFilterSimpleProperty	measured 2026-10-29: UNNEST reached a dialect without an unnest placement
+ToOneManyIntegrationTest#aCallAFunctionReadsStays[#1]	measured 2026-12-24 (a new test): collection exists reached a dialect without a list-predicate encoding
+ToOneManyIntegrationTest#aCallAFunctionReadsStays[#2]	measured 2026-12-24 (a new test): collection exists reached a dialect without a list-predicate encoding
+ToOneManyIntegrationTest#valuesAMapWritesAreChecked	measured 2026-12-24 (a new test; LIST_FILTER reached a dialect without a list encoding): Unexpected exception type thrown, expected: <com.legend.error.DataError> but was: <com.legend.sql.DialectCapability>
+ToOneManyIntegrationTest#writtenValuesChosenByAStoredOneAreChecked	measured 2026-12-24 (a new test; LIST_FILTER reached a dialect without a list encoding): Unexpected exception type thrown, expected: <com.legend.error.DataError> but was: <com.legend.sql.DialectCapability>
 TypeConversionCheckerTest$SqlGeneration#testPivotCastFilterSql	measured 2026-10-29: Should contain PIVOT keyword: SELECT "t1"."city" AS "city", "t1"."2011__|__total" AS "2011__|__total", "t1"."2012__|__to
 TypeInferenceIntegrationTest#anyAudit_T1_path5_classTypeParamWithClassDefs	measured 2026-10-29: LIST_GET reached a dialect without a list encoding
 TypeInferenceIntegrationTest#anyAudit_T2_path6_nestedStructProperty	measured 2026-10-29: LIST_GET reached a dialect without a list encoding

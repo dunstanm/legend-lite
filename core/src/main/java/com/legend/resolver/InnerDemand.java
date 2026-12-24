@@ -312,16 +312,14 @@ final class InnerDemand {
         return demand;
     }
 
-    /** The nav-step ALIAS a binding reads (a bare class-typed slot read,
-     * toOne-wrapped or not), null otherwise. */
+    /** The nav-step ALIAS a binding reads (a class-typed slot read, toOne-wrapped or not, handed on to a
+     * model-to-model set or not), null otherwise. */
     static @com.legend.base.Nullable String navSlotAlias(
             @com.legend.base.Nullable TypedSpec binding, String rowVar,
                                        Set<String> navAliases) {
-        TypedSpec inner = binding;
-        if (inner instanceof TypedNativeCall c
-                && c.args().size() == 1
-                && com.legend.builtin.Pure.isToOneCall(c.callee().qualifiedName())) {
-            inner = c.args().get(0);
+        TypedSpec inner = binding == null ? null : Pipelines.unwrapToOne(binding);
+        while (inner instanceof com.legend.compiler.spec.typed.TypedNewInstanceCast cast) {
+            inner = Pipelines.unwrapToOne(cast.source());
         }
         if (inner instanceof TypedPropertyAccess pa
                 && pa.source() instanceof com.legend.compiler.spec.typed.TypedVariable v
@@ -330,6 +328,12 @@ final class InnerDemand {
             return pa.property();
         }
         return null;
+    }
+
+    /** The property that demanded the step {@code alias}: {@code aliasByHead} holds each demanded property's step. */
+    static String headOf(String alias, java.util.Map<String, String> aliasByHead) {
+        return aliasByHead.entrySet().stream().filter(e -> e.getValue().equals(alias))
+                .map(java.util.Map.Entry::getKey).findFirst().orElse(alias);
     }
 
     private static void demandStep(ClassSource t, Set<String> navStepKeys,
@@ -711,37 +715,6 @@ final class InnerDemand {
         }
     }
 
-    /** tdsContains fn lambdas bind the OUTER object: hand each lambda
-     * body + its own param to the caller's scanner (the shadow stop in
-     * both path walkers would otherwise drop them — task #78). */
-    static void scanTdsContainsFns(com.legend.compiler.spec.typed.TypedSpec n,
-            String userVar,
-            java.util.function.BiConsumer<com.legend.compiler.spec.typed
-                    .TypedSpec, String> each) {
-        if (!(n instanceof com.legend.compiler.spec.typed.TypedNativeCall tdc)
-                || !com.legend.builtin.Comparisons.TDS_CONTAINS.contains(tdc.callee().id())
-                || tdc.args().size() < 2
-                || !(tdc.args().get(0) instanceof
-                        com.legend.compiler.spec.typed.TypedVariable ov)
-                || !ov.name().equals(userVar)) {
-            return;
-        }
-        com.legend.compiler.spec.typed.TypedSpec fns = tdc.args().get(1);
-        java.util.List<com.legend.compiler.spec.typed.TypedSpec> fl =
-                fns instanceof com.legend.compiler.spec.typed
-                        .TypedCollection tcl
-                ? tcl.elements() : java.util.List.of(fns);
-        for (com.legend.compiler.spec.typed.TypedSpec f : fl) {
-            if (f instanceof com.legend.compiler.spec.typed.TypedLambda lam2
-                    && lam2.parameters().size() == 1) {
-                for (com.legend.compiler.spec.typed.TypedSpec b
-                        : lam2.body()) {
-                    each.accept(b, lam2.parameters().get(0));
-                }
-            }
-        }
-    }
-
     private static java.util.Map<com.legend.compiler.spec.typed.TypedSpec,
             Substitution.InQueryRead> inQueryReadsOver(
             java.util.List<com.legend.compiler.spec.typed.TypedSpec> roots,
@@ -872,8 +845,6 @@ final class InnerDemand {
                 }
             }
         }
-        scanTdsContainsFns(n, userVar,
-                (b, pv) -> memberScan(b, pv, cs, out, isToManyAssocHead));
         // FILTER-POSITION to-many aggregate (audit 9's join-explosion
         // hazard): the node routes through the AGG DEMAND SCAN (the same
         // parent-copy grouped-subselect machinery as projection position —

@@ -92,13 +92,6 @@ final class Typer {
     private final ModelContext ctx;
     private final InferenceKernel kernel;
 
-    /** A class name's FQN through the model (identity when unknown) —
-     * TypedFrom's unchecked-body walk canonicalizes refs with it. */
-    String classFqnOf(String name) {
-        return ctx.findClass(name)
-                .map(c -> c.qualifiedName()).orElse(name);
-    }
-
     /** Type-annotation resolution (@T, @Pair<String,Integer>, @Relation<(…)>),
      * with the enclosing function's type-parameter frame. */
     private final TypeAnnotations annotations;
@@ -654,6 +647,23 @@ final class Typer {
         return kernel;
     }
 
+    /** The signature of a form whose arguments' types are the same wherever it is written, once it is asked. */
+    private final java.util.Map<com.legend.platform.CoreFn, InferenceKernel.Resolution> fixedSignatures =
+            new java.util.EnumMap<>(com.legend.platform.CoreFn.class);
+
+    /** {@code tableReference}'s native signature resolved for a database and two names: every reference to a table
+     *  asks the same question, so it is answered once a type-checker. */
+    InferenceKernel.Resolution tableReferenceSignature() {
+        InferenceKernel.Resolution sig = fixedSignatures.get(com.legend.platform.CoreFn.TABLE_REFERENCE);
+        if (sig == null) {
+            sig = kernel.resolveOverload(formCandidates(com.legend.platform.CoreFn.TABLE_REFERENCE, 3), List.of(
+                    ExprType.one(new Type.ClassType(com.legend.compiler.element.type.PlatformTypes.DATABASE)),
+                    ExprType.one(Type.Primitive.STRING), ExprType.one(Type.Primitive.STRING)));
+            fixedSignatures.put(com.legend.platform.CoreFn.TABLE_REFERENCE, sig);
+        }
+        return sig;
+    }
+
     /**
      * Type-check {@code vs} in {@code env}, under the bidirectional {@code expected}
      * mode &mdash; the expression-level entry point used by the {@link SpecCompiler}
@@ -931,19 +941,20 @@ final class Typer {
         // gone, batch 5 leg 5 — the lowering folds a literal run to a chain)
         // Legacy TDS surface desugars (engine's TDS-era spellings):
         // col(fn, 'name') is the function-column spec — the modern ~name:fn
-        if (com.legend.builtin.TdsLegacy.COL.matches(af) && af.parameters().size() == 2
+        boolean legacyTds = com.legend.builtin.TdsLegacy.names(af);
+        if (legacyTds && com.legend.builtin.TdsLegacy.COL.matches(af) && af.parameters().size() == 2
                 && af.parameters().get(0) instanceof LambdaFunction fn
                 && af.parameters().get(1) instanceof CString name) {
             return synth(new ColSpec(name.value(), fn, null), env);
         }
         // the legacy TDS calls among these name their columns by strings: each wraps its own form (LegacyTdsColumns)
-        TypedSpec tdsSchema = desugars.tdsSchemaDesugars(af, env);
+        TypedSpec tdsSchema = desugars.tdsSchemaDesugars(af, env, legacyTds);
         if (tdsSchema != null) {
             return tdsSchema;
         }
         // tdsRows(tds) = $tds.rows (real tds.pure:301) — the rows-marker
         // read; emptiness et al. compose over it like any rows access
-        if (com.legend.builtin.TdsLegacy.TDS_ROWS.matches(af)
+        if (legacyTds && com.legend.builtin.TdsLegacy.TDS_ROWS.matches(af)
                 && af.parameters().size() == 1) {
             return synth(new AppliedProperty(af.parameters().get(0),
                     com.legend.compiler.element.type.PlatformTypes.ROWS_MARKER),
@@ -974,7 +985,7 @@ final class Typer {
         if (rowCell != null) {
             return rowCell;
         }
-        TypedSpec restricted = restrict(af, env);
+        TypedSpec restricted = legacyTds ? restrict(af, env) : null;
         if (restricted != null) {
             return restricted;
         }
@@ -1057,8 +1068,7 @@ final class Typer {
         // route taken (applyGeneric), as the generic path's own auto-map probe
         // types a dot call's receiver before its arguments: a time cost, recorded as
         // PARKED_WORK_LEDGER PARK-6 (type each receiver once; Phase 3 audit S5, 2026-10-07).
-        if (!af.parameters().isEmpty() && (af.propertyCall() || functionCandidates(af).stream()
-                .noneMatch(f -> f.parameters().size() == af.parameters().size()))) {
+        if (!af.parameters().isEmpty() && (af.propertyCall() || !hasCandidateOfItsArity(af))) {
             TypedSpec recv = synth(af.parameters().get(0), env);
             String classFqn = recv.info().type() instanceof Type.ClassType ct ? ct.fqn()
                     : recv.info().type() instanceof Type.GenericType g ? g.rawFqn() : null;
@@ -1164,6 +1174,17 @@ final class Typer {
             }
         }
         return applyGeneric(af, env);
+    }
+
+    /** Whether a function {@code af} names takes as many arguments as it passes. */
+    private boolean hasCandidateOfItsArity(AppliedFunction af) {
+        int arity = af.parameters().size();
+        for (TypedFunction f : functionCandidates(af)) {
+            if (f.parameters().size() == arity) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** {@code restrict(['c1', 'c2'])} and {@code restrictDistinct}: the legacy TDS column-subset select, typed as the
@@ -2207,14 +2228,21 @@ final class Typer {
     /** Store-declared column lookup: a quoted "FIRST NAME" carries its
      * quotes as identity — exact match wins, then the quote-stripped
      * fallback; the access adopts the column's own spelling (task #78). */
-    private static Type.Column relationColumn(Type.RelationType rel,
+    private Type.Column relationColumn(Type.RelationType rel,
             String name) {
         // loops, not streams: asked of every column read the typer types, the streams were a measured share of a
         // large model's compile in the browser's module (2026-12-16, docs/records/pmcd-json-speed-2026-12-15/)
         List<Type.Column> columns = rel.columns();
-        for (Type.Column c : columns) {
-            if (c.name().equals(name)) {
-                return c;
+        if (columns.size() > SCANNED_COLUMNS) {
+            Type.Column named = wideColumns(rel).get(name);
+            if (named != null) {
+                return named;
+            }
+        } else {
+            for (Type.Column c : columns) {
+                if (c.name().equals(name)) {
+                    return c;
+                }
             }
         }
         String bareName = null;
@@ -2244,6 +2272,30 @@ final class Typer {
         }
         throw new TypeInferenceException(com.legend.error.CompileKind.ROW_COLUMN_UNKNOWN,
                 List.of(name, rel.typeName()));
+    }
+
+    /** The most columns a relation is scanned for a name over, rather than indexed. */
+    private static final int SCANNED_COLUMNS = 8;
+
+    /** The wide relation last read by a column's name, with its columns by name, the first of each: one entry, the
+     *  relation itself its key. */
+    private final java.util.Map<Type.RelationType, java.util.Map<String, Type.Column>> wide =
+            new java.util.IdentityHashMap<>();
+
+    /** {@code rel}'s columns by name. A set's constructor reads its row once a property, and a scan of the row's
+     *  columns for each made a wide table's set cost the square of its width; the reads of one row come together,
+     *  so the one relation read last is the one kept. */
+    private java.util.Map<String, Type.Column> wideColumns(Type.RelationType rel) {
+        java.util.Map<String, Type.Column> byName = wide.get(rel);
+        if (byName == null) {
+            byName = new java.util.HashMap<>();
+            for (Type.Column c : rel.columns()) {
+                byName.putIfAbsent(c.name(), c);
+            }
+            wide.clear();
+            wide.put(rel, byName);
+        }
+        return byName;
     }
 
     /** A row's column: {@code $row.col}, and {@code read(row, ~col)} (S114, ReadChecker), which is the same read.

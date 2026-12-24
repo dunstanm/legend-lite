@@ -21,6 +21,7 @@ import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSerializeGraph;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayList;
@@ -91,12 +92,6 @@ final class GraphEmission {
      * of the bare-root envelope (plan §E10).
      */
     List<TypedGraphTree> synthesizeScalarTree(ClassSource cs) {
-        // the IMPLICIT envelope serializes every binding — a class with a
-        // deferred M2M wall (ledger cluster 21) must stay LOUD here, never
-        // silently omit the property from graph output
-        for (var dw : cs.deferredWalls().entrySet()) {
-            throw new com.legend.error.NotImplementedException(dw.getValue());
-        }
         List<TypedGraphTree> tree = new ArrayList<>();
         // the engine's instance select projects the set's OWN property
         // mappings (batch 68): a property the implicit same-extent
@@ -394,8 +389,10 @@ final class GraphEmission {
                         + "' is an EMBEDDED class property — embedded graph"
                         + " children are not supported yet (H4b)");
             }
-            if (inner instanceof TypedNewInstanceCast) {
-                throw new NotImplementedException("graph property '" + node.property()
+            if (inner instanceof TypedNewInstanceCast cast) {
+                CatalogFeature feature = ClassSources.classProperty(cast);
+                throw new NotImplementedException(feature,
+                        "graph property '" + node.property()
                         + "' is a MODEL-TO-MODEL cast binding — M2M graph"
                         + " children are not supported yet (H5c)");
             }
@@ -602,7 +599,7 @@ final class GraphEmission {
                 continue;
             }
             for (var con : tc.constraints()) {
-                out.add(new TypedSerializeGraph.CheckedConstraint(con.name(),
+                out.add(new TypedSerializeGraph.CheckedConstraint(con.name(), con.externalId().orElse(null),
                         constraintFnCol("constraint$" + con.name(),
                                 con.predicateFqn(), cs, slotPrefixes,
                                 stripped, rowVar, rowType, context, toRow),
@@ -691,6 +688,15 @@ final class GraphEmission {
         return residual.isEmpty() ? out : null;
     }
 
+    /** The source {@code step}, a navigate step of {@code cs}, goes to: a class the step's own mapping does not bind is
+     *  read in the one the context names for it. */
+    private ClassSource stepTarget(ClassSource cs, TypedNavigate step, StoreResolver.Context context) {
+        String target = ((TypedGetAll) step.target()).classFqn();
+        return !step.routes().isEmpty() || sources.binds(cs.mappingOf(step), target)
+                ? sources.stepTarget(cs, target, step)
+                : sources.get(dispatch.apply(context, target), target, ClassSources.lineSet(step), cs.context());
+    }
+
     private TypedSpec rewriteNavReads(TypedSpec n, ClassSource cs,
             String rowVar, Type.RelationType rowType, Set<String> stripped,
             Map<String, TypedNavigate> navSteps,
@@ -706,10 +712,7 @@ final class GraphEmission {
                     || temporal.temporalStrategy(ng.classFqn()) != null) {
                 return n;
             }
-            ClassSource t = !st.routes().isEmpty()
-                    ? sources.routedUnionSource(cs.mappingFqn(), ng.classFqn(), st.routes(), context.constructedScope())
-                    : sources.get(dispatch.apply(context, ng.classFqn()), ng.classFqn(), ng.setId(), null, "",
-                            context.constructedScope());
+            ClassSource t = stepTarget(cs, st, context);
             TypedSpec tPipe = StackBuilder.demandForCondition(Pipelines.materialize(t.pipeline(), Set.of(), t.classFqn()).pipeline(), st.predicate(), 1);
             Type.RelationType tRow = Type.requireRelationSchema(tPipe.info().type());
             String pVar = st.predicate().parameters().get(0);
@@ -788,8 +791,8 @@ final class GraphEmission {
             if (mNavP != null
                     && mNavP.target() instanceof com.legend.compiler.spec
                             .typed.TypedGetAll mtg
-                    && sources.binds(cs.mappingFqn(), mtg.classFqn())) {
-                ClassSource tcs = sources.navTarget(cs, mtg.classFqn(), mNavP, mma.property());
+                    && sources.bindsTarget(cs, mNavP)) {
+                ClassSource tcs = sources.stepTarget(cs, mtg.classFqn(), mNavP);
                 TemporalFrame tf2 = temporal.withSpecs(java.util.Map.of(
                         mma.property(), new TemporalFrame.TemporalSpec(
                                 temporal.normalizeContextDates(mma.dates()),
@@ -920,7 +923,7 @@ final class GraphEmission {
                         node.subTypeFqn()),
                         context, parentRowVar, parentRowType, parentPipeline);
             }
-            throw new NotImplementedException("graph child '" + node.property()
+            throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "graph child '" + node.property()
                     + "' of class '" + cs.classFqn() + "' has no sub-tree — a"
                     + " class-typed leaf serializes nothing; list its properties");
         }
@@ -1060,7 +1063,7 @@ final class GraphEmission {
                 return embeddedChild(cs, node, ctor2, context, parentPipeline,
                         ow2 == null ? null : ow2.args().get(1));
             }
-            throw new NotImplementedException("graph child '" + node.property()
+            throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "graph child '" + node.property()
                     + "' of class '" + cs.classFqn() + "' is mapped as an"
                     + " embedded/join-slot/otherwise/M2M binding — only"
                     + " association children are supported yet (H4b/H5c)");
@@ -1112,9 +1115,6 @@ final class GraphEmission {
             TypedNavigate nav, @com.legend.base.Nullable TypedNewInstanceCast cast,
             StoreResolver.Context context, String parentRowVar,
             Type.RelationType parentRowType) {
-        String key = (context.explicitMapping() == null ? "" : context.explicitMapping())
-                + '\u0000'
-                + (context.runtimeFqn() == null ? "" : context.runtimeFqn());
         String rawTarget = ((TypedGetAll) nav.target()).classFqn();
         var prop = ctx.findProperty(ownerClassFqn, node.property()).orElseThrow(
                 () -> new IllegalStateException("resolver bug: graph child '"
@@ -1131,22 +1131,18 @@ final class GraphEmission {
                 instanceof com.legend.compiler.element.type.Multiplicity.Bounded bm
                 && Integer.valueOf(1).equals(bm.upper()));
         // the rows the slot's predicate reads: the step's routed union, else the set its line goes to
-        ClassSource raw = !nav.routes().isEmpty()
-                ? sources.routedUnionSource(cs.mappingFqn(), rawTarget, nav.routes(), context.constructedScope())
-                : sources.get(dispatch.apply(context, rawTarget), rawTarget, ClassSources.lineSet(nav, rawTarget),
-                        (target, excl) -> dispatch.apply(context, target), key, cs.scope());
+        ClassSource raw = stepTarget(cs, nav, context);
         ClassSource child = raw;
         if (!childClass.equals(rawTarget)) {
             child = cast != null
-                    ? sources.handedOn(cs, cast, raw, (target, excl) -> dispatch.apply(context, target), key)
-                    : sources.get(cs.mappingFqn(), childClass,
-                            (target, excl) -> dispatch.apply(context, target), key, cs.scope());
+                    ? sources.handedOn(cs, cast, raw)
+                    : sources.get(cs.mappingFqn(), childClass, cs.context());
             // The slot predicate's right side reads the RAW TARGET's physical
             // columns — the child's composed pipeline must bottom at that same
             // row or the correlation filters the wrong relation (audit: the
             // m2mAssocChild guard, applied to this sibling too).
             if (!child.rowVar().equals(raw.rowVar())) {
-                throw new NotImplementedException("navigate-slot graph child '"
+                throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "navigate-slot graph child '"
                         + node.property() + "': the child class '" + childClass
                         + "' does not compose the slot target '" + rawTarget
                         + "' — cross-source children are not supported yet");
@@ -1239,14 +1235,8 @@ final class GraphEmission {
                 var declP = ctx.findProperty(cs.classFqn(), node.property())
                         .orElseThrow();
                 String ccFqn = ((Type.ClassType) declP.type()).fqn();
-                String key0 = (context.explicitMapping() == null ? ""
-                        : context.explicitMapping()) + '\u0000'
-                        + (context.runtimeFqn() == null ? ""
-                                : context.runtimeFqn());
                 ClassSource ecs = sources.get(
-                        dispatch.apply(context, ccFqn), ccFqn,
-                        (t2, ex2) -> dispatch.apply(context, t2), key0,
-                        context.constructedScope());
+                        dispatch.apply(context, ccFqn), ccFqn, context);
                 Pipelines.Materialized eMat = Pipelines.materialize(
                         ecs.pipeline(), java.util.Set.of(), ccFqn);
                 var one0 = com.legend.compiler.element.type
@@ -1278,11 +1268,7 @@ final class GraphEmission {
             StoreResolver.Context context,
             String parentRowVar,
             Type.RelationType parentRowType) {
-        String key = (context.explicitMapping() == null ? "" : context.explicitMapping())
-                + '\u0000'
-                + (context.runtimeFqn() == null ? "" : context.runtimeFqn());
-        ClassSource rawParent = sources.get(dispatch.apply(context, srcClassFqn), srcClassFqn,
-                (target, excl) -> dispatch.apply(context, target), key, cs.scope());
+        ClassSource rawParent = sources.get(cs.mappingOfSource(srcClassFqn), srcClassFqn, cs.context());
         AssociationJoins.AssocJoin aj = assocMaterial.associationJoin(temporal, rawParent, assocProp, context, /*forExists*/ true);
         var prop = ctx.findProperty(cs.classFqn(), node.property()).orElseThrow(
                 () -> new IllegalStateException("resolver bug: graph child '"
@@ -1299,11 +1285,11 @@ final class GraphEmission {
                     + node.property() + "' is not class-typed");
         }
         ClassSource child = cast != null
-                ? sources.handedOn(cs, cast, aj.target(), (target, excl) -> dispatch.apply(context, target), key)
-                : sources.get(cs.mappingFqn(), childCls.fqn(),
-                        (target, excl) -> dispatch.apply(context, target), key, cs.scope());
+                ? sources.handedOn(cs, cast, aj.target())
+                : sources.get(cs.mappingFqn(), childCls.fqn(), cs.context());
         if (!child.rowVar().equals(aj.target().rowVar())) {
-            throw new NotImplementedException("M2M graph child '" + node.property()
+            CatalogFeature feature = ClassSources.classProperty(cast);
+            throw new NotImplementedException(feature, "M2M graph child '" + node.property()
                     + "': the child class '" + childCls.fqn() + "' does not compose"
                     + " the association target '" + aj.target().classFqn()
                     + "' — cross-source M2M children are not supported yet");
@@ -1454,13 +1440,8 @@ final class GraphEmission {
         // through the child source's bindings
         java.util.Set<String> mapped;
         try {
-            String key = (context.explicitMapping() == null ? ""
-                    : context.explicitMapping()) + '\u0000'
-                    + (context.runtimeFqn() == null ? ""
-                            : context.runtimeFqn());
             mapped = sources.get(dispatch.apply(context, ct.fqn()),
-                    ct.fqn(), (t, ex) -> dispatch.apply(context, t), key,
-                    context.constructedScope())
+                    ct.fqn(), context)
                     .bindings().keySet();
         } catch (RuntimeException unresolvable) {
             return null;
@@ -1763,14 +1744,8 @@ final class GraphEmission {
                 || !(nav.target() instanceof TypedGetAll navGa)) {
             return null;
         }
-        String key = (context.explicitMapping() == null ? ""
-                : context.explicitMapping()) + '\u0000'
-                + (context.runtimeFqn() == null ? ""
-                        : context.runtimeFqn());
         String rawTarget = navGa.classFqn();
-        ClassSource target = !nav.routes().isEmpty()
-                ? sources.routedUnionSource(src.mappingFqn(), rawTarget, nav.routes(), context.constructedScope())
-                : sources.get(dispatch.apply(context, rawTarget), rawTarget, navGa.setId(), (t, excl) -> dispatch.apply(context, t), key, context.constructedScope());
+        ClassSource target = stepTarget(src, nav, context);
         Pipelines.Materialized cMat = Pipelines.materialize(
                 target.pipeline(), Set.of(), rawTarget);
         TypedSpec targetPipeline = temporal.temporalTargetPipe(src, target,
@@ -1900,7 +1875,7 @@ final class GraphEmission {
                 var embAssoc = ctx.findAssociationOf(childClass,
                         c.property());
                 if (embAssoc.isPresent()) {
-                    ClassSource embSrc = sources.get(cs.mappingFqn(), childClass, cs.scope());
+                    ClassSource embSrc = sources.get(cs.mappingFqn(), childClass, cs.context());
                     java.util.Set<String> embLeaves =
                             new java.util.LinkedHashSet<>();
                     for (TypedGraphTree cc2 : c.children()) {
@@ -1976,7 +1951,7 @@ final class GraphEmission {
                         continue;
                     }
                 }
-                throw new NotImplementedException("embedded graph child '"
+                throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "embedded graph child '"
                         + node.property() + "." + c.property()
                         + "' is class-typed through a non-ctor binding —"
                         + " not supported yet");
@@ -2375,15 +2350,8 @@ final class GraphEmission {
             if (nav == null) {
                 return null;
             }
-            String key = (context.explicitMapping() == null ? ""
-                    : context.explicitMapping()) + '\u0000'
-                    + (context.runtimeFqn() == null ? ""
-                            : context.runtimeFqn());
             String rawTarget = ((TypedGetAll) nav.target()).classFqn();
-            target = !nav.routes().isEmpty()
-                    ? sources.routedUnionSource(cs.mappingFqn(), rawTarget, nav.routes(), context.constructedScope())
-                    : sources.get(dispatch.apply(context, rawTarget), rawTarget, ClassSources.lineSet(nav, rawTarget),
-                            (t, excl) -> dispatch.apply(context, t), key, context.constructedScope());
+            target = stepTarget(cs, nav, context);
             Pipelines.Materialized cMat = Pipelines.materialize(
                     target.pipeline(), Set.of(), rawTarget);
             cond = nav.pairedPredicate().orElse(nav.predicate());
@@ -2675,7 +2643,7 @@ final class GraphEmission {
         }
         var cf = sources.compileSynthFn(d.bodyFunctionFqn());
         if (cf.body().size() != 1) {
-            throw new NotImplementedException("derived graph leaf '" + prop
+            throw new NotImplementedException(CatalogFeature.DERIVED_PROPERTY, "derived graph leaf '" + prop
                     + "' has a multi-statement body — not supported yet");
         }
         // lifted signature = (this, <declared params>...) — call args
@@ -2749,7 +2717,7 @@ final class GraphEmission {
                 && v.name().equals(thisVar)) {
             TypedSpec b = bindings.get(pa.property());
             if (b == null || Type.asClassType(b.info().type()) instanceof Type.ClassType) {
-                throw new NotImplementedException("derived graph leaf '"
+                throw new NotImplementedException(CatalogFeature.DERIVED_PROPERTY, "derived graph leaf '"
                         + prop + "' reads '" + pa.property() + "' which is "
                         + (b == null ? "not a stored binding"
                                 : "class-typed (navigation)")
@@ -2759,7 +2727,7 @@ final class GraphEmission {
             return b;
         }
         if (n instanceof TypedVariable v && v.name().equals(thisVar)) {
-            throw new NotImplementedException("derived graph leaf '" + prop
+            throw new NotImplementedException(CatalogFeature.DERIVED_PROPERTY, "derived graph leaf '" + prop
                     + "' uses $" + thisVar + " as a whole value —"
                     + " not supported yet");
         }
@@ -2834,7 +2802,7 @@ final class GraphEmission {
                     return sub;
                 }
             }
-            throw new NotImplementedException("derived graph leaf '" + prop
+            throw new NotImplementedException(CatalogFeature.DERIVED_PROPERTY, "derived graph leaf '" + prop
                     + "' body node " + n.getClass().getSimpleName()
                     + " referencing $" + thisVar
                     + " is not inlinable yet");
@@ -2957,14 +2925,8 @@ final class GraphEmission {
                 // child against the SUBTYPE's own ClassSource (its member
                 // pipeline holds the binding); it rides INSIDE the
                 // member-gated branch, so non-member rows never emit it
-                String skey = (context.explicitMapping() == null ? ""
-                        : context.explicitMapping()) + '\u0000'
-                        + (context.runtimeFqn() == null ? ""
-                                : context.runtimeFqn());
                 ClassSource subCs = sources.get(cs.mappingFqn(),
-                        java.util.Objects.requireNonNull(node.subTypeFqn(), "node.subTypeFqn()"),
-                        (target, excl) -> dispatch.apply(context, target), skey,
-                        cs.scope());
+                        java.util.Objects.requireNonNull(node.subTypeFqn(), "node.subTypeFqn()"), cs.context());
                 patchChildren.add(graphChild(subCs, sub, context,
                         rowVar, rowType,
                         Pipelines.materialize(subCs.pipeline(), Set.of(),

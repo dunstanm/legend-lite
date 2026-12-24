@@ -152,22 +152,49 @@ public interface DatabaseConnector {
     }
 
     /** Whether a database FILE this connector's opening names ({@link Sessions.Opening.Url}) is kept open across
-     *  sessions ({@code Keeper}, the serving path's D27, ruled 2026-12-13): held by one connection from its first
-     *  session until idle, every session's own connection beside it. No, by default: such a URL is opened anew for each
-     *  session and closed with it. */
+     *  requests ({@link #keepFile}) in the process's {@link ConnectionPool}, each request's session a connection of its
+     *  own on it, and closed when idle. No, by default: such a URL is opened anew for each session and closed with
+     *  it. */
     default boolean keepsFiles() {
         return false;
     }
 
-    /** A kept file's holder ({@link #keepsFiles}): the database file {@code path} opened read-write where
-     *  {@code writable}, else read-only, whose engine every session beside it shares ({@link Keeper.Holder}). */
-    default Keeper.Holder keepFile(String path, boolean writable) {
+    /** A database file open in this process. */
+    interface OpenFile {
+        /** A session of its own on the file, which stays open for it even once this is closed: one that reads,
+         *  whose database refuses it a change, or one that {@code writes}. */
+        Sessions.Session connect(boolean writes);
+
+        /** The file let go, once no session is on it. */
+        void close();
+    }
+
+    /** The database file {@code path} opened to be kept ({@link #keepsFiles}): read-write, or read-only where this
+     *  process may not write it. One that is not there is made for a session that {@code writes}, and refused for one
+     *  that reads. A failure is a {@link com.legend.error.DataError}. */
+    default OpenFile keepFile(String path, boolean writes) {
         throw new IllegalStateException(type() + " keeps no database file open across sessions (keepsFiles)");
     }
 
+    /** How long a server may take to answer a connection's open before it fails, by {@link #serverAccess}. */
+    static final java.time.Duration OPENS_WITHIN = java.time.Duration.ofSeconds(10);
+
+    /** How a server that is gone is told from one still working on a query, which sends nothing either: a connection
+     *  silent for this long is asked for a sign of life (a TCP keepalive), which the server's system answers. */
+    static final java.time.Duration ASKED_AFTER = java.time.Duration.ofSeconds(10);
+
+    /** How long one that did not answer is given before it is asked again. */
+    static final java.time.Duration ASKED_EVERY = java.time.Duration.ofSeconds(5);
+
+    /** How many go unanswered before the connection is lost, and a read on it fails. A network that is out for as long
+     *  as they span, 25 seconds, and comes back loses no query: fewer would find a dead server sooner, and end healthy
+     *  queries in a shorter outage. */
+    static final int UNANSWERED = 6;
+
     /** The driver's properties a connection to a SERVER database this connector's opening names ({@link
      *  Sessions.Opening.Url}) is opened with, pooled or not (the serving path's step 6, pooling): the bounds of its
-     *  open. None, by default: the driver's own. */
+     *  open and its keepalive, which many drivers leave unbounded and off ({@code DriverTimeoutsTest} holds each to
+     *  both). None, by default: the driver's own. */
     default java.util.Properties serverAccess() {
         return new java.util.Properties();
     }
@@ -175,7 +202,7 @@ public interface DatabaseConnector {
     /** Who a connection to a SERVER database this connector opens by URL opens as (the serving path's end-to-end
      *  design, the database contract's "who is asking": nothing kept or pooled is lent from one identity to another):
      *  the user its {@link #serverAccess} names, or none of its own, the process's, where it names none. A pool's key
-     *  holds the answer ({@link Keeper#borrow}), so two identities never share a pool. */
+     *  holds the answer ({@link ConnectionPool#borrow}), so two identities never share a pool. */
     default String identity() {
         String user = serverAccess().getProperty("user");
         return user == null ? "" : user;
@@ -189,9 +216,10 @@ public interface DatabaseConnector {
     }
 
     /** Whether a connection to a SERVER database this connector opens by URL is kept in a pool between requests
-     *  ({@link Keeper#borrow}; the serving path's step 6, pooling): where a request leaves nothing on its connection but
-     *  what its transaction held, and its target's session statements hold once run as the connection opens. No, by
-     *  default: a connection opened for each session and closed after it. */
+     *  ({@link ConnectionPool#borrow}, as {@link Sessions#SERVER_CONNECTIONS}; the serving path's step 6, pooling):
+     *  where a request leaves nothing on its connection but what its transaction held, and its target's session
+     *  statements hold once run as the connection opens. No, by default: a connection opened for each session and
+     *  closed after it. */
     default boolean pooled() {
         return false;
     }

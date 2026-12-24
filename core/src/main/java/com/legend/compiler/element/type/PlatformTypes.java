@@ -602,13 +602,9 @@ public final class PlatformTypes {
         return null;
     }
 
-    /** FQN or bare (unchecked helper body) spelling. */
-    public static boolean isModelChainConnection(String nameOrFqn) {
-        return MODEL_CHAIN_CONNECTION.equals(nameOrFqn) || "ModelChainConnection".equals(nameOrFqn);
-    }
-
-    public static boolean isJsonModelConnection(String nameOrFqn) {
-        return JSON_MODEL_CONNECTION.equals(nameOrFqn) || "JsonModelConnection".equals(nameOrFqn);
+    /** The two model connection classes (exact FQN). */
+    public static boolean isModelConnection(String fqn) {
+        return MODEL_CHAIN_CONNECTION.equals(fqn) || JSON_MODEL_CONNECTION.equals(fqn);
     }
 
     /** The string/number {@code +} in a raw body: bare or either FQN

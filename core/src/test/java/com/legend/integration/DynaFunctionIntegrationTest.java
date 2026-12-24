@@ -78,6 +78,10 @@ class DynaFunctionIntegrationTest extends AbstractDatabaseTest {
                 .collect(Collectors.toList());
     }
 
+    private String rows(String model, String query) {
+        return exec(model, query).rows().stream().map(String::valueOf).sorted().toList().toString();
+    }
+
     private Object scalar(Lean.Result r) {
         return r.rows().get(0).get(0);
     }
@@ -540,6 +544,104 @@ class DynaFunctionIntegrationTest extends AbstractDatabaseTest {
             var vals = colBool(result, 0);
             assertTrue(vals.contains(true));
             assertTrue(vals.contains(false));
+        }
+
+        /** Wherever a store writes it: an absent value is neither equal nor unequal, unless a not() says so. */
+        @Test
+        @DisplayName("!= and <> are the store's own, and match nothing on a NULL")
+        void testNotEqualOverNull() {
+            sql("CREATE TABLE TNE (ID INT, A VARCHAR(10), B VARCHAR(10))",
+                "INSERT INTO TNE VALUES (1, 'x', 'x'), (2, 'x', 'y'), (3, 'x', NULL), (4, NULL, NULL)");
+            for (String op : List.of("!=", "<>")) {
+                String model = withRuntime("""
+                        ###Pure
+                        Class model::R { id: Integer[1]; different: Boolean[0..1]; other: model::R[*]; }
+                        ###Relational
+                        Database store::DB
+                        (
+                            Table TNE ( ID INTEGER PRIMARY KEY, A VARCHAR(10), B VARCHAR(10) )
+                            Filter Different(TNE.A != TNE.B)
+                            View V ( ~filter Different ID: TNE.ID PRIMARY KEY )
+                            Join Other(TNE.A = {target}.A and {target}.B != TNE.A)
+                        )
+                        ###Mapping
+                        Mapping model::M
+                        (
+                            *model::R[all]: Relational
+                            {
+                                id: [store::DB]TNE.ID,
+                                different: [store::DB]TNE.A != [store::DB]TNE.B,
+                                other[all]: [store::DB]@Other
+                            }
+                            model::R[kept]: Relational { ~filter [store::DB]Different id: [store::DB]TNE.ID }
+                        )
+                        Mapping model::Filtered ( model::R: Relational { ~filter [store::DB]Different id: [store::DB]TNE.ID } )
+                        Mapping model::OfView ( model::R: Relational { id: [store::DB]V.ID } )
+                        """.replace("!=", op), "store::DB", "model::M");
+                assertEquals("[[1, false], [2, true], [3, null], [4, null]]", rows(model,
+                        "model::R.all()->project(~[id: x|$x.id, different: x|$x.different])"), op);
+                assertEquals("[[1, 2], [2, 2], [3, 2], [4, null]]", rows(model,
+                        "model::R.all()->project(~[id: x|$x.id, other: x|$x.other.id])"), op);
+                for (String mapping : List.of("model::Filtered", "model::OfView")) {
+                    assertEquals("[[2]]", rows(model, "model::R.all()->project(~[id: x|$x.id])->from(" + mapping
+                            + ", test::RT)"), op + " " + mapping);
+                }
+            }
+        }
+
+        /** legend-engine's answers. */
+        @Test
+        @DisplayName("nullSafeEqual() is true of two nulls")
+        void testNullSafeEqual() {
+            sql("CREATE TABLE TEQ (ID INT, A VARCHAR(10), B VARCHAR(10))",
+                "INSERT INTO TEQ VALUES (1, 'x', 'x'), (2, 'x', 'y'), (3, 'x', NULL), (4, NULL, NULL), (5, NULL, 'y')");
+            for (Map.Entry<String, String> filter : Map.of(
+                    "nullSafeEqual(TEQ.A, TEQ.B)", "[[1], [4]]",
+                    "nullSafeEqual(toLower(TEQ.A), TEQ.B)", "[[1], [4]]",
+                    "nullSafeEqual(TEQ.A, 'x')", "[[1], [2], [3]]",
+                    "not(nullSafeEqual(TEQ.A, 'x'))", "[[4], [5]]").entrySet()) {
+                assertEquals(filter.getValue(), rows(withRuntime("""
+                        ###Pure
+                        Class model::R { id: Integer[1]; }
+                        ###Relational
+                        Database store::DB
+                        (
+                            Table TEQ ( ID INTEGER PRIMARY KEY, A VARCHAR(10), B VARCHAR(10) )
+                            Filter Same(TEQ.A = TEQ.B)
+                        )
+                        ###Mapping
+                        Mapping model::M ( model::R: Relational { ~filter [store::DB]Same id: [store::DB]TEQ.ID } )
+                        """.replace("TEQ.A = TEQ.B", filter.getKey()), "store::DB", "model::M"),
+                        "model::R.all()->project(~[id: x|$x.id])"), filter.getKey());
+            }
+        }
+
+        @Test
+        @DisplayName("coalesce() of one literal list is coalesce() of its elements, and a list may hold columns")
+        void testCoalesceOfAList() {
+            sql("CREATE TABLE TCL (ID INT, A VARCHAR(10), B VARCHAR(10))",
+                "INSERT INTO TCL VALUES (1, 'a', 'b'), (2, NULL, 'b'), (3, NULL, NULL)");
+            String model = withRuntime("""
+                    ###Pure
+                    Class model::R { id: Integer[1]; first: String[0..1]; orNone: String[0..1]; has: String[0..1]; }
+                    ###Relational
+                    Database store::DB ( Table TCL ( ID INTEGER PRIMARY KEY, A VARCHAR(10), B VARCHAR(10) ) )
+                    ###Mapping
+                    Mapping model::M
+                    (
+                        *model::R: Relational
+                        {
+                            id: [store::DB]TCL.ID,
+                            first: coalesce([[store::DB]TCL.A, [store::DB]TCL.B]),
+                            orNone: coalesce([[store::DB]TCL.A, [store::DB]TCL.B, 'none']),
+                            has: case(in('b', [[store::DB]TCL.A, [store::DB]TCL.B]), 'y', 'n')
+                        }
+                    )
+                    """, "store::DB", "model::M");
+            assertEquals("[[1, a, a], [2, b, b], [3, null, none]]", rows(model,
+                    "model::R.all()->project(~[id: x|$x.id, first: x|$x.first, orNone: x|$x.orNone])"));
+            // and so does a list that another function tests
+            assertEquals("[[1, y], [2, y], [3, n]]", rows(model, "model::R.all()->project(~[id: x|$x.id, has: x|$x.has])"));
         }
 
         @Test
