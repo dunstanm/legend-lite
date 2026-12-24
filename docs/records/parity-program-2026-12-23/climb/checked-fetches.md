@@ -22,8 +22,11 @@ constraints read too, and checks the objects it so reaches.
 skips it over a store and checks it without the property over a model. Constraints of an embedded object. An object only the constraints reach that two objects
 above may share: legend-engine reports its defects once, under the first. One below a class met again on the path, whose
 constraints legend-engine runs without their data. A derived property inside a constraint, as before: legend-engine
-evaluates it without the properties it reads. A predicate over a union's or a merge's objects that reads a property one of
-its sets leaves out: legend-engine fails there ("Property \"b\" is not mapped in the set").
+evaluates it without the properties it reads. A constraint or a derived property that reads, of a union's or a
+merge's objects (its own class's, or ones it reaches), a property one of the sets leaves out. A constraint's read of a
+value: legend-engine fails there ("Property \"b\" is not mapped in the set"). Of an object: legend-engine fails at the
+union's own root, and below another object gives it to every set's object of the same row, which is also how it answers
+a derived property (F112).
 
 **What differs on purpose.** An object below an inherited property is checked like any other; legend-engine skips it
 (F111). Ruled by the user, 2026-12-24: register row `checked-below-inherited-property`.

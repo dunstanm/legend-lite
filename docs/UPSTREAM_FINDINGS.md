@@ -2765,3 +2765,18 @@ calls for the objects below are made from `$typeInfo.properties`, the class's ow
 taken with its supertypes'. Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the model of
 `GraphFetchCheckedIntegrationTest.anObjectBelowAnInheritedPropertyIsChecked`. Lite reports the defects (register:
 checked-below-inherited-property).
+
+## F112 — an object one set of a union reaches is given to every set's object of the same row
+
+Where two sets of a class read the same table under a union (or a merge), and only the first maps the class-typed
+property `n`, a graph fetch that reaches the class through a property gives `n` to both sets' objects:
+`P{id, ts{k, n{nid}}}` answers `ts: [{k: k1, n: {nid: k1}}, {k: k1, n: {nid: k1}}]`, where Pure has no `n` for the second
+set's object. A constraint is checked over that graph, so `$this.ts->forAll(t|$t.n->isNotEmpty())` holds. A value is
+another matter: a tree or a constraint that reads `b`, which the first set leaves out, fails ("Property \"b\" is not
+mapped in the set: \"one\"", `relationalGraphFetch.pure` line 668), whatever reads it (`exists`, `forAll`, a `filter`,
+a count of `$this.ts.b`). And at the union's own root a constraint that reads `n` fails as well ("The system is trying to
+get an element at offset 0 where the collection is of size 0", `pureToSQLQuery.pure` line 1909). A derived property in
+the tree is answered for both: `hasB() { $this.b->isNotEmpty() }` is true of the two objects of the row, the one whose
+set leaves `b` out included. Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the model of
+`MergeOperationIntegrationTest` with a union in the merge's place. Lite refuses a constraint's or a derived property's
+read of either by name.

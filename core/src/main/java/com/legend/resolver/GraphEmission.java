@@ -710,8 +710,8 @@ final class GraphEmission {
         var cf = sources.compileConstraintFn(bodyFqn);
         String thisVar = cf.signature().parameters().get(0).name();
         TypedSpec body = inlineThis(cf.body().get(cf.body().size() - 1),
-                thisVar, java.util.Map.of(), cs.bindings(), cs.classFqn(),
-                name, new SubqueryEnv(cs, context, rowVar, rowType));
+                thisVar, java.util.Map.of(), read(cs), cs.classFqn(),
+                name, frame(cs, context, rowVar, rowType));
         body = Pipelines.rewriteRowReads(body, cs.rowVar(), slotPrefixes,
                 stripped, toRow::apply);
         return rowFnCol(name, body, rowVar, rowType);
@@ -1598,7 +1598,7 @@ final class GraphEmission {
             extraPred = hf.predicate();
             hop = unwrapToOneFirst(hf.source());
         }
-        SubqueryEnv env = new SubqueryEnv(cs, context, parentRowVar,
+        SubqueryEnv env = frame(cs, context, parentRowVar,
                 parentRowType);
         HeadRel hr = navHeadRelation(env, hop, thisVar);
         if (hr == null) {
@@ -1611,7 +1611,7 @@ final class GraphEmission {
         if (extraPred != null) {
             TypedSpec pb = inlineThis(extraPred.body().get(0),
                     extraPred.parameters().get(0), Map.of(),
-                    target.bindings(), target.classFqn(), node.property());
+                    read(target), target.classFqn(), node.property());
             var predFn = new Type.FunctionType(
                     List.of(new Type.Param(hr.targetRow(),
                             com.legend.compiler.element.type
@@ -1725,10 +1725,10 @@ final class GraphEmission {
             // the predicate reads BOTH rows: the mid instance through
             // mid's bindings, then $this through the PARENT's bindings
             TypedSpec mb = inlineThis(midPred.body().get(0),
-                    midPred.parameters().get(0), Map.of(), mid.bindings(),
+                    midPred.parameters().get(0), Map.of(), read(mid),
                     mid.classFqn(), node.property());
             mb = substVars(mb, Map.of(mid.rowVar(), midRead));
-            mb = inlineThis(mb, thisVar, Map.of(), cs.bindings(),
+            mb = inlineThis(mb, thisVar, Map.of(), read(cs),
                     cs.classFqn(), node.property());
             mb = substVars(mb, Map.of(cs.rowVar(), parentRead));
             userConj = mb;
@@ -1797,6 +1797,7 @@ final class GraphEmission {
      * navHeadRelation arms, hop-composable). Null when neither resolves. */
     private @com.legend.base.Nullable HopJoin hopJoin(ClassSource src, String prop,
             StoreResolver.Context context) {
+        requireMappedByEachSet(src, prop, src.bindings().get(prop));
         try {
             var aj = assocMaterial.associationJoin(temporal, src, prop,
                     context, /*forExists*/ true);
@@ -1944,10 +1945,10 @@ final class GraphEmission {
                 // FALLBACK join target — a correlated scalar subquery,
                 // never a silent null
                 HeadRel hr = navHeadRelation(
-                        new SubqueryEnv(cs, context, cs.rowVar(), rowT),
+                        frame(cs, context, cs.rowVar(), rowT),
                         otherwiseFallback, cs.rowVar());
                 TypedSpec fb = hr == null ? null
-                        : hr.target().bindings().get(c.property());
+                        : read(hr.target()).get(c.property());
                 if (fb != null
                         && !(Type.asClassType(fb.info().type()) instanceof Type.ClassType)) {
                     var hr2 = java.util.Objects.requireNonNull(hr, "hr");
@@ -2197,8 +2198,8 @@ final class GraphEmission {
                 }
             }
         }
-        return derivedLeaf(cs.bindings(), cs.classFqn(), node,
-                new SubqueryEnv(cs, context, rowVar, rowType));
+        return derivedLeaf(read(cs), cs.classFqn(), node,
+                frame(cs, context, rowVar, rowType));
     }
 
     /** A derived body that AGGREGATES a depth-1 navigation chain —
@@ -2218,13 +2219,13 @@ final class GraphEmission {
         if (!(chain instanceof TypedPropertyAccess leaf)) {
             return null;
         }
-        SubqueryEnv env = new SubqueryEnv(cs, context, parentRowVar,
+        SubqueryEnv env = frame(cs, context, parentRowVar,
                 parentRowType);
         HeadRel hr = navHeadRelation(env, leaf.source(), thisVar);
         if (hr == null) {
             return null;
         }
-        TypedSpec leafBind = hr.target().bindings().get(leaf.property());
+        TypedSpec leafBind = read(hr.target()).get(leaf.property());
         if (leafBind == null
                 || Type.asClassType(leafBind.info().type()) instanceof Type.ClassType) {
             return null;
@@ -2323,9 +2324,10 @@ final class GraphEmission {
      * Null on paths without a frame (embedded ctor leaves). */
     record SubqueryEnv(ClassSource cs, StoreResolver.Context context,
             String rowVar, Type.RelationType rowType, Map<String, TypedSpec> bindings) {
-        SubqueryEnv(ClassSource cs, StoreResolver.Context context, String rowVar, Type.RelationType rowType) {
-            this(cs, context, rowVar, rowType, cs.bindings());
-        }
+    }
+
+    private SubqueryEnv frame(ClassSource cs, StoreResolver.Context context, String rowVar, Type.RelationType rowType) {
+        return new SubqueryEnv(cs, context, rowVar, rowType, read(cs));
     }
 
     /** A predicate over {@code target}'s elements in their row's terms, {@code row}: it may read the enclosing object
@@ -2344,8 +2346,7 @@ final class GraphEmission {
         Map<String, TypedSpec> bindings = new java.util.AbstractMap<>() {
             @Override
             public @com.legend.base.Nullable TypedSpec get(Object key) {
-                TypedSpec b = target.bindings().get(key);
-                requireMappedByEachSet(target, key, b);
+                TypedSpec b = read(target).get(key);
                 if (b != null && Pipelines.referencesAliasOn(b, target.rowVar(), stripped)
                         && !(Type.asClassType(b.info().type()) instanceof Type.ClassType)) {
                     throw new NotImplementedException(CatalogFeature.GRAPH_FETCH,
@@ -2369,19 +2370,40 @@ final class GraphEmission {
                 target.classFqn(), prop, new SubqueryEnv(target, env.context(), row, targetRow, bindings)));
     }
 
-    /** Refuses a predicate's read of {@code property} where a set of the stacked {@code target} leaves it out:
-     *  legend-engine fails there, and the set's rows have no value to read. */
-    private void requireMappedByEachSet(ClassSource target, Object property, @com.legend.base.Nullable TypedSpec read) {
-        List<ClassSource> sets = read == null ? null : sources.stackLeaves(target);
+    /** Refuses an expression's read of {@code property} where a set of the stacked {@code cs} leaves it out: the
+     *  set's rows have no value to read, and legend-engine fails on a value and gives a navigation to every set's
+     *  objects. */
+    private void requireMappedByEachSet(ClassSource cs, Object property, @com.legend.base.Nullable TypedSpec binding) {
+        List<ClassSource> sets = binding == null ? null : sources.stackLeaves(cs);
         if (sets != null) {
             for (ClassSource set : sets) {
                 if (!set.bindings().containsKey(property)) {
-                    throw new NotImplementedException(target.merged() ? CatalogFeature.MERGE : CatalogFeature.SEVERAL_SETS,
-                            "a predicate over '" + target.classFqn() + "' reads '" + property + "', which its set '"
+                    throw new NotImplementedException(cs.merged() ? CatalogFeature.MERGE : CatalogFeature.SEVERAL_SETS,
+                            "an expression over '" + cs.classFqn() + "' reads '" + property + "', which its set '"
                             + set.setId() + "' does not map");
                 }
             }
         }
+    }
+
+    /** {@code cs}'s bindings as an expression over its objects reads them: what each of its sets maps. */
+    private Map<String, TypedSpec> read(ClassSource cs) {
+        if (sources.stackLeaves(cs) == null) {
+            return cs.bindings();
+        }
+        return new java.util.AbstractMap<>() {
+            @Override
+            public @com.legend.base.Nullable TypedSpec get(Object key) {
+                TypedSpec b = cs.bindings().get(key);
+                requireMappedByEachSet(cs, key, b);
+                return b;
+            }
+
+            @Override
+            public Set<Entry<String, TypedSpec>> entrySet() {
+                throw new UnsupportedOperationException();
+            }
+        };
     }
 
     private static TypedSpec renamed(TypedSpec n, String from, String to) {
@@ -2574,6 +2596,7 @@ final class GraphEmission {
         } else {
             return null;
         }
+        requireMappedByEachSet(cs, headProp, cs.bindings().get(headProp));
         ClassSource target;
         TypedSpec targetPipeline;
         Type.RelationType targetRow;
@@ -2673,9 +2696,9 @@ final class GraphEmission {
             ElementPredicate element = containsVar(headFilter, thisVar) || !slotPrefixes.isEmpty()
                     ? elementPredicate(headFilter, target, targetRow, slotPrefixes, env, thisVar, Map.of(), cs.classFqn(), headProp)
                     : new ElementPredicate(target.rowVar(), inlineThis(headFilter.body().get(0),
-                            headFilter.parameters().get(0), Map.of(), target.bindings(),
+                            headFilter.parameters().get(0), Map.of(), read(target),
                             target.classFqn(), headProp,
-                            new SubqueryEnv(target, context, target.rowVar(), targetRow)));
+                            frame(target, context, target.rowVar(), targetRow)));
             rel = new TypedFilter(rel,
                     new TypedLambda(List.of(element.row()), List.of(element.body()),
                             new ExprType(boolFn,
@@ -2755,7 +2778,7 @@ final class GraphEmission {
             extraPred = hf.predicate();
             hop = inner;
         }
-        SubqueryEnv env = new SubqueryEnv(cs, context,
+        SubqueryEnv env = frame(cs, context,
                 parentRowVar, parentRowType);
         HeadRel hr = navHeadRelation(env, hop, thisVar);
         if (hr == null) {
@@ -2844,7 +2867,7 @@ final class GraphEmission {
         }
         ClassSource target = hr.target();
         Type.RelationType targetRow = hr.targetRow();
-        TypedSpec leafBind = target.bindings().get(leaf.property());
+        TypedSpec leafBind = read(target).get(leaf.property());
         if (leafBind == null
                 || Type.asClassType(leafBind.info().type()) instanceof Type.ClassType) {
             return null;
@@ -2855,7 +2878,7 @@ final class GraphEmission {
             try {
                 pb = inlineThis(extraPred.body().get(0),
                         extraPred.parameters().get(0), Map.of(),
-                        target.bindings(), target.classFqn(),
+                        read(target), target.classFqn(),
                         leaf.property());
             } catch (NotImplementedException unsupported) {
                 return null;   // the inline route's louder wall takes over
@@ -3047,8 +3070,8 @@ final class GraphEmission {
                 && NavReducer.shapeOf(rc, thisVar) instanceof NavReducer.Shape sh
                 && navHeadRelation(env, sh.head(), thisVar) instanceof HeadRel hr) {
             TypedSpec value = inlineThis(sh.body(), sh.var(), Map.of(),
-                    hr.target().bindings(), hr.target().classFqn(), prop,
-                    new SubqueryEnv(hr.target(), env.context(), hr.target().rowVar(),
+                    read(hr.target()), hr.target().classFqn(), prop,
+                    frame(hr.target(), env.context(), hr.target().rowVar(),
                             hr.targetRow()));
             return NavReducer.subquery(rc, hr.rel(), hr.target().rowVar(), hr.targetRow(), value);
         }
