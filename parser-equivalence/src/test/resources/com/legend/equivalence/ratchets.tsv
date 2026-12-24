@@ -284,7 +284,7 @@ own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java
 
 own_corpus.matched:src/test/java/com/legend/integration/FoldCheckerTest.java	1
 
-own_corpus.matched:src/test/java/com/legend/integration/FunctionSuitesTest.java	17
+own_corpus.matched:src/test/java/com/legend/integration/FunctionSuitesTest.java	31
 
 own_corpus.matched:src/test/java/com/legend/integration/GetCheckerTest.java	3
 
@@ -356,7 +356,7 @@ own_corpus.matched:src/test/java/com/legend/integration/ServiceTestDocumentsTest
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestExecutionsTest.java	12
 
-own_corpus.matched:src/test/java/com/legend/integration/ServiceTestParametersTest.java	14
+own_corpus.matched:src/test/java/com/legend/integration/ServiceTestParametersTest.java	17
 
 own_corpus.matched:src/test/java/com/legend/integration/ServiceTestProvisionKeyTest.java	5
 
