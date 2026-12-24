@@ -1,6 +1,6 @@
 # pricing
 
-Layer 3. Depends on **core-book**, **core-calendar**, **core-instrument**, **market-data**, **risk-core** and
+Layer 3. Depends on **core-book**, **core-calendar**, **core-instrument**, **market-data**, **market-model**, **risk-core** and
 **trade-capture**. Package root `pricing::`, prefixes `PR_` / `Pr_` / `pr`. Contracts as payouts, booked cashflows, the
 calendars their dates roll on, and what the trades in them are worth. The designs are `docs/designs/2026-12-22-pricing-data-model.md` for the tables, and
 `docs/designs/2026-12-21-pricing-and-risk-architecture.md` and `docs/designs/2026-12-20-pricing-v1-linear-rates.md`; the
@@ -125,7 +125,7 @@ Runtime desk::Runtime
    connections: [ pricing::Store: [ environment: desk::File ] ];
 }
 """
-PROJECTS = ["core-book", "core-calendar", "core-instrument", "core-party", "core-price", "market-data", "risk-core", "trade-capture", "pricing"]
+PROJECTS = ["core-book", "core-calendar", "core-instrument", "core-party", "core-price", "market-data", "market-model", "risk-core", "trade-capture", "pricing"]
 model = ll.HeldModel("\n".join(f.read_text() for p in PROJECTS for f in sorted(pathlib.Path("projects", p).glob("*.pure"))) + DESK)
 db = duckdb.connect("swaps.duckdb")
 for setting in ll.session_setup("DuckDB"):

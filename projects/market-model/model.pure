@@ -1,0 +1,93 @@
+###Pure
+// market-model -- how a curve reads between its points: version 1's interpolation, and what each read moves with.  Functions
+// alone: no store, no mapping.  It reads market-data's knots and knows no instrument (docs/designs/2026-12-23-curves-fitted-to-quotes.md).
+
+// ---- days --------------------------------------------------------------------------------------------------------------
+
+// A day as a whole number.
+function market_model::days::number(day: StrictDate[1]): Integer[1]
+{
+  dateDiff(%1900-01-01, $day, DurationUnit.DAYS)
+}
+
+// The last day a key can hold, in October 2173: a key is a curve's number, or a calendar's, times 100,000 and the day's.
+function market_model::days::latest(): Integer[1]
+{
+  99999
+}
+
+// ---- curves -------------------------------------------------------------------------------------------------------------
+
+// Every point of every curve asked: its knot, K days after the market's day.
+function market_model::curves::knots(curves: Relation<(CURVE:Integer[1], MARKET:String[1], DAY:StrictDate[1], CURVE_ID:String[1], KNOT_VALUE_KIND:String[1], INTERP_METHOD:String[1], EXTRAP_METHOD:String[1])>[1], model: String[1]):
+  Relation<(CURVE:Integer[1], CURVE_ID:String[1], PILLAR:String[1], ORIGIN:Integer[1], K:Integer[1], KNOT_VALUE:Float[1], IS_ZERO:Boolean[1], INTERP_METHOD:String[1], EXTRAP_METHOD:String[1])>[1]
+{
+  $curves->join(#>{market_data::Store.MD_CURVE_KNOT}#->filter(k|$k.MODEL_ID == $model)->project(~[KR: k|$k.MARKET_ID, KC: k|$k.CURVE_ID, PILLAR: k|$k.PILLAR, KNOT_DATE: k|$k.KNOT_DATE, KNOT_VALUE: k|$k.KNOT_VALUE]),
+      JoinKind.INNER, {c, k|($c.MARKET == $k.KR) && ($c.CURVE_ID == $k.KC)})
+    ->project(~[CURVE: k|$k.CURVE, CURVE_ID: k|$k.CURVE_ID, PILLAR: k|$k.PILLAR, ORIGIN: k|market_model::days::number($k.DAY), K: k|dateDiff($k.DAY, $k.KNOT_DATE, DurationUnit.DAYS), KNOT_VALUE: k|$k.KNOT_VALUE, IS_ZERO: k|$k.KNOT_VALUE_KIND == 'ZERO_RATE', INTERP_METHOD: k|$k.INTERP_METHOD, EXTRAP_METHOD: k|$k.EXTRAP_METHOD]);
+}
+
+// Each point as a zero rate (Z), as minus the log of a discount factor (L), and as the factor (P), T years (ACT/365F) after the
+// market's day.
+function market_model::curves::points(knots: Relation<(CURVE:Integer[1], CURVE_ID:String[1], PILLAR:String[1], ORIGIN:Integer[1], K:Integer[1], KNOT_VALUE:Float[1], IS_ZERO:Boolean[1], INTERP_METHOD:String[1], EXTRAP_METHOD:String[1])>[1]):
+  Relation<(CURVE:Integer[1], CURVE_ID:String[1], PILLAR:String[1], ORIGIN:Integer[1], K:Integer[1], T:Float[1], IS_ZERO:Boolean[1], Z:Float[1], L:Float[1], P:Float[1], INTERP_METHOD:String[1], EXTRAP_METHOD:String[1])>[1]
+{
+  $knots->extend(~T: k|$k.K->toFloat() / 365.0)
+    ->project(~[CURVE: k|$k.CURVE, CURVE_ID: k|$k.CURVE_ID, PILLAR: k|$k.PILLAR, ORIGIN: k|$k.ORIGIN, K: k|$k.K, T: k|$k.T, IS_ZERO: k|$k.IS_ZERO, Z: k|if($k.IS_ZERO, |$k.KNOT_VALUE, |if($k.K == 0, |0.0, |0.0 - (log($k.KNOT_VALUE) / $k.T))), L: k|if($k.IS_ZERO, |$k.KNOT_VALUE * $k.T, |0.0 - log($k.KNOT_VALUE)),
+        P: k|if($k.IS_ZERO, |exp(0.0 - ($k.KNOT_VALUE * $k.T)), |$k.KNOT_VALUE), INTERP_METHOD: k|$k.INTERP_METHOD, EXTRAP_METHOD: k|$k.EXTRAP_METHOD])
+}
+
+// Each curve asked, cut at its knots.  On a stretch, minus the log of the discount factor is A + B t + C t t, t years (ACT/365F)
+// after the market's day; or A + B t is the discount factor itself, where that is what is interpolated.  Where IS_CURVED, A is 0:
+// its zero rate is a line.  Before the first knot its zero rate is flat, and after the last its zero rate or its forward rate, as
+// the curve says.
+//
+// KNOT is the knot it ends at, or starts from after the last, and BEFORE the one before that: T1 and T0 years out.  LEAN is the
+// part that BEFORE has in a day, for each year the day is short of KNOT.
+function market_model::curves::stretches(knots: Relation<(CURVE:Integer[1], ORIGIN:Integer[1], K:Integer[1], T:Float[1], IS_ZERO:Boolean[1], Z:Float[1], L:Float[1], P:Float[1], INTERP_METHOD:String[1], EXTRAP_METHOD:String[1])>[1]):
+  Relation<(CURVE:Integer[1], ORIGIN:Integer[1], AFTER:Integer[1], TO:Integer[1], A:Float[1], B:Float[1], C:Float[1], IS_FACTOR:Boolean[1], IS_CURVED:Boolean[1], KNOT:Integer[1], BEFORE:Integer[1], T1:Float[1], T0:Float[1], IS_FLAT:Boolean[1], IS_RATE:Boolean[1], LEAN:Float[1])>[1]
+{
+  $knots
+    // on the market's own day a factor is 1, which says nothing of its zero rate
+    ->filter(k|$k.IS_ZERO || ($k.K > 0) || ($k.INTERP_METHOD != 'LINEAR_ZERO'))
+    ->extend(over(~CURVE, ~K->ascending()), ~[K0: {p,w,r|$p->lag($r).K}, T0: {p,w,r|$p->lag($r).T}, Z0: {p,w,r|$p->lag($r).Z}, L0: {p,w,r|$p->lag($r).L}, P0: {p,w,r|$p->lag($r).P}, K1: {p,w,r|$p->lead($r).K}])
+    ->extend(~SLOPE: k|if($k.K0->isEmpty(), |0.0, |(if($k.INTERP_METHOD == 'LINEAR_ZERO', |$k.Z - $k.Z0->toOne(), |if($k.INTERP_METHOD == 'LOG_LINEAR_DF', |$k.L - $k.L0->toOne(), |$k.P - $k.P0->toOne())) / ($k.T - $k.T0->toOne()))))
+    // the stretch before each knot, and the one after the last
+    ->join(#TDS
+        SIDE
+        0
+        1
+      #, JoinKind.INNER, {k, s|($s.SIDE == 0) || $k.K1->isEmpty()})
+    ->extend(~FORWARD: k|if(($k.EXTRAP_METHOD == 'FLAT_ZERO') || $k.K0->isEmpty(), |$k.Z, |if($k.INTERP_METHOD == 'LINEAR_ZERO', |$k.Z + ($k.T * $k.SLOPE), |if($k.INTERP_METHOD == 'LOG_LINEAR_DF', |$k.SLOPE, |0.0 - ($k.SLOPE / $k.P)))))
+    ->project(~[CURVE: k|$k.CURVE, ORIGIN: k|$k.ORIGIN, AFTER: k|if($k.SIDE == 1, |$k.ORIGIN + $k.K, |if($k.K0->isEmpty(), |0, |$k.ORIGIN + $k.K0->toOne())), TO: k|if($k.SIDE == 1, |market_model::days::latest(), |$k.ORIGIN + $k.K),
+        A: k|if($k.SIDE == 1, |$k.L - ($k.FORWARD * $k.T), |if($k.K0->isEmpty() || ($k.INTERP_METHOD == 'LINEAR_ZERO'), |0.0, |if($k.INTERP_METHOD == 'LOG_LINEAR_DF', |$k.L, |$k.P) - ($k.SLOPE * $k.T))),
+        B: k|if($k.SIDE == 1, |$k.FORWARD, |if($k.K0->isEmpty(), |$k.Z, |if($k.INTERP_METHOD == 'LINEAR_ZERO', |$k.Z - ($k.SLOPE * $k.T), |$k.SLOPE))),
+        C: k|if(($k.SIDE == 0) && ($k.INTERP_METHOD == 'LINEAR_ZERO'), |$k.SLOPE, |0.0), IS_FACTOR: k|($k.SIDE == 0) && $k.K0->isNotEmpty() && ($k.INTERP_METHOD == 'LINEAR_DF'), IS_CURVED: k|($k.SIDE == 0) && ($k.INTERP_METHOD == 'LINEAR_ZERO'),
+        KNOT: k|($k.CURVE * 100000) + $k.ORIGIN + $k.K, BEFORE: k|($k.CURVE * 100000) + $k.ORIGIN + $k.K0->coalesce(0), T1: k|$k.T, T0: k|$k.T0->coalesce(0.0),
+        IS_FLAT: k|$k.K0->isEmpty() || (($k.SIDE == 1) && ($k.EXTRAP_METHOD == 'FLAT_ZERO')), IS_RATE: k|$k.INTERP_METHOD == 'LINEAR_ZERO',
+        LEAN: k|if($k.K0->isEmpty(), |0.0, |if($k.INTERP_METHOD != 'LINEAR_DF', |1.0, |if($k.SIDE == 1, |$k.P0->toOne() / $k.P, |$k.P0->toOne())) / ($k.T - $k.T0->toOne()))]);
+}
+
+// Each curve on each day asked: LOG is minus the log of its discount factor there.  Before the market's day it means nothing, and
+// nothing reads it.  The day is on STRETCH, T years out, where a line times TIMES is that log, or the factor itself (IS_FACTOR).
+function market_model::curves::factors(stretches: Relation<(CURVE:Integer[1], ORIGIN:Integer[1], AFTER:Integer[1], TO:Integer[1], A:Float[1], B:Float[1], C:Float[1], IS_FACTOR:Boolean[1], IS_CURVED:Boolean[1])>[1], days: Relation<(N:Integer[1])>[1]):
+  Relation<(KEY:Integer[1], LOG:Float[1], STRETCH:Integer[1], T:Float[1], TIMES:Float[1], IS_FACTOR:Boolean[1])>[1]
+{
+  $stretches->join($days, JoinKind.INNER, {s, d|($d.N > $s.AFTER) && ($d.N <= $s.TO)})
+    ->extend(~T: s|($s.N - $s.ORIGIN)->toFloat() / 365.0)
+    ->extend(~V: s|$s.A + ($s.T * ($s.B + ($s.T * $s.C))))
+    ->project(~[KEY: s|($s.CURVE * 100000) + $s.N, LOG: s|if($s.IS_FACTOR, |0.0 - log($s.V), |$s.V), STRETCH: s|($s.CURVE * 100000) + $s.TO, T: s|$s.T, TIMES: s|if($s.IS_CURVED, |$s.T, |1.0), IS_FACTOR: s|$s.IS_FACTOR])
+}
+
+// What the factors asked move with: LOG rises by WEIGHT as the zero rate at KNOT rises by 1.  The knot before has a SHARE in a
+// day, and the next the rest.  A zero rate that is interpolated counts for the day's own years, and a factor, or its log, for the
+// knot's.
+function market_model::curves::weights(stretches: Relation<(CURVE:Integer[1], ORIGIN:Integer[1], AFTER:Integer[1], TO:Integer[1], A:Float[1], B:Float[1], C:Float[1], IS_FACTOR:Boolean[1], KNOT:Integer[1], BEFORE:Integer[1], T1:Float[1], T0:Float[1], IS_FLAT:Boolean[1], IS_RATE:Boolean[1], LEAN:Float[1])>[1], keys: Relation<(KEY:Integer[1])>[1]): Relation<(WEIGHT_KEY:Integer[1], KNOT:Integer[1], WEIGHT:Float[1])>[1]
+{
+  let read = $keys->extend(~[ON: k|floor($k.KEY / 100000), N: k|mod($k.KEY, 100000)])->join($stretches, JoinKind.INNER, {k, s|($k.ON == $s.CURVE) && ($k.N > $s.AFTER) && ($k.N <= $s.TO)})
+    ->extend(~T: s|($s.N - $s.ORIGIN)->toFloat() / 365.0)
+    ->extend(~SHARE: s|if($s.IS_FLAT, |0.0, |(($s.T1 - $s.T) * $s.LEAN) / if($s.IS_FACTOR, |$s.A + ($s.T * $s.B), |1.0)))
+    ->extend(~ON_BEFORE: s|$s.SHARE * if(!$s.IS_RATE, |$s.T0, |if($s.T < $s.T1, |$s.T, |$s.T1)));
+  $read->project(~[WEIGHT_KEY: s|$s.KEY, KNOT: s|$s.KNOT, WEIGHT: s|if($s.IS_FLAT || $s.IS_RATE, |$s.T - $s.ON_BEFORE, |$s.T1 * (1.0 - $s.SHARE))])
+    ->concatenate($read->project(~[WEIGHT_KEY: s|$s.KEY, KNOT: s|$s.BEFORE, WEIGHT: s|$s.ON_BEFORE]))->filter(w|$w.WEIGHT != 0.0);
+}
