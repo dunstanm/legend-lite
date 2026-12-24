@@ -300,7 +300,7 @@ own_corpus.matched:src/test/java/com/legend/integration/DistinctMappingIntegrati
 
 own_corpus.matched:src/test/java/com/legend/integration/DuckDBIntegrationTest.java	262
 
-own_corpus.matched:src/test/java/com/legend/integration/DynaFunctionIntegrationTest.java	104
+own_corpus.matched:src/test/java/com/legend/integration/DynaFunctionIntegrationTest.java	107
 
 own_corpus.matched:src/test/java/com/legend/integration/EdgeCasesGoldenTest.java	1
 
