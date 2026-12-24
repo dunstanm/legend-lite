@@ -1452,6 +1452,15 @@ about a GROUP BY they never wrote.
 
 ## F41 — `first()` on a relation returns every row
 
+**WITHDRAWN 2026-12-24: not a defect.** Pure declares `first<T>(set:T[*]):T[0..1]`, and a table is one value (a
+`TabularDataSet` or a `Relation`, as `project` returns it), so its first is the table: legend-engine's four rows are
+Pure's answer, and the reasoning below, that `first` "means" one row, is where it went wrong. It read a table as its
+rows, which are `$tds.rows`, many values of another type. legend-engine's own mapping feature tests expect the whole
+table eleven times (`relational/tests/mft`, run 2026-12-24 on a legacy table and on a relation). Lite answers the
+same since PR #525, for `first()`, `head()`, `last()` and `at(0)`; `stress::F41_RelationFirst` left quarantine and
+asserts the four rows, in order. A caller who wants the first row writes `take(1)` or `limit(1)`. The original entry
+follows.
+
     ->project(~[g, v])->sort([~v->ascending(), ~g->ascending()])->first()
 
 over four rows returns four rows. The operation is not applied, and nothing says so.
@@ -1520,7 +1529,8 @@ merely unhelpful but self-contradictory. `distinct`, `removeDuplicates`, `take`,
 no function, no property and no mapping, and its single concrete assertion is a contradiction.
 An author who writes `$x.kids->take(2)` — an entirely ordinary thing to write — gets this.
 
-`first`, `last`, `sort`, `sortBy` and `reverse` are silently not applied (F41). `contains` is
+`first`, `last`, `sort`, `sortBy` and `reverse` are silently not applied (not F41's case, which is withdrawn: there
+the receiver is one table, here it is a property's many values). `contains` is
 rejected with *"Parameter to IN operation isn't a literal!"* and `concatenate` with *"Cannot
 cast a collection of size 2 to multiplicity [1]"* — diagnosable, at least.
 
