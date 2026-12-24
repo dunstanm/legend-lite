@@ -1,10 +1,11 @@
 # 2026-12-14 — The serving path's step 5: every JSON answer of a query written as the run produces it
 
-**The one-seam goal (the old measure, as `OneSeamLedgerTest` pins it): hooks 21 -> target 4; call sites 90 -> target
-4; both unchanged by this change (main's since its serving-path layers; 22 and 93 where this change was first cut, at
-db3e5b69c7). The equality ledger (`OneEqualityLedgerTest`): 13,857 lines, unchanged.** `OneSeamScoreboardTest` is
-unchanged too, at main's numbers: the ruled seams 160, raw 314, method level 311; the calls into
-`LegendHttpServer$Routes` 3 and into `ResultSink` 38.
+**The one-seam goal (the old measure, as `OneSeamLedgerTest` pins it): hooks 21 -> target 4; call sites 90 -> target 4;
+both unchanged by this change (main's since its serving-path layers; 22 and 93 where this change was first cut, at
+db3e5b69c7). The equality ledger (`OneEqualityLedgerTest`): 13,836 lines, main's at da3dedab13, unchanged by this change
+(13,857 until main's shrinks of 2026-12-22 and 2026-12-23).** `OneSeamScoreboardTest` is unchanged by it too, at main's
+numbers: the ruled seams 158, raw 309, method level 306; the calls into `LegendHttpServer$Routes` 3 and into
+`ResultSink` 38.
 
 **Two behaviour changes, both for JSON, each by a ruling it applies (under "Known" below):** a JSON answer that fails
 after its first 64 KiB is cut short with no terminal chunk, where it was answered as its refusal (decision 4); and a
@@ -149,6 +150,23 @@ of the streaming changed on main in between (its server and result packages are 
 files are byte for byte what they were, so the numbers at the top stand. The merge brings TeaVM's heap at 3 GB (#342),
 which the red CI below ran out of at 2 GB.
 
+**Merged a third time (2026-12-23), main da3dedab13:** main's 481 commits since bea07f212e, one conflict, in
+`docs/GATES.md` (main rewrote the `stress` row beside the `perf` row this change extends; both kept). What it changes
+here: DuckDB 2.0.1 (#405), under the JSON rows' readings; Commons Pool in `exec` (#412), which raises lite's wait before
+a 503 `busy` to 30 s by default and runs a product's write again when another's clashed with it. The response is opened
+once, before a run's first statement, and a write's answer is held until its commit (`ProgramRunner`), so a run again
+tells the response nothing twice.
+
+**A client whose connection fails is its run's stop, not a defect** (2026-12-23, from an extra review of the code at the
+contributor's ask and a probe of its finding). A client that stopped reading, cut by `--write-stall`, ended its run as
+an internal error with a stack trace on the server's stderr, every time, on both doors: only the transport's watch tells
+a run's control that its client is gone, and it does not see a stall. An Arrow answer did so already, on main's path; a
+JSON answer did not (main sends its body once the route has answered), so this change had brought it there.
+`LegendHttpServer.Body` now marks the run's client gone where a write of the body fails, for either format.
+`StreamedJsonTest.aFailedWriteOfTheAnswerIsTheClientGone` failed before it (500, `internal`) and passes with it (499,
+`gone`). On sockets, a stalled client left a stack trace in each of three cases before it (JSON on each door, Arrow on
+lite's) and in none after.
+
 ## The guard files (PROPOSED, awaiting the owner's word, each with its dated note)
 
 - `JavaEvalLedgerTest`: `result/TypedRowsWriter.java` listed.
@@ -185,15 +203,16 @@ Checked against the design of record (2026-12-14), which keeps the first design'
   since P0 (decision 4, accepted by the owner 2026-12-09: "An explicit end-of-answer status on lite's own API comes
   later (#171). legend-engine's door keeps the cut, to match its format."). Before, the JSON was built whole, so such a
   failure was answered as its refusal. The end-of-answer status is the design's step 7.
-- **A kept (in-memory) database is held while a JSON answer's client reads,** as for Arrow since P0. The owner's word
-  of 2026-12-11 on #165: the 30 s wait stays dropped, and a connection per read for in-memory databases "isn't planned
-  for now". The server asks a request's run control whatever its format (`LegendHttpServer.LiteHandler`), so a JSON
-  answer is bounded as an Arrow answer is: a client that stops reading is cut by the transport's stall (20 s by
-  default, V6), and a reader that is slow but never stops by the run's deadline, which runs to the answer's last byte
-  (D6, 600 s by default). Not measured for JSON here. **What another client sees meanwhile:** at lite's door a request
-  for the same database waits `--busy-wait` (1 s by default) and is then refused, a 503 of kind `busy` (D13, main's);
-  so is one for a server database whose pool is wholly lent. At legend-engine's door it waits its turn instead. Before
-  this change a JSON answer held its database only for the run, its text built whole before any of it was sent.
+- **A kept (in-memory) database is held while a JSON answer's client reads,** as for Arrow since P0. The owner's word of
+  2026-12-11 on #165: the 30 s wait stays dropped, and a connection per read for in-memory databases "isn't planned for
+  now". The server asks a request's run control whatever its format (`LegendHttpServer.LiteHandler`), so a JSON answer
+  is bounded as an Arrow answer is: a client that stops reading is cut by the transport's stall (20 s by default, V6),
+  and a reader that is slow but never stops by the run's deadline, which runs to the answer's last byte (D6, 600 s by
+  default). Not measured for JSON here. **What another client sees meanwhile:** at lite's door a request for the same
+  database waits `--busy-wait` (30 s by default since #412; 1 s until then) and is then refused, a 503 of kind `busy`
+  (D13, main's); so is one for a server database whose pool is wholly lent. At legend-engine's door it waits its turn
+  instead. Before this change a JSON answer held its database only for the run, its text built whole before any of it
+  was sent.
 
 ## Known, not from this change
 
@@ -272,4 +291,15 @@ Checked against the design of record (2026-12-14), which keeps the first design'
   `//wasm:engine_planner` compiled by TeaVM in its 3 GB; the PR card (JSON 1,053 and 1,504, Arrow 74 and 137; a planted
   eight copies of the JSON answer 2,306, past the limit), so no pin moves; the capped heap 3 of 3; the timing card
   (JSON's first byte 3, Arrow's 13); `tools/guards/shrink_only.py --worktree` passed (61 pins in 27 files).
+- **CI on 42d10def44** (run 50653376715, the second merge): green, 56 jobs passed and 6 skipped (the other platforms,
+  the cloud databases, the heavy jobs), no flaky retry; shards 25 to 27 and 32 ran for the first time with this change
+  on main's layers, and passed.
+- **The third merge of main, and the fix after it** (2026-12-23, on main da3dedab13), macOS arm64: `//core:core_tests`
+  (every package), `//core:core_edge_tests`, `//core:guardrails`, `//core:census`, `//compatibility/test-runner:tests`
+  (the ledgers among them) and its guardrails, `//test-runner:guardrails`, `//tools/deps/...`, `//tools/ci/...`,
+  `//tools/guards/...`, `//wasm:engine_routes_test`, `//engine-client:lite_api_server_test`, the PR card and the capped
+  heap: 72 passed, 2 skipped as incompatible with macOS, on the merge and again with the fix; the PR card on DuckDB
+  2.0.1 (JSON 1,053 and 1,504, Arrow 74 and 137; a planted eight copies of the JSON answer 2,306, past the limit), so no
+  pin moves; the capped heap 3 of 3; the timing card, on the merge (JSON's first byte 4, Arrow's 12);
+  `tools/guards/shrink_only.py --worktree` passed (61 pins in 27 files).
 - **Not measured here:** the database lanes, the other platforms (the nightly's); the timing card on Linux x86_64.
