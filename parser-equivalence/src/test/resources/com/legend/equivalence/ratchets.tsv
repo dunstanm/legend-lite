@@ -308,7 +308,7 @@ own_corpus.matched:src/test/java/com/legend/integration/FunctionSuitesTest.java	
 
 own_corpus.matched:src/test/java/com/legend/integration/GetCheckerTest.java	3
 
-own_corpus.matched:src/test/java/com/legend/integration/GraphFetchCheckedIntegrationTest.java	18
+own_corpus.matched:src/test/java/com/legend/integration/GraphFetchCheckedIntegrationTest.java	27
 
 own_corpus.matched:src/test/java/com/legend/integration/IncludeDataSpaceTest.java	17
 
@@ -320,7 +320,7 @@ own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrat
 
 own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	8
 
-own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	39
+own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	44
 
 own_corpus.matched:src/test/java/com/legend/integration/LegendLiteGapTest.java	24
 

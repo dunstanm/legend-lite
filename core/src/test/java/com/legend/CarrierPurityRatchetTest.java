@@ -250,7 +250,8 @@ class   CarrierPurityRatchetTest {
             // the end, four list instructions), and "the first of each value" is one helper for the elements and
             // for their forms (EqForm.firstOfEach, three where the plain filter had two). Put to the user with its
             // reason the same day: "Yes to all decision".
-            "SqlFn\\.LIST_", 198,
+            // 198 -> 197 (2026-12-24, a shrink: the two sums of a list, and the store's array_sum, are one helper)
+            "SqlFn\\.LIST_", 197,
             // 12→13 (disagree-9 burn 2026-08-31): staticTemporalText
             // SEE-THROUGH pattern-MATCHES the existing literal-list
             // egress (UNNEST/LIST_FILTER wrappers) to restore written
