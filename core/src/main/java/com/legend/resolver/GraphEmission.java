@@ -258,7 +258,7 @@ final class GraphEmission {
             List<TypedGraphTree> tree, StoreResolver.Context context, boolean arrayWrap,
             ExprType info, boolean checked) {
         if (sources.merges(cs)) {
-            throw new NotImplementedException(com.legend.error.CatalogFeature.MERGE, "a graph fetch of '" + cs.classFqn()
+            throw new NotImplementedException(CatalogFeature.MERGE, "a graph fetch of '" + cs.classFqn()
                     + "', whose sets a merge operation merges, is not supported yet: the objects its lambda matches are one object");
         }
         pipeline = demandAssociationParentKeys(cs, pipeline, tree);
