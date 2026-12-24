@@ -8,9 +8,10 @@ import com.legend.builtin.Pure;
 import com.legend.compiler.RelationalArrayRules;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.spec.Calls;
+import com.legend.error.CatalogFeature;
+import com.legend.error.NotImplementedException;
 import com.legend.model.RelationalOperation;
 import com.legend.model.RelationalOperation.FunctionCall;
-import com.legend.protocol.TypeExpression;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.TypeAnnotation;
 import com.legend.protocol.spec.ValueSpecification;
@@ -148,7 +149,7 @@ final class SemiStructuredArrays {
                         lambda(each, scope, inside -> array(yielded, inside).collection())), elementType(yielded));
             }
         }
-        throw RelOpTranslator.gap("array_flatten is supported over an array_transform that extracts an array from each"
+        throw refused("array_flatten is supported over an array_transform that extracts an array from each"
                 + " element, and over nothing else yet");
     }
 
@@ -170,7 +171,7 @@ final class SemiStructuredArrays {
 
     private Elements first(FunctionCall call, int takes, Map<String, ValueSpecification> scope) {
         if (call.args().size() != takes) {
-            throw RelOpTranslator.gap(call.name() + " takes " + takes + " argument" + (takes == 1 ? "" : "s")
+            throw refused(call.name() + " takes " + takes + " argument" + (takes == 1 ? "" : "s")
                     + ", and is written with " + call.args().size());
         }
         return array(call.args().get(0), scope);
@@ -179,7 +180,7 @@ final class SemiStructuredArrays {
     private ValueSpecification of(Set<String> types, FunctionCall call, Map<String, ValueSpecification> scope) {
         Elements read = only(call, scope);
         if (read.type() == null || !types.contains(read.type())) {
-            throw RelOpTranslator.gap(call.name() + " over an array of " + (read.type() == null
+            throw refused(call.name() + " over an array of " + (read.type() == null
                     ? "values whose type the array does not name" : read.type())
                     + " is not supported by this platform yet");
         }
@@ -190,7 +191,7 @@ final class SemiStructuredArrays {
      *  collection does not hold: the size of an array of values is refused, never answered one of the two ways. */
     private static Elements counted(Elements read) {
         if (!PlatformTypes.VARIANT.equals(read.type())) {
-            throw RelOpTranslator.gap("array_size over an array of values, a null of which legend-engine counts and Pure"
+            throw refused("array_size over an array of values, a null of which legend-engine counts and Pure"
                     + " does not, is not supported by this platform yet");
         }
         return read;
@@ -200,7 +201,7 @@ final class SemiStructuredArrays {
      *  counts one ({@link #counted}): a transform of values is refused for the same reason. */
     private static Elements transformed(Elements from) {
         if (!PlatformTypes.VARIANT.equals(from.type())) {
-            throw RelOpTranslator.gap("array_transform over an array of values, a null of which legend-engine transforms"
+            throw refused("array_transform over an array of values, a null of which legend-engine transforms"
                     + " and Pure does not hold, is not supported by this platform yet");
         }
         return from;
@@ -215,7 +216,7 @@ final class SemiStructuredArrays {
     }
 
     private static RuntimeException overDocuments(String fn) {
-        return RelOpTranslator.gap(fn + " over an array of documents is not supported by this platform yet");
+        return refused(fn + " over an array of documents is not supported by this platform yet");
     }
 
     /** Each element's text as the database casts it, which is what it joins. */
@@ -227,7 +228,7 @@ final class SemiStructuredArrays {
             throw overDocuments("array_to_string");
         }
         if ("Boolean".equals(read.type())) {
-            throw RelOpTranslator.gap("array_to_string over an array of Boolean is not supported by this platform yet");
+            throw refused("array_to_string over an array of Boolean is not supported by this platform yet");
         }
         Variable element = new Variable("array_element");
         return map(read, new LambdaFunction(List.of(element),
@@ -241,7 +242,7 @@ final class SemiStructuredArrays {
     /** The document's value at the path of {@code call}, an extraction of an array. */
     private ValueSpecification document(FunctionCall call, Map<String, ValueSpecification> scope) {
         if (!(call.args().get(1) instanceof RelationalOperation.Literal path && path.value() instanceof String steps)) {
-            throw RelOpTranslator.gap("extractFromSemiStructured is supported with a path written as a string only");
+            throw refused("extractFromSemiStructured is supported with a path written as a string only");
         }
         return SemiStructuredPath.read(values.of(call.args().get(0), scope), steps);
     }
@@ -285,18 +286,23 @@ final class SemiStructuredArrays {
                 && type.value() instanceof String name ? name : null;
     }
 
+    /** A dynafunction's form lite does not write: a refusal of that feature, by {@code reason}. */
+    private static NotImplementedException refused(String reason) {
+        return new NotImplementedException(CatalogFeature.DYNAFUNCTION, reason);
+    }
+
     private static TypeAnnotation named(String type) {
-        return new TypeAnnotation.Named(new TypeExpression.NameRef(type));
+        return Calls.type(type);
     }
 
     private static RuntimeException notOneValue(String fn) {
-        return RelOpTranslator.gap(fn + " answers an array here, where one value is read: an array is supported inside"
+        return refused(fn + " answers an array here, where one value is read: an array is supported inside"
                 + " an array function that answers one value (array_size, array_to_string, ...), and anywhere else is not"
                 + " supported by this platform yet");
     }
 
     private static RuntimeException noArray() {
-        return RelOpTranslator.gap("an array function is supported over an array that extractFromSemiStructured names"
+        return refused("an array function is supported over an array that extractFromSemiStructured names"
                 + " ('VARCHAR[]'), and over array_filter, array_transform, array_flatten, array_sort, array_reverse,"
                 + " array_distinct, array_append and array_concatenate of one; any other argument is not supported by"
                 + " this platform yet");

@@ -38,6 +38,7 @@ public final class DynaFnArms {
             DynaFn.ARRAY_DISTINCT, DynaFn.ARRAY_FLATTEN, DynaFn.ARRAY_MAX, DynaFn.ARRAY_MIN,
             DynaFn.ARRAY_REVERSE, DynaFn.ARRAY_SIZE, DynaFn.ARRAY_SORT,
             DynaFn.ARRAY_SUM, DynaFn.ARRAY_TO_STRING, DynaFn.CASE,
+            DynaFn.COALESCE,
             DynaFn.CONCAT, DynaFn.CONVERT_DATE,
             DynaFn.CONVERT_DATE_TIME, DynaFn.CONVERT_TIME_ZONE,
             DynaFn.CONVERT_VARCHAR128, DynaFn.DAY_OF_WEEK,
@@ -46,7 +47,7 @@ public final class DynaFnArms {
             DynaFn.IS_NOT_NULL, DynaFn.IS_NULL,
             DynaFn.MD5, DynaFn.OR,
             DynaFn.PARSE_DATE, DynaFn.POSITION,
-            DynaFn.SHA1, DynaFn.SHA256, DynaFn.SPLIT_PART, DynaFn.SUB,
+            DynaFn.SHA1, DynaFn.SHA256, DynaFn.SPLIT_PART, DynaFn.SQL_NULL, DynaFn.SUB,
             DynaFn.SUBSTRING, DynaFn.TO_TIMESTAMP));
 
     /** The Lite identities the format arms land on. */

@@ -35,8 +35,8 @@ public interface MappingExpansion {
      *  are stores while the expansion waits. */
     List<String> substitutedStores();
 
-    /** The mapping expanded: its compiled binding table, and the functions realizing it with their names resolved
-     *  (E.6), in the order phase E lifted them. */
+    /** The mapping expanded: its compiled binding table, and the functions realizing it with their names resolved,
+     *  in the order phase E lifted them. */
     Expanded expand();
 
     /** What an expansion produces. */

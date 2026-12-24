@@ -25,6 +25,7 @@ CypherWritePlansTest#aWriteStatementsPlanAnswersAsItsExecution	measured 2026-10-
 DynaFunctionIntegrationTest$MiscFunctions#testCurrentUserId	measured 2026-10-29: CURRENT_USER_FN reached SQLite: SQLite has no users
 ExtendCheckerTest$BivariantExtend#testMaxBy	measured 2026-10-29: a windowed ARG_MAX reached SQLite
 ExtendCheckerTest$BivariantExtend#testMinBy	measured 2026-10-29: a windowed ARG_MIN reached SQLite
+FloatToDecimalIntegrationTest#keepsTheDigits	measured 2026-12-24 (SQLite holds a Decimal as a REAL): expected: <[0.07, 0.14, -0.29, 1234.56, 10000000000, 0.30000000000000004, 0.0000001, 0, 1234567890123456800]> but was: <[0.07000000000000001, 0.14
 GraphFetchCheckedIntegrationTest#falseAndTrueArmsKeepTheirSpellings	measured 2026-10-29: clean row must report zero defects: [{"defects":[null,null],"value":{"id":1,"sString":"plain","sInt":5}},{"defects":[{"i
 GraphFetchCheckedIntegrationTest#nestedObjectConstraintsHoistWithPath	measured 2026-10-29: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#reducersOverNavigationsInConstraints	measured 2026-10-29: Empty firm: no defects: ted in the Class Firm","enforcementLevel":"Error","ruleType":"ClassConstraint","ruleDefinerPath"
@@ -44,7 +45,6 @@ JsonM2MChainIntegrationTest$FileSource#testUnstructuredGraphFetch	measured 2026-
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredProject	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHop	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHopFilter	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
-JsonMappingIntegrationTest$ArrayTests#transformsDocuments	measured 2026-12-24: array_to_string(array_transform(extractFromSemiStructured([OrderDB] T_ORDERS.DATA, 'legs', 'SEMISTRUCTURED[]'), d | coalesce(extractFromSemiStructured($d, 'hop', 'VARCHAR'), 'none')), ',') ==> expected: <[HP-2,HP-1,none,none, null, null, null]> but was: <[HP-2,HP-1,none, null, null, null]>
 LookedUpRowsTest#twoRowsForOneObjectAreRefused	measured 2026-12-23: Expected java.lang.RuntimeException to be thrown, but nothing was thrown.
 LookedUpValuesTest#twoRowsAreRefused	measured 2026-12-23: two rows for one value ==> Expected java.lang.RuntimeException to be thrown, but nothing was thrown.
 PivotCheckerTest$MultiColumnPivot#testTwoColumnPivot	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; SQLite has no EXCLUDE): Should use EXCLUDE to remove pivot columns ==> expected: <true> but was: <false>
@@ -59,6 +59,7 @@ RelationApiIntegrationTest$SelectProjectTests#testProjectStructArrayWithEmptyArr
 RelationalMappingIntegrationTest$GapFeatures#testSchemaTable	measured 2026-10-29: [SQLITE_ERROR] SQL error or missing database (near "SCHEMA": syntax error)
 StagedRowsTest#aDeleteOfTheRowsAnotherRelationNames	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 StagedRowsTest#aStagedLetHoldsItsRowsAcrossTheWritesAfterIt	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
+StoreSubstitutionIntegrationTest#aWriteAndAStagedLetGoThereToo	measured 2026-12-24: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post
 StoreWritesExecutionTest#aLetTheWritesWouldChangeIsRefusedByName	measured 2026-10-29: no corpus workspace on the test backend 'sqlite'
 TypeConversionCheckerTest$SqlGeneration#testPivotCastFilterSql	measured 2026-10-29: Should contain PIVOT keyword: SELECT t1.city AS city, t1."2011__|__total" AS "2011__|__total", t1."2012__|__total" AS "2
 # 2026-11-15 (the D part 1 audit's S4): the next two re-measured -- a product raise carries its where after its kind's
