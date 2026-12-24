@@ -407,9 +407,7 @@ final class JoinChainEmission {
                 // are subselects, joins accept Table OR View)
                 ValueSpecification targetRows = viewTarget != null
                         ? p.views.body(model.findView(hopDb, viewTarget).orElseThrow())
-                        : Calls.platform("tableReference", List.of(
-                                        new PackageableElementPtr(hopDb),
-                                        new CString(targetTable)));
+                        : Calls.tableRead(hopDb, targetTable);
                 // ROUTED union navigation: ONE navigate carries the OR over
                 // ALL the property's route entries, each entry's condition
                 // built from ITS OWN join with target-side reads suffixed by
@@ -438,8 +436,7 @@ final class JoinChainEmission {
             } else {
                 ValueSpecification targetRel = viewTarget != null
                         ? p.views.body(model.findView(hopDb, viewTarget).orElseThrow())
-                        : Calls.platform("tableReference",
-                                List.of(new PackageableElementPtr(hopDb), new CString(targetTable)));
+                        : Calls.tableRead(hopDb, targetTable);
                 // a VIEW hop carries the frame identity in the spare
                 // alias channel — the checker lifts it onto the slot
                 ColSpec slot = new ColSpec(java.util.Objects.requireNonNull(slotAlias, "slotAlias"),
@@ -607,8 +604,7 @@ final class JoinChainEmission {
             ResolvedMapping md) {
         return model.findView(db, name).isPresent()
                 ? md.views().body(model.findView(db, name).orElseThrow())
-                : Calls.platform("tableReference", List.of(
-                        new PackageableElementPtr(db), new CString(name)));
+                : Calls.tableRead(db, name);
     }
 
     /**
@@ -699,8 +695,7 @@ final class JoinChainEmission {
                         ? MappingNormalizer.relationFunctionPipeline(rfMember, model)
                         : model.findView(db, tgt).isPresent()
                         ? md.views().body(model.findView(db, tgt).orElseThrow())
-                        : Calls.platform("tableReference", List.of(
-                                new PackageableElementPtr(db), new CString(tgt)));
+                        : Calls.tableRead(db, tgt);
                 Map<String, ValueSpecification> scope = new LinkedHashMap<>();
                 scope.put(rPrev, prevAlias == null ? s : new AppliedProperty(s, prevAlias));
                 if (!tgt.equals(rPrev)) {
