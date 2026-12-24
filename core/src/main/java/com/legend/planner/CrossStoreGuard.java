@@ -132,7 +132,8 @@ public final class CrossStoreGuard {
             if (dataset == null) {
                 missing.add(DataProducts.unmade(t.connectedStore(), table));
             } else if (!landed.datasets().contains(dataset)) {
-                missing.add("the dataset " + dataset);
+                missing.add(ctx.findIngestView(t.connectedStore(), table).isPresent() ? "the materialized view "
+                        + dataset + ", which no deployment lands yet" : "the dataset " + dataset);
             }
         }
         if (!missing.isEmpty()) {

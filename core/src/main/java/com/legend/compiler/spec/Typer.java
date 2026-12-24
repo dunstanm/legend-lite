@@ -108,9 +108,9 @@ final class Typer {
      *  the call's table of them. */
     private final java.util.IdentityHashMap<ValueSpecification, LegacyTdsColumns.Sources> unmet =
             new java.util.IdentityHashMap<>();
-    /** The access points whose functions are being typed, outermost first ({@link AccessPointReads}): one read again
-     *  inside its own function is refused by name. */
-    private final java.util.ArrayDeque<String> accessPointsTyping = new java.util.ArrayDeque<>();
+    /** The access points and the materialized views whose functions are being typed, outermost first ({@link
+     *  AccessPointReads}, {@link ViewReads}): one read again inside its own function is refused by name. */
+    private final java.util.ArrayDeque<String> readsTyping = new java.util.ArrayDeque<>();
 
     /**
      * {@code #P{product.accessPoint(values)}#} typed ({@link AccessPointReads}): the access point's function, applied
@@ -118,7 +118,8 @@ final class Typer {
      */
     private TypedSpec accessPointRead(com.legend.protocol.spec.DataProductAccessor read, Env env) {
         com.legend.protocol.Protocol.PLakehouseAccessPoint point = AccessPointReads.find(ctx, read);
-        com.legend.compiler.spec.typed.TypedLambda fn = accessPointFunction(read.product(), point);
+        com.legend.compiler.spec.typed.TypedLambda fn = readFunction(read.product(), read.product() + "." + point.id(),
+                "access point", com.legend.error.FrameKind.IN_ACCESS_POINT, point.func());
         List<TypedSpec> values = new ArrayList<>();
         for (int i = 0; i < read.values().size(); i++) {
             Variable p = point.func().parameters().get(i);
@@ -130,34 +131,47 @@ final class Typer {
         return AccessPointReads.read(read, point, fn, values);
     }
 
+    /** A table reference typed: a table's, or a relational view's, by its checker; an ingest's materialized view's here,
+     *  where its function is typed, since the model keeps no table for one ({@link ViewReads}). */
+    private TypedSpec tableReference(AppliedFunction af) {
+        TableReferenceChecker.Named named = TableReferenceChecker.named(af);
+        com.legend.model.IngestDefinition.View view = TableReferenceChecker.view(ctx, named);
+        if (view == null) {
+            return TableReferenceChecker.check(this, named);
+        }
+        com.legend.compiler.spec.typed.TypedLambda fn = readFunction(view.ingest().qualifiedName(), view.name(), "view",
+                com.legend.error.FrameKind.IN_VIEW, view.function());
+        return ViewReads.read(ctx, view, fn.body().get(0), named.database(), named.accessor(),
+                tableReferenceSignature().output().multiplicity());
+    }
+
     /**
-     * An access point's function typed, at each read, as a function's body is: in the product's own edition ({@link
-     * #inEditionOf}), as a body the query reaches, in an environment that holds its parameters alone (the query's
-     * variables are not the function's); one being typed already, read again inside its own function, refused by name.
+     * The function of an access point or of a materialized view ({@code what}) typed, at each read, as a function's
+     * body is: in its {@code owner}'s own edition ({@link #inEditionOf}), as a body the query reaches, in an environment
+     * that holds its parameters alone (the query's variables are not the function's); one being typed already, read
+     * again inside its own function, refused by name with the way round.
      */
-    private com.legend.compiler.spec.typed.TypedLambda accessPointFunction(String product,
-            com.legend.protocol.Protocol.PLakehouseAccessPoint point) {
-        String name = product + "." + point.id();
-        if (accessPointsTyping.contains(name)) {
-            List<String> path = new ArrayList<>(accessPointsTyping);
+    private com.legend.compiler.spec.typed.TypedLambda readFunction(String owner, String name, String what,
+            com.legend.error.FrameKind frame, LambdaFunction fn) {
+        if (readsTyping.contains(name)) {
+            List<String> path = new ArrayList<>(readsTyping);
             java.util.Collections.reverse(path);
             path.add(name);
-            throw new TypeInferenceException("the access point " + name + " reads itself ("
-                    + String.join(" -> ", path) + "): an access point's function cannot read its own access point");
+            String a = what.startsWith("a") ? "an " : "a ";
+            throw new TypeInferenceException("the " + what + " " + name + " reads itself ("
+                    + String.join(" -> ", path) + "): " + a + what + "'s function cannot read its own " + what);
         }
-        accessPointsTyping.push(name);
+        readsTyping.push(name);
         try {
-            return inEditionOf(product,
-                    () -> comparing(Compared.BODY, name, () -> accessPointFunction(point.func())));
+            return inEditionOf(owner, () -> comparing(Compared.BODY, name, () -> readFunction(fn, what)));
         } catch (TypeInferenceException e) {
-            throw new TypeInferenceException(new com.legend.error.ErrorRecord.Frame(
-                    com.legend.error.FrameKind.IN_ACCESS_POINT, List.of(name)), e);
+            throw new TypeInferenceException(new com.legend.error.ErrorRecord.Frame(frame, List.of(name)), e);
         } finally {
-            accessPointsTyping.pop();
+            readsTyping.pop();
         }
     }
 
-    private com.legend.compiler.spec.typed.TypedLambda accessPointFunction(LambdaFunction fn) {
+    private com.legend.compiler.spec.typed.TypedLambda readFunction(LambdaFunction fn, String what) {
         Env scope = Env.empty();
         List<String> names = new ArrayList<>();
         List<Type.Param> parameters = new ArrayList<>();
@@ -176,7 +190,7 @@ final class Typer {
         TypedSpec body = folded != null && folded.body().size() == 1 ? synth(folded.body().get(0), scope)
                 : synthBody(fn, scope);
         CrossTypeComparisons.refuse(List.of(body));
-        return AccessPointReads.function(names, parameters, body);
+        return AccessPointReads.function(names, parameters, body, what);
     }
 
     /** {@code given}, the type of a value {@code what} takes, held to its declared type and multiplicity. */
@@ -745,7 +759,8 @@ final class Typer {
             // #P{product.accessPoint}#: the access point's function, typed at each read
             case com.legend.protocol.spec.DataProductAccessor dp -> accessPointRead(dp, env);
             // #I{ingest.DATASET}#: a read of the table the ingest makes
-            case com.legend.protocol.spec.IngestAccessor in -> IngestReads.read(this, in, env);
+            case com.legend.protocol.spec.IngestAccessor in ->
+                    IngestReads.of(ctx, in, tableReference(IngestReads.table(ctx, in)));
             case com.legend.protocol.spec.GqlIsland gi ->
                     throw new com.legend.error.NotImplementedException(
                             "#GQL{...}# expression islands are not compilable"
@@ -1383,7 +1398,7 @@ final class Typer {
             case COLUMNS -> ColumnsChecker.check(this, af, env);
             case TO_JSON -> TdsJsonChecker.check(this, af, env);
             case TDS_TO_JSON_KV -> TdsJsonChecker.checkKeyValue(this, af, env);
-            case TABLE_REFERENCE -> TableReferenceChecker.check(this, af, env);
+            case TABLE_REFERENCE -> tableReference(af);
             case TABLE_TO_TDS -> TableReferenceChecker.checkTableToTds(this, af, env);
             case PROJECT -> ProjectChecker.check(this, af, env);
             case EXTEND -> ExtendChecker.check(this, af, env);

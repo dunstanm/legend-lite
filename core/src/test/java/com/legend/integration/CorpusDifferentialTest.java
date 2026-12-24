@@ -272,7 +272,9 @@ class CorpusDifferentialTest {
                 all.add(ingest.database((db, schema, table) -> java.util.Optional.ofNullable(stores.get(db))
                         .flatMap(d -> (schema == null ? d.tables() : d.schemas().stream()
                                 .filter(sc -> sc.name().equals(schema)).flatMap(sc -> sc.tables().stream()).toList())
-                                .stream().filter(t -> t.name().equals(table)).findFirst())));
+                                .stream().filter(t -> t.name().equals(table)).findFirst()),
+                        read -> elements.stream().anyMatch(e -> e instanceof com.legend.model.IngestDefinition made
+                                && made.qualifiedName().equals(read.database()) && made.makes(read.name()))));
             }
         }
         for (DatabaseDefinition db : all) {
