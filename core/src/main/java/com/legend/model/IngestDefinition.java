@@ -151,6 +151,9 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 throw new IllegalArgumentException(where + " has no column '" + delete.deleteField() + "', the field"
                         + " its ingest's delete indicator reads");
             }
+            if (delete != null && read.stream().anyMatch(c -> c.name().equals(delete.deleteField()))) {
+                tellsRows(read, delete.deleteField(), where + "'s delete field '" + delete.deleteField() + "'");
+            }
             List<DatabaseDefinition.ColumnDefinition> columns = new ArrayList<>();
             for (DatabaseDefinition.ColumnDefinition c : read) {
                 columns.add(new DatabaseDefinition.ColumnDefinition(c.name(), c.dataType(), keyOf.contains(c.name()),

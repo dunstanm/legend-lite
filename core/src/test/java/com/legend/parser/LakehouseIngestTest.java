@@ -519,6 +519,9 @@ class LakehouseIngestTest {
                 "'s partition 'DOC' is a document (Variant), which rows are not told or sorted by");
         modelRefused(topics + "Ingest t::I Delta<CSV> [ D( ID: Varchar(8), DOC: Variant ) storageLayoutClusterColumns=[ DOC ]; ]",
                 "sorted by 'DOC' (storageLayoutClusterColumns), which is a document (Variant), which rows are not told");
+        modelRefused(topics + "Ingest t::I Delta<CSV> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y',"
+                + " 'y']) [ D( ID: BigInt[1], GONE: Variant ) pk=[ ID ] writeMode=BatchMilestoned; ]",
+                "'s delete field 'GONE' is a document (Variant), which rows are not told or sorted by");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( |#>{t::Topics.NOPE}# ); ]", "does not declare");
         modelRefused(topics + "Ingest t::I Delta<JSON> [ D( |#>{t::Topics.T}#->filter(r|$r.V > 0) ); ]",
                 "a materialized view");
