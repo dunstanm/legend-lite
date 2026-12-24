@@ -88,6 +88,16 @@ public record TypedTableReference(String store, String table, ExprType info,
         this(store, table, info, false);
     }
 
+    /** The record's text, {@code connectedStore} in it only where another store stands for {@code store}: a call's id is
+     *  made of its text ({@code PlanRows.scopeId}), and a query no mapping substitutes for keeps its own. */
+    @Override
+    public String toString() {
+        return "TypedTableReference[store=" + store + ", table=" + table + ", info=" + info + ", accessor=" + accessor
+                + ", frame=" + frame + ", quotedColumns=" + quotedColumns + ", call=" + call + ", storedTypes="
+                + storedTypes + ", quotedTable=" + quotedTable + ", quotedSchema=" + quotedSchema + ", key=" + key
+                + (connectedStore.equals(store) ? "" : ", connectedStore=" + connectedStore) + "]";
+    }
+
     @Override
     public List<TypedSpec> children() {
         return List.of();
