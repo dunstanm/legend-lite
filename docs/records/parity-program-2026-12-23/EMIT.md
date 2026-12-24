@@ -20,5 +20,5 @@ its tests are counted apart from the stress corpus's.
 - **What legend-engine does** is upstream's word: its own build runs these models and they pass. This lane does not run
   legend-engine.
 - **Not in the counts:** persistence's 10 tests, out of the program's scope. Their rows are there.
-- **`diamond-clash-test`** is a test of EMIT's own file loader, which refuses it. Lite reads no `.emit.yaml`, so its row
-  says only that the classes compile.
+- **`legend-engine-emit/clash-test`** (`diamond-clash-test` in its yaml) is a test of EMIT's own file loader, which
+  refuses it before anything compiles. Its row says `not run` for legend-engine, and it is not counted.

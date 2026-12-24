@@ -46,6 +46,8 @@ EMIT_FAILS = {
     ("legend-engine-emit-junit/compile-failure", "compile"),
     ("legend-engine-emit/m2m-mixed", "demo::PersonM2MMapping / fullNameSuite / failing"),
 }
+# a test of EMIT's own file loader, which refuses it before legend-engine compiles anything (TestEMITModelLoader.java)
+EMIT_NOT_COMPILED = {("legend-engine-emit/clash-test", "compile")}
 ROWS_HEADER = ["test", "engine", "duckdb", "cause", "features"]
 FEATURES_HEADER = ["id", "family", "scope", "name", "engine", "duckdb", "blocked by"]
 
@@ -266,10 +268,12 @@ def write_emit(rows_out: Path, models: Path, verdicts: Path) -> None:
                 verdict, cause = "same", ""
             elif kind == "pass":
                 verdict, cause = "wrong", "lite passes what is written to fail"
+        elif (model, test) in EMIT_NOT_COMPILED:
+            engine = "not run"
         rows.append((model, test, engine, verdict, cause, features[model]))
     keys = {r[:2] for r in rows}
-    if len(keys) != len(rows) or EMIT_FAILS - keys or {r[0] for r in rows} != set(features):
-        raise SystemExit("parity.py: a model with no row, a test named twice, or a test written to fail that is not run")
+    if len(keys) != len(rows) or (EMIT_FAILS | EMIT_NOT_COMPILED) - keys or {r[0] for r in rows} != set(features):
+        raise SystemExit("parity.py: a model with no row, a test named twice, or a test named here that is not run")
     _write_tsv(rows_out, "legend-engine's engine model integration tests on legend-lite", EMIT_HEADER, sorted(rows))
 
 
@@ -342,7 +346,7 @@ def scoreboard(rows: list[dict[str, str]], features: list[dict[str, str]], emit:
 def emit_counts(rows: list[dict[str, str]]) -> str:
     """The floor's counts: the tests in the program's scope, and the models that compile."""
     tests = [r for r in rows if r["test"] != "compile" and "out of the program's scope" not in r["cause"]]
-    compiles = [r for r in rows if r["test"] == "compile"]
+    compiles = [r for r in rows if r["test"] == "compile" and r["engine"] != "not run"]
     by = Counter(r["duckdb"] for r in tests)
     return (f"EMIT: tests {len(tests)}: same {by['same']}, refused {by['refused']}, wrong {by['wrong']}; "
             f"models compiled as legend-engine does {sum(r['duckdb'] == 'same' for r in compiles)} of {len(compiles)}")
