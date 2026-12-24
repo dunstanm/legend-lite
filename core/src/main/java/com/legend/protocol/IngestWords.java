@@ -32,6 +32,15 @@ public final class IngestWords {
     /** The message formats, written and on the wire: Legend's ({@code V1_IngestMessageFormatType}). */
     public static final java.util.List<String> FORMATS = java.util.List.of("CSV", "Parquet", "JSON", "Avro");
 
+    /** What a CSV format says of its layout, written and on the wire: Legend's ({@code V1_IngestCsvMessageFormat}). */
+    public static final java.util.List<String> CSV_SETTINGS = java.util.List.of("fieldDelimiter", "recordDelimiter",
+            "headerRowsToSkipCount", "parseHeader", "quoteCharacter", "escapeCharacter", "replaceInvalidCharacters",
+            "columnOverrides");
+
+    /** The spec's CSV settings lite does not read yet, each refused by name where it is said. */
+    public static final java.util.List<String> CSV_SETTINGS_UNREAD = java.util.List.of("timeFormat",
+            "escapeUnquotedField", "preserveEmptyString", "emptyStringAsNullForNonStringType");
+
     /** The preprocessor lite lands a delivery by, written and on the wire: Legend's
      *  ({@code V1_IngestOverwriteOnSnapshot}). */
     public static final String OVERWRITE_ON_SNAPSHOT = "OverwriteOnSnapshot";

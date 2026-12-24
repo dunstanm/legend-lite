@@ -451,7 +451,7 @@ class DeploymentPlannerTest {
     void aDeliveredIngestsFilesAreReadAtItsDropLocation() {
         String drops = """
                 ###Lakehouse
-                Ingest t::Drops Snapshot<CSV> writeMode=BatchMilestoned
+                Ingest t::Drops Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
                 [
                   POS( ID: Varchar(20)[1], QTY: Double ) pk=[ ID ];
                 ]
@@ -485,14 +485,29 @@ class DeploymentPlannerTest {
         assertTrue(found.stream().anyMatch(p -> p.contains("POS is delivered to t::Drops as files, which the"
                 + " deployment's sources bind to no Files connection")), found.toString());
         RuntimeException parquet = assertThrows(RuntimeException.class, () -> DeploymentPlanner
-                .deephaven(Compiler.compileModel(STORES + drops.replace("Snapshot<CSV>", "Snapshot<Parquet>")
+                .deephaven(Compiler.compileModel(STORES + drops.replace("Snapshot<" + HEADED + ">", "Snapshot<Parquet>")
                         + deployment), "t::OnDeephaven"));
         assertTrue(parquet.getMessage().contains("only a CSV file is landed on Deephaven yet"), parquet.getMessage());
-        List<String> written = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace("Snapshot<CSV>",
-                "Snapshot<CSV(timeZone='Asia/Tokyo')>") + deployment), "t::OnDeephaven");
+        List<String> written = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace(HEADED,
+                HEADED.replace(")", ", timeZone='Asia/Tokyo')")) + deployment), "t::OnDeephaven");
         assertTrue(written.stream().anyMatch(p -> p.contains("says how its files write their dates and times")),
                 written.toString());
+        // a live target's readers read one layout: any other is refused, the one of a format that says nothing among them
+        for (String other : List.of("CSV", "CSV(fieldDelimiter='|', parseHeader=true, quoteCharacter='\"')",
+                "CSV(headerRowsToSkipCount=1, quoteCharacter='\"')")) {
+            List<String> laidOut = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace(HEADED, other)
+                    + deployment), "t::OnDeephaven");
+            assertTrue(laidOut.stream().anyMatch(p -> p.contains("lays its files out otherwise than a live target reads them"
+                    + " yet: with a comma between values, a double quote around one and a first line of the columns' names"
+                    + " (CSV(parseHeader=true, quoteCharacter='\"'))")), other + ": " + laidOut);
+        }
+        // the same layout said in full is the same layout
+        assertEquals(List.of(), DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace(HEADED,
+                "CSV(fieldDelimiter=',', recordDelimiter='\\n', headerRowsToSkipCount=1, parseHeader=true, quoteCharacter='\"',"
+                        + " escapeCharacter='\"')") + deployment), "t::OnDeephaven"));
     }
+
+    private static final String HEADED = "CSV(parseHeader=true, quoteCharacter='\"')";
 
     /** A field that marks a row deleted and is no column of its dataset: a live target reads the columns alone. */
     @Test

@@ -25,6 +25,7 @@ STRESS_GENERATED = {
     "98-combination-execution.pure": "stress",
     "99-checks-services.pure": "stress",
     "99-classmap-services.pure": "stress",
+    "99-environment-services.pure": "stress",
     "99-intraday-services.pure": "stress",
     "99-m2m-cross-services.pure": "stress",
     "99-m2m-services.pure": "stress",

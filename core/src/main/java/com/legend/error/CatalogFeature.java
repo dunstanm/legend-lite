@@ -27,7 +27,8 @@ public enum CatalogFeature {
     QUERY_FILTER("q-query-filter"),
     SEVERAL_SETS("u2-router-union"),
     MERGE("u4-merge-operation"),
-    POLYMORPHIC_QUERY("u9-polymorphic-query-subtype-over-inheritance");
+    POLYMORPHIC_QUERY("u9-polymorphic-query-subtype-over-inheritance"),
+    EXECUTION_ENVIRONMENT("v8-execution-environment-by-key");
 
     private final String id;
 
