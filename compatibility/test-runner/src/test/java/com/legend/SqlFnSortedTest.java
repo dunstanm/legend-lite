@@ -251,7 +251,6 @@ class SqlFnSortedTest {
                     // (- planner.PlanEnv, 2026-12-03, the one-edition program's L7, census C05: its trace text, the
                     // comment's words joined in SQL, went; the type-checker writes the words as an edition row)
                     "com.legend.sql.dialect.CarrierStrategies", "com.legend.sql.dialect.CellTexts",
-                    "com.legend.sql.dialect.DuckDbSpellings",   // 2026-12-24, the parity program: reads it, never writes it -- a base64 text and its padding are written by ||
                     "com.legend.sql.dialect.DateTimeCanonText", "com.legend.testdatagen.TestDataPlanner")),
             // (DATETIME_TO_TEXT: both sides' no more, 2026-12-03, a shrink -- census C11 of the one-edition program, the
             // user's ruling that day: the edge's EdgeDateTimeTexts, which wrote it, is deleted; a written DateTime's text

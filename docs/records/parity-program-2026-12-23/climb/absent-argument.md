@@ -10,7 +10,11 @@ legend-engine on H2).
 - `bitShiftLeft(T.I, T.N)` and `bitShiftRight`, `N` null, raised "max bits allowed is 62": the check asked whether the
   count is in range and raised otherwise.
 
-**What changed.** DuckDB's padding is joined by `||`, which a null makes null; the clamp keeps a null start; the check asks whether the
-count is out of range. No SQL size pin rises.
+**What changed.** A decoder that needs the padding (DuckDB, Postgres, Trino) has it joined by `||`, which a null makes
+null, and one that does not (SQLite, MariaDB, MySQL) reads the text without it. The clamp keeps a start that may be null
+where the text is not. The check asks whether the count is out of range. No SQL size pin rises.
 
-**Test.** `AbsentArgumentIntegrationTest`.
+**What is left.** Databricks, Snowflake and MongoDB join the padding by a concatenation that skips a null, as read from
+their dialects; not run.
+
+**Tests.** `AbsentArgumentIntegrationTest`, and `AbsentArgumentPostgresTest` on the embedded Postgres.

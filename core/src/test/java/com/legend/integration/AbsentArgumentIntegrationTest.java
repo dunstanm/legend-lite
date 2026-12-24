@@ -30,6 +30,7 @@ class AbsentArgumentIntegrationTest {
                decoded: String[0..1];
                tail: String[0..1];
                part: String[0..1];
+               after: String[0..1];
                left: Integer[0..1];
                right: Integer[0..1];
             }
@@ -45,6 +46,7 @@ class AbsentArgumentIntegrationTest {
                   decoded: decodeBase64([a::DB]T.S),
                   tail: substring([a::DB]T.S, [a::DB]T.N),
                   part: substring([a::DB]T.S, [a::DB]T.N, 2),
+                  after: substring(concat([a::DB]T.S, 'hello'), length([a::DB]T.S)),
                   left: bitShiftLeft([a::DB]T.I, [a::DB]T.N),
                   right: bitShiftRight([a::DB]T.I, [a::DB]T.N)
                }
@@ -56,12 +58,18 @@ class AbsentArgumentIntegrationTest {
             """;
 
     private static String column(String property) {
-        try (Sessions.Session connection = LaneFloor.backend().openSession(); Fixture tables = Fixture.on(connection)) {
-            tables.seed(com.legend.Compiler.parseModel(MODEL).elements(), Map.of("T", List.of(
+        return columns(LaneFloor.backend(), property).get(0);
+    }
+
+    /** What each of {@code properties} answers over the four rows. */
+    static List<String> columns(com.legend.testbackend.TestBackend backend, String... properties) {
+        String model = MODEL.replace("type: DuckDB; specification: DuckDB { }; auth: Test;", backend.connectionBody());
+        try (Sessions.Session connection = backend.openSession(); Fixture tables = Fixture.on(connection)) {
+            tables.seed(com.legend.Compiler.parseModel(model).elements(), Map.of("T", List.of(
                     List.of("1", "YWxwaGE=", "3", "8"), List.of("2", "YWI", "0", "8"),
                     Arrays.asList("3", null, "1", null), Arrays.asList("4", "YWxwaGE=", null, "8"))));
-            return Lean.run(MODEL, "|a::R.all()->sortBy(r|$r.id)->project(~[v: r|$r." + property + "])", "a::RT", connection)
-                    .rows().stream().map(r -> r.get(0)).toList().toString();
+            return Arrays.stream(properties).map(property -> Lean.run(model, "|a::R.all()->sortBy(r|$r.id)->project(~[v: r|$r."
+                    + property + "])", "a::RT", connection).rows().stream().map(r -> r.get(0)).toList().toString()).toList();
         }
     }
 
@@ -76,6 +84,7 @@ class AbsentArgumentIntegrationTest {
     void substring() {
         assertEquals("[xwaGE=, YWI, null, null]", column("tail"));
         assertEquals("[xw, YW, null, null]", column("part"));
+        assertEquals("[=hello, Ihello, null, =hello]", column("after"));
     }
 
     @Test

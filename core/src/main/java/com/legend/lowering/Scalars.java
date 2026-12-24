@@ -2811,10 +2811,6 @@ final class Scalars {
         if (out.isEmpty()) {
             return value;
         }
-        if (checked(n) && !(start instanceof SqlExpr.IntLit)) {
-            // the check refuses a start before the text, so no start is left to clamp
-            value = new SqlExpr.Call(SqlFn.SUBSTRING_AS_GIVEN, ((SqlExpr.Call) value).args());
-        }
         SqlExpr cond = out.get(0);
         for (int i = 1; i < out.size(); i++) {
             cond = SqlExpr.Call.of(SqlFn.OR, cond, out.get(i));

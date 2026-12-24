@@ -43,15 +43,29 @@ public final class SubstringClamp extends SqlRewriter {
         return super.expr(e);
     }
 
-    /** Whether {@code start} may be NULL where {@code text} is not: it reads a column that may be, and that the text does
-     *  not read (a position found in the text itself is NULL with it). */
+    /** Whether {@code start} may be NULL where {@code text} is not: it reads a column that may be, and that does not make
+     *  the text NULL too (a position found in the text itself does). */
     private static boolean mayBeAbsentAlone(SqlExpr start, SqlExpr text) {
-        return start instanceof SqlExpr.Column c
-                ? c.type() instanceof com.legend.sql.TypeFact.Typed t && t.nullable() && !reads(text, c)
+        if (start.equals(text) || start.type() instanceof com.legend.sql.TypeFact.Typed t && !t.nullable()) {
+            return false;
+        }
+        return start instanceof SqlExpr.Column c ? !absentWith(text, c)
                 : start.children().stream().anyMatch(child -> mayBeAbsentAlone(child, text));
     }
 
-    private static boolean reads(SqlExpr e, SqlExpr.Column column) {
-        return e.equals(column) || e.children().stream().anyMatch(child -> reads(child, column));
+    /** Whether {@code text} is NULL wherever {@code column} is: the column, or a function of it that answers NULL for
+     *  one (a concatenation answers text). */
+    private static boolean absentWith(SqlExpr text, SqlExpr.Column column) {
+        return switch (text) {
+            case SqlExpr.Column c -> c.equals(column);
+            case SqlExpr.Cast cast -> absentWith(cast.value(), column);
+            case SqlExpr.Group g -> absentWith(g.inner(), column);
+            case SqlExpr.Call call when STRICT.contains(call.fn()) ->
+                    call.args().stream().anyMatch(arg -> absentWith(arg, column));
+            default -> false;
+        };
     }
+
+    private static final java.util.Set<SqlFn> STRICT = java.util.Set.of(SqlFn.LOWER, SqlFn.UPPER, SqlFn.TRIM, SqlFn.LTRIM,
+            SqlFn.RTRIM, SqlFn.REPLACE, SqlFn.SUBSTRING);
 }
