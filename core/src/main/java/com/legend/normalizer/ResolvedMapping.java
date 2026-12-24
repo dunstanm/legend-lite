@@ -57,19 +57,22 @@ final class ResolvedMapping {
     private final Map<String, List<ClassMapping>> ownByClass;
     private final Map<String, ClassMapping> ownById;
     private final Map<String, ClassMapping> roots;
+    /** The id of every set this mapping and its includes write ({@link #writes}); no construction step moves it. */
+    private final Set<String> writtenIds;
 
     ResolvedMapping(LegacyMappingDefinition md, LegacyMappingDefinition surface,
             Map<String, MappingDefinition.ClassBinding.DeclaredKeys> declaredKeys,
             Map<String, String> invalid, MappingClosures.Closure closure, LiftedViews views) {
-        this(md, surface, declaredKeys, invalid, Map.of(), null, closure, views);
+        this(md, surface, declaredKeys, invalid, Map.of(), null, closure, views, writtenIds(md, closure));
     }
 
     private ResolvedMapping(LegacyMappingDefinition md, LegacyMappingDefinition surface,
             Map<String, MappingDefinition.ClassBinding.DeclaredKeys> declaredKeys,
             Map<String, String> invalid, Map<Integer, String> invalidAssociations,
             @com.legend.base.Nullable LegacyMappingDefinition expansionMapping,
-            MappingClosures.Closure closure, LiftedViews views) {
+            MappingClosures.Closure closure, LiftedViews views, Set<String> writtenIds) {
         this.md = md;
+        this.writtenIds = writtenIds;
         this.closure = closure;
         this.surface = surface;
         this.declaredKeys = declaredKeys;
@@ -90,13 +93,30 @@ final class ResolvedMapping {
         this.roots = java.util.Collections.unmodifiableMap(rootsByClass);
     }
 
+    private static Set<String> writtenIds(LegacyMappingDefinition md, MappingClosures.Closure closure) {
+        Set<String> ids = new HashSet<>();
+        for (LegacyMappingDefinition.WrittenSet set : md.writtenSets()) {
+            ids.add(set.id());
+        }
+        for (LegacyMappingDefinition included : closure.mappings()) {
+            for (LegacyMappingDefinition.WrittenSet set : included.writtenSets()) {
+                ids.add(set.id());
+            }
+        }
+        return ids;
+    }
+
     LiftedViews views() { return views; }
 
     /** The same record over a rewritten mapping (a construction step, the
      * multi-hop injection). */
     ResolvedMapping withMapping(LegacyMappingDefinition rewritten) {
+        // a step that changed nothing: every index is derived from the mapping and its closure, so this record holds
+        if (rewritten == md) {
+            return this;
+        }
         return new ResolvedMapping(rewritten, surface, declaredKeys, invalid, invalidAssociations, expansionMapping,
-                closure, views);
+                closure, views, writtenIds);
     }
 
     /** The same record with the sets the validation walled (by set id), the
@@ -105,7 +125,7 @@ final class ResolvedMapping {
     ResolvedMapping withInvalid(Map<String, String> walled, Map<Integer, String> walledAssociations,
             LegacyMappingDefinition expansionMapping) {
         return new ResolvedMapping(md, surface, declaredKeys, walled, walledAssociations, expansionMapping, closure,
-                views);
+                views, writtenIds);
     }
 
     /** The record the expansion reads: the mapping the record checked, its association ends injected and included
@@ -155,6 +175,12 @@ final class ResolvedMapping {
         }
         ClassMapping own = ownById.get(setId);
         return own != null ? own : closure.sets().get(setId);
+    }
+
+    /** Whether this mapping or one it includes writes a class mapping of the id {@code setId}: as written, so a set
+     * the model does not keep (a ServiceStore's, a merge Operation) is one, and a set lite adds is none. */
+    boolean writes(String setId) {
+        return writtenIds.contains(setId);
     }
 
     /** This mapping then its includes, depth-first in include order, each once. */
@@ -255,6 +281,19 @@ final class ResolvedMapping {
         closure.pairEntries(classFqn).forEach((setId, joins) ->
                 out.computeIfAbsent(setId, k -> new ArrayList<>()).addAll(joins));
         return out;
+    }
+
+    /** The ordinal of the union member the set {@code setId} extends, at any depth; -1 where it extends none. */
+    int extendedMember(List<String> memberIds, String setId) {
+        Set<String> seen = new HashSet<>();
+        for (String id = setId; set(id) instanceof ClassMapping.Relational r && r.extendsSetId() != null
+                && seen.add(r.extendsSetId()); id = r.extendsSetId()) {
+            int member = memberIds.indexOf(r.extendsSetId());
+            if (member >= 0) {
+                return member;
+            }
+        }
+        return -1;
     }
 
     /** A union member's ordinal for {@code setId}: the member itself, or

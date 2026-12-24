@@ -23,9 +23,9 @@ public sealed interface SqlDdl
 
     /** A declared column type, as the relational grammar spells it. */
     sealed interface ColumnType permits ColumnType.Plain, ColumnType.Sized, ColumnType.Scaled {
-        /** The unsized kinds. {@code VARCHAR}: text of any length &mdash; no store
-         *  declares it (the grammar sizes VARCHAR); a bulk load's staging
-         *  columns hold each cell as text before the database casts it. */
+        /** The unsized kinds. {@code VARCHAR}: text of any length &mdash; a column declared
+         *  with no size, and a bulk load's staging columns, which hold each cell as text
+         *  before the database casts it. */
         /** {@code TIMESTAMP_NS}: a date-time of nanosecond precision, lite's column type (2026-10-17); a dialect
          *  whose timestamps keep microseconds refuses it by name. {@code TIMESTAMP_FINEST}: the database's finest
          *  date-time, whatever it keeps, a value of more digits held as the database holds it (rounded or cut): the
@@ -50,17 +50,30 @@ public sealed interface SqlDdl
                   boolean notNull, boolean primaryKey) {
     }
 
-    /** {@code CREATE [TEMPORARY] TABLE [schema.]table (columns..., PRIMARY KEY(...))}. The names are their text;
-     *  {@code quoting} says which the store declared quoted ({@link com.legend.sql.NameQuoting}). */
+    /** {@code CREATE [TEMPORARY] TABLE [IF NOT EXISTS] [schema.]table (columns..., PRIMARY KEY(...))}. The names are
+     *  their text; {@code quoting} says which the store declared quoted ({@link com.legend.sql.NameQuoting});
+     *  {@code ifNotExists}: a table already there is no error, and is left as it is. */
     record CreateTable(@com.legend.base.Nullable String schema, String table, com.legend.sql.NameQuoting quoting,
-                       List<Column> columns, boolean temporary) implements SqlDdl {
+                       List<Column> columns, boolean temporary, boolean ifNotExists) implements SqlDdl {
         public CreateTable {
             columns = List.copyOf(columns);
         }
 
         public CreateTable(@com.legend.base.Nullable String schema, String table, com.legend.sql.NameQuoting quoting,
+                List<Column> columns, boolean temporary) {
+            this(schema, table, quoting, columns, temporary, false);
+        }
+
+        public CreateTable(@com.legend.base.Nullable String schema, String table, com.legend.sql.NameQuoting quoting,
                 List<Column> columns) {
             this(schema, table, quoting, columns, false);
+        }
+
+        /** This table with one more column, after its own. */
+        public CreateTable with(Column last) {
+            List<Column> all = new java.util.ArrayList<>(columns);
+            all.add(last);
+            return new CreateTable(schema, table, quoting, all, temporary, ifNotExists);
         }
     }
 

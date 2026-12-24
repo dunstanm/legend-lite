@@ -421,6 +421,21 @@ class WarehouseServerTest {
     }
 
     @Test
+    void aBareNullIsCarriedWithDuckDbTwosTypeForIt() throws Exception {
+        // DuckDB 2 types a bare NULL "NULL" (DuckDB 1.5 typed one INTEGER): carried as DuckDB's driver carries it, by
+        // its name, every value null, alone and nested (Arrow's Null in an Arrow chunk: WarehouseArrowTest)
+        String t = login("alice", "alice-pw");
+        SqlApiBinding.Done done = (SqlApiBinding.Done) run(t, StatementRequest.of(
+                "SELECT NULL AS n, [NULL] AS l, {'a': NULL} AS s FROM range(2)"));
+        assertEquals(List.of("\"NULL\"", "\"NULL\"[]", "STRUCT(a \"NULL\")"),
+                done.status().result().columns().stream().map(SqlApi.Column::type).toList());
+        List<List<Json.Node>> rows = rows(t, done);
+        assertEquals(2, rows.size());
+        assertEquals("[null,{\"value\":[null],\"text\":\"[NULL]\"},{\"value\":{\"a\":null},\"text\":\"{'a': NULL}\"}]",
+                Json.toCompact(new Json.Arr(rows.get(1))));
+    }
+
+    @Test
     void theStatusOfAFinishedStatementIsStable() throws Exception {
         String t = login("alice", "alice-pw");
         SqlApiBinding.Done done = (SqlApiBinding.Done) run(t, StatementRequest.of("SELECT 7"));

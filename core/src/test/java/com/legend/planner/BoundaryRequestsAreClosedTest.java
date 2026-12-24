@@ -64,6 +64,14 @@ class BoundaryRequestsAreClosedTest {
             Runtime x::Reads { mappings: []; connections: [ x::Landed: [ s: x::Server ] ]; }
             """;
 
+    /** A class over {@link #TABLES}. */
+    private static final String PERSON = """
+            ###Pure
+            Class x::Person { name: String[1]; n: Integer[0..1]; }
+            ###Mapping
+            Mapping x::M ( *x::Person: Relational { ~mainTable [x::DB] people name: [x::DB] people.name } )
+            """;
+
     private static Map<String, Object> obj(Object... kv) {
         Map<String, Object> out = new LinkedHashMap<>();
         for (int i = 0; i < kv.length; i += 2) {
@@ -138,7 +146,12 @@ class BoundaryRequestsAreClosedTest {
                 new Case("deephaven holds", json -> planner.Boundary.deephaven("holds", json), obj("model", ON_A_SERVER,
                         "runtime", "x::Reads")),
                 new Case("deephaven validate", json -> planner.Boundary.deephaven("validate", json), obj("model",
-                        ON_A_SERVER, "deployment", "x::OnServer")));
+                        ON_A_SERVER, "deployment", "x::OnServer")),
+                new Case("deephaven tables", json -> planner.Boundary.deephaven("tables", json), obj("model",
+                        ON_A_SERVER)),
+                new Case("deephaven mapped", json -> planner.Boundary.deephaven("mapped", json), obj("model", TABLES
+                        + PERSON, "lambda", com.legend.parser.SpecParser.lambdaJson("|x::Person.all()", false),
+                        "mapping", "x::M", "runtime", "x::RT")));
     }
 
     /** Every JSON object of {@code node}, by its path from {@code at}. */
@@ -206,7 +219,9 @@ class BoundaryRequestsAreClosedTest {
         }
         assertEquals(List.of(), wrong);
         // the count pins the walk itself: an object dropped from a case would shrink it. 52 -> 56 (2026-12-18, phase 4
-        // of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): the `deephaven` door's four operations, an object each
-        assertEquals(56, refused, "the objects walked");
+        // of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): the `deephaven` door's four operations, an object each. 56 -> 57
+        // (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md): its fifth, a model's tables. 57 -> 58
+        // (2026-12-22, PR #430's review: DataCube opened no class its mapping maps in part): a class's mapped properties
+        assertEquals(58, refused, "the objects walked");
     }
 }

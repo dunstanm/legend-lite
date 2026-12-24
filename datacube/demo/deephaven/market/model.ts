@@ -2,13 +2,14 @@
 // D2): three files, in order --
 //   1. the ONE TRADING MODEL: the stress corpus's classes, store and mappings (//scripts/corpus:trading_model, `corpus`
 //      here), whose tables the desk's deployments land in the tab's DuckDB and on a Deephaven server (environments.pure);
-//   2. the DESK'S OWN MODEL (market.pure): the world's status table, the options' and the screens' functions -- what
-//      every screen of the desk shows;
+//   2. the DESK'S OWN MODEL (market.pure): each area's data product and data space, the desk's mapping and data product
+//      over them, the world's status (its table, and its own small product), the options' and the screens' functions --
+//      what every screen of the desk shows;
 //   3. its ENVIRONMENTS (environments.pure): a pair of connections and a runtime for the tab's DuckDB and for a Deephaven
 //      server, each an execution context of the data space `market::TradingDesk`.
-// A page plans the corpus's classes (marketdata::MarketTrade, products::Instrument, ...) through stress::AllMapping, and
-// the desk's saved queries name the screens' functions (screens.ts) and the data space; the page names the context it
-// runs on (Open With ▸).
+// A page plans the corpus's classes (marketdata::MarketTrade, products::Instrument, ...) through the desk's data space:
+// its contexts read the desk's data product, whose mapping includes each area's data space (market.pure). The desk's
+// saved queries name the screens' functions and the data space; the page names the context it runs on (Open With ▸).
 
 /** The desk's model: its three files' text, joined as a project's files are (the corpus, the desk's own, the
  *  environments). */
@@ -19,8 +20,8 @@ export const DESK_MODEL = (corpus: string, desk: string, environments: string): 
 export const DESK_SPACE = 'market::TradingDesk';
 
 /** The project the desk's three files are, a version the site releases (demo/releases/index.json, its trading model the
- *  markets project's copy): every screen's saved query belongs to it (screens.ts `marketSource`), and the desk reads its
- *  model from the model home by it (desk.ts). */
+ *  markets project's copy): every screen's saved query belongs to it, and the desk reads its model from the model
+ *  home by it (desk.ts). */
 export const MARKET_PROJECT = { groupId: 'org.finos.legend.lite.demo', artifactId: 'trader-screens', versionId: 'local' } as const;
 
 /** The desk among Open…'s Examples (`#example=trading-desk`). */

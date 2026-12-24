@@ -1654,9 +1654,16 @@ class OneSeamScoreboardTest {
             // 2026-12-06: first pinned on main (e515db55), at what the guard measures there, as its report prints it;
             // the rows' history before it is the guard's branch's (claude/build-guard-f4703r, build-5.md), the
             // changes on main in docs/records/build-guard-pin-2026-12-06/BUILD.md
-            Map.entry("com.legend.compiler.spec.CrossTypeRule", c(43, 40, 40, 0, 43, 0, 0)),
+            // CrossTypeRule 43 -> 42 and EditionRows 147 -> 146 (2026-12-22, PR #445, planning visits each part of a
+            // program once; a shrink): UserCallInliner's two calls of OutsideAStoreQuery.node are one
+            // EditionRows 146 -> 145 (2026-12-23, PR #469, a runtime value's JSON connection is read however it is
+            // written; a shrink): FromChecker and Overloads typed a let's value each its own way, and LetChecker does
+            // CrossTypeRule 42 -> 41 and EditionRows 145 -> 144 (2026-12-23, PR #469, a runtime's model connections are
+            // read off its inlined value; a shrink): the resolver, the edge and the harness each inlined an execute's
+            // runtime argument, and ExecuteChainAssembly.contextOf does
+            Map.entry("com.legend.compiler.spec.CrossTypeRule", c(41, 38, 38, 0, 41, 0, 0)),
             Map.entry("com.legend.compiler.spec.OrderedAsserts$AtAssert", c(4, 4, 4, 0, 4, 0, 0)),
-            Map.entry("com.legend.compiler.spec.edition.EditionRows", c(147, 147, 0, 0, 147, 0, 0)),
+            Map.entry("com.legend.compiler.spec.edition.EditionRows", c(144, 144, 0, 0, 144, 0, 0)),
             Map.entry("com.legend.compiler.spec.typed.TypedJudgedAtEdge$Judgment", c(0, 0, 0, 0, 0, 0, 0)),
             Map.entry("com.legend.compiler.spec.typed.TypedPrinted$Print", c(0, 0, 0, 0, 0, 0, 0)),
             Map.entry("com.legend.error.ErrorRecord$Words", c(15, 15, 15, 0, 15, 0, 0)),
@@ -1699,11 +1706,18 @@ class OneSeamScoreboardTest {
     // 2026-12-15, the serving path's phase 5, the one batch (a shrink): ruled 164 -> 160, raw 318 -> 314, method
     // level 315 -> 311, layer 255 -> 251 -- ResultSink's four callers through Batcher#row and Batcher#start, gone
     // with the reader a row at a time (the plan's 5.4)
-    static final int RULED_TOTAL = 160;
-    static final int RAW_TOTAL = 314;
-    static final int METHOD_TOTAL = 311;
+    // 2026-12-22, PR #445, planning visits each part of a program once (a shrink): ruled 160 -> 159, raw 314 -> 312,
+    // method level 311 -> 309, layer 251 -> 249 -- UserCallInliner's two calls of OutsideAStoreQuery.node, now one
+    // 2026-12-23, PR #469, a runtime value's JSON connection is read however it is written (a shrink): raw 312 -> 311,
+    // method level 309 -> 308, layer 249 -> 248 -- FromChecker's and Overloads' two typings of a let's value, now one
+    // 2026-12-23, PR #469, a runtime's model connections are read off its inlined value (a shrink): ruled 159 -> 158,
+    // raw 311 -> 309, method level 308 -> 306, layer 248 -> 246 -- the inlinings of an execute's runtime argument, now
+    // one
+    static final int RULED_TOTAL = 158;
+    static final int RAW_TOTAL = 309;
+    static final int METHOD_TOTAL = 306;
     static final int COUNTED_TOTAL = 23;
-    static final int LAYER_TOTAL = 251;
+    static final int LAYER_TOTAL = 246;
 
     /** M2's chain ends: every method where a wrapper's chain ends (the raw view), a label in effect. */
     static final Set<String> CHAIN_ENDS = Set.of(
@@ -1835,8 +1849,6 @@ class OneSeamScoreboardTest {
             // the rows' history before it is the guard's branch's (claude/build-guard-f4703r, build-5.md), the
             // changes on main in docs/records/build-guard-pin-2026-12-06/BUILD.md
             "com.legend.compiler.spec.AssertConditions.unrolledElement(com.legend.compiler.spec.SpecCompiler, java.util.List, com.legend.compiler.spec.typed.TypedLambda, com.legend.compiler.spec.typed.TypedSpec, java.util.function.BiFunction) <- com.legend.compat.SqlTextAtTheDoor",
-            "com.legend.compiler.spec.typed.ExecutionContext$Reader.bind(java.util.function.UnaryOperator) <- com.legend.compat.SqlTextAtTheDoor",
-            "com.legend.compiler.spec.typed.ExecutionContext$Reader.bind(java.util.function.UnaryOperator) <- com.legend.edge.RuntimeContexts",
             "com.legend.compiler.spec.typed.TypedSpec.mapChildren(java.util.function.UnaryOperator) <- com.legend.compat.UpstreamDdlTexts",
             "com.legend.compiler.spec.typed.TypedSpec.mapChildren(java.util.function.UnaryOperator) <- com.legend.compat.UpstreamTestBodies",
             "com.legend.result.ArrowWriter.<init>(java.io.OutputStream, java.util.function.Function) <- com.legend.edge.EngineAnswers",

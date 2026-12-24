@@ -7,7 +7,7 @@
 // Types only: a host's services are built by the host (src/services/browser.ts for the tab, src/services/python-host.ts
 // for Python's tab and notebook widget).
 
-import type { TsItemAnswer } from '../lite-planner.ts';
+import type { ProjectTable, TsItemAnswer } from '../lite-planner.ts';
 import type { HeldConnection } from '../../../engine-client/src/query-engine.ts';
 import type { ModelHome } from '../../../depot-client/src/model-home.ts';
 import type { QueryEngine } from '../../../engine-client/src/query-engine.ts';
@@ -150,9 +150,20 @@ export interface ModelWriting {
  */
 export interface QueryReading {
   parse(text: string): Promise<Lambda>;
-  elements(text: string): Promise<unknown[]>;
+  /** The model's elements, of `kinds` alone where given (each a protocol `_type`). */
+  elements(text: string, kinds?: readonly string[]): Promise<unknown[]>;
+  /** What a project's model offers a grid; absent on a host that reads no deployment. */
+  readonly project?: ProjectReading;
   /** A timeseries series' #TS text, read by core (A3 step 3: the one reader): its canonical text and tree, or why not. */
   tsItem(text: string): Promise<TsItemAnswer>;
+}
+
+/** What a project's model offers a grid (project-sources.ts), as the compiler reads it. */
+export interface ProjectReading {
+  /** Its tables, each with the deployments that load it. */
+  tables(model: string): Promise<readonly ProjectTable[]>;
+  /** The properties of the class `objects` reads (`t::Order.all()`) that `mapping` maps, its queries run on `runtime`. */
+  mapped(model: string, mapping: string, runtime: string, objects: Lambda): Promise<readonly string[]>;
 }
 
 /** Where queries are planned and run, and where data comes in. */
@@ -182,8 +193,9 @@ export interface LocalEngine {
   readonly planner: Planner;
   /** A planner over another source's model (a page's grids share no model), on the same worker or server. */
   another(model: string, runtime: string, how?: ModelOptions): Planner;
-  /** A model's elements as the compiler reads them: a saved query's project (data spaces, enumerations). */
-  elements(text: string): Promise<unknown[]>;
+  /** A model's elements as the compiler reads them, of `kinds` alone where given: a saved query's project (data spaces,
+   *  enumerations). */
+  elements(text: string, kinds?: readonly string[]): Promise<unknown[]>;
   /** legend-lite's model writer for a table of the host's database, whichever planner plans it (infer.ts). */
   readonly tables: TableModels;
   /** A project's own databases in the host's (C5, engine-client's project-data.ts): a saved query's rows by name. */
@@ -193,8 +205,9 @@ export interface LocalEngine {
     /** The database held for a write alone, one transaction (engine-client duckdb.ts exclusive: a table Output's). */
     exclusive?<T>(work: (held: HeldConnection) => Promise<T>): Promise<T> };
   /**
-   * The runtimes a source has made live in the database (live-in-tab.ts; docs/ONE_CONNECTION_DESK_2026_10_28.md step 5):
-   * a runtime served here has its grids follow the live engine, each its own reader.
+   * The runtimes and deployments a source has made live in the database (live-in-tab.ts;
+   * docs/ONE_CONNECTION_DESK_2026_10_28.md step 5): one served here has its grids follow the live engine, each its own
+   * reader.
    */
   readonly live: { serve(source: LiveSource): void };
 }

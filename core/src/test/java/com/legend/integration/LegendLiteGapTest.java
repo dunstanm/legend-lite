@@ -97,18 +97,24 @@ class LegendLiteGapTest {
     void acceptedAtModelBuildFailLater() {
         // Recorded so nobody looks for a model-build failure that is not there. Where each
         // one actually fails is asserted by the corpus itself:
-        //   ModelChainConnection  -> the stress suites test's fail reasons (runtime binding) (runtime binding)
         //   orElse                -> docs/UPSTREAM_FINDINGS.md F7 (TypeInference, on use)
         //   isNotEmpty over [0..1] -> F8 (null-strict whitelist, on use)
-        accepts("ModelChainConnection", """
-                ###Connection
-                ModelChainConnection demo::C { mappings: [ demo::M ]; }
-                """);
         accepts("orElse in a derived property", """
                 Class demo::T { a: Float[0..1]; b() { $this.a->orElse(0.0) } : Float[1]; }
                 """);
         accepts("isNotEmpty in a derived property", """
                 Class demo::T { a: Float[0..1]; b() { $this.a->isNotEmpty() } : Boolean[1]; }
+                """);
+    }
+
+    @Test
+    @DisplayName("a ModelChainConnection compiles, and DeclaredChainRuntimeTest runs one")
+    void modelChainConnection() {
+        accepts("ModelChainConnection", """
+                ###Mapping
+                Mapping demo::M ()
+                ###Connection
+                ModelChainConnection demo::C { mappings: [ demo::M ]; }
                 """);
     }
 

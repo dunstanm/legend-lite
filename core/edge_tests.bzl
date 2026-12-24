@@ -36,6 +36,16 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/normalizer/MappingCheckedByEditionTest.java",
     # the rules of an array operation on each edition's compile check (2026-12-19)
     "src/test/java/com/legend/normalizer/EngineArrayRulesByEditionTest.java",
+    # a legacy TDS by edition (2026-12-20): its string-named columns and concatenate on each edition's compile check
+    "src/test/java/com/legend/normalizer/LegacyTdsByEditionTest.java",
+    # a constraint's message by edition (2026-12-20): legend-pure's compile error alone
+    "src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java",
+    # the compile check's one gate (2026-12-20, PR #407's first audit): every failure passes the edition's test
+    "src/test/java/com/legend/normalizer/CompileCheckGateByEditionTest.java",
+    # an M2M value by one rule on every edition (2026-12-21, docs/records/m2m-one-pass-2026-12-21.md)
+    "src/test/java/com/legend/normalizer/M2mValueRuleByEditionTest.java",
+    # views follow the edition (2026-12-20): a store view checked as each edition checks one
+    "src/test/java/com/legend/normalizer/ViewsByEditionTest.java",
     # L4 (2026-12-02, census C08): the texts only legend-pure writes, admitted by the code's edition
     "src/test/java/com/legend/edge/PureOnlyTextsEditionTest.java",
     # build 3 of the one-edition program's commit Y (2026-12-04, RULED by the user 2026-12-04, "F fine" (piece 1's batch 1, A6: commit Y stays)): legend-engine's plan handle,
@@ -117,6 +127,7 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/edge/PlanEnvelopeOrderH2Test.java",
     # a dynamic pivot's text refused where the edge would compose it (J40, 2026-11-18)
     "src/test/java/com/legend/edge/DynamicPivotTextRefusalTest.java",
+    "src/test/java/com/legend/edge/ExecuteInputsTest.java",
     "src/test/java/com/legend/edge/PresenterTest.java",
     "src/test/java/com/legend/edge/PureComparisonsTest.java",
     "src/test/java/com/legend/edge/EngineTablePlacementTest.java",

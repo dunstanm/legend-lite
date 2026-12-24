@@ -326,6 +326,27 @@ public final class MappingNormalizer {
         }
 
         @Override
+        public List<com.legend.model.MappingExpansion.PropertyTyping> propertyTypings(
+                java.util.function.Predicate<String> typedWithoutRefusal) {
+            return M2mTypings.of(pp, model, typedWithoutRefusal);
+        }
+
+        @Override
+        public List<com.legend.model.MappingExpansion.ModelJoinTyping> modelJoins() {
+            return M2mTypings.modelJoins(pp, model);
+        }
+
+        @Override
+        public List<LambdaFunction> aggregateTypings() {
+            return M2mTypings.aggregateTypings(pp);
+        }
+
+        @Override
+        public List<com.legend.model.MappingExpansion.RelationTyping> relationTypings() {
+            return M2mTypings.relationTypings(pp, model);
+        }
+
+        @Override
         public Checked check() {
             MappingLedger ledger = new MappingLedger(MappingLedger.mappedInClosure(pp, resolved));
             List<FunctionDefinition> functions;
@@ -397,10 +418,7 @@ public final class MappingNormalizer {
         // only — .all() dispatches to the root; non-root sets await the H5
         // set-ID dispatch story (ModelBuilder's R2 already guaranteed the
         // one-root shape).
-        Map<String, Long> mappingsPerClass = new HashMap<>();
-        for (ClassMapping cm : md.classMappings()) {
-            mappingsPerClass.merge(cm.className(), 1L, Long::sum);
-        }
+        Map<String, Long> mappingsPerClass = setsPerClass(md);
         List<MappingDefinition.ClassBinding> classBindings =
                 new ArrayList<>(md.classMappings().size());
         Set<String> unionRooted = new HashSet<>();
@@ -418,7 +436,7 @@ public final class MappingNormalizer {
             }
         }
         for (ClassMapping cm : md.classMappings()) {
-            if (java.util.Objects.requireNonNull(mappingsPerClass.get(cm.className())) > 1 && !cm.root()) {
+            if (setDiscriminated(mappingsPerClass, cm)) {
                 boolean unionMember = unionRooted.contains(cm.className());
                 // EVERY non-root set realizes as its own function and binds
                 // by set id (legacy routes as composition, §11 leg 1): a
@@ -471,7 +489,7 @@ public final class MappingNormalizer {
                                         declaredPrimaryKeyColumns(cm)));
                     } catch (NotImplementedException | ModelException e) {
                         // per-SET fault isolation, same line as per-class
-                        if (e instanceof ModelException) {
+                        if (e instanceof ModelException && !com.legend.error.CompileKind.raisedAtRun(e)) {
                             ledger.strictErrors.add(e);
                         }
                         ledger.poison(new PoisonKey.ForSet(cm.className(),
@@ -493,8 +511,12 @@ public final class MappingNormalizer {
                 // §6's line (step 6): a USER-model error the engine rejects
                 // at compile time is rejected by a STRICT build too (the
                 // driver throws the recorded error); only a MODULE build
-                // defers it, and a ROADMAP gap defers in both
-                if (e instanceof ModelException) {
+                // defers it, and a ROADMAP gap defers in both. The model's
+                // error legend-engine raises only when a query runs (a view
+                // the class reads, whose filter reads a table the view does
+                // not join) is no build's: the class is refused where a query
+                // reaches it, as for a gap (check what is asked, 2026-12-20)
+                if (e instanceof ModelException && !com.legend.error.CompileKind.raisedAtRun(e)) {
                     ledger.strictErrors.add(e);
                 }
                 // PER-CLASS fault isolation: one class mapping using a
@@ -533,6 +555,14 @@ public final class MappingNormalizer {
                             cm.root(), fn.qualifiedName(),
                             declaredPrimaryKeyColumns(cm)));
         }
+        // a set the mapping writes and the model does not keep (a merge Operation): a line that goes to it is refused
+        // with this reason, never read from another set of its class
+        for (LegacyMappingDefinition.WrittenSet set : md.raw().writtenSets()) {
+            if (md.set(set.id()) == null) {
+                ledger.poison(new PoisonKey.ForSet(set.className(), set.id()),
+                        "a class mapping of its kind is not supported yet");
+            }
+        }
         // ENGINE ROUTER PARITY (include direction): union/inheritance route
         // classification happens in the QUERIED mapping's closure. A class
         // mapped in an INCLUDED mapping whose set-routed property targets a
@@ -567,8 +597,9 @@ public final class MappingNormalizer {
                 // (audit 17), a model error; a gap of lite's is no model
                 // error and fails no compile, as a class's gap fails none
                 // (the normalizer on demand, 2026-12-16: legend-engine
-                // compiles such a model)
-                if (e instanceof ModelException) {
+                // compiles such a model); and so is the model's error
+                // legend-engine raises only when a query runs
+                if (e instanceof ModelException && !com.legend.error.CompileKind.raisedAtRun(e)) {
                     ledger.strictErrors.add(e);
                 }
                 ledger.poison(new PoisonKey.ForAssociation(
@@ -580,10 +611,10 @@ public final class MappingNormalizer {
             }
             if (fn != null) {
                 lifted.add(fn);
-                assocBindings.add(new MappingDefinition.AssociationBinding(
-                        AssociationSynthesis.resolveAssociation(model, md, am)
-                                .map(a -> a.qualifiedName())
-                                .orElse(am.associationName()), fn.qualifiedName()));
+                // a predicate is written of an association the model has
+                AssociationDefinition ad = AssociationSynthesis.resolveAssociation(model, md, am).orElseThrow();
+                assocBindings.add(new MappingDefinition.AssociationBinding(ad.qualifiedName(), fn.qualifiedName(),
+                        AssociationSynthesis.ends(md, ad, am)));
             }
         }
         // includes survive the rewrite unchanged — one shared MappingInclude type.
@@ -611,10 +642,7 @@ public final class MappingNormalizer {
     private static List<FunctionDefinition> checkedFunctions(ResolvedMapping pp, ModelBuilder model,
             MappingLedger ledger) {
         ResolvedMapping md = pp.expansionView();
-        Map<String, Long> mappingsPerClass = new HashMap<>();
-        for (ClassMapping cm : md.classMappings()) {
-            mappingsPerClass.merge(cm.className(), 1L, Long::sum);
-        }
+        Map<String, Long> mappingsPerClass = setsPerClass(md);
         List<FunctionDefinition> out = new ArrayList<>();
         for (ClassMapping cm : md.classMappings()) {
             boolean usersPure = switch (cm) {
@@ -627,10 +655,8 @@ public final class MappingNormalizer {
             if (!usersPure || pp.invalidReason(cm) != null) {
                 continue;
             }
-            boolean setDiscriminated = java.util.Objects.requireNonNull(mappingsPerClass.get(cm.className())) > 1
-                    && !cm.root();
             try {
-                out.add(synthesizeClassMapping(md, cm, model, setDiscriminated, ledger));
+                out.add(synthesizeClassMapping(md, cm, model, setDiscriminated(mappingsPerClass, cm), ledger));
             } catch (NotImplementedException gap) {
                 // a gap of lite's: refused when a query needs the set
             } catch (ModelException e) {
@@ -729,11 +755,11 @@ public final class MappingNormalizer {
                 String fnFqn = SynthFqn.mappingAssoc(md.qualifiedName(), ab.associationFqn());
                 lifted.add(liftAssocInline(md, ab, inl, fnFqn, model));
                 assocBindings.add(new MappingDefinition.AssociationBinding(
-                        ab.associationFqn(), fnFqn));
+                        ab.associationFqn(), fnFqn, null));
             } else {
                 assocBindings.add(new MappingDefinition.AssociationBinding(
                         ab.associationFqn(),
-                        ((Realization.Ref) ab.realization()).functionFqn()));
+                        ((Realization.Ref) ab.realization()).functionFqn(), null));
             }
         }
         return new MappingDefinition(md.qualifiedName(), md.includes(),
@@ -979,6 +1005,30 @@ public final class MappingNormalizer {
         return cm instanceof ClassMapping.Relational ? from.ofRelationalLanguage() : from;
     }
 
+    /** How many sets each class has in {@code md}, a mapping's expansion view. */
+    static Map<String, Long> setsPerClass(ResolvedMapping md) {
+        Map<String, Long> perClass = new HashMap<>();
+        for (ClassMapping cm : md.classMappings()) {
+            perClass.merge(cm.className(), 1L, Long::sum);
+        }
+        return perClass;
+    }
+
+    /** Whether {@code cm} is written as a function of its own set, not its class's: its class has more sets than one
+     *  ({@link #setsPerClass}) and it is not the root. The expansion and the compile check's functions name a set
+     *  alike by it. */
+    static boolean setDiscriminated(Map<String, Long> setsPerClass, ClassMapping cm) {
+        return java.util.Objects.requireNonNull(setsPerClass.get(cm.className())) > 1 && !cm.root();
+    }
+
+    /** The path of the function {@link #synthesizeClassMapping} writes {@code cm} as, a set of the mapping
+     *  {@code mappingFqn}: its class's, or its own set's where it is {@link #setDiscriminated}. */
+    static String classFunctionFqn(String mappingFqn, ClassMapping cm, boolean setDiscriminated) {
+        return setDiscriminated
+                ? SynthFqn.mappingClassSet(mappingFqn, cm.className(), ResolvedMapping.idOf(cm))
+                : SynthFqn.mappingClass(mappingFqn, cm.className());
+    }
+
     static FunctionDefinition synthesizeClassMapping(ResolvedMapping md,
                                                             ClassMapping cm,
                                                             ModelBuilder model,
@@ -990,17 +1040,14 @@ public final class MappingNormalizer {
         // order silently decided the outcome), so no map-driven pre-rewrite
         // happens here.
         ValueSpecification body = switch (cm) {
-            case ClassMapping.Pure pcm       -> synthM2M(md, pcm, model, ledger);
+            case ClassMapping.Pure pcm       -> synthM2M(md, pcm, model);
             case ClassMapping.Relational rcm -> synthRelational(md, rcm, model, ledger);
             case ClassMapping.Union u        -> UnionSynthesis.synthUnion(md, u, model, ledger);
             case ClassMapping.Inheritance ih -> UnionSynthesis.synthInheritance(md, ih, model, ledger);
             case ClassMapping.RelationFunction rf -> synthRelationFunction(md, rf, model);
         };
         return new FunctionDefinition(
-                setDiscriminated
-                        ? SynthFqn.mappingClassSet(md.qualifiedName(),
-                                cm.className(), ResolvedMapping.idOf(cm))
-                        : SynthFqn.mappingClass(md.qualifiedName(), cm.className()),
+                classFunctionFqn(md.qualifiedName(), cm, setDiscriminated),
                 List.of(), List.of(), List.of(),
                 new TypeExpression.NameRef(cm.className()),
                 Multiplicity.Concrete.ZERO_MANY,
@@ -1028,9 +1075,14 @@ public final class MappingNormalizer {
         Variable row = new Variable("rf_row");
         Map<String, KeyExpression> fields = new LinkedHashMap<>();
         putRelationCols(fields, rf.columns(), row, rf.className(), md, model);
-        return Calls.platform("map", List.of(pipeline,
-                new LambdaFunction(List.of(row),
-                        List.of(buildNewInstanceToOne(rf.className(), fields, model)))));
+        return mapOver(pipeline, new LambdaFunction(List.of(row),
+                List.of(buildNewInstanceToOne(rf.className(), fields, model))));
+    }
+
+    /** {@code source->map(f)}: the one map this package writes by its name (a relation-function set's function, and
+     *  the record's programs that read a relation's rows or a class's: M2mTypings). */
+    static ValueSpecification mapOver(ValueSpecification source, LambdaFunction f) {
+        return Calls.platform("map", List.of(source, f));
     }
 
     /** Bindings for a Relation mapping's column list — EMBEDDED blocks
@@ -1086,6 +1138,12 @@ public final class MappingNormalizer {
                 fields.put(c.property(), new KeyExpression(
                         buildNewInstanceToOne(nr.name(), inner, model),
                         false, false));
+                continue;
+            }
+            if (c.binding() != null) {
+                // read through an external format's Binding (legend-engine's transformer): lite reads through none
+                // yet, so the property is left out of the instance and a query that reads it is refused; the
+                // binding's rule is the record's (MappingReferences.relationColumns)
                 continue;
             }
             // a ROW-EXPRESSION binding (explicit-src form) rebinds $src to THIS row
@@ -1329,8 +1387,7 @@ public final class MappingNormalizer {
 
     private static ValueSpecification synthM2M(ResolvedMapping md,
                                               ClassMapping.Pure pcm,
-                                              ModelBuilder model,
-                                              MappingLedger ledger) {
+                                              ModelBuilder model) {
         // Source: SourceClass.all() — emitted as getAll(SourceClass).
         String srcFqn = pcm.sourceClass();
         if (srcFqn == null) {
@@ -1398,7 +1455,7 @@ public final class MappingNormalizer {
             String keyName = M2mRouteGuards.m2mBindingKey(pb, tgt, md,
                     b -> model.knowledge().propertyType(tgt, b) != null);
             fields.put(keyName,
-                    new KeyExpression(m2mPropertyValue(pb, tgt, md, model, ledger), false, false));
+                    new KeyExpression(m2mPropertyValue(pb, tgt, md, model), false, false));
         }
         return Calls.platform("map", List.of(source,
                 new LambdaFunction(List.of(srcBind),
@@ -1422,20 +1479,27 @@ public final class MappingNormalizer {
 
     private static ValueSpecification m2mPropertyValue(
             ClassMapping.Pure.PropertyBinding pb, @com.legend.base.Nullable ClassDefinition tgt,
-            ResolvedMapping md, ModelBuilder model, MappingLedger ledger) {
+            ResolvedMapping md, ModelBuilder model) {
         String innerFqn = m2mTargetClass(pb, tgt, model);
-        // a primitive value, or an object of a class no set maps: the value as written, passed through (the typer
-        // checks its type against the property's: register m2m-passthrough-refused-at-build)
-        if (innerFqn == null || !ledger.isMapped(innerFqn)) return pb.expression();
-        // audit 21a heads honored: the line's [targetSetId] route rides
-        // the cast — the whole-$src graph child dispatches by it. No
-        // recursion happens here (the cast DEFERS the child to the graph),
+        // a primitive value, or an object no set takes: the value as written, passed through (the typer checks its
+        // type against the property's: register m2m-passthrough-refused-at-build)
+        if (innerFqn == null) return pb.expression();
+        String setId = M2mRouteGuards.handedTo(pb, innerFqn);
+        if (!md.writes(setId)) return pb.expression();
+        // No recursion happens here (the cast DEFERS the child to the graph),
         // so there is nothing to guard: the old class-keyed "cycle" check
         // could only trip on the OWNING class and rejected the legal
         // self-reference `Person.manager: Person` (audit 2026-09-15 P0-3);
         // the ~src-chain cycle is the pre-pass's detectM2MCycles.
-        return new NewInstanceCast(innerFqn, List.of(), pb.expression(),
-                pb.targetSetId());
+        // the facts the type-checker checks the value by where it types the cast (one pass: no later walk); none for a
+        // set lite's model does not keep (a merge Operation), its own gap
+        ClassMapping set = md.set(setId);
+        List<String> sources = new ArrayList<>();
+        M2mTypings.sourceClasses(set, md, sources, new java.util.HashSet<>());
+        return new NewInstanceCast(set == null ? innerFqn : set.className(), List.of(), pb.expression(), setId,
+                sources.isEmpty() ? null
+                : new NewInstanceCast.Handoff(md.qualifiedName(), pb.propertyName(), sources,
+                        set instanceof ClassMapping.Union));
     }
 
     // ====================================================================
@@ -2163,6 +2227,13 @@ public final class MappingNormalizer {
         for (PropertyMapping pm : rcm.propertyMappings()) {
             if (p.droppedRoutedProps.contains(pm.propertyName())) {
                 continue;   // dropped route: no binding (loud at demand)
+            }
+            if (pm.binding() != null) {
+                // read through a Binding: the column holds the class's text, which lite decodes through none yet
+                // (register S1), so the set leaves the property out, as a relation function's set does, and a query
+                // that reads it is refused (PR #407's second audit, S-b: the column was read into the class's
+                // property, which lite's edition refused at compile, a gap of lite's failing a compile)
+                continue;
             }
             CtorField cf = translatePmToField(pm, rowBind, tableScope, mainTable, p,
                     rcm.className(), md, model, !rcm.groupBy().isEmpty());
@@ -3026,24 +3097,33 @@ public final class MappingNormalizer {
 
     static String determineTargetTable(RelationalOperation cond, @com.legend.base.Nullable String sourceTable,
                                               String joinName, @com.legend.base.Nullable String ownerLabel,
-                                              int hopIndex, String mappingFqn, boolean inMapping) {
-        if (containsTargetColumnRef(cond, inMapping)) {
+                                              int hopIndex, String mappingFqn) {
+        if (containsTargetColumnRef(cond)) {
             return java.util.Objects.requireNonNull(sourceTable,
                     "target-column-ref join condition with unknown source table");
         }
         Set<String> tables = new LinkedHashSet<>();
-        RelOpTranslator.collectTablesIn(cond, tables, inMapping);
-        tables.remove(sourceTable);
+        RelOpTranslator.collectTablesIn(cond, tables);
+        boolean readsSource = tables.remove(sourceTable);
         if (tables.size() == 1) return tables.iterator().next();
         if (tables.isEmpty()) {
             // in a mapping, lite's own rewriting's: a declared join naming one table and no {target}, or none, is
             // refused when the database is checked (ModelIntegrity, phase F), so only the view resolution leaves a
             // condition reading its source table alone (a join between a view and the table the view reads:
             // JoinChainEmission.plainClassViewCond) -- a gap, refused when a query needs it (the second audit of
-            // PR #323, M1(a), 2026-12-17); the view lift keeps the model error it was
-            throw RelOpTranslator.gap(inMapping, "Join '" + joinName + "' reads no table other than its source '"
+            // PR #323, M1(a), 2026-12-17), in a view's lift as in a mapping's expansion
+            throw RelOpTranslator.gap("Join '" + joinName + "' reads no table other than its source '"
                   + sourceTable + "' once its views are resolved, and has no {target} marker; owner=" + ownerLabel
                   + ", hop " + hopIndex + ", mapping=" + mappingFqn);
+        }
+        if (sourceTable != null && !readsSource) {
+            // a hop whose join does not read the table its chain has reached: legend-pure refuses the mapping, and
+            // legend-engine refuses it but in an association mapping's line, which it compiles with a warning; the
+            // editions that compile it refuse a query that reaches it here
+            // (a caller names its mapping as written, or as the owner a view names, "mapping=..." or "store=...")
+            throw new NotImplementedException("Mapping error: the join '" + joinName + "' does not join the table '"
+                    + sourceTable + "', which its chain has reached; PM='" + ownerLabel + "', hop " + hopIndex + ", "
+                    + (mappingFqn.contains("=") ? mappingFqn : "mapping=" + mappingFqn));
         }
         throw new NotImplementedException(
                 "Join '" + joinName + "' references multiple non-source tables "
@@ -3051,30 +3131,27 @@ public final class MappingNormalizer {
               + ", hop " + hopIndex + ", mapping=" + mappingFqn);
     }
 
-    /** Whether {@code op} writes {@code {target}}; {@code inMapping}: a mapping's expansion, where a join navigation
-     *  here is a gap of lite's, else the view lift, where it is the model error it was. */
-    static boolean containsTargetColumnRef(RelationalOperation op, boolean inMapping) {
+    /** Whether {@code op} writes {@code {target}}; a join navigation here is a gap of lite's. */
+    static boolean containsTargetColumnRef(RelationalOperation op) {
         return switch (op) {
             case RelationalOperation.TargetColumnRef ignored -> true;
             case RelationalOperation.ColumnRef ignored       -> false;
             case RelationalOperation.Literal ignored         -> false;
             case RelationalOperation.FunctionCall fc         ->
-                    fc.args().stream().anyMatch(x -> containsTargetColumnRef(x, inMapping));
+                    fc.args().stream().anyMatch(x -> containsTargetColumnRef(x));
             case RelationalOperation.Comparison c            ->
-                    containsTargetColumnRef(c.left(), inMapping) || containsTargetColumnRef(c.right(), inMapping);
+                    containsTargetColumnRef(c.left()) || containsTargetColumnRef(c.right());
             case RelationalOperation.BooleanOp b             ->
-                    containsTargetColumnRef(b.left(), inMapping) || containsTargetColumnRef(b.right(), inMapping);
-            case RelationalOperation.IsNull n                -> containsTargetColumnRef(n.operand(), inMapping);
-            case RelationalOperation.IsNotNull n             -> containsTargetColumnRef(n.operand(), inMapping);
-            case RelationalOperation.Group g                 -> containsTargetColumnRef(g.inner(), inMapping);
+                    containsTargetColumnRef(b.left()) || containsTargetColumnRef(b.right());
+            case RelationalOperation.IsNull n                -> containsTargetColumnRef(n.operand());
+            case RelationalOperation.IsNotNull n             -> containsTargetColumnRef(n.operand());
+            case RelationalOperation.Group g                 -> containsTargetColumnRef(g.inner());
             case RelationalOperation.ArrayLiteral a          ->
-                    a.elements().stream().anyMatch(x -> containsTargetColumnRef(x, inMapping));
-            case RelationalOperation.Lambda lam              -> containsTargetColumnRef(lam.body(), inMapping);
+                    a.elements().stream().anyMatch(x -> containsTargetColumnRef(x));
+            case RelationalOperation.Lambda lam              -> containsTargetColumnRef(lam.body());
             case RelationalOperation.LambdaParam ignored     -> false;
-            // in a mapping, a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16); the
-            // view lift keeps its model error
-            case RelationalOperation.JoinNavigation ignored -> throw RelOpTranslator.gap(inMapping,
-                    "JoinNavigation inside join condition");
+            case RelationalOperation.JoinNavigation ignored ->
+                    throw RelOpTranslator.gap("JoinNavigation inside join condition");
         };
     }
 

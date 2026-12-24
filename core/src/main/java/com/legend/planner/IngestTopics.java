@@ -112,7 +112,7 @@ public final class IngestTopics {
             Protocol.PIngestReadMode read = java.util.Objects.requireNonNull(ingest.ingest().readMode());
             for (Protocol.PIngestDataset d : ingest.ingest().datasets()) {
                 Topic t = topic(ctx, ingest, d);
-                out.add(new DeliveredFile(d.name(), ingest.qualifiedName(), java.util.Objects.requireNonNull(read.format()),
+                out.add(new DeliveredFile(d.name(), ingest.qualifiedName(), java.util.Objects.requireNonNull(read.formatType()),
                         t.columns(), t.key(), read.deleteIndicator()));
             }
         }
@@ -123,7 +123,7 @@ public final class IngestTopics {
     public static boolean readsTopics(IngestDefinition ingest) {
         Protocol.PIngestReadMode read = ingest.ingest().readMode();
         return read != null && read.kind().equals("Delta")
-                && ("JSON".equals(read.format()) || "Avro".equals(read.format()));
+                && ("JSON".equals(read.formatType()) || "Avro".equals(read.formatType()));
     }
 
     /** The topics {@code ingest}'s datasets read, in its order: none when its rows do not arrive on topics. */
@@ -137,6 +137,20 @@ public final class IngestTopics {
         return topics;
     }
 
+    /** What marks a row of {@code d} deleted as it lands on a live target, or null: refused by name where its field is none
+     *  of {@code columns}, the only ones such a landing reads. */
+    static Protocol.@com.legend.base.Nullable PIngestDeleteIndicator deletes(IngestDefinition ingest,
+            Protocol.PIngestDataset d, List<String> columns) {
+        Protocol.PIngestReadMode read = ingest.ingest().readMode();
+        Protocol.PIngestDeleteIndicator delete = read == null ? null : read.deleteIndicator();
+        if (delete != null && !columns.contains(delete.deleteField())) {
+            throw new IllegalArgumentException("the ingest " + ingest.qualifiedName() + "'s dataset " + d.name()
+                    + " has no column '" + delete.deleteField() + "', the field its ingest's delete indicator reads, and a"
+                    + " live target reads its columns alone: write it as one of them");
+        }
+        return delete;
+    }
+
     private static Topic topic(ModelContext ctx, IngestDefinition ingest, Protocol.PIngestDataset d) {
         String where = "the ingest " + ingest.qualifiedName() + "'s dataset " + d.name();
         IngestDefinition.TableRead read = IngestDefinition.tableRead(d);
@@ -148,12 +162,12 @@ public final class IngestTopics {
         }
         DatabaseDefinition.TableDefinition table = ctx.findOwnTableDefinition(ingest.qualifiedName(), d.name())
                 .orElseThrow(() -> new IllegalStateException(where + " makes no table"));
-        List<String> lake = List.of(com.legend.protocol.IngestWords.LAKE_DIGEST,
-                com.legend.protocol.IngestWords.LAKE_IN_ID, com.legend.protocol.IngestWords.LAKE_OUT_ID);
-        List<Column> columns = table.columns().stream().filter(c -> !lake.contains(c.name())).map(c -> new Column(c.name(),
-                com.legend.compiler.element.StoreCompiler.declaredType(c.dataType()))).toList();
         String mode = ingest.writeModeOf(d);
         boolean keyed = "batch_milestoned".equals(mode);
+        List<DatabaseDefinition.ColumnDefinition> own = table.columns().stream().filter(c -> !keyed
+                || !com.legend.protocol.IngestWords.MILESTONES.contains(c.name())).toList();
+        List<Column> columns = own.stream().map(c -> new Column(c.name(),
+                com.legend.compiler.element.StoreCompiler.declaredType(c.dataType()))).toList();
         if (!keyed && !"append_only".equals(mode)) {
             throw new IllegalArgumentException(where + " lands " + (mode == null ? "by no write mode" : "as " + mode)
                     + ": a topic is appended (AppendOnly) or keyed, each key's versions kept (BatchMilestoned)");
@@ -167,10 +181,10 @@ public final class IngestTopics {
             }
         }
         Protocol.PIngestReadMode readMode = ingest.ingest().readMode();
-        List<String> key = table.columns().stream().filter(DatabaseDefinition.ColumnDefinition::primaryKey)
+        List<String> key = own.stream().filter(DatabaseDefinition.ColumnDefinition::primaryKey)
                 .map(DatabaseDefinition.ColumnDefinition::name).toList();
         return new Topic(d.name(), store, name, columns, keyed ? key : List.of(), rows, duration,
-                readMode == null ? null : readMode.deleteIndicator(),
-                readMode == null || readMode.format() == null ? "" : readMode.format());
+                deletes(ingest, d, columns.stream().map(Column::name).toList()),
+                readMode == null || readMode.format() == null ? "" : readMode.format().type());
     }
 }

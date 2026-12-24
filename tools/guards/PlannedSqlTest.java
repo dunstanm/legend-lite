@@ -230,7 +230,9 @@ class PlannedSqlTest {
             Map.entry("datacube/demo/widget-loader.ts", List.of("model.send(")),
             // 2026-11-15 (C5-T step 4): the bridge's connection moved out of host.ts into its own run module, the same send
             Map.entry("datacube/src/headless/connection.ts", List.of("calls.query(")),
-            Map.entry("engine-client/src/duckdb.ts", List.of("conn.insertArrowFromIPCStream", "conn.query(", "prepared.query(", "prepared.query(", "prepared.send(", "this.#conn.prepare(", "this.#conn.query(")),
+            // 2026-12-23 (the swaps desk's start): a planned query's answer made the table a land plan attaches, as DuckDB
+            // wrote it (HeldConnection.answerInto): its send, a PlannedSql, and its import
+            Map.entry("engine-client/src/duckdb.ts", List.of("conn.insertArrowFromIPCStream", "conn.insertArrowTable", "conn.insertArrowTable", "conn.query(", "conn.query(", "prepared.query(", "prepared.query(", "prepared.send(", "this.#conn.prepare(", "this.#conn.query(")),
             Map.entry("query/src/app/app.ts", List.of("recent.query(")),
             Map.entry("query/src/ui/queries.ts", List.of("recent.query(")));
     /** Each worker the product starts, by call site (2026-11-15, the C5-T last round's T4). */
@@ -249,8 +251,11 @@ class PlannedSqlTest {
             // the desk's model home; the market world's crypto feed (K2: a public WebSocket, OTHER_HTTP_KEPT); and the
             // live DuckDB's connections, each a DuckDbEngine the tab's DuckDbInTab.connect makes (the live market's host
             // and stage A's measurement)
-            Map.entry("datacube/demo/deephaven/market/desk.ts", List.of("modelHome.connect(")),
-            Map.entry("datacube/demo/market-sim/local-host.ts", List.of("o.duck.connect(")),
+            // (2026-12-23, the swaps desk, docs/designs/2026-12-23-swaps-desk.md: the host the two desks share asks the
+            // model home, where the trading desk's own did, and each desk's world connects the tab's DuckDB)
+            Map.entry("datacube/demo/live-desk.ts", List.of("modelHome.connect(")),
+            Map.entry("datacube/demo/market-sim/local-host.ts", List.of("duck.connect(")),
+            Map.entry("datacube/demo/swaps/local-host.ts", List.of("duck.connect(")),
             Map.entry("datacube/demo/market-sim/market.ts", List.of("feed.connect(", "this.feed.connect(")),
             Map.entry("datacube/demo/market-sim/measure/measure.ts", List.of("tab.connect(")),
             Map.entry("datacube/demo/torture.mjs", List.of("db.connect(")),
@@ -258,6 +263,9 @@ class PlannedSqlTest {
             Map.entry("datacube/demo/verify-real-data.mjs", List.of("db.connect(")),
             Map.entry("datacube/demo/verify-remote.mjs", List.of("db.connect(")),
             Map.entry("datacube/src/app/datacube-app.ts", List.of("modelHome.connect(", "modelHome.connect(")),
+            // 2026-12-22 (step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md): the picker's Models and Tables read the
+            // projects of the model home, no database
+            Map.entry("datacube/src/app/project-picks.ts", List.of("modelHome.connect(")),
             // (2026-12-18, phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md; on claude/deephaven-3-browser since 2026-11-14, measured):
             // sources.ts's anonymous connect named, the model home's (D5: projects from the model home's releases)
             Map.entry("datacube/src/app/sources.ts", List.of("modelHome.connect(", "modelHome.connect(", "on.connect(", "on.connect(")),
@@ -275,6 +283,27 @@ class PlannedSqlTest {
             // `door.connect(`, as DataCube's browser.ts above, where the page signed in with the driver's own signIn
             Map.entry("query/demo/main.ts", List.of("door.connect(", "tab.connect(")),
             Map.entry("studio/src/app/app.ts", List.of("tab.connect(")));
+    /**
+     * EVERY DUCKDB OPENED IN NODE, by call site, in every TypeScript and JavaScript file of the packages host_sql.txt's
+     * [typescript] folders are in, tests and benches among them (#405's audit 4, S1, 2026-12-20: two harnesses ran lite's
+     * SQL on a database of DuckDB's defaults, where DuckDB 2.0.1's projection_pullup loses rows): DuckDB's own
+     * createDuckDB in engine-client's node-require.ts alone, but the benches that measure DuckDB-WASM on SQL of their
+     * own; and node-require.ts's plain opening (startPlainNodeDuckDb) in the opening that sets a database up as the
+     * tab's (test/node-database.ts startNodeDuckDb, which every Node runner of lite's SQL takes), the scripts that have
+     * DuckDB write a fixture, and the test that sets one up by hand. A new one is red, naming this rule.
+     */
+    static final Map<String, List<String>> NODE_OPENS = Map.ofEntries(
+            // DuckDB-WASM measured on its own statements (plain node, no planner)
+            Map.entry("datacube/bench/cell-budget.mjs", List.of("duckdb.createDuckDB(")),
+            Map.entry("datacube/bench/snap-ceiling.mjs", List.of("duckdb.createDuckDB(")),
+            Map.entry("datacube/bench/wasm-penalty.mjs", List.of("duckdb.createDuckDB(")),
+            // DuckDB writes the fixture a page reads; no lite SQL runs there
+            Map.entry("datacube/demo/verify-real-data.mjs", List.of("startPlainNodeDuckDb(")),
+            Map.entry("datacube/demo/verify-remote.mjs", List.of("startPlainNodeDuckDb(")),
+            Map.entry("engine-client/src/node-require.ts", List.of("duckdb.createDuckDB(")),
+            Map.entry("engine-client/test/node-database.ts", List.of("startPlainNodeDuckDb(")),
+            // a plain database and a set-up one compared (the setup holds for every connection)
+            Map.entry("engine-client/test/node-duckdb.test.ts", List.of("startPlainNodeDuckDb(")));
     static final Map<String, List<String>> SUBMITS = Map.ofEntries(
             // 2026-11-12 (the re-audit's S10, measured): by call site, the receiver and the member -- the warehouse's statement, a PlannedSql
             Map.entry("engine-client/src/warehouse.ts", List.of("this.#call<Step>('submit'")));
@@ -292,6 +321,9 @@ class PlannedSqlTest {
             Map.entry("datacube/demo/engine.ts", List.of("fetch(input")),
             Map.entry("datacube/demo/page-config.ts", List.of("fetch(url")),
             Map.entry("datacube/demo/planners.ts", List.of("fetch(health")),
+            // 2026-12-23 (the swaps desk, docs/designs/2026-12-23-swaps-desk.md; the trading desk's since that day too): a
+            // desk's saved page, a file of the site's
+            Map.entry("datacube/demo/live-desk.ts", List.of("fetch(desk.page")),
             Map.entry("datacube/demo/verify-calc-vocabulary.mjs", List.of("fetch(`${ENGINE}/api/server/v1/info`")),
             Map.entry("datacube/demo/verify-engine-differential.mjs", List.of("fetch(`${ENGINE}/api/server/v1/info`")),
             Map.entry("datacube/demo/verify-engine.mjs", List.of("fetch(`${API}${path}`")),
@@ -457,6 +489,12 @@ class PlannedSqlTest {
             "\\[\\s*(['\"`])(?:query|send|prepare|connect)\\1\\s*\\]\\s*\\("
             + "|\\[\\s*(['\"`])(?:insertArrow\\w*|insertCSV\\w*|insertJSON\\w*|registerFile\\w*|copyFile\\w*)\\2\\s*\\]");
     private static final Pattern CONNECT_CALL = Pattern.compile("\\.\\s*connect\\s*\\(");
+    /** A DuckDB opened in Node (NODE_OPENS): DuckDB's own createDuckDB, or engine-client's plain opening, called -- the
+     *  plain opening's own declaration is no call -- or either named in brackets. */
+    private static final Pattern NODE_OPEN = Pattern.compile(
+            "(?<![\\w$])(?<!function\\s)(?:createDuckDB|startPlainNodeDuckDb)\\s*\\(");
+    private static final Pattern BRACKETED_NODE_OPEN = Pattern.compile(
+            "\\[\\s*(['\"`])(?:createDuckDB|startPlainNodeDuckDb)\\1\\s*\\]");
     private static final Pattern FETCH_CALL = Pattern.compile("(?<![\\w$])fetch\\s*\\(");
     private static final Pattern OTHER_HTTP = Pattern.compile("(?<![\\w$])(?:XMLHttpRequest|WebSocket|EventSource)(?![\\w$])"
             + "|\\.\\s*sendBeacon\\s*\\(");
@@ -666,6 +704,12 @@ class PlannedSqlTest {
             bites("the worker census", PlannedSqlTest::everyTransportHasOneChokePoint,
                     "export const db = new " + receiver + ".Worker('./vendor/duckdb-browser-eh.worker.js');");
         }
+        bites("the Node opening census", PlannedSqlTest::everyDuckDbInNodeIsOpenedWhereNamed,
+                "export const db = await duckdb.createDuckDB(bundles, logger, runtime);");
+        bites("the Node opening census", PlannedSqlTest::everyDuckDbInNodeIsOpenedWhereNamed,
+                "export const db = await startPlainNodeDuckDb(extensions);");
+        bites("the Node opening census", PlannedSqlTest::everyDuckDbInNodeIsOpenedWhereNamed,
+                "export const db = await duckdb['createDuckDB'](bundles, logger, runtime);");
         bites("the submit census", PlannedSqlTest::everyTransportHasOneChokePoint,
                 "export const sent = await this.call('submit', { statement: text });");
         bites("the runner census", PlannedSqlTest::thePlanRunnersAreCalledWhereAPlanTheyAreHandedWasAnswered,
@@ -1514,6 +1558,30 @@ class PlannedSqlTest {
                 + " spoken to by message where no send census reads");
         assertEquals(List.of(), otherHttp, "ONE CHOKE POINT (H13): the product sends HTTP by fetch alone (no"
                 + " XMLHttpRequest, WebSocket, EventSource or sendBeacon), each fetch pinned");
+    }
+
+    @Test
+    void everyDuckDbInNodeIsOpenedWhereNamed() throws IOException {
+        everyDuckDbInNodeIsOpenedWhereNamed(Sources.TREE);
+    }
+
+    static void everyDuckDbInNodeIsOpenedWhereNamed(Sources s) throws IOException {
+        // the packages, not only their product folders: a test's or a bench's database is opened in Node too
+        List<String> packages = folders().get("typescript").stream().map(f -> f.substring(0, f.indexOf('/'))).distinct()
+                .toList();
+        Map<String, List<String>> opens = new TreeMap<>();
+        for (String file : s.inventory()) {
+            if (!file.matches(".*\\.(?:[cm]?ts|tsx|[cm]?js)$") || file.endsWith(".d.ts") || !under(file, packages)) {
+                continue;
+            }
+            String src = s.read(file);
+            List<String> found = new ArrayList<>(sites(NODE_OPEN, code(src)));
+            found.addAll(sites(BRACKETED_NODE_OPEN, code(src, true)));
+            put(opens, file, found);
+        }
+        assertEquals(new TreeMap<>(NODE_OPENS), opens, "ONE NODE OPENING (#405's audit 4, S1): a DuckDB that runs lite's"
+                + " SQL in Node is set up as the tab's (engine-client/test/node-database.ts startNodeDuckDb); DuckDB's own"
+                + " createDuckDB and the plain opening are called where PlannedSqlTest.NODE_OPENS names, by call site");
     }
 
     /**

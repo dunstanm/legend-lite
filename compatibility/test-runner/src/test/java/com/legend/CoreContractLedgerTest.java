@@ -212,7 +212,12 @@ class CoreContractLedgerTest {
     // 1,397 -> 1,395 (2026-12-06, the PlanStyle build's audit fixes, 4b; a shrink): HarnessDoor's and the tests'
     // overlays gone with the overlay at the door's admit (TypedQuery#withConnectionData and Target#objectReferenceName
     // no longer called from outside the core)
-    static final int CONTRACT_MEMBERS = 1395;
+    // 1,395 -> 1,396 (2026-12-23, the parity program's first climb, docs/records/parity-program-2026-12-23/CLIMB.md,
+    // entry 1; a rise of one): edge.ExecuteInputs#boundParameters in -- the service test runner binds a test's
+    // parameter values by the edge's one binding, as an execute request's are bound, where it ran the parameterised
+    // lambda as a value (171 stress tests refused). A binding of the runner's own reached five members instead (a
+    // parameter's type and multiplicity, the empty collection, its cast), and was a second rule beside the edge's
+    static final int CONTRACT_MEMBERS = 1396;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and
@@ -287,7 +292,14 @@ class CoreContractLedgerTest {
     // tests alone -- exec reads a keyed plan's keys from batches by it (PlanRunner.keyedOn), the reader a row at a
     // time deleted. Count 9 holds at 1395: Batcher#row, Batcher#start and the batcher's three-argument
     // constructor out; Batcher#batch, Batch#of and the two-argument constructor in
-    static final int TEST_ONLY_DOORS = 254;
+    // 254 -> 253 (2026-12-20, the ruling "check what is asked", met by views follow the edition and by legacy TDS by
+    // edition; a shrink): CompileKind#atRun is no door for the tests alone -- the core reads it (CompileKind.raisedAtRun:
+    // the view's lift keeps a model error raised at run as the view's wall, and the compile check reports a kind raised
+    // at run on lite's edition alone). Count 9 holds at 1395
+    // 253 -> 252 (2026-12-22, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md; a shrink): DataRef.Csv#DEFAULT is
+    // no door for the tests alone -- the server program's `load` (server.LoadCommand) names its files' form by it. Count 9
+    // holds at 1395
+    static final int TEST_ONLY_DOORS = 252;
 
     static final Set<String> MACHINERY_PACKAGES = Set.of("com.legend.testplan", "com.legend.testexec",
             "com.legend.testexecutionplan", "com.legend.test", "com.legend.testdoor", "com.legend.probe");

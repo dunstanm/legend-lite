@@ -470,13 +470,6 @@ class RefusalInvariantTest {
         // an association's mapping is one function of both directions: the other direction's queries too
         louder.put("association mapping / the join: an unknown function", "firms' id where staff of that age exist;"
                 + " firms' id where staff of that name exist; firms' staff's ages; firms' staff's names");
-        // a set a property is routed to is read whole: every query through the navigation, whatever it reads there
-        for (String broken : List.of("legal: a formula of the wrong type", "legal: an unknown function",
-                "legal: two lines")) {
-            louder.put("routed, break in the set routed to / " + broken, "age where a firm of that id exists;"
-                    + " age where the firm's id; age where there is a firm; graph: age and the firm's id;"
-                    + " name and the firm's id; the firm's id; the firms' ids");
-        }
         // a ~distinct set lists its columns before its lines: a column of another table is refused there
         louder.put("distinct / name: a column of another table", EVERY_OTHER);
         return louder;

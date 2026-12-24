@@ -996,7 +996,7 @@ final class TemporalFrame {
                         instanceof com.legend.compiler.spec.typed.TypedGetAll g)) {
             return null;
         }
-        TypedSpec lb = sources.navTarget(cs, g.classFqn(), navSteps.get(alias), alias)
+        TypedSpec lb = sources.navTarget(cs, g.classFqn(), navSteps.get(alias), nav.property())
                 .bindings().get(leaf.property());
         lb = lb == null ? null : unwrapToOne(lb);
         return lb instanceof TypedPropertyAccess pb
@@ -1084,7 +1084,7 @@ final class TemporalFrame {
             }
             TypedTableReference rt = rootTable(aj != null
                     ? aj.targetPipeline()
-                    : sources.navTarget(cs, hopClass, ClassSources.stepOf(cs, real), real).pipeline());
+                    : sources.stepTarget(cs, hopClass, ClassSources.stepOf(cs, real)).pipeline());
             var ms = rt == null ? null
                     : ctx.findTableMilestoning(rt.store(), rt.table())
                             .orElse(null);
@@ -1696,7 +1696,7 @@ final class TemporalFrame {
                     // :279 result1 carries all four windows on the ON,
                     // :291 result4 the mixed literal+outer pair).
                     ClassSource navTarget =
-                            sources.navTarget(cs, navClass, ClassSources.stepOf(cs, bare), bare);
+                            sources.stepTarget(cs, navClass, ClassSources.stepOf(cs, bare));
                     if (navTarget != null && temporalStrategy(navClass)
                             == MilestoningStrategy.BITEMPORAL) {
                         TypedSpec biRight = temporalTargetPipe(cs, navTarget,
@@ -1742,7 +1742,7 @@ final class TemporalFrame {
                 j.userCondition() /* rebuild */);
                     }
                     filtered = temporalTargetPipe(cs,
-                            sources.navTarget(cs, navClass, ClassSources.stepOf(cs, bare), bare),
+                            sources.stepTarget(cs, navClass, ClassSources.stepOf(cs, bare)),
                             chainHead, right);
                 } else {
                     // PHYSICAL joinslot target: every milestoned table alias
@@ -1849,6 +1849,8 @@ final class TemporalFrame {
             case com.legend.compiler.spec.typed.TypedViewRelation v ->
                     new com.legend.compiler.spec.typed.TypedViewRelation(
                             v.view(), replaceScan(v.body(), wrap), v.info());
+            // an access point's read: inlined at G½, never here
+            case com.legend.compiler.spec.typed.TypedAccessPointRead read -> throw read.escaped();
             // a UNION pipeline: the temporal filter applies to EACH member
             // (every table alias filters — engine rule, per member scan)
             case TypedConcatenate c ->

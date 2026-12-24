@@ -526,15 +526,17 @@ public final class ExecuteChainAssembly {
      * is marked as an execute's ({@link TypedFrom#executeRows}): the FRAME
      * BOUNDARY the code that reads its rows is placed around (piece 2(b),
      * 2026-12-06; until then a test body's lets were placed by a question of
-     * the program, {@code testBody}).
+     * the program, {@code testBody}). {@code served}: serves each access point
+     * the query reads, as in any statement that is planned ({@code UserCallInliner}).
      */
     public static Chain chain(Prepared p, TypedNativeCall ec,
             List<TypedSpec> letPrefix, SpecCompiler specs,
             @com.legend.base.Nullable String runtimeFqn,
-            Map<String, TypedSpec> queryLetsSink) {
+            Map<String, TypedSpec> queryLetsSink,
+            java.util.function.Consumer<com.legend.compiler.spec.typed.TypedAccessPointRead> served) {
         List<TypedSpec> qb = new ArrayList<>(letPrefix);
         qb.addAll(p.lam().body());
-        var inliner = new UserCallInliner(specs, null);
+        var inliner = new UserCallInliner(specs, null, served);
         TypedSpec chain = inliner.inlineFrameQuery(qb, true).get(0);
         queryLetsSink.putAll(inliner.queryLets());
         if (!containsTypedFrom(chain)) {
@@ -553,18 +555,12 @@ public final class ExecuteChainAssembly {
             // them (same rule as FromChecker's instance-runtime arm)
             // the runtime argument brought to its VALUE (lets chased, helper
             // calls inlined) and read ONCE
-            TypedSpec rtValue = ec.args().size() >= 3
-                    ? new UserCallInliner(specs).inlineBody(List.of(
-                            Lets.bound(ec.args().get(2), letPrefix))).get(0)
-                    : null;
             TypedSpec ctxArg = executionContextArg(ec);
             java.util.function.UnaryOperator<TypedSpec> bind = v -> Lets.bound(v, letPrefix);
-            com.legend.compiler.spec.typed.ExecutionContext bound =
-                    com.legend.compiler.spec.typed.ExecutionContext.reader()
-                            .bind(bind)
-                            .read(Optional.of(p.mref()), rtValue)
-                            .withRuntime(runtime)
-                            .withOptions(ctxArg, bind);
+            com.legend.compiler.spec.typed.ExecutionContext bound = runtimeContext(ec, letPrefix, specs);
+            bound = bound.withMapping(Optional.of(p.mref()))
+                    .withRuntime(bound.runtime().isPresent() ? bound.runtime() : runtime)
+                    .withOptions(ctxArg, bind);
             // the engine's importDataFlow option: the union's key threads
             // become result columns — derived HERE, where the query's root
             // class and the mapping are both in view; appended where the
@@ -586,6 +582,22 @@ public final class ExecuteChainAssembly {
                 Type.isRelation(chain.info().type())
                         || com.legend.compiler.element.type.PlatformTypes
                                 .isTdsType(chain.info().type()));
+    }
+
+    /** What the runtime argument of {@code ec}, an execute call after {@code lets}, binds; nothing where it has none. */
+    public static com.legend.compiler.spec.typed.ExecutionContext runtimeContext(TypedNativeCall ec,
+            List<TypedSpec> lets, SpecCompiler specs) {
+        return ec.args().size() < 3 ? com.legend.compiler.spec.typed.ExecutionContext.NONE
+                : contextOf(ec.args().get(2), lets, specs);
+    }
+
+    /** The context {@code runtime}, written after {@code lets}, binds: read off its value, with each let it reads and
+     *  each function it calls in its place. */
+    public static com.legend.compiler.spec.typed.ExecutionContext contextOf(TypedSpec runtime, List<TypedSpec> lets,
+            SpecCompiler specs) {
+        List<TypedSpec> body = new ArrayList<>(Lets.readBy(runtime, lets));
+        body.add(runtime);
+        return FromChecker.reader(specs.ctx()).readValue(UserCallInliner.ofRuntimes(specs).inlineBody(body).get(0));
     }
 
     /** {@code n}, an execute's query that carries its own {@code ->from()}, with each envelope on its pipeline (never

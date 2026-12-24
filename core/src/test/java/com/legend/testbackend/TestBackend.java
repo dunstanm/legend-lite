@@ -30,6 +30,11 @@ public interface TestBackend {
         return com.legend.executionplan.DatabaseType.valueOf(type().name());
     }
 
+    /** Whether it holds a NaN it computes itself (Infinity - Infinity); empty: no test holds it to either. */
+    default java.util.Optional<Boolean> holdsNaN() {
+        return java.util.Optional.empty();
+    }
+
     /** Its name as a lane spells it ({@code LEGENDLITE_PCT_BACKEND}): lower case. */
     String name();
 

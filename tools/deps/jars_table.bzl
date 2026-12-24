@@ -24,22 +24,21 @@ JARS = {
     # derived table the planner proves empty, where 1.4.4 dropped them (register S126); the whole chain measured.
     # tools/engine-runner added 2026-11-19 (CP-9 of docs/records/compat-program-plan-2026-11-19.md, RULED by the user
     # ~10:45 UTC: "yes to 1-5", item 4, the per-push checks and the oracle's entry): the legend-engine oracle's
-    # batteries read the DuckDB file legend-engine seeded (its own 1.3.0) with lite's 1.5.6, and seed lite's own file
-    # from the same statements, so both sides answer from the same rows (H7). Test tooling only: every target there is
-    # testonly.
+    # batteries read the DuckDB file legend-engine seeded (its own 1.3.0) with lite's DuckDB (1.5.6 then), and seed
+    # lite's own file from the same statements, so both sides answer from the same rows (H7). Test tooling only: every
+    # target there is testonly.
+    # 2.0.1.0 since 2026-12-20, the follow-up D28's ruling asks for (docs/records/serving-path-2026-12-11/PLAN.md, the
+    # user, 2026-12-13: "we can wait but we should also explore upgrade as followup"; the probe #272 measured it, and
+    # #400 first wrote DuckDB's lambdas as DuckDB 2 reads them). 2.0's jar carries four native libraries, each named by
+    # its platform (libduckdb_java.so_macos_arm64, no longer one osx_universal), and none for Intel macOS, which
+    # //duckdb:library does not support since (the user, 2026-12-20: "We don't care about Intel mac").
+    # warehouse added 2026-12-20, with the same move (the user that day: "We want to upgrade everything"): the
+    # warehouse's server and the DataCube app run on //duckdb:library, and the warehouse's tests read through this
+    # driver (WarehouseJdbcTest). Until then the warehouse had its own, 1.5.5.1 (duckdb_jdbc_warehouse, gone).
     "duckdb_jdbc": struct(
-        coordinate = "org.duckdb:duckdb_jdbc:1.5.6.0",
-        sha256 = "04ae3375d7c40dc88dc9bf0014b82ba5e66715564584af4e3abea39c7ba144d3",
-        users = ["core", "spec", "tools/engine-runner"],
-    ),
-    # THE WAREHOUSE's DuckDB (docs/WAREHOUSE_W1_DESIGN_2026_09_26.md): 1.5.x for chunked fetching and host functions.
-    # The warehouse loads its native library through FFM (//warehouse:duckdb_library extracts it). It moves ahead of
-    # core's 1.4.4, which upgrades in its own leg.
-    "duckdb_jdbc_warehouse": struct(
-        coordinate = "org.duckdb:duckdb_jdbc:1.5.5.1",
-        sha256 = "22343dd258db1b0b51d37afc776c8dff5b19282829fa5b47f7d5d6fe02b3377a",
-        # datacube's one use, the catalog-facts generator, went with DataCube's TypeScript model writer (2026-10-08)
-        users = ["warehouse"],
+        coordinate = "org.duckdb:duckdb_jdbc:2.0.1.0",
+        sha256 = "3f55cea5cac918c8b4f0519be019f2323fffbdc482dfcd5f73f54189ba9ad5ce",
+        users = ["core", "spec", "tools/engine-runner", "warehouse"],
     ),
     # lite's ONE H2 (the user, 2026-11-05: "I want latest version of H2"): core, the corpus and PCT's H2 lane. 2.5.252,
     # released 2026-09-26. Until then core and the corpus ran 2.1.214 and PCT's lane 2.4.240 (h2_modern, deleted).
@@ -68,9 +67,8 @@ JARS = {
         users = ["core", "testing"],
     ),
     # THE CLOUD PCT LANES' drivers (docs/CLOUD_BACKENDS_PCT_2026_10_11.md): the PCT suites on Databricks, Snowflake
-    # and BigQuery, on real accounts. Test-only until the server opens those databases; each is one self-contained
-    # jar (Snowflake's and Databricks' POMs declare no dependency; BigQuery's is its shaded "all" jar). Apache-2.0,
-    # each checked against Maven Central's sha1 on 2026-10-11.
+    # and BigQuery, on real accounts. Each is one self-contained jar (Snowflake's and Databricks' POMs declare no
+    # dependency; BigQuery's is its shaded "all" jar). Apache-2.0, each checked against Maven Central's sha1 on 2026-10-11.
     # 2026-11-13 (the separation stream's item 4): core too, for one manual probe alone,
     # //core:identifier_escaping_cloud_probe -- the dialects' identifier escaping asked of a live Databricks and
     # Snowflake, its class beside the escaping tests it extends (core's dialect tests); no other core target names them.
@@ -85,7 +83,8 @@ JARS = {
         # core: the manual //core:ts_island_snowflake_test, ts_replay_snowflake_test and ts_documents_snowflake_test,
         # the #TS island, the gallery's replay and the documents' examples on a real account
         # (docs/TS_DECISIONS_2026_11_07.md items 9, 9b and 10, 2026-11-07); and the manual
-        # //core:identifier_escaping_cloud_probe (2026-11-13, the separation stream's item 4: databricks_jdbc's note)
+        # //core:identifier_escaping_cloud_probe (2026-11-13, the separation stream's item 4: databricks_jdbc's note);
+        # and //core:snowflake_cells, compiled against it and carrying none of it (//core:snowflake_driver)
         users = ["core", "pct"],
     ),
     # group:artifact:version:classifier -- the shaded jar; the plain one declares 109 runtime dependencies
@@ -194,6 +193,15 @@ JARS = {
         coordinate = "org.slf4j:slf4j-api:2.0.20",
         sha256 = "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
         users = ["core:jetty_transport"],
+    ),
+    # THE POOL EXEC KEEPS THINGS IN (2026-12-20, docs/designs/2026-12-20-commons-pool.md, departure (a), the
+    # owner's ruling of 2026-12-23): Apache Commons Pool 2.13.1, one jar, no required dependency (its POM's
+    # cglib and asm are optional, for proxies lite does not use). Apache-2.0. Its sha256 computed from the jar whose
+    # sha1 matched Maven Central's published one, 2026-12-20 (Central publishes no sha256 for it).
+    "commons_pool2": struct(
+        coordinate = "org.apache.commons:commons-pool2:2.13.1",
+        sha256 = "f77a5060d6936a9144023584232f9de3f2248f1abfe156e9d31795f18770674f",
+        users = ["core:exec", "core:core_next"],
     ),
 }
 

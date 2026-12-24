@@ -193,6 +193,68 @@ class DeploymentPlannerTest {
         }
     }
 
+    /** An access point read inside another's function ({@code #P{product.accessPoint}#}, docs/designs/
+     *  2026-12-18-querying-data-products.md) reads what that one's function reads: a table an ingest makes is landed,
+     *  one no ingest makes is named, as when the read is written directly; an access point the model lacks is named. */
+    @Test
+    void aDeployedDataProductLandsWhatItReadsThroughAnotherAccessPoint() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + OTHER + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#P{t::Other.trades}#)") + deploysTheProduct());
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::InTabDeployment"));
+        assertEquals(500L, DeploymentPlanner.keptRows(ctx, "t::InTabDeployment",
+                ctx.findIngest("t::Feed").orElseThrow(), "TRADES"));
+        List<String> named = DeploymentPlanner.validate(Compiler.compileModel(STORES + OTHER + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#P{t::Other.sec}#)") + deploysTheProduct()), "t::InTabDeployment");
+        assertTrue(named.stream().anyMatch(p -> p.contains("data product t::Product reads the table SECURITY of t::Ref,"
+                + " which no ingest makes")), named.toString());
+        List<String> missing = DeploymentPlanner.validate(Compiler.compileModel(STORES + OTHER + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#P{t::Other.nope}#)") + deploysTheProduct()), "t::InTabDeployment");
+        assertTrue(missing.stream().anyMatch(p -> p.contains("data product t::Product reads #P{t::Other.nope}#,"
+                + " refused: the data product t::Other has no access point 'nope'")), missing.toString());
+        // one read with values lands what the function reads; another read of it with too few is named beside it
+        com.legend.compiler.element.ModelContext given = Compiler.compileModel(STORES + OTHER + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#P{t::Other.above(1.5)}#)") + deploysTheProduct());
+        assertEquals(List.of(), DeploymentPlanner.validate(given, "t::InTabDeployment"));
+        assertEquals(500L, DeploymentPlanner.keptRows(given, "t::InTabDeployment",
+                given.findIngest("t::Feed").orElseThrow(), "TRADES"));
+        List<String> few = DeploymentPlanner.validate(Compiler.compileModel(STORES + OTHER + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#P{t::Other.above(1.5)}#->concatenate(#P{t::Other.above}#))")
+                + deploysTheProduct()), "t::InTabDeployment");
+        assertTrue(few.stream().anyMatch(p -> p.contains("data product t::Product reads #P{t::Other.above}#, refused:"
+                + " the access point t::Other.above takes 1 value (px), and it is read with no values")),
+                few.toString());
+    }
+
+    /** An access point that names the ingest itself ({@code #I{ingest.DATASET}#}) reads that dataset, as one that reads
+     *  its table through a store does. */
+    @Test
+    void aDeployedDataProductLandsTheDatasetsItReadsByName() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#I{t::Feed.TRADES}#)") + deploysTheProduct());
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::InTabDeployment"));
+        assertEquals(500L, DeploymentPlanner.keptRows(ctx, "t::InTabDeployment",
+                ctx.findIngest("t::Feed").orElseThrow(), "TRADES"));
+        List<String> missing = DeploymentPlanner.validate(Compiler.compileModel(STORES + PRODUCT.replace(
+                "LH(|#>{t::DB.TRADES}#)", "LH(|#I{t::Feed.NOPE}#)") + deploysTheProduct()), "t::InTabDeployment");
+        assertTrue(missing.stream().anyMatch(p -> p.contains("the table NOPE of t::Feed, which no ingest makes")),
+                missing.toString());
+    }
+
+    /** A product the deployment does not deploy, whose access points another's functions read. */
+    private static final String OTHER = """
+            ###DataProduct
+            DataProduct t::Other
+            {
+              accessPoints: [
+                g [
+                  trades: LH(|#>{t::DB.TRADES}#),
+                  above: LH(px: Float[1]|#>{t::DB.TRADES}#->filter(t|$t.PX > $px)),
+                  sec: LH(|#>{t::Ref.SECURITY}#)
+                ]
+              ]
+            }
+            """;
+
     /** A function of the model that reads a table no ingest makes: an access point that calls it reads that table. */
     private static final String SECURITIES = """
             ###Pure
@@ -214,6 +276,28 @@ class DeploymentPlannerTest {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.keptRows(ctx,
                 "t::InTabDeployment", ctx.findIngest("t::Feed").orElseThrow(), "TRADES"));
         assertTrue(e.getMessage().contains(message), e.getMessage());
+    }
+
+    /** A partitioned dataset lands in a tab, where a milestoned one's partitions are part of its key, and on no Deephaven
+     *  server; a deployment that lands none of what it cannot is not refused. */
+    @Test
+    void aPartitionedDatasetIsRefusedWhereItCannotLand() {
+        String partitions = "'s ingest t::Feed's dataset %s is partitioned by [%s] (ingestPartitionColumns), ";
+        String trades = STORES.replace("pk=[ ID ] writeMode=AppendOnly;",
+                "pk=[ ID ] writeMode=AppendOnly ingestPartitionColumns=[ DAY ];");
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(trades + DEPLOYMENT + ON_DEEPHAVEN);
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::InTabDeployment"));
+        assertEquals(List.of("the deployment t::OnDeephaven" + partitions.formatted("TRADES", "DAY")
+                + "and a Deephaven server's loader lands no dataset by partition"), DeploymentPlanner.validate(ctx,
+                        "t::OnDeephaven"));
+        String quotes = STORES.replace("pk=[ SYM ] writeMode=BatchMilestoned;",
+                "pk=[ SYM ] writeMode=BatchMilestoned ingestPartitionColumns=[ BID ];");
+        assertEquals(List.of("the deployment t::InTabDeployment" + partitions.formatted("QUOTES", "BID") + "which its key"
+                + " [SYM] does not hold: a key could be current in two partitions at once (add it to pk)"),
+                DeploymentPlanner.validate(Compiler.compileModel(quotes + DEPLOYMENT), "t::InTabDeployment"));
+        assertEquals(List.of(), DeploymentPlanner.validate(Compiler.compileModel(quotes + PRODUCT.replace(
+                "  t::Quote: Relational { ~mainTable [t::DB] QUOTES sym: [t::DB] QUOTES.SYM }\n", "")
+                + deploysTheProduct()), "t::InTabDeployment"));
     }
 
     /** A source is read by its specification and a target by its type: a connection written with one kind's type and
@@ -264,7 +348,7 @@ class DeploymentPlannerTest {
         refused("deploys: [ t::Feed ]; " + sources + " live: t::InTab keep [ appended: all, milestoned: current,"
                 + " ELSEWHERE: all ];", "keeps ELSEWHERE, which is no dataset of an ingest it deploys");
         refused("deploys: [ t::Feed ]; " + sources + " " + keep + " history: t::InTab keep [ appended: all ];",
-                "lands a history tier");
+                "history target t::InTab is a database in the memory of the program that opens it");
         // a live target is a database lite runs a host's loads on: a topic store's brokers are none
         refused("deploys: [ t::Feed ]; " + sources + " live: t::Brokers keep [ appended: all, milestoned: current ];",
                 "live target t::Brokers is a Kafka connection");
@@ -404,6 +488,30 @@ class DeploymentPlannerTest {
                 .deephaven(Compiler.compileModel(STORES + drops.replace("Snapshot<CSV>", "Snapshot<Parquet>")
                         + deployment), "t::OnDeephaven"));
         assertTrue(parquet.getMessage().contains("only a CSV file is landed on Deephaven yet"), parquet.getMessage());
+        List<String> written = DeploymentPlanner.validate(Compiler.compileModel(STORES + drops.replace("Snapshot<CSV>",
+                "Snapshot<CSV(timeZone='Asia/Tokyo')>") + deployment), "t::OnDeephaven");
+        assertTrue(written.stream().anyMatch(p -> p.contains("says how its files write their dates and times")),
+                written.toString());
+    }
+
+    /** A field that marks a row deleted and is no column of its dataset: a live target reads the columns alone. */
+    @Test
+    void aFieldThatIsNoColumnMarksNoRowOnALiveTarget() {
+        for (String live : List.of("t::InTab", "t::Server")) {
+            List<String> found = DeploymentPlanner.validate(Compiler.compileModel(STORES + """
+                    ###Lakehouse
+                    Ingest t::Marked Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='OP', deleteValues=['D'])
+                      writeMode=BatchMilestoned [ M( ID: Varchar(8)[1] ) pk=[ ID ]; ]
+                    Deployment t::Live
+                    {
+                      deploys: [ t::Marked ];
+                      sources: [ t::World: [ t::Topics ] ];
+                      live: %s keep [ milestoned: current ];
+                    }
+                    """.formatted(live)), "t::Live");
+            assertTrue(found.stream().anyMatch(p -> p.contains("ingest t::Marked: the ingest t::Marked's dataset M has no"
+                    + " column 'OP', the field its ingest's delete indicator reads")), found.toString());
+        }
     }
 
     /** A server's own checks (its sources a topic's brokers or a drop location, never the world in a tab), each
@@ -487,5 +595,134 @@ class DeploymentPlannerTest {
         // a tab makes its own tables: nothing to ask of a server
         assertEquals(List.of(), DeploymentPlanner.onConnect(ctx, "t::OnTab"));
         assertThrows(IllegalArgumentException.class, () -> DeploymentPlanner.onConnect(ctx, "t::Nowhere"));
+    }
+
+    // ------------------------------------------------------------------------ a query on a deployment
+
+    /** Two deployments, one in a tab and one on a server, beside a runtime that binds the tab's connection. */
+    private static final String QUERIED = OTHER.replace("sec: LH(", "onTheServer: LH(Deephaven, |#>{t::DB.TRADES}#),"
+            + " books: LH(|#I{t::Books.BOOKS}#), both: LH(|#>{t::DB.TRADES}#->join(#>{t::DB.NEWS}#, JoinKind.INNER,"
+            + " {t, n|$t.ID == $n.STORY})), sec: LH(") + """
+            ###Connection
+            RelationalDatabaseConnection t::Lake
+            {
+              store: t::DB; type: DuckDB; specification: DuckDB { path: 'lake.duckdb'; }; auth: Test;
+            }
+
+            ###Lakehouse
+            Deployment t::TapeOnServer
+            {
+              deploys: [ t::Feed ];
+              sources: [ t::Brokers: [ t::Topics ] ];
+              live: t::Server keep [ appended: LastRows(500), milestoned: current ];
+            }
+            Deployment t::Archive { deploys: [ t::Feed ]; sources: [ t::World: [ t::Topics ] ]; history: t::Lake; }
+
+            ###Pure
+            Class t::Quote { sym: String[1]; }
+
+            ###Runtime
+            Runtime t::OnTab { mappings: [ ]; connections: [ t::DB: [ live: t::InTab ] ]; }
+            """;
+
+    private static String planOn(com.legend.compiler.element.ModelContext ctx, String query, String on) {
+        return com.legend.executionplan.PlanJson.write(Compiler.query(ctx, query).executionPlan(on));
+    }
+
+    private static void refusedOn(com.legend.compiler.element.ModelContext ctx, String on, String query, String words) {
+        RuntimeException e = assertThrows(com.legend.error.LegendCompileException.class, () -> planOn(ctx, query, on));
+        assertTrue(String.valueOf(e.getMessage()).contains(words), words + " in: " + e.getMessage());
+    }
+
+    @Test
+    void aQueryOnADeploymentRunsOnItsLiveTargetOverTheDatasetsItLoadsAlone() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT + QUERIED);
+        for (String read : List.of("|#>{t::DB.TRADES}#", "|#I{t::Feed.QUOTES}#->latest()", "|#P{t::Other.trades}#",
+                "|#P{t::Other.above(1.5)}#", "|#P{t::Other.both}#->size()", "|1 + 1")) {
+            assertEquals(planOn(ctx, read, "t::OnTab"), planOn(ctx, read, "t::InTabDeployment"), read);
+        }
+        refusedOn(ctx, "t::InTabDeployment", "|#I{t::Books.BOOKS}#", "the query reads the dataset t::Books.BOOKS: the"
+                + " deployment t::InTabDeployment does not load it");
+        refusedOn(ctx, "t::InTabDeployment", "|#P{t::Other.sec}#", "the query reads the table SECURITY of t::Ref, which no"
+                + " ingest makes: the deployment t::InTabDeployment does not load it");
+        refusedOn(ctx, "t::InTabDeployment", "|#P{t::Other.onTheServer}#", "is served on Deephaven (its target), and"
+                + " deployment 't::InTabDeployment' runs on DuckDB");
+        refusedOn(ctx, "t::InTabDeployment", "|t::Quote.all()->project(~[sym: q|$q.sym])", "the class 't::Quote' is read"
+                + " through a mapping, and the query names none: the deployment 't::InTabDeployment' holds tables");
+        refusedOn(ctx, "t::Archive", "|#I{t::Feed.TRADES}#", "the deployment t::Archive's dataset t::Feed.TRADES is not"
+                + " one a history target lands so far");
+        refusedOn(ctx, "t::Nowhere", "|#I{t::Feed.TRADES}#", "runtime 't::Nowhere' is not defined");
+        refusedOn(Compiler.compileModel(STORES + DEPLOYMENT.replace("appended: LastRows(500), ", "") + QUERIED),
+                "t::InTabDeployment", "|#I{t::Feed.QUOTES}#", "the query runs on the deployment t::InTabDeployment, which"
+                + " cannot be landed: the deployment t::InTabDeployment's ingest t::Feed's dataset TRADES keeps nothing");
+    }
+
+    /** Every dataset and access point, with the deployments a query on it runs on, or why there is none. */
+    @Test
+    void theTablesAQueryOpensAndWhere() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT + QUERIED);
+        List<DeploymentPlanner.Table> tables = DeploymentPlanner.tables(ctx);
+        assertEquals(List.of(
+                "t::Feed.TRADES [t::InTabDeployment, t::TapeOnServer]",
+                "t::Feed.QUOTES [t::InTabDeployment, t::TapeOnServer]",
+                "t::Books.BOOKS no deployment loads it",
+                "t::News.NEWS [t::InTabDeployment]",
+                "t::RefLoad.SECURITY no deployment loads it",
+                "t::Other#trades [t::InTabDeployment, t::TapeOnServer]",
+                "t::Other#above [t::InTabDeployment, t::TapeOnServer]",
+                "t::Other#onTheServer [t::TapeOnServer]",
+                "t::Other#books no deployment loads all it reads: t::Books.BOOKS",
+                "t::Other#both [t::InTabDeployment]",
+                "t::Other#sec it reads the table SECURITY of t::Ref, which no ingest makes"),
+                tables.stream().map(t -> t.of() + (t.accessPoint() ? "#" : ".") + t.name() + " "
+                        + (t.why() == null ? t.on() : t.why())).toList());
+        // what is offered is what plans
+        for (DeploymentPlanner.Table t : tables) {
+            String read = t.accessPoint() ? "|#P{" + t.of() + "." + t.name() + (t.name().equals("above") ? "(1.5)" : "")
+                    + "}#" : "|#I{" + t.of() + "." + t.name() + "}#";
+            t.on().forEach(on -> planOn(ctx, read, on));
+        }
+        // a deployment that cannot be landed loads nothing: why is its every reason
+        com.legend.compiler.element.ModelContext alone = Compiler.compileModel(STORES + QUERIED);
+        DeploymentPlanner.Table news = DeploymentPlanner.tables(alone).get(3);
+        assertEquals("no deployment loads it", news.why());
+        com.legend.compiler.element.ModelContext archived = Compiler.compileModel(STORES + QUERIED.replace(
+                "deploys: [ t::Feed ]; sources", "deploys: [ t::News ]; sources"));
+        String why = String.valueOf(DeploymentPlanner.tables(archived).get(3).why());
+        assertTrue(why.startsWith("the deployment t::Archive cannot be landed: the deployment t::Archive's dataset"
+                + " t::News.NEWS is not one a history target lands so far"), why);
+        // nor does one whose live connection maps its tables, where no query runs: the others' tables are listed still
+        List<DeploymentPlanner.Table> beside = DeploymentPlanner.tables(Compiler.compileModel(STORES + DEPLOYMENT
+                + QUERIED + """
+                ###Connection
+                RelationalDatabaseConnection t::Mapped
+                {
+                  store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test;
+                  postProcessors: [ mapper { mappers: [ table { from: 'BOOKS'; to: 'OLD_BOOKS'; schemaFrom: 'default';
+                    schemaTo: 'default'; } ]; } ];
+                }
+
+                ###Lakehouse
+                Deployment t::OnMapped { deploys: [ t::Books ]; sources: [ t::World: [ t::Topics ] ]; live: t::Mapped; }
+                """));
+        assertEquals(List.of("t::InTabDeployment", "t::TapeOnServer"), beside.get(0).on());
+        String renamed = String.valueOf(beside.get(2).why());
+        assertTrue(renamed.startsWith("the deployment t::OnMapped cannot be landed: the deployment t::OnMapped's live"
+                + " target: connection 't::Mapped'") && renamed.contains("map its tables"), renamed);
+        // a deployed product's model: its mapping is expanded as the listing asks what the deployment loads
+        assertEquals(List.of("t::Feed.TRADES", "t::Feed.QUOTES", "t::News.NEWS", "t::Product.tape"),
+                DeploymentPlanner.tables(Compiler.compileModel(STORES + PRODUCT + deploysTheProduct())).stream()
+                        .filter(t -> t.on().contains("t::InTabDeployment")).map(t -> t.of() + "." + t.name()).toList());
+    }
+
+    /** A page that connects to a deployment asks its server for the deployment's own tables, each read by its ingest. */
+    @Test
+    void onConnectADeploymentsServerMustHoldItsTables() {
+        com.legend.compiler.element.ModelContext ctx = Compiler.compileModel(STORES + DEPLOYMENT + QUERIED);
+        List<DeploymentPlanner.Held> held = DeploymentPlanner.onConnect(ctx, "t::TapeOnServer");
+        assertEquals(List.of(new DeploymentPlanner.Held("t::Server", "t::TapeOnServer", "t::Feed", "TRADES"),
+                new DeploymentPlanner.Held("t::Server", "t::TapeOnServer", "t::Feed", "QUOTES")), held);
+        assertTrue(Compiler.query(ctx, held.get(0).query()).plan("t::TapeOnServer").statement().request() != null);
+        assertEquals(List.of(), DeploymentPlanner.onConnect(ctx, "t::InTabDeployment"), "a tab makes its own tables");
     }
 }

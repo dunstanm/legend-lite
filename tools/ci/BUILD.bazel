@@ -218,6 +218,7 @@ _HEAVY_GROUPS = [
     "cloud_databricks",
     "cloud_bigquery",
     "cloud_snowflake",
+    "cloud_snowflake_history",
     "cloud_snowflake_ts",
     "heavy_dispatch",
     # the known reds (CI where Bazel judges, 2026-12-10): gates/BUILD.bazel's suites of the tests known to fail, run

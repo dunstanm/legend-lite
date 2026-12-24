@@ -133,7 +133,7 @@ public final class ProductStatements {
         // shape: around a frame or a query handed over, the code is outside any store query (piece 2(b), 2026-12-06,
         // the user's rulings 1A and 1b (iii); until then a test body's statements were placed so by the program's
         // kind, ProgramFrames.ofATestBody, and a product's by the query rule alone)
-        Inlined inlined = inline(specs, statements, mark, frames.recorder(lets, specs, env, rows), true);
+        Inlined inlined = inline(specs, env, statements, mark, frames.recorder(lets, specs, env, rows), true);
         // the consumed lets the body still READS free (a graph-tree qualifier's argument keeps its source spelling):
         // the resolver's bindings and the lowering's seeds. A let dissolved everywhere is neither -- bound in the
         // resolver it would rename a lambda parameter of its name, seeded it would spend alias numbers
@@ -158,7 +158,7 @@ public final class ProductStatements {
         // inlining a program installed went with build 3 of the one-edition program's commit Z, 2026-12-04)
         StepAfterInlining.checked(body);
         // the stamp on the model's and the mappings' code its audience's own Java runs, read off the body's shape
-        com.legend.resolver.StampedCode outside = stampedCode(body);
+        com.legend.resolver.StampedCode outside = stampedCode(body, ctx, runtime);
         body = BodyPlanner.resolver(specs, env, outside).resolve(body, runtime);   // Phase H
         // the SQL is for this runtime's session: the runtime decided first (no runtime is refused there, by name),
         // then every store the statement touches must be bound to it (C3b)
@@ -179,10 +179,14 @@ public final class ProductStatements {
      *  resolver to stamp as it brings it in ({@code resolver.StampedCode}; the edition program's step 2). Read off the
      *  body: whether it fetches a graph, and whether it reads through a chain of mappings. The query's own filters on a
      *  class a model-to-model mapping makes are its code, placed with the mapping's ({@link Placement}). */
-    private static com.legend.resolver.StampedCode stampedCode(List<TypedSpec> body) {
+    private static com.legend.resolver.StampedCode stampedCode(List<TypedSpec> body, ModelContext ctx,
+            @com.legend.base.Nullable String runtime) {
         boolean fetchesAGraph = reads(body, n -> n instanceof com.legend.compiler.spec.typed.TypedGraphFetch);
-        boolean chained = reads(body, n -> n instanceof com.legend.compiler.spec.typed.TypedFrom f
-                && !f.context().chainMappings().isEmpty());
+        // a chain the query's runtime value carries, or one a declared runtime binds: the statement's, or a from's
+        boolean chained = !ctx.modelChains(runtime).isEmpty()
+                || reads(body, n -> n instanceof com.legend.compiler.spec.typed.TypedFrom f
+                        && (f.chainMappings() != null ? !f.chainMappings().isEmpty() : f.runtime()
+                                .map(r -> !ctx.modelChains(r.fullPath()).isEmpty()).orElse(false)));
         return new com.legend.resolver.StampedCode(true, Placement.transformsOutside(fetchesAGraph, chained),
                 Placement.filtersOutside(fetchesAGraph, chained));
     }
@@ -190,18 +194,14 @@ public final class ProductStatements {
     /** {@link #stampedCode} for a JUDGED SIDE of a test body ({@code BodyPlanner.stagedSide}): a side is the test's
      *  code around its frames, so its mapping code is placed as a statement's is ({@link Placement}, P10,
      *  2026-12-02). */
-    static com.legend.resolver.StampedCode sideStamp(List<TypedSpec> body) {
-        return stampedCode(body);
+    static com.legend.resolver.StampedCode sideStamp(List<TypedSpec> body, ModelContext ctx,
+            @com.legend.base.Nullable String runtime) {
+        return stampedCode(body, ctx, runtime);
     }
 
     /** Whether any node of {@code body} is one {@code what} names. */
     private static boolean reads(List<TypedSpec> body, java.util.function.Predicate<TypedSpec> what) {
-        for (TypedSpec s : body) {
-            if (what.test(s) || reads(s.children(), what)) {
-                return true;
-            }
-        }
-        return false;
+        return body.stream().anyMatch(s -> s.anyNode(what));
     }
 
     /** The planning environment of a statement on this road over {@code planRows}: the model, the runtime, the
@@ -218,15 +218,15 @@ public final class ProductStatements {
 
     /** {@code statements} inlined with the splice hook {@code first} records into; inlined again, its frames read as
      *  their CTE, where it pastes one more than once (M3g, B10). */
-    private static Inlined inline(SpecCompiler specs, List<TypedSpec> statements, @Nullable Integer mark,
+    private static Inlined inline(SpecCompiler specs, PlanEnv env, List<TypedSpec> statements, @Nullable Integer mark,
             ProgramFrames.Recorder first, boolean stamp) {
         ProgramFrames.Recorder recorder = first;
-        UserCallInliner inliner = new UserCallInliner(specs, ResultEnvelopeSplice.hook(recorder));
+        UserCallInliner inliner = new UserCallInliner(specs, ResultEnvelopeSplice.hook(recorder), env::served);
         List<TypedSpec> body = wholeResult(inliner.inlineBody(new ArrayList<>(statements), mark, stamp), recorder);
         ProgramFrames.Recorder again = recorder.again(body);
         if (again != null) {
             recorder = again;
-            inliner = new UserCallInliner(specs, ResultEnvelopeSplice.hook(recorder));
+            inliner = new UserCallInliner(specs, ResultEnvelopeSplice.hook(recorder), env::served);
             body = wholeResult(inliner.inlineBody(new ArrayList<>(statements), mark, stamp), recorder);
         }
         return new Inlined(body, Collections.unmodifiableMap(new LinkedHashMap<>(inliner.queryLets())),
@@ -422,7 +422,7 @@ public final class ProductStatements {
             ObjectSites sites) {
         // the environment's time zone and relation-text facet (PlanEnv.configure, B17 2026-11-17)
         Lowerer made = env.configure(configured(query, streaming, slots, sites)).withOptions(env.options())
-                .withFloatLiteralKind(env::floatLiteralKind);
+                .withTarget(env::targetFacts);
         // a comparison of two whole sides is answered by the planner's statement for it, wherever it stands
         // (RootComparison.over): each side lowered as the statement it is, by a lowerer made as this one. Handed
         // with no condition: the lowering asks for it where the product's own rule lowers the comparison

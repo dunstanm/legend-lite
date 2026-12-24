@@ -363,6 +363,12 @@ public final class EqSame {
                 && !(decimal instanceof com.legend.compiler.spec.typed.TypedCDecimal);
     }
 
+    /** {@code a = b} of the plan's own bookkeeping, never of a program's values: a name or a number lite wrote, or a
+     *  delivered row's key or digest, beside the column that keeps it, the two of one type. */
+    public static SqlExpr ofThePlansOwn(SqlExpr a, SqlExpr b) {
+        return SqlExpr.Call.of(SqlFn.EQUAL, a, b);
+    }
+
     /** Two maps are the same when their entries are, in any order: each map as the list of its (key, value)
      *  entries, the two lists compared by the "same values in any order" instruction. */
     static SqlExpr sameMaps(SqlExpr left, SqlExpr right) {

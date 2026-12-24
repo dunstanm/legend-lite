@@ -71,6 +71,8 @@ export type HostOperation =
   | { readonly op: 'extensions'; readonly names: readonly string[] }
   /** Where the database installs extensions from, on demand (the site's folder). */
   | { readonly op: 'extensionRepository'; readonly url: string }
+  /** What a database the host makes runs once, as it is made: the settings DuckDB holds for the whole database. */
+  | { readonly op: 'databaseSetup' }
   | { readonly op: 'transaction'; readonly step: 'begin' | 'commit' | 'rollback' };
 
 /** An S3 secret's fields, as DuckDB's CREATE SECRET names them (the platform's DuckDbHostOperations.CREDENTIALS), and
@@ -176,17 +178,22 @@ export interface ProjectDataStatements {
   readonly close: readonly PlannedSql[];
 }
 
+/** A table an ingest's dataset makes, reached from `database` through its includes. */
+export interface LandedTable {
+  readonly database: string;
+  readonly schema: string;
+  readonly table: string;
+}
+
 /**
- * HOW A DATASET'S ROWS LAND, as the planner is asked for their plans (Boundary.ingestPlans: an ingest's plans, the desk
- * roadmap's C0, the user's go of 2026-11-14): the host's database, the model's text, a table an ingest's dataset makes
- * (reached from `database` through its includes), and the name the host holds each batch under. Never a row.
+ * HOW DATASETS' ROWS LAND, as the planner is asked for their plans (Boundary.ingestPlans: an ingest's plans, the desk
+ * roadmap's C0, the user's go of 2026-11-14): the host's database, the model's text, the tables -- all of a host's in one
+ * request, which reads the model once -- and the name the host holds each batch under. Never a row.
  */
 export interface IngestPlansRequest {
   readonly databaseType: string;
   readonly model: string;
-  readonly database: string;
-  readonly schema: string;
-  readonly table: string;
+  readonly tables: readonly LandedTable[];
   readonly held: string;
   /** The deployment whose live target's `keep` decides what the table keeps (docs/DEPLOYMENT_DESIGN_2026_11_14.md step
    *  5); absent, the ingest's own retention. */

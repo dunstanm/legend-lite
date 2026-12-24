@@ -656,7 +656,7 @@ class DeephavenDialectTest {
     void aRoundIsHalfEvenAsJavasRintIs() {
         // Pure's round is half-even (SqlFn's contract): rint, to an Integer the whole number it lands on
         formulaOver(P, "pid", "($x.sz / 4.0)->round()", "((long) rint((t0__sz / 4.0)))");
-        // to a scale: the value scaled by the literal power of ten, rint, scaled back (ROUND_EVEN(x, 2)'s two steps)
+        // to a scale: the value scaled by the literal power of ten, rint, scaled back (H2's and Postgres's two steps)
         formulaOver(P, "pid", "($x.sz / 3.0)->round(2)", "(rint((t0__sz / 3.0) * 100.0) / 100.0)");
     }
 
@@ -1272,7 +1272,7 @@ class DeephavenDialectTest {
                 + " + 1) * 5) / 100), |" + k + " + 1, |" + k + "))])"
                 + "->groupBy(~[m__bin, desk], ~[avg:x|$x.pnl:y|$y->average()])";
         String b = batch(q);
-        assertTrue(b.contains("\"columnSpecs\": [\"m__bin = __g0\", \"desk = t0__desk\", \"avg = __r0\"]"), b);
+        assertTrue(b.contains("\"columnSpecs\": [\"m__bin = __g0\", \"desk = t2__desk\", \"avg = __r0\"]"), b);
         assertFalse(b.contains("__e0"), b);
     }
 }

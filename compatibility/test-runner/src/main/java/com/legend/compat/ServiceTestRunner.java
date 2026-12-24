@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * THE SERVICE TEST-SUITE RUNNER — runs a {@code Service}'s {@code testSuites}
@@ -303,15 +304,23 @@ public final class ServiceTestRunner implements AutoCloseable {
         RuntimeDefinition runtime = ctx.findRuntime(runtimeFqn).orElseThrow(
                 () -> new Skip("runtime '" + runtimeFqn + "' is not in the model"));
         TestRuntime rt = testRuntime(runtime, provisions(suite, runtime));
-        List<ValueSpecification> statements = new ArrayList<>();
+        return new Program(rt, bound(svc.functionBody(), test));
+    }
+
+    /** The service's body with the test's values bound, as the edge binds an execute's: each parameter the query
+     *  declares a let of its value, ahead of the body's statements. */
+    public static List<ValueSpecification> bound(ValueSpecification query,
+            Protocol.PServiceTestSuite.PSuiteTest test) {
+        if (!(query instanceof LambdaFunction lambda)) {
+            return List.of(query);
+        }
+        Map<String, Supplier<ValueSpecification>> lets = new LinkedHashMap<>();
         if (test.parameters() != null) {
             for (Protocol.PServiceTestSuite.PSuiteParam p : test.parameters()) {
-                statements.add(new AppliedFunction("letFunction",
-                        List.of(new CString(p.name()), p.value())));
+                lets.put(p.name(), () -> new AppliedFunction("letFunction", List.of(new CString(p.name()), p.value())));
             }
         }
-        statements.addAll(body(svc.functionBody()));
-        return new Program(rt, statements);
+        return com.legend.edge.ExecuteInputs.boundParameters(lambda, lets).body();
     }
 
     /** The TEST PLAN {@code svc}'s test {@code testId} of suite {@code suiteId} runs, as JSON, planned and never run
@@ -440,11 +449,6 @@ public final class ServiceTestRunner implements AutoCloseable {
                     + " which this runner does not bind yet");
         }
         throw new Skip("service names no runtime");
-    }
-
-    private static List<ValueSpecification> body(ValueSpecification fb) {
-        return fb instanceof LambdaFunction lf && lf.parameters().isEmpty()
-                ? lf.body() : List.of(fb);
     }
 
     // ---- PROVISIONING → THE TEST RUNTIME -----------------------------------------
@@ -584,15 +588,26 @@ public final class ServiceTestRunner implements AutoCloseable {
         String connName = rtName + "$conn";
         Map<String, String> ids = new LinkedHashMap<>();
         runtime.connectionIds().forEach((id, s) -> ids.put(id, s));
-        RuntimeDefinition rt = new RuntimeDefinition(rtName, runtime.mappings(),
-                Map.of(store, List.of(connName)), List.of(), List.of(), ids);
+        // legend-engine's test runtime keeps every store's connections (TestRuntimeBuilder); here, beside the
+        // provisioned database, the model store's: a ModelChainConnection is the layer the mappings' sources are read
+        // through. Another database's stays out: nothing provisions it
+        Map<String, List<String>> kept = new LinkedHashMap<>();
+        runtime.connectionBindings().forEach((s, connections) -> {
+            if (ctx.findDatabase(s).isEmpty()) {
+                kept.put(s, connections);
+            }
+        });
+        Map<String, List<String>> bodies = new LinkedHashMap<>(kept);
+        bodies.put(store, List.of(connName));
+        RuntimeDefinition rt = new RuntimeDefinition(rtName, runtime.mappings(), bodies, List.of(), List.of(), ids);
         // the bodies' runtime: the same store on a connection that carries no data; the fixture's (its seeding
         // runtime): the data, as the connection's declared test data (the fixture section above)
         ConnectionDefinition bare = new ConnectionDefinition(connName, store, sessionType,
                 ConnectionSpecification.carryingTestData(null), new AuthenticationSpec.TestAuth());
         String seedName = rtName + "$seed";
-        RuntimeDefinition seedRt = new RuntimeDefinition(seedName, runtime.mappings(),
-                Map.of(store, List.of(connName + "$seed")), List.of(), List.of(), ids);
+        Map<String, List<String>> seeds = new LinkedHashMap<>(kept);
+        seeds.put(store, List.of(connName + "$seed"));
+        RuntimeDefinition seedRt = new RuntimeDefinition(seedName, runtime.mappings(), seeds, List.of(), List.of(), ids);
         ConnectionDefinition seedConn = new ConnectionDefinition(connName + "$seed", store, sessionType,
                 ConnectionSpecification.carryingTestData(csv.toString()), new AuthenticationSpec.TestAuth());
         TestRuntime built = new TestRuntime(ctx.withExecutionOverlay(rt, bare), rtName, key.provisions(),

@@ -113,6 +113,19 @@ export class PlannerUnavailableError extends Error {
   }
 }
 
+/** A table of a model read with no mapping: an ingest's dataset, or a data product's access point. */
+export interface ProjectTable {
+  /** The ingest's path, or the data product's. */
+  readonly of: string;
+  /** The dataset's name, or the access point's id. */
+  readonly name: string;
+  readonly accessPoint: boolean;
+  /** The deployments a query on it runs on. */
+  readonly on: readonly string[];
+  /** Why there is none; null where there is one. */
+  readonly why: string | null;
+}
+
 /** What a planner and the planners `withModel` made from it share. */
 interface Transport {
   module: Promise<PlannerModule> | undefined;
@@ -670,12 +683,22 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
   }
 
   /**
-   * One Deephaven planning operation (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8: topics, plan, holds, validate),
-   * answered by this planner's module as the module tags it. Planning alone: what a Deephaven session sends is its
-   * runtime's, from the plans (engine-client's deephaven.ts), never asked here.
+   * One Deephaven planning operation (docs/DEEPHAVEN_RUN_SIDE_2026_11_16.md §8; planner.Boundary.deephaven lists
+   * them), answered by this planner's module as the module tags it. Planning alone: what a Deephaven session sends is
+   * its runtime's, from the plans (engine-client's deephaven.ts), never asked here.
    */
   deephaven(op: string, args: Readonly<Record<string, unknown>>): Promise<string> {
     return this.#call({ kind: 'deephaven', op, args: JSON.stringify(args) });
+  }
+
+  /** A model's tables -- its ingests' datasets, its data products' access points -- each with the deployments that load it. */
+  async tables(model: string): Promise<readonly ProjectTable[]> {
+    return (JSON.parse(decode(await this.deephaven('tables', { model }), model)) as { tables: ProjectTable[] }).tables;
+  }
+
+  /** The properties of the class `objects` reads (`t::Order.all()`) that `mapping` maps, its queries run on `runtime`. */
+  async mapped(model: string, mapping: string, runtime: string, objects: Lambda): Promise<readonly string[]> {
+    return (JSON.parse(decode(await this.deephaven('mapped', { model, mapping, runtime, lambda: toJson(objects) }), model)) as { properties: string[] }).properties;
   }
 
   /** Where this planner's queries are planned from: its model, and the runtime they run on. */
@@ -731,9 +754,10 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
     return lambda(query.parameters, ...query.body.slice(0, -1), fn('from', body, element(mapping), element(this.#options.runtime)));
   }
 
-  /** A model's elements, as the compiler reads its text (the boundary's modelElements; H2): data spaces, enumerations. */
-  async modelElements(text: string): Promise<unknown[]> {
-    const json = decode(await this.#call({ kind: 'modelElements', request: JSON.stringify({ model: text }) }), text);
+  /** A model's elements, as the compiler reads its text (the boundary's modelElements; H2): data spaces, enumerations --
+   *  those of `kinds` alone, where given (each a protocol `_type`): the rest are neither written nor sent. */
+  async modelElements(text: string, kinds?: readonly string[]): Promise<unknown[]> {
+    const json = decode(await this.#call({ kind: 'modelElements', request: JSON.stringify({ model: text, ...(kinds ? { kinds } : {}) }) }), text);
     const elements = (JSON.parse(json) as { elements?: unknown }).elements;
     if (!Array.isArray(elements)) throw new PlanError('the model came back without elements', text);
     return elements;
@@ -792,17 +816,18 @@ export class LitePlanner implements Planner, TableModels, ModelWriter {
   }
 
   /**
-   * How a dataset's rows land, as plans (Boundary.ingestPlans: an ingest's make, land and keep, the desk roadmap's C0):
-   * each PlanJson's text the hosts' runner runs (runLoad), and the rows that arrive between two keeps -- never a row.
+   * How datasets' rows land, as plans (Boundary.ingestPlans: an ingest's make, land and keep, the desk roadmap's C0), each
+   * table's in the request's order: PlanJson's text the hosts' runner runs (runLoad) -- never a row.
    */
-  async ingestPlans(request: IngestPlansRequest): Promise<IngestPlans> {
+  async ingestPlans(request: IngestPlansRequest): Promise<IngestPlans[]> {
     const answer = JSON.parse(decode(await this.#call({ kind: 'ingestPlans', request: JSON.stringify(request) }),
-      `the landing of ${request.table}`)) as { readonly make: string; readonly land: string; readonly keep: string | null; readonly keepEvery: number | null };
-    return {
-      make: planFromAnswer(answer.make),
-      land: planFromAnswer(answer.land),
-      keep: answer.keep === null || answer.keepEvery === null ? null : { plan: planFromAnswer(answer.keep), every: answer.keepEvery },
-    };
+      `the landing of ${request.tables.map((t) => t.table).join(', ')}`)) as
+      { readonly make: string; readonly land: string; readonly keep: string | null; readonly keepEvery: number | null }[];
+    return answer.map((a) => ({
+      make: planFromAnswer(a.make),
+      land: planFromAnswer(a.land),
+      keep: a.keep === null || a.keepEvery === null ? null : { plan: planFromAnswer(a.keep), every: a.keepEvery },
+    }));
   }
 
   /**

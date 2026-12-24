@@ -12,6 +12,7 @@ import com.legend.protocol.Protocol.PureModelContextData;
 import com.legend.protocol.SourceInfo;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * The ONLY upstream-shaped code in legend-lite.
@@ -43,15 +44,8 @@ public final class ProtocolEmitter {
 
     public static String emit(PureModelContextData pmcd) {
         StringBuilder b = new StringBuilder(1024);
-        b.append("{\"_type\":\"data\",\"elements\":[");
-        List<Element> els = pmcd.elements();
-        for (int i = 0; i < els.size(); i++) {
-            if (i > 0) {
-                b.append(',');
-            }
-            element(b, els.get(i));
-        }
-        b.append(']');
+        b.append("{\"_type\":\"data\",\"elements\":");
+        elements(b, pmcd.elements());
         if (pmcd.origin() != null) {
             b.append(",\"origin\":{\"_type\":\"pointer\",\"sdlcInfo\":");
             sdlc(b, pmcd.origin().sdlcInfo());
@@ -66,6 +60,30 @@ public final class ProtocolEmitter {
             serializer(b, pmcd.serializer());
         }
         return finish(b.append('}'));
+    }
+
+    /** {@code elements} as a JSON array -- of the kinds in {@code kinds} alone (each an element's {@code _type}), the others
+     *  never written; every one where it is null. */
+    public static String emitElements(List<Element> elements, @com.legend.base.Nullable Set<String> kinds) {
+        StringBuilder b = new StringBuilder(1024);
+        elements(b, kinds == null ? elements : elements.stream().filter(e -> kinds.contains(ElementFamilies.typeOf(e))).toList());
+        return finish(b);
+    }
+
+    /** Whether {@code kind} is an element's {@code _type}. */
+    public static boolean isKind(String kind) {
+        return ElementFamilies.BY_TYPE.containsKey(kind);
+    }
+
+    private static void elements(StringBuilder b, List<Element> elements) {
+        b.append('[');
+        for (int i = 0; i < elements.size(); i++) {
+            if (i > 0) {
+                b.append(',');
+            }
+            element(b, elements.get(i));
+        }
+        b.append(']');
     }
 
     /** {@code {"name":..,"version":..}}, a null field left out. */
@@ -1296,6 +1314,51 @@ public final class ProtocolEmitter {
         b.append('}');
     }
 
+    /** {@code #P{product.accessPoint}#}: a classInstance of type {@code P} whose value is legend-studio's
+     *  {@code V1_DataProductAccessor} ({@code dataProductAccessorModelSchema}, read at {@code d0dd7ee}): its
+     *  {@code parameters}, each value's text, and its {@code path}, the product's full name then the access point's
+     *  id. */
+    private static void dataProductAccessor(StringBuilder b,
+            com.legend.protocol.spec.DataProductAccessor dp,
+            @com.legend.base.Nullable SourceInfo span) {
+        b.append("{\"_type\":\"classInstance\",\"sourceInformation\":");
+        srcInfo(b, span != null ? span : dp.pos());
+        b.append(",\"type\":\"P\",\"value\":{\"parameters\":[");
+        for (int i = 0; i < dp.values().size(); i++) {
+            b.append(i > 0 ? "," : "");
+            str(b, PureComposer.valueSpecification(dp.values().get(i), PureComposer.Style.STANDARD));
+        }
+        b.append("],\"path\":[");
+        str(b, dp.product());
+        b.append(',');
+        str(b, dp.accessPoint());
+        b.append("]}}");
+    }
+
+    /** {@code #I{ingest.DATASET}#}: a classInstance of type {@code I} whose value is legend-studio's
+     *  {@code V1_IngestDefinitionAccessor} ({@code ingestAccessorModelSchema}, read at {@code d0dd7ee}): its
+     *  {@code accessorQualifier}, where it has one; {@code metadata}, whether it reads the dataset's batch record; and
+     *  its {@code path}, the ingest's full name then the dataset's. */
+    private static void ingestAccessor(StringBuilder b,
+            com.legend.protocol.spec.IngestAccessor in,
+            @com.legend.base.Nullable SourceInfo span) {
+        b.append("{\"_type\":\"classInstance\",\"sourceInformation\":");
+        srcInfo(b, span != null ? span : in.pos());
+        b.append(",\"type\":\"I\",\"value\":{");
+        if (in.qualifier() != null) {
+            b.append("\"accessorQualifier\":");
+            str(b, in.qualifier().word());
+            b.append(',');
+        }
+        b.append("\"metadata\":")
+                .append(in.qualifier() == com.legend.protocol.spec.IngestAccessor.Qualifier.METADATA)
+                .append(",\"path\":[");
+        str(b, in.ingest());
+        b.append(',');
+        str(b, in.dataset());
+        b.append("]}}");
+    }
+
     private static void sqlIsland(StringBuilder b,
             com.legend.protocol.spec.SqlIsland si,
             @com.legend.base.Nullable SourceInfo span) {
@@ -2396,6 +2459,8 @@ public final class ProtocolEmitter {
             case com.legend.protocol.spec.PathLiteral pl -> pathLiteral(b, pl);
             case com.legend.protocol.spec.SqlIsland si -> sqlIsland(b, si, null);
             case com.legend.protocol.spec.GqlIsland gi -> gqlIsland(b, gi, null);
+            case com.legend.protocol.spec.DataProductAccessor dp -> dataProductAccessor(b, dp, null);
+            case com.legend.protocol.spec.IngestAccessor in -> ingestAccessor(b, in, null);
             case com.legend.protocol.spec.TdsLiteral tl -> tdsLiteral(b, tl, null);
             // %10:10:10 -> strictTime, value VERBATIM without the '%' (probe "time literal")
             case com.legend.protocol.spec.CTime t -> literal(b, "strictTime",
@@ -2554,6 +2619,8 @@ public final class ProtocolEmitter {
             case com.legend.protocol.spec.PathLiteral pl -> pathLiteral(b, pl, span);
             case com.legend.protocol.spec.SqlIsland si -> sqlIsland(b, si, span);
             case com.legend.protocol.spec.GqlIsland gi -> gqlIsland(b, gi, span);
+            case com.legend.protocol.spec.DataProductAccessor dp -> dataProductAccessor(b, dp, span);
+            case com.legend.protocol.spec.IngestAccessor in -> ingestAccessor(b, in, span);
             case com.legend.protocol.spec.TdsLiteral tl -> tdsLiteral(b, tl, span);
             case com.legend.protocol.spec.LambdaFunction lam ->
                     valueSpec(b, new com.legend.protocol.spec.LambdaFunction(

@@ -95,6 +95,13 @@ class OwnDialectCensusTest {
                     // the desk's data products, 2026-10-29 (REVIEWED): Legend's ###Lakehouse Ingest read by lite's own
                     // grammar, the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
                     "LakehouseIngestTest.java",
+                    // an ingest's dataset read by name (#I{ingest.DATASET}#), 2026-12-22 (the user signed
+                    // docs/designs/2026-12-22-lakehouse-end-to-end.md, its step 1): its model's two ingests, the
+                    // declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
+                    "IngestAccessorTest.java",
+                    // the load command, 2026-12-22 (step 2 of the same page): its model, an ingest and the Deployments
+                    // that land it, the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
+                    "LoadCommandTest.java",
                     // the deployment program, 2026-11-15 (REVIEWED, found by the gate's parser_parity run): the planner
                     // tests' models over the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16) --
                     // ingests landing from topics and files, a Deployment and lite's own Kafka, Files and Simulated
@@ -106,6 +113,14 @@ class OwnDialectCensusTest {
                     // Deployment, lite's own Kafka connection beside it, the declared extensions LITE-DESIGN-lakehouse
                     // (OWN_CORPUS_DECISIONS §16) and LITE-DESIGN-deephaven-backend (§15)
                     "BoundaryRequestsAreClosedTest.java",
+                    // a function-form mapping over a library including the library's mapping, 2026-12-21 (PR #413's
+                    // second review; the user's standing word of 2026-11-24, "parser bumps are always okay"): the
+                    // declared extension LITE-DESIGN-mapping-as-function, the include read as the one text reads it
+                    "IncludeDataSpaceTest.java",
+                    // a function-form mapping defined twice, 2026-12-21 (PR #416, the user's "2 yes fix"; the user's
+                    // standing word of 2026-11-24, "parser bumps are always okay"): the declared extension
+                    // LITE-DESIGN-mapping-as-function, refused as "Duplicated element" as a DSL mapping is
+                    "IncludeRulesTest.java",
                     // the kept base, 2026-12-19 (phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
                     // the user's standing word of 2026-11-24, "parser bumps are always okay"): the guard's model, a
                     // grid's base planned on a Deephaven connection, the declared extension
@@ -251,6 +266,12 @@ class OwnDialectCensusTest {
                     // the desk's data products, 2026-10-29 (REVIEWED): its two models, Legend's ###Lakehouse form and
                     // the desk's shapes
                     java.util.Map.entry("LakehouseIngestTest.java", 2),
+                    // 0 -> 1 (2026-12-22, with the host's declaration above): its one model
+                    // (OwnCorpusConformanceTest's lakehouse 10 -> 11)
+                    java.util.Map.entry("IngestAccessorTest.java", 1),
+                    // 0 -> 1 (2026-12-22, with the host's declaration above): its model's ingest and deployments
+                    // (OwnCorpusConformanceTest's lakehouse 14 -> 15)
+                    java.util.Map.entry("LoadCommandTest.java", 1),
                     // the deployment program, 2026-11-15 (REVIEWED on claude/deephaven-3-browser; on main 2026-12-18,
                     // phase 1 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md): DeploymentPlannerTest's two models as the
                     // tab's cut has them (the branch's four: its Deephaven targets' two stay there); IngestTopicsTest's
@@ -258,8 +279,11 @@ class OwnDialectCensusTest {
                     // 2 -> 3 (2026-12-18, phase 4 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit, PR
                     // #356; REVIEWED on claude/deephaven-3-browser 2026-11-15): the Deephaven server's models, back
                     // with the server's half of the planner
-                    java.util.Map.entry("DeploymentPlannerTest.java", 3),
-                    java.util.Map.entry("DuckDbIngestPlansTest.java", 1),
+                    // 3 -> 5 and 1 -> 2 (2026-12-22, PR #430, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md):
+                    // each one's model of a query on a deployment, and a deployment on a connection that maps its
+                    // tables (OwnCorpusConformanceTest's lakehouse 11 -> 14)
+                    java.util.Map.entry("DeploymentPlannerTest.java", 5),
+                    java.util.Map.entry("DuckDbIngestPlansTest.java", 2),
                     java.util.Map.entry("IngestTopicsTest.java", 1),
                     // 0 -> 1 (2026-11-03, REVIEWED, S146): the id-spelling fixture, two overloads by a column's type
                     java.util.Map.entry("SignatureMangleTest.java", 1),
@@ -269,7 +293,16 @@ class OwnDialectCensusTest {
                     // 0 -> 1 (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit, with
                     // the host's declaration above): the kept base's model, a Deephaven connection
                     // (OwnCorpusConformanceTest's deephaven-backend 1 -> 2)
-                    java.util.Map.entry("KeptBaseTest.java", 1));
+                    java.util.Map.entry("KeptBaseTest.java", 1),
+                    // 0 -> 1 (2026-12-21, PR #413's second review, with the host's declaration above): its function-form
+                    // mapping over a library (OwnCorpusConformanceTest's mapping-as-function 21 -> 22)
+                    // 1 -> 2 (2026-12-21, PR #416, the user's "2 yes fix"): a function-form mapping under the name of a
+                    // library's mapping, refused as "Duplicated element" (mapping-as-function 22 -> 24 with
+                    // IncludeRulesTest's)
+                    java.util.Map.entry("IncludeDataSpaceTest.java", 2),
+                    // 0 -> 1 (2026-12-21, PR #416, with the host's declaration above): its function-form mapping
+                    // defined twice, beside a DSL mapping of its name, and under a class's name
+                    java.util.Map.entry("IncludeRulesTest.java", 1));
 
     private static String hostOf(String id) {
         String f = id.substring(id.lastIndexOf('/') + 1);

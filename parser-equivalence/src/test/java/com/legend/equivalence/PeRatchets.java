@@ -65,6 +65,10 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/integration/TsEwmaFormsTest.java 0 -> 1 (2026-12-11, PR #247, a"
                     + " new test file): its model template, whose connection is a %s the test fills per database, which"
                     + " the reference parser cannot read, as TsDocumentsTest's; its store matches (own_corpus.matched 1)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/ErfIntegrationTest.java 0 -> 1 (2026-12-21, PR #107,"
+                    + " a new test file): its model template, whose connection's type and test data are each a %s the"
+                    + " test fills per database, which the reference parser cannot read, as TsEwmaFormsTest's; it has no"
+                    + " other element",
             "own_corpus.rejected:src/test/java/com/legend/sql/dialect/NarrowedStarReadsTest.java 0 -> 3 (2026-12-12, PR"
                     + " #249, a new test file): its model is joined from pieces around each case's column names and"
                     + " connection, so the reference parser reads three fragments, never the model; it has no other"
@@ -134,7 +138,95 @@ public final class PeRatchets {
                     + " grid's base planned as a step of its own): its model, lite's own Deephaven connection with its"
                     + " PreSharedKey, which legend-engine refuses (\"Unknown database type 'Deephaven'\"), kept on the"
                     + " user's word (docs/OWN_CORPUS_DECISIONS.md §15 LITE-DESIGN-deephaven-backend), declared an"
-                    + " extension host (OwnDialectCensusTest); it has no other element");
+                    + " extension host (OwnDialectCensusTest); it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/testdatagen/TestDataPlannerTest.java 2 -> 4 (2026-12-20,"
+                    + " legend-engine's checks on its edition: an element's path used twice is refused, so the test's"
+                    + " connection, which shared t::C with a class, is t::Conn): two of its models the corpus skipped"
+                    + " for the shared path are read now, and their connection, a %s the test fills per database, the"
+                    + " reference parser cannot read, as TsEwmaFormsTest's",
+            "own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.java 10 -> 9 (2026-12-20,"
+                    + " legend-engine's checks on its edition: a data element whose data is a reference to another,"
+                    + " which legend-engine refuses (\"Cannot use Data element reference in a Data element\"), left the"
+                    + " test's model)",
+            "own_corpus.rejected:src/test/java/com/legend/normalizer/ConstraintMessageByEditionTest.java 0 -> 1"
+                    + " (2026-12-20, PR #407's first audit, S1: the constraint message's refusal at query): the new"
+                    + " text block is no model of its own but the head of a class with its constraint, ending at the"
+                    + " class's brace, which the test splices into MappingCheckedAsPureTest's model; the reference"
+                    + " parser reads no fragment",
+            "own_corpus.rejected:src/test/java/com/legend/ReferenceIntegrityTest.java 2 -> 3 (2026-12-20, PR #413, a"
+                    + " mapping's include of a data space): the data space cases' shared head, a fragment whose data"
+                    + " space's body each case appends, which the reference parser cannot read; the cases themselves"
+                    + " match (its matched 69 -> 74)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/IncludeDataSpaceTest.java 0 -> 3, a new test file"
+                    + " (2026-12-20, PR #413, a mapping's include of a data space): two templates, the runtime whose"
+                    + " mapping and the mapping whose include are a %s the test fills per case, which the reference"
+                    + " parser cannot read, and its data product, lite's own grammar (register row data-product-shape),"
+                    + " for which legend-engine has no section parser; its other 14 elements match",
+            "own_corpus.rejected:src/test/java/com/legend/integration/IncludeDataSpaceTest.java 3 -> 4 (2026-12-21,"
+                    + " PR #413's second review): its function-form mapping over a library, lite's own grammar"
+                    + " (LITE-DESIGN-mapping-as-function), declared an extension host (OwnDialectCensusTest); its"
+                    + " matched 14 -> 15",
+            "own_corpus.rejected:src/test/java/com/legend/integration/IncludeDataSpaceTest.java 4 -> 5 (2026-12-21,"
+                    + " PR #416, the user's \"2 yes fix\"): a function-form mapping under the name of a library's"
+                    + " mapping, refused as \"Duplicated element\", lite's own grammar"
+                    + " (LITE-DESIGN-mapping-as-function), which the reference parser cannot read; its other new models"
+                    + " match (its matched 15 -> 17)",
+            "own_corpus.rejected:src/test/java/com/legend/normalizer/IncludeRulesTest.java 0 -> 1 (2026-12-21, PR #416,"
+                    + " the user's \"2 yes fix\"): a function-form mapping defined twice, beside a DSL mapping of its"
+                    + " name and under a class's name, each refused as \"Duplicated element\", lite's own grammar"
+                    + " (LITE-DESIGN-mapping-as-function), declared an extension host (OwnDialectCensusTest); its other"
+                    + " new models match (its matched 36 -> 40)",
+            "own_corpus.rejected:src/test/java/com/legend/testdatagen/TestDataPlannerTest.java 2 -> 4 (2026-12-22,"
+                    + " PR #424, PARK-25's element kinds): its connection took a name of its own (t::C -> t::Conn), as a"
+                    + " connection named like the model's class is a duplicated element now; two string pieces of its"
+                    + " connection, rejected alone as they were in TimestampUnitDuckDbTest.java whose identical text"
+                    + " held them, are this file's own snippets now: no parser changed",
+            "own_corpus.rejected:src/test/java/com/legend/parser/DataProductAccessorTest.java 0 -> 1, a new test file"
+                    + " (2026-12-20, the first pull request of docs/designs/2026-12-18-querying-data-products.md: a"
+                    + " data product's access point read as a relation, #P{product.accessPoint}#): its model template,"
+                    + " whose empty connection is a %s the test fills from its backend and which declares a"
+                    + " ###DataProduct with access points reading #P{...}#, which the reference parser cannot read"
+                    + " (legend-engine 4.145.0 has no data product grammar and no P accessor; register:"
+                    + " data-product-shape); it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/parser/IngestAccessorTest.java 0 -> 1, a new test file"
+                    + " (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that"
+                    + " day): its one model, two ###Lakehouse ingests whose datasets it reads by name, lite's own"
+                    + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
+                    + " LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)",
+            "a query on a deployment's rejections (2026-12-22, PR #430, step 1 of"
+                    + " docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day), each a model"
+                    + " with a Deployment, lite's own declared grammar, which legend-engine refuses"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse):"
+                    + " src/test/java/com/legend/planner/DeploymentPlannerTest.java 3 -> 5 (two more deployments, and"
+                    + " access points over the tables each loads or does not; and a deployment on a connection that maps"
+                    + " its tables);"
+                    + " src/test/java/com/legend/planner/DuckDbIngestPlansTest.java 1 -> 2 (its stores with a"
+                    + " deployment and an access point, read where the ingest landed)",
+            "own_corpus.rejected:src/test/java/com/legend/integration/PricingTablesTest.java 0 -> 1 (2026-12-22, PR #436, a"
+                    + " new test file): its connection and runtime, whose database type and seeded rows are %s the test"
+                    + " fills per database, which the reference parser cannot read, as TsDocumentsTest's; the model it"
+                    + " compiles is the projects' own files, and it has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/integration/PricingValuesTest.java 0 -> 1 (2026-12-22, PR #449, a"
+                    + " new test file): its connections and runtimes, whose database type and seeded rows are %s the test"
+                    + " fills per database, as PricingTablesTest's; the model it compiles is the projects' own files, and it"
+                    + " has no other element",
+            "own_corpus.rejected:src/test/java/com/legend/exec/HistoryLoads.java 0 -> 1, a new test file (2026-12-22, step"
+                    + " 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day): its one model"
+                    + " template, whose ingest, datasets and database are each a %s a test fills, which the reference"
+                    + " parser cannot read; it lands a ###Lakehouse ingest on a Deployment's history target, lite's own"
+                    + " declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/exec/HistorySnapshots.java 0 -> 1, a new test file (2026-12-22, the"
+                    + " snapshots of step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that"
+                    + " day): the class, the mapping and the runtime a test reads its history by, over a database that"
+                    + " includes the ingest of HistoryLoads's template, its connection a %s the test fills; lite's own"
+                    + " declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java 0 -> 2, a new test file (2026-12-22,"
+                    + " the load command, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user"
+                    + " that day): its model's two files, a ###Lakehouse ingest and the Deployments that land it, lite's"
+                    + " own declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/CompilerModuleTest.java 0 -> 1 (2026-12-22, the load command,"
+                    + " whose model is several files): a class no parser reads, for the test that its refusal names the"
+                    + " file it is in");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

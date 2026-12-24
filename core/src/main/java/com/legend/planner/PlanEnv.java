@@ -69,19 +69,24 @@ public record PlanEnv(ModelContext ctx, @Nullable String runtimeFqn,
 
     /** This environment writing its statements in {@code d}: a test's program on the product's road, its runtime
      *  decided (the test door's effects, the test-is-the-product plan's M3d). */
-    /** How the target's database computes with a Float literal (register S20, built 2026-11-17, Phase 5b): the
-     *  planning's dialect where it chose one, else the runtime's connection's; null where neither is
-     *  named. Data for the lowering, which imports no dialect. */
-    public com.legend.sql.SqlExpr.FloatLit.@Nullable Kind floatLiteralKind() {
+    /** What the target's dialect says of its database, for the lowering, which imports no dialect: the dialect the
+     *  planning chose, else the runtime's connection's; null where neither is named. */
+    public com.legend.sql.@Nullable TargetFacts targetFacts() {
         SqlDialect d = dialect != null ? dialect : runtimeFqn == null ? null
                 : com.legend.database.Databases.dialect(com.legend.Compiler.executesOn(ctx, runtimeFqn));
-        return d == null ? null : d.floatLiteralKind();
+        return d == null ? null : d.facts();
     }
 
     /** This environment recording its consumed lets in {@code lets}, its own: a planning that must leave none in the
      *  body's accumulator -- the SQL-text replay's made-up plan-parameter values, which an appeal's rows are planned under
      *  (G10, 2026-11-16: the body's map took them, and a later read of the body's plan text resolved its parameter by
      *  them, on whichever arm ran after). */
+    /** A data product's access point a statement planned on this environment reads, served on its runtime
+     *  ({@link DataProducts#served}): what every inliner and resolver of the statement is made with. */
+    public void served(com.legend.compiler.spec.typed.TypedAccessPointRead read) {
+        DataProducts.served(ctx, read, runtimeFqn);
+    }
+
     /** This environment with a copy of its query lets of its own (a planning that adds lets leaves this one's alone). */
     public PlanEnv withOwnQueryLets() {
         return withQueryLets(new LinkedHashMap<>(queryLets));

@@ -15,12 +15,14 @@ import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
 import com.legend.sql.SqlType;
 
+import static com.legend.sql.dialect.ExplosionMarkers.exploded;
 import static com.legend.sql.dialect.ExplosionMarkers.explodedRead;
 import static com.legend.sql.dialect.ExplosionMarkers.isMarker;
 import static com.legend.sql.dialect.ExplosionMarkers.isUnnest;
 import static com.legend.sql.dialect.ExplosionMarkers.markerColumn;
 import static com.legend.sql.dialect.ExplosionMarkers.nullList;
 import static com.legend.sql.dialect.ExplosionMarkers.nullOverNullList;
+import static com.legend.sql.dialect.ExplosionMarkers.oneList;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -202,6 +204,23 @@ public class Snowflake extends AnsiSqlRenderer {
                 + " MULTI_STATEMENT_COUNT = 0, JSON_INDENT = 0, STRICT_JSON_OUTPUT = TRUE");
     }
 
+    @Override
+    public BatchLanding batchLanding() {
+        return new SnowflakeBatchLanding();
+    }
+
+    /** {@inheritDoc} The standard spelling. */
+    @Override
+    protected SqlWriter insertSelect(com.legend.sql.SqlDml.InsertSelect is) {
+        return standardInsertSelect(is);
+    }
+
+    /** {@inheritDoc} The standard spelling. */
+    @Override
+    protected SqlWriter update(com.legend.sql.SqlDml.Update u) {
+        return standardUpdate(u);
+    }
+
     /** A dynamic pivot is discovered first: the static form is emulated (PivotAsGroupBy). */
     // the probe plan's facts (2026-10-20): Snowflake: READ COMMITTED only, each statement its own snapshot; no result column limit documented
     @Override
@@ -228,8 +247,11 @@ public class Snowflake extends AnsiSqlRenderer {
      * cast to their declared types. QUALIFY and star exclusion are native. A select over one subselect merged into it
      * where the answer is kept (SelectMerge), and a chain of windowed levels laid out again, each value once
      * (SelectLayers), after the explosions as SQLite has them (the user, 2026-11-06: "Enable and run in the warm
-     * session that can connect to snowflake" -- rendered here, its answers checked on the account). Last, a window
+     * session that can connect to snowflake" -- rendered here, its answers checked on the account). Then a window
      * of a ROWS frame past Snowflake's 1000 rows as a RANGE frame over its rows' numbers (LongRowsFramesAsRanges).
+     * Then the values a row looks up by key, from joins (LookupsAsJoins), and a Float one subquery gives the statement, as
+     * its full text (SubqueryFloatsAsText).
+     * Last, over the levels as they are written, the two kinds it is to compute once (LevelsComputedOnce).
      */
     @Override
     protected List<com.legend.sql.SqlRewriter> passes() {
@@ -244,7 +266,9 @@ public class Snowflake extends AnsiSqlRenderer {
                 new SelectMerge(n -> n.toUpperCase(java.util.Locale.ROOT), SelectMerge.IN_PLACE),
                 new SelectLayers(n -> n.toUpperCase(java.util.Locale.ROOT)),
                 new LongRowsFramesAsRanges("Snowflake", 1000, OVER_NUMBERS),
-                new ConstantKeysAsExpressions(), new RootNumericTypes());
+                new ConstantKeysAsExpressions(), new RootNumericTypes(),
+                new LookupsAsJoins(), new SubqueryFloatsAsText(),
+                new LevelsComputedOnce(n -> quotedIdentifier(n, '"') ? n : n.toUpperCase(java.util.Locale.ROOT)));
     }
 
     /** The aggregates a window over a RANGE frame of the rows' numbers is written with (LongRowsFramesAsRanges):
@@ -622,12 +646,29 @@ public class Snowflake extends AnsiSqlRenderer {
                 .append(")) AS " + f + ") AS ").append(aliasIdent(le.alias()));
     }
 
-    /** {@code c}, an exploded column of the FLATTEN {@code table}: its list's element at the FLATTEN's position. */
+    /** {@code c}, an exploded column of the FLATTEN {@code table}: its one list's element ({@link #flattened}), else
+     *  its list's at the FLATTEN's position. */
     private SqlWriter explodedColumn(SqlWriter writer, String table, SqlExpr.Column c, Map<String, SqlExpr> cols) {
         SqlExpr list = java.util.Objects.requireNonNull(cols.get(c.name()), "exploded column");
         SqlType t = typeOf(c) != null ? typeOf(c) : listElement(list);
+        if (oneList(cols) != null) {
+            String value = aliasIdent(table) + ".VALUE";
+            return writer.piece(typed(w -> w.append(holdsNoNull(list) ? value : "GET(" + value + ", 0)"), t));
+        }
         return writer.piece(typed(w -> w.append("GET(").expr(list, 0).append(", ").append(aliasIdent(table))
                 .append(".\"INDEX\")"), t));
+    }
+
+    /** Whether none of a list's elements is NULL, by how it is made: a range, a compacted list, or one of them under a
+     *  check that raises. */
+    private static boolean holdsNoNull(SqlExpr list) {
+        return switch (list) {
+            case SqlExpr.CompactList c -> true;
+            case SqlExpr.Call c -> c.fn() == SqlFn.RANGE_FN;
+            case SqlExpr.Case c -> c.reason() == SqlExpr.Reason.RAISE && c.otherwise() != null
+                    && holdsNoNull(c.otherwise());
+            default -> false;
+        };
     }
 
     /** A VARIANT read as type {@code t}: a scalar cast to it, a list to ARRAY, a struct or map to OBJECT; a variant
@@ -1514,7 +1555,7 @@ public class Snowflake extends AnsiSqlRenderer {
             case FLOAT_TO_TEXT -> floatToText(writer, a.get(0));
             // a Float's full-precision text: Snowflake's own casts, never laid out (floatFullText)
             case FLOAT_FULL_TEXT -> floatFullText(writer, a.get(0));
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
+            case ERF, DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case ROUND -> roundHalfEven(writer, c.args());
@@ -2630,7 +2671,7 @@ public class Snowflake extends AnsiSqlRenderer {
     }
 
     /** Pure round is half-EVEN: ROUND(x, s, 'HALF_TO_EVEN') over a NUMBER (measured), refused over a FLOAT. A FLOAT's
-     *  scaled value v rounds as DuckDB's round_even does -- to the even neighbour when exactly halfway, else to the
+     *  scaled value v rounds as H2's and Postgres's do -- to the even neighbour when exactly halfway, else to the
      *  nearest -- in binary: Snowflake's ROUND(FLOAT) rounds the decimal text (2.675 at scale 2 is 2.68, where the
      *  double 267.49999999999997 is nearest 267, measured), so the nearest is {@code SIGN(v) * FLOOR(ABS(v) + 0.5)}. */
     @Override
@@ -3156,7 +3197,7 @@ public class Snowflake extends AnsiSqlRenderer {
     // ==================================================================
 
     /** The base select, but for OFFSET without LIMIT (a syntax error here: {@code LIMIT NULL OFFSET n}, measured), a
-     *  select-list explosion the passes left as a marker (written over a FLATTEN of its positions), and the lateral
+     *  select-list explosion the passes left as a marker (written over its FLATTEN), and the lateral
      *  FLATTENs of its FROM put in scope for its column reads. */
     @Override
     protected SqlWriter select(SqlWriter writer, SqlSelect s, int depth) {
@@ -3284,17 +3325,13 @@ public class Snowflake extends AnsiSqlRenderer {
             lateralsOf(j.left(), into);
             lateralsOf(j.right(), into);
         } else if (src instanceof SqlSource.Subselect sub && sub.inner() instanceof SqlSelect m && isMarker(m)) {
-            Map<String, SqlExpr> cols = new LinkedHashMap<>();
-            for (SqlSelect.Projection p : m.projections()) {
-                cols.put(markerColumn(p), ((SqlExpr.Call) p.expr()).args().get(0));
-            }
-            into.put(sub.alias(), cols);
+            into.put(sub.alias(), exploded(m));
         }
     }
 
-    /** A marker's FLATTEN: over the positions of its longest list (DuckDB's parallel UNNEST pads the shorter with
-     *  NULL); a lateral one CROSS JOINs (FLATTEN takes no ON, measured), a LEFT one keeps an empty list's row
-     *  ({@code OUTER => TRUE}). */
+    /** A marker's FLATTEN: over its one list, or the positions of its longest (DuckDB's parallel UNNEST pads the
+     *  shorter with NULL); a lateral one CROSS JOINs (FLATTEN takes no ON, measured), a LEFT one keeps an empty list's
+     *  row ({@code OUTER => TRUE}). */
     @Override
     protected SqlWriter source(SqlWriter writer, SqlSource src, int depth) {
         if (src instanceof SqlSource.Join j && j.right() instanceof SqlSource.Subselect sub
@@ -3304,7 +3341,7 @@ public class Snowflake extends AnsiSqlRenderer {
                 throw new DialectCapability("a lateral explosion with a join condition reached Snowflake");
             }
             source(writer, j.left(), depth);
-            nl(writer, depth).append("CROSS JOIN LATERAL FLATTEN(INPUT => ").piece(markerPositions((SqlSelect) sub.inner()))
+            nl(writer, depth).append("CROSS JOIN LATERAL FLATTEN(INPUT => ").piece(flattened((SqlSelect) sub.inner()))
                     .append(j.kind() == SqlSource.Join.Kind.LEFT_LATERAL ? ", OUTER => TRUE" : "").append(") AS ")
                     .append(aliasIdent(sub.alias()));
             return writer;
@@ -3348,8 +3385,16 @@ public class Snowflake extends AnsiSqlRenderer {
             return writer;
         }
         if (src instanceof SqlSource.Subselect sub && isMarker(sub.inner())) {
-            return writer.append("TABLE(FLATTEN(INPUT => ").piece(markerPositions((SqlSelect) sub.inner()))
+            return writer.append("TABLE(FLATTEN(INPUT => ").piece(flattened((SqlSelect) sub.inner()))
                     .append(")) AS ").append(aliasIdent(sub.alias()));
+        }
+        if (src instanceof SqlSource.Unpivot up) {
+            nl(writer.append("("), depth + 1);
+            query(writer, up.rows(), depth + 1);
+            // without INCLUDE NULLS an outer join that pads these rows fails, or answers wrong
+            return nl(writer, depth).append(") UNPIVOT INCLUDE NULLS (" + aliasIdent(up.value()) + " FOR "
+                    + aliasIdent(up.name()) + " IN (" + aliasIdent(up.column().name()) + ")) AS ")
+                    .append(aliasIdent(up.alias()));
         }
         if (src instanceof SqlSource.Join j && (j.kind() == SqlSource.Join.Kind.LEFT_LATERAL)) {
             throw new DialectCapability("a LEFT JOIN LATERAL of a subquery reached Snowflake (only FLATTEN joins"
@@ -3379,8 +3424,15 @@ public class Snowflake extends AnsiSqlRenderer {
                 || c.fn() == SqlFn.LESS || c.fn() == SqlFn.LESS_EQUAL);
     }
 
-    private static SqlWriter.Piece markerPositions(SqlSelect m) {
-        List<SqlExpr> lists = m.projections().stream().map(p -> ((SqlExpr.Call) p.expr()).args().get(0)).toList();
+    /** What a marker's FLATTEN is over: its one list, each element in a list of its own where one may be NULL (FLATTEN
+     *  drops a NULL element, and keeps the list that holds it), else the positions of its longest. */
+    private static SqlWriter.Piece flattened(SqlSelect marker) {
+        SqlExpr one = oneList(exploded(marker));
+        if (one != null) {
+            return holdsNoNull(one) ? w -> w.expr(one, 0)
+                    : w -> w.append("TRANSFORM(").expr(one, 0).append(", \"x\" VARIANT -> ARRAY_CONSTRUCT(\"x\"))");
+        }
+        List<SqlExpr> lists = marker.projections().stream().map(p -> ((SqlExpr.Call) p.expr()).args().get(0)).toList();
         return w -> {
             w.append("ARRAY_GENERATE_RANGE(0, ");
             if (lists.size() == 1) {

@@ -4,6 +4,7 @@
 package com.legend.sql.dialect;
 
 import com.legend.sql.DialectCapability;
+import com.legend.sql.Draws;
 
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
@@ -98,6 +99,11 @@ public class Postgres extends AnsiSqlRenderer {
     @Override
     public int timestampColumnDigits() {
         return 6;
+    }
+
+    @Override
+    public boolean hasErf() {
+        return true;
     }
 
     @Override
@@ -242,6 +248,11 @@ public class Postgres extends AnsiSqlRenderer {
     @Override
     public HostOperations hostOperations() {
         return new HostOperations.Refused("Postgres");
+    }
+
+    @Override
+    public BatchLanding batchLanding() {
+        return new PostgresBatchLanding(new Postgres());
     }
 
     /** {@inheritDoc} The payload bound as one parameter, split by the database (the JSON pass, 2026-11-11: until then
@@ -846,8 +857,8 @@ public class Postgres extends AnsiSqlRenderer {
             case BOOL_TO_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");
             case FLOAT_TO_TEXT -> floatToText(writer, c.args().get(0));
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");   // its own cast: SqlFn's javadoc
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
-                    throw expandedFirst(c);
+            case ERF -> writer.function("erf", c.args());
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT -> throw expandedFirst(c);
             case CURRENT_USER_FN -> writer.append("current_user");
             // the hooks: this dialect's own (or the base's refusal)
             case BIT_AND, BIT_OR, BIT_XOR, BIT_SHIFT_LEFT, BIT_SHIFT_RIGHT -> bitOp(writer, c.fn(), c.args());
@@ -1743,7 +1754,7 @@ public class Postgres extends AnsiSqlRenderer {
      * draws afresh at each reading (random(), a uuid) is refused by name, since it would draw again.
      */
     private SqlWriter exactRemainder(SqlWriter writer, List<SqlExpr> a) {
-        if (a.stream().anyMatch(Postgres::drawsAfresh)) {
+        if (a.stream().anyMatch(Draws::in)) {
             throw new DialectCapability("REM over a Float of random() or a uuid reached Postgres: its exact remainder"
                     + " writes each operand where it reads it, which would draw it again");
         }
@@ -1820,19 +1831,6 @@ public class Postgres extends AnsiSqlRenderer {
      *  its own (exact: a numeric power of two of a non-negative exponent). */
     private static SqlWriter.Piece scaled(SqlWriter.Piece m, SqlWriter.Piece k, SqlWriter.Piece kv) {
         return w -> w.piece(m).append(" * power(CAST(2 AS NUMERIC), ").piece(k).append(" - ").piece(kv).append(")");
-    }
-
-    /** Whether {@code e} holds a call that draws afresh at each reading (the database's random, a uuid). */
-    private static boolean drawsAfresh(SqlExpr e) {
-        if (e instanceof SqlExpr.Call c && (c.fn() == SqlFn.RANDOM || c.fn() == SqlFn.GUID)) {
-            return true;
-        }
-        for (SqlExpr k : e.children()) {
-            if (drawsAfresh(k)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** The {@code ACOS}, {@code ASIN} arm of {@link #call}, and their {@code _IN_DOMAIN} forms': the function alone
@@ -2322,7 +2320,8 @@ public class Postgres extends AnsiSqlRenderer {
         SqlWriter.Piece scale = w -> w.append("CAST(").expr(a.get(1), 0).append(" AS INTEGER)");
         if (isDouble(a.get(0))) {
             // a Float to a scale: scaled, rounded half-even (round(double precision) is rint), scaled
-            // back -- DuckDB's ROUND_EVEN(x, s) and H2's form, in double precision
+            // back -- H2's form, in double precision (DuckDB 1's ROUND_EVEN(x, s) was close to it; DuckDB 2's rounds
+            // the double's exact value: register duckdb-2-round-of-a-double)
             SqlWriter.Piece p = w -> w.append("power(CAST(10 AS DOUBLE PRECISION), ").piece(scale).append(")");
             return writer.append("(round(CAST(").expr(a.get(0), 0).append(" AS DOUBLE PRECISION) * ").piece(p)
                     .append(") / ").piece(p).append(")");

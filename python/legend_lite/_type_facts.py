@@ -9,6 +9,7 @@ plain primitive and its family (``_types.py`` reads it)."""
 
 TYPE_FACTS: dict[str, tuple[str, str]] = {
     'Any': ('Any', 'any'),
+    'Binary': ('Byte', 'binary'),
     'Boolean': ('Boolean', 'boolean'),
     'Byte': ('Byte', 'binary'),
     'Date': ('Date', 'temporal'),
@@ -171,6 +172,44 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     ],
     'CSV_TOO_WIDE': [
         {'arity': 1, 'emptySlot': -1, 'template': 'a record of the CSV file has more cells than its table\'s %1$s column(s)', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'TABLE_NOT_AS_DECLARED': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the table %1$s has a column the model does not declare', 'slots': [], 'shape': 'TEMPLATE'},
+        {'arity': 3, 'emptySlot': -1, 'template': 'the table %1$s has no column %2$s of type %3$s, which the model declares', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'FILE_HEADER_DIFFERS': [
+        {'arity': 2, 'emptySlot': -1, 'template': 'the file \'%1$s\': its header is not the columns the model declares, in order: %2$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'FILE_ROW_WIDTH_DIFFERS': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the file \'%1$s\': one of its rows has more values than its header, or fewer', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'FILE_NUMBER_NOT_WHOLE': [
+        {'arity': 2, 'emptySlot': -1, 'template': 'the file \'%1$s\': a value in its column %2$s is not a whole number the column holds', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'FILE_DATE_WRITTEN_OTHERWISE': [
+        {'arity': 3, 'emptySlot': -1, 'template': 'the file \'%1$s\': a value in its column %2$s is not written as %3$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'FILE_TEXT_TOO_LONG': [
+        {'arity': 3, 'emptySlot': -1, 'template': 'the file \'%1$s\': a text in its column %2$s has more than %3$s characters', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'FILE_KEY_TWICE': [
+        {'arity': 2, 'emptySlot': -1, 'template': 'the file \'%1$s\': two of its rows have the same %2$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'TIME_ZONE_NOT_KNOWN': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the database has no time zone named %1$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'TABLE_OF_ANOTHER_INGEST': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the table %1$s holds another ingest\'s rows: give this one a dataset group of its own (datasetGroup=...)', 'slots': [], 'shape': 'TEMPLATE'},
+        {'arity': 2, 'emptySlot': -1, 'template': 'the table %1$s holds rows that no batch in %2$s brought', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'REQUEST_LANDED_OTHERWISE': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the request %1$s has landed with other files: another delivery needs an id of its own', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'SNAPSHOT_EMPTY': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'FILE_LANDED_BEFORE': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the file for %1$s landed before, and its rows or how it is read have changed since: to land it again, give it an id of its own (--request)', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'WINDOW_FRAME_INVERTED': [
         {'arity': -1, 'emptySlot': -1, 'template': 'Invalid window frame boundary - lower bound of window frame cannot be greater than the upper bound!', 'slots': [], 'shape': 'TEMPLATE'},

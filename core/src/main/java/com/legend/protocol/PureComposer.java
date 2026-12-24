@@ -245,6 +245,10 @@ public final class PureComposer {
             // TDSRelationAccessorGrammarComposerExtension)
             case SqlIsland si -> si.opening() + si.sql() + "}#";
             case TdsLiteral tl -> "#TDS{" + tl.tdsString() + "}#";
+            case com.legend.protocol.spec.DataProductAccessor dp -> accessPointRead(dp);
+            // as legend-cube's IRPrinter writes it, the qualifier after a bar
+            case com.legend.protocol.spec.IngestAccessor in -> "#I{" + accessorName(in.ingest(), in.dataset())
+                    + (in.qualifier() == null ? "" : "|" + in.qualifier().word()) + "}#";
             case GqlIsland gi -> throw refused("no composer rule for classInstance type 'GQL' -- add the rule, do not"
                     + " drop it");
             // a quote/eval carrier's wire face is its original call
@@ -252,6 +256,31 @@ public final class PureComposer {
             case QuotedGrammarCall q -> visit(q.original(), tail);
             case NewInstanceCast nc -> throw refused("a new-instance cast: upstream writes none");
         };
+    }
+
+    /**
+     * An access point's read, as legend-cube's IRPrinter writes it ({@code #P{${path.join('.')}}#}), its values, on one
+     * line in either style, in brackets after it.
+     */
+    private static String accessPointRead(com.legend.protocol.spec.DataProductAccessor read) {
+        List<String> values = new ArrayList<>();
+        for (ValueSpecification v : read.values()) {
+            values.add(inIsland(valueSpecification(v, Style.STANDARD)));
+        }
+        return "#P{" + accessorName(read.product(), read.accessPoint())
+                + (values.isEmpty() ? "" : "(" + String.join(", ", values) + ")") + "}#";
+    }
+
+    /** What an accessor names, {@code element.read}: a name that is no identifier is quoted, as its declaration writes
+     *  it. */
+    private static String accessorName(String element, String read) {
+        return inIsland(convertPath(element) + "." + convertIdentifier(read));
+    }
+
+    /** {@code text} inside an island, which ends at the first {@code }#} and nests at a {@code #{}, inside a string
+     *  too: those are written with an escape. */
+    private static String inIsland(String text) {
+        return text.replace("}#", "\\u007D#").replace("#{", "\\u0023{");
     }
 
     // ---------------------------------------------------------------------

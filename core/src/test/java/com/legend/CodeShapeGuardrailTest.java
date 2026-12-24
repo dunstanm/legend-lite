@@ -108,12 +108,9 @@ class CodeShapeGuardrailTest {
             // Wait's guard; one turn a kept session or the system catalog (Wait.Turn, reported by the nested class's
             // outer name)
             "Wait.holder", "Wait.holds",
-            // 2026-12-15, the serving path's phase 3 (the keeper on the one wait; first counted 2026-12-13, PR #276's
-            // step 6, D12 and D35): how many loans are out on a kept in-memory database and when the last came back,
-            // and how many places of a server database's pool are taken; each written and read only inside its Wait's
-            // guard (Wait.change, Wait.read, Wait.until's ready), as a turn's holder is; one Kept a kept database, one
-            // Pool a server database (reported by the nested classes' outer name)
-            "Keeper.loans", "Keeper.idleSince", "Keeper.open",
+            // (Keeper.loans, Keeper.idleSince and Keeper.open, the serving path's phase 3: left 2026-12-20 with the
+            // keeper, docs/designs/2026-12-20-commons-pool.md; what it counted under
+            // its Wait's guard, Commons Pool counts in its own)
             // 2026-11-12, C2 (D4): the error read-back the plan's target declared when it last checked the session, a
             // session's fact as its checked driver is -- what the seam sends after a statement, or a bracket's commit,
             // fails on it (the charter's A3(c))
@@ -121,10 +118,21 @@ class CodeShapeGuardrailTest {
             // 2026-11-10, the A checkpoint's tenets audit (2): the session's checked target's connector, learned at
             // check as the driver's decoding is, whose facts (a transaction taken, an error aborting it) a run acts on
             "JdbcStatements.declared",
+            // 2026-12-22, phase 6's step 2 (docs/designs/2026-12-22-lakehouse-end-to-end.md): a delivered file is read
+            // once and never held whole, so its reader keeps how many bytes have passed and whether their end was
+            // checked; one instance a file read, a stream's own position
+            "DataLoads.size", "DataLoads.ended",
+            // 2026-12-23 (the same page's "On Snowflake"): a large file is sent in parts by several threads, and the one that
+            // stops them all closes the parts, set once; one instance a file sent
+            "CsvParts.closed",
             // 2026-12-14, the serving path's step 8 (PR #276): the same two facts in JdbcStatements' twin over DuckDB's
             // C library, learned at check as they are there
             "DuckDbStatements.driver", "DuckDbStatements.declared",
             "Lowerer.dbTimeZone",
+            // 2026-12-22 (docs/designs/2026-12-21-erf.md): what the target's dialect says of its database (sql.TargetFacts),
+            // builder-style, set once by the planner's lowerer factories before lower(), as the time zone is; in the place
+            // of floatLiteralKind, the same for one of those facts alone, which this scan read past (its type wrapped a line)
+            "Lowerer.target",
             // 2026-11-08, the plan-as-data design's step 3 (docs/PLAN_AS_DATA_2026_11_07.md 2.8): the open program's end, set once when the program ends (its reads refused after it), and the
             // test run's handing of the program's reader to the judges, once at the first callback
             "ProgramRunner.closed",
@@ -404,10 +412,6 @@ class CodeShapeGuardrailTest {
             // (SharedRelations.Frame), set at lower(List)'s entry and cleared at its exit -- the same per-statement
             // lifecycle as aliasCounter
             "Lowerer.shareRelations", "Lowerer.sharing",
-            // JSON source frames (XStore §1): the execution context's
-            // JsonModelConnection map, set per from()-scope — same
-            // per-resolution frame lifecycle as `temporal`
-            "ClassSources.jsonSources",
             // serialize(..., config) type-key config: set at the serialize
             // arm, consumed at the envelope build — same per-resolution
             // frame lifecycle as `temporal`
@@ -425,6 +429,9 @@ class CodeShapeGuardrailTest {
             "StoreResolver.settled",
             "SyntheticHeads.count", "Lowerer.tdsCounter", "Lowerer.aliasCounter",
             "UserCallInliner.fresh", "Bindings.contravariantDepth",
+            // 2026-12-21 (wasm speed, PR #420): a unify's bindings, each map made when first written -- a unify that
+            // binds nothing made three; the same lifecycle as contravariantDepth, one unify's
+            "Bindings.rigid", "Bindings.types", "Bindings.mults",
             // walk-scoped mode flag: inside a postprocessor-CONFIG
             // property user calls stand for structural extraction —
             // same lifecycle as a parser cursor, scoped to one rewrite

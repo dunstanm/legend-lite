@@ -24,6 +24,7 @@ import { numberOf } from '../../engine-client/src/values.ts';
 import { UI_LOCALE } from '../../engine-client/src/locale.ts';
 import { isNumeric, isTemporal } from '../../engine-client/src/types.ts';
 import { TREE_COLUMN } from './treeview.ts';
+import type { Alone } from './format.ts';
 
 /** The colours a chart is drawn in, read from CSS tokens by the renderer. */
 export interface ChartTheme {
@@ -111,9 +112,9 @@ export const MAX_SERIES = 8;
 /** A scatter's points overlap, and only the first three slots stay apart for every viewer. */
 export const MAX_SCATTER_SERIES = 3;
 
-/** How a value is written where the reader sees it (the grid's own formatter); `headline`: as a KPI's number, scaled
- *  when large (format.ts `headlineFormat`). */
-export type LabelOf = (value: Scalar, column: string, type: string | undefined, headline?: boolean) => string;
+/** How a value is written where the reader sees it (the grid's own formatter); `alone`: as a KPI's number, a headline
+ *  or in full (format.ts `Alone`). */
+export type LabelOf = (value: Scalar, column: string, type: string | undefined, alone?: Alone) => string;
 
 /**
  * A column's unit as the grid formats it (its kind, currency and unit: `currency|USD|`), or undefined when the grid
@@ -1086,13 +1087,13 @@ const round1 = (v: number): string => (Math.round(v * 10) / 10).toLocaleString(U
  * A measure's value as the reader sees it: a share or a change as a percentage, a rank and a count as whole numbers,
  * anything else as the grid writes the measure's column (its currency, its scale, its decimals).
  */
-export function measureText(m: ChartMeasure, v: number | null, rows: ResultTable, label: LabelOf, headline = false): string {
+export function measureText(m: ChartMeasure, v: number | null, rows: ResultTable, label: LabelOf, alone?: Alone): string {
   if (v === null) return label(null, m.column, undefined);
   if (m.showAs && isRatio(m.showAs.kind)) {
     return new Intl.NumberFormat(UI_LOCALE, { style: 'percent', maximumFractionDigits: 1 }).format(v);
   }
   if (m.showAs?.kind === 'rank' || m.fn === 'count') return Math.round(v).toLocaleString(UI_LOCALE);
-  return label(v, m.column, column(rows, measureName(m))?.type, headline);
+  return label(v, m.column, column(rows, measureName(m))?.type, alone);
 }
 
 /** Text put into a hover's HTML: a value or a name from the data is never markup. */
@@ -1370,15 +1371,15 @@ export function kpiDrawing(
   const raw = col?.values[0] ?? null;
   const v = numberOf(raw, col?.type);
   // written as a chart writes a value (a count a count, a share a percentage), as a headline
-  const written = (n: number, headline: boolean): string => measureText(first, n, total, label, headline);
-  const value = raw === null ? '\u2014' : v === null ? label(raw, first.column, col?.type) : written(v, true);
-  const exact = raw === null ? '\u2014' : v === null ? label(raw, first.column, col?.type) : written(v, false);
+  const written = (n: number, alone: Alone): string => measureText(first, n, total, label, alone);
+  const value = raw === null ? '\u2014' : v === null ? label(raw, first.column, col?.type) : written(v, 'headline');
+  const exact = raw === null ? '\u2014' : v === null ? label(raw, first.column, col?.type) : written(v, 'full');
   const what = `${first.fn} of ${first.column}`;
   const higher = spec.options.better !== 'lower';
   let target: KpiDrawing['target'];
   const t = spec.options.target;
   if (t !== undefined && v !== null) {
-    const goal = written(t, true);
+    const goal = written(t, 'headline');
     const reached = t > 0 ? Math.min(1, Math.max(0, v / t)) : v >= t ? 1 : 0;
     if (v === t) {
       target = { text: `On target (${goal})`, delta: '', words: 'On target', goal, good: true, reached };
@@ -1458,11 +1459,11 @@ export function kpiDrawing(
     const refCol = layer.of !== undefined ? column(total, measureName(layer.of)) : undefined;
     const ref = layer.of !== undefined ? numberOf(refCol?.values[0] ?? null, refCol?.type) : layer.value ?? null;
     if (ref !== null) {
-      const called = layer.label ?? (layer.of !== undefined ? measureName(layer.of) : written(ref, true));
+      const called = layer.label ?? (layer.of !== undefined ? measureName(layer.of) : written(ref, 'headline'));
       const diff = v - ref;
       const mark = diff > 0 ? '\u25B2' : diff < 0 ? '\u25BC' : '\u2014';
       const share = ref === 0 ? '' : ` (${shareText(Math.abs(diff / ref) * 100)})`;
-      const delta = `${mark} ${written(Math.abs(diff), false)}${share}`;
+      const delta = `${mark} ${written(Math.abs(diff), 'full')}${share}`;
       const words = diff > 0 ? `above ${called}` : diff < 0 ? `below ${called}` : `at ${called}`;
       reference = { text: `${delta} ${words}`, delta, words, good: diff === 0 ? null : (diff > 0) === higher };
     }

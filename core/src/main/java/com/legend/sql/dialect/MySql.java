@@ -56,6 +56,16 @@ public class MySql extends MariaDb {
                 + " '$[*]' COLUMNS (legend_ord FOR ORDINALITY)) AS legend_rows");
     }
 
+    /** MariaDB's, and a derived table that draws at random takes a LIMIT: without one MySQL writes the table's columns
+     *  into what reads them, so that each read of a drawn one would draw again. MariaDB computes such a table first by
+     *  itself, and with a LIMIT it answers a DISTINCT of drawn values with one row. */
+    @Override
+    protected SqlWriter subselectSource(SqlWriter writer, com.legend.sql.SqlSource.Subselect sub, int depth) {
+        return super.subselectSource(writer, sub.inner() instanceof com.legend.sql.SqlSelect s && s.limit() == null
+                && com.legend.sql.Draws.inAColumnOf(s) ? new com.legend.sql.SqlSource.Subselect(s.withLimit(Long.MAX_VALUE), sub.alias(),
+                        sub.frameName()) : sub, depth);
+    }
+
     /** MariaDB's passes, then each window call inside an expression computed in a select below
      *  ({@link WindowsComputedBelow}: MySQL evaluates a subquery of an expression over a window call on every row,
      *  measured, so a guard's raise fired where its CASE did not reach it). */
@@ -106,7 +116,7 @@ public class MySql extends MariaDb {
                  DIVIDE, MOD, REM, NEGATE, ABS, IS_NULL, IS_NOT_NULL, IN, COALESCE, NULLIF, PARSE_INT, CAST_INT, CAST_FLOAT, CONCAT, LENGTH, UPPER,
                  LOWER, GREATEST, LEAST, CONCAT_JOIN, CONCAT_WS, LIST_FILTER, LIST_TRANSFORM, LIST_CONCAT, LIST_GET, LIST_AT,
                  LIST_POSITION, LIST_EXISTS, LIST_FOR_ALL, STRUCT_INSERT, UNNEST, LIST_FLATTEN, JSON_MERGE_PATCH,
-                 SQRT, CBRT, EXP, LN, LOG10, POW, PI, SIN, COS, TAN, ASIN, ACOS, ACOS_IN_DOMAIN, ASIN_IN_DOMAIN, ATAN,
+                 SQRT, CBRT, EXP, LN, LOG10, POW, PI, ERF, SIN, COS, TAN, ASIN, ACOS, ACOS_IN_DOMAIN, ASIN_IN_DOMAIN, ATAN,
                  ATAN2, SINH, COSH, TANH,
                  CEILING, FLOOR, ROUND, SIGN, XOR, BIT_AND, BIT_OR, BIT_XOR, BIT_SHIFT_LEFT, BIT_SHIFT_RIGHT,
                  BIT_NOT, REGEXP_EXTRACT, REGEXP_EXTRACT_ALL, REGEXP_REPLACE, REGEXP_FULL_MATCH, IS_NUMERIC, MAP_FROM_LISTS,

@@ -4255,10 +4255,10 @@ class MappingNormalizerTest {
         AppliedFunction mapCall = (AppliedFunction) sole(firm.body());
         AppliedFunction nav = (AppliedFunction) mapCall.parameters().get(0);
         assertEquals(com.legend.builtin.Pure.Lite.LEGACY_NAVIGATE, nav.function());
-        assertEquals(4, nav.parameters().size(),
-                "c1 is model::C's SOLE set in the mapping that DEFINES it, so the route is"
-                        + " the class's root: the plain (source, slot, rows, cond) navigate,"
+        assertEquals(5, nav.parameters().size(),
+                "a line that names one set is the plain (source, slot, rows, cond, set) navigate,"
                         + " never a route list");
+        assertEquals("c1", ((com.legend.protocol.spec.CString) nav.parameters().get(4)).value());
     }
 
     @Test
@@ -4722,9 +4722,9 @@ class MappingNormalizerTest {
     @Test
     @DisplayName("viewWithMultipleRootTables_throws")
     void viewWithMultipleRootTables_throws() {
-        // A view whose non-join columns reference two different physical
-        // tables cannot resolve to a single root; inferViewMainTable must
-        // reject it loudly (engine parity: a view has one main table).
+        // A view whose columns name two different tables has no single root: refused in the upstream compilers'
+        // sentence, the view's record's (ViewRecord; until 2026-12-20 lite's own words, "a view must resolve to a
+        // single root table").
         ParsedModel parsed = com.legend.testing.Own.model(
                 "Class model::Mix { a: String[1]; b: String[1]; } "
                         + "\n###Relational\nDatabase db::DB ( "
@@ -4740,8 +4740,7 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
         String exMsg = poisonReasons(parsed);
-        assertTrue(exMsg.contains("V_MIX")
-                        && exMsg.contains("single root table"),
+        assertTrue(exMsg.contains("View: V_MIX contains multiple main tables: [T_A,T_B]"),
                 () -> "Expected a multi-root-table diagnostic naming V_MIX; got: "
                         + exMsg);
     }
@@ -5447,25 +5446,23 @@ class MappingNormalizerTest {
     }
 
     @Test
-    @DisplayName("m2mSetRoute_nonRootSet_poisons (audit-11 shape, Pure side)")
-    void m2mSetRoute_nonRootSet_poisons() {
-        // 'u[u2]' routes the class-typed property to a NON-root set of U.
-        // Emitting an unrouted NewInstanceCast would root-route it — wrong
-        // rows with zero signal (the audit-11 shape). Designed poison.
-        ParsedModel parsed = com.legend.testing.Own.model(
-                "Class model::T { u: model::U[1]; } "
-                        + "Class model::U { c: String[1]; } "
-                        + "Class model::S { x: String[1]; } "
-                        + "\n###Mapping\nMapping my::M ( "
-                        + "  *model::T: Pure { ~src model::S "
-                        + "    u[u2]: $src.x "
-                        + "  } "
-                        + "  *model::U[u1]: Pure { ~src model::S c: $src.x } "
-                        + "   model::U[u2]: Pure { ~src model::S c: $src.x } "
-                        + ")");
-        String reason = poisonReasons(parsed);
-        assertTrue(reason.contains("set-routed") && reason.contains("u2"),
-                () -> "Expected the designed non-root-route wall; got: " + reason);
+    @DisplayName("m2mSetRoute_nonRootSet_ridesTheCast: the set a line names goes with its value, starred or not")
+    void m2mSetRoute_nonRootSet_ridesTheCast() {
+        String model = "Class model::T { u: model::U[1]; } "
+                + "Class model::U { c: String[1]; } "
+                + "Class model::S { x: String[1]; s: model::S[1]; } "
+                + "\n###Mapping\nMapping my::M ( "
+                + "  *model::T: Pure { ~src model::S "
+                + "    u[u2]: $src.s "
+                + "  } "
+                + "  *model::U[u1]: Pure { ~src model::S c: $src.x } "
+                + "   model::U[u2]: Pure { ~src model::S c: $src.x } "
+                + ")";
+        assertEquals(java.util.List.of(), com.legend.Compiler.compileErrors(model));
+        // a set the mapping does not write is refused, in legend-engine's words
+        java.util.List<String> missing = com.legend.Compiler.compileErrors(model.replace("u[u2]", "u[nope]"));
+        assertEquals(1, missing.size(), missing.toString());
+        assertTrue(missing.get(0).contains("Can't find class mapping 'nope' in mapping 'my::M'"), missing.toString());
     }
 
     @Test

@@ -90,7 +90,7 @@ final class ElementReferences {
         List<String> pk = new ArrayList<>();
         var md = ctx.findMapping(mappingFqn).orElse(null);
         if (md != null) {
-            for (var cb : md.classBindingsWithIncludes(classFqn, ctx::findMapping)) {
+            for (var cb : com.legend.compiler.element.MappingIncludes.ofClass(ctx, md, classFqn)) {
                 pk = cb.primaryKeyColumns();
                 break;
             }
@@ -103,7 +103,7 @@ final class ElementReferences {
         var one = Multiplicity.Bounded.ONE;
         Type.ClassType ct = new Type.ClassType(classFqn);
         TypedGetAll all = new TypedGetAll(classFqn, List.of(), false, false,
-                new ExprType(ct, Multiplicity.Bounded.ZERO_MANY));
+                new ExprType(ct, Multiplicity.Bounded.ZERO_MANY), null);
         String v = freshVar.get();
         TypedSpec keyRead = new TypedPropertyAccess(
                 new TypedVariable(v, new ExprType(ct, one)),
@@ -173,7 +173,7 @@ final class ElementReferences {
             return false;
         }
         boolean any = false;
-        for (var cb : md.classBindingsWithIncludes(ctx.subtree(srcClass), ctx::findMapping)) {
+        for (var cb : com.legend.compiler.element.MappingIncludes.ofClasses(ctx, md, ctx.subtree(srcClass))) {
             any = true;
             if (!ctx.isSubtype(cb.classFqn(), target)) {
                 return false;

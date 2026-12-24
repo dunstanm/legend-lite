@@ -1105,7 +1105,9 @@ final class ArchitectureTest {
             // kind, passed to the lowering as data -- the product's for lowerResolved's runtime, the plan environment's
             // for the edge's engine SQL (row 21, legend-engine's DECIMAL, until the user deleted it 2026-11-25: the
             // edge's dialects now say the product's kind); the user, 2026-11-17, approved 5b's landing ('Okay')
-            "lowering.Lowerer#withFloatLiteralKind(java.util.function.Supplier)", "com.legend.Compiler",
+            // 2026-12-22 (docs/designs/2026-12-21-erf.md, signed by the user that day): withFloatLiteralKind renamed
+            // withTarget, the kind one of the target's facts beside whether its database has an erf of its own
+            "lowering.Lowerer#withTarget(java.util.function.Supplier)", "com.legend.Compiler",
             // (the audit's K6, 2026-11-17: a Lowerer's style chosen, never an implicit product default --
             // Lowerer#withStyled, Styled#PRODUCT and PlanEnv#styled(): deleted 2026-12-03 with the plan style's text
             // facets, census C10 and C11 of the one-edition program -- a list's text is Pure's in every edition, and a
@@ -1125,6 +1127,18 @@ final class ArchitectureTest {
             "lowering.PlatformRegistrations#current()", "com.legend.Compiler",
             "planner.CrossStoreGuard#check(java.util.List, com.legend.compiler.element.ModelContext, "
                     + "java.lang.String)", "com.legend.Compiler",
+            // the same road's data product access points, each served on the runtime or refused by name (2026-12-22, step
+            // 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md)
+            "planner.DataProducts#served(com.legend.compiler.element.ModelContext, "
+                    + "com.legend.compiler.spec.typed.TypedAccessPointRead, java.lang.String)", "com.legend.Compiler",
+            // where a query runs, a deployment or a runtime, as the road's refusals name it (2026-12-22, step 1 of the same
+            // page)
+            "planner.DeploymentPlanner#place(com.legend.compiler.element.ModelContext, java.lang.String)",
+            "com.legend.Compiler",
+            // a delivery's files landed on a history target, the `load` command's one planning call; the set names the
+            // datasets whose snapshot may be empty (2026-12-22, step 2 of the same page)
+            "planner.HistoryPlanner#load(com.legend.compiler.element.ModelContext, java.lang.String, java.lang.String, "
+                    + "java.util.Map, java.util.Set, java.lang.String)", "com.legend.Execution",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",
@@ -1211,6 +1225,16 @@ final class ArchitectureTest {
             "planner.DeploymentPlanner$Held#deployment()", "planner.Boundary",
             "planner.DeploymentPlanner$Held#query()", "planner.Boundary",
             "planner.DeploymentPlanner$Held#table()", "planner.Boundary",
+            // its tables (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md): the datasets and access
+            // points DataCube lists, each with the deployments that serve it, or why there is none
+            "planner.DeploymentPlanner#tables(com.legend.compiler.element.ModelContext)", "planner.Boundary",
+            "planner.DeploymentPlanner$Table#accessPoint()", "planner.Boundary",
+            "planner.DeploymentPlanner$Table#name()", "planner.Boundary",
+            "planner.DeploymentPlanner$Table#of()", "planner.Boundary",
+            "planner.DeploymentPlanner$Table#on()", "planner.Boundary",
+            "planner.DeploymentPlanner$Table#why()", "planner.Boundary",
+            // a class's properties its mapping maps (2026-12-22, PR #430's review): the columns DataCube offers of it
+            "planner.MappedProperties#of(com.legend.TypedQuery, java.lang.String, java.lang.String)", "planner.Boundary",
             "planner.IngestTopics#of(com.legend.compiler.element.ModelContext, java.lang.String)", "planner.Boundary",
             "planner.IngestTopics$Column#name()", "planner.Boundary",
             "planner.IngestTopics$Column#type()", "planner.Boundary",
@@ -1567,6 +1591,21 @@ final class ArchitectureTest {
             .check(CORE_AND_EDGE_CLASSES);
     }
 
+    /** The pooling library is one class's detail: another class that named it would be a second pool, or would tie its
+     *  callers to the library. The users are listed, so a rule that saw none of them fails too. */
+    @Test
+    void theConnectionPoolAloneReachesItsLibrary() {
+        java.util.Set<String> users = new java.util.TreeSet<>();
+        for (com.tngtech.archunit.core.domain.JavaClass c : CORE_AND_EDGE_CLASSES) {
+            if (c.getDirectDependenciesFromSelf().stream()
+                    .anyMatch(d -> d.getTargetClass().getPackageName().startsWith("org.apache.commons.pool2"))) {
+                users.add(c.getName().replaceFirst("\\$.*", ""));
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Set.of("com.legend.exec.ConnectionPool"), users,
+                "the classes that depend on Apache Commons Pool");
+    }
+
     /** The classes of a legacy mapping's expansion (the normalizer on demand, 2026-12-16; the census's list,
      *  docs/records/normalizer-on-demand-2026-12-16/ERRORS.md): MappingNormalizer's synthesis and what it calls. A
      *  nested class is its outer class's. */
@@ -1608,17 +1647,17 @@ final class ArchitectureTest {
             java.util.Map.entry("com.legend.normalizer.JoinChainEmission", java.util.Set.of(
                     // the view lift's (E.5) hop, with no mapping; a mapping's raises an IllegalStateException
                     "emitJoinChain")),
-            java.util.Map.entry("com.legend.normalizer.RelOpTranslator", java.util.Set.of(
-                    // the view lift's pipeline; a mapping's (PipelineView.expandsMapping) raises a gap or an
-                    // IllegalStateException there; gap: the same choice for a shape lite cannot translate, by the
-                    // caller's context (2026-12-17, the audit of PR #323, S1: the view lift keeps main's model error)
-                    "columnRead", "translate", "gap")),
-            java.util.Map.entry("com.legend.normalizer.ViewRelation", java.util.Set.of(
-                    // the view lift's
-                    "viewRelationExpr")),
+                    // (2026-12-21, the third audit of PR #386, S2: RelOpTranslator's columnRead, translate and gap
+                    // left this list. Since views follow the edition (2026-12-19) a shape the translator cannot write
+                    // is a gap of lite's in a view's lift as in a mapping's expansion (RelOpTranslator.gap), and the
+                    // translator raises no model error)
+                    // (2026-12-21, the third audit of PR #386, S1: ViewRelation's viewRelationExpr left this list. A
+                    // view's filter that reads a table the view does not join is the view's record's to find, before
+                    // the lift (compiler.element.ViewRecord), and the lift raises no model error of its own)
             java.util.Map.entry("com.legend.normalizer.M2mRouteGuards", java.util.Set.of(
-                    // shared with the record (MappingValidation), which refuses first
-                    "requireBenignRoute")),
+                    // the record's (MappingValidation); renamed 2026-12-22 from requireBenignRoute, a line's set followed
+                    // by the query whichever it is, so what is left to refuse is a set the mapping does not write
+                    "requireRoute")),
             java.util.Map.entry("com.legend.normalizer.UnionSynthesis", java.util.Set.of(
                     // shared with the record (MappingReferences), which calls it first; the expansion's caller
                     // raises an IllegalStateException

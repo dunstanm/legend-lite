@@ -1,0 +1,250 @@
+// What a project offers a grid (src/project-sources.ts), by legend-lite's own compiler: a data space's classes and a
+// deployment's tables, each opened as the query a saved query keeps -- printed, read back (saved-queries.ts) and planned
+// where it says it runs.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { lambda } from '../../pure-protocol/src/index.ts';
+import type { Query } from '../../query-store/src/wire.ts';
+import { deploymentFor, modelShelf, tableShelf, type Offer, type Shelf } from '../src/project-sources.ts';
+import type { LitePlanner } from '../src/lite-planner.ts';
+import type { ModelOptions } from '../src/planner.ts';
+import { savedQueryOpened, savedQueryRead, type DeploymentOf } from '../src/saved-queries.ts';
+import { sourceColumns } from '../src/source-columns.ts';
+import { plannerFor } from './catalog-builder.ts';
+
+const MODEL = `
+###Pure
+Enum t::Side { BUY, SELL }
+Class t::Order { id: String[1]; side: t::Side[1]; qty: Integer[0..1]; note: String[0..1]; fills: t::Fill[*]; }
+Class t::Fill { id: String[1]; }
+Class t::Book { name: String[1]; order: t::Order[0..1]; }
+Class <<temporal.businesstemporal>> t::Rated { firm: String[1]; }
+Class t::Rating extends t::Rated { grade: String[1]; }
+Class <<temporal.bitemporal>> t::Limit { amount: Integer[1]; }
+
+###Relational
+Database t::Topics
+(
+  Table "orders.v1" (ID VARCHAR(20) PRIMARY KEY, SIDE VARCHAR(4), QTY INTEGER)
+  Table "news.v1" (STORY VARCHAR(20) PRIMARY KEY)
+)
+Database t::Ref
+(
+  Table RATING (FIRM VARCHAR(20) PRIMARY KEY, GRADE VARCHAR(4), FROM_Z DATE, THRU_Z DATE,
+    milestoning ( business(BUS_FROM = FROM_Z, BUS_THRU = THRU_Z, INFINITY_DATE = %9999-12-31) ))
+  Table AMOUNT (AMOUNT INTEGER PRIMARY KEY, FROM_Z DATE, THRU_Z DATE, IN_Z TIMESTAMP, OUT_Z TIMESTAMP,
+    milestoning ( business(BUS_FROM = FROM_Z, BUS_THRU = THRU_Z, INFINITY_DATE = %9999-12-31),
+      processing(PROCESSING_IN = IN_Z, PROCESSING_OUT = OUT_Z, INFINITY_DATE = %9999-12-31T00:00:00) ))
+)
+Database t::DB ( include Ingest t::Feed )
+
+###Lakehouse
+Ingest t::Feed Delta<JSON>
+[
+  ORDERS( |#>{t::Topics."orders.v1"}# ) pk=[ ID ] writeMode=AppendOnly;
+]
+Ingest t::News Delta<JSON>
+[
+  'THE NEWS'( |#>{t::Topics."news.v1"}# ) pk=[ STORY ] writeMode=AppendOnly;
+]
+Deployment t::OnServer { deploys: [ t::Feed ]; sources: [ t::Brokers: [ t::Topics ] ]; live: t::Server keep [ appended: all ]; }
+Deployment t::InTheTab { deploys: [ t::Feed ]; sources: [ t::World: [ t::Topics ] ]; live: t::Tab keep [ appended: all ]; }
+
+###DataProduct
+DataProduct t::Orders
+{
+  title: 'Orders'
+  accessPoints: [
+    model Model { mapping: t::Mapping; } [
+    ],
+    tables [
+      all: LH(|#I{t::Feed.ORDERS}#),
+      bySide: LH({side: String[1], least: Integer[1]|#I{t::Feed.ORDERS}#->filter(r|($r.SIDE == $side) && ($r.QTY >= $least))}),
+      ofSides: LH({sides: String[*]|#I{t::Feed.ORDERS}#->filter(r|$r.SIDE->in($sides))})
+    ]
+  ]
+}
+
+###Mapping
+Mapping t::Mapping
+(
+  *t::Order: Relational { ~mainTable [t::DB] ORDERS
+    id: [t::DB] ORDERS.ID, side: EnumerationMapping Sides: [t::DB] ORDERS.SIDE, qty: [t::DB] ORDERS.QTY }
+  *t::Book: Relational { ~mainTable [t::DB] ORDERS order ( id: [t::DB] ORDERS.ID ) }
+  t::Side: EnumerationMapping Sides { BUY: ['BUY'], SELL: ['SELL'] }
+)
+Mapping t::RefMapping
+(
+  *t::Rating: Relational { ~mainTable [t::Ref] RATING firm: [t::Ref] RATING.FIRM, grade: [t::Ref] RATING.GRADE }
+  *t::Limit: Relational { ~mainTable [t::Ref] AMOUNT amount: [t::Ref] AMOUNT.AMOUNT }
+)
+
+###Connection
+RelationalDatabaseConnection t::Server
+{
+  store: t::DB; type: Deephaven;
+  specification: Deephaven { host: 'localhost'; port: 10000; useTls: false; };
+  auth: PreSharedKey { keyVaultReference: 'dh.psk'; };
+}
+RelationalDatabaseConnection t::Tab { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+RelationalDatabaseConnection t::Brokers
+{
+  store: t::Topics; type: Kafka; specification: Kafka { bootstrapServers: '127.0.0.1:19092'; }; auth: Test;
+}
+RelationalDatabaseConnection t::World { store: t::Topics; type: Simulated; specification: Simulated { world: 'market'; }; auth: Test; }
+
+###Runtime
+Runtime t::TabRuntime { mappings: [ t::Mapping ]; connections: [ t::DB: [ c: t::Tab ] ]; }
+Runtime t::RefRuntime { mappings: [ t::RefMapping ]; connections: [ t::Ref: [ c: t::Tab ] ]; }
+
+###DataSpace
+DataSpace t::space::Orders
+{
+  executionContexts: [ { name: 'model'; mappingProvider: t::Orders.model; } ];
+  defaultExecutionContext: 'model';
+}
+DataSpace t::Desk
+{
+  executionContexts:
+  [
+    { name: 'tab'; title: 'In this tab'; mappingProvider: t::Orders.model; defaultRuntime: t::TabRuntime; },
+    { name: 'ratings'; mapping: t::RefMapping; defaultRuntime: t::RefRuntime; }
+  ];
+  defaultExecutionContext: 'tab';
+  title: 'The desk';
+}
+`;
+
+const planner = plannerFor(MODEL, 't::TabRuntime');
+// a query is opened from the kinds of element it asks for, and nothing else of the project
+const reading = { elements: (model: string, kinds?: readonly string[]) => planner.modelElements(model, kinds), parse: (text: string) => planner.parse(text) };
+const models = async (): Promise<Shelf> => modelShelf(await reading.elements(MODEL), (...of) => planner.mapped(MODEL, ...of));
+const tables = async (): Promise<Shelf> => tableShelf(await reading.elements(MODEL), await planner.tables(MODEL));
+
+const named = (offers: readonly Offer[], name: string): Offer => {
+  const found = offers.find((o) => o.name === name);
+  assert.ok(found, name);
+  return found;
+};
+
+/** An offer as the record a saved query keeps of it. */
+async function record(offer: Offer, values: readonly string[] = []): Promise<Query> {
+  const { query, executionContext } = await offer.read(values, (text) => planner.parse(text));
+  return { id: offer.name, name: offer.name, groupId: 't', artifactId: 't', versionId: '1',
+    content: await planner.print(lambda([], query), 'standard'), executionContext };
+}
+
+/** The record opened as a page opens a saved query and planned where it runs: its place and its columns. */
+async function opened(q: Query, on?: DeploymentOf): Promise<{ place: string; columns: string[]; sql: string }> {
+  const at = (runtime: string, how: ModelOptions): LitePlanner => plannerFor(MODEL, runtime, how.mapping === undefined ? {} : { mapping: how.mapping });
+  const read = await savedQueryOpened(q, MODEL, reading, at, on);
+  const there = at(read.runtime, read.how);
+  const columns = await sourceColumns(there, read.source);
+  return { place: read.runtime, columns: columns.map((c) => `${c.name}:${c.type}`), sql: (await there.plan(lambda([], read.source))).sql };
+}
+
+describe('the models a project offers, each through a data space', () => {
+  it('a place each execution context, one that names no runtime said', async () => {
+    assert.deepEqual((await models()).places, [
+      { id: 't::space::Orders model', title: 't::space::Orders: model', why: 'it names no runtime' },
+      { id: 't::Desk tab', title: 'The desk: In this tab' },
+      { id: 't::Desk ratings', title: 'The desk: ratings' },
+    ]);
+  });
+
+  it('the classes the context maps, a data product\'s model among them; opened on its runtime, an enumeration a column', async () => {
+    const offers = (await models()).at('t::Desk tab');
+    assert.deepEqual(offers.map((o) => [o.name, o.of, o.kind]), [['Order', 't', 'class'], ['Book', 't', 'class']]);
+    const q = await record(named(offers, 'Order'));
+    assert.equal(q.content, '|t::Order.all()->project(~[id:x|$x.id, side:x|$x.side, qty:x|$x.qty])');
+    assert.deepEqual(q.executionContext, { _type: 'dataSpaceExecutionContext', dataSpacePath: 't::Desk', executionKey: 'tab' });
+    const at = await opened(q);
+    assert.deepEqual([at.place, at.columns], ['t::TabRuntime', ['id:String', 'side:String', 'qty:Integer']]);
+  });
+
+  it('a class opens on what its mapping maps of it, and one it maps nothing of that a grid shows is refused', async () => {
+    const offers = (await models()).at('t::Desk tab');
+    assert.doesNotMatch((await record(named(offers, 'Order'))).content, /note/);
+    await assert.rejects(record(named(offers, 'Book')), /^Error: t::Mapping maps no property of t::Book a grid can show$/);
+  });
+
+  it('a class that keeps versions asks for its dates, the latest offered', async () => {
+    const offers = (await models()).at('t::Desk ratings');
+    assert.deepEqual(named(offers, 'Rating').asks, [{ name: 'business date', type: 'Date', value: '%latest' }]);
+    assert.deepEqual(named(offers, 'Limit').asks.map((a) => a.name), ['processing date', 'business date']);
+    const q = await record(named(offers, 'Rating'), ['2026-12-22']);
+    assert.match(q.content, /^\|t::Rating\.all\(%2026-12-22\)->project/);
+    assert.match((await opened(q)).sql, /2026-12-22/);
+    await opened(await record(named(offers, 'Limit'), ['%latest', '%latest']));
+    await assert.rejects(record(named(offers, 'Rating'), [' ']), /business date needs a value/);
+  });
+});
+
+describe('the tables a project offers, each on a deployment', () => {
+  it('a place each deployment, offering what it loads, and what none loads with why', async () => {
+    const shelf = await tables();
+    assert.deepEqual(shelf.places.map((p) => p.id), ['t::OnServer', 't::InTheTab']);
+    assert.deepEqual(shelf.at('t::InTheTab').map((o) => [o.of, o.name, o.kind, o.why]), [
+      ['t::Feed', 'ORDERS', 'dataset', undefined],
+      ['t::News', 'THE NEWS', 'dataset', 'no deployment loads it'],
+      ['t::Orders', 'all', 'access point', undefined],
+      ['t::Orders', 'bySide', 'access point', undefined],
+      ['t::Orders', 'ofSides', 'access point', undefined],
+    ]);
+    assert.deepEqual(shelf.at(undefined).map((o) => o.name), ['THE NEWS'], 'before a deployment is chosen');
+  });
+
+  it('opened on its deployment: a dataset, and an access point with its values', async () => {
+    const offers = (await tables()).at('t::OnServer');
+    const orders = await record(named(offers, 'ORDERS'));
+    assert.equal(orders.content, '|#I{t::Feed.ORDERS}#');
+    assert.deepEqual(orders.executionContext, { _type: 'ingestExecutionContext', ingestDefinitionPath: 't::Feed', dataSet: 'ORDERS' });
+    assert.deepEqual(named(offers, 'bySide').asks.map((a) => `${a.name} ${a.type}`), ['side String', 'least Integer']);
+    const bySide = await record(named(offers, 'bySide'), ["it's", ' 10 ']);
+    assert.equal(bySide.content, "|#P{t::Orders.bySide('it\\'s', 10)}#");
+    assert.deepEqual(bySide.executionContext, { _type: 'dataProductLakehouseAccessExecutionContext', dataProductPath: 't::Orders', accessGroupId: 'tables', accessPointId: 'bySide' });
+    for (const on of ['t::OnServer', 't::InTheTab']) {
+      for (const q of [orders, bySide]) {
+        assert.deepEqual(await opened(q, () => Promise.resolve(on)).then((o) => [o.place, o.columns]),
+          [on, ['ID:String', 'SIDE:String', 'QTY:Integer']], `${q.content} on ${on}`);
+      }
+    }
+  });
+
+  it('a saved query over a table is refused by a host that reads no deployment', async () => {
+    const q = await record(named((await tables()).at('t::OnServer'), 'all'));
+    await assert.rejects(savedQueryRead(q, MODEL, reading),
+      /^Error: the query reads the access point all of t::Orders, which is read on a deployment that loads it: this host reads none$/);
+  });
+
+  it('a parameter\'s saved value reaches an access point\'s values', async () => {
+    const q: Query = {
+      ...await record(named((await tables()).at('t::OnServer'), 'bySide'), ['BUY', '1']),
+      content: '{side: String[1]|#P{t::Orders.bySide($side, 1)}#}', defaultParameterValues: [{ name: 'side', content: "'SELL'" }],
+    };
+    assert.match((await opened(q, () => Promise.resolve('t::InTheTab'))).sql, /SELL/);
+    const inAList = { ...q, content: "{side: String[1]|#P{t::Orders.ofSides([$side, 'BUY'])}#}" };
+    assert.match((await opened(inAList, () => Promise.resolve('t::InTheTab'))).sql, /'SELL'.*'BUY'/s);
+  });
+});
+
+describe('the deployment a query over a table runs on', () => {
+  const orders = { of: 't::Feed', name: 'ORDERS', accessPoint: false };
+
+  it('the one that loads it; of several, the one chosen; none, why', async () => {
+    const all = await planner.tables(MODEL);
+    const asked: (readonly string[])[] = [];
+    const choose = (on: readonly string[]): Promise<string | undefined> => { asked.push(on); return Promise.resolve(on[1]); };
+    assert.equal(await deploymentFor(orders, all, choose), 't::InTheTab');
+    assert.deepEqual(asked, [['t::OnServer', 't::InTheTab']]);
+    const one = all.map((t) => ({ ...t, on: t.on.slice(0, 1) }));
+    assert.equal(await deploymentFor(orders, one, choose), 't::OnServer', 'nothing to choose');
+    assert.equal(asked.length, 1);
+    await assert.rejects(deploymentFor(orders, all, () => Promise.resolve(undefined)), /no deployment was chosen to read the dataset ORDERS of t::Feed on/);
+    await assert.rejects(deploymentFor({ ...orders, of: 't::News', name: 'THE NEWS' }, all, choose),
+      /the dataset THE NEWS of t::News cannot be read: no deployment loads it/);
+    await assert.rejects(deploymentFor({ ...orders, name: 'GONE' }, all, choose), /its project has no dataset GONE of t::Feed/);
+  });
+});

@@ -7,15 +7,16 @@ import { before, describe, it } from 'node:test';
 
 import { arrowIpcEnd, arrowIpcStream } from '../src/arrow-ipc.ts';
 import { DuckDbEngine, type ArrowishConnection } from '../src/duckdb.ts';
-import { startNodeDuckDb } from '../src/node-require.ts';
+import { startNodeDuckDb } from './node-database.ts';
 import { inRun } from '../src/run-frame.ts';
 import { runfilesFromEnv } from '../../tools/js/runfiles.mts';
+import { loadPlanner } from './planner.ts';
 import { asTest, unplanned } from './unplanned.ts';
 
 let engine: DuckDbEngine;
 
 before(async () => {
-  const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'));
+  const db = await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), await loadPlanner());
   engine = new DuckDbEngine(db.connect() as ArrowishConnection);
 });
 
@@ -72,6 +73,14 @@ describe('rows a page makes, as Arrow', () => {
       [0, null, 1], [null, '-1', '-2'], ['a', 'b', null], ['00', null, '02'], [null, true, false],
       ['2024-10-04', '2024-10-05', null],
     ]);
+  });
+
+  it('truths that are null in every row: NULLs a BOOLEAN takes', async () => {
+    await asTest(engine).run(unplanned('CREATE TABLE made_unknown (n INTEGER, ok BOOLEAN)'), 0);
+    await asTest(engine).exclusive((held) => held.insertArrow(arrowIpcStream(2, { n: { integers: (i) => i }, ok: { truths: () => null } }), { table: 'made_none' }, true));
+    await asTest(engine).run(unplanned('INSERT INTO made_unknown SELECT * FROM made_none'), 0);
+    const rows = await asTest(engine).run(unplanned('SELECT n, ok FROM made_unknown ORDER BY n'), 0);
+    assert.deepEqual(rows.columns.map((c) => c.values), [[0, 1], [null, null]]);
   });
 
   it('a value outside its kind is refused, by its row', () => {

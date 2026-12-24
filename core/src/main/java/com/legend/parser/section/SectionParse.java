@@ -16,10 +16,19 @@ final class SectionParse {
     /** {@code Kind [decorations] qn} — the shared declaration head. */
     record Head(int declStart, TokenStreamCursor.Decorations dec,
                 String pkg, String name) {
+        String qualifiedName() {
+            return pkg.isEmpty() ? name : pkg + "::" + name;
+        }
     }
 
     static Head head(TokenStreamCursor c, String expectedKind) {
         return head(c, expectedKind, false);
+    }
+
+    /** The keyword of the element at the cursor, past the documentation before it: what a section of several kinds
+     *  chooses its reader by. */
+    static String kind(TokenStreamCursor c) {
+        return c.peek() == TokenType.DOC_STRING ? c.peekText(1) : c.safeText();
     }
 
     /** The section-element head. {@code admitsDocumentation}: the engine's

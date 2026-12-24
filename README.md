@@ -306,11 +306,25 @@ bazel build //core:server_folder         # what ships: bazel-bin/core/server_fol
 
 The folder holds `server_deploy.jar` and DuckDB's native library beside it: `java -jar server_deploy.jar` finds the
 library there. The jar moved alone reads DuckDB only where `--duckdb-library FILE` names the library.
+On Windows, start it as `bazel run` does, with each thread's stack committed as it starts:
+`java -XX:+UnlockDiagnosticVMOptions -XX:+AlwaysPreTouchStacks -jar server_deploy.jar` (why: `WINDOWS_STACK_FLAGS` in
+`tools/java/defs.bzl`). Started there without them, it refuses to start and names them.
 
 The server starts on **port 8080**. Point any legend-engine client (DataCube, for one) at `http://localhost:8080`.
 It listens on the loopback interface only and serves pages from loopback origins (any port); set
 `LEGEND_LITE_ALLOWED_ORIGINS` (comma-separated exact origins) to serve another page, and `LEGEND_LITE_BIND` to listen
 on another address. A request whose `Origin` is not allowed is refused with 403.
+
+**Load a delivery's files** as an ingest's next batch, on a deployment's history target (DuckDB, Postgres or Snowflake):
+
+```bash
+java -jar server_deploy.jar load --model my-model --deployment trades::OnPostgres --ingest trades::Trades \
+  --file TRADES=trades.csv
+```
+
+`java -jar server_deploy.jar load --help` says the rest: a delivery's id, a snapshot that may have no rows, how a load
+signs in, what it answers. Snowflake's JDBC driver is not in the jar: with it, a load is
+`java -cp server_deploy.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...`.
 
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who

@@ -411,8 +411,18 @@ _NEXT_LINK_FILE = "src/share/link-%s.ts" % _NEXT_LINK_VERSION
 _EXTRA_ENV = {
     "warehouse-session-http": {"SQLAPI_PAGE": "$(rlocationpath //warehouse:sqlapi_page_dir)"},
     "desk-model": {
+        "DESK_PAGE": "$(rlocationpath demo/deephaven/market/trading-desk.page.json)",
         "ENVIRONMENTS_PURE": "$(rlocationpath demo/deephaven/market/environments.pure)",
         "MARKET_PURE": "$(rlocationpath demo/deephaven/market/market.pure)",
+        "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
+    },
+    # the swaps desk's project -- the one trading model, the pricing library beside it, the desk's own and its
+    # environment -- and its saved page
+    "swaps-desk": {
+        "PRICING_LIBRARY": "$(rlocationpath //projects:pricing_library)",
+        "SWAPS_ENVIRONMENTS": "$(rlocationpath demo/swaps/environments.pure)",
+        "SWAPS_PAGE": "$(rlocationpath demo/swaps/swaps-desk.page.json)",
+        "SWAPS_PURE": "$(rlocationpath demo/swaps/swaps.pure)",
         "TRADING_MODEL": "$(rlocationpath //scripts/corpus:trading_model)",
     },
     # the door's protocol, the world through it, and the desk model's topics (docs/DESK_DATA_ROADMAP_2026_10_29.md B1)
@@ -496,6 +506,8 @@ _DUCKDB_USERS = [
     "timeseries-ts-parity",
     # the timeseries over the trading model's classes, its rows the markets sample's (2026-10-27, Phase 6)
     "stress-markets",
+    # the swaps desk, its swaps priced and its screens' queries run (demo/swaps)
+    "swaps-desk",
     # the Pure library spike: one function of each family against today's writer (2026-10-27)
     "pure-library-spike",
     "timeseries-view-dom",
@@ -553,15 +565,27 @@ _EXTRA_DATA = {
         "//studio:src",
     ],
     "warehouse-session-http": ["//warehouse:sqlapi_page_dir"],
-    # the trading desk's three model files' sources -- the corpus, the desk's own, the connections' writer -- and the
-    # screens that name its functions, with the page's writers they import (:src: the generated list follows a test's
-    # imports under src/ only, not through demo/)
+    # the trading desk's three model files' sources -- the corpus, the desk's own, its environments -- and its saved page,
+    # which names the model's functions
     "desk-model": [
         "demo/deephaven/market/environments.pure",
         "demo/deephaven/market/market.pure",
         "demo/deephaven/market/model.ts",
-        "demo/deephaven/market/screens.ts",
+        "demo/deephaven/market/trading-desk.page.json",
+        "demo/market-sim/tables.ts",
+        "test/desk-file.ts",
+        "//scripts/corpus:trading_model",
+    ],
+    # the swaps desk run whole: its project, its simulated systems and what lands them (demo/swaps)
+    "swaps-desk": [
+        "demo/swaps/environments.pure",
+        "demo/swaps/swaps-desk.page.json",
+        "demo/swaps/swaps.pure",
+        "test/desk-file.ts",
+        ":market_sim",
         ":src",
+        ":swaps_desk",
+        "//projects:pricing_library",
         "//scripts/corpus:trading_model",
     ],
     # the door and its feed, the world's tables and the desk's model (B1)
@@ -690,6 +714,7 @@ _WASM_TESTS = [
     "cube-page-shell",
     "one-api-gestures",
     "stress-markets",
+    "swaps-desk",
     "pure-library-spike",
     "timeseries-view-dom",
     "calc-fix",
@@ -698,6 +723,8 @@ _WASM_TESTS = [
     "infer",
     "offer-facts",
     "upload",
+    # its database is set up by the planner, as every test's is (test/host/node.ts, 2026-12-20, #405)
+    "duckdb",
     "treeview",
     "type-columns",
     "adhoc-query",
@@ -716,6 +743,8 @@ _WASM_TESTS = [
     "json-shape",
     "column-editor",
     "saved-queries",
+    # what a project offers a grid: a data space's classes and a deployment's tables, each planned where it runs
+    "project-sources",
     # the value list's question and a date range's ends, as the compiler prints them (docs/DATACUBE_BI_EXCEL_PARITY_2026_10_24.md P2)
     "value-filter",
     # a page's model: classes over relation functions, related by a ModelJoin (docs/DATACUBE_MODEL_DESIGN_2026_10_10.md §11)
@@ -832,8 +861,9 @@ _LARGE_TESTS = [
     ) + (
         ["test/catalog-builder.ts", "test/lite-compiler.ts"] if t[len("test/"):-len(".test.ts")] in _WASM_TESTS else []
     ) + (
-        # the test's host (package.json "imports", #test-host): in Node, the module in-thread and DuckDB-WASM
-        ["test/host/node.ts"] if t[len("test/"):-len(".test.ts")] in _WASM_TESTS + _DUCKDB_USERS else []
+        # the test's host (package.json "imports", #test-host): in Node, the module in-thread and DuckDB-WASM, its
+        # database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        ["test/host/node.ts", "//engine-client:node_database"] if t[len("test/"):-len(".test.ts")] in _WASM_TESTS + _DUCKDB_USERS else []
     ),
     entry_point = t,
     env = _EXTRA_ENV.get(t[len("test/"):-len(".test.ts")], {}) | ({
@@ -1035,6 +1065,9 @@ _HEADLESS_LEFT_OUT = {
     "planner-http": "the remote planner's HTTP",
     "lite-server": "legend-lite's server's worker, over HTTP",
     "warehouse-session-http": "the warehouse sign-in's HTTP",
+    # the source picker's Models and Tables, the tab's: a project's tables are listed by the tab's compiler module, and
+    # the headless host shows no picker (2026-12-22, step 1 of docs/designs/2026-12-22-lakehouse-end-to-end.md)
+    "project-sources": "a project's tables, listed by the tab's compiler module",
     # the chart renderer (ECharts) draws on a DOM canvas: a screen test, though it imports no jsdom itself
     "chart-echarts": "ECharts draws on a DOM canvas",
     "chart-kinds": "ECharts draws on a DOM canvas",
@@ -1144,6 +1177,12 @@ filegroup(
     srcs = glob(["demo/market-sim/*.ts"]),
 )
 
+# THE SWAPS DESK IN THE TAB (demo/swaps): its simulated systems, and what lands and prices them
+filegroup(
+    name = "swaps_desk",
+    srcs = glob(["demo/swaps/*.ts"]),
+)
+
 node_test(
     name = "market_sim_test",
     size = "small",
@@ -1172,6 +1211,8 @@ node_test(
         "//engine-client:unplanned",
         "test/catalog-builder.ts",
         "test/host/node.ts",
+        # the database test/host/node.ts starts, set up as the tab's (2026-12-20)
+        "//engine-client:node_database",
         "test/lite-compiler.ts",
     ],
     entry_point = "test/timeseries-sql.measure.ts",
@@ -1196,6 +1237,8 @@ node_test(
         "//engine-client:unplanned",
         "test/catalog-builder.ts",
         "test/host/node.ts",
+        # the database test/host/node.ts starts, set up as the tab's (2026-12-20)
+        "//engine-client:node_database",
         "test/lite-compiler.ts",
     ],
     env = {
@@ -1570,6 +1613,8 @@ js_run_binary(
     srcs = [
         ":import_scan",
         ":import_scan_list",
+        # its "imports" (#test-host), which the generator follows as Node does (2026-12-20, #405)
+        "package.json",
     ],
     outs = ["test_imports_generated.bzl"],
     args = [
@@ -1706,6 +1751,8 @@ node_test(
         # Node's host (node-require.ts): :src reaches the run side through the doors alone (2026-11-15, the C5-T last
         # round's T1), and a test starts DuckDB on Node itself
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:unplanned",
         "test/wasm-differential/cases.ts",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
@@ -1726,6 +1773,8 @@ node_test(
         # Node's host (node-require.ts): :src reaches the run side through the doors alone (2026-11-15, the C5-T last
         # round's T1), and a test starts DuckDB on Node itself
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:unplanned",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
         ":node_modules/jsdom",
@@ -1745,6 +1794,8 @@ node_test(
         # Node's host (node-require.ts): :src reaches the run side through the doors alone (2026-11-15, the C5-T last
         # round's T1), and a test starts DuckDB on Node itself
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
         ":node_modules/jsdom",
         ":src",
@@ -1765,6 +1816,8 @@ node_test(
         "test/typed-values/typed-values.ts",
         # Node's host (node-require.ts), as pivot_rows_test's (2026-11-15, the C5-T last round's T1)
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:unplanned",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
         ":node_modules/jsdom",
@@ -1783,6 +1836,8 @@ node_test(
         "test/typed-values/typed-values.ts",
         # Node's host (node-require.ts), as pivot_rows_test's (2026-11-15, the C5-T last round's T1)
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:unplanned",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
         ":node_modules/jsdom",
@@ -1801,6 +1856,8 @@ node_test(
         "test/typed-values/typed-values.ts",
         # Node's host (node-require.ts), as pivot_rows_test's (2026-11-15, the C5-T last round's T1)
         "//engine-client:node_host",
+        # its database set up as the tab's (engine-client's test/node-database.ts, 2026-12-20)
+        "//engine-client:node_database",
         "//engine-client:unplanned",
         "//engine-client:node_modules/@duckdb/duckdb-wasm",
         ":node_modules/jsdom",
@@ -2035,6 +2092,8 @@ node_test(
     data = [
         "//engine-client:unplanned",
         "test/host/node.ts",
+        # the database test/host/node.ts starts, set up as the tab's (2026-12-20)
+        "//engine-client:node_database",
         "test/python-engine/execute.test.ts",
         ":dist",
         ":engine_fixture",
@@ -2357,8 +2416,8 @@ copy_to_directory(
         "legend-art/fonts/roboto-latin-ext-700-normal.woff2",
         "legend-art/fonts/LICENSE-roboto.txt",
         "engine-client/duckdb-extensions/**",
-        "**/dist/duckdb-eh.wasm",
-        "**/dist/duckdb-browser-eh.worker.js",
+        "**/dist/duckdb-base.wasm",
+        "**/dist/duckdb-browser-base.worker.js",
         "wasm/planner/classes.wasm",
         "wasm/planner/wasm-gc-module-runtime.js",
         "sdlc-server/page/classes.wasm",
@@ -2499,12 +2558,36 @@ copy_file(
     out = "demo/releases/trader-screens/market.pure",
 )
 
+# the desk's page, a saved one (File ▸ Export Page File…), beside its project's files (demo/live-desk.ts reads it)
+copy_file(
+    name = "site_desk_page",
+    src = "demo/deephaven/market/trading-desk.page.json",
+    out = "demo/releases/trader-screens/trading-desk.page.json",
+)
+
 # the desk's environments: its data space's contexts, the tab's DuckDB and a Deephaven server on this machine
 # (docs/ONE_CONNECTION_DESK_2026_10_28.md D2)
 copy_file(
     name = "site_environments",
     src = "demo/deephaven/market/environments.pure",
     out = "demo/releases/trader-screens/environments.pure",
+)
+
+# THE SWAPS DESK'S PROJECT (demo/swaps/model.ts), a version the site releases: the one trading model (the markets
+# project's copy, as above), the pricing library, the desk's own model and its environment -- and the desk's saved page
+copy_to_directory(
+    name = "swaps_project",
+    srcs = [
+        "demo/swaps/environments.pure",
+        "demo/swaps/swaps-desk.page.json",
+        "demo/swaps/swaps.pure",
+        "//projects:pricing_library",
+    ],
+    out = "demo/releases/swaps-desk",
+    root_paths = [
+        "datacube/demo/swaps",
+        "projects",
+    ],
 )
 
 # Everything a browser fetches: pages, styles, models, bundles, runtimes.
@@ -2522,8 +2605,10 @@ filegroup(
         ":markets_project",
         ":planner_worker",
         ":projects",
+        ":site_desk_page",
         ":site_environments",
         ":site_market_model",
+        ":swaps_project",
         ":vendor",
         ":widget",
         ":widget_loader",
@@ -2651,9 +2736,11 @@ node_test(
 # (the same scripts; as tests they drive the Chromium Bazel fetches, by hand Playwright's own, installed once with
 # :install_browser). Several need a live engine as well (the script says which) and are tools only.
 _HARNESS_HELPERS = [
-    # the trading desk's tabs' checks: the desk in the tab's (verify-live-desk), and a Deephaven server's desk's
+    # the trading desk's checks, its models and tables opened from the source picker and its tabs: the desk in the tab's
+    # (verify-live-desk), and a Deephaven server's desk's
     # (deephaven_desk_test, on main from phase 4's fourth unit of
     # docs/designs/2026-12-18-deephaven-landing-phase-4.md)
+    "demo/desk-sources.mjs",
     "demo/desk-tabs.mjs",
     "demo/engine-cases.mjs",
     # the one module every harness shares: its server, the site root, outputs and temp paths, checks (P4-01)
@@ -2696,15 +2783,38 @@ _HARNESSES = [
     "verify-real-data",
     "verify-remote",
     "verify-smoke",
+    "verify-swaps-desk",
     "verify-upload",
     "verify-wasm-browser",
 ]
 
-# the harnesses that start DuckDB in Node (engine-client's startNodeDuckDb)
-_NODE_DUCKDB_HARNESSES = [
+# the harnesses that start DuckDB in Node: to have DuckDB write a fixture (engine-client's startPlainNodeDuckDb), or to
+# run lite's SQL on a database set up as the tab's (engine-client's test helper startNodeDuckDb, which a harness takes as
+# a test does: #405's audit 4, 2026-12-20; tools/guards/PlannedSqlTest.NODE_OPENS)
+_NODE_DUCKDB_FIXTURE_HARNESSES = [
     "verify-real-data",
     "verify-remote",
 ]
+
+_NODE_DUCKDB_LITE_HARNESSES = [
+    "torture",
+    "verify-engine-differential",
+]
+
+_NODE_DUCKDB_HARNESSES = _NODE_DUCKDB_FIXTURE_HARNESSES + _NODE_DUCKDB_LITE_HARNESSES
+
+# THE HARNESSES THAT DRIVE LEGEND-ENGINE'S API, each importing its files itself: torture legend-engine's planner
+# (UpstreamPlanner, DataCube's compat entry), the others its executor (LegendEngineExecutor, the edge). :src carries
+# none of the layered files, so each takes its own (2026-12-21, #405's audit 5, S1: the four stopped at
+# ERR_MODULE_NOT_FOUND before running a line, unseen since :tools_build_test only builds them)
+_HARNESS_EDGE = {
+    "torture": [":edge_entry"],
+    "verify-calc-vocabulary": ["//engine-client:edge"],
+    "verify-engine": ["//engine-client:edge"],
+    "verify-engine-differential": ["//engine-client:edge"],
+}
+
+[fail("_HARNESS_EDGE names %s, which is no harness" % h) for h in _HARNESS_EDGE if h not in _HARNESSES]
 
 # THE MECHANICAL HARNESSES AS TESTS (Bazel workplan P4-02): each against the pinned Chromium, with a result and a
 # timeout; no fixed sleep in any of them (G-11). run-stress is the long one.
@@ -2724,6 +2834,9 @@ _BROWSER_TESTS = {
     # L3-L4): its ten tabs drawn and ticking, nothing asked of the network
     "verify-live-desk": "large",
     "verify-page": "large",
+    # the swaps desk on DataCube's static site, its swaps priced in the tab's own DuckDB (demo/swaps): its five tabs drawn
+    # and moving, and the trading desk opened beside it
+    "verify-swaps-desk": "large",
     "verify-upload": "large",
     "verify-wasm-browser": "large",
 }
@@ -2756,9 +2869,13 @@ _TIMED_BROWSER_TESTS = ["verify-layout"]
         # it imports pinned-chromium.mjs first, a no-op under bazel run
         ["//tools/browser:pinned_chromium"] if h in ["tour", "verify-smoke", "verify-remote", "verify-real-data", "verify-features"] or h in _BROWSER_TESTS else []
     ) + (
-        # DuckDB in Node builds their fixture, its extensions the pinned ones (as node_test gives a test that takes it)
+        # DuckDB in Node builds their fixture or runs lite's SQL, its extensions the pinned ones (as node_test gives a test
+        # that takes it)
         ["//engine-client:duckdb_extensions"] if h in _NODE_DUCKDB_HARNESSES else []
-    ),
+    ) + (
+        # the database set up as the tab's, by the planner: engine-client's test helper, so the harness is testonly
+        ["//engine-client:node_database"] if h in _NODE_DUCKDB_LITE_HARNESSES else []
+    ) + _HARNESS_EDGE.get(h, []),
     entry_point = "demo/" + h + ".mjs",
     env = {} if h == "make-sample" else _SITE_ENV | ({"SAVED_QUERIES": "$(rlocationpaths //fixtures/saved-queries:records)"} if h == "verify-features" else {}) | (
         {"DUCKDB_EXTENSIONS": "$(rlocationpaths //engine-client:duckdb_extensions)"} if h in _NODE_DUCKDB_HARNESSES else {}
@@ -2771,6 +2888,7 @@ _TIMED_BROWSER_TESTS = ["verify-layout"]
     # hand tools, run by a person: manual (2026-10-07, PHASE_8.md Gen-5); CI runs the harnesses as the tests below,
     # and :tools_build_test keeps these compiling
     tags = ["manual"],
+    testonly = h in _NODE_DUCKDB_LITE_HARNESSES,
 ) for h in _HARNESSES]
 
 # THE SMOKE HARNESS AS A TEST (Bazel workplan P1-14, the pilot): against the Chromium Bazel fetched
@@ -3226,6 +3344,8 @@ node_test(
         "test/catalog-builder.ts",
         "test/deephaven/door/check.groovy",
         "test/host/node.ts",
+        # the database test/host/node.ts starts, set up as the tab's (2026-12-20)
+        "//engine-client:node_database",
         "test/lite-compiler.ts",
         "//core:deephaven_loader",
         ":deephaven_fixture",

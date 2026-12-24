@@ -25,8 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * AN INGEST'S PLANS, ON DUCKDB (docs/DESK_DATA_ROADMAP_2026_10_29.md C0, the user's go of 2026-11-14): a dataset's
  * landing planned once from its declaration -- the table made empty as declared, each batch put in by the dataset's
  * write mode from the relation the host attaches by name, its retention kept by arrival at a tenth of it -- each a
- * HOST_SESSION load that survives its JSON and runs on DuckDB as planned. A time retention, a table no ingest makes, a
- * table no Database declares, are refused by name.
+ * HOST_SESSION load that survives its JSON and runs on DuckDB as planned. A time retention, a partition that is no part
+ * of its dataset's key, a table no ingest makes, a table no Database declares, are refused by name.
  */
 class DuckDbIngestPlansTest {
 
@@ -198,11 +198,93 @@ class DuckDbIngestPlansTest {
         }
     }
 
+    /** A partitioned dataset's snapshot is the whole set of the partitions it has rows in and says nothing of the
+     *  others, an appended one's partition a null too. */
+    @Test
+    void aPartitionedSnapshotReplacesItsPartitions() throws Exception {
+        String model = MODEL.replace("HELD( ID: Varchar(8)[1], QTY: Double ) pk=[ ID ]",
+                "HELD( ID: Varchar(8)[1], DAY: StrictDate, QTY: Double ) pk=[ ID, DAY ] ingestPartitionColumns=[ DAY ]")
+                .replace("MARKS( ID: Varchar(8)[1], PX: Double ) pk=[ ID ]",
+                        "MARKS( ID: Varchar(8)[1], DAY: StrictDate, PX: Double ) pk=[ ID ] ingestPartitionColumns=[ DAY ]");
+        IngestPlanner.Plans held = plans(model, "HELD");
+        IngestPlanner.Plans marks = plans(model, "MARKS");
+        String keyed = "SELECT DAY || ' ' || ID || ' ' || QTY || ' ' || LAKE_IN_ID FROM HELD ORDER BY 1";
+        String appended = "SELECT coalesce(CAST(DAY AS VARCHAR), 'none') || ' ' || ID || ' ' || PX FROM MARKS ORDER BY 1";
+        try (Sessions.Session c = TestBackends.of(ConnectionDefinition.DatabaseType.DuckDB).openSession();
+                Fixture st = Fixture.on(c)) {
+            run(st, held.make(), null);
+            run(st, held.land(), "SELECT * FROM (VALUES ('A', DATE '2026-12-21', 1.0), ('B', DATE '2026-12-21', 2.0))"
+                    + " t(ID, DAY, QTY)");
+            run(st, held.land(), "SELECT * FROM (VALUES ('A', DATE '2026-12-22', 3.0)) t(ID, DAY, QTY)");
+            assertEquals(List.of("2026-12-21 A 1.0 1", "2026-12-21 B 2.0 1", "2026-12-22 A 3.0 2"), rows(st, keyed));
+            run(st, held.land(), "SELECT * FROM (VALUES ('B', DATE '2026-12-21', 4.0)) t(ID, DAY, QTY)");
+            assertEquals(List.of("2026-12-21 B 4.0 3", "2026-12-22 A 3.0 2"), rows(st, keyed));
+            run(st, held.land(), "SELECT * FROM (VALUES ('B', DATE '2026-12-21', 4.0)) t(ID, DAY, QTY) WHERE false");
+            assertEquals(List.of("2026-12-21 B 4.0 3", "2026-12-22 A 3.0 2"), rows(st, keyed), "it has no partition");
+
+            run(st, marks.make(), null);
+            run(st, marks.land(), "SELECT * FROM (VALUES ('A', DATE '2026-12-21', 1.0), ('B', NULL, 2.0)) t(ID, DAY, PX)");
+            run(st, marks.land(), "SELECT * FROM (VALUES ('C', NULL, 3.0)) t(ID, DAY, PX)");
+            assertEquals(List.of("2026-12-21 A 1.0", "none C 3.0"), rows(st, appended));
+        }
+    }
+
+    /** A query on a deployment, by its name where a runtime's stands: run on its live target's database, over the rows
+     *  its ingests' plans landed there. */
+    @Test
+    void aQueryOnADeploymentReadsTheRowsItLoaded() throws Exception {
+        String model = MODEL + """
+                ###Connection
+                RelationalDatabaseConnection t::InTab { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                RelationalDatabaseConnection t::World
+                {
+                  store: t::DB; type: Simulated; specification: Simulated { world: 'market'; }; auth: Test;
+                }
+
+                ###Lakehouse
+                Deployment t::Morning
+                {
+                  deploys: [ t::Book ];
+                  sources: [ t::World: [ t::StartOfDay ] ];
+                  live: t::InTab keep [ appended: all, milestoned: current ];
+                }
+
+                ###DataProduct
+                DataProduct t::Book
+                {
+                  accessPoints: [
+                    g [
+                      above: LH(qty: Float[1]|#>{t::DB.HELD}#->latest()->filter(r|$r.QTY > $qty)->select(~[ID, QTY]))
+                    ]
+                  ]
+                }
+                """;
+        IngestPlanner.Plans held = IngestPlanner.plans(new DuckDb(), DatabaseType.DuckDB, new LoadPlanner.DeclaredTable(
+                com.legend.Compiler.compileModel(model), "t::DB", "default", "HELD"), "batch", "t::Morning");
+        try (Sessions.Session c = TestBackends.of(ConnectionDefinition.DatabaseType.DuckDB).openSession();
+                Fixture st = Fixture.on(c)) {
+            run(st, held.make(), null);
+            run(st, held.land(), "SELECT * FROM (VALUES ('A', 1.0), ('B', 2.0), ('C', 3.0)) t(ID, QTY)");
+            assertEquals(List.of(List.of("B", 2.0), List.of("C", 3.0)), com.legend.testing.Lean.run(model,
+                    "|#P{t::Book.above(1.5)}#->sort(~ID->ascending())", "t::Morning", c).rows());
+            assertEquals(List.of(List.of(3L)), com.legend.testing.Lean.run(model, "|#I{t::StartOfDay.HELD}#->size()",
+                    "t::Morning", c).rows());
+        }
+    }
+
     @Test
     void whatAHostTableCannotLandIsRefusedByName() {
         var time = assertThrows(IllegalArgumentException.class, () -> plans(
                 MODEL.replace("retention=LastRows(20)", "retention=Last('PT30S')"), "PRINTS"));
         assertTrue(time.getMessage().contains("keeps Last('PT30S'), which reads when each row arrived"), time.getMessage());
+        var parts = assertThrows(IllegalArgumentException.class, () -> plans(MODEL.replace(
+                "pk=[ ID ] writeMode=BatchMilestoned;\n  MARKS", "pk=[ ID ] writeMode=BatchMilestoned"
+                        + " ingestPartitionColumns=[ QTY ];\n  MARKS"), "HELD"));
+        assertTrue(parts.getMessage().contains("the ingest t::StartOfDay's dataset HELD is partitioned by [QTY]"
+                + " (ingestPartitionColumns), which its key [ID] does not hold"), parts.getMessage());
+        var beside = assertThrows(IllegalArgumentException.class, () -> plans(MODEL.replace(", GONE: Boolean", ""), "NAMES"));
+        assertTrue(beside.getMessage().contains("the ingest t::Masters's dataset NAMES has no column 'GONE', the field its"
+                + " ingest's delete indicator reads"), beside.getMessage());
         var own = assertThrows(IllegalArgumentException.class, () -> plans(MODEL, "OWN"));
         assertTrue(own.getMessage().contains("is the Database t::DB's own, not an ingest's dataset"), own.getMessage());
         var none = assertThrows(IllegalArgumentException.class, () -> plans(MODEL, "NOPE"));

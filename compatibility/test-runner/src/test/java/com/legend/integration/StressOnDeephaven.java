@@ -13,8 +13,6 @@ import com.legend.model.RelationalDataType;
 import com.legend.model.RuntimeDefinition;
 import com.legend.model.ServiceDefinition;
 import com.legend.protocol.Protocol;
-import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.setup.CsvSeed;
@@ -112,15 +110,10 @@ final class StressOnDeephaven {
                             }
                             expected.add(ef.data());
                         }
-                        List<ValueSpecification> statements = new ArrayList<>();
-                        if (test.parameters() != null) {
-                            for (Protocol.PServiceTestSuite.PSuiteParam p : test.parameters()) {
-                                statements.add(new AppliedFunction("letFunction", List.of(new CString(p.name()), p.value())));
-                            }
-                        }
-                        statements.addAll(body(svc.functionBody()));
                         com.legend.plan.QueryPlan plan;
                         try {
+                            List<ValueSpecification> statements =
+                                    com.legend.compat.ServiceTestRunner.bound(svc.functionBody(), test);
                             ValueSpecification resolved = Compiler.resolveQuery(statements, new ImportScope(List.of()), on);
                             plan = Compiler.queryResolved(on, resolved).plan(runtime + DEEPHAVEN);
                         } catch (RuntimeException e) {
@@ -173,11 +166,11 @@ final class StressOnDeephaven {
 
     /**
      * THE TRADING DESK'S SCREENS ON BOTH TARGETS (2026-10-27; the user: "no code difference between duckdb vs DeepHaven?
-     * Is it all abstracted by legend query?"): each screen as the desk calls it (datacube/demo/deephaven/market/
-     * screens.ts, its arguments the desk's: EMA_ALPHA, OPTION_RATE, BLOCK_SHARES and BLOCK_NOTIONAL, the watchlist's
-     * five and the stock's one), over the corpus's tables -- planned on a Deephaven runtime as every corpus test is,
-     * its expectation the rows the same call answers on DuckDB through the same runtime's mappings, serialized as the
-     * stress suites serialize a DuckDB answer. The same model, the same query; only the target differs.
+     * Is it all abstracted by legend query?"): each of the desk's functions, with the arguments its page calls it with
+     * (datacube/demo/deephaven/market/trading-desk.page.json), over the corpus's tables -- planned on a Deephaven
+     * runtime as every corpus test is, its expectation the rows the same call answers on DuckDB through the same
+     * runtime's mappings, serialized as the stress suites serialize a DuckDB answer. The same model, the same query; only
+     * the target differs.
      *
      * <p>Over the corpus's tables with a few rows of the desk's added (datacube/test/deephaven/desk-rows.csv: its limits,
      * option positions, FX crosses and answered quotes, which the corpus's seed does not hold, so six screens answered

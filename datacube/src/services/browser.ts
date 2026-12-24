@@ -56,7 +56,7 @@ export interface TabPlanner {
   tsItem(text: string): Promise<TsItemAnswer>;
   readonly models: {
     another(model: string, runtime: string, how?: ModelOptions): Planner;
-    elements(text: string): Promise<unknown[]>;
+    elements(text: string, kinds?: readonly string[]): Promise<unknown[]>;
   };
 }
 
@@ -106,7 +106,8 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       label: o.planner.label,
       // the page's own planner reads a saved query and its project's model -- and with it what each runtime runs on
       reading: {
-        parse: (text) => o.planner.planner.parse(text), elements: (text) => engines.elements(text),
+        parse: (text) => o.planner.planner.parse(text), elements: (text, kinds) => engines.elements(text, kinds),
+        project: o.planner.module,
         // a series' #TS text: legend-lite's module, beside whichever planner the page chose (the one reader, A3)
         tsItem: (text) => o.planner.tsItem(text),
       },
@@ -117,7 +118,7 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
       local: {
         planner: o.planner.planner,
         another: (model, runtime, how) => o.planner.models.another(model, runtime, how),
-        elements: (text) => engines.elements(text),
+        elements: (text, kinds) => engines.elements(text, kinds),
         tables: o.planner.tables,
         // a project's own rows, in a database of their own inside this tab's DuckDB (C5): the keeper fetched with the
         // first saved query a page opens by name, never with the grid's start
@@ -158,16 +159,16 @@ export async function browserServices(o: BrowserServicesOptions): Promise<Servic
  * source's start or the server's first grid held it (as before step 5).
  */
 function tabEngines(o: BrowserServicesOptions): {
-  elements(model: string): Promise<unknown[]>;
+  elements(model: string, kinds?: readonly string[]): Promise<unknown[]>;
   rows(model: string, runtime: string, how?: ModelOptions): GridRows;
   readonly live: { serve(source: LiveSource): void };
 } {
-  let latest: { readonly model: string; readonly read: Promise<unknown[]> } | undefined;
+  let latest: { readonly model: string; readonly reads: Map<string, Promise<unknown[]>> } | undefined;
   const known = new Map<string, ModelEngines>();
   const served = new Map<string, LiveSource>();
   let engines: Promise<RuntimeEngines> | undefined;
-  const read = async (model: string): Promise<unknown[]> => {
-    const [elements, at] = await Promise.all([o.planner.models.elements(model),
+  const read = async (model: string, kinds?: readonly string[]): Promise<unknown[]> => {
+    const [elements, at] = await Promise.all([o.planner.models.elements(model, kinds),
       engines ??= lazily(() => import('../runtime-engines.ts')).then((m) =>
         new m.RuntimeEngines({
           module: o.planner.module, vault: o.config.vault, served,
@@ -177,13 +178,16 @@ function tabEngines(o: BrowserServicesOptions): {
     return elements;
   };
   return {
-    elements: (model) => {
-      if (latest?.model !== model) {
-        const reading = read(model);
-        latest = { model, read: reading };
-        reading.catch(() => { if (latest?.read === reading) latest = undefined; });
+    elements: (model, kinds) => {
+      if (latest?.model !== model) latest = { model, reads: new Map() };
+      const { reads } = latest;
+      const of = kinds?.join() ?? '';
+      let reading = reads.get(of);
+      if (reading === undefined) {
+        reads.set(of, reading = read(model, kinds));
+        reading.catch(() => { reads.delete(of); });
       }
-      return latest.read;
+      return reading;
     },
     // a model planned over DataCube's Pure library (sources.ts, ModelOptions.overLibrary) is read as its own text: what
     // its runtimes run on is the model's, the library adding none
@@ -191,8 +195,10 @@ function tabEngines(o: BrowserServicesOptions): {
       ?? { planner: o.planner.models.another(model, runtime, how), engine: o.duckdb.engine },
     live: {
       serve: (source) => {
-        if (served.has(source.runtime)) throw new Error(`${source.runtime} is live in this tab already`);
-        served.set(source.runtime, source);
+        for (const on of source.on) {
+          if (served.has(on)) throw new Error(`${on} is live in this tab already`);
+          served.set(on, source);
+        }
       },
     },
   };

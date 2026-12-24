@@ -312,7 +312,9 @@ interface Sql {
 // 64 since 2026-12-19 (docs/designs/2026-12-18-deephaven-landing-phase-5.md, its first unit): a statement's request may
 // carry `reads`, each place where a session writes the number it holds a table under that an earlier step made (a
 // kept relation let), and the typed SQL tree's held source reads such a table; this runner reads neither, as 63's
-const PLAN_VERSION = 64;
+// 65 since 2026-12-22 (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): a file's delivery may be `copies`, its
+// bytes sent after a statement to a database on another machine; this runner refuses one by name
+const PLAN_VERSION = 65;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
 export { PLAN_VERSION };

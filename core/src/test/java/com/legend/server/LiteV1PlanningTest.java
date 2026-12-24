@@ -100,6 +100,33 @@ class LiteV1PlanningTest {
     }
 
     @Test
+    @DisplayName("model/elements of some kinds: those elements as the whole list has them, in its order, and no other")
+    void modelElementsOfSomeKinds() {
+        String model = "Enum demo::Side { BUY, SELL }\nEnum demo::Venue { NYSE }\n" + MODEL;
+        List<Json.Node> all = Json.parseObject(call("model/elements", request("model", model)).json()).getArr("elements").items();
+        for (List<String> kinds : List.of(List.of("Enumeration"), List.of("class", "runtime"), List.of("dataSpace"), List.<String>of())) {
+            LiteV1Api.Answer a = call("model/elements", request("model", model, "kinds", kinds));
+            assertEquals(200, a.status(), a.json());
+            assertEquals(Json.toCompact(all.stream().filter(e -> kinds.contains(((Json.Obj) e).getString("_type"))).toList()),
+                    Json.toCompact(Json.parseObject(a.json()).get("elements")), kinds.toString());
+        }
+        refused(call("model/elements", request("model", model, "kinds", List.of("dataspace"))), "request", 400,
+                "a model has no elements of the kind 'dataspace'");
+        refused(call("model/elements", request("model", model, "kinds", "class")), "request", 400,
+                "the request's kinds is not a list of strings");
+    }
+
+    @Test
+    @DisplayName("model/elements: a function that nests deeper than a request's JSON may")
+    void modelElementsAsDeepAsAFunctionNests() {
+        String deep = "function demo::deep(x: Integer[1]): Integer[1]\n{\n  abs($x)\n}\n"
+                .replace("abs($x)", "abs(".repeat(100) + "$x" + ")".repeat(100));
+        LiteV1Api.Answer a = call("model/elements", request("model", deep));
+        assertEquals(200, a.status(), a.json());
+        assertEquals(100, a.json().split("\"function\":\"abs\"", -1).length - 1);
+    }
+
+    @Test
     @DisplayName("model/check: every error in lite's shape, none when it compiles")
     void modelCheck() {
         assertEquals("{\"errors\":[]}", call("model/check", request("model", MODEL)).json());

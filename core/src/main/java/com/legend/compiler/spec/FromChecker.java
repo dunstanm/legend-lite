@@ -62,6 +62,7 @@ final class FromChecker {
         // runtime supplies the connections), so the runtime SLOT stays empty
         // and the mapping ref alone names the context
         ExecutionContext bound = ExecutionContext.NONE;
+        TypedSpec held = null;
         for (int i = 1; i < a.args().size(); i++) {
             if (a.args().get(i) instanceof TypedPackageableRef ref) {
                 refs.add(ref);
@@ -73,24 +74,19 @@ final class FromChecker {
                     && (ct.fqn().equals(PlatformTypes.RUNTIME)
                             || t.model().isSubtype(ct.fqn(), PlatformTypes.RUNTIME))) {
                 // a LET-BOUND runtime ($runtime = getModelChainRuntime($m) /
-                // ^EngineRuntime(...)): the let's rhs TYPES here through
-                // the alias channel and IS the value read
-                TypedSpec value = a.args().get(i);
-                if (value instanceof com.legend.compiler.spec.typed.TypedVariable
-                        && env.resolveAlias(af.parameters().get(i))
-                                instanceof com.legend.protocol.spec.ValueSpecification raw
-                        && !(raw instanceof com.legend.protocol.spec.Variable)) {
-                    value = t.synth(raw, env);
-                }
-                bound = ExecutionContext.reader()
-                        .overloads(t.model()::findFunction)
-                        .canon(t::classFqnOf)
+                // ^EngineRuntime(...)), or a let inside one: the let's value,
+                // typed, IS the value read
+                java.util.function.UnaryOperator<TypedSpec> lets = LetChecker.values(t, env);
+                bound = reader(t.model())
+                        .bind(lets)
                         .dbOfCopy(cp -> {
                             var store = connectionStoreOf(t, env, cp.source());
                             return store != null && store.properties().get("element")
                                     instanceof TypedPackageableRef el ? el.fullPath() : null;
                         })
-                        .read(Optional.empty(), value);
+                        .read(Optional.empty(), lets.apply(a.args().get(i)));
+                // which model connections it holds is known where the functions around it and in it are inlined
+                held = bound.runtime().isEmpty() && bound.jsonSources() == null ? a.args().get(i) : null;
                 continue;
             }
             throw new TypeInferenceException("from() argument " + i
@@ -106,8 +102,8 @@ final class FromChecker {
                 refs.size() >= 2 || soleIsMapping
                         ? Optional.of(refs.get(0)) : Optional.empty();
         Optional<TypedPackageableRef> runtime = switch (refs.size()) {
-            case 0 -> Optional.empty();
-            case 1 -> soleIsMapping ? Optional.empty()
+            case 0 -> bound.runtime();
+            case 1 -> soleIsMapping ? bound.runtime()
                     : Optional.of(refs.get(0));
             default -> Optional.of(refs.get(1));
         };
@@ -136,7 +132,14 @@ final class FromChecker {
         if (wmRef[0] != null && mapping.isEmpty()) {
             mapping = Optional.of(wmRef[0]);
         }
-        return new TypedFrom(src, bound.withMapping(mapping).withRuntime(runtime), a.out());
+        return new TypedFrom(src, bound.withMapping(mapping).withRuntime(runtime), held, a.out());
+    }
+
+    /** The reader of a runtime written over {@code model}'s functions and declared runtimes. */
+    static ExecutionContext.Reader reader(com.legend.compiler.element.ModelContext model) {
+        return ExecutionContext.reader().overloads(model::findFunction).declaresModelConnection(
+                fqn -> !model.modelChains(fqn).isEmpty() || model.findRuntime(fqn)
+                        .filter(rt -> !rt.jsonConnections().isEmpty()).isPresent());
     }
 
     /** Strip a {@code withMapping(M)} marker off the from-source spine,

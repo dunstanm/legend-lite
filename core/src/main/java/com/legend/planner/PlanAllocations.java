@@ -148,10 +148,10 @@ public final class PlanAllocations {
             PlanEnv env) {
         com.legend.sql.dialect.SqlDialect dialect = env.dialect() != null ? env.dialect()
                 : com.legend.database.Databases.dialect(com.legend.Compiler.executesOn(env.ctx(), env.runtimeFqn()));
-        List<TypedSpec> body = new com.legend.compiler.spec.UserCallInliner(specs).inlineBody(raw);
+        List<TypedSpec> body = new com.legend.compiler.spec.UserCallInliner(specs, null, env::served).inlineBody(raw);
         com.legend.resolver.StoreResolver resolver = BodyPlanner.resolver(specs, env,
                 com.legend.resolver.StampedCode.NONE);
-        body = resolver.resolve(body, env.runtimeFqn(), mappingFqn, List.of());
+        body = resolver.resolve(body, env.runtimeFqn(), mappingFqn);
         List<String> routed = resolver.routedSets();
         return new Activity(sent(BodyPlanner.lowerAndPrepare(body, env, env.ctx(), dialect, false), dialect),
                 routed.isEmpty() ? null : routed.get(0));

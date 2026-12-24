@@ -193,8 +193,11 @@ public final class PlanJson {
      *  each place in its bytes where a session writes the number it holds a table under that an earlier step of the
      *  plan made (a kept relation let), with that table's {@code identity}; and the typed SQL tree's {@code held}
      *  source reads such a table. A v63 reader would send such a request with no number in its places, so a v63 plan
-     *  is refused by its version, as every older one is. */
-    public static final int VERSION = 64;
+     *  is refused by its version, as every older one is.
+     *  65 since 2026-12-22 (docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day, step 2): a
+     *  file's delivery may be {@code copies}, its bytes sent after a statement to a database on another machine, which a
+     *  v64 reader does not know. */
+    public static final int VERSION = 65;
 
     private PlanJson() {
     }
@@ -306,8 +309,8 @@ public final class PlanJson {
             case ExecutionPlan.Effect e -> raisesOf(e.sql(), kinds);
             case ExecutionPlan.Load l -> {
                 for (LoadStep step : l.steps()) {
-                    if (step instanceof LoadStep.File f && f.delivery() instanceof LoadStep.Delivery.Reads r) {
-                        r.sites().forEach(site -> kinds.add(site.kind()));
+                    if (step instanceof LoadStep.File f) {
+                        f.delivery().sites().forEach(site -> kinds.add(site.kind()));
                     }
                 }
                 raisesOf(l.target(), kinds);
@@ -1100,6 +1103,14 @@ public final class PlanJson {
                             delivery.put("sites", sitesJson(r.sites()));
                         }
                     }
+                    case LoadStep.Delivery.Copies c -> {
+                        delivery.put("_type", "copies");
+                        delivery.put("statement", c.statement());
+                        delivery.put("then", c.then());
+                        if (!c.sites().isEmpty()) {
+                            delivery.put("sites", sitesJson(c.sites()));
+                        }
+                    }
                 }
                 o.put("delivery", delivery);
             }
@@ -1746,6 +1757,8 @@ public final class PlanJson {
                 LoadStep.Delivery delivery = switch (d.getString("_type")) {
                     case "reads" -> new LoadStep.Delivery.Reads(d.getStringArray("statements"),
                             d.getStringArray("after"), readSites(d));
+                    case "copies" -> new LoadStep.Delivery.Copies(d.getString("statement"), d.getStringArray("then"),
+                            readSites(d));
                     default -> throw new IllegalArgumentException("a file load's delivery is the database's reading of"
                             + " it: " + d.getString("_type"));
                 };

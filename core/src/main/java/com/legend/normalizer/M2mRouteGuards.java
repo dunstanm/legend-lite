@@ -4,13 +4,12 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.ModelBuilder;
+import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
-import com.legend.model.LegacyMappingDefinition;
 import com.legend.protocol.TypeExpression;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -64,27 +63,20 @@ final class M2mRouteGuards {
                 : MappingReferences.m2mUndeclaredBinding(pb.propertyName(), tgt.qualifiedName(), md.qualifiedName());
     }
 
+    /** The id of the set an M2M line hands its value to: the one it writes, else {@code classFqn}'s default id, never
+     *  the class's root's or its first set's. Where the mapping writes no set of that id, the value passes as written. */
+    static String handedTo(ClassMapping.Pure.PropertyBinding pb, String classFqn) {
+        return pb.targetSetId() != null ? pb.targetSetId() : com.legend.model.SetId.defaultFor(classFqn);
+    }
+
     private M2mRouteGuards() {
     }
 
-    /**
-     * Audit 21a HIGH: a Pure binding's {@code [targetSetId]} route selects a
-     * SPECIFIC set of the routed class; emitting an unrouted
-     * {@code NewInstanceCast} would root-route it — the audit-11 wrong-rows
-     * shape (relational side: Join.targetSetId, classified per-PM) mirrored
-     * on the M2M side. The route is benign only when root-routing is
-     * IDENTICAL to honoring it: the routed set is the routed class's sole
-     * set, or its root set. Anything else — including a set id that matches
-     * nothing, or a route on a binding whose type is not a mapped class —
-     * is a loud wall, never a silent drop. The {@code [src, tgt]} source id
-     * must name this very set; a mismatch is a model shape we don't route.
-     */
-    static void requireBenignRoute(ClassMapping.Pure.PropertyBinding pb,
+    /** An M2M line's {@code [source, target]} ids: the source is this very set (another is a model shape lite does not
+     *  route), and an object's target is a set the mapping writes. */
+    static void requireRoute(ClassMapping.Pure.PropertyBinding pb,
             ClassMapping.Pure pcm, @com.legend.base.Nullable ClassDefinition tgt,
             ResolvedMapping md, ModelBuilder model) {
-        if (pb.sourceSetId() == null && pb.targetSetId() == null) {
-            return;
-        }
         if (pb.sourceSetId() != null && !setIdMatches(pcm, pb.sourceSetId())) {
             throw new ModelException(LegendCompileException.Phase.NORMALIZE,
                     "M2M binding '" + pb.propertyName() + "[" + pb.sourceSetId()
@@ -92,44 +84,11 @@ final class M2mRouteGuards {
                   + pb.sourceSetId() + "' but is declared inside set '"
                   + pcm.setId() + "'; mapping=" + md.qualifiedName());
         }
-        String routedClass = null;
-        if (tgt != null
-                && model.knowledge().propertyType(tgt, pb.propertyName())
-                        instanceof TypeExpression.NameRef nr
-                && model.knowledge().hierarchyClass(nr.name()).isPresent()) {
-            routedClass = nr.name();
+        if (pb.targetSetId() != null && !md.writes(pb.targetSetId())
+                && MappingNormalizer.m2mTargetClass(pb, tgt, model) != null) {
+            throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.MISSING_CLASS_MAPPING,
+                    List.of(pb.targetSetId(), md.qualifiedName()), md.qualifiedName());
         }
-        if (routedClass != null) {
-            List<LegacyMappingDefinition> closure = md.closure();
-            List<ClassMapping> sets = new ArrayList<>();
-            for (LegacyMappingDefinition m : closure) {
-                for (ClassMapping cm : m.classMappings()) {
-                    if (cm.className().equals(routedClass)) {
-                        sets.add(cm);
-                    }
-                }
-            }
-            final String tgtSet = pb.targetSetId();
-            ClassMapping routed = sets.stream()
-                    .filter(cm -> setIdMatches(cm, tgtSet))
-                    .findFirst().orElseGet(MissProbe::miss);
-            if (routed != null && (sets.size() == 1 || routed.root()
-                    || pb.expression() instanceof com.legend.protocol.spec.Variable)) {
-                // honored routes: the sole set, the root, or the
-                // WHOLE-SOURCE identity binding ($src) — its cast carries
-                // targetSetId (route A edit 3) and the graph consumer
-                // dispatches by it (wholeSrcChild), so the named set is
-                // honored, never root-collapsed
-                return;
-            }
-        }
-        throw new ModelException(LegendCompileException.Phase.NORMALIZE,
-                "M2M set-routed binding '" + pb.propertyName() + "["
-              + pb.targetSetId() + "]' targets a non-root set"
-              + (routedClass == null ? "" : " of '" + routedClass + "'")
-              + "; per-set routing on the M2M side is a roadmap feature"
-              + " (root-routing would produce wrong rows); mapping="
-              + md.qualifiedName());
     }
 
     /**

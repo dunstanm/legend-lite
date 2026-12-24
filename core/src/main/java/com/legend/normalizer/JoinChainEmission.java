@@ -350,8 +350,9 @@ final class JoinChainEmission {
 
             String hopDb = hop.databaseName() != null ? hop.databaseName()
                     : (chainDb != null ? chainDb : mainDb);
-            // a mapping's chain: the record refuses an unknown join first (MappingReferences); the view lift's
-            // (E.5, no mapping) is the store's own error
+            // a mapping's chain: the record refuses an unknown join first (MappingReferences). The view lift's
+            // (E.5, no mapping): the view's record refuses one the view itself navigates (ViewRecord); what reaches
+            // here is a join navigated inside a database filter's condition, the store's own error
             DatabaseDefinition.JoinDefinition jd = model.findJoin(hopDb, hop.joinName())
                     .orElseThrow(() -> md == null
                             ? new ModelException(LegendCompileException.Phase.NORMALIZE,
@@ -370,7 +371,7 @@ final class JoinChainEmission {
                 joinCond = ViewRelation.declaredSpelling(joinCond, hopDb, model);
             }
             Set<String> condTables = new LinkedHashSet<>();
-            RelOpTranslator.collectTablesIn(joinCond, condTables, md != null);
+            RelOpTranslator.collectTablesIn(joinCond, condTables);
             condTables.remove(prevTable);
             String viewTarget = condTables.size() == 1
                     && model.findView(hopDb, condTables.iterator().next()).isPresent()
@@ -433,7 +434,9 @@ final class JoinChainEmission {
                                     Objects.requireNonNull(owner)))));
                 } else {
                     p.expr = Calls.exact(Pure.Lite.LEGACY_NAVIGATE,
-                            List.of(p.expr, slot, targetRows, navCond));
+                            routedSetId == null || com.legend.model.SetId.isDefault(routedSetId, targetClassFqn)
+                                    ? List.of(p.expr, slot, targetRows, navCond)
+                                    : List.of(p.expr, slot, targetRows, navCond, new CString(routedSetId)));
                 }
                 p.classSlots.add(slotAlias);
             } else {
@@ -560,12 +563,12 @@ final class JoinChainEmission {
             } else {
                 String rPrev = java.util.Objects.requireNonNull(prevTable);
                 Set<String> tables = new LinkedHashSet<>();
-                RelOpTranslator.collectTablesIn(jd.operation(), tables, true);
+                RelOpTranslator.collectTablesIn(jd.operation(), tables);
                 tables.remove(rPrev);
                 String tgt = tables.size() == 1 && model.findView(db, tables.iterator().next()).isPresent()
                         ? tables.iterator().next()
                         : MappingNormalizer.determineTargetTable(jd.operation(), rPrev,
-                                hop.joinName(), propName, chain.size(), md.qualifiedName(), true);
+                                hop.joinName(), propName, chain.size(), md.qualifiedName());
                 rows = rfMember != null
                         ? MappingNormalizer.relationFunctionPipeline(rfMember, model)
                         : model.findView(db, tgt).isPresent()
@@ -846,7 +849,7 @@ final class JoinChainEmission {
         String targetTable = MappingNormalizer.determineTargetTable(
                 joinCond, prevTable, joinName,
                 propName == null ? "<nested>" : propName,
-                i + 1, ViewRelation.owner(md, hopDb), md != null);
+                i + 1, ViewRelation.owner(md, hopDb));
         String view = model.findView(hopDb, targetTable).isPresent()
                 ? targetTable : null;
         return new HopTarget(joinCond, targetTable, view);

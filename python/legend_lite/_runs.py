@@ -31,7 +31,9 @@ from ._runframe import in_run, runs
 # such a statement is refused by name (``_plans.statement_params``), its text never sent
 # 64 since 2026-12-19 (docs/designs/2026-12-18-deephaven-landing-phase-5.md, its first unit): a statement's ``request``
 # may carry ``reads`` (the places a session writes the number of a table an earlier step made); refused as 63's request
-PLAN_VERSION = 64
+# 65 since 2026-12-22 (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): a file's delivery may be ``copies``, its
+# bytes sent after a statement to a database on another machine; no Python session is one
+PLAN_VERSION = 65
 
 
 class LoadRefused(ValueError):
@@ -302,9 +304,10 @@ def _stream(root: dict[str, Any], step: dict[str, Any], connection: Any, planes:
                 f"'{step['plane']}' did not count its answer, so a stream cut short could not be told: "
                 f"nothing of it is kept in {into}"
             )
-        row = send(connection, from_plan(step["count"])).fetchone()
-        assert row is not None  # a count answers one row
-        counted = int(row[0])
+        # read whole, as every answer is (_planned.Result: DuckDB 2 holds the connection until it is)
+        rows = send(connection, from_plan(step["count"])).fetchall()
+        assert len(rows) == 1  # a count answers one row
+        counted = int(rows[0][0])
         if counted != expected:
             raise LoadRefused(
                 f"the stream from '{step['plane']}' landed {counted} rows in {into}, where its plane counted "

@@ -90,11 +90,16 @@ class IngestTopicsTest {
     }
 
     @Test
-    void aTopicKafkaCannotNameIsRefusedByName() {
+    void whatNoTopicCanBringIsRefusedByName() {
         var refused = assertThrows(IllegalArgumentException.class, () -> IngestTopics.of(com.legend.Compiler
                 .compileModel(MODEL.replace("\"tp.quotes.v1\"", "\"tp quotes\"")), "t::DB"));
         assertTrue(refused.getMessage().contains("reads the topic 'tp quotes', which is no Kafka topic's name"),
                 refused.getMessage());
+        var beside = assertThrows(IllegalArgumentException.class, () -> IngestTopics.of(com.legend.Compiler
+                .compileModel(MODEL.replace("Ingest t::Status Delta<JSON>", "Ingest t::Status Delta<JSON>"
+                        + " deleteIndicator=DeleteIndicator(deleteField='op', deleteValues=['D'])")), "t::DB"));
+        assertTrue(beside.getMessage().contains("the ingest t::Status's dataset status has no column 'op', the field its"
+                + " ingest's delete indicator reads, and a live target reads its columns alone"), beside.getMessage());
         var none = assertThrows(IllegalArgumentException.class,
                 () -> IngestTopics.of(com.legend.Compiler.compileModel(MODEL), "t::Nope"));
         assertTrue(none.getMessage().contains("declares no such Database"), none.getMessage());

@@ -127,9 +127,11 @@ public class SpecBodyCensusTest {
                     (name, err) -> parseWalls.add(name + ": PARSE " + first(err)),
                     com.legend.parser.GrammarLevel.LEGEND_PLATFORM);
             // the spec's native declarations are the SPEC of natives the
-            // registry defines — the registry is the definition; they drop
+            // registry defines — the registry is the definition; they drop, and
+            // so does a body of a function the prelude declares as a native
+            // (OurResolutions.keptOverThePlatform)
             List<PackageableElement> kept = module.model().elements().stream()
-                    .filter(e -> !(e instanceof com.legend.model.NativeFunctionDefinition))
+                    .filter(OurResolutions::keptOverThePlatform)
                     .toList();
             ParsedModel pruned = new ParsedModel(kept, module.model().imports(),
                     module.model().source(), module.model().elementOffsets(),

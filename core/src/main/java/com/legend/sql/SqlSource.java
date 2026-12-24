@@ -69,6 +69,23 @@ public sealed interface SqlSource {
     }
 
     /**
+     * {@code (rows) UNPIVOT INCLUDE NULLS (value FOR name IN (column)) AS alias}: {@code rows}, {@code column} read as
+     * {@code value} and that column's name as {@code name}, the other columns beside them. A dialect's own pass writes
+     * one, after the plan's tree is made ({@code LevelsComputedOnce}).
+     */
+    record Unpivot(SqlQuery rows, OutputCol column, String value, String name, String alias) implements SqlSource {
+
+        @Override
+        public List<OutputCol> outputs() {
+            List<OutputCol> out = new java.util.ArrayList<>(rows.outputs());
+            out.remove(column);
+            out.add(new OutputCol(value, column.type(), false));
+            out.add(new OutputCol(name, SqlType.Scalar.VARCHAR, false));
+            return List.copyOf(out);
+        }
+    }
+
+    /**
      * An external semi-structured source: a {@code data:} payload, which the planner reads from its plan's session
      * table, or a {@code file:} the dialect reads. {@code form}: what one row is -- an array's ELEMENT (a
      * {@code sourceUrl}, its one {@code data} column), or a JSON connection's RECORD and its place (the frame: its

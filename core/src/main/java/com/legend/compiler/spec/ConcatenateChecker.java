@@ -9,6 +9,7 @@ import com.legend.compiler.spec.typed.TypedCollection;
 import com.legend.compiler.spec.typed.TypedConcatenate;
 import com.legend.compiler.spec.typed.TypedRename;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.edition.EditionRules;
 import com.legend.protocol.spec.AppliedFunction;
 
 import java.util.ArrayList;
@@ -65,6 +66,13 @@ final class ConcatenateChecker {
                         return acc;
                     }
                 } else if (Type.relationSchema(right.info().type()) != null) {
+                    // two Relations unite by position or by name as the edition says; a legacy TDS on the left is no
+                    // Relation (both upstreams leave its columns untyped): by position in every edition. Its type says
+                    // which it is (Type.isLegacyTds: its class, TabularDataSet<schema>), whatever wraps the operand
+                    if (EditionRules.concatenation(t.edition()) == EditionRules.Concatenation.BY_NAME
+                            && !Type.isLegacyTds(left.info().type())) {
+                        sameNames(left, right);
+                    }
                     return positional(left, right);
                 }
             }
@@ -116,6 +124,23 @@ final class ConcatenateChecker {
         ExprType one = TypedConcatenate.unionInfo(left, right, Multiplicity.Bounded.ONE);
         TypedSpec aligned = renames.isEmpty() ? right : new TypedRename(right, renames, one);
         return new TypedConcatenate(left, aligned, one);
+    }
+
+    /** Two Relations concatenated by name: each column of their common prefix named alike, as legend-engine and
+     *  legend-pure require (legend-pure's {@code _RelationType.canConcatenate}, by position over the shorter). */
+    private static void sameNames(TypedSpec left, TypedSpec right) {
+        Type.RelationType ls = java.util.Objects.requireNonNull(Type.relationSchema(left.info().type()));
+        Type.RelationType rs = java.util.Objects.requireNonNull(Type.relationSchema(right.info().type()));
+        int common = Math.min(ls.columns().size(), rs.columns().size());
+        for (int i = 0; i < common; i++) {
+            String l = ls.columns().get(i).name();
+            String r = rs.columns().get(i).name();
+            if (!l.equals(r)) {
+                throw new TypeInferenceException("concatenate: the relations " + ls.typeName() + " and "
+                        + rs.typeName() + " differ by name: column " + (i + 1) + " is '" + r + "' where the left's is '"
+                        + l + "'");
+            }
+        }
     }
 
     /** Same type, or two numerics (the database widens the union slot). */

@@ -41,7 +41,7 @@ class ConnectorsTest {
     private static final String Q = "q::C";
 
     /** One of each specification. */
-    private static final Map<Class<?>, ConnectionSpecification> SPECIFICATIONS = specifications();
+    static final Map<Class<?>, ConnectionSpecification> SPECIFICATIONS = specifications();
 
     /** Every database a plan runs on: a topic store's brokers (Kafka) are none ({@code Databases.answersQueries}; the
      *  desk roadmap's B2), so no connector opens them and {@code ConnectionPlans} refuses them by name. */
@@ -161,6 +161,8 @@ class ConnectorsTest {
             // and no JDBC opening reaches it
             case MongoDB -> "refused: connection '" + Q + "' declares MongoDB, which no JDBC opening reaches: its"
                     + " connector opens it, through the plan runner";
+            case Snowflake -> spec instanceof ConnectionSpecification.Snowflake
+                    ? "url jdbc:snowflake://a.r.snowflakecomputing.com/?allowUnderscoresInHost=true&db=d&warehouse=w" : refused;
             default -> "refused: connections to database type '" + type + "' are not implemented (connection '" + Q
                     + "')";
         };
@@ -190,6 +192,19 @@ class ConnectorsTest {
                 new ConnectionSpecification.Trino("trino.example", 443, null, null, null, true),
                 new AuthenticationSpec.TestAuth());
         assertEquals("refused: a Trino connection over TLS is not implemented (connection '" + Q + "')", opening(tls));
+    }
+
+    /** A Snowflake connection opens at the address legend-engine makes of its account's parts. */
+    @Test
+    void aSnowflakeConnectionOpensAtTheEnginesAddress() {
+        Map<List<String>, String> addresses = new LinkedHashMap<>();
+        addresses.put(Arrays.asList(null, "aws", null), "my_co.us-east-2.aws.");
+        addresses.put(Arrays.asList("VPS", "aws", "org"), "my_co.org.us-east-2.aws.privatelink.");
+        addresses.put(Arrays.asList("MultiTenant", "aws", "org"), "my_co.us-east-2.privatelink.");
+        addresses.forEach((parts, address) -> assertEquals("url jdbc:snowflake://" + address + "snowflakecomputing.com/"
+                + "?allowUnderscoresInHost=true&db=D+1&warehouse=W&role=R%26D", opening(new ConnectionDefinition(Q, null,
+                        DatabaseType.Snowflake, new ConnectionSpecification.Snowflake("D 1", "my_co", "W", "us-east-2",
+                                parts.get(0), parts.get(1), null, parts.get(2), "R&D"), new AuthenticationSpec.NoAuth()))));
     }
 
     /** Whether a database runs in this process is one fact on both sides: the plan side's (its dialect's, which a plan

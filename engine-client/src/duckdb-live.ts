@@ -26,7 +26,7 @@
 import { arrowIpcStream } from './arrow-ipc.ts';
 import type { DuckDbEngine, HeldConnection } from './duckdb.ts';
 import type { MadeColumn } from './made-columns.ts';
-import type { RawTable } from './engine.ts';
+import { sentAsText, type RawTable } from './engine.ts';
 import type { IngestPlans } from './requests.ts';
 import { runLoad, type PlanValue } from './plan-runner.ts';
 import { inRun } from './run-frame.ts';
@@ -164,15 +164,22 @@ export class LiveDuckDb {
    *  whole set replaced, as its ingest says: the batch held under the plan's name while the plan's load runs, never
    *  written into a statement. */
   async write(table: string, count: number, rows: LiveRows): Promise<number> {
-    const state = this.#tables.get(table);
-    if (state === undefined) throw new Error(`${table} is not a live table: declare it first`);
+    const state = this.#declared(table);
     const ipc = arrowIpcStream(count, rows);
-    return this.#write(async () => {
-      await this.#run(state.table.plans.land, { [state.table.held]: ipc });
-      state.arrived += count;
-      this.#changed(state, count);
+    return this.#write(() => this.#land(state, async (conn, as) => {
+      await conn.insertArrow(ipc, { table: as }, true);
       return count;
-    });
+    }));
+  }
+
+  /**
+   * `table` filled from a planned query over the tables here: its answer's rows landed as any batch is (`write`), a
+   * column by its name. What a job beside the database would publish of what the database holds: a pricing run.
+   */
+  async fill(table: string, plan: Plan): Promise<number> {
+    const state = this.#declared(table);
+    if ((plan.params ?? []).length > 0) throw new Error(`${table} is not filled from a query that binds values`);
+    return this.#write(() => this.#land(state, (conn, as) => conn.answerInto(sentAsText(plan), as)));
   }
 
   /** A grid's reader: its own connection, its followed results told as they change. */
@@ -182,6 +189,16 @@ export class LiveDuckDb {
       () => this.#readers.delete(reader));
     this.#readers.add(reader);
     return reader;
+  }
+
+  /** Whether any grid is following a result here: none is while no sheet shows one. */
+  get followed(): boolean {
+    return [...this.#readers].some((r) => r.following > 0);
+  }
+
+  /** Whether any grid is following a result read from `table`: what a page asks before it works out that table again. */
+  follows(table: string): boolean {
+    return [...this.#readers].some((r) => r.follows(table));
   }
 
   /** The declared tables `sql` reads, by name, and whether it reads the clock. */
@@ -224,6 +241,24 @@ export class LiveDuckDb {
     await this.#writer.close();
   }
 
+  #declared(table: string): TableState {
+    const state = this.#tables.get(table);
+    if (state === undefined) throw new Error(`${table} is not a live table: declare it first`);
+    return state;
+  }
+
+  /** A batch landed: `held` makes it the table its land plan attaches it as, and says how many rows it holds. */
+  async #land(state: TableState, held: (conn: HeldConnection, as: string) => Promise<number>): Promise<number> {
+    let count = 0;
+    await this.#run(state.table.plans.land, async (conn, name, as) => {
+      if (name !== state.table.held) throw new Error(`the plan attaches '${name}', which this write does not hold`);
+      count = await held(conn, as);
+    });
+    state.arrived += count;
+    this.#changed(state, count);
+    return count;
+  }
+
   #write<T>(write: () => Promise<T>): Promise<T> {
     if (this.#closed) return Promise.reject(new Error('the live DuckDB is closed'));
     const next = this.#writing.then(write, write);
@@ -231,19 +266,17 @@ export class LiveDuckDb {
     return next;
   }
 
-  /** `plan`'s load on the writer's connection, held for it alone; an attach step puts in the value `held` names (the
-   *  batch, as Arrow IPC, by the database's own Arrow import). Its last statement's first cell answered: a keep's rows
-   *  deleted. */
-  #run(plan: PlanText, held: Readonly<Record<string, Uint8Array>> = {}): Promise<number> {
+  /** `plan`'s load on the writer's connection, held for it alone; an attach step's value put in by `attach` (the batch, by
+   *  the database's own Arrow import). Its last statement's first cell answered: a keep's rows deleted. */
+  #run(plan: PlanText, attach?: (conn: HeldConnection, name: string, as: string) => Promise<void>): Promise<number> {
     // a write is a run of its own (C5-T: on Node every statement is a run's): its plan's load, held for it alone
     return inRun('a live table write', () => this.#writer.exclusive(async (conn: HeldConnection) => {
       let last: unknown[][] = [];
       await runLoad(plan, async (sql: PlannedSql, params: readonly PlanValue[]) => { last = await conn.rows(sql, params); }, {
         values: {
           attach: async (name, as) => {
-            const bytes = Object.hasOwn(held, name) ? held[name] : undefined;
-            if (bytes === undefined) throw new Error(`the plan attaches '${name}', which this write does not hold`);
-            await conn.insertArrow(bytes, { table: as }, true);
+            if (attach === undefined) throw new Error(`the plan attaches '${name}', which this write does not hold`);
+            await attach(conn, name, as);
           },
         },
       });
@@ -354,8 +387,17 @@ export class DuckDbLiveReader implements LiveReader {
 
   /** How many results it follows now. */
   get following(): number {
+    return this.#followed().length;
+  }
+
+  /** Whether it follows a result read from `table`. */
+  follows(table: string): boolean {
+    return this.#followed().some((k) => k.tables.includes(table));
+  }
+
+  #followed(): Kept[] {
     const floor = this.#floor;
-    return floor === null ? 0 : [...this.#kept.values()].filter((k) => k.epoch >= floor).length;
+    return floor === null ? [] : [...this.#kept.values()].filter((k) => k.epoch >= floor);
   }
 
   /**
@@ -377,6 +419,8 @@ export class DuckDbLiveReader implements LiveReader {
       for (const sql of this.#snapshot.begin) await this.#conn.run(sql, 0);
       try {
         for (const [i, kept] of stale.entries()) {
+          // its grid gone meanwhile (`close`): no one is left to tell
+          if (this.#closed) return;
           let result: ResultTable;
           try {
             result = await this.#conn.execute(kept.plan, kept.epoch);
@@ -394,7 +438,8 @@ export class DuckDbLiveReader implements LiveReader {
           kept.versions = versions[i] ?? [];
         }
       } finally {
-        for (const sql of this.#snapshot.commit) await this.#conn.run(sql, 0);
+        // a connection that closes ends its snapshot with it
+        if (!this.#closed) for (const sql of this.#snapshot.commit) await this.#conn.run(sql, 0);
       }
     });
     if (this.#closed) return;

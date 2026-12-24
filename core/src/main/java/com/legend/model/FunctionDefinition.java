@@ -76,7 +76,21 @@ public record FunctionDefinition(
         /** its constraints block, apart as legend-pure splits it: post-conditions read {@code $return}; each lifted to
          *  a predicate the body phase types (ModelNormalizer.liftFunctionConstraints) */
         List<com.legend.protocol.ConstraintDefinition> preConstraints,
-        List<com.legend.protocol.ConstraintDefinition> postConstraints) implements PackageableElement, Function {
+        List<com.legend.protocol.ConstraintDefinition> postConstraints,
+        /** its test suites, which lite runs none of: what the model's checks read (legend-engine's rules of them, each
+         *  test's parameter values resolved, phase D) */
+        List<com.legend.protocol.Protocol.PTestSuite> testSuites) implements PackageableElement, Function {
+
+    /** A function with no test suite. */
+    public FunctionDefinition(String qualifiedName, List<String> typeParameters, List<String> multiplicityParameters,
+            List<ParameterDefinition> parameters, TypeExpression returnType, Multiplicity returnMultiplicity,
+            List<ValueSpecification> body, List<StereotypeApplication> stereotypes, List<TaggedValue> taggedValues,
+            @com.legend.base.Nullable Synthesized synthesizedFrom,
+            List<com.legend.protocol.ConstraintDefinition> preConstraints,
+            List<com.legend.protocol.ConstraintDefinition> postConstraints) {
+        this(qualifiedName, typeParameters, multiplicityParameters, parameters, returnType, returnMultiplicity, body,
+                stereotypes, taggedValues, synthesizedFrom, preConstraints, postConstraints, List.of());
+    }
 
     public FunctionDefinition {
         Objects.requireNonNull(qualifiedName, "Qualified name cannot be null");
@@ -92,6 +106,7 @@ public record FunctionDefinition(
         // synthesizedFrom intentionally nullable: null == user-written.
         preConstraints = List.copyOf(preConstraints);
         postConstraints = List.copyOf(postConstraints);
+        testSuites = List.copyOf(testSuites);
     }
 
     /** A function with no constraints block. */
@@ -139,7 +154,7 @@ public record FunctionDefinition(
     public FunctionDefinition withSynthesizedFrom(Synthesized provenance) {
         return new FunctionDefinition(qualifiedName, typeParameters, multiplicityParameters,
                 parameters, returnType, returnMultiplicity, body, stereotypes, taggedValues,
-                provenance, preConstraints, postConstraints);
+                provenance, preConstraints, postConstraints, testSuites);
     }
 
     /**
@@ -155,16 +170,32 @@ public record FunctionDefinition(
      * @param memberName original member name (derived property / constraint / mapped class / association / route)
      * @param relationalLanguage whether the body is the relational mapping language's translation
      *                   ({@link #ofRelationalLanguage})
+     * @param wall       what a reader of the body meets where lite did not write one ({@link #withWall}): a gap of
+     *                   lite's, or an error of the model raised at run; null for a body that was written
      */
     public record Synthesized(SynthHat hat, String ownerFqn, String memberName,
-                              @com.legend.base.Nullable String forwardProperty, boolean relationalLanguage) {
+                              @com.legend.base.Nullable String forwardProperty, boolean relationalLanguage,
+                              @com.legend.base.Nullable RuntimeException wall) {
         public Synthesized(SynthHat hat, String ownerFqn, String memberName) {
-            this(hat, ownerFqn, memberName, null, false);
+            this(hat, ownerFqn, memberName, null, false, null);
         }
 
         public Synthesized(SynthHat hat, String ownerFqn, String memberName,
                            @com.legend.base.Nullable String forwardProperty) {
-            this(hat, ownerFqn, memberName, forwardProperty, false);
+            this(hat, ownerFqn, memberName, forwardProperty, false, null);
+        }
+
+        /** This provenance for a body lite DID NOT WRITE: {@code wall} is what a reader of the body meets, a gap of
+         *  lite's (a shape it cannot write yet) or an error of the model its upstream raises only when a query runs
+         *  (a {@code RUNNING} kind of {@code CompileKind}). Its function is its declared signature and no body: what
+         *  reads the signature (the type-checker, where a function or a query names it) is answered, and what needs
+         *  the body meets the wall. A store view's lift is the one writer (views follow the edition, 2026-12-19: both
+         *  upstream compilers compile a view whatever its columns' expressions, so a view lite cannot lift fails no
+         *  build; check what is asked, 2026-12-20: lite's edition refuses the model's error at compile, every edition
+         *  at the first query that needs the view's rows). */
+        public Synthesized withWall(RuntimeException wall) {
+            return new Synthesized(hat, ownerFqn, memberName, forwardProperty, relationalLanguage,
+                    Objects.requireNonNull(wall, "wall"));
         }
 
         /** This provenance for a body that is the RELATIONAL MAPPING LANGUAGE's translation (a relational class
@@ -174,7 +205,7 @@ public record FunctionDefinition(
          *  step 4, 2026-11-26; the plan's "one change must come first"). A body of Pure (a model-to-model mapping's
          *  transforms, a cross-store association's condition, a derived property) is not one. */
         public Synthesized ofRelationalLanguage() {
-            return new Synthesized(hat, ownerFqn, memberName, forwardProperty, true);
+            return new Synthesized(hat, ownerFqn, memberName, forwardProperty, true, wall);
         }
 
         /** THE FORWARD END of a self-association mapped through ONE join

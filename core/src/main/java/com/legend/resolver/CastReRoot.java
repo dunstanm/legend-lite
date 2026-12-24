@@ -55,7 +55,7 @@ final class CastReRoot {
             List<TypedSpec> belowOps) {
         TypedSpec left = belowOps.isEmpty() ? src.pipeline()
                 : below.apply(src, belowOps, context);
-        ClassSource t = sources.get(src.mappingFqn(), subFqn, src.scope());
+        ClassSource t = sources.get(src.mappingFqn(), subFqn, src.context());
         // the subtype's extent MATERIALIZED without its navigate slots (a
         // hop above the cast splices the class's own step onto the composed
         // row — NavProvenance.spliceOwnStep — exactly as any composed
@@ -67,7 +67,7 @@ final class CastReRoot {
         List<String> pk = List.of();
         var md = ctx.findMapping(src.mappingFqn()).orElse(null);
         if (md != null) {
-            for (var cb : md.classBindingsWithIncludes(subFqn, ctx::findMapping)) {
+            for (var cb : com.legend.compiler.element.MappingIncludes.ofClass(ctx, md, subFqn)) {
                 pk = cb.primaryKeyColumns();
                 break;
             }
@@ -141,7 +141,7 @@ final class CastReRoot {
                     t.rowVar(), prefix, src.rowVar(), rowInfo));
         }
         return new ClassSource(src.mappingFqn(), subFqn, t.setId(), joined,
-                src.rowVar(), bindings, row)
-                .withComposedPrefix(prefix).withScope(src.scope());
+                src.rowVar(), bindings, row, src.context())
+                .withComposedPrefix(prefix);
     }
 }

@@ -76,41 +76,44 @@ RelationalDatabaseConnection market::SimulatedWorld
 ###Runtime
 Runtime market::InTabRuntime
 {
-  mappings: [ stress::AllMapping ];
+  mappings: [ desk::mapping::Desk ];
   connections: [ store::DB: [ live: market::InTab ], market::World: [ status: market::InTabStatus ] ];
 }
 
 Runtime market::DeephavenRuntime
 {
-  mappings: [ stress::AllMapping ];
+  mappings: [ desk::mapping::Desk ];
   connections: [ store::DB: [ live: market::Deephaven ], market::World: [ status: market::DeephavenStatus ] ];
 }
 
 ###Lakehouse
-// WHAT LANDS ON THE DEEPHAVEN SERVER, from where, keeping how much (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8): the
-// desk's streams, the masters' reference data (each change a record of its keyed topic, §11) and the world's status,
-// each read from its topic on the market's brokers, and the start-of-day positions from their drop location; an
-// appended table every row (a trader's day: the server keeps every trade), a milestoned one its current version a key.
+// WHAT LANDS ON THE DEEPHAVEN SERVER, from where, keeping how much (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8): each
+// area's data product, which lands the datasets its model reads (§7: the product deployed, never a list of ingests),
+// the world's status's own (market::product::World: what the market world says of itself, outside the corpus) and the
+// desk's (desk::Desk: its access points read the areas' datasets, so it is served here and lands nothing more). The
+// desk's streams, the masters' reference data (each change a record of its keyed topic, §11) and the world's status are
+// read from their topics on the market's brokers, and the start-of-day positions from their drop location; an appended
+// table keeps every row (a trader's day: the server keeps every trade), a milestoned one its current version a key.
 // Rendered as data (the planner's DeploymentPlanner) for lite's fixed loader to apply when the server starts (phase 4's
 // unit 3 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md)
 Deployment market::DeskOnDeephaven
 {
-  deploys: [ marketdata::MarketDataFeed, marketdata::NewsFeed, trading::OrderFlowFeed, products::SecurityMasterLoad,
-    refdata::MarketsLoad, org::OrganisationLoad, counterparty::ClientMasterLoad, risk::LimitsLoad, positions::StartOfDay,
-    market::WorldStatus ];
+  deploys: [ products::product::Products, refdata::product::RefData, counterparty::product::Counterparty,
+    org::product::Org, positions::product::Positions, trading::product::Trading, risk::product::Risk,
+    marketdata::product::MarketData, market::product::World, desk::Desk ];
   sources: [ market::Kafka: [ tickerplant::Topics, newswire::Topics, oms::Topics, secmaster::Topics, refmaster::Topics,
     hr::Topics, clientmaster::Topics, riskdb::Topics, market::WorldStatus ],
     market::PositionsDrop: [ positions::StartOfDay ] ];
   live: market::Deephaven keep [ appended: all, milestoned: current ];
 }
 
-// WHAT LANDS IN THE TAB'S OWN DUCKDB, from the world simulated in it, keeping how much: the same datasets as the
-// server's, a tab's memory its own (the latest trades, fills, routes and stories; each key's current version)
+// WHAT LANDS IN THE TAB'S OWN DUCKDB, from the world simulated in it, keeping how much: the same products and datasets
+// as the server's, a tab's memory its own (the latest trades, fills, routes and stories; each key's current version)
 Deployment market::DeskInTab
 {
-  deploys: [ marketdata::MarketDataFeed, marketdata::NewsFeed, trading::OrderFlowFeed, products::SecurityMasterLoad,
-    refdata::MarketsLoad, org::OrganisationLoad, counterparty::ClientMasterLoad, risk::LimitsLoad, positions::StartOfDay,
-    market::WorldStatus ];
+  deploys: [ products::product::Products, refdata::product::RefData, counterparty::product::Counterparty,
+    org::product::Org, positions::product::Positions, trading::product::Trading, risk::product::Risk,
+    marketdata::product::MarketData, market::product::World, desk::Desk ];
   sources: [ market::SimulatedWorld: [ tickerplant::Topics, newswire::Topics, oms::Topics, secmaster::Topics,
     refmaster::Topics, hr::Topics, clientmaster::Topics, riskdb::Topics, market::WorldStatus, positions::StartOfDay ] ];
   live: market::InTab keep [ appended: LastRows(50000), milestoned: current, MARKET_TRADE: LastRows(25000),

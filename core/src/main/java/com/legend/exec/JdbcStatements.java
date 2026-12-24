@@ -399,6 +399,25 @@ final class JdbcStatements implements Statements {
         }
     }
 
+    /** {@inheritDoc} By the driver's own call, which JDBC has none for ({@link DriverCells#copying}); watched by the
+     *  run's control as every statement is ({@link #send}). */
+    @Override
+    public void copies(PlannedSql statement, com.legend.executionplan.DataRef file, java.io.InputStream bytes)
+            throws IOException {
+        act();   // THE WALL's rule 3, per act (2026-11-06)
+        com.legend.base.RunControl control = com.legend.base.RunScope.control();
+        try {
+            DriverCells.Copying copying = DriverCells.copyingOn(c);
+            com.legend.diagnostics.Census.inc(com.legend.diagnostics.Census.Key.SQL_ROUND_TRIPS);
+            try (var watched = control.watch(copying::cancel)) {
+                control.check();
+                copying.send(statement, file, bytes);
+            }
+        } catch (SQLException e) {
+            throw failed(e, statement);
+        }
+    }
+
     @Override
     public <T> T inTransaction(java.util.function.Supplier<T> work) {
         com.legend.base.RunScope.opening("a transaction bracket");   // the owner's act: refused while planning
@@ -732,7 +751,7 @@ final class JdbcStatements implements Statements {
      *
      * <p><b>Each statement is watched by the run's control while it is open</b> (the serving path's step 3,
      * 2026-12-12; {@link com.legend.base.RunControl}): a stop from another thread calls the driver's
-     * {@code Statement.cancel} on it, which only signals the driver, and nothing else. A stopped run sends nothing
+     * {@code Statement.cancel} on it, which only signals the driver. A stopped run sends nothing
      * further: its watch refuses the next statement, and a stop that came while a statement was made is read just
      * before it is sent (a driver's cancel that reaches a statement before it runs is lost: the audit of PR #274,
      * should-fix b; the transport sends the cancel again while the statement stays open). What undoes the run's own

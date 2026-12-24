@@ -34,6 +34,7 @@ import com.legend.compiler.spec.typed.TypedNavigate;
 import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedProject;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
+import com.legend.compiler.spec.typed.TypedRefusal;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.compiler.spec.typed.TypedUserCall;
@@ -187,9 +188,7 @@ final class StackBuilder {
     }
 
     ClassSource build(String mappingFqn, String classFqn, MappingDefinition mapping,
-            MappingDefinition.ClassBinding.Operation op,
-            @com.legend.base.Nullable java.util.function.BiFunction<String, String, String> upstreamMapping,
-            String contextKey) {
+            MappingDefinition.ClassBinding.Operation op, StoreResolver.Context context) {
         List<Arm> arms = new ArrayList<>(op.memberSetIds().size());
         for (String setId : op.memberSetIds()) {
             MappingDefinition.ClassBinding cb = sources.findBindingBySetId(mapping, setId,
@@ -199,15 +198,14 @@ final class StackBuilder {
                         + setId + "', which mapping '" + mappingFqn
                         + "' and its includes do not bind", classFqn);
             }
-            if (cb.classFqn().equals(classFqn) && cb.setId() == null) {
+            if (cb == op) {
                 throw new IllegalStateException("resolver bug: operation '" + classFqn
-                        + "' names its own class-level binding '" + setId + "'");
+                        + "' names itself, '" + setId + "', a member");
             }
-            ClassSource arm = sources.get(mappingFqn, cb.classFqn(), cb.setId(), upstreamMapping,
-                    contextKey, null);
+            ClassSource arm = sources.get(mappingFqn, cb.classFqn(), ClassSources.setIdOf(cb), context);
             arms.add(new Arm(arm, withoutNavSteps(arm.pipeline()), null));
         }
-        return stackOf(mappingFqn, classFqn, mapping, arms);
+        return stackOf(mappingFqn, classFqn, mapping, arms, context);
     }
 
     // ------------------------------------------------------------------
@@ -233,15 +231,15 @@ final class StackBuilder {
     }
 
     ClassSource stackOf(String mappingFqn, String classFqn, MappingDefinition mapping,
-            List<Arm> arms) {
-        return stackOf(mappingFqn, classFqn, mapping, arms, List.of(), true);
+            List<Arm> arms, StoreResolver.Context context) {
+        return stackOf(mappingFqn, classFqn, mapping, arms, List.of(), true, context);
     }
 
     /** {@code extras}: demanded columns beyond the class's own; {@code lifts}
      * false = the arms' navigate steps stay INSIDE the arms (a mixed union's
      * per-member child dispatch reads them there). */
     ClassSource stackOf(String mappingFqn, String classFqn, MappingDefinition mapping,
-            List<Arm> arms, List<Extra> extras, boolean liftsWanted) {
+            List<Arm> arms, List<Extra> extras, boolean liftsWanted, StoreResolver.Context context) {
         var one = Multiplicity.Bounded.ONE;
         var optional = Multiplicity.Bounded.ZERO_ONE;
         var many = Multiplicity.Bounded.ZERO_MANY;
@@ -379,9 +377,12 @@ final class StackBuilder {
                 c.perArm().put(pe.getKey(), pe.getValue());
             }
         }
+        Map<String, TypedRefusal> refused = refused(classFqn, srcs);
+        cols.removeIf(c -> refused.containsKey(c.name()));
+        byName.keySet().removeAll(refused.keySet());
         // A6 / A9 — the lifts: their source columns join the row
         List<Lift> lifts = liftsWanted
-                ? collectLifts(mappingFqn, classFqn, mapping, srcs, armRows, emb) : List.of();
+                ? collectLifts(mappingFqn, classFqn, mapping, srcs, armRows, emb, refused.keySet()) : List.of();
         for (Lift l : lifts) {
             for (Col c : l.srcCols()) {
                 byName.put(c.name(), c);
@@ -451,8 +452,9 @@ final class StackBuilder {
         for (String top : emb.tops()) {
             bindings.put(top, rebuildCtor(top, emb, row));
         }
+        bindings.putAll(refused);
         ClassSource out = new ClassSource(mappingFqn, classFqn, ClassSource.UNION_SET_ID, pipeline,
-                ROW_VAR, bindings, fullRow);
+                ROW_VAR, bindings, fullRow, context);
         List<ClassSource> ls = new ArrayList<>();
         for (ClassSource a : srcs) {
             List<ClassSource> al = leaves.get(a);
@@ -463,6 +465,36 @@ final class StackBuilder {
             }
         }
         leaves.put(out, ls);
+        return out;
+    }
+
+    /** What the stack refuses because a model-to-model arm does, by the stack's own name for it (a property, or a
+     *  subtype's): a read of it would answer for the other arms alone. Projected by no arm, it leaves a query that does
+     *  not read it be. What an arm that reads its own rows refuses stays in its projection, and refuses every query. */
+    private Map<String, TypedRefusal> refused(String classFqn, List<ClassSource> arms) {
+        Map<String, TypedRefusal> out = new LinkedHashMap<>();
+        for (ClassSource a : arms) {
+            if (a.over() == null) {
+                continue;
+            }
+            for (var e : a.bindings().entrySet()) {
+                if (Pipelines.unwrapToOne(e.getValue()) instanceof TypedNewInstance) {
+                    continue;   // an embedded constructor's refusals are its own properties'
+                }
+                List<TypedRefusal> in = TypedRefusal.in(List.of(e.getValue()));
+                if (in.isEmpty()) {
+                    continue;
+                }
+                if (ctx.findProperty(classFqn, e.getKey()).isPresent()) {
+                    out.putIfAbsent(e.getKey(), in.get(0));
+                }
+                for (String target : ancestorsBelow(a.classFqn(), classFqn)) {
+                    if (ctx.findProperty(target, e.getKey()).isPresent()) {
+                        out.putIfAbsent(ClassMapping.subTypeColumn(target, e.getKey()), in.get(0));
+                    }
+                }
+            }
+        }
         return out;
     }
 
@@ -1008,7 +1040,7 @@ final class StackBuilder {
     }
 
     private List<Lift> collectLifts(String mappingFqn, String classFqn, MappingDefinition mapping,
-            List<ClassSource> arms, List<Type.RelationType> armRows, Embedded emb) {
+            List<ClassSource> arms, List<Type.RelationType> armRows, Embedded emb, Set<String> refused) {
         // alias -> per arm the step it navigates under that alias
         Map<String, Map<Integer, TypedNavigate>> byAlias = new LinkedHashMap<>();
         Map<String, String> targetClassByAlias = new LinkedHashMap<>();
@@ -1021,7 +1053,10 @@ final class StackBuilder {
             boolean strictSub = !a.classFqn().equals(classFqn) && ctx.isSubtype(a.classFqn(), classFqn);
             for (var e : a.bindings().entrySet()) {
                 if (ClassMapping.isSubTypeColumn(e.getKey())
-                        || ClassMapping.isPrimaryKeyBinding(e.getKey())) {
+                        || ClassMapping.isPrimaryKeyBinding(e.getKey())
+                        // each arm hands its rows on to a set of its own, which one lifted step cannot
+                        || Pipelines.unwrapToOne(e.getValue())
+                                instanceof com.legend.compiler.spec.typed.TypedNewInstanceCast) {
                     continue;
                 }
                 String slot = InnerDemand.navSlotAlias(e.getValue(), a.rowVar(), steps.keySet());
@@ -1071,6 +1106,7 @@ final class StackBuilder {
                 }
             }
         }
+        byAlias.keySet().removeAll(refused);
         List<Lift> out = new ArrayList<>();
         int liftIx = 0;
         for (var ae : byAlias.entrySet()) {
@@ -1129,8 +1165,9 @@ final class StackBuilder {
         // target class's ROOT here (an operation's members, or the root/sole
         // set), and a pin outside them is a dead route (the engine's
         // un-routed thread never matches: the inclusive unions)
-        MappingDefinition.ClassBinding tb = findBinding(mapping, targetClass);
-        boolean targetIsStack = tb instanceof MappingDefinition.ClassBinding.Operation;
+        boolean targetIsStack = findBinding(mapping, targetClass) instanceof MappingDefinition.ClassBinding.Operation
+                || entries.stream().anyMatch(e -> e.target() instanceof TypedGetAll ga
+                        && extentBinding(mapping, ga) instanceof MappingDefinition.ClassBinding.Operation);
         if (ctx.findProperty(classFqnOf(arms), alias).isPresent()) {
             Set<String> distinct = new LinkedHashSet<>();
             for (Entry e : entries) {
@@ -1212,7 +1249,7 @@ final class StackBuilder {
         int gi = 0;
         for (Group g : groups.values()) {
             Map<String, String> modeled = everyArmRoutes
-                    ? modeledColumns(mapping, targetClass, g.target()) : Map.of();
+                    ? modeledColumns(mapping, targetClass, g.target(), arms.get(0).context()) : Map.of();
             for (Entry e : g.entries()) {
                 List<String> order = targetReadOrder(e);
                 for (String read : e.targetReads()) {
@@ -1405,7 +1442,7 @@ final class StackBuilder {
      * property that reads it directly (a set's function or the class extent
      * — its root/sole set — resolved under the queried mapping). */
     private Map<String, String> modeledColumns(MappingDefinition mapping, String targetClass,
-            TypedSpec target) {
+            TypedSpec target, StoreResolver.Context context) {
         ClassSource set;
         if (target instanceof TypedUserCall uc) {
             MappingDefinition.ClassBinding cb = sources.findBindingByFunction(mapping,
@@ -1413,13 +1450,13 @@ final class StackBuilder {
             if (cb == null || cb instanceof MappingDefinition.ClassBinding.Operation) {
                 return Map.of();
             }
-            set = sources.get(mapping.qualifiedName(), cb.classFqn(), cb.setId(), null, "", null);
+            set = sources.get(mapping.qualifiedName(), cb.classFqn(), ClassSources.setIdOf(cb), context);
         } else if (target instanceof TypedGetAll ga) {
-            MappingDefinition.ClassBinding cb = findBinding(mapping, ga.classFqn());
+            MappingDefinition.ClassBinding cb = extentBinding(mapping, ga);
             if (cb == null || cb instanceof MappingDefinition.ClassBinding.Operation) {
                 return Map.of();
             }
-            set = sources.get(mapping.qualifiedName(), ga.classFqn(), null);
+            set = sources.get(mapping.qualifiedName(), ga.classFqn(), ga.setId(), context);
         } else {
             return Map.of();
         }
@@ -1727,11 +1764,12 @@ final class StackBuilder {
     }
 
     /** A route target's IDENTITY: the set function it calls, the class it
-     * extends over, or the relation node itself (structural equality). */
+     * extends over and the set it names, or the relation node itself
+     * (structural equality). */
     private static Object targetIdentity(TypedSpec target) {
         return switch (target) {
             case TypedUserCall uc -> uc.callee().qualifiedName();
-            case TypedGetAll ga -> ga.classFqn();
+            case TypedGetAll ga -> ga.classFqn() + "[" + ga.setId() + "]";
             default -> target;
         };
     }
@@ -1788,6 +1826,14 @@ final class StackBuilder {
     private MappingDefinition.@com.legend.base.Nullable ClassBinding findBinding(MappingDefinition mapping,
             String classFqn) {
         return sources.findBinding(mapping, classFqn, null, new LinkedHashSet<>());
+    }
+
+    /** The binding of the set {@code extent} reads: the one it names, else its class's root. */
+    private MappingDefinition.@com.legend.base.Nullable ClassBinding extentBinding(MappingDefinition mapping,
+            TypedGetAll extent) {
+        MappingDefinition.ClassBinding named = extent.setId() == null ? null
+                : sources.findBinding(mapping, extent.classFqn(), extent.setId(), new LinkedHashSet<>());
+        return named != null ? named : findBinding(mapping, extent.classFqn());
     }
 
     private static String classFqnOf(List<ClassSource> arms) {

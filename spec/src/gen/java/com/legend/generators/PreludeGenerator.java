@@ -133,6 +133,30 @@ public final class PreludeGenerator {
                     + " so this module is its only home. INTERIM for the namespace rule (charter D7: every bodied"
                     + " function upstream declares under meta::pure::functions:: is library, measured 2026-09-25 at"
                     + " 126 functions / 26 boot-typing failures / the agg form unowned) — one row until that lands");
+    private static final String TDS_EXTENSION = "a TDS extension of core_relational (tdsExtension.pure); legend-engine's"
+            + " TestRelationalFunctionHandler compiles models that call it";
+    private static final String URL_CODEC = "the one-argument form, a Pure function over the native beside it;"
+            + " legend-engine's TestDomainCompilationFromGrammar#testCompilationOfNativeFunctions calls both";
+    private static final String BINDING_FUNCTION = "an external format function (core/pure/binding), stereotyped"
+            + " NotImplementedFunction there; legend-engine's TestServiceCompilationFromGrammar#testBindingServices";
+
+    /** ENGINE-declared bodied functions the platform carries as DECLARATIONS, their bodies withheld (the platform ships
+     *  declarations, never Pure bodies: docs/WORLD_MAP.md): every bodied overload of the FQN, its signature verbatim
+     *  with {@code native} in front and {@code ;} for its body, so a model that calls one resolves and type-checks it,
+     *  and the first query that reaches one is refused as not implemented (the implementation table's Unimplemented, a
+     *  native no registration names; lowering.NoRule). The user, 2026-12-20: "1 yes" to declaring the upstream
+     *  functions lite lacks by their exact signatures, with no bodies (the compile parity ledger's turned-away rows).
+     *  Each row carries its reason. */
+    static final Map<String, String> ENGINE_DECLARED_FUNCTIONS = Map.of(
+            "meta::pure::tds::extensions::columnValueDifference", TDS_EXTENSION,
+            "meta::pure::tds::extensions::rowValueDifference", TDS_EXTENSION,
+            "meta::pure::tds::extensions::zScore", TDS_EXTENSION,
+            "meta::pure::tds::extensions::iqrClassify", TDS_EXTENSION,
+            "meta::pure::tds::extensions::extendWithDigestOnColumns", TDS_EXTENSION,
+            "meta::pure::functions::string::encodeUrl", URL_CODEC,
+            "meta::pure::functions::string::decodeUrl", URL_CODEC,
+            "meta::external::format::shared::functions::internalize", BINDING_FUNCTION,
+            "meta::external::format::shared::functions::externalize", BINDING_FUNCTION);
     /** The protocol TEMPLATE package admitted out of the versioned exclusion. */
     private static final String PROTOCOL_TEMPLATE_M3 = "meta::protocols::pure::vX_X_X::metamodel::m3::";
 
@@ -481,6 +505,44 @@ public final class PreludeGenerator {
                         + " could not be sliced " + missing + " (walls: " + memberWalls + ")");
             }
         }
+        // ENGINE-DECLARED FUNCTIONS, BODIES WITHHELD: every bodied overload of each listed FQN, as its declaration
+        List<PlatformFunction> engineDeclaredFunctions = new ArrayList<>();
+        {
+            Set<String> unknown = new TreeSet<>();
+            List<Path> memberFiles = new ArrayList<>();
+            for (String fqn : ENGINE_DECLARED_FUNCTIONS.keySet()) {
+                Path f = engineFunctionIndex.get(fqn);
+                if (f == null) {
+                    unknown.add(fqn);
+                } else if (!memberFiles.contains(f)) {
+                    memberFiles.add(f);
+                }
+            }
+            if (!unknown.isEmpty()) {
+                throw new IllegalStateException("prelude generator: ENGINE_DECLARED_FUNCTIONS names"
+                        + " functions the engine spec roots do not declare (upstream moved them?): " + unknown);
+            }
+            List<String> memberWalls = new ArrayList<>();
+            Set<String> found = new TreeSet<>();
+            for (PlatformFunction pf : functionsIn(memberFiles, memberWalls)) {
+                if (pf.nativeDecl() || !ENGINE_DECLARED_FUNCTIONS.containsKey(pf.fqn())) {
+                    continue;
+                }
+                if (com.legend.builtin.SystemMetamodel.elementFqns().contains(pf.fqn())
+                        || !com.legend.builtin.Pure.nativeFunctionsAt(pf.fqn()).isEmpty()) {
+                    throw new IllegalStateException("prelude generator: ENGINE_DECLARED_FUNCTIONS carries "
+                            + pf.fqn() + " but the platform declares that function — one of the two is wrong");
+                }
+                found.add(pf.fqn());
+                engineDeclaredFunctions.add(declaredOnly(pf));
+            }
+            Set<String> missing = new TreeSet<>(ENGINE_DECLARED_FUNCTIONS.keySet());
+            missing.removeAll(found);
+            if (!missing.isEmpty()) {
+                throw new IllegalStateException("prelude generator: ENGINE_DECLARED_FUNCTIONS members"
+                        + " could not be sliced " + missing + " (walls: " + memberWalls + ")");
+            }
+        }
         Map<String, List<String>> byBare = new HashMap<>();
         for (String fqn : index.keySet()) {
             byBare.computeIfAbsent(fqn.substring(fqn.lastIndexOf(':') + 1), k -> new ArrayList<>()).add(fqn);
@@ -491,6 +553,9 @@ public final class PreludeGenerator {
         Map<String, String> engineNativesNotCarried = new TreeMap<>();
         List<PlatformFunction> engineDecls = new ArrayList<>(engineNativeDecls);
         engineDecls.addAll(engineLibraryFunctions);
+        engineDecls.addAll(engineDeclaredFunctions);
+        Set<String> declaredKeys = new java.util.HashSet<>();
+        engineDeclaredFunctions.forEach(pf -> declaredKeys.add(pf.key()));
         for (PlatformFunction pf : engineDecls) {
             String ownPkg = pf.fqn().substring(0, pf.fqn().lastIndexOf("::"));
             for (String name : referencedTypeNames(pf.text())) {
@@ -515,6 +580,15 @@ public final class PreludeGenerator {
                     }
                 }
                 if (resolved0 != null && index.containsKey(resolved0)) {
+                    if (declaredKeys.contains(pf.key()) && !excluded(resolved0)) {
+                        // a declaration carried by decision (ENGINE_DECLARED_FUNCTIONS): a type the platform declares
+                        // by hand or in its system layer resolves there; any other is carried like every wanted shape
+                        // (one the corpus defines too is a T4 receipt, the prelude's copy winning)
+                        if (!platformOwned.contains(resolved0)) {
+                            todaySeed.add(resolved0);
+                        }
+                        continue;
+                    }
                     if (owned.contains(resolved0) || excluded(resolved0)) {
                         if (!pf.nativeDecl()) {
                             throw new IllegalStateException("prelude generator: the engine library"
@@ -623,6 +697,13 @@ public final class PreludeGenerator {
             }
         }
         platformFunctions.addAll(engineLibraryFunctions);
+        for (PlatformFunction pf : engineDeclaredFunctions) {
+            if (engineNativesNotCarried.containsKey(pf.fqn())) {
+                throw new IllegalStateException("prelude generator: the ENGINE_DECLARED_FUNCTIONS member " + pf.fqn()
+                        + " names a type the platform does not carry: " + engineNativesNotCarried.get(pf.fqn()));
+            }
+            platformFunctions.add(pf);
+        }
         functionWalls.addAll(engineNativeWalls);
         for (PlatformFunction pf : platformFunctions) {
             declText.put(pf.key(), pf.text());
@@ -750,6 +831,20 @@ public final class PreludeGenerator {
             for (Map.Entry<String, Integer> e : overloads.entrySet()) {
                 sb.append("//   ").append(e.getKey()).append(" (").append(e.getValue()).append(" overloads) — ")
                         .append(ENGINE_LIBRARY_FUNCTIONS.get(e.getKey())).append('\n');
+            }
+        }
+        if (!engineDeclaredFunctions.isEmpty()) {
+            Map<String, Integer> overloads = new TreeMap<>();
+            for (PlatformFunction pf : engineDeclaredFunctions) {
+                overloads.merge(pf.fqn(), 1, Integer::sum);
+            }
+            sb.append("// ENGINE-DECLARED FUNCTIONS — ").append(overloads.size())
+                    .append(" bodied declarations carried as declarations, their bodies withheld\n")
+                    .append("// (PreludeGenerator.ENGINE_DECLARED_FUNCTIONS, each with its reason; a call fails at lowering as"
+                            + " 'not implemented'):\n");
+            for (Map.Entry<String, Integer> e : overloads.entrySet()) {
+                sb.append("//   ").append(e.getKey()).append(" (").append(e.getValue()).append(" overloads) — ")
+                        .append(ENGINE_DECLARED_FUNCTIONS.get(e.getKey())).append('\n');
             }
         }
         sb.append("// RESPELLED NATIVES — ").append(respelledNatives.size())
@@ -1401,6 +1496,52 @@ public final class PreludeGenerator {
      * and the wildcard imports of the section it sits in. */
     record PlatformFunction(String key, String fqn, String file, int offset, String text,
                             List<String> wildcards, boolean nativeDecl) {
+    }
+
+    /** {@code pf}, an upstream bodied function, as the declaration the platform carries for it
+     *  ({@link #ENGINE_DECLARED_FUNCTIONS}): its text up to its body, {@code native} in front of its {@code function}
+     *  and {@code ;} for its body, which must be the declaration's last block (a function with a test suite after its
+     *  body, or no body, fails here: upstream moved). Parsed back as one native function, or the generator fails. */
+    static PlatformFunction declaredOnly(PlatformFunction pf) {
+        String text = pf.text();
+        TokenStream ts = Lexer.tokenize(text);
+        int last = ts.count() - 1;
+        int open = -1;
+        int depth = 0;
+        for (int k = last; k >= 0 && open < 0; k--) {
+            if (ts.type(k) == TokenType.BRACE_CLOSE) {
+                depth++;
+            } else if (ts.type(k) == TokenType.BRACE_OPEN && --depth == 0) {
+                open = k;
+            }
+        }
+        int fn = -1;
+        for (int k = 0; k < ts.count() && fn < 0; k++) {
+            if (ts.type(k) == TokenType.FUNCTION) {
+                fn = k;
+            }
+        }
+        if (last < 0 || ts.type(last) != TokenType.BRACE_CLOSE || open <= fn || fn < 0
+                || ts.type(open - 1) != TokenType.BRACKET_CLOSE) {
+            throw new IllegalStateException("prelude generator: " + pf.fqn() + " at " + pf.file()
+                    + " has no body as its declaration's last block");
+        }
+        String declared = text.substring(0, ts.start(fn)) + "native " + text.substring(ts.start(fn), ts.end(open - 1))
+                + ";";
+        com.legend.model.ParsedModel one;
+        try {
+            one = ModelFromText.parse(declared, GrammarLevel.LEGEND_PLATFORM);
+        } catch (com.legend.parser.ParseException e) {
+            throw new IllegalStateException("prelude generator: the declaration of " + pf.fqn() + ": "
+                    + e.getMessage(), e);
+        }
+        if (one.elements().size() != 1
+                || !(one.elements().get(0) instanceof com.legend.model.NativeFunctionDefinition nfd)
+                || !nfd.qualifiedName().equals(pf.fqn())) {
+            throw new IllegalStateException("prelude generator: the declaration of " + pf.fqn()
+                    + " did not parse to one native function of that name");
+        }
+        return new PlatformFunction(pf.key(), pf.fqn(), pf.file(), pf.offset(), declared, pf.wildcards(), true);
     }
 
     private static final Pattern IMPORT_LINE = Pattern.compile("(?m)^\\s*import\\s+([A-Za-z0-9_:]+)::\\*;");
