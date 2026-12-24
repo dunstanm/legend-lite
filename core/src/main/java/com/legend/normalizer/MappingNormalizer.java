@@ -482,7 +482,7 @@ public final class MappingNormalizer {
                                         cm instanceof ClassMapping.Inheritance,
                                         ledger.operationMembers.getOrDefault(
                                                 ResolvedMapping.idOf(cm), List.of()),
-                            UnionSynthesis.merges(md, cm, model))
+                            cm instanceof ClassMapping.Union merged && merged.merge())
                                 : new MappingDefinition.ClassBinding.Pure(
                                         cm.className(), cm.setId(),
                                         cm.extendsSetId(), /*root*/ false,
@@ -551,7 +551,7 @@ public final class MappingNormalizer {
                             cm instanceof ClassMapping.Inheritance,
                             ledger.operationMembers.getOrDefault(
                                     ResolvedMapping.idOf(cm), List.of()),
-                            UnionSynthesis.merges(md, cm, model))
+                            cm instanceof ClassMapping.Union merged && merged.merge())
                     : new MappingDefinition.ClassBinding.Pure(
                             cm.className(), cm.setId(), cm.extendsSetId(),
                             cm.root(), fn.qualifiedName(),

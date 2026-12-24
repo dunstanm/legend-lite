@@ -206,6 +206,7 @@ final class StackBuilder {
     ClassSource build(String mappingFqn, String classFqn, MappingDefinition mapping,
             MappingDefinition.ClassBinding.Operation op, StoreResolver.Context context) {
         List<Arm> arms = new ArrayList<>(op.memberSetIds().size());
+        boolean merges = op.merge();
         for (String setId : op.memberSetIds()) {
             MappingDefinition.ClassBinding cb = sources.findBindingBySetId(mapping, setId,
                     new LinkedHashSet<>());
@@ -218,11 +219,14 @@ final class StackBuilder {
                 throw new IllegalStateException("resolver bug: operation '" + classFqn
                         + "' names itself, '" + setId + "', a member");
             }
+            // an inheritance reads each class's root: where that is a merge, its members are here in its place
+            merges |= op.inheritance() && findBinding(mapping, cb.classFqn())
+                    instanceof MappingDefinition.ClassBinding.Operation root && root.merge();
             ClassSource arm = sources.get(mappingFqn, cb.classFqn(), ClassSources.setIdOf(cb), context);
             arms.add(new Arm(arm, withoutNavSteps(arm.pipeline()), null));
         }
         ClassSource stack = stackOf(mappingFqn, classFqn, mapping, arms, context);
-        return op.merge() ? merging(stack) : stack;
+        return merges ? merging(stack) : stack;
     }
 
     // ------------------------------------------------------------------
