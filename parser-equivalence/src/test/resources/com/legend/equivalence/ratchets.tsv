@@ -277,6 +277,8 @@ own_corpus.matched:src/test/java/com/legend/integration/EdgeSpellingHookTest.jav
 
 own_corpus.matched:src/test/java/com/legend/integration/EmbeddedDataKindsTest.java	9
 
+own_corpus.matched:src/test/java/com/legend/integration/EngineShiftTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/integration/EnumIntegrationTest.java	43
 
 own_corpus.matched:src/test/java/com/legend/integration/FoldCheckerTest.java	1
