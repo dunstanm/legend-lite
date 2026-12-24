@@ -32,6 +32,16 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
         assertTrue(loads >= 1, "one of them at least");
     }
 
+    @Override
+    boolean keepsADocumentsText() {
+        return true;
+    }
+
+    @Override
+    boolean takesALooseDocument() {
+        return true;
+    }
+
     @Test
     void itsReaderTakesTheReadersOwn() throws Exception {
         for (var file : READERS_OWN.entrySet()) {

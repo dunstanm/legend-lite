@@ -17,7 +17,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 /** Snowflake's {@link BatchLanding}: each file is sent to a stage of the session's own, and one {@code COPY} reads it from
  *  there, checks each of its values and writes it. A {@code COPY} takes only some functions, and no query but over its
@@ -143,14 +142,18 @@ final class SnowflakeBatchLanding extends LandingInOneText {
 
     /** A {@code COPY} runs no function of the session's own, so the digest is worked out where the rows are read. */
     private String staged(Act.Staged s) {
-        SqlDdl.CreateTable rows = new SqlDdl.CreateTable(null, s.sent().as() + "_rows", NameQuoting.BARE,
-                s.sent().columns().stream().map(c -> new SqlDdl.Column(c.name(), true, c.type(), c.primaryKey() || c.notNull(),
-                        false)).toList(), true);
-        String digest = md5(s.digest().of());
-        return (digest.contains(DIGITS) ? MAKE_DIGITS : "") + dialect.render(rows) + " "
-                + copy(s.sent(), named(rows), rows.columns(), List.of())
-                + "CREATE TEMPORARY VIEW " + dialect.storedName(s.sent().as(), false) + " AS SELECT r.*, " + digest + " AS "
-                + name(s.digest().column()) + " FROM " + named(rows) + " r; ";
+        Digest compared = s.digest();
+        SqlDdl.CreateTable rows = new SqlDdl.CreateTable(null, s.sent().as() + (compared == null ? "" : "_rows"),
+                NameQuoting.BARE, s.sent().columns().stream().map(c -> new SqlDdl.Column(c.name(), true, c.type(),
+                        c.primaryKey() || c.notNull(), false)).toList(), true);
+        String read = dialect.render(rows) + " " + copy(s.sent(), named(rows), rows.columns(), List.of());
+        if (compared == null) {
+            return read;
+        }
+        String digest = md5(compared.of());
+        return (digest.contains(DIGITS) ? MAKE_DIGITS : "") + read + "CREATE TEMPORARY VIEW "
+                + dialect.storedName(s.sent().as(), false) + " AS SELECT r.*, " + digest + " AS "
+                + name(compared.column()) + " FROM " + named(rows) + " r; ";
     }
 
     /** The rows of {@code sent} into {@code table}'s {@code columns}, each value converted as its column holds it, and
@@ -187,7 +190,8 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                 case INTEGER -> whole(c, text, file, Integer.MIN_VALUE, Integer.MAX_VALUE);
                 case SMALLINT -> whole(c, text, file, Short.MIN_VALUE, Short.MAX_VALUE);
                 case TINYINT -> whole(c, text, file, Byte.MIN_VALUE, Byte.MAX_VALUE);
-                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, OTHER, DISTINCT, ARRAY, OBJECT ->
+                case JSON -> "PARSE_JSON(" + text + ")";
+                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
                         throw new IllegalStateException("no dataset has a column of the type " + p.kind());
             };
         };
@@ -206,14 +210,15 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                 number, c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE), c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
     }
 
-    /** The table is described for {@link #columnsOf}: its catalog's view takes seconds to answer. The rows a batch looks for
-     *  lie together, each partition's by themselves: sorted by when they ended alone, they are spread among the others'. */
+    /** The table is described for {@link #columnsOf}: its catalog's view takes seconds to answer. */
     private String kept(Act.Kept k) {
-        return statement(dialect.render(k.table())) + (k.open() == null ? "" : " CLUSTER BY (" + Stream.concat(
-                k.open().partitions().stream(), Stream.of(k.open().closedBy())).map(c -> dialect.ddlIdentifier(c.name(),
-                        c.declaredQuoted())).collect(Collectors.joining(", ")) + ")") + "; DESC TABLE " + named(k.table())
-                + "; " + asDeclared(k.table(), new SqlDdl.CreateTable(null, k.table().table(), NameQuoting.BARE,
-                        k.table().columns(), true)).sql() + "; ";
+        String sorted = k.sorted().stream().map(p -> {
+            String column = dialect.ddlIdentifier(p.column().name(), p.column().declaredQuoted());
+            return p.day() ? "CAST(" + column + " AS DATE)" : column;
+        }).collect(Collectors.joining(", "));
+        return statement(dialect.render(k.table())) + (sorted.isEmpty() ? "" : " CLUSTER BY (" + sorted + ")")
+                + "; DESC TABLE " + named(k.table()) + "; " + asDeclared(k.table(), new SqlDdl.CreateTable(null,
+                        k.table().table(), NameQuoting.BARE, k.table().columns(), true)).sql() + "; ";
     }
 
     /** {@inheritDoc} A table it keeps is the one the statement before described. */
@@ -242,7 +247,8 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                 case BIT -> "BOOLEAN";
                 case DATE -> "DATE";
                 case TIMESTAMP -> "TIMESTAMP_NTZ(9)";
-                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, JSON, OTHER, DISTINCT, ARRAY, OBJECT ->
+                case JSON -> "VARIANT";
+                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
                         throw new IllegalStateException("no dataset has a column of the type " + p.kind());
             };
         };
@@ -259,7 +265,8 @@ final class SnowflakeBatchLanding extends LandingInOneText {
             case SqlDdl.ColumnType.Plain p when p.kind() == SqlDdl.ColumnType.Kind.DATE ->
                     "TO_CHAR(" + name(c) + ", 'YYYY-MM-DD')";
             case SqlDdl.ColumnType.Plain p when p.kind() == SqlDdl.ColumnType.Kind.TIMESTAMP ->
-                    "RTRIM(RTRIM(TO_CHAR(" + name(c) + ", 'YYYY-MM-DD HH24:MI:SS.FF6'), '0'), '.')";
+                    "RTRIM(RTRIM(TO_CHAR(" + name(c) + ", 'YYYY-MM-DD HH24:MI:SS.FF9'), '0'), '.')";
+            case SqlDdl.ColumnType.Plain p when p.kind() == SqlDdl.ColumnType.Kind.JSON -> "TO_JSON(" + name(c) + ")";
             case SqlDdl.ColumnType.Plain p -> super.asText(c);
             case SqlDdl.ColumnType.Sized s -> super.asText(c);
             case SqlDdl.ColumnType.Scaled s -> super.asText(c);

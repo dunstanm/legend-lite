@@ -147,7 +147,7 @@ class WrittenNamesTest {
                   m::P: Relational
                   {
                     ~mainTable [m::DB] T
-                    n: array_to_string(extractFromSemiStructured([m::DB] T.PAYLOAD, 'legs[*].hop', 'VARCHAR[]'), ',')
+                    n: array_first(extractFromSemiStructured([m::DB] T.PAYLOAD, 'legs[*].hop'))
                   }
                 )
                 ###Connection
@@ -168,7 +168,7 @@ class WrittenNamesTest {
 
         RuntimeException refused = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
                 () -> Compiler.query(ctx, "|m::P.all()->project(~[n: p|$p.n])->from(m::M, m::RT)").plan("m::RT"));
-        assertTrue(String.valueOf(refused.getMessage()).contains("engine dynafunction 'array_to_string' is not supported"),
+        assertTrue(String.valueOf(refused.getMessage()).contains("engine dynafunction 'array_first' is not supported"),
                 refused::toString);
     }
 

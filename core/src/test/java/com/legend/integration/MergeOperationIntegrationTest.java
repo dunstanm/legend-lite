@@ -173,4 +173,40 @@ class MergeOperationIntegrationTest {
         assertEquals("[[k1, k1], [k1, k1], [k4, null]]",
                 answer("g::Apart.all()->project([p|$p.id, p|$p.ts.k], ['id', 'k'])->sort(asc('id'))"));
     }
+
+    /** Each {@code g::P}'s id, and {@code c} after it where it breaks {@code constraint} over its merged {@code ts}. */
+    private String defects(String constraint, String tree) {
+        String model = MODEL.replace("g::P {", "g::P [ c: " + constraint + " ] {");
+        String json = Lean.run(model, "g::P.all()->sortBy(p|$p.id)->graphFetchChecked(#{" + tree + "}#)->serialize(#{"
+                + tree + "}#)", "g::LineRT", connection).json();
+        StringBuilder out = new StringBuilder();
+        for (Object o : (List<?>) com.legend.sql.Json.parse(json)) {
+            Map<?, ?> object = (Map<?, ?>) o;
+            out.append(((Map<?, ?>) object.get("value")).get("id")).append(':');
+            for (Object d : (List<?>) object.get("defects")) {
+                out.append(((Map<?, ?>) d).get("id"));
+            }
+            out.append(' ');
+        }
+        return out.toString().strip();
+    }
+
+    @Test
+    @DisplayName("a constraint counts and asks its merged objects as its sets' rows, as legend-engine does")
+    void aConstraintOverItsRows() {
+        assertEquals("k1:c k4:", defects("$this.ts->size() < 2", "g::P{id}"));
+        assertEquals("k1: k4:c", defects("$this.ts->exists(t|$t.k == 'k1')", "g::P{id}"));
+        assertEquals("k1:c k4:", defects("$this.ts->forAll(t|$t.k != 'k1')", "g::P{id}"));
+    }
+
+    @Test
+    @DisplayName("a constraint that reads what one of its sets leaves out is refused, and so is the merge fetched beside it")
+    void aConstraintOverWhatASetLeavesOut() {
+        String leftOut = assertThrows(RuntimeException.class,
+                () -> defects("$this.ts->exists(t|$t.a->isNotEmpty() && $t.b->isNotEmpty())", "g::P{id}")).getMessage();
+        assertTrue(leftOut.contains("a predicate over 'g::T' reads 'a', which its set 'two' does not map"), leftOut);
+        String fetched = assertThrows(RuntimeException.class,
+                () -> defects("$this.ts->size() < 2", "g::P{id,ts{k}}")).getMessage();
+        assertTrue(fetched.contains("a merge operation merges"), fetched);
+    }
 }
