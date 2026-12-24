@@ -56,6 +56,6 @@ final class DocumentInstance {
     }
 
     private static boolean isGet(TypedNativeCall c) {
-        return NativeFn.ResolverForm.VARIANT_GET.fqn().equals(c.callee().qualifiedName());
+        return NativeFn.ResolverForm.of(c.callee().id()).orElse(null) == NativeFn.ResolverForm.VARIANT_GET;
     }
 }
