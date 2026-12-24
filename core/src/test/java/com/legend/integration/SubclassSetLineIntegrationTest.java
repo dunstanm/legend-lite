@@ -24,6 +24,7 @@ class SubclassSetLineIntegrationTest extends AbstractDatabaseTest {
             Class t::Thing { id: Integer[1]; }
             Class t::Special extends t::Thing { tag: String[0..1]; }
             Class t::Desk { id: Integer[1]; staff: t::Person[*]; thing: t::Thing[0..1]; lead: t::Person[0..1]; }
+            Class t::Office { id: Integer[1]; desk: t::Desk[1]; }
             Association t::DeskSitter { sitter: t::Person[0..1]; desks: t::Desk[*]; }
             ###Relational
             Database t::DB
@@ -49,6 +50,7 @@ class SubclassSetLineIntegrationTest extends AbstractDatabaseTest {
             (
               include t::People
               *t::Desk[d]: Relational { ~mainTable [t::DB]DESK id: [t::DB]DESK.ID, staff[e]: [t::DB]@DeskStaff, thing[s]: [t::DB]@DeskEmp, lead[m]: [t::DB]@DeskEmp }
+              *t::Office: Relational { ~mainTable [t::DB]DESK id: [t::DB]DESK.ID, desk () Inline[d] }
               t::DeskSitter: Relational { AssociationMapping ( sitter[d, e]: [t::DB]@DeskEmp, desks[e, d]: [t::DB]@DeskEmp ) }
             )
             ###Connection
@@ -174,10 +176,7 @@ class SubclassSetLineIntegrationTest extends AbstractDatabaseTest {
         String staff = "staff[e]: [t::DB]@DeskStaff";
         String unnamed = "staff: [t::DB]@DeskPerson";
         for (String lines : List.of(staff + ", " + unnamed, unnamed + ", " + staff)) {
-            String model = MODEL.replace(staff, lines)
-                    .replace("Class t::Desk {", "Class t::Office { id: Integer[1]; desk: t::Desk[1]; }\nClass t::Desk {")
-                    .replace("  *t::Desk[d]", "  *t::Office: Relational { ~mainTable [t::DB]DESK id: [t::DB]DESK.ID,"
-                            + " desk () Inline[d] }\n  *t::Desk[d]");
+            String model = MODEL.replace(staff, lines);
             assertEquals("[[1, p-ten], [2, p-eleven], [3, null], [4, null]]", Lean.run(model,
                     "t::Desk.all()->project(~[id: x|$x.id, n: x|$x.staff.name])->sort(~id->ascending())", "t::RT",
                     connection).rows().toString(), lines);
