@@ -7,13 +7,16 @@ scalar lowering registered"). In a `groupBy`'s aggregate it was answered where i
 another, in a column, beside other columns, under another function, over a navigation and in an aggregate. In a filter it
 fails.
 
-**What changed.** The two calendar rows of a call are joined wherever a column or an aggregate holds it, and the call is
-lowered as the value it is (`CalendarAgg`): in a column, and in a group's, a window's and a whole relation's aggregate. A
-sorted relation keeps its order. In a filter, a key and a pivot it is refused by name.
+**What changed.** A calendar call is a value of its row wherever it stands: its two calendar rows are read in a subquery
+(`CalendarAgg.ofARow`). A `groupBy`'s aggregate that is the call alone keeps the join it had. A first version joined the
+calendar to the select for every column; a sorted relation then lost its order and a star showed the calendar's columns
+(the reviews of PR #533), and nothing joined to the select can.
+
+**What is left.** In a pivot's aggregate DuckDB refuses a subquery: put the call in a column before the pivot.
 
 **How it was compared.** The 32 functions in 20 forms each (640 queries): the reports' ends on a weekend, in January, at a
 year's end and on a day the calendar has not; a filter before; other reducers; other aggregates beside; a navigation; no
 date and no value. 574 answer as legend-engine does. 64 legend-engine fails on and lite answers: over a relation's
-`groupBy`, and a report's end read from a row. 2 differ in a sum's last digit (`pwa` and `pywa` in January).
+`groupBy`, and a report's end read from a row. Legend-engine fails in a filter too, where lite answers. 2 differ in a sum's last digit (`pwa` and `pywa` in January).
 
 **Test.** `CalendarColumnIntegrationTest`.

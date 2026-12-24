@@ -17,8 +17,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A calendar function in a column answers its value for a row whose date the report's period holds, else nothing. */
 @ExtendWith(LaneFloor.class)
@@ -100,6 +98,23 @@ class CalendarColumnIntegrationTest {
     }
 
     @Test
+    @DisplayName("over a join's columns, and in a window's own column")
+    void besideOthersColumns() {
+        try (Sessions.Session connection = LaneFloor.backend().openSession(); Fixture tables = Fixture.on(connection)) {
+            seed(tables);
+            String y = YTD.replace("$x.day", "$x.DAY_").replace("$x.fte", "$x.FTE");
+            assertEquals("[[1, 2, 0.25], [2, 3, 0.5], [3, 4, null], [4, 5, null], [5, 6, null], [6, 7, null]]",
+                    Lean.run(MODEL, "|#>{c::DB.HIRE}#->join(#>{c::DB.HIRE}#->select(~[ID])->rename(~ID, ~ID2), JoinKind.INNER,"
+                            + " {a,b|$a.ID == $b.ID2})->extend(~z: x|$x.ID + 1)->extend(~y: x|" + y + ")->limit(9)"
+                            + "->extend(~q: x|$x.z)->select(~[ID, q, y])->sort(~ID->ascending())", "c::RT", connection)
+                            .rows().toString());
+            String rows = "project(~[id: x|$x.id, seg: x|$x.seg, day: x|$x.day, fte: x|$x.fte])";
+            assertRows("[[1, 0.25], [2, 0.5], [3, null], [4, null], [5, null], [6, null]]", rows
+                    + "->extend(over(~seg), ~t: {p,w,x|" + YTD + "})->select(~[id, t])->sort(~id->ascending())", connection);
+        }
+    }
+
+    @Test
     @DisplayName("a sorted relation keeps its order: over a navigation, a second calendar column, and groups")
     void keepsTheOrder() {
         // (every day of eleven years: over a calendar no larger than the hires a database may keep the order by chance)
@@ -113,6 +128,15 @@ class CalendarColumnIntegrationTest {
                     "project(~[id: x|$x.id, b: x|$x.before.id, " + columns + "->select(~[id, y])", connection);
             assertRows("[[6, null], [5, null], [4, null], [3, 1.0], [2, null], [1, null]]",
                     "project(~[id: x|$x.id, " + columns + "->extend(~z: x|" + PYTD + ")->select(~[id, z])", connection);
+            String windowed = "project(~[id: x|$x.id, seg: x|$x.seg, d: x|$x.day, fte: x|$x.fte])"
+                    + "->extend(over(~seg), ~day: {p,w,r|$r.d}:y|$y->min())->sort(~id->descending())";
+            for (String column : List.of("->extend(~y: x|" + YTD + ")->select(~[id])", "->project(~[id: x|$x.id, y: x|" + YTD
+                    + "])->select(~[id])", "->extend(~t: x|" + YTD + ":y|$y->sum())->select(~[id])",
+                    "->extend(over(~seg), ~t: {p,w,x|" + YTD + "}:y|$y->sum())->select(~[id])")) {
+                assertRows("[[6], [5], [4], [3], [2], [1]]", windowed + column, connection);
+            }
+            assertRows("[[6], [5], [4], [3]]", "project(~[id: x|$x.id, seg: x|$x.seg, " + columns.replace("->extend(~y: x|" + YTD
+                    + ")", "") + "->limit(4)->extend(over(~seg), ~t: {p,w,x|" + YTD + "}:y|$y->sum())->select(~[id])", connection);
             assertRows("[[B, 0.5], [A, null]]",
                     "project(~[seg: x|$x.seg, d: x|$x.day, f: x|$x.fte])->filter(x|$x.d->isNotEmpty() && ($x.d->toOne() > %2000-01-01))"
                             + "->groupBy(~seg, ~[day: x|$x.d:y|$y->min(), fte: x|$x.f:y|$y->min()])->sort(~seg->descending())"
@@ -121,12 +145,15 @@ class CalendarColumnIntegrationTest {
     }
 
     @Test
-    @DisplayName("in a filter, where legend-engine fails, a calendar function is refused by name")
-    void inAFilter() {
-        try (Sessions.Session connection = LaneFloor.backend().openSession()) {
-            RuntimeException refused = assertThrows(RuntimeException.class,
-                    () -> rows("filter(x|" + YTD + " > 0.3)->project([x|$x.id], ['id'])", connection));
-            assertTrue(refused.getMessage().contains("lite answers one in a column"), refused.getMessage());
+    @DisplayName("in a filter, a sort's key and a group's key, and where legend-engine fails")
+    void elsewhere() {
+        try (Sessions.Session connection = LaneFloor.backend().openSession(); Fixture tables = Fixture.on(connection)) {
+            seed(tables);
+            assertRows("[[2]]", "filter(x|" + YTD + " > 0.3)->project([x|$x.id], ['id'])", connection);
+            assertRows("[[2], [1]]", "filter(x|" + YTD + "->isNotEmpty())->sortByReversed(x|" + YTD
+                    + "->toOne())->project([x|$x.id], ['id'])", connection);
+            assertRows("[[0.25, 1], [0.5, 1], [null, 4]]", "groupBy([x|" + YTD + "], [agg(x|$x.id, y|$y->count())], ['y', 'n'])"
+                    + "->sort([asc('n'), asc('y')])", connection);
         }
     }
 

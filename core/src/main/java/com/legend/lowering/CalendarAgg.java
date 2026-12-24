@@ -5,88 +5,117 @@ package com.legend.lowering;
 
 import com.legend.builtin.NativeFn;
 
+import com.legend.compiler.spec.typed.TypedAggCol;
 import com.legend.compiler.spec.typed.TypedCString;
-import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedSpec;
-import com.legend.error.CatalogFeature;
-import com.legend.error.NotImplementedException;
+import com.legend.sql.OutputCol;
+import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
 
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
 
 /**
- * CALENDAR-AGGREGATION lowering (engine {@code calendarFunctions.pure}): a calendar native
- * ({@code ytd($p.date, 'NY', %end, $p.value)}) in a column or in an aggregate's MAP joins the fiscal calendar table
- * TWICE, once on the row's date and once on the report end date, and the call itself is
- * {@code CASE WHEN <fiscal condition over the two calendar rows> THEN value ELSE NULL END}. Conditions are transcribed
- * 1:1 from the engine's {@code synthetiseXYZCaseCondition} functions; an untranscribed function is LOUD, never a silent
- * pass-through.
+ * CALENDAR-AGGREGATION lowering (engine {@code calendarFunctions.pure},
+ * task G1): a calendar native ({@code ytd($p.date, 'NY', %end, $p.value)})
+ * as an aggregate's MAP joins the fiscal calendar table TWICE — once on the
+ * row's date, once on the report end date — and the aggregated value
+ * becomes {@code CASE WHEN <fiscal condition over the two calendar rows>
+ * THEN value ELSE NULL END}. Conditions are transcribed 1:1 from the
+ * engine's {@code synthetiseXYZCaseCondition} functions; an untranscribed
+ * function is LOUD, never a silent pass-through.
  */
 final class CalendarAgg {
 
-    /** The two calendar rows of one call. */
+    private CalendarAgg() {
+    }
+
+    /** The two calendar aliases serving one agg's calendar call. */
     record Ctx(String cal0, String cal1) {
     }
 
-    /** Each joined call's calendar rows, by the call's node. */
-    private final Map<TypedSpec, Ctx> rows = new IdentityHashMap<>();
-
-    static boolean isCall(TypedSpec n) {
-        return n instanceof TypedNativeCall c && NativeFn.Calendar.of(c.callee().id()).isPresent();
-    }
-
-    /** The calendar calls {@code value} makes of its own row: a nested lambda's are of that lambda's. */
-    private static List<TypedNativeCall> callsOf(TypedSpec value) {
-        List<TypedNativeCall> calls = new ArrayList<>();
-        value.eachNode(n -> !(n instanceof TypedLambda), n -> {
-            if (n instanceof TypedNativeCall c && isCall(c)) {
-                calls.add(c);
-            }
-        });
-        return calls;
-    }
-
-    static boolean calls(TypedSpec value) {
-        return !callsOf(value).isEmpty();
+    static @com.legend.base.Nullable TypedNativeCall calendarCallOf(TypedSpec mapBody) {
+        return mapBody instanceof TypedNativeCall c
+                && NativeFn.Calendar.of(c.callee().id()).isPresent()
+                && c.args().size() == 4
+                ? c : null;
     }
 
     /**
-     * {@code into} with the calendar table joined twice for each distinct (date, end, type) of {@code value}'s calls;
-     * {@code joined}: the ones the columns before it joined.
+     * LEFT-join the calendar table (twice per distinct (date, end, type)
+     * triple — shared across aggs that agree) onto {@code base}'s source;
+     * fills {@code ctxOut} per agg.
      */
-    SqlSelect join(SqlSelect into, TypedSpec value, Map<String, Ctx> joined,
-            Function<TypedSpec, SqlExpr> lowered, IntSupplier aliasCounter) {
-        SqlSource from = into.from();
-        for (TypedNativeCall c : callsOf(value)) {
-            String type = constString(c.args().get(1), "calendarType");
-            SqlExpr date = lowered.apply(c.args().get(0));
-            SqlExpr end = lowered.apply(c.args().get(2));
-            String key = type + "|" + date + "|" + end;
-            Ctx ctx = joined.get(key);
-            if (ctx == null) {
-                ctx = new Ctx("cal" + aliasCounter.getAsInt(), "cal" + aliasCounter.getAsInt());
-                from = joined(joined(from, type, ctx.cal0(), date), type, ctx.cal1(), end);
-                joined.put(key, ctx);
+    static SqlSelect joinCalendars(SqlSelect base, List<TypedAggCol> aggs,
+            Map<TypedAggCol, Ctx> ctxOut,
+            Function<TypedSpec, SqlExpr> lowerInBase, IntSupplier aliasCounter) {
+        SqlSource from = base.from();
+        Map<String, Ctx> byKey = new LinkedHashMap<>();
+        for (TypedAggCol a : aggs) {
+            TypedNativeCall c = calendarCallOf(lastBody(a));
+            if (c == null) {
+                continue;
             }
-            rows.put(c, ctx);
+            String type = constString(c.args().get(1), "calendarType");
+            SqlExpr dateExpr = lowerInBase.apply(c.args().get(0));
+            SqlExpr endExpr = lowerInBase.apply(c.args().get(2));
+            String key = type + "|" + dateExpr + "|" + endExpr;
+            Ctx ctx = byKey.get(key);
+            if (ctx == null) {
+                String cal0 = "cal" + aliasCounter.getAsInt();
+                String cal1 = "cal" + aliasCounter.getAsInt();
+                from = new SqlSource.Join(from,
+                        calendar(type, cal0),
+                        SqlSource.Join.Kind.LEFT,
+                        SqlExpr.Call.of(SqlFn.EQUAL, dateExpr,
+                                SqlExpr.Column.physical(cal0, "date")));
+                from = new SqlSource.Join(from,
+                        calendar(type, cal1),
+                        SqlSource.Join.Kind.LEFT,
+                        SqlExpr.Call.of(SqlFn.EQUAL, endExpr,
+                                SqlExpr.Column.physical(cal1, "date")));
+                ctx = new Ctx(cal0, cal1);
+                byKey.put(key, ctx);
+            }
+            ctxOut.put(a, ctx);
         }
-        return from == into.from() ? into : into.withFrom(from);
+        return byKey.isEmpty() ? base : base.withFrom(from);
     }
 
-    private static SqlSource joined(SqlSource from, String type, String alias, SqlExpr date) {
-        return new SqlSource.Join(from,
-                new SqlSource.Table("LegendCalendarSchema." + type + "_Calendar", alias, List.of(), false, Map.of(),
-                        com.legend.sql.NameQuoting.BARE),
-                SqlSource.Join.Kind.LEFT, eq(date, SqlExpr.Column.physical(alias, "date")));
+    private static SqlSource calendar(String type, String alias) {
+        return new SqlSource.Table("LegendCalendarSchema." + type + "_Calendar", alias, List.of(), false,
+                java.util.Map.of(), com.legend.sql.NameQuoting.BARE);
+    }
+
+    /**
+     * {@code call} as a row's own value, anywhere but as a group's whole aggregated value: its two calendar rows read
+     * in a subquery, so that the select it stands in keeps its order and its columns, which a join to it would not.
+     * One row for a date is the calendar's own; {@code MAX} says so to a database that asks for it.
+     */
+    static SqlExpr ofARow(TypedNativeCall call, List<SqlExpr> args, IntSupplier aliasCounter) {
+        String type = constString(call.args().get(1), "calendarType");
+        Ctx ctx = new Ctx("cal" + aliasCounter.getAsInt(), "cal" + aliasCounter.getAsInt());
+        SqlSource both = new SqlSource.Join(calendar(type, ctx.cal0()), calendar(type, ctx.cal1()),
+                SqlSource.Join.Kind.INNER, eq(args.get(2), SqlExpr.Column.physical(ctx.cal1(), "date")));
+        SqlExpr value = caseValue(call, ctx, args.get(3));
+        return new SqlExpr.ScalarSubquery(SqlSelect.starOf(both)
+                .withWhere(eq(args.get(0), SqlExpr.Column.physical(ctx.cal0(), "date")))
+                .withProjections(List.of(new SqlSelect.Projection(
+                        new SqlAgg.Reducer(SqlAgg.Fn.MAX, List.of(value), false, List.of()), "v",
+                        new OutputCol("v", PureSql.type(call.info().type()), true)))));
+    }
+
+    private static TypedSpec lastBody(TypedAggCol a) {
+        List<TypedSpec> b = a.map().body();
+        return b.get(b.size() - 1);
     }
 
     private static String constString(TypedSpec s, String what) {
@@ -98,14 +127,8 @@ final class CalendarAgg {
                 + s.getClass().getSimpleName());
     }
 
-    /** {@code call}'s CASE-conditioned (and possibly NORMALISED) {@code value}. */
-    SqlExpr caseValue(TypedNativeCall call, SqlExpr value) {
-        Ctx ctx = rows.get(call);
-        if (ctx == null) {
-            throw new NotImplementedException(CatalogFeature.FUNCTION_IN_A_FILTER, "the calendar function '"
-                    + call.callee().qualifiedName() + "' in this place (a filter, a sort's or a group's key, a pivot):"
-                    + " lite answers one in a column, a window's or a group's aggregate");
-        }
+    /** The fn's CASE-conditioned (and possibly NORMALISED) value. */
+    static SqlExpr caseValue(TypedNativeCall call, Ctx ctx, SqlExpr value) {
         // the family is a closed type: a calendar call that is not a
         // CalendarFn is a catalog/enum mismatch, loud here
         NativeFn.Calendar fn = NativeFn.Calendar.of(call.callee().id()).orElseThrow(() -> new IllegalStateException(
