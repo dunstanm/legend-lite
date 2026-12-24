@@ -5,7 +5,6 @@ import com.legend.error.TypeInferenceException;
 import com.legend.platform.CoreFn;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.Property;
-import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedGraphFetch;
 import com.legend.compiler.spec.typed.TypedGraphTree;
@@ -52,10 +51,9 @@ final class GraphFetchChecker {
                 .findFirst().orElseThrow(() -> new TypeInferenceException(
                         "no registered 'graphFetchChecked' overload accepts "
                         + arity + " argument(s)"));
-        if (!(sig.returnType() instanceof Type.GenericType of) || of.arguments().size() != 1) {
-            throw new IllegalStateException("graphFetchChecked answers Checked<T>, not " + sig.returnType().typeName());
-        }
-        Type answer = new Type.GenericType(of.rawFqn(), List.of(c.source().info().type()), of.multArguments());
+        Bindings b = new Bindings();
+        t.kernel().unify(sig.parameters().get(0).type(), c.source().info().type(), b);
+        Type answer = t.kernel().resolve(sig.returnType(), b);
         return new TypedGraphFetch(c.source(), c.tree(), new ExprType(answer, sig.returnMultiplicity()), true);
     }
 
@@ -110,8 +108,7 @@ final class GraphFetchChecker {
         rootSubTypes(tree);
         // serialize over a CHECKED projection: the tree validates against
         // the FETCHED class (the Checked carrier is envelope-only)
-        Type srcType = source.info().type() instanceof Type.GenericType g
-                && g.rawFqn().equals(PlatformTypes.CHECKED) ? g.arguments().get(0) : source.info().type();
+        Type srcType = objectsOf(t, source.info().type());
         if (!(srcType instanceof Type.ClassType ct)) {
             throw new TypeInferenceException(fn + " requires a class-typed source, got "
                     + srcType.typeName());
@@ -124,6 +121,18 @@ final class GraphFetchChecker {
                     com.legend.error.CompileKind.MISSING, List.of("class", tree.className()));
         }
         return new Checked(source, validate(t, ct.fqn(), tree.subTrees(), tree.subTypeTrees(), fn, env));
+    }
+
+    /** The type of the objects in {@code fetched}: those of a checked graph fetch stand inside what it is declared to
+     *  answer, {@code Checked<T>}. */
+    private static Type objectsOf(Typer t, Type fetched) {
+        var checked = t.formCandidates(CoreFn.GRAPH_FETCH_CHECKED, 2).getFirst();
+        if (!(fetched instanceof Type.GenericType) || !t.kernel().accepts(checked.returnType(), fetched)) {
+            return fetched;
+        }
+        Bindings b = new Bindings();
+        t.kernel().unify(checked.returnType(), fetched, b);
+        return t.kernel().resolve(checked.parameters().get(0).type(), b);
     }
 
     /** A tree written as a VALUE ({@link com.legend.compiler.spec.typed.TypedGraphTreeValue}): legend-engine's
