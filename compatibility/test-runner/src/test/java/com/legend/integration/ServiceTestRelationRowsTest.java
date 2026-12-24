@@ -168,10 +168,95 @@ class ServiceTestRelationRowsTest {
             CODE,NAME; }# ] ]
                 tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[]'; }#; }# ] } ] } ]
             }
+            Service rd::OwnLine
+            {
+              pattern: '/OwnLine'; documentation: '';
+              execution: Single { query: |rd::P.all()->project(~[id: x|$x.id, n: x|$x.name, on: x|$x.on, firm: x|$x.firm])->sort(~id->ascending()); mapping: rd::M; runtime: rd::R; }
+              testSuites: [ s: { data: [ connections: [ c: Relation #{ default.PERSON:
+            ID,NAME,ON_DAY
+            1,Ann,2024-01-02
+            2,Bob,2024-02-03
+            ;
+            firms.FIRM:
+            CODE,NAME
+            A,Acme; }# ] ]
+                tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"n":"Ann","on":"2024-01-02","firm":null},{"id":2,"n":"Bob","on":"2024-02-03","firm":null}]'; }#; }# ] } ] } ]
+            }
+            Service rd::BlankLast
+            {
+              pattern: '/BlankLast'; documentation: '';
+              execution: Single { query: |rd::P.all()->project(~[id: x|$x.id, n: x|$x.name, on: x|$x.on, firm: x|$x.firm])->sort(~id->ascending()); mapping: rd::M; runtime: rd::R; }
+              testSuites: [ s: { data: [ connections: [ c: Relation #{ default.PERSON:
+            ID,NAME,ON_DAY
+            1,Ann,2024-01-02
+            2,Bob,2024-02-03
+
+
+            ;
+            firms.FIRM:
+            CODE,NAME
+            A,Acme; }# ] ]
+                tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"n":"Ann","on":"2024-01-02","firm":null},{"id":2,"n":"Bob","on":"2024-02-03","firm":null}]'; }#; }# ] } ] } ]
+            }
+            Service rd::BlankBetween
+            {
+              pattern: '/BlankBetween'; documentation: '';
+              execution: Single { query: |rd::P.all()->project(~[id: x|$x.id, n: x|$x.name, on: x|$x.on, firm: x|$x.firm])->sort(~id->ascending()); mapping: rd::M; runtime: rd::R; }
+              testSuites: [ s: { data: [ connections: [ c: Relation #{ default.PERSON:
+            ID,NAME,ON_DAY
+            1,Ann,2024-01-02
+
+            2,Bob,2024-02-03;
+            firms.FIRM:
+            CODE,NAME
+            A,Acme; }# ] ]
+                tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"n":"Ann","on":"2024-01-02","firm":null},{"id":2,"n":"Bob","on":"2024-02-03","firm":null}]'; }#; }# ] } ] } ]
+            }
+            Service rd::BlankFirst
+            {
+              pattern: '/BlankFirst'; documentation: '';
+              execution: Single { query: |rd::P.all()->project(~[id: x|$x.id, n: x|$x.name, on: x|$x.on, firm: x|$x.firm])->sort(~id->ascending()); mapping: rd::M; runtime: rd::R; }
+              testSuites: [ s: { data: [ connections: [ c: Relation #{ default.PERSON:
+            ID,NAME,ON_DAY
+
+            1,Ann,2024-01-02
+            2,Bob,2024-02-03;
+            firms.FIRM:
+            CODE,NAME
+            A,Acme; }# ] ]
+                tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"n":"Ann","on":"2024-01-02","firm":null},{"id":2,"n":"Bob","on":"2024-02-03","firm":null}]'; }#; }# ] } ] } ]
+            }
+            Service rd::Extra
+            {
+              pattern: '/Extra'; documentation: '';
+              execution: Single { query: |rd::P.all()->project(~[id: x|$x.id, n: x|$x.name, on: x|$x.on, firm: x|$x.firm])->sort(~id->ascending()); mapping: rd::M; runtime: rd::R; }
+              testSuites: [ s: { data: [ connections: [ c: Relation #{ default.PERSON:
+            ID,NAME,ON_DAY
+            1,Ann,2024-01-02,more
+            2,Bob,2024-02-03;
+            firms.FIRM:
+            CODE,NAME
+            A,Acme; }# ] ]
+                tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"n":"Ann","on":"2024-01-02","firm":null},{"id":2,"n":"Bob","on":"2024-02-03","firm":null}]'; }#; }# ] } ] } ]
+            }
+            Service rd::ThreeParts
+            {
+              pattern: '/ThreeParts'; documentation: '';
+              execution: Single { query: |rd::P.all()->project(~[id: x|$x.id, n: x|$x.name, on: x|$x.on, firm: x|$x.firm])->sort(~id->ascending()); mapping: rd::M; runtime: rd::R; }
+              testSuites: [ s: { data: [ connections: [ c: Relation #{ default.PERSON.x:
+            ID,NAME,ON_DAY
+            1,Ann,2024-01-02
+            2,Bob,2024-02-03;
+            firms.FIRM:
+            CODE,NAME
+            A,Acme; }# ] ]
+                tests: [ t: { serializationFormat: PURE_TDSOBJECT; asserts: [ a: EqualToJson #{ expected: ExternalFormat #{ contentType: 'application/json'; data: '[{"id":1,"n":"Ann","on":"2024-01-02","firm":null},{"id":2,"n":"Bob","on":"2024-02-03","firm":null}]'; }#; }# ] } ] } ]
+            }
             """;
 
     @Test
     void theRowsFillTheTables() {
+        String blank = ": refused by name: the test data's relation default.PERSON has a row of 0 cells under 3 columns";
         try (ServiceTestRunner runner = new ServiceTestRunner(Compiler.compileModel(MODEL),
                 () -> ServiceSessions.of(LaneFloor.backend()), ServiceTestRunner.Sessions.SHARED,
                 LaneFloor.backend().type())) {
@@ -182,7 +267,8 @@ class ServiceTestRelationRowsTest {
                     "rd::ShortRow.t: refused by name: the test data's relation default.PERSON has a row of 2 cells under 3"
                             + " columns",
                     "rd::NoSchema.t: refused by name: the test data's relation PERSON is no schema and table",
-                    "rd::NoRows.t"),
+                    "rd::NoRows.t", "rd::OwnLine.t", "rd::BlankLast.t", "rd::BlankBetween.t" + blank, "rd::BlankFirst.t" + blank,
+                    "rd::Extra.t", "rd::ThreeParts.t"),
                     Own.model(MODEL).elements().stream().flatMap(e -> runner.run(e).stream())
                             .map(r -> r.testable() + "." + r.testId() + (r.pass() ? "" : ": " + r.reason())).toList());
         }

@@ -242,7 +242,8 @@ class CoreContractLedgerTest {
     // runtime's model connections, kept where its mapping is chosen (2)
     // 1,446 -> 1,453 (2026-12-24, the parity program's climb, climb/test-documents.md beside that record): a test's JSON
     // document takes the place of its runtime's: the runtime's JSON connections (PureModelContext#jsonConnections, 1), a
-    // connection made of a document and its class (2), and the documents a model store's data holds, by class (3)
+    // connection made of a document and its class (2), the documents a model store's data holds, by class (3), and, by
+    // its review, which of its model connections need none (ModelContext#modelChains, 1)
     // 1,453 -> 1,460 (2026-12-24, the parity program's climb, climb/relation-rows.md beside that record): test data given
     // as relations' rows is the CSV data it stands for: a relation's path, columns and rows, the relations and where
     // they are written (5), and the CSV data and table made of them (2)

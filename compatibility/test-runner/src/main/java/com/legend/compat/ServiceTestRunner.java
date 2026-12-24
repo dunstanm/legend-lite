@@ -832,18 +832,27 @@ public final class ServiceTestRunner implements AutoCloseable {
         out.tables.add(new Provision(stores, csv));
     }
 
+    /** Whether {@code row} is a line with nothing on it. */
+    private static boolean blank(List<String> row) {
+        return row.size() == 1 && row.get(0).isEmpty();
+    }
+
     /** Data given as relations' rows, as the CSV tables they are: each relation's path a schema and a table, its columns
-     *  the header (legend-engine's {@code RelationalConnectionFactory}). */
+     *  the header, blank lines after its last row nothing (legend-engine's {@code RelationalConnectionFactory}). */
     private static Protocol.PRelationalCsvData csv(Protocol.PRelationData data) {
         return new Protocol.PRelationalCsvData(data.relationElements().stream().map(e -> {
-            if (e.paths().size() != 2) {
+            if (e.paths().size() < 2) {
                 throw new Refused("the test data's relation " + String.join(".", e.paths()) + " is no schema and table");
             }
             List<String> lines = new ArrayList<>(List.of(String.join(",", e.columns())));
-            for (List<String> row : e.rows()) {
-                if (row.size() != e.columns().size()) {
+            List<List<String>> rows = new ArrayList<>(e.rows());
+            while (!rows.isEmpty() && blank(rows.get(rows.size() - 1))) {
+                rows.remove(rows.size() - 1);
+            }
+            for (List<String> row : rows) {
+                if (blank(row) || row.size() < e.columns().size()) {
                     throw new Refused("the test data's relation " + String.join(".", e.paths()) + " has a row of "
-                            + row.size() + " cells under " + e.columns().size() + " columns");
+                            + (blank(row) ? 0 : row.size()) + " cells under " + e.columns().size() + " columns");
                 }
                 lines.add(String.join(",", row));
             }
