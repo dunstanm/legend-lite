@@ -13,6 +13,7 @@ now. A line that is neither a key nor an aggregate has none: a query that reads 
 lite's own edition reports it at compile, as it did of a plain column.
 
 **Tests.** `EnumerationUnderGroupByTest`: a key, an aggregate (`max` of the codes), a key read through a join (where
-legend-engine fails, whatever the set maps, and lite already answered a plain column), a filter on the value and on the
+legend-engine fails, whatever the set maps, and lite already answered a plain column: register
+`group-by-joined-column`), a filter on the value and on the
 aggregate, several lines of one key, a line that is no key (read alone,
 through a union, in a filter and in a graph fetch).
