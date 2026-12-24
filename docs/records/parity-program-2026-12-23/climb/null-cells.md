@@ -15,9 +15,10 @@ is written (`convertValuesToCsv`). Run on DuckDB, one service a column type:
 
 **What changed.** Lite loads the word as null in a number's, a bit's and a time's cell, which it refused; the time's is by
 legend-engine's source, not run. Every other cell is as before, a date's still the database's to refuse. The seed text lite
-writes as legend-engine's (`setUpDataSQLs`) follows it.
+writes as legend-engine's (`setUpDataSQLs`) follows it for numbers and bits (it writes no time), and so does the comparison
+of generated test data (`assertTestData`), there in the one spelling `null`: legend-engine compares the inserts' texts.
 
-**The tests.** `RowLoadCellsTest`, `EngineSeedRowTest`.
+**The tests.** `RowLoadCellsTest`, `EngineSeedRowTest`, `GeneratedTestDataProgramTest`.
 
 ## `testExtractEnumProperty`, the one wrong semi-structured answer
 
