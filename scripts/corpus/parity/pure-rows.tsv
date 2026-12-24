@@ -356,7 +356,7 @@ semi-structured	meta::relational::tests::semistructured::explode::testSimplePrim
 semi-structured	meta::relational::tests::semistructured::extract::testAllDataTypesAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::extract::testArrayElementNoFlattenAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::extract::testDotAndBracketNotationAccess	same	same	
-semi-structured	meta::relational::tests::semistructured::extract::testExtractEnumProperty	same	wrong	a value differs
+semi-structured	meta::relational::tests::semistructured::extract::testExtractEnumProperty	same	wrong	the expected text is the database's stored codes, printed before the enumeration is applied
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexing	same	refused	a Binding on a column
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexingFollowedBySubType	same	refused	a Binding on a column
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlattening	same	refused	a Binding on a column
