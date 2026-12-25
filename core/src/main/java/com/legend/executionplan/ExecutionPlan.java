@@ -329,14 +329,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                     case LoadStep.File f -> {
                         field(field(field(sb.append('F'), f.ref().namespace().name()), f.ref().name()), f.ref().digest());
                         sb.append(f.ref().size()).append(':').append(f.sizeLimitMegabytes()).append(':');
-                        switch (f.ref().format()) {
-                            case DataRef.Csv csv -> sb.append("csv").append(csv.delimiter()).append(csv.quote())
-                                    .append(csv.escape()).append(csv.header()).append(csv.skipped());
-                            case DataRef.Statements statements -> sb.append("statements");
-                            case DataRef.DetectedCsv detected -> sb.append("detectedCsv");
-                            case DataRef.Parquet parquet -> sb.append("parquet");
-                            case DataRef.Json json -> sb.append("json");
-                        }
+                        format(sb, f.ref().format());
                         switch (f.delivery()) {
                             case LoadStep.Delivery.Reads r -> {
                                 sb.append("reads").append(r.statements().size()).append(':');
@@ -357,6 +350,8 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                             }
                         }
                     }
+                    case LoadStep.Located l -> format(field(field(sb.append('L'), l.address()), l.digest() == null ? ""
+                            : l.digest()), l.format());
                     case LoadStep.Bound b -> {
                         // the names a host binds, never their values: a rotated key keeps the load's identity
                         field(field(sb.append('B'), b.sql()), b.reach().name()).append(b.binds().size()).append(':');
@@ -391,6 +386,17 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         private static StringBuilder field(StringBuilder sb, String text) {
             return sb.append(text.length()).append(':').append(text);
+        }
+
+        private static void format(StringBuilder sb, DataRef.Format format) {
+            switch (format) {
+                case DataRef.Csv csv -> sb.append("csv").append(csv.delimiter()).append(csv.quote()).append(csv.escape())
+                        .append(csv.header()).append(csv.skipped());
+                case DataRef.Statements statements -> sb.append("statements");
+                case DataRef.DetectedCsv detected -> sb.append("detectedCsv");
+                case DataRef.Parquet parquet -> sb.append("parquet");
+                case DataRef.Json json -> sb.append("json");
+            }
         }
 
         /**
@@ -1399,8 +1405,8 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
     /** One step of a load or of a target's setup: a statement, the model's data as a content blob of statements (A2,
      *  2026-11-10: until then rows the database's own bulk loader took), or a file by its reference
      *  (docs/DATA_IN_THE_PLAN_2026_11_09.md 2.3; until 2026-11-09 {@code SetupStep}). */
-    public sealed interface LoadStep permits LoadStep.Statement, LoadStep.Statements, LoadStep.File, LoadStep.Bound,
-            LoadStep.Stream, LoadStep.Attach {
+    public sealed interface LoadStep permits LoadStep.Statement, LoadStep.Statements, LoadStep.File, LoadStep.Located,
+            LoadStep.Bound, LoadStep.Stream, LoadStep.Attach {
 
         /** A statement, run as it is. */
         record Statement(String sql) implements LoadStep {
@@ -1453,6 +1459,23 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 Objects.requireNonNull(delivery, "delivery");
                 if (sizeLimitMegabytes < 1) {
                     throw new IllegalArgumentException("a file's load admits at least a megabyte: " + sizeLimitMegabytes);
+                }
+            }
+        }
+
+        /**
+         * A FILE THE DATABASE READS WHERE IT IS (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): what the
+         * plan's statements after it read at {@code address}, in {@code format}, so that a plan says all the data it
+         * loads. A runner sends nothing for it. {@code digest}: the SHA-256 its caller says the file has; null where
+         * nobody here has read it, and then the plan is not pinned to its data: run later, it may read other bytes.
+         */
+        record Located(String address, @com.legend.base.Nullable String digest, DataRef.Format format)
+                implements LoadStep {
+            public Located {
+                Objects.requireNonNull(address, "address");
+                Objects.requireNonNull(format, "format");
+                if (digest != null) {
+                    DataRef.requireDigest(digest);
                 }
             }
         }

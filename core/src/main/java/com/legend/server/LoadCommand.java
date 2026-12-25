@@ -41,7 +41,8 @@ final class LoadCommand {
 
     static final String USAGE = """
             legend-lite load --model PATH... --deployment NAME --ingest NAME --file DATASET=PATH...
-                             [--may-be-empty DATASET]... [--request ID] [--duckdb-library FILE] [--help]
+                             [--address DATASET=ADDRESS]... [--may-be-empty DATASET]... [--request ID]
+                             [--duckdb-library FILE] [--help]
               --model PATH         the model: a .pure file, or a folder with every .pure file under it; repeatable
               --deployment NAME    the deployment whose history target the delivery lands on
               --ingest NAME        the ingest it is a delivery of, one the deployment deploys
@@ -57,6 +58,14 @@ final class LoadCommand {
                                    (DuckDB, Postgres and Snowflake) is one object a line: a member of a column's name
                                    is its value, a number in quotes or out of them, a date and a time a text as ISO
                                    8601 writes one; a member of any other name is not read
+              --address DATASET=ADDRESS  in place of --file, where the file is, which Snowflake then reads by itself: its
+                                   path on a stage (@LANDING/2026-12-22/fills.csv), a stage that is made once over a
+                                   private bucket and that this user may read, looked for in the schema the ingest's
+                                   tables are in unless its name says another (@OPS.LANDING/fills.csv), or a public
+                                   address of S3's (s3://bucket/fills.csv). This program never sees the file: the load
+                                   needs a --request, a format that has an escapeCharacter or skips lines
+                                   (headerRowsToSkipCount) is refused, and what tells the file from another is
+                                   Snowflake's own checksum of it
               --may-be-empty DATASET  a dataset whose snapshot may have no rows: it ends every row kept, or, of a
                                    partitioned dataset, none. Any other snapshot of no rows is refused; repeatable
               --request ID         the delivery's id, 1 to 64 characters. An id lands once: given again with the same
@@ -138,6 +147,7 @@ final class LoadCommand {
     private static @Nullable Asked read(String[] args) {
         List<String> models = new ArrayList<>();
         Map<String, Path> files = new LinkedHashMap<>();
+        Map<String, DeploymentCommand.DatasetFile> addresses = new LinkedHashMap<>();
         Set<String> mayBeEmpty = new LinkedHashSet<>();
         Map<String, String> once = new LinkedHashMap<>();
         int word = word(args, "load");
@@ -149,7 +159,7 @@ final class LoadCommand {
             if (option.equals("--help") || option.equals("-h")) {
                 return null;
             }
-            if (!List.of("--model", "--deployment", "--ingest", "--file", "--may-be-empty", "--request",
+            if (!List.of("--model", "--deployment", "--ingest", "--file", "--address", "--may-be-empty", "--request",
                     "--duckdb-library").contains(option)) {
                 throw new IllegalArgumentException("load takes no " + option);
             }
@@ -161,13 +171,21 @@ final class LoadCommand {
                 models.add(value);
             } else if (option.equals("--may-be-empty")) {
                 mayBeEmpty.add(value);
-            } else if (option.equals("--file")) {
+            } else if (option.equals("--file") || option.equals("--address")) {
+                boolean held = option.equals("--file");
                 int name = value.indexOf('=');
                 if (name < 1) {
-                    throw new IllegalArgumentException("--file " + value + " is no DATASET=PATH");
+                    throw new IllegalArgumentException(option + " " + value + " is no DATASET=" + (held ? "PATH" : "ADDRESS"));
                 }
-                if (files.put(value.substring(0, name), Path.of(value.substring(name + 1))) != null) {
-                    throw new IllegalArgumentException("--file names two files for " + value.substring(0, name));
+                String dataset = value.substring(0, name);
+                String at = value.substring(name + 1);
+                if (files.containsKey(dataset) || addresses.containsKey(dataset)) {
+                    throw new IllegalArgumentException(option + " names two files for " + dataset);
+                }
+                if (held) {
+                    files.put(dataset, Path.of(at));
+                } else {
+                    addresses.put(dataset, DeploymentCommand.DatasetFile.Located.of(at, null));
                 }
             } else if (once.put(option, value) != null) {
                 throw new IllegalArgumentException("load takes one " + option);
@@ -180,10 +198,10 @@ final class LoadCommand {
         if (models.isEmpty()) {
             throw new IllegalArgumentException("load needs a --model");
         }
-        if (files.isEmpty()) {
+        if (files.isEmpty() && addresses.isEmpty()) {
             throw new IllegalArgumentException("load needs a --file");
         }
-        return new Asked(models, needed(once, "--deployment"), needed(once, "--ingest"), files, mayBeEmpty,
+        return new Asked(models, needed(once, "--deployment"), needed(once, "--ingest"), files, addresses, mayBeEmpty,
                 once.get("--request"));
     }
 
@@ -197,10 +215,10 @@ final class LoadCommand {
 
     /** A command line, read. */
     private record Asked(List<String> models, String deployment, String ingest, Map<String, Path> files,
-            Set<String> mayBeEmpty, @Nullable String request) {
+            Map<String, DeploymentCommand.DatasetFile> addresses, Set<String> mayBeEmpty, @Nullable String request) {
 
         boolean load(Map<String, String> environment, PrintStream out, PrintStream err) throws IOException {
-            Map<String, DataRef> delivered = new LinkedHashMap<>();
+            Map<String, DeploymentCommand.DatasetFile> delivered = new LinkedHashMap<>(addresses);
             Map<String, Path> stored = new LinkedHashMap<>();
             for (Map.Entry<String, Path> file : files.entrySet()) {
                 if (!Files.isRegularFile(file.getValue())) {
@@ -208,7 +226,7 @@ final class LoadCommand {
                             + ": no such file");
                 }
                 DataRef ref = DataStores.reference(file.getValue(), DataRef.Csv.DEFAULT);
-                delivered.put(file.getKey(), ref);
+                delivered.put(file.getKey(), new DeploymentCommand.DatasetFile.Handed(ref));
                 stored.put(ref.digest(), file.getValue());
             }
             return CommandRun.run(Compiler.compileModel(sources(models)), deployment,

@@ -27,13 +27,18 @@ public record DataRef(Namespace namespace, String name, String digest, long size
         Objects.requireNonNull(namespace, "namespace");
         Objects.requireNonNull(format, "format");
         requireName(name);
-        Objects.requireNonNull(digest, "digest");
-        if (!SHA256.matcher(digest).matches()) {
-            throw new IllegalArgumentException("a data reference's digest is a SHA-256 in lowercase hex: " + digest);
-        }
+        requireDigest(digest);
         if (size < 0) {
             throw new IllegalArgumentException("a data reference's size is never negative: " + size);
         }
+    }
+
+    /** {@code digest} refused unless it is a SHA-256 in lowercase hex. */
+    public static String requireDigest(String digest) {
+        if (!SHA256.matcher(Objects.requireNonNull(digest, "digest")).matches()) {
+            throw new IllegalArgumentException("a data reference's digest is a SHA-256 in lowercase hex: " + digest);
+        }
+        return digest;
     }
 
     /** Where a reference's name resolves. More arrive with their slices (the design's 2.1: content, bundle, url). */

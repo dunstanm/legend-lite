@@ -17,8 +17,9 @@ import java.util.Set;
 /**
  * A COMMAND ON A DEPLOYMENT, as {@code deployment/plan} is asked for it: an object of one key, the command's name, over
  * what the command says ({@link DeploymentCommand}), each object closed. A load's file is said by its name, its size and
- * the SHA-256 of its bytes, which its caller has: nothing here reads one. How its bytes are laid out is its ingest's to
- * say, so the request says nothing of it.
+ * the SHA-256 of its bytes, which its caller has: nothing here reads one; or by its address, where the deployment's
+ * database reads it by itself, with its SHA-256 where its caller has read it. How its bytes are laid out is its ingest's
+ * to say, so the request says nothing of it.
  */
 final class CommandRequest {
 
@@ -64,12 +65,11 @@ final class CommandRequest {
 
     private static DeploymentCommand load(Json.Obj load) {
         only(load, "a load", "ingest", "files", "mayBeEmpty", "request");
-        Map<String, DataRef> files = new LinkedHashMap<>();
+        Map<String, DeploymentCommand.DatasetFile> files = new LinkedHashMap<>();
         for (Json.Node each : list(load, "a load", "files")) {
             Json.Obj file = object(each, "a load's file");
-            only(file, "a load's file", "dataset", "name", "size", "digest");
             String dataset = text(file, "a load's file", "dataset");
-            if (files.put(dataset, reference(file)) != null) {
+            if (files.put(dataset, file.has("address") ? located(file) : handed(file)) != null) {
                 throw new LiteV1Api.MalformedRequest("a load names two files for " + dataset);
             }
         }
@@ -77,15 +77,27 @@ final class CommandRequest {
                 load.has("request") ? text(load, "a load", "request") : null);
     }
 
+    private static DeploymentCommand.DatasetFile located(Json.Obj file) {
+        only(file, "a load's file at its address", "dataset", "address", "digest");
+        try {
+            return DeploymentCommand.DatasetFile.Located.of(text(file, "a load's file", "address"), file.has("digest")
+                    ? text(file, "a load's file", "digest") : null);
+        } catch (IllegalArgumentException e) {
+            throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
+        }
+    }
+
     /** {@code file} as a plan names it. Its format is the one that says nothing: its ingest's stands. */
-    private static DataRef reference(Json.Obj file) {
+    private static DeploymentCommand.DatasetFile handed(Json.Obj file) {
+        only(file, "a load's file", "dataset", "name", "size", "digest");
         String name = text(file, "a load's file", "name");
         String digest = text(file, "a load's file", "digest");
         if (!(file.getOr("size", null) instanceof Json.Num size) || !size.isInteger()) {
             throw new LiteV1Api.MalformedRequest("a load's file names its size, a whole number of bytes: " + name);
         }
         try {
-            return new DataRef(DataRef.Namespace.HOST, name, digest, size.longValue(), DataRef.Csv.DEFAULT);
+            return new DeploymentCommand.DatasetFile.Handed(new DataRef(DataRef.Namespace.HOST, name, digest,
+                    size.longValue(), DataRef.Csv.DEFAULT));
         } catch (IllegalArgumentException e) {
             throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
         }
