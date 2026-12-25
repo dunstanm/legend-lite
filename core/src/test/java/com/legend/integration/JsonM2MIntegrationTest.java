@@ -535,6 +535,10 @@ class JsonM2MIntegrationTest {
         }
         assertEquals(List.of(List.of("yy")), Lean.run(orders("String[*]", "$src.tags", ORDERS),
                 "m::Out.all()->project([x|$x.p], ['p'])->filter(r|$r.getString('p') == 'yy')", "m::R", connection).rows());
+        // two lists side by side have no one row for each value
+        assertRaises("two many-valued TDS columns in one project", String.valueOf(assertThrows(
+                com.legend.error.NotImplementedException.class, () -> Lean.run(orders("String[*]", "$src.tags", ORDERS),
+                        "m::Out.all()->project([x|$x.p, x|$x.p], ['p', 'q'])", "m::R", connection)).getMessage()));
     }
 
     @Test

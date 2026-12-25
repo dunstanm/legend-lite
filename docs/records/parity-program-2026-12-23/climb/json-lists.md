@@ -20,6 +20,8 @@ refused where the database would cut its digits.
 
 A list projected (`project([x|$x.tags], ['t'])`) has a row for each value, and one with an empty cell where it has none,
 as any to-many property has. Lite put the list in one cell, for a list of plain values too.
+Two lists projected side by side are refused by name, as two to-many values in one projection are: which value of one
+stands beside which of the other is not said. Lite put each in its cell.
 
 **Measured.** 50 transforms over such a class, asked of legend-engine 4.145.0 and of lite, over a record that has
 everything, one with empty lists, one without them and one with nulls:
