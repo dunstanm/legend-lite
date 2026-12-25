@@ -113,8 +113,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
         };
     }
 
-    /** What checks the columns of a Parquet {@code file}, by their names and by what each holds, and then the query of
-     *  its rows, each value as {@code staged}'s column holds it. A time's digits past those a column keeps are refused,
+    /** What checks that a Parquet {@code file} has each of {@code staged}'s columns, by its name and by what it holds,
+     *  and then the query of those columns' rows, each value as its column holds it. A time's digits past those a column keeps are refused,
      *  never cut; one the file does not say the zone of is UTC's. What a time's column is in the file is known only as
      *  the file is read, so each conversion is written for every kind and asked of its own. */
     private List<String> parquet(SqlDdl.CreateTable staged, Delivered.Parquet file) {
@@ -127,8 +127,7 @@ final class DuckDbBatchLanding extends LandingInSteps {
                     .append(" AND regexp_full_match(type, ").append(literal(types(held))).append(")) THEN ")
                     .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name(), c.name(), held.words));
         }
-        check.append(" WHEN (SELECT count(*) FROM f) <> ").append(columns.size()).append(" THEN ")
-                .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name())).append(" ELSE NULL END");
+        check.append(" ELSE NULL END");
         List<String> values = new ArrayList<>();
         for (SqlDdl.Column c : columns) {
             String whole = "CAST(" + name(c) + " AS VARCHAR)";

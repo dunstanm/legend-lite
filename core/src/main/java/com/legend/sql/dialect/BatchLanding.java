@@ -52,9 +52,10 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         record Csv(String name, Layout layout, Map<String, Written> dates, Trim trim) implements Delivered {
         }
 
-        /** A Parquet file: its columns are its dataset's by their names, in any order, and each holds values of its
-         *  column's own kind. Its ingest may say which of a database's two readers of such files reads it
-         *  ({@code vectorized}; null where it does not): a database with one reader has nothing to choose. */
+        /** A Parquet file: its dataset's columns are among its own by their names, in any order, each holding values
+         *  of its column's own kind; a column of any other name is not read. Its ingest may say which of a database's
+         *  two readers of such files reads it ({@code vectorized}; null where it does not): a database with one reader
+         *  has nothing to choose. */
         record Parquet(String name, @Nullable Boolean vectorized, Trim trim) implements Delivered {
         }
 

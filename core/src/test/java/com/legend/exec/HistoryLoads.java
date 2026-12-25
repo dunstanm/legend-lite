@@ -1089,10 +1089,10 @@ abstract class HistoryLoads {
         return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).noParquet() == null;
     }
 
-    /** A Parquet file's columns are its dataset's by their names, in any order, and each value lands as its column's: a
+    /** A Parquet file has its dataset's columns by their names, in any order, and each value lands as its column's: a
      *  time that says its zone in UTC, one that says none as UTC's, a whole number in a decimal's column, a text in a
-     *  document's. A decimal's digits past its column's are rounded, as a CSV file's are. A database whose own reader reads
-     *  no such file refuses the ingest by name. */
+     *  document's. A decimal's digits past its column's are rounded, as a CSV file's are. A column the dataset has not is
+     *  not read. A database whose own reader reads no such file refuses the ingest by name. */
     @Test
     void aParquetFileLandsByItsColumnsNames() throws Exception {
         if (!readsParquet()) {
@@ -1129,6 +1129,15 @@ abstract class HistoryLoads {
         // a column of no values that its file gives no type, where the dataset has a decimal
         assertEquals(List.of("EVERY,2,false,3,3,0,0"), p.loadFile("EVERY", parquet("no-type")));
         assertEquals(List.of("3,0"), p.rows("SELECT count(*), count(q) FROM every WHERE lake_in_id = 2"));
+        // columns the dataset has not, of a whole number and of a structure, and one named as a column of its is in
+        // another case, after that column: none is read
+        String landed = "SELECT count(*), count(n), min(id), max(id), max(i) FROM every WHERE lake_in_id = %d";
+        assertEquals(List.of("EVERY,3,false,3,3,0,0"), p.loadFile("EVERY", parquet("more")));
+        assertEquals(List.of("3,2,a,c,0"), p.rows(landed.formatted(3)));
+        assertEquals(List.of("EVERY,4,false,3,3,0,0"), p.loadFile("EVERY", parquet("more-nested")));
+        assertEquals(List.of("3,2,a,c,0"), p.rows(landed.formatted(4)));
+        assertEquals(List.of("EVERY,5,false,3,3,0,0"), p.loadFile("EVERY", parquet("other-case-after")));
+        assertEquals(List.of("3,2,a,c,0"), p.rows(landed.formatted(5)));
 
         // a time in each unit a file keeps one in, with its zone and without, at the ends of what the unit holds or of
         // the years a column keeps; and a whole number written as a decimal of no digits past the point
@@ -1145,9 +1154,9 @@ abstract class HistoryLoads {
                 + " AND usz IS NULL AND nsz IS NULL"));
     }
 
-    /** A Parquet file whose columns are not its dataset's by their names and kinds, or that holds a value its column does
-     *  not, is refused by its name and the column's, and leaves nothing. A time finer than the database keeps is refused,
-     *  never cut. */
+    /** A Parquet file that has not each of its dataset's columns by its name and kind, or that holds a value its column
+     *  does not, is refused by its name and the column's, and leaves nothing: a column under a misspelt name is one the
+     *  file has not. A time finer than the database keeps is refused, never cut. */
     @Test
     void aParquetFileThatIsNotAsItsDatasetIsRefused() throws Exception {
         if (!readsParquet()) {
@@ -1156,7 +1165,7 @@ abstract class HistoryLoads {
         Project p = new Project(database(), "t::Every", "Parquet", EVERY);
         Map<String, String> files = new LinkedHashMap<>();
         files.put("missing", " has no column DAY that holds a date, which the model declares");
-        files.put("more", " has a column the model does not declare");
+        files.put("misspelt", " has no column DAY that holds a date, which the model declares");
         files.put("another-kind", " has no column N that holds a whole number, which the model declares");
         files.put("raw-bytes", " has no column ID that holds a text, which the model declares");
         files.put("no-type-text", " has no column DOC that holds a text, which the model declares");
@@ -1213,8 +1222,21 @@ abstract class HistoryLoads {
                 + " deleteValues=['Y']) writeMode=BatchMilestoned", "[ CHANGED( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]", "");
         assertEquals(List.of("CHANGED,1,false,2,2,0,0"), deltas.loadFile("CHANGED", parquet("delta-first")));
         assertEquals(List.of("CHANGED,2,false,3,1,1,1"), deltas.loadFile("CHANGED", parquet("delta-next")));
-        assertEquals(List.of("1,10,1,1", "2,10,1,1", "2,20,2,999999999", "3,30,2,999999999"),
-                deltas.rows(kept.formatted("changed")));
+        List<String> ended = List.of("1,10,1,1", "2,10,1,1", "2,20,2,999999999", "3,30,2,999999999");
+        assertEquals(ended, deltas.rows(kept.formatted("changed")));
+        // the field that marks a row deleted under another name is a column the file has not
+        String said = refused("a mark under another name", () -> deltas.loadFile("CHANGED", parquet("delta-misspelt")));
+        assertTrue(said.contains("the file 'delta-misspelt.parquet' has no column GONE that holds a text, which the model"
+                + " declares"), said);
+        assertEquals(ended, deltas.rows(kept.formatted("changed")));
+    }
+
+    /** A Parquet file with a column more, named as a column of its dataset is in another case and before it: the row
+     *  each test class asserts of its own database, whose reader takes columns' names its own way. */
+    final List<String> aColumnsNameInAnotherCaseBeforeIt() throws Exception {
+        Project p = new Project(database(), "t::Every", "Parquet", EVERY);
+        p.loadFile("EVERY", parquet("other-case-before"));
+        return p.rows("SELECT count(*), count(n), min(id), max(id) FROM every");
     }
 
     // ---- JSON files

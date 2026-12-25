@@ -259,6 +259,13 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         assertEquals(1, jsonReadersOwn(JSON_NOTHING_IN_A_TEXT).size());
     }
 
+    /** Its reader of Parquet files takes a column by its name exactly: a column more whose name differs from a dataset's
+     *  column's only in its case is not read, wherever it stands. */
+    @Test
+    void aParquetColumnNamedInAnotherCaseIsNotRead() throws Exception {
+        assertEquals(List.of("3,2,a,c"), aColumnsNameInAnotherCaseBeforeIt());
+    }
+
     /** A table its owner has given a cluster key takes what another does, and refuses what it does. */
     @Test
     void aTableWithAClusterKeyIsLoaded() throws Exception {

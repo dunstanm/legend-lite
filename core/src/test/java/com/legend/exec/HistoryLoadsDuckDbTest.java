@@ -110,4 +110,13 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
         }
         assertEquals(1, jsonReadersOwn(JSON_NOTHING_IN_A_TEXT).size());
     }
+
+    /** Its reader of Parquet files takes two columns whose names differ only in their case for one name, and gives the
+     *  second another: a file whose column of the dataset's name comes second has not that column, to it. */
+    @Test
+    void aParquetColumnNamedInAnotherCaseBeforeItsDatasetsHidesIt() throws Exception {
+        String said = refused("a name in another case, first", this::aColumnsNameInAnotherCaseBeforeIt);
+        assertTrue(said.contains("the file 'other-case-before.parquet' has no column ID that holds a text, which the model"
+                + " declares"), said);
+    }
 }

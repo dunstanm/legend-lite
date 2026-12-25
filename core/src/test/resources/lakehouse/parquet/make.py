@@ -46,7 +46,14 @@ def every(**other):
 
 write("every", every())
 write("missing", every(DAY=None))
+# columns the dataset has not, which are not read: a whole number's, and one that holds a structure
 write("more", every(EXTRA=pa.array([1, 2, 3], pa.int64())))
+write("more-nested", every(EXTRA=pa.array([{"a": 1}, {"a": 2}, None], pa.struct([("a", pa.int64())]))))
+# a column under a name that is not its dataset's: one more that is not read, and one the file has not
+write("misspelt", every(DAY=None, Day=every()["DAY"]))
+# a column more whose name is a dataset's column's in another case, after that column and before it
+write("other-case-after", every(id=pa.array(["x", "y", "z"], pa.string())))
+write("other-case-before", {"id": pa.array(["x", "y", "z"], pa.string()), **every()})
 write("another-kind", every(N=pa.array(["1", "2", None], pa.string())))
 # bytes the file does not say are a text
 write("raw-bytes", every(ID=pa.array([b"a", b"b", b"c"], pa.binary())))
@@ -73,6 +80,9 @@ for day, rows in [("monday", [(1, 10), (2, 10)]), ("tuesday", [(1, 10), (2, 20),
 for name, rows in [("delta-first", [(1, 10, None), (2, 10, None)]), ("delta-next", [(1, None, "Y"), (2, 20, None), (3, 30, None)])]:
     write(name, {"ID": pa.array([r[0] for r in rows], pa.int64()), "N": pa.array([r[1] for r in rows], pa.int64()),
                  "GONE": pa.array([r[2] for r in rows], pa.string())})
+# a delta's delivery whose field that marks a row deleted is under another name
+write("delta-misspelt", {"ID": pa.array([1], pa.int64()), "N": pa.array([None], pa.int64()),
+                         "Gone": pa.array(["Y"], pa.string())})
 # a time in each unit a file keeps one in, with its zone and without, at the ends of what each holds or of the years 1 to
 # 9999; and a whole number written as a decimal of no digits past the point
 last = datetime.datetime(9999, 12, 31, 23, 59, 59, 999999)
