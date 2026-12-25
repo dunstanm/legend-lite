@@ -266,10 +266,10 @@ public class DuckDb extends AnsiSqlRenderer {
         return c.materialized() ? " AS MATERIALIZED (" : " AS (";
     }
 
-    /** {@inheritDoc} Its cast to a zoned date-time, one without an offset read in the session's zone, UTC. */
+    /** {@inheritDoc} One without an offset is read in the session's zone, UTC. */
     @Override
-    protected SqlExpr dateTimeInUtc(SqlExpr text) {
-        return JsonDateTime.zoned(text);
+    protected boolean readsZonedText() {
+        return true;
     }
 
     /** A Date and a DateTime parameter are upstream's own type, DuckDB's microsecond {@code TIMESTAMP}

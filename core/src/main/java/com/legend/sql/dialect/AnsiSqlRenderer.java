@@ -2436,10 +2436,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         return text;
     }
 
-    /** The date-time {@code text} spells, in UTC, its offset, if any, a sign and four digits: by the functions every
-     *  dialect writes, but where a dialect's cast to a zoned date-time reads such a text at every digit it keeps. */
-    protected SqlExpr dateTimeInUtc(SqlExpr text) {
-        return JsonDateTime.inUtc(text);
+    /** Whether this database's cast of a text to a zoned date-time reads a date in a JSON document, one with {@code Z},
+     *  with an offset of a sign and four digits and with none, in UTC, at every digit its plain cast keeps. */
+    protected boolean readsZonedText() {
+        return false;
     }
 
     /** {@code x} as the VARCHAR cast a dialect wrote for a Decimal's or a Number's text until the Lowerer marked it

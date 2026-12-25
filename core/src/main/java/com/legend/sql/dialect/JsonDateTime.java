@@ -49,11 +49,15 @@ final class JsonDateTime {
                     raise(RaiseKind.TEXT_FRACTION_NOT_KEPT, text, new SqlExpr.StringLit(dialect.product()),
                             new SqlExpr.IntLit(kept))));
         }
-        return new SqlExpr.Case(refused, dialect.dateTimeInUtc(text), SqlExpr.Reason.RAISE);
+        // the refusals of a zoned read stand around the text, not the date-time: BigQuery takes no raise beside a DATETIME
+        return dialect.readsZonedText()
+                ? SqlExpr.Call.of(SqlFn.TIMEZONE, new SqlExpr.StringLit("UTC"), cast(new SqlExpr.Case(refused, text,
+                        SqlExpr.Reason.RAISE), SqlType.Scalar.TIMESTAMPTZ))
+                : new SqlExpr.Case(refused, inUtc(text), SqlExpr.Reason.RAISE);
     }
 
     /** The cast of {@code text}, and where it ends in an offset, of the text before it less the offset's minutes. */
-    static SqlExpr inUtc(SqlExpr text) {
+    private static SqlExpr inUtc(SqlExpr text) {
         SqlExpr offset = cast(SqlExpr.Call.of(SqlFn.RIGHT, text, new SqlExpr.IntLit(5)), SqlType.Scalar.INTEGER);
         // +hhmm as a number counts an hour 100, not 60
         SqlExpr minutes = SqlExpr.Call.of(SqlFn.MINUS, SqlExpr.Call.of(SqlFn.TIMES, new SqlExpr.IntLit(40),
@@ -64,11 +68,6 @@ final class JsonDateTime {
                 SqlExpr.Call.of(SqlFn.ADD_INTERVAL, new SqlExpr.DatePartLit(com.legend.sql.DatePart.MINUTE), minutes,
                         cast(local, SqlType.Scalar.TIMESTAMP)))), cast(text, SqlType.Scalar.TIMESTAMP),
                 SqlExpr.Reason.USER);
-    }
-
-    /** {@code text} cast to a zoned date-time, as its date-time in UTC. */
-    static SqlExpr zoned(SqlExpr text) {
-        return SqlExpr.Call.of(SqlFn.TIMEZONE, new SqlExpr.StringLit("UTC"), cast(text, SqlType.Scalar.TIMESTAMPTZ));
     }
 
     private static SqlExpr cast(SqlExpr e, SqlType to) {

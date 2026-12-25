@@ -617,7 +617,6 @@ class JsonM2MIntegrationTest {
         for (String type : java.util.List.of("DateTime", "Date")) {
             java.util.Map.of("2020-01-02T03:04:05+0100", "2020-01-02T02:04:05",
                     "2020-01-01T22:04:05-0530", "2020-01-02T03:34:05",
-                    "2020-01-02T03:04-0500", "2020-01-02T08:04",
                     "2020-01-02T03:04:05.120+0100", "2020-01-02T02:04:05.12",
                     "2020-01-02T03:04:05Z", "2020-01-02T03:04:05",
                     "2020-01-02T03:04:05", "2020-01-02T03:04:05").forEach((written, read) -> assertEquals(
@@ -628,7 +627,20 @@ class JsonM2MIntegrationTest {
                 .contains("2020-01-02T02:04:05"));
         assertEquals("[[1], [1]]", bounded("0..1", "DateTime", "[{\"v\":null},{}]",
                 "m::P.all()->project(~[v: p|if($p.v->isEmpty(), |1, |0)])"));
+    }
+
+    @Test
+    @DisplayName("the word null written as a date's text is no date, and no absent one")
+    void testTheWordNullIsNoDate() {
         assertFalse(bounded("0..1", "DateTime", "[{\"v\":\"null\"}]", THE_VALUE).startsWith("["));
+    }
+
+    @Test
+    @DisplayName("an offset after a minute, with no second, is read as one after a second is")
+    void testOffsetOfADateToTheMinute() {
+        String utc = bounded("0..1", "DateTime", "[{\"v\":\"2020-01-02T08:04\"}]", THE_VALUE);
+        assertTrue(utc.contains("2020-01-02T08:04:00"), utc);
+        assertEquals(utc, bounded("0..1", "DateTime", "[{\"v\":\"2020-01-02T03:04-0500\"}]", THE_VALUE));
     }
 
     @Test

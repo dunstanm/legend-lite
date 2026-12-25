@@ -114,6 +114,12 @@ public class BigQuery extends AnsiSqlRenderer {
     // Session and structure
     // ==================================================================
 
+    /** {@inheritDoc} Its {@code TIMESTAMP}'s (measured); its {@code DATETIME}'s takes no zone, {@code Z} neither. */
+    @Override
+    protected boolean readsZonedText() {
+        return true;
+    }
+
     /** {@inheritDoc} 6: its {@code DATETIME} keeps microseconds (a literal of nine digits is refused, measured) (S181, A7, 2026-11-10). */
     @Override
     protected int literalFractionDigits() {

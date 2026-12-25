@@ -1254,7 +1254,16 @@ _CORE_LANES = {
             "itsValuesFromMinusSevenToSeven",
             "ofANaNItIsANaN",
         ]
-    ] + (["--select-class=com.legend.integration.LookedUpRowsTest"] if cloud == "snowflake" else []),
+    ] + (["--select-class=com.legend.integration.LookedUpRowsTest"] if cloud == "snowflake" else [
+        # a date of a JSON document, whose cast and whose raise beside it are the database's own (Snowflake reads no
+        # JSON source yet: its records' column is written quoted and read unquoted)
+        "--select-method=com.legend.integration.JsonM2MIntegrationTest#" + m
+        for m in [
+            "testDigitsOfASecondInADocument",
+            "testOffsetOfADateInADocument",
+            "testOffsetOfADatePureDoesNotRead",
+        ]
+    ]),
     tags = [
         # an account's, as pct/BUILD.bazel's cloud lanes, which say why
         "manual",
