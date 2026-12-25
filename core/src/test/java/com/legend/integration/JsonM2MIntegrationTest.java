@@ -547,6 +547,16 @@ class JsonM2MIntegrationTest {
         assertProjected("$src.tags->sort()", none + "->sort()", "", "a 2!, a 3!, b 6!, b 7!, c null, d 8!");
         assertProjected("$src.tags", "$x.p->map(t|if($t == '1', |[], |[$t, $t]))", "",
                 "a 2, a 2, a 3, a 3, b 6, b 6, b 7, b 7, c null, d 8, d 8");
+        // in a branch of an if too, before what reads by position, and beside a list the query writes
+        String either = "if($x.k == 'a', |" + none + ", |$x.p)";
+        assertProjected("$src.tags", either, "", "a 2!, a 3!, b 6, b 7, c null, d 8, d 1");
+        assertProjected("$src.tags", either, "->take(3)", "a 2!, a 3!, b 6");
+        assertProjected("$src.tags", either + "->tail()", "", "a 3!, b 7, c null, d 1");
+        assertProjected("$src.tags", either + "->sort()", "", "a 2!, a 3!, b 6, b 7, c null, d 1, d 8");
+        assertProjected("$src.tags", "if($x.k == 'a', |" + none + ", |[])", "", "a 2!, a 3!, b null, c null, d null");
+        assertProjected("$src.tags", either + "->size()", "", "a 2, b 2, c 0, d 2");
+        assertProjected("$src.tags", "if($x.k == 'a', |['1', '2']->map(t|if($t == '1', |[], |$t)), |$x.p)", "",
+                "a 2, b 6, b 7, c null, d 8, d 1");
         // two lists side by side are not combined yet
         assertRaises("two many-valued TDS columns in one project", String.valueOf(assertThrows(
                 com.legend.error.NotImplementedException.class, () -> Lean.run(orders("String[*]", "$src.tags", LISTS),
