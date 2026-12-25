@@ -8,6 +8,7 @@ import com.legend.protocol.TypeExpression;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -20,8 +21,9 @@ import java.util.Optional;
  * names, else the default one. A store's {@code include Ingest x::Y} includes that database, so a mapping reads a
  * dataset as any table. A dataset whose columns are written out takes them as written; one made by a plain read of
  * another store's table ({@code |#>{db::Topics."tp.trades"}#}, every stream and pull of the desk) takes that table's
- * columns, so nothing is written twice. Every other function makes a materialized view, whose columns need its body
- * typed: refused by name until that lands (docs/DESK_DATA_ROADMAP_2026_10_29.md stage F).
+ * columns, so nothing is written twice. Every other function makes a materialized view ({@link #isView}), whose
+ * columns are its function's: they are typed when something first reads the view, never here, so a view has no table
+ * in this database (docs/designs/2026-12-24-materialized-views-and-availability.md, step 2).
  *
  * <p>The checks the design's §7 asks of an ingest run here, where its tables are made: a dataset's key and its
  * partitions are among its columns, a batch milestoned dataset has a key, a {@code retention} is only on appended data,
@@ -33,6 +35,32 @@ import java.util.Optional;
  * theirs. Business temporal milestoning adds two more columns lite does not make yet: refused by name.
  */
 public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) implements PackageableElement {
+
+    /** The record a history target keeps of every batch it lands, a row for each dataset in each batch: legend-engine's
+     *  loader's table, by its name and its nine columns, which {@code #I{ingest.DATASET|metadata}#} reads
+     *  (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2). Its key is a table and its batch. It sits in the schema
+     *  its ingest's tables are in. */
+    public static final DatabaseDefinition.TableDefinition BATCH_RECORDS = new DatabaseDefinition.TableDefinition(
+            "batch_metadata", List.of(
+                    new DatabaseDefinition.ColumnDefinition("table_name", new RelationalDataType.Varchar(255), true, true),
+                    new DatabaseDefinition.ColumnDefinition("batch_start_ts_utc", new RelationalDataType.Timestamp(), false,
+                            false),
+                    new DatabaseDefinition.ColumnDefinition("batch_end_ts_utc", new RelationalDataType.Timestamp(), false,
+                            false),
+                    new DatabaseDefinition.ColumnDefinition("batch_status", new RelationalDataType.Varchar(32), false, false),
+                    new DatabaseDefinition.ColumnDefinition("table_batch_id", new RelationalDataType.BigInt(), true, true),
+                    new DatabaseDefinition.ColumnDefinition("ingest_request_id", new RelationalDataType.Varchar(64), false,
+                            false),
+                    new DatabaseDefinition.ColumnDefinition("batch_source_info", new RelationalDataType.Json(), false, false),
+                    new DatabaseDefinition.ColumnDefinition("additional_metadata", new RelationalDataType.Json(), false,
+                            false),
+                    new DatabaseDefinition.ColumnDefinition("batch_statistics", new RelationalDataType.Json(), false,
+                            false)));
+
+    /** The members of a batch record's {@code additional_metadata} that say whose rows its table holds: the ingest, by
+     *  its full name, and the dataset, by its own. */
+    public static final String RECORDED_INGEST = "ingest";
+    public static final String RECORDED_DATASET = "dataset";
 
     /** Where a dataset made by a read of another table finds that table: the store's tables through its includes. */
     @FunctionalInterface
@@ -47,9 +75,64 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
         return d.writeMode() != null ? d.writeMode() : ingest.writeMode();
     }
 
+    /** Whether {@code d} is a materialized view: made by a function other than a plain read of a table no ingest makes.
+     *  {@code ingestMakes}: whether an ingest makes the table a read names, as the read's store finds it. A plain read
+     *  of an ingest's table is a view, of every row. */
+    public static boolean isView(Protocol.PIngestDataset d, java.util.function.Predicate<TableRead> ingestMakes) {
+        if (!(d.source() instanceof Protocol.PIngestFunction)) {
+            return false;
+        }
+        TableRead read = tableRead(d);
+        return read == null || ingestMakes.test(read);
+    }
+
+    /** Whether a read of {@code table} ({@code D}, or {@code SCHEMA.D}) of this ingest names one of its datasets, a view
+     *  among them: by what the ingest declares, whether or not its database is made yet. */
+    public boolean makes(String table) {
+        return dataset(table).isPresent();
+    }
+
+    /** The dataset a read of {@code table} ({@code D}, or {@code SCHEMA.D}) of this ingest names. */
+    public Optional<Protocol.PIngestDataset> dataset(String table) {
+        return ingest.datasets().stream().filter(d -> names(d, table)).findFirst();
+    }
+
+    private boolean names(Protocol.PIngestDataset d, String table) {
+        String group = ingest.datasetGroup();
+        return table.equals(d.name()) || table.equals((group == null ? "default" : group) + "." + d.name());
+    }
+
+    /** A materialized view: its ingest and its dataset. */
+    public record View(IngestDefinition ingest, Protocol.PIngestDataset dataset) {
+
+        /** Its name as a refusal says it: {@code ingest.VIEW}. */
+        public String name() {
+            return ingest.qualifiedName() + "." + dataset.name();
+        }
+
+        public com.legend.protocol.spec.LambdaFunction function() {
+            return ((Protocol.PIngestFunction) dataset.source()).function();
+        }
+
+        /** Its table as a reference carries it: after its ingest's dataset group, where it names one. */
+        public String table() {
+            String group = ingest.ingest().datasetGroup();
+            return group == null ? dataset.name() : group + "." + dataset.name();
+        }
+
+        /** Whether a read of {@code table} ({@code VIEW}, or {@code SCHEMA.VIEW}) of its ingest names it. */
+        public boolean named(String table) {
+            return ingest.names(dataset, table);
+        }
+    }
+
     /** A read of another store's table: the store, the schema if one is written, the table -- the names bare, as
      *  the store declares them ({@code "tp.trades"} is the table {@code tp.trades}). */
     public record TableRead(String database, @com.legend.base.Nullable String schema, String table) {
+        /** The table as a store is asked for it: {@code T}, or {@code SCHEMA.T}. */
+        public String name() {
+            return schema == null ? table : schema + "." + table;
+        }
     }
 
     /** The table a dataset made by a plain read reads, or null for any other source. */
@@ -79,8 +162,10 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
 
     /** The database this ingest makes, its tables' columns and keys; refused by name where the design's checks fail. A
      *  dataset that reads another store's table takes its key as it takes its columns, the table's, unless it writes
-     *  its own ({@code pk=}; docs/DEPLOYMENT_DESIGN_2026_11_14.md §4). */
-    public DatabaseDefinition database(TableLookup tables) {
+     *  its own ({@code pk=}; docs/DEPLOYMENT_DESIGN_2026_11_14.md §4). A view ({@link #isView}, by {@code ingestMakes})
+     *  has no table here: what can be said of one without its columns is checked, the rest where its function is
+     *  typed. */
+    public DatabaseDefinition database(TableLookup tables, java.util.function.Predicate<TableRead> ingestMakes) {
         boolean pull = ingest.schedule() != null;
         Protocol.PIngestDeleteIndicator delete = ingest.readMode() == null ? null : ingest.readMode().deleteIndicator();
         List<DatabaseDefinition.TableDefinition> made = new ArrayList<>();
@@ -114,11 +199,18 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                     }
                 }
                 case Protocol.PIngestFunction f -> {
-                    TableRead source = tableRead(d);
-                    if (source == null) {
-                        throw new IllegalArgumentException(where + " is made by a function other than a read of a"
-                                + " table (|#>{db.table}#): a materialized view, which is not typed yet");
+                    if (isView(d, ingestMakes)) {
+                        if (!f.function().parameters().isEmpty()) {
+                            throw new IllegalArgumentException(where + " is a materialized view whose function takes"
+                                    + " parameters: a view is computed with none");
+                        }
+                        if (milestoned && key.isEmpty()) {
+                            throw new IllegalArgumentException(where + " is batch milestoned and names no key (pk=["
+                                    + " ... ]): its versions are each key's");
+                        }
+                        continue;
                     }
+                    TableRead source = Objects.requireNonNull(tableRead(d));
                     DatabaseDefinition.TableDefinition table = tables.find(source.database(), source.schema(),
                                     source.table())
                             .orElseThrow(() -> new IllegalArgumentException(where + " reads the table '"
@@ -151,26 +243,29 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 throw new IllegalArgumentException(where + " has no column '" + delete.deleteField() + "', the field"
                         + " its ingest's delete indicator reads");
             }
-            List<DatabaseDefinition.ColumnDefinition> columns = new ArrayList<>();
-            for (DatabaseDefinition.ColumnDefinition c : read) {
-                columns.add(new DatabaseDefinition.ColumnDefinition(c.name(), c.dataType(), keyOf.contains(c.name()),
-                        c.notNull(), c.quoted()));
+            if (delete != null && read.stream().anyMatch(c -> c.name().equals(delete.deleteField()))) {
+                tellsRows(read, delete.deleteField(), where + "'s delete field '" + delete.deleteField() + "'");
+            }
+            for (int i = 0; i < d.preprocessors().size(); i++) {
+                Protocol.PIngestPreprocessor p = d.preprocessors().get(i);
+                String word = com.legend.protocol.IngestWords.wordOf(p);
+                if (d.preprocessors().subList(0, i).stream().anyMatch(q -> com.legend.protocol.IngestWords.wordOf(q)
+                        .equals(word))) {
+                    throw new IllegalArgumentException(where + " names the preprocessor " + word + " twice");
+                }
+                if (p instanceof Protocol.PIngestTakeMaxVersionFieldRecord highest && highest.versionField() != null) {
+                    orders(read, highest.versionField(), where + "'s version field '" + highest.versionField() + "'");
+                }
             }
             if (milestoned) {
                 for (String lake : com.legend.protocol.IngestWords.MILESTONES) {
-                    if (columns.stream().anyMatch(c -> c.name().equals(lake))) {
+                    if (read.stream().anyMatch(c -> c.name().equals(lake))) {
                         throw new IllegalArgumentException(where + " declares the column '" + lake + "', which its"
                                 + " batch milestoning adds");
                     }
                 }
-                columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_DIGEST,
-                        new RelationalDataType.Varchar(64), false, true));
-                columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_IN_ID,
-                        new RelationalDataType.BigInt(), true, true));
-                columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_OUT_ID,
-                        new RelationalDataType.BigInt(), false, true));
             }
-            made.add(new DatabaseDefinition.TableDefinition(d.name(), columns));
+            made.add(table(d.name(), read, keyOf, milestoned));
         }
         // the model's layout (FromProtocol.toDatabaseDefinition): a schema is recorded only when named -- the dataset
         // group -- and the flat list holds every table, the bare-name lookup's mirror
@@ -178,6 +273,26 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
                 : List.of(new DatabaseDefinition.SchemaDefinition(ingest.datasetGroup(), made, List.of(), List.of()));
         return new DatabaseDefinition(qualifiedName, List.of(), schemas, made, List.of(), List.of(), List.of(),
                 List.of(), List.of());
+    }
+
+    /** The table of the dataset {@code name}: {@code own}, its own columns, those of {@code key} its key's, then the
+     *  three its batch milestoning adds. A view's is made so where it is landed, of its function's columns. */
+    public static DatabaseDefinition.TableDefinition table(String name, List<DatabaseDefinition.ColumnDefinition> own,
+            List<String> key, boolean milestoned) {
+        List<DatabaseDefinition.ColumnDefinition> columns = new ArrayList<>();
+        for (DatabaseDefinition.ColumnDefinition c : own) {
+            columns.add(new DatabaseDefinition.ColumnDefinition(c.name(), c.dataType(), key.contains(c.name()),
+                    c.notNull(), c.quoted()));
+        }
+        if (milestoned) {
+            columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_DIGEST,
+                    new RelationalDataType.Varchar(64), false, true));
+            columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_IN_ID,
+                    new RelationalDataType.BigInt(), true, true));
+            columns.add(new DatabaseDefinition.ColumnDefinition(com.legend.protocol.IngestWords.LAKE_OUT_ID,
+                    new RelationalDataType.BigInt(), false, true));
+        }
+        return new DatabaseDefinition.TableDefinition(name, columns);
     }
 
     private static boolean notNull(String where, TypeExpression.Column c) {
@@ -200,6 +315,47 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
         if (column.dataType() instanceof RelationalDataType.SemiStructured
                 || column.dataType() instanceof RelationalDataType.Json) {
             throw new IllegalArgumentException(as + " is a document (Variant), which rows are not told or sorted by");
+        }
+    }
+
+    /** {@code name} is one of {@code columns} that a key's rows are put in order by: one every database orders alike, a
+     *  text being ordered by each its own way, with a value in every row. */
+    private static void orders(List<DatabaseDefinition.ColumnDefinition> columns, String name, String as) {
+        DatabaseDefinition.ColumnDefinition column = columns.stream().filter(c -> c.name().equals(name)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(as + " is not one of its columns"));
+        boolean ordered = switch (column.dataType()) {
+            case RelationalDataType.BigInt t -> true;
+            case RelationalDataType.Integer_ t -> true;
+            case RelationalDataType.SmallInt t -> true;
+            case RelationalDataType.TinyInt t -> true;
+            case RelationalDataType.Decimal t -> true;
+            case RelationalDataType.Numeric t -> true;
+            case RelationalDataType.Timestamp t -> true;
+            case RelationalDataType.Date_ t -> true;
+            case RelationalDataType.Float_ t -> false;
+            case RelationalDataType.Double_ t -> false;
+            case RelationalDataType.Real t -> false;
+            case RelationalDataType.Bit t -> false;
+            case RelationalDataType.Varchar t -> false;
+            case RelationalDataType.Char_ t -> false;
+            case RelationalDataType.Binary t -> false;
+            case RelationalDataType.Varbinary t -> false;
+            case RelationalDataType.Time t -> false;
+            case RelationalDataType.TimestampNs t -> false;
+            case RelationalDataType.Distinct t -> false;
+            case RelationalDataType.Other t -> false;
+            case RelationalDataType.SemiStructured t -> false;
+            case RelationalDataType.Json t -> false;
+            case RelationalDataType.Array t -> false;
+            case RelationalDataType.Object_ t -> false;
+        };
+        if (!ordered) {
+            throw new IllegalArgumentException(as + " is typed " + RelationalDataType.sqlText(column.dataType())
+                    + ": a version is a whole number, a decimal, a date or a time");
+        }
+        if (!column.notNull()) {
+            throw new IllegalArgumentException(as + " may be empty: a row with no version has no place among its key's"
+                    + " (write the column [1])");
         }
     }
 

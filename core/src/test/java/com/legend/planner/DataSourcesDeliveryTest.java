@@ -282,6 +282,65 @@ class DataSourcesDeliveryTest {
         }
     }
 
+    /** A record's list projected as a row for each element ({@code Fold.lateralElem}) is in the payload's order on every
+     *  database: its record's place, then the element's own in the list, which is read once wherever it is ordered. */
+    @Test
+    void aProjectedListIsOrderedByItsRecordsPlaceThenItsElementsOnEveryDatabase() {
+        OutputCol element = new OutputCol("data", SqlType.Scalar.JSON, true, OutputCol.Origin.PHYSICAL);
+        SqlType.Array texts = new SqlType.Array(SqlType.Scalar.VARCHAR);
+        OutputCol lst = new OutputCol("lst", texts, true);
+        OutputCol elem = new OutputCol("elem", SqlType.Scalar.VARCHAR, true);
+        com.legend.sql.SqlExpr list = new com.legend.sql.SqlExpr.Cast(com.legend.sql.SqlExpr.Column.of("t0", element),
+                texts, com.legend.sql.SqlExpr.Reason.CARRIER);
+        SqlSelect carry = new SqlSelect(List.of(new SqlSelect.Projection(list, "lst", lst)), false,
+                new SqlSource.Dual(), null, List.of(), null, null, List.of(), null, null, List.of());
+        SqlSource rows = new SqlSource.Subselect(SqlSelect.starOf(new SqlSource.Subselect(carry, "t1", null))
+                .withProjections(List.of(new SqlSelect.Projection(com.legend.sql.SqlExpr.Call.of(
+                        com.legend.sql.SqlFn.UNNEST, com.legend.sql.SqlExpr.Column.of("t1", lst)), "elem", elem))),
+                "t2", null);
+        SqlSelect projected = SqlSelect.starOf(new SqlSource.Join(new SqlSource.SourceUrl(PAYLOAD, "t0",
+                List.of(element), SqlSource.SourceUrl.Form.ELEMENTS), rows, SqlSource.Join.Kind.LEFT_LATERAL,
+                new com.legend.sql.SqlExpr.BoolLit(true))).withProjections(List.of(new SqlSelect.Projection(
+                        com.legend.sql.SqlExpr.Column.of("t2", elem), "e", new OutputCol("e", SqlType.Scalar.VARCHAR,
+                                true))));
+        SqlSelect above = SqlSelect.starOf(new SqlSource.Subselect(projected.withLimit(2L), "t3", null))
+                .withWhere(new com.legend.sql.SqlExpr.BoolLit(true));
+        // the query's own sort first, the place after it; and records sorted and cut before their lists are read
+        SqlSelect sorted = projected.withOrderBy(List.of(SqlSelect.SortKey.asc(com.legend.sql.SqlExpr.Column.of("t0",
+                element)))).withLimit(2L);
+        assertEquals(2, ((SqlSelect) DataSources.inPayloadOrder(sorted)).orderBy().size(), "its own key, then the place");
+        SqlSource.SourceUrl payload = new SqlSource.SourceUrl(PAYLOAD, "t9", List.of(element),
+                SqlSource.SourceUrl.Form.ELEMENTS);
+        com.legend.sql.SqlExpr record = com.legend.sql.SqlExpr.Column.of("t9", element);
+        SqlSelect ofSorted = projected.withFrom(new SqlSource.Join(new SqlSource.Subselect(SqlSelect.starOf(payload)
+                .withProjections(List.of(new SqlSelect.Projection(record, "data", element)))
+                .withOrderBy(List.of(SqlSelect.SortKey.asc(record))).withLimit(2L), "t0", null), rows,
+                SqlSource.Join.Kind.LEFT_LATERAL, new com.legend.sql.SqlExpr.BoolLit(true)));
+        SqlSelect cut = (SqlSelect) ((SqlSource.Subselect) ((SqlSource.Join) ((SqlSelect) DataSources.inPayloadOrder(
+                ofSorted)).from()).left()).inner();
+        assertTrue(cut.projections().stream().anyMatch(x -> x.expr() instanceof com.legend.sql.SqlExpr.WindowCall),
+                "each record's place in the sort: " + cut);
+        SqlSelect outer = (SqlSelect) DataSources.inPayloadOrder(above);
+        assertTrue(outer.orderBy().size() == 1 && ((SqlSelect) ((SqlSource.Subselect) outer.from()).inner()).orderBy()
+                .size() == 1, "the limited list under a filter, and the filter above it: " + outer);
+        assertEquals(List.of("e"), outer.outputs().stream().map(OutputCol::name).toList(), "no place in its rows");
+        for (DatabaseType type : java.util.stream.Stream.concat(BOUND.keySet().stream(), INLINE.stream()).toList()) {
+            SqlDialect dialect = dialect(type);
+            for (SqlSelect q : List.of(projected, projected.withLimit(2L), above, sorted, ofSorted)) {
+                SqlQuery read = DataSources.read(q, dialect);
+                if (type == DatabaseType.H2) {
+                    assertTrue(assertThrows(com.legend.sql.DialectCapability.class, () -> dialect.renderStatement(read))
+                            .getMessage().contains("UNNEST"), "H2 writes no list as rows yet");
+                    continue;
+                }
+                String sql = type == DatabaseType.MongoDB ? dialect.render(read) : dialect.renderStatement(read).sql();
+                assertTrue(sql.contains(type == DatabaseType.MongoDB ? "$sort" : "ORDER BY") && sql.contains("4294967296")
+                        && sql.toLowerCase(java.util.Locale.ROOT).contains(SqlSource.SourceUrl.PLACE),
+                        type + ": the record's place, then the element's: " + sql);
+            }
+        }
+    }
+
     /**
      * A LIMIT BELOW THE ROOT picks the payload's FIRST records, pinned on every database (the B checkpoint's tenets
      * audit, M1, 2026-11-11: only the root select was ordered, so {@code ->take(2)->filter(...)} -- an inner

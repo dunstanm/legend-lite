@@ -151,7 +151,7 @@ public final class PlanAllocations {
         List<TypedSpec> body = new com.legend.compiler.spec.UserCallInliner(specs, null, env::served).inlineBody(raw);
         com.legend.resolver.StoreResolver resolver = BodyPlanner.resolver(specs, env,
                 com.legend.resolver.StampedCode.NONE);
-        body = resolver.resolve(body, env.runtimeFqn(), mappingFqn);
+        body = BodyPlanner.resolvedToExecute(resolver, body, env, mappingFqn);
         List<String> routed = resolver.routedSets();
         return new Activity(sent(BodyPlanner.lowerAndPrepare(body, env, env.ctx(), dialect, false), dialect),
                 routed.isEmpty() ? null : routed.get(0));

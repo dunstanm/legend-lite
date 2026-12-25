@@ -360,6 +360,7 @@ def report(c: model.Corpus, specs, quarantined: set[str]) -> list[tuple[str, boo
     _relmap_features(specs, quarantined, add)
     _checks_features(specs, quarantined, add)
     _test_form_features(specs, quarantined, add)
+    _own_runtime_features(specs, quarantined, add)
     _semi_features(specs, quarantined, add)
     _outer_features(specs, quarantined, add)
     return out
@@ -422,6 +423,13 @@ def _test_form_features(specs, quarantined: set[str], add) -> None:
     add("T8  several tests in a suite", shaped)
     add("T8  several assertions in a test", shaped)
     add("T8  EqualTo assertion", shaped)
+
+
+def _own_runtime_features(specs, quarantined: set[str], add) -> None:
+    """A service that leaves its runtime to its query (environments.py), executed when a passing service does."""
+    live = [s.short for s in specs if s.name not in quarantined]
+    add("V8  a query's own runtime", [n for n in live if n.startswith("OR_")])
+    add("V8  execution environment by key", [n for n in live if n.startswith("EE_")])
 
 
 def _checks_features(specs, quarantined: set[str], add) -> None:
@@ -787,12 +795,14 @@ def all_specs(c: model.Corpus):
     # The trader features last, outside spread's baseline (features.py).
     import checks
     import deepstack
+    import environments
     import outer
     import semi
 
-    return (base + deepstack.build(c, seeded, tables) + spread.build(c, seeded, base) + literals.build() + intraday.build()
-            + vocab.build(c, tables) + unreached.build(c, tables) + checks.specs(c) + semi.specs(c)
-            + outer.specs(c) + features.build())
+    asked = (base + deepstack.build(c, seeded, tables) + spread.build(c, seeded, base) + literals.build()
+             + intraday.build() + vocab.build(c, tables) + unreached.build(c, tables) + checks.specs(c) + semi.specs(c)
+             + outer.specs(c) + features.build())
+    return asked + environments.specs(asked)
 
 
 # Every taxonomy feature that a service can execute, all of them with a passing one today.
@@ -881,6 +891,9 @@ BASELINE = {
     # each executed by passing services on legend-engine 4.145.0, on H2 and on DuckDB.
     "O9  typed hop in a property chain", "O9  ~filter through an OUTER join", "O9  ~filter through an INNER join",
     "O9  ~filter through an untyped join",
+    # 2026-12-24, the parity program (environments.py): a service whose query names its runtime, or an execution
+    # environment's by key, each executed by passing services on legend-engine 4.145.0.
+    "V8  a query's own runtime", "V8  execution environment by key",
 }
 
 

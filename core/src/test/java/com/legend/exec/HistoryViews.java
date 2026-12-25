@@ -1,0 +1,660 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.exec;
+
+import com.legend.error.DataError;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Materialized views landed by a refresh, on the history target {@link HistoryLoads} runs on
+ *  (docs/designs/2026-12-24-materialized-views-and-availability.md, step 2): a view is a dataset whose rows the
+ *  database computes, so a refresh lands what a load of a file of those rows would land. */
+abstract class HistoryViews {
+
+    private static final String FEED = "Snapshot<" + HistoryLoads.HEADED + "> writeMode=BatchMilestoned";
+    private static final String OVERWRITE = " preprocessors=[ OverwriteOnSnapshot ]";
+    private static final String OWN = "->select(~[P, ID, N, NAME, AT, PX])";
+
+    private final HistoryLoads on;
+
+    HistoryViews(HistoryLoads on) {
+        this.on = on;
+    }
+
+    private HistoryLoads.Project project(String feed, String views) throws Exception {
+        return on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Feed", FEED, feed),
+                new HistoryLoads.Declared("t::Views", "", views)), "");
+    }
+
+    /** Whether views are landed on this database yet: where they are not, a refresh is refused by name. */
+    private boolean lands(HistoryLoads.Project p) {
+        return lands(p, "t::Views");
+    }
+
+    private boolean lands(HistoryLoads.Project p, String ingest) {
+        if (on.landsViews()) {
+            return true;
+        }
+        RuntimeException e = assertThrows(RuntimeException.class, () -> p.refresh(ingest));
+        assertTrue(String.valueOf(e.getMessage()).contains("where a refresh does not land views yet"), e.getMessage());
+        return false;
+    }
+
+    /** A view of a dataset's current rows, declared each way a snapshot's dataset can be, holds after every refresh what
+     *  that dataset holds when it is sent the same rows as a file: every version, its digest and its batches, and the
+     *  refresh says the counts the load said. */
+    @Test
+    void aViewLandsWhatAFileOfItsRowsWouldLand() throws Exception {
+        String columns = HistorySnapshots.COLUMNS;
+        String rows = "|#I{t::Feed.SRC}#->latest()" + OWN;
+        List<String> kinds = List.of("COMPARED", "OVERWRITTEN", "PARTS", "PARTS_OVERWRITTEN");
+        HistoryLoads.Project p = project("[ SRC" + columns + "; F_COMPARED" + columns + "; F_OVERWRITTEN" + columns + OVERWRITE
+                + "; F_PARTS" + columns + HistorySnapshots.PARTITIONED + "; F_PARTS_OVERWRITTEN" + columns
+                + HistorySnapshots.PARTITIONED + OVERWRITE + "; ]",
+                "[ V_COMPARED( " + rows + " ) pk=[ P, ID ] writeMode=BatchMilestoned;"
+                        + " V_OVERWRITTEN( " + rows + " ) pk=[ P, ID ] writeMode=BatchMilestoned" + OVERWRITE + ";"
+                        + " V_PARTS( " + rows + " ) pk=[ P, ID ] writeMode=BatchMilestoned" + HistorySnapshots.PARTITIONED + ";"
+                        + " V_PARTS_OVERWRITTEN( " + rows + " ) pk=[ P, ID ] writeMode=BatchMilestoned"
+                        + HistorySnapshots.PARTITIONED + OVERWRITE + "; ]");
+        if (!lands(p)) {
+            return;
+        }
+        Random random = new Random(20261224);
+        String[] views = kinds.stream().map(k -> "V_" + k).toArray(String[]::new);
+        for (int batch = 1; batch <= on.sent(10); batch++) {
+            String file = HistorySnapshots.csv(HistorySnapshots.snapshot(random));
+            List<String> delivery = new ArrayList<>(List.of("SRC", file));
+            kinds.forEach(k -> delivery.addAll(List.of("F_" + k, file)));
+            List<String> loaded = p.loadOf("t::Feed", delivery.toArray(String[]::new));
+            List<String> refreshed = p.refresh("t::Views", views);
+            for (String kind : kinds) {
+                String said = loaded.stream().filter(l -> l.startsWith("F_" + kind + ",")).findFirst().orElseThrow();
+                assertEquals(List.of("V_" + said.substring(2) + ",t::Feed " + batch), refreshed.stream().filter(l ->
+                        l.startsWith("V_" + kind + ",")).toList(), kind + " at batch " + batch);
+                String kept = ", lake_digest, lake_in_id, lake_out_id";
+                assertEquals(HistorySnapshots.sorted(p.rows(HistorySnapshots.rows("F_" + kind, kept, "true"))),
+                        HistorySnapshots.sorted(p.rows(HistorySnapshots.rows("V_" + kind, kept, "true"))), kind
+                                + " after batch " + batch);
+            }
+        }
+    }
+
+    /** The same refresh twice lands once, and is answered with the batch it was; a view's record says the function it was
+     *  computed by and the batch read of each ingest; and a view reads another view of its refresh after that one has
+     *  landed, whichever the model writes first. */
+    @Test
+    void aRefreshLandsOnceAndRecordsWhatItRead() throws Exception {
+        HistoryLoads.Project p = project("[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]",
+                "[ BIG( |#I{t::Views.DOUBLED}#->latest()->filter(r|$r.N2 > 2)->select(~[ID, N2]) ) pk=[ ID ]"
+                        + " writeMode=BatchMilestoned;"
+                        + " DOUBLED( |#I{t::Feed.T}#->latest()->extend(~N2: r | $r.N->toOne() * 2)->select(~[ID, N2]) )"
+                        + " pk=[ ID ] writeMode=BatchMilestoned; ]");
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::Feed", "T", "ID,N\na,1\nb,2\n");
+        assertEquals(List.of("BIG,1,false,1,1,0,0,t::Views 1", "DOUBLED,1,false,2,2,0,0,t::Feed 1"), p.refresh("t::Views"));
+        assertEquals(List.of("BIG,1,true,1,1,0,0,t::Views 1", "DOUBLED,1,true,2,2,0,0,t::Feed 1"), p.refresh("t::Views"));
+        assertEquals(List.of("t::Feed,1", "t::Views,1"), on.last(p, "t::Feed", "t::Views"));
+        p.loadOf("t::Feed", "T", "ID,N\na,1\nb,3\nc,4\n");
+        assertEquals(List.of("BIG,2,false,2,1,1,0,t::Views 2", "DOUBLED,2,false,3,1,1,0,t::Feed 2"), p.refresh("t::Views"));
+        assertEquals(List.of("a,2,1,999999999", "b,4,1,1", "b,6,2,999999999", "c,8,2,999999999"), p.rows(
+                "SELECT id, n2, lake_in_id, lake_out_id FROM doubled ORDER BY id, lake_in_id"));
+        assertEquals(List.of("b,4,1,1", "b,6,2,999999999", "c,8,2,999999999"), p.rows(
+                "SELECT id, n2, lake_in_id, lake_out_id FROM big ORDER BY id, lake_in_id"));
+        // the record: no request, the function by its digest, and the batch read of each ingest
+        assertEquals(List.of("big,1,null,64,1,null", "big,2,null,64,2,null", "doubled,1,null,64,null,1",
+                "doubled,2,null,64,null,2"), p.rows("SELECT table_name, table_batch_id, ingest_request_id, length("
+                        + on.member("batch_source_info", "function") + "), " + on.member("batch_source_info", "read",
+                                "t::Views") + ", " + on.member("batch_source_info", "read", "t::Feed")
+                        + " FROM batch_metadata WHERE table_name IN ('" + p.recorded("big") + "', '"
+                        + p.recorded("doubled") + "') ORDER BY 1, 2"));
+        // a view is read as any dataset is: its current rows, its rows as of a batch, the record of its batches
+        assertEquals(List.of("ID,N2", "b,6", "c,8"), p.query("|#I{t::Views.BIG}#->latest()->select(~[ID, N2])"
+                + "->sort(~ID->ascending())"));
+        assertEquals(List.of("ID,N2", "b,4"), p.query("|#I{t::Views.BIG}#" + HistoryLoads.at("t__Views", 1)
+                + "->select(~[ID, N2])"));
+        assertEquals(List.of("table_batch_id", "1", "2"), p.query("|#I{t::Views.BIG|metadata}#->select(~[table_batch_id])"
+                + "->sort(~table_batch_id->ascending())"));
+    }
+
+    /** Loads and refreshes begun at once, where a load can land while a refresh runs: each batch of a view holds what
+     *  its function answers as of the one batch its record names, no later record names an earlier batch, and a refresh
+     *  after them all leaves the view what the dataset holds. */
+    @Test
+    void refreshesAmongLoadsEachReadOneBatch() throws Exception {
+        HistoryLoads.Project p = project("[ T( ID: BigInt[1], N: BigInt[1] ) pk=[ ID ]; ]",
+                "[ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]");
+        if (!lands(p)) {
+            return;
+        }
+        List<HistoryLoads.Planned> runs = new ArrayList<>();
+        for (int sent = 0; sent <= 4; sent++) {
+            // every row of a file has the file's number, so rows of two batches read as one would show two
+            StringBuilder file = new StringBuilder("ID,N\n");
+            for (int id = 0; id < 20_000; id++) {
+                file.append(id).append(',').append(sent).append('\n');
+            }
+            if (sent == 0) {
+                p.loadOf("t::Feed", "T", file.toString());
+                p.refresh("t::Views");
+            } else {
+                runs.add(p.planned(null, "T", file.toString()));
+                runs.add(p.refreshing("t::Views"));
+            }
+        }
+        HistoryLoads.together(runs);
+        String read = "CAST(" + on.member("m.batch_source_info", "read", "t::Feed") + " AS BIGINT)";
+        String batches = "SELECT m.table_batch_id, count(*), min(x.n), max(x.n) FROM batch_metadata m JOIN %s x ON"
+                + " x.lake_in_id <= %s AND x.lake_out_id >= %s WHERE m.table_name = '" + p.recorded("v") + "' GROUP BY 1 ORDER BY 1";
+        List<String> kept = p.rows(batches.formatted("v", "m.table_batch_id", "m.table_batch_id"));
+        assertEquals(p.rows(batches.formatted("t", read, read)), kept);
+        assertTrue(kept.stream().allMatch(batch -> batch.matches("\\d+,20000,(\\d+),\\1")), kept.toString());
+        List<String> places = p.rows("SELECT " + read + " FROM batch_metadata m WHERE m.table_name = '" + p.recorded("v") + "' ORDER BY"
+                + " m.table_batch_id");
+        assertEquals(places.stream().map(Long::valueOf).sorted().map(String::valueOf).toList(), places);
+        p.refresh("t::Views");
+        String current = "SELECT count(*), min(n), max(n) FROM %s WHERE lake_out_id = 999999999";
+        assertEquals(p.rows(current.formatted("t")), p.rows(current.formatted("v")));
+    }
+
+    /** A view of a dataset its own ingest is delivered: a load and a refresh take the ingest's numbers in turn, and the
+     *  same refresh again lands nothing, the view's own batch being no change to what it reads. */
+    @Test
+    void aViewOfItsOwnIngestsDatasetIsCurrentAfterItsRefresh() throws Exception {
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(new HistoryLoads.Declared("t::Feed", FEED,
+                "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; BIG( |#I{t::Feed.T}#->latest()->filter(r|$r.N > 1)"
+                        + "->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]")), "");
+        if (!lands(p, "t::Feed")) {
+            return;
+        }
+        p.loadOf("t::Feed", "T", "ID,N\na,1\nb,2\n");
+        assertEquals(List.of("BIG,2,false,1,1,0,0,t::Feed 2"), p.refresh("t::Feed"));
+        assertEquals(List.of("BIG,2,true,1,1,0,0,t::Feed 2"), p.refresh("t::Feed"));
+        p.loadOf("t::Feed", "T", "ID,N\na,3\nb,2\n");
+        assertEquals(List.of("BIG,4,false,2,1,0,0,t::Feed 4"), p.refresh("t::Feed"));
+        assertEquals(List.of("BIG,4,true,2,1,0,0,t::Feed 4"), p.refresh("t::Feed"));
+        assertEquals(List.of("a,3,4,999999999", "b,2,2,999999999"), p.rows(
+                "SELECT id, n, lake_in_id, lake_out_id FROM big ORDER BY id, lake_in_id"));
+        assertEquals(List.of("t::Feed,4"), on.last(p, "t::Feed"));
+    }
+
+    /** A view keeps a document and a time as the dataset it reads keeps them, a time its function computes too: to the
+     *  last digit of a second the database keeps, and under the digest a file of the same rows has. */
+    @Test
+    void aViewKeepsADocumentAndATimeAsItsDatasetDoes() throws Exception {
+        HistoryLoads.Project p = project("[ T( ID: Varchar(4)[1], AT: Timestamp, DOC: Variant ) pk=[ ID ]; ]",
+                "[ V( |#I{t::Feed.T}#->latest()->select(~[ID, AT, DOC]) ) pk=[ ID ] writeMode=BatchMilestoned;"
+                        + " NEWEST( |#I{t::Feed.T}#->latest()->groupBy(~[ID], ~[LAST: r | $r.AT : y | $y->max()]) )"
+                        + " pk=[ ID ] writeMode=BatchMilestoned; ]");
+        if (!lands(p)) {
+            return;
+        }
+        String at = "2026-12-22T09:30:00." + "123456789".substring(0, on.digits());
+        p.loadOf("t::Feed", "T", "ID,AT,DOC\na," + at + ",\"{\"\"px\"\": 1.50, \"\"tags\"\": [\"\"x\"\"]}\"\nb,,\n");
+        assertEquals(List.of("NEWEST,1,false,2,2,0,0,t::Feed 1", "V,1,false,2,2,0,0,t::Feed 1"), p.refresh("t::Views"));
+        String kept = "SELECT x.id, x.at, x.doc, x.lake_digest FROM %s x ORDER BY 1";
+        assertEquals(p.rows(kept.formatted("t")), p.rows(kept.formatted("v")));
+        assertEquals(p.rows("SELECT x.id, x.at FROM t x ORDER BY 1"), p.rows("SELECT x.id, x.last FROM newest x ORDER BY 1"));
+        assertEquals(List.of("NEWEST,1,true,2,2,0,0,t::Feed 1", "V,1,true,2,2,0,0,t::Feed 1"), p.refresh("t::Views"));
+    }
+
+    /** What a view's table was made with cannot change under it: a key the model has since changed is refused by name,
+     *  and nothing lands. What a refresh alone reads applies from the next batch: a changed function lands one, though
+     *  nothing the view reads has moved. */
+    @Test
+    void whatChangesUnderAViewIsRefusedOrLandsANewBatch() throws Exception {
+        HistoryLoads.Db database = on.database();
+        String feed = "[ T( ID: Varchar(4)[1], N: BigInt[1] ) pk=[ ID ]; ]";
+        String rows = "|#I{t::Feed.T}#->latest()->filter(r|$r.N > %s)->select(~[ID, N])";
+        java.util.function.BiFunction<String, String, HistoryLoads.Project> declared = (function, key) -> on.new Project(
+                database, List.of(new HistoryLoads.Declared("t::Feed", FEED, feed), new HistoryLoads.Declared("t::Views",
+                        "", "[ V( " + function + " ) pk=[ " + key + " ] writeMode=BatchMilestoned; ]")), "");
+        HistoryLoads.Project p = declared.apply(rows.formatted(0), "ID");
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::Feed", "T", "ID,N\na,1\nb,2\n");
+        assertEquals(List.of("V,1,false,2,2,0,0,t::Feed 1"), p.refresh("t::Views"));
+        HistoryLoads.Project filtered = declared.apply(rows.formatted(1), "ID");
+        assertEquals(List.of("V,2,false,1,0,0,1,t::Feed 1"), filtered.refresh("t::Views"));
+        assertEquals(List.of("V,2,true,1,0,0,1,t::Feed 1"), filtered.refresh("t::Views"));
+        if (on.holdsATableToItsKey()) {
+            HistoryLoads.Project keyed = declared.apply(rows.formatted(1), "ID, N");
+            List<String> before = keyed.everything();
+            String said = HistoryLoads.said(String.valueOf(assertThrows(RuntimeException.class, () -> keyed.refresh(
+                    "t::Views")).getMessage()));
+            assertTrue(said.contains("the table V has no column N of type ") && said.contains(" in its key, which the"
+                    + " model declares"), said);
+            assertEquals(before, keyed.everything());
+        }
+    }
+
+    /** A view that groups: its whole-number sums are kept as a dataset's Integer is, one past its 64 bits refused, its
+     *  decimals in their own scale, and a group that no longer has rows is closed. */
+    @Test
+    void aViewThatGroupsKeepsWhatItsFunctionAnswers() throws Exception {
+        HistoryLoads.Project p = project("[ T( ID: Varchar(4)[1], DESK: Varchar(4)[1], N: BigInt, PX: Decimal(10,2) )"
+                + " pk=[ ID ]; ]", "[ BY_DESK( |#I{t::Feed.T}#->latest()->groupBy(~[DESK], ~[CNT: x | $x.ID : y | $y->count(),"
+                        + " N: x | $x.N : y | $y->sum(), TOP: x | $x.PX : y | $y->max()]) ) pk=[ DESK ]"
+                        + " writeMode=BatchMilestoned; ]");
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::Feed", "T", "ID,DESK,N,PX\na,x,1,1.50\nb,x,2,2.25\nc,y,5,0.10\n");
+        assertEquals(List.of("BY_DESK,1,false,2,2,0,0,t::Feed 1"), p.refresh("t::Views"));
+        p.loadOf("t::Feed", "T", "ID,DESK,N,PX\na,x,1,1.50\nb,x,4,2.25\n");
+        assertEquals(List.of("BY_DESK,2,false,1,0,1,1,t::Feed 2"), p.refresh("t::Views"));
+        assertEquals(List.of("x,2,3,2.25,1,1", "x,2,5,2.25,2,999999999", "y,1,5,0.10,1,1"), p.rows(
+                "SELECT desk, cnt, n, top, lake_in_id, lake_out_id FROM by_desk ORDER BY desk, lake_in_id"));
+        assertEquals(List.of("DESK,CNT,N,TOP", "x,2,5,2.25"), p.query("|#I{t::Views.BY_DESK}#->latest()->select(~[DESK, CNT,"
+                + " N, TOP])"));
+        // a sum past the 64 bits its column keeps: the database's own refusal, or lite's by name where the database
+        // keeps a whole number of any size; nothing lands
+        p.loadOf("t::Feed", "T", "ID,DESK,N,PX\na,x,9223372036854775807,1.50\nb,x,9223372036854775807,2.25\n");
+        List<String> before = p.everything();
+        String past = HistoryLoads.refused("a sum past 64 bits", () -> p.refresh("t::Views"));
+        assertTrue(!on.keepsAWholeNumberOfAnySize() || past.contains("the view BY_DESK: its function gives a value in the"
+                + " column N that its table, which keeps the column as BIGINT, would change"), past);
+        assertEquals(before, p.everything());
+    }
+
+    /** A view's table keeps each value as its function answers it, or the batch is refused by name: rows and their
+     *  totals, whichever comes first, a sum being wider than what it sums; a decimal of more places than its column
+     *  keeps, which would be rounded, refused where one rounded by the function lands; and a total past the digits its
+     *  column keeps, the database's own refusal. Nothing of a refused batch lands. */
+    @Test
+    void aViewsTableKeepsWhatItsFunctionAnswersOrRefusesTheBatch() throws Exception {
+        String rows = "#I{t::Feed.T}#->latest()";
+        String feed = "[ T( ID: Varchar(4)[1], DESK: Varchar(4)[1], N: BigInt, PX: Decimal(10,2), Q: Decimal(10,4)[1],"
+                + " D: Decimal(30,20) ) pk=[ ID ]; ]";
+        String kept = " pk=[ ID ] writeMode=BatchMilestoned;";
+        String totals = rows + "->groupBy(~[DESK], ~[N: x | $x.N : y | $y->sum(), PX: x | $x.PX : y | $y->sum()])"
+                + "->rename(~DESK, ~ID)";
+        String fine = rows + "->groupBy(~[DESK], ~[PX: x | $x.D : y | $y->sum()])->rename(~DESK, ~ID)";
+        String each = rows + "->select(~[ID, D])->rename(~D, ~PX)";
+        String rounded = "->extend(~R: r | $r.Q->round(2))->select(~[ID, R])->rename(~R, ~PX)";
+        HistoryLoads.Project p = project(feed, "[ ROWS_FIRST( |" + rows + "->select(~[ID, N, PX])->concatenate(" + totals
+                + ") )" + kept + " TOTALS_FIRST( |" + totals + "->concatenate(" + rows + "->select(~[ID, N, PX])) )" + kept
+                + " ROUNDED( |" + rows + "->filter(r | $r.ID == 'a')->select(~[ID, PX])->concatenate(" + rows
+                + "->filter(r | $r.ID != 'a')" + rounded + ") )" + kept
+                + " FINE( |" + each + "->concatenate(" + fine + ") )" + kept + " ]");
+        if (!lands(p)) {
+            return;
+        }
+        String first = "ID,DESK,N,PX,Q,D\na,x,1,1.50,0.0001,1.12345678901234567891\nb,x,2,2.25,2.2567,"
+                + "2.12345678901234567891\nc,y,5,0.10,7.0049,0.5\n";
+        p.loadOf("t::Feed", "T", first);
+        assertEquals(List.of("FINE,1,false,5,5,0,0,t::Feed 1", "ROUNDED,1,false,3,3,0,0,t::Feed 1",
+                "ROWS_FIRST,1,false,5,5,0,0,t::Feed 1", "TOTALS_FIRST,1,false,5,5,0,0,t::Feed 1"), p.refresh("t::Views"));
+        // a column is kept in the type its plan gives it, which is not everywhere the function's own: the numbers are
+        for (String view : List.of("rows_first", "totals_first")) {
+            assertEquals(List.of("a,1,1.50", "b,2,2.25", "c,5,0.10", "x,3,3.75", "y,5,0.10"), p.rows(
+                    "SELECT id, n, CAST(px AS DECIMAL(10,2)) FROM " + view + " ORDER BY id"), view);
+        }
+        assertEquals(List.of("a,1.50", "b,2.26", "c,7.00"), p.rows("SELECT id, px FROM rounded ORDER BY id"));
+        assertEquals(List.of("a,1.12345678901234567891", "b,2.12345678901234567891", "c,0.50000000000000000000",
+                "x,3.24691357802469135782", "y,0.50000000000000000000"), p.rows("SELECT id, px FROM fine ORDER BY id"));
+        // a total past the digits its column keeps
+        p.loadOf("t::Feed", "T", "ID,DESK,N,PX,Q,D\na,x,1,99999999.99,0.0001,1\nb,x,2,99999999.99,2.2567,1\n");
+        List<String> before = p.everything();
+        assertThrows(RuntimeException.class, () -> p.refresh("t::Views"));
+        assertEquals(before, p.everything());
+        // a value its column would round: the totals first, kept in fewer places than the rows have; and two scales
+        Map<String, String> refused = new java.util.LinkedHashMap<>();
+        refused.put("PLACES( |" + fine + "->concatenate(" + each + ") )" + kept, "the view PLACES: its function gives a value"
+                + " in the column PX that its table, which keeps the column as ");
+        refused.put("SCALES( |" + rows + "->filter(r | $r.ID == 'a')->select(~[ID, PX])->concatenate(" + rows
+                + "->filter(r | $r.ID != 'a')->select(~[ID, Q])->rename(~Q, ~PX)) )" + kept, "the view SCALES: its function"
+                        + " gives a value in the column PX that its table, which keeps the column as ");
+        for (Map.Entry<String, String> view : refused.entrySet()) {
+            HistoryLoads.Project q = project(feed, "[ " + view.getKey() + " ]");
+            q.loadOf("t::Feed", "T", first);
+            List<String> had = q.everything();
+            DataError e = assertThrows(DataError.class, () -> q.refresh("t::Views"), view.getKey());
+            assertTrue(HistoryLoads.said(String.valueOf(e.getMessage())).contains(view.getValue()), e.getMessage());
+            assertEquals(had, q.everything(), view.getKey());
+            // the same view over values its column keeps
+            q.loadOf("t::Feed", "T", "ID,DESK,N,PX,Q,D\na,x,1,1.50,0.0001,1.5\nb,x,2,2.25,2.2500,2.25\n");
+            assertEquals(1, q.refresh("t::Views").size(), view.getKey());
+        }
+    }
+
+    /** A view whose function gives no rows is refused unless the command says it may; one that gives a key twice is
+     *  refused; and nothing of a refused refresh lands. */
+    @Test
+    void whatAFileIsRefusedForAViewIsRefusedFor() throws Exception {
+        HistoryLoads.Project p = project("[ T( ID: Varchar(4)[1], N: BigInt[1] ) pk=[ ID, N ]; ]",
+                "[ PAIRS( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID, N ] writeMode=BatchMilestoned;"
+                        + " ONE( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]");
+        if (!lands(p)) {
+            return;
+        }
+        DataError empty = assertThrows(DataError.class, () -> p.refresh("t::Views"));
+        assertTrue(HistoryLoads.said(String.valueOf(empty.getMessage())).contains("the snapshot of PAIRS is empty: say"
+                + " that it may be (--may-be-empty PAIRS)"), empty.getMessage());
+        assertEquals(List.of("ONE,1,false,0,0,0,0,t::Feed 0", "PAIRS,1,false,0,0,0,0,t::Feed 0"), p.refresh("t::Views",
+                "PAIRS", "ONE"));
+        // ONE's key is in two of its function's rows: the refresh lands nothing, PAIRS's rows among them
+        p.loadOf("t::Feed", "T", "ID,N\na,1\na,2\n");
+        List<String> before = p.everything();
+        String twice = HistoryLoads.refused("a key twice", () -> p.refresh("t::Views"));
+        // by the table its rows wait in, where the database holds one to its key; by name where it holds none
+        assertTrue(on.holdsRowsToAKey() || twice.contains("the view ONE: two of its function's rows have the same ID"),
+                twice);
+        assertEquals(before, p.everything());
+        assertEquals(List.of("0"), p.rows("SELECT count(*) FROM pairs"));
+        assertEquals(List.of("t::Feed,1", "t::Views,1"), on.last(p, "t::Feed", "t::Views"));
+        p.loadOf("t::Feed", "T", "ID,N\na,2\n");
+        assertEquals(List.of("ONE,2,false,1,1,0,0,t::Feed 2", "PAIRS,2,false,1,1,0,0,t::Feed 2"), p.refresh("t::Views"));
+    }
+
+    /** A refresh before the first load of what its views read makes the tables it reads where their ingest's dataset
+     *  group puts them, and reads no rows of them. */
+    @Test
+    void aRefreshBeforeTheFirstLoadReadsNoRows() throws Exception {
+        HistoryLoads.Project p = project("datasetGroup=feed [ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]",
+                "datasetGroup=views [ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID ]"
+                        + " writeMode=BatchMilestoned; ]");
+        if (!lands(p)) {
+            return;
+        }
+        assertEquals(List.of("V,1,false,0,0,0,0,t::Feed 0"), p.refresh("t::Views", "V"));
+        p.loadOf("t::Feed", "T", "ID,N\na,1\n");
+        assertEquals(List.of("V,2,false,1,1,0,0,t::Feed 1"), p.refresh("t::Views"));
+        assertEquals(List.of("ID,N,LAKE_IN_ID", "a,1,2"), p.query("|#I{t::Views.V}#->latest()->select(~[ID, N,"
+                + " LAKE_IN_ID])"));
+    }
+
+    /** A view reads a view of another ingest as it reads any dataset: as of that ingest's last batch, and no rows
+     *  before that ingest's first refresh. */
+    @Test
+    void aViewReadsAnotherIngestsView() throws Exception {
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new HistoryLoads.Declared("t::Feed", FEED, "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]"),
+                new HistoryLoads.Declared("t::Views", "", "[ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID ]"
+                        + " writeMode=BatchMilestoned; ]"),
+                new HistoryLoads.Declared("t::More", "", "[ W( |#I{t::Views.V}#->latest()->filter(r|$r.N > 1)"
+                        + "->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]")), "");
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::Feed", "T", "ID,N\na,1\nb,2\n");
+        assertEquals(List.of("W,1,false,0,0,0,0,t::Views 0"), p.refresh("t::More", "W"));
+        assertEquals(List.of("V,1,false,2,2,0,0,t::Feed 1"), p.refresh("t::Views"));
+        assertEquals(List.of("W,2,false,1,1,0,0,t::Views 1"), p.refresh("t::More"));
+        assertEquals(List.of("W,2,true,1,1,0,0,t::Views 1"), p.refresh("t::More"));
+        assertEquals(List.of("1,0", "2,1"), p.rows("SELECT table_batch_id, " + on.member("batch_source_info", "read",
+                "t::Views") + " FROM batch_metadata WHERE table_name = '" + p.recorded("w") + "' ORDER BY 1"));
+        assertEquals(List.of("ID,N", "b,2"), p.query("|#I{t::More.W}#->latest()->select(~[ID, N])"));
+    }
+
+    private static final String TICKS = "Delta<" + HistoryLoads.HEADED + "> writeMode=AppendOnly";
+    private static final String NEWEST = "->extend(over(~SYMBOL, [~SEQ->descending()]), ~N:{p,w,r|$p->rowNumber($r)})"
+            + "->filter(r|$r.N == 1)";
+    private static final String OPEN = " WHERE lake_out_id = 999999999 ORDER BY symbol";
+
+    /** An incremental view reads the batches it has not read yet, every one the first time. One kept append only holds
+     *  each incoming row once, with the batch it came in. One kept by key holds the current rows that the same function
+     *  holds as a snapshot of every row, after each refresh, whether one batch came since the last or two; a key no
+     *  batch brought is left as it was, and the same refresh again lands nothing. */
+    @Test
+    void anIncrementalViewLandsTheBatchesItHasNotRead() throws Exception {
+        HistoryLoads.Project p = on.new Project(on.database(), List.of(
+                new HistoryLoads.Declared("t::Ticks", TICKS, "[ QUOTE( SYMBOL: Varchar(12)[1], SEQ: BigInt[1],"
+                        + " BID: Decimal(18,4)[1] ); ]"),
+                new HistoryLoads.Declared("t::Views", "", "[ LOG( |#I{t::Ticks.QUOTE|incoming}#->select(~[SYMBOL, SEQ, BID,"
+                        + " LAKE_BATCH_ID, LAKE_APPEND_TIME]) ) writeMode=AppendOnly;"
+                        + " LAST( |#I{t::Ticks.QUOTE|incoming}#" + NEWEST + "->select(~[SYMBOL, SEQ, BID]) ) pk=[ SYMBOL ]"
+                        + " writeMode=BatchMilestoned;"
+                        + " LAST_SNAP( |#I{t::Ticks.QUOTE}#" + NEWEST + "->select(~[SYMBOL, SEQ, BID]) ) pk=[ SYMBOL ]"
+                        + " writeMode=BatchMilestoned; ]"),
+                // a view's own column of that name is its own, read as milestoned
+                new HistoryLoads.Declared("t::More", "", "[ LOG_AGAIN( |#I{t::Views.LOG|incomingMilestoned}#->select(~[SYMBOL,"
+                        + " SEQ, LAKE_BATCH_ID, LAKE_APPEND_TIME]) ) writeMode=AppendOnly; ]")), "");
+        if (!lands(p)) {
+            return;
+        }
+        String head = "SYMBOL,SEQ,BID\n";
+        p.loadOf("t::Ticks", "QUOTE", head + "AAPL,1,190.1\nMSFT,1,410\n");
+        assertEquals(List.of("LAST,1,false,2,2,0,0,t::Ticks 1", "LAST_SNAP,1,false,2,2,0,0,t::Ticks 1",
+                "LOG,1,false,2,2,0,0,t::Ticks 1"), p.refresh("t::Views"));
+        // two batches before the next refresh, which reads both and no row of the first
+        p.loadOf("t::Ticks", "QUOTE", head + "AAPL,2,190.2\n");
+        p.loadOf("t::Ticks", "QUOTE", head + "AAPL,3,190.4\nNVDA,3,131\n");
+        List<String> second = List.of("LAST,2,false,2,1,1,0,t::Ticks 3", "LAST_SNAP,2,false,3,1,1,0,t::Ticks 3",
+                "LOG,2,false,3,3,0,0,t::Ticks 3");
+        assertEquals(second, p.refresh("t::Views"));
+        assertEquals(second.stream().map(l -> l.replace(",false,", ",true,")).toList(), p.refresh("t::Views"));
+        assertEquals(List.of("AAPL,1,190.1000,1,1,999999999", "AAPL,2,190.2000,2,2,999999999",
+                "AAPL,3,190.4000,3,2,999999999", "MSFT,1,410.0000,1,1,999999999", "NVDA,3,131.0000,3,2,999999999"), p.rows(
+                        "SELECT symbol, seq, bid, lake_batch_id, lake_in_id, lake_out_id FROM log ORDER BY symbol, seq"));
+        assertEquals(List.of("AAPL,1,190.1000,1,1", "AAPL,3,190.4000,2,999999999", "MSFT,1,410.0000,1,999999999",
+                "NVDA,3,131.0000,2,999999999"), p.rows("SELECT symbol, seq, bid, lake_in_id, lake_out_id FROM last"
+                        + " ORDER BY symbol, lake_in_id"));
+        assertEquals(List.of("SYMBOL,SEQ,BID,LAKE_BATCH_ID", "AAPL,3,190.4000,3"), p.query("|#I{t::Views.LOG}#"
+                + "->filter(r | $r.SEQ == 3 && $r.SYMBOL == 'AAPL')->select(~[SYMBOL, SEQ, BID, LAKE_BATCH_ID])"));
+        Random random = new Random(20261225);
+        int seq = 3;
+        int loaded = 5;
+        for (int round = 0; round < on.sent(8); round++) {
+            for (int batches = 1 + random.nextInt(2); batches > 0; batches--) {
+                StringBuilder file = new StringBuilder(head);
+                for (int rows = 1 + random.nextInt(4); rows > 0; rows--) {
+                    file.append('S').append(random.nextInt(6)).append(',').append(++seq).append(',').append(
+                            random.nextInt(1000)).append(".5\n");
+                    loaded++;
+                }
+                p.loadOf("t::Ticks", "QUOTE", file.toString());
+            }
+            p.refresh("t::Views");
+            assertEquals(p.rows("SELECT symbol, seq, bid FROM last_snap" + OPEN), p.rows("SELECT symbol, seq, bid FROM last"
+                    + OPEN), "after round " + round);
+            assertEquals(p.rows("SELECT symbol, seq, bid, lake_in_id FROM quote ORDER BY seq"), p.rows("SELECT symbol,"
+                    + " seq, bid, lake_batch_id FROM log ORDER BY seq"), "after round " + round);
+            assertEquals(List.of(String.valueOf(loaded)), p.rows("SELECT count(*) FROM log"));
+            // each with the time of the batch it came in, as that batch's record has it
+            assertEquals(List.of(String.valueOf(loaded)), p.rows("SELECT count(*) FROM log l JOIN batch_metadata m ON"
+                    + " m.table_name = '" + p.recorded("quote") + "' AND m.table_batch_id = l.lake_batch_id AND m.batch_end_ts_utc ="
+                    + " l.lake_append_time"));
+            p.refresh("t::More");
+            String logged = "SELECT symbol, seq, lake_batch_id, lake_append_time FROM ";
+            assertEquals(p.rows(logged + "log ORDER BY seq"), p.rows(logged + "log_again ORDER BY seq"), "round " + round);
+        }
+    }
+
+    /** A view whose function leaves an ingest and reads it again goes on from where it left that ingest: each incoming
+     *  row lands once. */
+    @Test
+    void aViewThatReadsAnIngestAgainGoesOnFromWhereItLeftIt() throws Exception {
+        HistoryLoads.Db database = on.database();
+        java.util.function.Function<String, HistoryLoads.Project> declared = function -> on.new Project(database, List.of(
+                new HistoryLoads.Declared("t::A", TICKS, "[ TA( ID: Varchar(4)[1] ); ]"),
+                new HistoryLoads.Declared("t::B", TICKS, "[ TB( ID: Varchar(4)[1] ); ]"),
+                new HistoryLoads.Declared("t::Views", "", "[ V( |" + function + " ) writeMode=AppendOnly; ]")), "");
+        String a = "#I{t::A.TA|incoming}#->select(~[ID])";
+        String both = a + "->concatenate(#I{t::B.TB|incoming}#->select(~[ID]))";
+        HistoryLoads.Project p = declared.apply(both);
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::A", "TA", "ID\na1\n");
+        p.loadOf("t::B", "TB", "ID\nb1\n");
+        assertEquals(List.of("V,1,false,2,2,0,0,\"t::A 1, t::B 1\""), p.refresh("t::Views"));
+        assertEquals(List.of("V,2,false,0,0,0,0,t::A 1"), declared.apply(a).refresh("t::Views"));
+        p.loadOf("t::B", "TB", "ID\nb2\n");
+        assertEquals(List.of("V,3,false,1,1,0,0,\"t::A 1, t::B 2\""), p.refresh("t::Views"));
+        assertEquals(List.of("a1,1", "b1,1", "b2,3"), p.rows("SELECT id, lake_in_id FROM v ORDER BY id"));
+    }
+
+    /** A load that lands in the middle of a refresh is in the next one. What the refresh reads of the load's ingest is
+     *  as it stood at the batch the refresh held, so a row that the load has closed since is still read as open. Run
+     *  where the tests can hold a refresh where it lands its first view, one kept by key: every database waits to change
+     *  the rows of a table another is changing, and not every one to add to them. */
+    @Test
+    void aLoadLandedInTheMiddleOfARefreshIsInTheNextOne() throws Exception {
+        HistoryLoads.Project p = project("[ R( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]",
+                "[ ADDED( |#I{t::Feed.R|incoming}#->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned;"
+                        + " STILL_OPEN( |#I{t::Feed.R|incomingMilestoned}#->filter(r | $r.LAKE_OUT_ID == 999999999)"
+                        + "->select(~[ID, N]) ) writeMode=AppendOnly; ]");
+        if (!lands(p)) {
+            return;
+        }
+        p.loadOf("t::Feed", "R", "ID,N\na,1\n");
+        p.refresh("t::Views");
+        p.loadOf("t::Feed", "R", "ID,N\na,1\nb,2\n");
+        java.util.concurrent.Future<List<String>> refresh;
+        try (java.util.concurrent.ExecutorService apart = java.util.concurrent.Executors.newSingleThreadExecutor();
+                AutoCloseable held = on.holding(p, "added")) {
+            if (held == null) {
+                return;
+            }
+            refresh = apart.submit(() -> p.refresh("t::Views"));
+            for (int tenths = 0; !on.waiting(p); tenths++) {
+                assertTrue(tenths < 600, "the refresh never waited for the table it lands first");
+                Thread.sleep(100);
+            }
+            // the refresh has read which batch to read, and waits: this batch closes b and adds c
+            p.loadOf("t::Feed", "R", "ID,N\na,1\nc,3\n");
+        }
+        assertEquals(List.of("ADDED,2,false,1,1,0,0,t::Feed 2", "STILL_OPEN,2,false,1,1,0,0,t::Feed 2"), refresh.get());
+        assertEquals(List.of("a,1", "b,2"), p.rows("SELECT id, n FROM still_open ORDER BY id"));
+        assertEquals(List.of("ADDED,3,false,1,1,0,0,t::Feed 3", "STILL_OPEN,3,false,1,1,0,0,t::Feed 3"),
+                p.refresh("t::Views"));
+        for (String view : List.of("added", "still_open")) {
+            assertEquals(List.of("a,1", "b,2", "c,3"), p.rows("SELECT id, n FROM " + view + " ORDER BY id"), view);
+        }
+    }
+
+    /** What an incremental view lands beside the rows a batch adds. A row its ingest's delete mark names closes its key
+     *  and adds none. A milestoned dataset's incoming rows are the versions its batches brought, a row a batch left as it
+     *  was not among them, with the dataset's digest and the batch each came in, or as its milestoned rows are. A changed
+     *  function lands what comes next, the rows before staying as they were. And what is asked wrongly of one is refused
+     *  by name. */
+    @Test
+    void whatAnIncrementalViewLandsAndWhatIsRefusedOfOne() throws Exception {
+        HistoryLoads.Db database = on.database();
+        String mark = "Delta<" + HistoryLoads.HEADED + "> deleteIndicator=DeleteIndicator(deleteField='GONE',"
+                + " deleteValues=['Y'])";
+        String kept = " pk=[ SYMBOL ] writeMode=BatchMilestoned;";
+        java.util.function.BiFunction<String, String, HistoryLoads.Project> declared = (last, more) -> on.new Project(
+                database, List.of(new HistoryLoads.Declared("t::Ticks", TICKS, "[ QUOTE( SYMBOL: Varchar(12)[1],"
+                        + " SEQ: BigInt[1], BID: Decimal(18,4)[1], GONE: Varchar(1) ); ]"),
+                        new HistoryLoads.Declared("t::Ref", FEED, "[ R( SYMBOL: Varchar(12)[1], SECTOR: Varchar(8) )"
+                                + " pk=[ SYMBOL ]; ]"),
+                        new HistoryLoads.Declared("t::Views", mark, "[ LAST( |#I{t::Ticks.QUOTE|incoming}#" + last + " )"
+                                + kept + " ]"),
+                        new HistoryLoads.Declared("t::More", "", "[ " + more + " ]")), "");
+        String all = NEWEST + "->select(~[SYMBOL, SEQ, BID, GONE])";
+        String more = "CHANGES( |#I{t::Ref.R|incoming}#->select(~[SYMBOL, SECTOR, LAKE_DIGEST, LAKE_BATCH_ID]) )"
+                + " writeMode=AppendOnly; MILESTONED( |#I{t::Ref.R|incomingMilestoned}#->select(~[SYMBOL, SECTOR,"
+                + " LAKE_IN_ID])->rename(~LAKE_IN_ID, ~CAME_IN) ) writeMode=AppendOnly;";
+        HistoryLoads.Project p = declared.apply(all, more);
+        if (!lands(p)) {
+            return;
+        }
+        String head = "SYMBOL,SEQ,BID,GONE\n";
+        p.loadOf("t::Ticks", "QUOTE", head + "AAPL,1,190.1,\nMSFT,1,410,\n");
+        p.loadOf("t::Ref", "R", "SYMBOL,SECTOR\nAAPL,tech\nMSFT,tech\n");
+        assertEquals(List.of("LAST,1,false,2,2,0,0,t::Ticks 1"), p.refresh("t::Views"));
+        assertEquals(List.of("CHANGES,1,false,2,2,0,0,t::Ref 1", "MILESTONED,1,false,2,2,0,0,t::Ref 1"),
+                p.refresh("t::More"));
+        // a row the delete mark names, and a snapshot that changes one row of two
+        p.loadOf("t::Ticks", "QUOTE", head + "AAPL,2,0,Y\nNVDA,2,131,\n");
+        p.loadOf("t::Ref", "R", "SYMBOL,SECTOR\nAAPL,phones\nMSFT,tech\n");
+        assertEquals(List.of("LAST,2,false,2,1,0,1,t::Ticks 2"), p.refresh("t::Views"));
+        assertEquals(List.of("CHANGES,2,false,1,1,0,0,t::Ref 2", "MILESTONED,2,false,1,1,0,0,t::Ref 2"),
+                p.refresh("t::More"));
+        String last = "SELECT symbol, seq, lake_in_id, lake_out_id FROM last ORDER BY symbol, lake_in_id";
+        assertEquals(List.of("AAPL,1,1,1", "MSFT,1,1,999999999", "NVDA,2,2,999999999"), p.rows(last));
+        assertEquals(List.of("AAPL,tech,1,1", "AAPL,phones,2,2", "MSFT,tech,1,1"), p.rows("SELECT symbol, sector,"
+                + " lake_batch_id, lake_in_id FROM changes ORDER BY symbol, lake_batch_id"));
+        assertEquals(p.rows("SELECT lake_digest FROM r ORDER BY symbol, lake_in_id"), p.rows("SELECT lake_digest FROM"
+                + " changes ORDER BY symbol, lake_batch_id"));
+        assertEquals(List.of("AAPL,tech,1", "AAPL,phones,2", "MSFT,tech,1"), p.rows("SELECT symbol, sector, came_in FROM"
+                + " milestoned ORDER BY symbol, came_in"));
+        assertEquals(List.of("1,1", "2,2"), p.rows("SELECT table_batch_id, " + on.member("batch_source_info", "read",
+                "t::Ticks") + " FROM batch_metadata WHERE table_name = '" + p.recorded("last") + "' ORDER BY 1"));
+        // a changed function is behind at once, and lands the batches that come next: none yet, then one
+        HistoryLoads.Project changed = declared.apply("->filter(r | $r.SEQ > 0)" + all, more);
+        assertEquals(List.of("LAST,3,false,0,0,0,0,t::Ticks 2"), changed.refresh("t::Views"));
+        assertEquals(List.of("AAPL,1,1,1", "MSFT,1,1,999999999", "NVDA,2,2,999999999"), p.rows(last));
+        p.loadOf("t::Ticks", "QUOTE", head + "MSFT,3,411,\n");
+        assertEquals(List.of("LAST,4,false,1,0,1,0,t::Ticks 3"), changed.refresh("t::Views"));
+        assertEquals(List.of("AAPL,1,1,1", "MSFT,1,1,3", "MSFT,3,4,999999999", "NVDA,2,2,999999999"), p.rows(last));
+        // what is asked wrongly
+        RuntimeException query = assertThrows(RuntimeException.class, () -> p.query("|#I{t::Ticks.QUOTE|incoming}#"));
+        assertTrue(String.valueOf(query.getMessage()).contains("that a materialized view has not read yet (|incoming): only"
+                + " a view's function reads them, as a refresh lands the view"), query.getMessage());
+        Map<HistoryLoads.Project, String> refused = new java.util.LinkedHashMap<>();
+        refused.put(declared.apply(NEWEST + "->select(~[SYMBOL, SEQ, BID])", more), "the view t::Views.LAST has no column"
+                + " 'GONE', the field its ingest's delete indicator reads: a view's function gives it among its rows");
+        refused.put(declared.apply(all, "KEPT( |#I{t::Ref.R|incomingMilestoned}#->select(~[SYMBOL, LAKE_IN_ID]) )"
+                + " writeMode=AppendOnly;"), "the view t::More.KEPT's function gives a column that is named LAKE_IN_ID, to a"
+                        + " database the name of a column its history adds, whatever its letters' case");
+        for (Map.Entry<HistoryLoads.Project, String> wrong : refused.entrySet()) {
+            for (String ingest : List.of("t::Views", "t::More")) {
+                if (wrong.getValue().contains(ingest)) {
+                    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                            () -> wrong.getKey().refresh(ingest), wrong.getValue());
+                    assertTrue(String.valueOf(e.getMessage()).contains(wrong.getValue()), e.getMessage());
+                }
+            }
+        }
+    }
+
+    /** What a refresh does not land is refused by name as its plan is made. */
+    @Test
+    void whatARefreshDoesNotLandIsRefusedByName() throws Exception {
+        String t = "[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
+        String kept = ": a view's rows are computed once and kept, and a batch of them worked out again would be other rows";
+        Map<String, String> refused = new java.util.LinkedHashMap<>();
+        refused.put("[ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) writeMode=AppendOnly; ]",
+                "the view t::Views.V gives a snapshot of its function's rows, each the whole set: a snapshot keeps its"
+                        + " history in a view declared BatchMilestoned (writeMode=BatchMilestoned)");
+        // the clock, however the function is written: what its statement asks of the database is what is refused
+        Map<String, String> asks = Map.of(
+                "now()", "reads the clock (its statement asks the database for the time)",
+                "today()", "reads the clock (its statement asks the database for today's date)",
+                "firstDayOfThisMonth()", "reads the clock (its statement asks the database for today's date)",
+                "firstDayOfThisYear()", "reads the clock (its statement asks the database for today's date)",
+                "mostRecentDayOfWeek(meta::pure::functions::date::DayOfWeek.Monday)",
+                "reads the clock (its statement asks the database for today's date)",
+                "previousDayOfWeek(meta::pure::functions::date::DayOfWeek.Monday)",
+                "reads the clock (its statement asks the database for today's date)",
+                "currentUserId()", "asks who is querying",
+                "generateGuid()", "draws a value afresh at each run (a random number, a new identifier)",
+                "random()", "draws a value afresh at each run (a random number, a new identifier)");
+        asks.forEach((asked, words) -> refused.put("[ V( |#I{t::Feed.T}#->latest()->extend(~X: r | " + asked
+                + ")->select(~[ID, X]) ) pk=[ ID ] writeMode=BatchMilestoned; ]", "the view t::Views.V's function " + words
+                        + kept));
+        refused.put("[ V( |#I{t::Feed.T|metadata}#->select(~[table_name, table_batch_id]) ) pk=[ table_batch_id ]"
+                + " writeMode=BatchMilestoned; ]",
+                "the view t::Views.V's function reads the record of a dataset's batches (|metadata), which a refresh"
+                        + " does not read as of a batch yet");
+        for (Map.Entry<String, String> view : refused.entrySet()) {
+            HistoryLoads.Project p = project(t, view.getKey());
+            if (!lands(p)) {
+                return;
+            }
+            RuntimeException e = assertThrows(RuntimeException.class, () -> p.refresh("t::Views"), view.getKey());
+            assertTrue(String.valueOf(e.getMessage()).contains(view.getValue()), e.getMessage());
+        }
+        HistoryLoads.Project p = project(t, "[ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; ]");
+        assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> p.refresh("t::Feed")).getMessage())
+                .contains("the deployment t::Deployed lands no materialized view of t::Feed: a refresh lands an ingest's"
+                        + " views, and a load its other datasets"));
+        assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> p.refresh("t::Views", "T"))
+                .getMessage()).contains("a refresh of t::Views lands [V], and was told that [T] may be empty"));
+    }
+}

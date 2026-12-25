@@ -65,6 +65,11 @@ test_suite(
         "//core:cypher_parity_test",
         # a CSV file's load on the embedded Postgres 16, its own reader or a refusal by name (A3, 2026-11-10)
         "//core:data_loads_postgres_test",
+        # a deployment's access points deployed as views and functions on its history target, and read as any tool
+        # reads a database, on a DuckDB file and on the embedded Postgres 16
+        # (docs/designs/2026-12-23-access-points-as-views.md)
+        "//core:deployed_access_points_postgres_test",
+        "//core:deployed_access_points_test",
         # no driver waits forever on a server that never answers (docs/designs/2026-12-20-commons-pool.md, 2026-12-23)
         "//core:driver_timeouts_test",
         # the edge's tests that run a test body, and compatibility/test-runner's (step 9's audit, finding 2, 2026-11-30:
@@ -86,6 +91,8 @@ test_suite(
         # isNumeric's one rule on DuckDB, H2, SQLite and the embedded Postgres 16 (census J20); found in no lane by CI's
         # lane guard on PR #118 (PR #118 fix round, 2026-11-18)
         "//core:is_numeric_probe_test",
+        # the Java class generator: every option compiled, the classes run, the corpus's classes (PR #482)
+        "//core:javaclasses_test",
         # the keyed expansion's one fixture, Java's reader (the C final audit's H8, 2026-11-12): the tab's and Python's
         # read it in //engine-client:plan_runner_test and //python:planned_test
         "//core:keyed_expansion_conformance_test",
@@ -854,8 +861,12 @@ test_suite(
         # 2026-12-09, on P0's pull request: "First byte, run-ahead, speed and concurrency move to a target of their own
         # that the nightly runs, gated on Linux x86_64, and that PR shards don't"): nightly_reports
         "//core:arrow_scorecard_timing_test",
-        # an ingest's files landed as history on a Snowflake account: its credentials and its cost
+        # a deployment's access points deployed as views on a Snowflake account: its credentials and its cost
+        "//core:deployed_access_points_snowflake_test",
+        # an ingest's files landed as history on a cloud account: its credentials and its cost
+        "//core:history_loads_bigquery_test",
         "//core:history_loads_snowflake_test",
+        "//core:history_milestoned_loads_bigquery_test",
         "//core:history_milestoned_loads_snowflake_test",
         # the identifier escaping measured on a live cloud (core/BUILD.bazel's identifier_escaping_cloud_probe, the
         # orchestrator's item 4, 2026-11-13): manual, external and local, a measurement run by hand -- an account's
@@ -869,6 +880,9 @@ test_suite(
         # core/BUILD.bazel's pg_regress_corpus_test): manual, it names a suite kept out of the repository
         # (-Dsql.corpus.regress) and fails without it
         "//core:pg_regress_corpus_test",
+        # the pricing library on Snowflake (docs/designs/2026-12-20-pricing-v1-linear-rates.md, "Where it runs"): an
+        # account's credentials and its cost, two small swaps
+        "//core:pricing_snowflake_test",
         # the product's raise text on each external database (PR #104's fix round, 2026-11-15): manual, external and
         # local, one database a run (LEGENDLITE_PROBE_DATABASE)
         "//core:product_raise_probe",
@@ -1146,11 +1160,12 @@ test_suite(
     ],
 )
 
-# Snowflake's Essential, channels A and B, and its looked-up values and erf
+# Snowflake's Essential, channels A and B, its looked-up values and erf, and two small swaps priced
 test_suite(
     name = "cloud_snowflake_essential",
     tags = ["manual"],
     tests = [
+        "//core:pricing_snowflake_test",
         "//core:values_snowflake_test",
         "//pct:pct_channel_b_snowflake_essential",
         "//pct:pct_snowflake_essential",
@@ -1232,11 +1247,37 @@ test_suite(
     ],
 )
 
-# an ingest's files landed as history on Snowflake, its cases at once
+# an ingest's files landed as history on a cloud database, its cases at once. BigQuery's are two jobs: a job runs 28
+# cases at once, and in one job the milestoned cases, the long ones, all waited behind the others (they began 58 to
+# 229 s in, the longest then took 269 s: 7 min 56 s for the job, run 51656611469)
+test_suite(
+    name = "cloud_bigquery_history_loads",
+    tags = ["manual"],
+    tests = ["//core:history_loads_bigquery_test"],
+)
+
+test_suite(
+    name = "cloud_bigquery_history_milestoned",
+    tags = ["manual"],
+    tests = ["//core:history_milestoned_loads_bigquery_test"],
+)
+
+# BigQuery's history loads, its two jobs above
+test_suite(
+    name = "cloud_bigquery_history",
+    tags = ["manual"],
+    tests = [
+        ":cloud_bigquery_history_loads",
+        ":cloud_bigquery_history_milestoned",
+    ],
+)
+
+# Snowflake's history loads, and its data products' access points deployed as views there, their cases at once
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],
     tests = [
+        "//core:deployed_access_points_snowflake_test",
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_snowflake_test",
     ],

@@ -40,7 +40,7 @@ abstract class HistoryIncrementals {
     }
 
     private HistoryLoads.Project project(HistoryLoads.Db database, String deletes, String datasets) {
-        return on.new Project(database, "t::Delta", "Delta<CSV>" + deletes + " writeMode=BatchMilestoned", datasets, "");
+        return on.new Project(database, "t::Delta", "Delta<" + HistoryLoads.HEADED + ">" + deletes + " writeMode=BatchMilestoned", datasets, "");
     }
 
     /** legend-engine's own cases, its loader's {@code UnitemporalDeltaWithBatchIdTest}: the rows and counts it expects,
@@ -176,7 +176,7 @@ abstract class HistoryIncrementals {
     void anIngestMayGoFromSnapshotsToDeltasAndBack() throws Exception {
         HistoryLoads.Db database = on.database();
         String t = "[ T( ID: BigInt[1], NAME: Varchar(9) ) pk=[ ID ]%s; ]";
-        String snapshots = "Snapshot<CSV> writeMode=BatchMilestoned";
+        String snapshots = "Snapshot<" + HistoryLoads.HEADED + "> writeMode=BatchMilestoned";
         HistoryLoads.Project deltas = project(database, DELETES, t.formatted(""));
         assertEquals(List.of("T,1,false,3,3,0,0"), on.new Project(database, "t::Delta", snapshots, t.formatted(
                 " preprocessors=[ OverwriteOnSnapshot ]"), "").load("1", "T", "ID,NAME\n1,a\n2,b\n3,c\n"));
@@ -264,8 +264,9 @@ abstract class HistoryIncrementals {
     /** A document is compared as its database keeps it. Snowflake and Postgres keep what it says, so its members in another
      *  order, or spaces between them, are no change; DuckDB keeps its text, and has no function that puts a document's
      *  members in order without rounding its numbers, so there any other text is a change. A number corrected past the
-     *  digits a double keeps is a change everywhere. An empty cell is no document, and one that says null is; a text that
-     *  is none is refused, but for what a database's own reader takes. */
+     *  digits a double keeps is a change, or, where the database keeps a document's numbers as doubles, is refused. An
+     *  empty cell is no document, and one that says null is; a text that is none is refused, but for what a database's own
+     *  reader takes. */
     @Test
     void aDocumentIsComparedAsItsDatabaseKeepsIt() throws Exception {
         HistoryLoads.Project p = project("", "[ T( ID: BigInt[1], DATA: Variant ) pk=[ ID ]; ]");
@@ -277,15 +278,21 @@ abstract class HistoryIncrementals {
         assertEquals(List.of("ID,px,first", "1,2.5,2", "2,,", "3,,", "4,,"), p.query("|#I{t::Delta.T}#->latest()->extend(~["
                 + "px:x|$x.DATA->get('px')->to(@Float), first:x|$x.DATA->get('lots')->get(0)->to(@Integer)])->select(~[ID, px,"
                 + " first])->sort(~ID->ascending())"));
-        p.load(null, "T", "ID,DATA\n4,\"{\"\"n\"\":1234567890123456.78}\"\n");
-        assertEquals(List.of("T,5,false,1,0,1,0"), p.load(null, "T", "ID,DATA\n4,\"{\"\"n\"\":1234567890123456.79}\"\n"));
+        String finer = "ID,DATA\n4,\"{\"\"n\"\":1234567890123456.78}\"\n";
+        if (on.keepsADocumentsEveryDigit()) {
+            p.load(null, "T", finer);
+            assertEquals(List.of("T,5,false,1,0,1,0"), p.load(null, "T", finer.replace(".78", ".79")));
+        } else {
+            String said = HistoryLoads.refused(finer, () -> p.load(null, "T", finer));
+            assertTrue(HistoryLoads.names(said, "T") && said.contains("DATA"), said);
+        }
         List<String> landed = p.everything();
         for (String none : List.of("{", "\"{\"\"px\"\":}\"", "nope")) {
             String said = HistoryLoads.refused(none, () -> p.load(null, "T", "ID,DATA\n8,{}\n9," + none + "\n"));
             assertTrue(HistoryLoads.names(said, "T") && said.contains("DATA"), said);
             assertEquals(landed, p.everything(), none);
         }
-        int batch = 5;
+        int batch = on.keepsADocumentsEveryDigit() ? 5 : 3;
         for (String loose : List.of("\"[1,2,]\"", "\"{\"\"a\"\":NaN}\"", "\"{\"\"a\"\":Infinity}\"")) {
             String file = "ID,DATA\n9," + loose + "\n";
             if (on.takesALooseDocument()) {
@@ -346,24 +353,34 @@ abstract class HistoryIncrementals {
      *  a row deleted, how its times are written or what it is the whole of put right, only an id puts its rows right. */
     @Test
     void aFileWhoseDeletesTheModelReadsOtherwiseSinceNeedsAnId() throws Exception {
-        eachReadingSinceNeedsAnId(List.of("Delta<CSV>" + MARK.formatted("Y"), "2,0,0", "1,9", "2,null", "3,null"),
-                List.of("Delta<CSV>" + MARK.formatted("D"), "0,0,1", "2,null", "3,null"),
-                List.of("Delta<CSV>", "1,0,0", "1,9", "2,null", "3,null"));
+        eachReadingSinceNeedsAnId(List.of("Delta<" + HistoryLoads.HEADED + ">" + MARK.formatted("Y"), "2,0,0", "1,9", "2,null", "3,null"),
+                List.of("Delta<" + HistoryLoads.HEADED + ">" + MARK.formatted("D"), "0,0,1", "2,null", "3,null"),
+                List.of("Delta<" + HistoryLoads.HEADED + ">", "1,0,0", "1,9", "2,null", "3,null"));
     }
 
     @Test
     void aFileTheModelReadsOtherwiseSinceNeedsAnId() throws Exception {
-        eachReadingSinceNeedsAnId(List.of("Delta<CSV>", "2,0,0", "1,9", "2,null", "3,null"),
-                List.of("Delta<CSV(timeZone='America/New_York')>", "0,1,0", "1,14", "2,null", "3,null"),
+        eachReadingSinceNeedsAnId(List.of("Delta<" + HistoryLoads.HEADED + ">", "2,0,0", "1,9", "2,null", "3,null"),
+                List.of("Delta<" + HistoryLoads.headed("CSV(timeZone='America/New_York')") + ">", "0,1,0", "1,14", "2,null", "3,null"),
                 // the first again: the last to land read the file otherwise
-                List.of("Delta<CSV>", "0,1,0", "1,9", "2,null", "3,null"));
+                List.of("Delta<" + HistoryLoads.HEADED + ">", "0,1,0", "1,9", "2,null", "3,null"));
+    }
+
+    /** Laid out otherwise: a header that was read and is now only left out, in a file that then has no quote. */
+    @Test
+    void aFileTheModelLaysOutOtherwiseSinceNeedsAnId() throws Exception {
+        eachReadingSinceNeedsAnId(List.of("Delta<" + HistoryLoads.HEADED + ">", "2,0,0", "1,9", "2,null", "3,null"),
+                List.of("Delta<CSV(headerRowsToSkipCount=1)>", "0,0,0", "1,9", "2,null", "3,null"),
+                // the first again, said otherwise
+                List.of("Delta<CSV(fieldDelimiter=',', headerRowsToSkipCount=1, parseHeader=true, quoteCharacter='\"',"
+                        + " escapeCharacter='\"')>", "0,0,0", "1,9", "2,null", "3,null"));
     }
 
     /** All there is, no longer some keys' rows: that alone is another reading. */
     @Test
     void aFileThatIsAllThereIsSinceNeedsAnId() throws Exception {
-        eachReadingSinceNeedsAnId(List.of("Delta<CSV>", "2,0,0", "1,9", "2,null", "3,null"),
-                List.of("Snapshot<CSV>", "0,0,1", "1,9", "2,null"));
+        eachReadingSinceNeedsAnId(List.of("Delta<" + HistoryLoads.HEADED + ">", "2,0,0", "1,9", "2,null", "3,null"),
+                List.of("Snapshot<" + HistoryLoads.HEADED + ">", "0,0,1", "1,9", "2,null"));
     }
 
     private static final String MARK = " deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['%s'])";
@@ -397,13 +414,13 @@ abstract class HistoryIncrementals {
         HistoryLoads.Db database = on.database();
         String two = "[ A( ID: BigInt[1], GONE: Varchar(1) ) pk=[ ID ]%1$s; B( ID: BigInt[1], GONE: Varchar(1) ) pk=[ ID ]%1$s; ]";
         String file = "ID,GONE\n1,D\n2,\n";
-        String mark = "Delta<CSV> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['%s'])"
+        String mark = "Delta<" + HistoryLoads.HEADED + "> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['%s'])"
                 + " writeMode=BatchMilestoned";
         on.new Project(database, "t::Two", mark.formatted("Y"), two.formatted(""), "").load(null, "A", file, "B", file);
         HistoryLoads.Project corrected = on.new Project(database, "t::Two", mark.formatted("D"), two.formatted(""), "");
         assertEquals(List.of("A,2,false,2,0,0,1", "B,2,false,0,0,0,0"), corrected.load(null, "A", file, "B", "ID,GONE\n"));
 
-        String snapshots = "Snapshot<CSV> writeMode=BatchMilestoned";
+        String snapshots = "Snapshot<" + HistoryLoads.HEADED + "> writeMode=BatchMilestoned";
         HistoryLoads.Db again = on.database();
         on.new Project(again, "t::Two", snapshots, two.formatted(""), "").load(null, "A", file, "B", file);
         assertEquals(List.of("A,1,true,2,2,0,0", "B,1,true,2,2,0,0"), on.new Project(again, "t::Two", snapshots, two.formatted(

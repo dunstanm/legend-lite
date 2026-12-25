@@ -8,10 +8,10 @@ load("//core:stress.bzl", "LINKED_PROJECTS", "STRESS_GENERATED")
 load("//tools/guards:defs.bzl", "guards_package")
 load("//tools/jars:defs.bzl", "file_list")
 
-# THE STRESS-CORPUS GENERATORS (spike S5). Twenty-six committed files in
+# THE STRESS-CORPUS GENERATORS (spike S5). Twenty-seven committed files in
 # core/src/test/resources/stress are their outputs (core/stress.bzl's STRESS_GENERATED);
 # //core:update_stress_corpus writes them back and diff-tests them. Every input is declared: the
-# hand-written stress sources (//core:stress_sources -- the generated twenty-six excluded), the
+# hand-written stress sources (//core:stress_sources -- the generated twenty-seven excluded), the
 # linked projects, and the hand-written queries 92 is generated from.
 
 # Every corpus module: the gates' library (the generators run on their own closures, below). Stdlib only, except
@@ -31,6 +31,7 @@ py_library(
         "density.py",
         "emit.py",
         "emptiness.py",
+        "environments.py",
         "exactmath.py",
         "executed.py",
         "expand.py",
@@ -45,6 +46,7 @@ py_library(
         "m2m_cross.py",
         "mapping_tests.py",
         "model.py",
+        "nested.py",
         "oracle.py",
         "outer.py",
         "partition.py",
@@ -89,6 +91,7 @@ _BUILD_MODULES = [
     "density",
     "emit",
     "emptiness",
+    "environments",
     "exactmath",
     "executed",
     "expand",
@@ -103,6 +106,7 @@ _BUILD_MODULES = [
     "m2m_cross",
     "mapping_tests",
     "model",
+    "nested",
     "oracle",
     "outer",
     "partition",
@@ -143,6 +147,7 @@ _DENSE_MODULES = [
     "m2m",
     "m2m_cross",
     "model",
+    "nested",
     "oracle",
     "partition",
     "query",
@@ -172,6 +177,7 @@ _DIFFERENTIAL_MODULES = [
     "m2m",
     "m2m_cross",
     "model",
+    "nested",
     "oracle",
     "partition",
     "quarantine",
@@ -469,6 +475,7 @@ run_binary(
     name = "pure_rows",
     testonly = True,
     srcs = [
+        "//spec:mapping_feature_verdicts",
         "//spec:model_to_model_verdicts",
         "//spec:semi_structured_verdicts",
     ],
@@ -476,6 +483,7 @@ run_binary(
     args = [
         "--write",
         "$(execpath parity_out/pure-rows.tsv)",
+        "$(execpath //spec:mapping_feature_verdicts)",
         "$(execpath //spec:semi_structured_verdicts)",
         "$(execpath //spec:model_to_model_verdicts)",
     ],

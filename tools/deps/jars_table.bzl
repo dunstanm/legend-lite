@@ -92,7 +92,8 @@ JARS = {
         coordinate = "com.google.cloud:google-cloud-bigquery-jdbc:1.6.0:all",
         sha256 = "b9d3368ae2d48721a053734745b2ef4d1cdf62f7e704e4d8a41b2a7126ca80a6",
         # core (2026-11-15, PR #104's fix round, the orchestrator's request): the manual //core:product_raise_probe,
-        # the product's raise text measured on a real BigQuery account
+        # the product's raise text measured on a real BigQuery account; and //core:bigquery_cells, compiled against it and
+        # carrying none of it (//core:bigquery_driver)
         users = ["core", "pct"],
     ),
     # THE MARIADB PCT LANES' driver (docs/CLOUD_BACKENDS_PCT_2026_10_11.md §13): MariaDB Connector/J, which also

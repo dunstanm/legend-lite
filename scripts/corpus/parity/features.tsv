@@ -114,6 +114,23 @@ m5-m2m-transform	model-to-model	in	M5  M2M transform	tested	right
 m5-m2m-transform-over-a-to-many	model-to-model	in	M5  M2M transform over a to-many	tested	refused	m5-m2m-transform-over-a-to-many
 m5-m2m-union	model-to-model	in	M5  M2M union	tested	right	
 milestoning	milestoning	in	--  milestoning	tested	right	
+nj-a-connection-s-json	nested JSON	in	NJ a connection's JSON	tested	right	
+nj-a-filter-in-a-line	nested JSON	in	NJ a filter in a line	tested	refused	m5-m2m-transform; q-graph-fetch
+nj-a-filter-on-a-nested-value	nested JSON	in	NJ a ~filter on a nested value	tested	refused	q-graph-fetch
+nj-a-list-of-nested-objects	nested JSON	in	NJ a list of nested objects	tested	refused	q-graph-fetch
+nj-a-nested-object	nested JSON	in	NJ a nested object	tested	refused	q-graph-fetch; the test runner: a JSON document for a chain of mappings
+nj-a-nested-object-s-computed-property	nested JSON	in	NJ a nested object's computed property	tested	refused	q-graph-fetch
+nj-a-nested-object-s-filter	nested JSON	in	NJ a nested object's ~filter	tested	refused	q-graph-fetch
+nj-a-nested-value	nested JSON	in	NJ a nested value	tested	right	
+nj-a-query-s-filter-on-a-nested-value	nested JSON	in	NJ a query's filter on a nested value	tested	refused	a model-to-model object used as a whole value; m5-m2m-nested-set
+nj-a-size	nested JSON	in	NJ a size	tested	refused	m5-m2m-nested-set; m5-m2m-transform; m5-m2m-transform-over-a-to-many; q-graph-fetch
+nj-a-test-s-json	nested JSON	in	NJ a test's JSON	tested	right	
+nj-over-a-chain	nested JSON	in	NJ over a chain	tested	refused	m5-m2m-nested-set; m5-m2m-transform; q-graph-fetch; the test runner: a JSON document for a chain of mappings
+nj-the-first-of-a-list	nested JSON	in	NJ the first of a list	tested	refused	q-graph-fetch
+nj-two-levels	nested JSON	in	NJ two levels	tested	right	
+nj-two-mappings-that-compute	nested JSON	in	NJ two mappings that compute	tested	refused	q-graph-fetch
+nj-under-a-chain	nested JSON	in	NJ under a chain	tested	right	
+nj-values-of-nested-lists	nested JSON	in	NJ values of nested lists	tested	right	
 o9-filter-through-an-inner-join	store	in	O9  ~filter through an INNER join	tested	right	
 o9-filter-through-an-outer-join	store	in	O9  ~filter through an OUTER join	tested	right	
 o9-filter-through-an-untyped-join	store	in	O9  ~filter through an untyped join	tested	right	
@@ -180,7 +197,7 @@ s9-semi-structured-array-function	semi-structured	in	S9  semi-structured array f
 s9-semi-structured-array-index	semi-structured	in	S9  semi-structured array index	tested	right	
 s9-semi-structured-explode	semi-structured	in	S9  semi-structured explode	tested	refused	a function lite does not have; test data: a quoted CSV cell
 s9-semi-structured-filter	semi-structured	in	S9  semi-structured filter	tested	right	
-s9-semi-structured-flatten	semi-structured	in	S9  semi-structured flatten	tested	refused	test data: a quoted CSV cell; unnamed: execute: multi-hop navigation body.legs.hop through an embedded/slot head is not; unnamed: execute: multi-hop navigation body.legs.venue through an embedded/slot head is n
+s9-semi-structured-flatten	semi-structured	in	S9  semi-structured flatten	tested	refused	a property two steps past a nested or embedded object; test data: a quoted CSV cell
 s9-semi-structured-navigation	semi-structured	in	S9  semi-structured navigation	tested	right	
 s9-semi-structured-quoted-key	semi-structured	in	S9  semi-structured quoted key	tested	right	
 s9-semi-structured-store-filter	semi-structured	in	S9  semi-structured store filter	tested	right	
@@ -198,3 +215,5 @@ u6-join-chain-ending-in-an-expression	mapping	in	U6  join chain ending in an exp
 u7-join-not-equal	mapping	in	U7  join not-equal	tested	right	
 u8-join-numeric-constant	mapping	in	U8  join numeric constant	tested	right	
 u9-polymorphic-query-subtype-over-inheritance	mapping	in	U9  polymorphic query (subType over inheritance)	tested	right	
+v8-a-query-s-own-runtime	service	in	V8  a query's own runtime	tested	right	
+v8-execution-environment-by-key	service	in	V8  execution environment by key	tested	right	

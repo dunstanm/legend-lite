@@ -81,10 +81,12 @@ class StoreSubstitutionIntegrationTest {
     @Test
     void aGraphFetchReadsThemThereToo() {
         String tree = "#{ ss::Firm { legal, staff { name } } }#";
+        // neither the firms nor their staff have an order
         assertEquals(List.of("{\"legal\":\"Acme\",\"staff\":[{\"name\":\"Ann\"},{\"name\":\"Cy\"}]}",
-                "{\"legal\":null,\"staff\":[{\"name\":\"Ed\"}]}", "{\"legal\":\"Idle\",\"staff\":[]}"),
+                "{\"legal\":\"Idle\",\"staff\":[]}", "{\"legal\":null,\"staff\":[{\"name\":\"Ed\"}]}"),
                 run("ss::Two", "ss::Firm.all()->graphFetch(" + tree + ")->serialize(" + tree + ")").values().stream()
-                        .map(String::valueOf).toList());
+                        .map(o -> String.valueOf(o).replace("{\"name\":\"Cy\"},{\"name\":\"Ann\"}",
+                                "{\"name\":\"Ann\"},{\"name\":\"Cy\"}")).sorted().toList());
     }
 
     /** A class's write goes to the substitute, and a staged let reads it: the let's rows are the ones before the write. */

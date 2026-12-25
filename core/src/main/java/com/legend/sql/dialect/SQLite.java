@@ -265,7 +265,7 @@ public class SQLite extends AnsiSqlRenderer {
             SqlFn.LIST_MIN, SqlFn.LIST_MAX, SqlFn.LIST_AVG, SqlFn.LIST_MEDIAN, SqlFn.LIST_MODE, SqlFn.LIST_SORT,
             SqlFn.LIST_SORT_DESC, SqlFn.LIST_TAIL, SqlFn.LIST_INIT, SqlFn.RANGE_FN, SqlFn.LIST_PRODUCT,
             SqlFn.LIST_SLICE, SqlFn.REPEAT_VALUE, SqlFn.LIST_BOOL_AND, SqlFn.LIST_BOOL_OR, SqlFn.ALL_DISTINCT,
-            SqlFn.PARSE_DATE, SqlFn.LIST_REVERSE, SqlFn.DECIMAL_TO_TEXT,
+            SqlFn.PARSE_DATE, SqlFn.JSON_DATE_TIME, SqlFn.LIST_REVERSE, SqlFn.DECIMAL_TO_TEXT,
             // a lambda's operations and a map of entries, over json_each (the census builds no lambda, no entry list)
             SqlFn.LIST_FILTER, SqlFn.LIST_TRANSFORM, SqlFn.LIST_EXISTS, SqlFn.LIST_FOR_ALL, SqlFn.LIST_REDUCE,
             SqlFn.MAP_FROM_ENTRIES));
@@ -1119,6 +1119,25 @@ public class SQLite extends AnsiSqlRenderer {
         });
     }
 
+    /** Whether the lambda keeps the elements that are there: {@code x -> x IS NOT NULL}. */
+    private static boolean keepsThePresent(SqlExpr.Lambda l) {
+        return l.params().size() == 1 && l.body() instanceof SqlExpr.Call c && c.fn() == SqlFn.IS_NOT_NULL
+                && c.args().get(0) instanceof SqlExpr.Column x && x.table() == null
+                && x.name().equals(l.params().get(0));
+    }
+
+    /** The written Variants that are there, each tested before it is an element: in a JSON array an absent one and a
+     *  JSON null are the same. */
+    private SqlWriter.Piece presentOf(List<SqlExpr> written) {
+        return w -> {
+            w.append("(SELECT json_group_array(json(column2) ORDER BY column1) FROM (VALUES ");
+            for (int i = 0; i < written.size(); i++) {
+                w.append((i == 0 ? "(" : ", (") + i + ", ").expr(written.get(i), 0).append(")");
+            }
+            w.append(") WHERE column2 IS NOT NULL)");
+        };
+    }
+
     /** {@code (SELECT agg(e) FROM elements)}: a list reduced as rows (an empty or NULL list reduces over no rows).
      *  MODE is the most frequent non-NULL element, the first to occur among ties (DuckDB's list_mode). */
     private SqlWriter.Piece overRows(SqlExpr xs, SqlAgg.Fn fn, List<SqlExpr> extras) {
@@ -1499,14 +1518,13 @@ public class SQLite extends AnsiSqlRenderer {
                     .append(" ->> '$', ").expr(v, 0).append(")");
         }
         if (to == SqlType.Scalar.BOOLEAN) {
-            // JSON true and false read as 1 and 0 by ->> (measured); a string by its text
-            return w -> w.append("(CASE json_type(").expr(v, 0).append(") WHEN 'true' THEN 1 WHEN 'false' THEN 0")
-                    .append(" WHEN 'text' THEN CASE lower(").expr(v, 9).append(" ->> '$') WHEN 'true' THEN 1 WHEN")
-                    .append(" 'false' THEN 0 END WHEN 'integer' THEN (").expr(v, 9).append(" ->> '$') <> 0 END)");
+            return booleanOf(w -> w.expr(v, 0), w -> w.expr(v, 9));
         }
         if (to instanceof SqlType.Array arr) {
             SqlWriter.Piece each = arr.element() == SqlType.Scalar.JSON ? w -> w.append(param("__j"))
-                    : castTo(w -> w.append("(" + param("__j") + " ->> '$')"), SqlType.Scalar.JSON, arr.element());
+                    : arr.element() == SqlType.Scalar.BOOLEAN
+                            ? booleanOf(w -> w.append(param("__j")), w -> w.append(param("__j")))
+                            : castTo(w -> w.append("(" + param("__j") + " ->> '$')"), SqlType.Scalar.JSON, arr.element());
             return w -> w.append("(CASE WHEN json_type(").expr(v, 0).append(") = 'array' THEN (SELECT ")
                     .append("json_group_array(").piece(jsonOf(each, arr.element())).append(" ORDER BY ")
                     .append(param("__jo")).append(") FROM (SELECT " + elementRead(SqlType.Scalar.JSON) + " AS ")
@@ -1517,6 +1535,14 @@ public class SQLite extends AnsiSqlRenderer {
             return w -> w.expr(v, 0);
         }
         return castTo(w -> w.append("(").expr(v, 9).append(" ->> '$')"), SqlType.Scalar.JSON, to);
+    }
+
+    /** A JSON value as a Boolean: true and false, which {@code ->>} reads as 1 and 0; a string by its text.
+     *  {@code operand} is {@code json} as {@code ->>} takes it. */
+    private static SqlWriter.Piece booleanOf(SqlWriter.Piece json, SqlWriter.Piece operand) {
+        return w -> w.append("(CASE json_type(").piece(json).append(") WHEN 'true' THEN 1 WHEN 'false' THEN 0")
+                .append(" WHEN 'text' THEN CASE lower(").piece(operand).append(" ->> '$') WHEN 'true' THEN 1 WHEN")
+                .append(" 'false' THEN 0 END WHEN 'integer' THEN (").piece(operand).append(" ->> '$') <> 0 END)");
     }
 
     /** {@code value} (of type {@code from}, when known) cast to {@code to}, each cast decided here: a type name casts
@@ -1726,6 +1752,12 @@ public class SQLite extends AnsiSqlRenderer {
             throw new DialectCapability("a Decimal's arithmetic (" + c.fn() + ") reached SQLite, which holds no exact"
                     + " decimal (a decimal is a REAL there): refused, never approximated");
         }
+        if (c.fn() == SqlFn.LIST_FILTER && c.args().get(0) instanceof SqlExpr.ArrayLit written
+                && !written.elements().isEmpty()
+                && written.elements().stream().allMatch(x -> typeOf(x) == SqlType.Scalar.JSON)
+                && keepsThePresent(lambdaOf(c.args().get(1), c.fn()))) {
+            return writer.piece(presentOf(written.elements()));
+        }
         if (REPEATING.contains(c.fn()) && c.args().stream().anyMatch(SQLite::bindable)) {
             return writer.piece(over(c.args(), refs -> w -> calls(w, (SqlExpr.Call) c.withChildren(refs), 0)));
         }
@@ -1761,7 +1793,7 @@ public class SQLite extends AnsiSqlRenderer {
             // a Float's full-precision text: SQLite's own printf at seventeen significant digits (its cast writes
             // fifteen), the NULL kept
             case FLOAT_FULL_TEXT -> writer.piece(exactText(w -> w.expr(c.args().get(0), 0)));
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, ERF ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case HASH -> hashSigned(writer, c.args());
@@ -3377,8 +3409,7 @@ public class SQLite extends AnsiSqlRenderer {
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
         writer.append("json_group_array(").piece(json(j.value()));
         if (!j.orderKeys().isEmpty()) {
-            writer.append(" ORDER BY ").join(j.orderKeys(), ", ",
-                    (w, k) -> w.expr(k.expr(), 0).append(k.desc() ? " DESC" : " ASC").append(" NULLS LAST"));
+            writer.append(" ORDER BY ").join(j.orderKeys(), ", ", this::aggregateOrderKey);
         }
         return writer.append(")");
     }
@@ -3451,6 +3482,8 @@ public class SQLite extends AnsiSqlRenderer {
             }
             case com.legend.sql.SqlDdl.DropTable dt ->
                     "Drop table if exists " + qualified(dt.schema(), dt.table(), dt.quoting()) + ";";
+            case com.legend.sql.SqlDdl.CreateView v -> createView(v);
+            case com.legend.sql.SqlDdl.CreateFunction f -> createFunction(f);
         };
     }
 

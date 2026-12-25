@@ -106,6 +106,7 @@ database	base error model sql sql_dialect
 # sit in `protocol`, which cannot ask (invariant 7b). `compiler` reached `door` through `builtin` already.
 compiler	base builtin compiler_element_type door error model platform protocol sql values
 normalizer	base builtin compiler compiler_element_type error model platform protocol
+javaclasses	base builtin compiler compiler_element_type model protocol values
 lineage	base builtin compiler compiler_element_type error model platform protocol sql
 validation	base builtin compiler compiler_element_type error model protocol
 lowering	base builtin compiler compiler_element_type error model platform protocol sql values
@@ -252,7 +253,7 @@ saved_queries	base json
 deephaven_wire	base cache json
 # 2026-11-09 (the full audit): `server_lib` reaches no runtime library -- the server hands pure/v1 the product door;
 # `cache`, `lowering` and `setup` were declared and unused.
-server_lib	base compiler compiler_element_type database error execution execution_plan json lite_v1 model parser plan planner protocol result saved_queries sql_dialect
+server_lib	base compiler compiler_element_type database error execution execution_plan javaclasses json lite_v1 model parser plan planner protocol result saved_queries sql_dialect
 # 2026-12-12 (the serving path's step 2, docs/designs/2026-12-11-serving-path.md): `jetty_transport`, Jetty's core as the
 # server's one transport and the shipped server's main. It reaches `server_lib` (the transport contract it adapts, and
 # the server it starts) and base, and it is the ONE library that reaches the server's five jars (tools/deps' SERVER_JARS:

@@ -553,6 +553,16 @@ public class H2 extends AnsiSqlRenderer {
         return t == com.legend.sql.SqlType.Scalar.TIMESTAMP ? "TIMESTAMP(9)" : castTypeName(t);
     }
 
+    /** {@inheritDoc} The JSON text without its quotes: a date's has no escape for the cast to decode. A JSON null's is the
+     *  word, a string's in quotes, blanks until the null is taken out. */
+    @Override
+    protected SqlExpr dateText(SqlExpr text) {
+        return text instanceof SqlExpr.Cast c && navigation(c.value())
+                ? SqlExpr.Call.of(SqlFn.TRIM, SqlExpr.Call.of(SqlFn.NULLIF, SqlExpr.Call.of(SqlFn.REPLACE, c.value(),
+                        new SqlExpr.StringLit("\""), new SqlExpr.StringLit(" ")), new SqlExpr.StringLit("null")))
+                : text;
+    }
+
     /** H2 types a placeholder when it prepares it, so each declared kind is cast to the closest fixed type (D1, ruled
      *  2026-11-07; P4): a Float {@code FLOAT} (upstream's own), a Decimal and a Number {@code DECFLOAT} (exact), a Date
      *  and a DateTime a {@code TIMESTAMP(9)}, bound as text. Until P4 the runner wrote the type of each value's literal
@@ -732,7 +742,7 @@ public class H2 extends AnsiSqlRenderer {
             case FLOAT_TO_TEXT -> floatToText(writer, c.args().get(0));
             // a Float's full-precision text: H2's own cast (Java's shortest digits, which read back)
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, ERF ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case LIST_FILTER, LIST_TRANSFORM, LIST_CONCAT, LIST_GET, LIST_AT, LIST_POSITION, LIST_ZIP, LIST_DISTINCT,
@@ -1425,8 +1435,7 @@ public class H2 extends AnsiSqlRenderer {
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
         writer.append("COALESCE(JSON_ARRAYAGG(").expr(j.value(), 0);
         if (!j.orderKeys().isEmpty()) {
-            writer.append(" ORDER BY ").join(j.orderKeys(), ", ", (w, k) -> w.expr(k.expr(), 0)
-                    .append(k.desc() ? " DESC" : " ASC").append(" NULLS LAST"));
+            writer.append(" ORDER BY ").join(j.orderKeys(), ", ", this::aggregateOrderKey);
         }
         return writer.append("), JSON '[]')");
     }

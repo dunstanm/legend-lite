@@ -26,7 +26,10 @@ public final class CrossStoreGuard {
     private CrossStoreGuard() {
     }
 
-    public static void check(List<TypedSpec> body, ModelContext ctx,
+    /** {@code body}, checked against where it runs, as that place keeps the tables it reads: a table's key is a fact
+     *  of the table as its target keeps it, and an appended dataset's holds only where its table is made with it
+     *  ({@link DeploymentPlanner#keepsAnAppendedKey}). Elsewhere a read of one carries no key. */
+    public static List<TypedSpec> check(List<TypedSpec> body, ModelContext ctx,
             @com.legend.base.Nullable String runtimeFqn) {
         // a statement executes only after Compiler.executesOn decided its session, which refuses
         // no runtime and an undefined one first (C3b: these were silent passes; measured unreached
@@ -37,7 +40,9 @@ public final class CrossStoreGuard {
         }
         if (ctx.findDeployment(runtimeFqn).isPresent()) {
             onDeployment(body, ctx, runtimeFqn);
-            return;
+            var on = ctx.findDeployment(runtimeFqn).orElseThrow().deployment();
+            return on.live() != null && DeploymentPlanner.keepsAnAppendedKey(ctx, on.live().connection()) ? body
+                    : appendedWithoutKeys(body, ctx);
         }
         var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new IllegalStateException(
                 "runtime '" + runtimeFqn + "' is not defined: Compiler.executesOn refuses that before execution"));
@@ -52,7 +57,14 @@ public final class CrossStoreGuard {
         }
         touched.remove(com.legend.builtin.SystemMetamodel.STORE_FQN);
         if (touched.isEmpty()) {
-            return;
+            return body;
+        }
+        for (TypedTableReference t : tables(body)) {
+            if (t.historyOf() != null) {
+                throw new com.legend.error.MappingResolutionException("the query reads " + history(t) + ", which a"
+                        + " deployment's history target keeps: runtime '" + runtimeFqn + "' is no deployment, and lite"
+                        + " cannot tell that its database keeps batches", runtimeFqn);
+            }
         }
         // a store the runtime binds by name is read from its own binding; only a store it does not name can be one
         // a bound database INCLUDES, and only then are the bindings' includes walked
@@ -103,15 +115,51 @@ public final class CrossStoreGuard {
                     + "' — multi-connection execution is not modeled"
                     + " (one session connection per query)");
         }
+        return distinct.stream().allMatch(c -> DeploymentPlanner.keepsAnAppendedKey(ctx, c)) ? body
+                : appendedWithoutKeys(body, ctx);
+    }
+
+    /** {@code body} with each read of an appended dataset's table carrying no key: a batch may bring a key again, and
+     *  the table is kept with none. A node two statements share stays one node. */
+    private static List<TypedSpec> appendedWithoutKeys(List<TypedSpec> body, ModelContext ctx) {
+        var done = new java.util.IdentityHashMap<TypedSpec, TypedSpec>();
+        var out = new java.util.ArrayList<TypedSpec>(body.size());
+        boolean same = true;
+        for (TypedSpec n : body) {
+            TypedSpec kept = withoutKeys(n, ctx, done);
+            same &= kept == n;
+            out.add(kept);
+        }
+        return same ? body : out;
+    }
+
+    private static TypedSpec withoutKeys(TypedSpec n, ModelContext ctx, java.util.Map<TypedSpec, TypedSpec> done) {
+        TypedSpec was = done.get(n);
+        if (was != null) {
+            return was;
+        }
+        TypedSpec kept = n instanceof TypedTableReference t && !t.key().isEmpty() && appended(ctx, t) ? t.withoutKey()
+                : n.mapChildren(c -> withoutKeys(c, ctx, done));
+        done.put(n, kept);
+        return kept;
+    }
+
+    /** Whether {@code t} reads an appended dataset's table. */
+    private static boolean appended(ModelContext ctx, TypedTableReference t) {
+        DataProducts.Dataset dataset = DataProducts.datasetOf(ctx, t.connectedStore(), t.table());
+        if (dataset == null) {
+            return false;
+        }
+        var ingest = ctx.findIngest(dataset.ingest()).orElseThrow();
+        return ingest.ingest().datasets().stream().anyMatch(d -> d.name().equals(dataset.name())
+                && "append_only".equals(ingest.writeModeOf(d)));
     }
 
     /** A deployment holds the datasets it loads and nothing else: a read of any other table is refused by name, since its
-     *  database may hold one of that name with other rows. */
+     *  database may hold one of that name with other rows. A read of a dataset's history is refused where the
+     *  deployment's queries run on its live target, which keeps the current rows alone. */
     private static void onDeployment(List<TypedSpec> body, ModelContext ctx, String deployment) {
-        var tables = new java.util.LinkedHashSet<TypedTableReference>();
-        for (TypedSpec n : body) {
-            tables(n, tables);
-        }
+        var tables = tables(body);
         if (tables.isEmpty()) {
             return;
         }
@@ -122,17 +170,40 @@ public final class CrossStoreGuard {
         }
         var missing = new java.util.LinkedHashSet<String>();
         for (TypedTableReference t : tables) {
-            DataProducts.Dataset dataset = DataProducts.datasetOf(ctx, t.connectedStore(), t.table());
+            String table = t.historyOf() != null ? t.historyOf() : t.table();
+            DataProducts.Dataset dataset = DataProducts.datasetOf(ctx, t.connectedStore(), table);
             if (dataset == null) {
-                missing.add(DataProducts.unmade(t.connectedStore(), t.table()));
+                missing.add(DataProducts.unmade(t.connectedStore(), table));
+            } else if (landed.views().contains(dataset)) {
+                // a view's rows are where a refresh lands them
+                String unread = HistoryPlanner.viewsUnread(ctx, deployment, dataset);
+                if (unread != null) {
+                    missing.add("the materialized view " + dataset + ", which " + unread);
+                }
             } else if (!landed.datasets().contains(dataset)) {
-                missing.add("the dataset " + dataset);
+                missing.add((ctx.findIngestView(t.connectedStore(), table).isPresent() ? "the materialized view "
+                        : "the dataset ") + dataset);
             }
         }
         if (!missing.isEmpty()) {
             throw new com.legend.error.MappingResolutionException("the query reads " + String.join(" and ", missing)
                     + ": the deployment " + deployment + " does not load it", deployment);
         }
+        var live = ctx.findDeployment(deployment).orElseThrow().deployment().live();
+        for (TypedTableReference t : tables) {
+            if (t.historyOf() != null && live != null) {
+                throw new com.legend.error.MappingResolutionException("the query reads " + history(t) + ", which a"
+                        + " history target keeps: a query on the deployment " + deployment + " runs on its live target "
+                        + live.connection() + ", which keeps the current rows alone", deployment);
+            }
+        }
+    }
+
+    /** What {@code t}, a read of a dataset's history, reads, as a refusal names it. */
+    private static String history(TypedTableReference t) {
+        return java.util.Objects.requireNonNull(t.historyOf()).equals(t.table())
+                ? "the table " + t.table() + " of " + t.store() + " as it was at a batch"
+                : "the record of the batches of the table " + t.historyOf() + " of " + t.store();
     }
 
     /** Refuses {@code stores}, the stores a resolved statement reads ({@code SystemRoutes.stores}), where they hold the
@@ -171,13 +242,17 @@ public final class CrossStoreGuard {
         return out;
     }
 
-    /** The table references of {@code n}, the platform's own metamodel store's aside, into {@code into}. */
-    private static void tables(TypedSpec n, java.util.Set<TypedTableReference> into) {
-        n.eachNode(r -> {
-            if (r instanceof TypedTableReference t
-                    && !t.store().equals(com.legend.builtin.SystemMetamodel.STORE_FQN)) {
-                into.add(t);
-            }
-        });
+    /** The table references of {@code body}, the platform's own metamodel store's aside. */
+    private static java.util.Set<TypedTableReference> tables(List<TypedSpec> body) {
+        var into = new java.util.LinkedHashSet<TypedTableReference>();
+        for (TypedSpec n : body) {
+            n.eachNode(r -> {
+                if (r instanceof TypedTableReference t
+                        && !t.store().equals(com.legend.builtin.SystemMetamodel.STORE_FQN)) {
+                    into.add(t);
+                }
+            });
+        }
+        return into;
     }
 }

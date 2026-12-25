@@ -901,10 +901,11 @@ final class MixedEncoding {
     static SqlExpr lubCase(Type lub, TypedSpec thenB,
             @com.legend.base.Nullable TypedSpec elseB, SqlExpr cond,
             SqlExpr thenS, SqlExpr elseS) {
-        boolean mixed = lub instanceof Type.ClassType ifCt
-                && PlatformTypes.isAny(ifCt)
-                && elseB != null
-                && !thenB.info().type().equals(elseB.info().type());
+        boolean mixed = PlatformTypes.isAny(lub) && elseB != null && !thenB.info().type().equals(elseB.info().type());
+        if (!mixed && elseB != null && (Equalities.aList(thenS) || Equalities.aList(elseS))) {
+            thenS = ListEncodings.branchAsList(thenB, thenS);
+            elseS = ListEncodings.branchAsList(elseB, elseS);
+        }
         return new SqlExpr.Case(
                 List.of(new SqlExpr.Case.When(cond,
                         mixed ? variantBranch(thenB, thenS) : thenS)),
@@ -915,8 +916,7 @@ final class MixedEncoding {
      * TO_VARIANT-wrapped; a [1]-stamped NULL literal (the ^TDSNull()
      * instance — batch 69a) is the JSON null VALUE by the value law, so
      * the branch survives as an element; an optional NULL stays bare. */
-    private static SqlExpr variantBranch(
-            com.legend.compiler.spec.typed.TypedSpec b, SqlExpr s) {
+    private static SqlExpr variantBranch(TypedSpec b, SqlExpr s) {
         if (!(s instanceof SqlExpr.NullLit)) {
             return SqlExpr.Call.of(SqlFn.TO_VARIANT, s);
         }

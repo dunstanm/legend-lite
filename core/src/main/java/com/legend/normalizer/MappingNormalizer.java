@@ -73,12 +73,8 @@ import java.util.function.Supplier;
  *
  * <h2>Per class mapping</h2>
  * Synthesizes one {@code Class[*]}-returning function per
- * {@link ClassMapping}. Three Relational source-path variants:
+ * {@link ClassMapping}. Two Relational source-path variants:
  * <ul>
- *   <li><b>JSON-source</b> ({@code sourceUrl != null}): emit
- *       {@code sourceUrl(url)} as source; bind class properties via
- *       {@code $row.data->get('propName', @Type)} (engine parity:
- *       {@code RelationalMapping.variantIdentity}).</li>
  *   <li><b>View-backed</b> ({@code mainTable} resolves to a
  *       {@link DatabaseDefinition.ViewDefinition}): expand view as
  *       macro &mdash; rewrite PMs through view column mappings, apply
@@ -131,8 +127,7 @@ public final class MappingNormalizer {
 
     /** Desugar legacy mapping DSL (E.1) into synthesized realizing
      * functions. {@code model} MUST be {@code ModelBuilder.from(parsed)}
-     * for the SAME parsed (shared resolution view incl. cross-baked
-     * mappings); the index is owned by {@link ModelNormalizer}/tests —
+     * for the SAME parsed (shared resolution view); the index is owned by {@link ModelNormalizer}/tests —
      * this phase is a pure function of {@code (parsed, model)}. */
     public static NormalizedModel normalize(ParsedModel parsed, ModelBuilder model) {
         // the final audit of 9af16fbe58's J5 (2026-11-14): this entry, and the tolerant one, asked nothing
@@ -180,8 +175,7 @@ public final class MappingNormalizer {
                 StoreSubstitutionRewrite.resolveAllStores(parsed.elements().stream()
                         .filter(LegacyMappingDefinition.class::isInstance)
                         .map(LegacyMappingDefinition.class::cast).toList(), model);
-        // EVERY mapping's pre-pass runs to completion first (JSON identity
-        // sets, cycles, declared keys, extends, implicit inheritance, store
+        // EVERY mapping's pre-pass runs to completion first (cycles, declared keys, extends, implicit inheritance, store
         // refs, implicit ops), then the graph-wide mapped-class fact is
         // fixed — a mapping's synthesis never depends on which mappings
         // normalized before it (T4.1 step 2, verified item 1).
@@ -485,7 +479,7 @@ public final class MappingNormalizer {
                                         cm.className(), cm.setId(),
                                         cm.extendsSetId(), /*root*/ false,
                                         setFn.qualifiedName(),
-                                        declaredPrimaryKeyColumns(cm)));
+                                        declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model)));
                     } catch (NotImplementedException | ModelException e) {
                         // per-SET fault isolation, same line as per-class
                         if (e instanceof ModelException && !com.legend.error.CompileKind.raisedAtRun(e)) {
@@ -553,7 +547,7 @@ public final class MappingNormalizer {
                     : new MappingDefinition.ClassBinding.Pure(
                             cm.className(), cm.setId(), cm.extendsSetId(),
                             cm.root(), fn.qualifiedName(),
-                            declaredPrimaryKeyColumns(cm)));
+                            declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model)));
         }
         // a set the mapping writes and the model does not keep (a merge Operation): a line that goes to it is refused
         // with this reason, never read from another set of its class
@@ -745,7 +739,7 @@ public final class MappingNormalizer {
             } else {
                 classBindings.add(new MappingDefinition.ClassBinding.Pure(
                         cb.classFqn(), cb.setId(), cb.extendsSetId(),
-                        cb.root(), fnFqn, cb.primaryKeyColumns()));
+                        cb.root(), fnFqn, cb.primaryKeyColumns(), List.of()));
             }
         }
         List<MappingDefinition.AssociationBinding> assocBindings =
@@ -829,7 +823,7 @@ public final class MappingNormalizer {
                         instanceof com.legend.protocol.spec.PackageableElementPtr db
                 && tr.parameters().get(1)
                         instanceof com.legend.protocol.spec.CString t) {
-            return new MappingDefinition.RelationalSource.Table(
+            return new MappingDefinition.RelationalSource(
                     db.fullPath(), t.value(), false, List.of());
         }
         throw new ModelException(LegendCompileException.Phase.NORMALIZE,
@@ -1039,19 +1033,19 @@ public final class MappingNormalizer {
         // cannot distinguish same-named duplicates (audit 11: textual PM
         // order silently decided the outcome), so no map-driven pre-rewrite
         // happens here.
-        ValueSpecification body = switch (cm) {
-            case ClassMapping.Pure pcm       -> synthM2M(md, pcm, model);
+        List<ValueSpecification> body = switch (cm) {
+            case ClassMapping.Pure pcm       -> List.of(synthM2M(md, pcm, model));
             case ClassMapping.Relational rcm -> synthRelational(md, rcm, model, ledger);
-            case ClassMapping.Union u        -> UnionSynthesis.synthUnion(md, u, model, ledger);
+            case ClassMapping.Union u        -> List.of(UnionSynthesis.synthUnion(md, u, model, ledger));
             case ClassMapping.Inheritance ih -> UnionSynthesis.synthInheritance(md, ih, model, ledger);
-            case ClassMapping.RelationFunction rf -> synthRelationFunction(md, rf, model);
+            case ClassMapping.RelationFunction rf -> List.of(synthRelationFunction(md, rf, model));
         };
         return new FunctionDefinition(
                 classFunctionFqn(md.qualifiedName(), cm, setDiscriminated),
                 List.of(), List.of(), List.of(),
                 new TypeExpression.NameRef(cm.className()),
                 Multiplicity.Concrete.ZERO_MANY,
-                List.of(body),
+                body,
                 List.of(), List.of())
                 .withSynthesizedFrom(provenance(cm, new FunctionDefinition.Synthesized(
                         SynthHat.CLASS, md.qualifiedName(), cm.className())));
@@ -1510,12 +1504,6 @@ public final class MappingNormalizer {
                         set instanceof ClassMapping.Union));
     }
 
-    // ====================================================================
-    // Relational dispatch:  JsonSource | View-backed | Table-backed
-    // ====================================================================
-
-
-
     /** Column names of {@code table} referenced anywhere in the condition. */
     static void collectColumnsOfTable(RelationalOperation cond,
             String table, Set<String> out) {
@@ -1578,16 +1566,12 @@ public final class MappingNormalizer {
 
     /** The declared multiplicity of {@code prop} on {@code owner} (chain walk). */
 
-    static ValueSpecification synthRelational(ResolvedMapping md,
+    /** The body of the function {@code rcm} is written as: a table's or a view's set as its record
+     *  ({@link com.legend.model.SetBody}). */
+    static List<ValueSpecification> synthRelational(ResolvedMapping md,
                                                      ClassMapping.Relational rcm,
                                                      ModelBuilder model,
                                                      MappingLedger ledger) {
-        // JSON-source: synthesized by ModelBuilder cross-baking from a
-        // RuntimeDefinition's JsonModelConnection. mainTable is null;
-        // sourceUrl carries the inline VARIANT subquery source.
-        if (rcm.sourceUrl() != null) {
-            return synthJsonSourceMapping(md, rcm, model);
-        }
         if (rcm.mainTable() == null) {
             // the model told, so one table's name under two databases is told one table from two (exact, as upstream);
             // the record infers every set's main table first and refuses what cannot be (MappingReferences)
@@ -1599,7 +1583,7 @@ public final class MappingNormalizer {
             }
             if (inferred == null) {
                 throw new NotImplementedException(
-                        "Relational mapping without ~mainTable, sourceUrl, or an"
+                        "Relational mapping without ~mainTable or an"
                       + " inferable column binding; class="
                       + rcm.className() + ", mapping=" + md.qualifiedName()
                       + ". See docs/MAPPING_LEGACY_TO_FUNCTION.md §5.2.3.");
@@ -1607,8 +1591,7 @@ public final class MappingNormalizer {
             rcm = new ClassMapping.Relational(rcm.className(), rcm.setId(),
                     rcm.extendsSetId(), rcm.root(), inferred, rcm.filter(),
                     rcm.distinct(), rcm.groupBy(), rcm.primaryKey(),
-                    rcm.propertyMappings(), rcm.sourceUrl(),
-                    rcm.propertyTargetSets(), rcm.aggregation());
+                    rcm.propertyMappings(), rcm.propertyTargetSets(), rcm.aggregation());
         }
         var vMain = java.util.Objects.requireNonNull(rcm.mainTable(),
                 "table-backed set without ~mainTable");
@@ -1625,31 +1608,22 @@ public final class MappingNormalizer {
      * {@code ~mainTable}, or the engine-parity inference when absent
      * (real engine: the table of the first direct column binding when
      * all agree; corpus mappings rarely spell {@code ~mainTable}). Null
-     * for JSON-source sets and for sets with nothing to infer from (the
-     * synthesis walls loudly on the latter). THE one resolution &mdash;
+     * for sets with nothing to infer from (the synthesis walls loudly). THE one resolution &mdash;
      * both the function synthesis and the {@code ClassBinding} stamp
      * read this, so the derivation logic exists in exactly one place.
      */
     static LegacyMappingDefinition.@com.legend.base.Nullable TableReference
             resolvedMainTable(ClassMapping.Relational rcm) {
-        if (rcm.sourceUrl() != null) {
-            return null;
-        }
         return rcm.mainTable() != null ? rcm.mainTable() : inferMainTable(rcm);
     }
 
     /** The {@code ClassBinding} STAMP for a relational set — cached
      * answers computed by the SAME resolution the function synthesis
      * uses ({@link #resolvedMainTable}); consumers read them verbatim
-     * (the {@code RelationalSource} razor). TOTAL: JSON-source sets
-     * stamp {@code Json}; a set whose synthesis is about to wall stamps
-     * {@code Undeclared} (unreachable on a lifted binding — the wall
-     * poisons first). */
+     * (the {@code RelationalSource} razor). TOTAL: a set whose synthesis
+     * is about to wall never reaches it (the wall poisons first). */
     static MappingDefinition.RelationalSource
             relationalSourceOf(ClassMapping.Relational rcm) {
-        if (rcm.sourceUrl() != null) {
-            return new MappingDefinition.RelationalSource.Json(rcm.sourceUrl());
-        }
         var main = resolvedMainTable(rcm);
         if (main == null) {
             // unreachable on a lifted binding: synthRelational THROWS on
@@ -1666,7 +1640,7 @@ public final class MappingNormalizer {
                         ec.table(), ec.column(), ec.enumMappingId()));
             }
         }
-        return new MappingDefinition.RelationalSource.Table(main.database(),
+        return new MappingDefinition.RelationalSource(main.database(),
                 main.table(), rcm.aggregationAwareMain(), ecs);
     }
 
@@ -1921,57 +1895,6 @@ public final class MappingNormalizer {
     }
 
     // ====================================================================
-    // JSON-source mapping  —  RelationalMapping.variantIdentity parity
-    // ====================================================================
-
-    /**
-     * Synth body for a JSON-backed class:
-     * <pre>
-     *   sourceUrl('data:application/json,...')
-     *     -&gt; map(row | ^Class(
-     *           propA = $row.data-&gt;get('propA', @TypeA),
-     *           propB = $row.data-&gt;get('propB', @TypeB),
-     *           ...))
-     * </pre>
-     * Property bindings are derived from the class's declared
-     * properties; the class mapping itself carries no PMs (the cross-
-     * bake from ModelBuilder synthesizes an empty PM list).
-     */
-    private static ValueSpecification synthJsonSourceMapping(ResolvedMapping md,
-                                                            ClassMapping.Relational rcm,
-                                                            ModelBuilder model) {
-        ValueSpecification source = Calls.exact(Pure.Lite.SOURCE_URL,
-                List.of(new CString(java.util.Objects.requireNonNull(rcm.sourceUrl(),
-                        "sourceUrl-backed set without a source url"))));
-        Variable rowBind = new Variable("row");
-        // the record refuses an unknown class first (MappingReferences)
-        ClassDefinition cd = model.knowledge().hierarchyClass(rcm.className()).orElseThrow(() ->
-                MappingReferences.missedByRecord(
-                        MappingReferences.jsonSourceUnknownClass(rcm.className(), md.qualifiedName())));
-        Map<String, KeyExpression> fields = new LinkedHashMap<>();
-        for (ClassDefinition.PropertyDefinition prop : cd.properties()) {
-            // get($row.data, 'propName') — 2-arg variant access. The only
-            // `get` native is get(Variant[1], Any[1]):Variant[0..1]; the
-            // single VARIANT `data` column is fanned into property values
-            // by key (ours: the engine reads a JsonModelConnection in memory
-            // and generates no SQL for it; this is the SQL-side equivalent).
-            ValueSpecification get = Calls.platform("get", List.of(
-                    new AppliedProperty(rowBind, "data"), new CString(prop.name())));
-            // to(get(...), @Type) — typed text-extraction + cast. Engine uses
-            // `to` (not `cast`) so the Variant text access (->>) strips JSON
-            // string quotes before casting to the declared property type.
-            ValueSpecification value = (prop.type() instanceof TypeExpression.NameRef nr)
-                    ? Calls.platform("to", List.of(get,
-                            Calls.type(nr.name())))
-                    : get;
-            fields.put(prop.name(), new KeyExpression(value, false, false));
-        }
-        return Calls.platform("map", List.of(source,
-                new LambdaFunction(List.of(rowBind),
-                        List.of(buildNewInstanceToOne(rcm.className(), fields, model)))));
-    }
-
-    // ====================================================================
     // View-backed mapping  —  doc §5.3.7
     // ====================================================================
 
@@ -1998,7 +1921,7 @@ public final class MappingNormalizer {
      *       sequences first).</li>
      * </ol>
      */
-    private static ValueSpecification synthViewBackedMapping(ResolvedMapping md,
+    private static com.legend.model.SetBody synthViewBackedMapping(ResolvedMapping md,
                                                             ClassMapping.Relational rcm,
                                                             DatabaseDefinition.ViewDefinition view,
                                                             ModelBuilder model,
@@ -2033,16 +1956,37 @@ public final class MappingNormalizer {
                            Map<String, KeyExpression> fields, Map<String, KeyExpression> again) {
     }
 
-    private static ValueSpecification synthTableBackedMapping(ResolvedMapping md,
+    /** A binding as the set's record holds it, its column named where its value reads one column of the set's own
+     *  row and does nothing more: what the type-checker types without reading the value's Pure. {@code one}: the
+     *  value is its property's declaration's wrap ({@link #declaredValues}) of the value read here. */
+    private static com.legend.model.SetBody.Line line(String name, KeyExpression key, Variable row, boolean one) {
+        ValueSpecification value = one ? ((AppliedFunction) key.value()).parameters().get(0) : key.value();
+        boolean read = !key.isAdd() && !key.isLocal() && value instanceof AppliedProperty column
+                && column.ownerClass() == null && column.receiver() instanceof Variable of
+                && of.name().equals(row.name());
+        return new com.legend.model.SetBody.Line(name, key, read ? ((AppliedProperty) value).property() : null,
+                read && one);
+    }
+
+    private static com.legend.model.SetBody synthTableBackedMapping(ResolvedMapping md,
                                                               ClassMapping.Relational rcm,
                                                               ModelBuilder model,
                                                               MappingLedger ledger,
                                                               @com.legend.base.Nullable ValueSpecification sourceOverride) {
         RelationalParts parts = synthTableBackedParts(md, rcm, model, ledger, sourceOverride);
-        return Calls.platform("map", List.of(parts.pipeline(),
-                new LambdaFunction(List.of(parts.rowBind()),
-                        List.of(buildNewInstanceToOne(rcm.className(), parts.fields(), parts.again(), model)))));
+        String classFqn = rcm.className();
+        java.util.Set<String> trusted = new java.util.HashSet<>();
+        Map<String, KeyExpression> declared = declaredValues(classFqn, parts.fields(), model, trusted);
+        Map<String, KeyExpression> again = parts.again();
+        List<com.legend.model.SetBody.Line> lines = new ArrayList<>(declared.size() + again.size());
+        declared.forEach((name, key) -> lines.add(line(name, key, parts.rowBind(), trusted.contains(name))));
+        again.forEach((name, key) -> lines.add(new com.legend.model.SetBody.Line(name, key, null, false)));
+        return new com.legend.model.SetBody(classFqn, parts.pipeline(), parts.rowBind(), lines,
+                () -> Calls.platform("map", List.of(parts.pipeline(),
+                        new LambdaFunction(List.of(parts.rowBind()),
+                                List.of(buildNewInstance(classFqn, declared, again))))));
     }
+
 
     /**
      * {@code sourceOverride}: a NON-TABLE source relation (a grouped view's
@@ -2072,7 +2016,7 @@ public final class MappingNormalizer {
             ClassMapping.Relational noFilter = new ClassMapping.Relational(
                     rcm.className(), rcm.setId(), rcm.extendsSetId(), rcm.root(),
                     rcm.mainTable(), null, rcm.distinct(), rcm.groupBy(),
-                    rcm.primaryKey(), rcm.propertyMappings(), null,
+                    rcm.primaryKey(), rcm.propertyMappings(),
                     rcm.propertyTargetSets(), rcm.aggregation());
             return synthTableBackedParts(md, noFilter, model, ledger, innerSrc);
         }
@@ -2105,6 +2049,10 @@ public final class MappingNormalizer {
             JoinChainEmission.emitHopsForStructuralPm(p, pm, rcm.className(), mainDb, mainTable,
                     rowBind, model, md);
         }
+        // the lines' own joins: a ~distinct set is distinct by their keys and reads their slots; a join only an
+        // expression or the filter reads (the passes below) gives it neither
+        Set<String> joinKeys = new LinkedHashSet<>(p.joinKeys);
+        Set<String> lineSlots = new LinkedHashSet<>(p.aliasToTargetTable.keySet());
         // Pass 2: hoist JoinNavigation chains nested inside Expression
         // bodies, LocalProperty wrappers, Embedded sub-PMs,
         // OtherwiseEmbedded eager/fallback bodies, groupBy keys, and
@@ -2186,31 +2134,58 @@ public final class MappingNormalizer {
         // the main table; slot-carrying distinct mappings stay the
         // H3-pending wall downstream.
         if (rcm.distinct()) {
+            List<ColSpec> values = new ArrayList<>();
             Set<String> mappedCols = new LinkedHashSet<>();
+            // which form the distinct takes is one fact, what it lists another: a plain select of the columns only
+            // where the pipeline carries no slot at all, a filter's or a value's among them (a select above a slot is
+            // refused downstream); the list names the lines' own slots alone
             boolean plainColumns = p.aliasToTargetTable.isEmpty();
-            for (PropertyMapping pm : rcm.propertyMappings()) {
-                plainColumns &= collectMappedColumns(pm, mappedCols);
+            // an association's line from this set is its line too, written in the association's mapping
+            joinKeys.addAll(AssociationSynthesis.keysFrom(rcm, mainTable, md, model));
+            if (grouped) {
+                // the grouped row holds each line's value under its property's name, and a join's key under its
+                // key's: a key that is no group's key is no column of it
+                Map<String, String> keys = GroupBySynthesis.groupedKeyColumnNames(rcm, mainTable);
+                for (String key : joinKeys) {
+                    String column = keys.get(key);
+                    if (column != null) {
+                        mappedCols.add(column);
+                    }
+                }
+                for (PropertyMapping pm : rcm.propertyMappings()) {
+                    if (!(pm instanceof PropertyMapping.Join)) {
+                        mappedCols.add(pm.propertyName());
+                    }
+                }
+            } else {
+                // a line that computes its value is distinct by the value, not by the columns it is computed from: the
+                // values are computed beneath the distinct, and the constructor reads them back
+                Map<String, ValueSpecification> scope = new LinkedHashMap<>();
+                scope.put(mainTable, rowBind);
+                seedAliasScope(scope, p, rowBind, mainTable);
+                distinctValues(rcm.propertyMappings(), scope, rowBind, p, values, md);
+                mappedCols.addAll(joinKeys);
+                for (PropertyMapping pm : rcm.propertyMappings()) {
+                    plainColumns &= collectMappedColumns(pm, mappedCols, md);
+                }
             }
-            if (plainColumns && !mappedCols.isEmpty()) {
+            if (values.isEmpty() && plainColumns && !mappedCols.isEmpty()) {
                 List<ColSpec> cols = mappedCols.stream()
                         .map(c -> new ColSpec(c, null, null)).toList();
                 p.expr = Calls.platform("select",
                         List.of(p.expr, new ColSpecArray(cols)));
                 p.expr = Calls.platform("distinct", List.of(p.expr));
-            } else if (!mappedCols.isEmpty() || !p.aliasToTargetTable.isEmpty()) {
-                // SLOT-CARRYING ~distinct: dedup by the mapped MAIN-TABLE
-                // columns (the unmapped PK must not defeat the dedup —
-                // engine dedups the mapped row) PLUS the slot pseudo-columns
-                // (so slot reads above the distinct still type-check); the
-                // materializer swaps each demanded slot for its prefixed
-                // physical columns (join-equality makes them dependent,
-                // dedup-neutral) and drops the undemanded ones. A set whose
-                // properties are ALL join reads dedups by the slots alone —
-                // never by the raw row, whose unique key defeats the dedup
-                // (audit 2026-09-15 P0-4, proven by probe).
+            } else if (!values.isEmpty() || !mappedCols.isEmpty() || !lineSlots.isEmpty()) {
+                // over the main table's mapped columns (never its unmapped key, which would defeat the distinct), the
+                // values, the columns the lines' joins start from, and those joins' slots, whose columns follow from
+                // those: the materializer swaps each slot a query reads for its columns and drops the others
                 List<ColSpec> cols = new ArrayList<>(mappedCols.stream()
                         .map(c -> new ColSpec(c, null, null)).toList());
-                for (String alias : p.aliasToTargetTable.keySet()) {
+                if (!values.isEmpty()) {
+                    p.expr = Calls.platform("extend", List.of(p.expr, new ColSpecArray(values)));
+                    values.forEach(v -> cols.add(new ColSpec(v.name(), null, null)));
+                }
+                for (String alias : lineSlots) {
                     cols.add(new ColSpec(alias, null, null));
                 }
                 p.expr = Calls.platform("distinct",
@@ -2280,32 +2255,85 @@ public final class MappingNormalizer {
         return more;
     }
 
+    /** Computes the value of each of {@code pms} that is an expression into a column of its own
+     *  ({@link Pipeline#distinctValues}). An enumeration's is its store's code: the set is distinct before it is
+     *  decoded. */
+    private static void distinctValues(List<PropertyMapping> pms, Map<String, ValueSpecification> scope,
+            Variable rowBind, Pipeline p, List<ColSpec> values, ResolvedMapping md) {
+        for (PropertyMapping pm : pms) {
+            switch (pm) {
+                case PropertyMapping.LocalProperty lp ->
+                        distinctValues(List.of(lp.body()), scope, rowBind, p, values, md);
+                case PropertyMapping.Embedded emb ->
+                        distinctValues(emb.propertyMappings(), scope, rowBind, p, values, md);
+                case PropertyMapping.OtherwiseEmbedded oe -> distinctValues(oe.embedded(), scope, rowBind, p, values, md);
+                case PropertyMapping.InlineEmbedded ie ->
+                        distinctValues(inlinedLines(ie, md), scope, rowBind, p, values, md);
+                case PropertyMapping.Expression e -> distinctValue(pm, RelOpTranslator.value(e.expression(), scope,
+                        null, rowBind, p.view()), rowBind, p, values);
+                case PropertyMapping.EnumeratedExpression e -> distinctValue(pm, RelOpTranslator.value(
+                        e.expression(), scope, null, rowBind, p.view()), rowBind, p, values);
+                case PropertyMapping.Column ignored -> { }
+                case PropertyMapping.EnumeratedColumn ignored -> { }
+                case PropertyMapping.JoinTerminalColumn ignored -> { }
+                case PropertyMapping.Join ignored -> { }
+            }
+        }
+    }
+
+    /** The lines of the one set {@code ie} inlines, read off its owner's row as an embedded mapping's are; none where
+     *  the record refuses the line (no such set, or several). */
+    private static List<PropertyMapping> inlinedLines(PropertyMapping.InlineEmbedded ie, ResolvedMapping md) {
+        List<ClassMapping.Relational> matches = new ArrayList<>();
+        for (LegacyMappingDefinition m : md.closure()) {
+            for (ClassMapping cm : m.classMappings()) {
+                if (cm instanceof ClassMapping.Relational rcm && Objects.equals(ResolvedMapping.idOf(rcm), ie.setId())) {
+                    matches.add(rcm);
+                }
+            }
+        }
+        return matches.size() == 1 ? matches.get(0).propertyMappings() : List.of();
+    }
+
+    private static void distinctValue(PropertyMapping pm, ValueSpecification value, Variable rowBind, Pipeline p,
+            List<ColSpec> values) {
+        String name = "distinct_" + values.size() + "__" + pm.propertyName();
+        values.add(new ColSpec(name, new LambdaFunction(List.of(rowBind), List.of(value)), null));
+        p.distinctValues.put(pm, name);
+    }
+
+    /** {@code pm}'s value: {@code computed}, or the column a distinct computed it into. */
+    private static ValueSpecification storeValue(PropertyMapping pm, Variable rowBind, Pipeline pipeline,
+            java.util.function.Supplier<ValueSpecification> computed) {
+        String column = pipeline.distinctValues.get(pm);
+        return column == null ? computed.get() : new AppliedProperty(rowBind, column);
+    }
+
     /** The MAIN-TABLE columns a property mapping reads into {@code sink};
      * TRUE when the mapping is a plain read (no join slot). An embedded
      * block contributes its sub-mappings' columns (they read the owner's
      * row); its otherwise-fallback join and every join-carrying mapping
      * answer FALSE — their reads ride a slot the dedup lists beside the
      * columns. */
-    private static boolean collectMappedColumns(PropertyMapping pm, Set<String> sink) {
+    private static boolean collectMappedColumns(PropertyMapping pm, Set<String> sink, ResolvedMapping md) {
         switch (pm) {
             case PropertyMapping.Column c -> sink.add(c.column());
             case PropertyMapping.EnumeratedColumn ec -> sink.add(ec.column());
-            case PropertyMapping.Expression e -> collectExprColumns(e.expression(), sink);
-            case PropertyMapping.EnumeratedExpression ee ->
-                    collectExprColumns(ee.expression(), sink);
+            case PropertyMapping.Expression ignored -> { }            // its value's column (distinctValues)
+            case PropertyMapping.EnumeratedExpression ignored -> { }
             case PropertyMapping.LocalProperty lp -> {
-                return collectMappedColumns(lp.body(), sink);
+                return collectMappedColumns(lp.body(), sink, md);
             }
             case PropertyMapping.Embedded emb -> {
                 boolean plain = true;
                 for (PropertyMapping sub : emb.propertyMappings()) {
-                    plain &= collectMappedColumns(sub, sink);
+                    plain &= collectMappedColumns(sub, sink, md);
                 }
                 return plain;
             }
             case PropertyMapping.OtherwiseEmbedded oe -> {
                 for (PropertyMapping sub : oe.embedded()) {
-                    collectMappedColumns(sub, sink);
+                    collectMappedColumns(sub, sink, md);
                 }
                 return false;
             }
@@ -2315,37 +2343,15 @@ public final class MappingNormalizer {
             case PropertyMapping.JoinTerminalColumn ignored -> {
                 return false;
             }
-            case PropertyMapping.InlineEmbedded ignored -> {
-                return false;
+            case PropertyMapping.InlineEmbedded ie -> {
+                boolean plain = true;
+                for (PropertyMapping sub : inlinedLines(ie, md)) {
+                    plain &= collectMappedColumns(sub, sink, md);
+                }
+                return plain;
             }
         }
         return true;
-    }
-
-    private static void collectExprColumns(RelationalOperation op,
-            Set<String> sink) {
-        switch (op) {
-            case RelationalOperation.ColumnRef cr -> sink.add(cr.column());
-            case RelationalOperation.FunctionCall fc ->
-                    fc.args().forEach(a -> collectExprColumns(a, sink));
-            case RelationalOperation.Comparison c -> {
-                collectExprColumns(c.left(), sink);
-                collectExprColumns(c.right(), sink);
-            }
-            case RelationalOperation.BooleanOp b -> {
-                collectExprColumns(b.left(), sink);
-                collectExprColumns(b.right(), sink);
-            }
-            case RelationalOperation.IsNull n ->
-                    collectExprColumns(n.operand(), sink);
-            case RelationalOperation.IsNotNull n ->
-                    collectExprColumns(n.operand(), sink);
-            case RelationalOperation.Group g ->
-                    collectExprColumns(g.inner(), sink);
-            case RelationalOperation.ArrayLiteral a ->
-                    a.elements().forEach(e -> collectExprColumns(e, sink));
-            default -> op.children().forEach(x -> collectExprColumns(x, sink));
-        }
     }
 
     /** The set PINS a relational set's own property mappings declare
@@ -2460,8 +2466,8 @@ public final class MappingNormalizer {
         return switch (pm) {
             case PropertyMapping.EnumeratedExpression ee -> new CtorField(ee.propertyName(),
                     translateEnumeratedSource(ee.propertyName(), ee.enumMappingId(),
-                            RelOpTranslator.value(ee.expression(), tableScope, null,
-                                    rowBind, pipeline.view()),
+                            storeValue(pm, rowBind, pipeline, () -> RelOpTranslator.value(ee.expression(),
+                                    tableScope, null, rowBind, pipeline.view())),
                             md, ownerClassFqn, model),
                     false);
             case PropertyMapping.Column col -> new CtorField(col.propertyName(),
@@ -2475,8 +2481,8 @@ public final class MappingNormalizer {
                     false);
             case PropertyMapping.Expression expr -> new CtorField(expr.propertyName(),
                     DeclaredCoercions.coerceToDeclaredNumeric(
-                            RelOpTranslator.value(expr.expression(), tableScope, null,
-                                    rowBind, pipeline.view()),
+                            storeValue(pm, rowBind, pipeline, () -> RelOpTranslator.value(expr.expression(),
+                                    tableScope, null, rowBind, pipeline.view())),
                             expr.propertyName(), ownerClassFqn, model),
                     false);
             case PropertyMapping.Join j -> {
@@ -2713,9 +2719,10 @@ public final class MappingNormalizer {
         // a set over a VIEW: the filter's references to the view's root table
         // resolve through the frame; a set over a TABLE whose filter names a
         // view's columns reads the view's expressions (the base table in scope)
+        RelationalOperation written = JoinChainEmission.nullSafe(fd.condition(), dbFqn, model);
         RelationalOperation fcond = model.findView(mainDb, mainTable).isPresent()
-                ? ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model)
-                : ViewRelation.inlineViewRefs(fd.condition(), dbFqn, model);
+                ? ViewRelation.frameRewriteIfView(written, mainDb, mainTable, md, model)
+                : ViewRelation.inlineViewRefs(written, dbFqn, model);
         ValueSpecification cond = RelOpTranslator.translate(fcond, scope, null, rowBind, p.view());
         return Calls.platform("filter", List.of(source,
                 new LambdaFunction(List.of(rowBind), List.of(cond))));
@@ -2738,20 +2745,9 @@ public final class MappingNormalizer {
                         MappingReferences.filterNotFound(jm.filter().name(), dbFqn, rcm.className(),
                                 md.qualifiedName())));
         // The chain was emitted as join hops in Pass 3 of
-        // synthTableBackedMapping. The terminal-table row path is at
-        // $row.<terminalAlias>. Build scope that maps the filter's
-        // condition tables (typically the chain's terminal table) to
-        // the appropriate row path.
-        String terminalAlias = JoinChainEmission.slotFor(p, jm.joins());
-        ValueSpecification terminalRow = new AppliedProperty(rowBind, terminalAlias);
-        Map<String, ValueSpecification> scope = new LinkedHashMap<>();
-        scope.put(mainTable, rowBind);
-        seedAliasScope(scope, p, rowBind, mainTable);
-        String terminalTable = p.aliasToTargetTable.get(terminalAlias);
-        if (terminalTable != null) scope.putIfAbsent(terminalTable, terminalRow);
-        ValueSpecification cond = JoinChainEmission.filterThroughJoins(p, jm, JoinChainEmission.nullSafe(
-                ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model), dbFqn, model),
-                scope, terminalRow, rowBind);
+        // synthTableBackedMapping.
+        ValueSpecification cond = JoinChainEmission.filterThroughJoins(p, jm,
+                JoinChainEmission.nullSafe(fd.condition(), dbFqn, model), rowBind, mainDb, mainTable, model, md);
         // an EXPLICIT (INNER) filter never reaches here: synthTableBackedParts
         // intercepts it first and builds the row-exploding source
         // (innerFilteredSource) — the wall that stood here described an
@@ -3274,6 +3270,15 @@ public final class MappingNormalizer {
                                                             Map<String, KeyExpression> fields,
                                                             Map<String, KeyExpression> again,
                                                             ModelBuilder model) {
+        return buildNewInstance(classFqn, declaredValues(classFqn, fields, model, new java.util.HashSet<>()), again);
+    }
+
+    /** {@code fields} as a store-backed construction binds them: each value converted and trusted to be one where
+     *  its property's declaration asks. {@code trusted} takes the name of each property whose value is so trusted. */
+    private static Map<String, KeyExpression> declaredValues(@com.legend.base.Nullable String classFqn,
+                                                             Map<String, KeyExpression> fields,
+                                                             ModelBuilder model,
+                                                             java.util.Set<String> trusted) {
         ClassDefinition cd = MissProbe.knownMiss(model.knowledge().hierarchyClass(classFqn));
         Map<String, KeyExpression> wrapped = new LinkedHashMap<>();
         fields.forEach((name, key) -> {
@@ -3311,12 +3316,15 @@ public final class MappingNormalizer {
                         || af.function().equals(Pure.Lite.LEGACY_NAVIGATE)
                         || af.function().equals(Pure.Lite.OTHERWISE)
                         || AppliedFunction.isNew(af));
+            if (toOneDeclared && !exempt) {
+                trusted.add(name);
+            }
             wrapped.put(name, toOneDeclared && !exempt
                     ? new KeyExpression(Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(v)),
                             key.isAdd(), key.isLocal())
                     : new KeyExpression(v, key.isAdd(), key.isLocal()));
         });
-        return buildNewInstance(classFqn, wrapped, again);
+        return wrapped;
     }
 
     /** {@code case(cond,'true','false')} bound to a Boolean property

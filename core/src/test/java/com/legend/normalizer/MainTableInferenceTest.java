@@ -34,7 +34,7 @@ class MainTableInferenceTest {
                 for (var cb : md.classBindings()) {
                     if (cb.classFqn().equals(classFqn)
                             && cb instanceof MappingDefinition.ClassBinding.Relational rb
-                            && rb.source() instanceof MappingDefinition.RelationalSource.Table t) {
+                            && rb.source() instanceof MappingDefinition.RelationalSource t) {
                         return t.table();
                     }
                 }

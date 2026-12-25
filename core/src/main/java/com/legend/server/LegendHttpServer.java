@@ -39,6 +39,8 @@ import java.util.regex.Pattern;
  */
 public class LegendHttpServer {
 
+    private static final System.Logger REQUESTS = System.getLogger(Transport.REQUESTS);
+
     /** What carries the requests to {@link #handle} ({@link Transport}). */
     private final Transport transport;
     /** The routes, each under its path's prefix: filled where the server is made, read by {@link #handle}. */
@@ -479,11 +481,9 @@ public class LegendHttpServer {
      * client's) and any other in one piece. A streamed answer that failed is answered as its refusal while
      * none of its body has gone, and cut short once some has: the handler throws with its body's stream open, which the
      * transport answers by ending the connection with no end of the body sent ({@link Exchange}; the JDK's server: no
-     * terminal chunk, sun.net.httpserver.ServerImpl.Exchange#run), so no HTTP/1.1 client takes the part for the whole
-     * (the plan's decision 4, accepted by the owner 2026-12-09: "An explicit end-of-answer status on lite's own API
-     * comes later (#171). legend-engine's door keeps the cut, to match its format."). A route that answered
-     * {@link LiteV1Api.Answer#written} with no body opened, or opened one and answered a body of its own, is refused by
-     * name.
+     * terminal chunk, sun.net.httpserver.ServerImpl.Exchange#run), so no HTTP/1.1 client takes the part for the whole.
+     * A route that answered {@link LiteV1Api.Answer#written} with no body opened, or opened one and answered a body of
+     * its own, is refused by name.
      */
     static void respond(Exchange exchange, LiteV1Api.Answer answer, LiteV1Api.Response response)
             throws IOException {
@@ -505,8 +505,13 @@ public class LegendHttpServer {
         } else if (!streamed.committed()) {
             sendWhole(exchange, answer);
         } else {
-            // (no line of the server's own: stderr's prints are frozen until the trace switchboard exists,
-            // ObservabilityGuardrailTest; the JDK's server logs the throw at TRACE)
+            if (response.control().reason() != com.legend.base.RunControl.Reason.GONE) {
+                // the transport's line for this request says 200, the status that went. The error's own words can
+                // quote data, so they are said only where the logger is asked for them
+                REQUESTS.log(System.Logger.Level.WARNING, exchange.method() + " " + exchange.rawPath()
+                        + " cut short: its answer failed (" + answer.status() + ") after its first bytes were sent");
+                REQUESTS.log(System.Logger.Level.DEBUG, answer.json());
+            }
             throw new IOException("the answer failed after its first bytes were sent, cut short (" + answer.status()
                     + "): " + answer.json());
         }
@@ -540,6 +545,14 @@ public class LegendHttpServer {
             return whole.open(contentType, headers);
         }
 
+        /** {@inheritDoc} The held text's own writer ({@link LiteV1Api.Buffered#openText}): the text kept as the route
+         *  writes it, whole however the route left the writer (the serving path's step 5; until it was handed on here,
+         *  2026-12-16, a text body the route never flushed was lost in the default's encoder). */
+        @Override
+        public java.io.Writer openText(String contentType, java.util.Map<String, String> headers) {
+            return whole.openText(contentType, headers);
+        }
+
         /** {@code routed} with the body held here, as {@link LiteV1Api.Buffered#answer} answers it. */
         LiteV1Api.Answer answer(LiteV1Api.Answer routed) {
             return whole.answer(routed);
@@ -558,6 +571,9 @@ public class LegendHttpServer {
 
         private final Exchange exchange;
         private @com.legend.base.Nullable Body body;
+        /** The text writer {@link #openText} handed out, flushed by {@link #finish} before the body ends (the serving
+         *  path's step 5: a route that never flushed it would otherwise end its answer short). */
+        private java.io.@com.legend.base.Nullable Writer text;
 
         Streamed(Exchange exchange) {
             this.exchange = exchange;
@@ -589,6 +605,15 @@ public class LegendHttpServer {
             return body;
         }
 
+        @Override
+        public java.io.Writer openText(String contentType, java.util.Map<String, String> headers) {
+            // each write to the body is a chunk of its own, and the encoder's buffer stays at 512 bytes for small texts
+            java.io.Writer w = new java.io.OutputStreamWriter(
+                    new java.io.BufferedOutputStream(open(contentType, headers), HELD), StandardCharsets.UTF_8);
+            text = w;
+            return w;
+        }
+
         boolean opened() {
             return body != null;
         }
@@ -603,9 +628,15 @@ public class LegendHttpServer {
             return committed();
         }
 
-        /** The body ended: what is held sent with its length, or the chunked body's last chunk. */
+        /** The body ended: a text writer's last characters flushed into it, then what is held sent with its length,
+         *  or the chunked body's last chunk. */
         void finish() throws IOException {
-            java.util.Objects.requireNonNull(body, "no body was opened").finish();
+            Body b = java.util.Objects.requireNonNull(body, "no body was opened");
+            java.io.Writer w = text;
+            if (w != null) {
+                w.flush();
+            }
+            b.finish();
         }
     }
 
@@ -632,29 +663,44 @@ public class LegendHttpServer {
 
         @Override
         public void write(byte[] b, int off, int len) throws IOException {
-            OutputStream out = raw;
-            if (out == null) {
-                if (count + len <= held.length) {
-                    System.arraycopy(b, off, held, count, len);
-                    count += len;
-                    return;
-                }
-                // the answer goes: its headers, its length not stated, then what was held
-                head();
-                raw = exchange.stream(200);
-                out = raw;
-                out.write(held, 0, count);
-                count = 0;
+            if (raw == null && count + len <= held.length) {
+                System.arraycopy(b, off, held, count, len);
+                count += len;
+                return;
             }
-            out.write(b, off, len);
+            try {
+                OutputStream out = raw;
+                if (out == null) {
+                    // the answer goes: its headers, its length not stated, then what was held
+                    head();
+                    raw = exchange.stream(200);
+                    out = raw;
+                    out.write(held, 0, count);
+                    count = 0;
+                }
+                out.write(b, off, len);
+            } catch (IOException failed) {
+                throw gone(failed);
+            }
         }
 
         @Override
         public void flush() throws IOException {
             OutputStream out = raw;
             if (out != null) {
-                out.flush();
+                try {
+                    out.flush();
+                } catch (IOException failed) {
+                    throw gone(failed);
+                }
             }
+        }
+
+        /** The run stopped, its client gone, its open statements cancelled here: a run's control alone says why it
+         *  stopped, and the transport's watch never sees a client that only stalls, and stops nothing after this. */
+        private IOException gone(IOException failed) {
+            exchange.runControl().stop(com.legend.base.RunControl.Reason.GONE);
+            return failed;
         }
 
         @Override
@@ -708,7 +754,8 @@ public class LegendHttpServer {
                 body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
             String path = exchange.path();
-            // a streamed answer (query/run's Arrow) written to the response as the run makes it
+            // a streamed answer (query/run's, in Arrow and, since the serving path's step 5, in JSON) written to the
+            // response as the run makes it
             LiteV1Api.Response response = Streamed.of(exchange);
             // the request's run under the control its transport stops it by (the serving path's step 3), asked of
             // its response when the run starts, after the body was read above: as legend-engine's door asks it (D29).
@@ -891,8 +938,8 @@ public class LegendHttpServer {
                                   (libduckdb_java.so_linux_amd64 and its kin; `bazel run //core:server` names it).
                                   None given, the file of that name beside the server's jar; with neither, a query on
                                   DuckDB is refused by name
-            legend-lite load --help says how to land a delivery's files on a deployment's history target, which starts
-            no server.
+            legend-lite load --help says how to land a delivery's files on a deployment's history target, and
+            legend-lite refresh --help how to land an ingest's materialized views there: neither starts a server.
             A DuckDB database file a connection names is kept open between requests, to read and write, until no
             request has used it for 10 minutes, more than 64 databases are kept (the one unused longest is let go
             first) or the process ends: while it is kept no other program can open it, and a file replaced on disk
@@ -957,8 +1004,20 @@ public class LegendHttpServer {
      *  the transport module's ({@code com.legend.server.jetty.Main}, the serving path's step 2, 2026-12-12), which
      *  calls this with its own {@code transport}: the core names none. */
     public static void launch(String[] args, Transport.Maker transport) throws IOException {
+        if (GenerateJavaCommand.asked(args)) {
+            System.exit(GenerateJavaCommand.run(args, System.out, System.err));
+            return;
+        }
         if (LoadCommand.asked(args)) {
             System.exit(LoadCommand.run(args, System.getenv(), System.out, System.err));
+            return;
+        }
+        if (DeployCommand.asked(args)) {
+            System.exit(DeployCommand.run(args, System.getenv(), System.out, System.err));
+            return;
+        }
+        if (RefreshCommand.asked(args)) {
+            System.exit(RefreshCommand.run(args, System.getenv(), System.out, System.err));
             return;
         }
         Mount mount;

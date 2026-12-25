@@ -111,6 +111,8 @@ EDGE_TEST_SRCS = [
     # a String property read through a join from an INT column, planned in each edition at the edge's connection (the
     # honest-verdicts build's confirming audit, S4, 2026-12-05; RULINGS item 17)
     "src/test/java/com/legend/edge/DeclaredTextEditionsTest.java",
+    # a platform function called under a platform package that is not its own, by edition
+    "src/test/java/com/legend/edge/PlatformPathEditionTest.java",
     # a DateTime's text inside a store query at legend-engine's door, a literal's too (step 8, 2026-11-26)
     "src/test/java/com/legend/edge/EngineDateTimeTextRowTest.java",
     # a Float's text inside a store query at legend-engine's door, a row of its table (step 8, 2026-11-26)
@@ -119,6 +121,7 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/integration/PrintTailParityTest.java",
     # a DateTime's text inside a store query at legend-engine's door, run on every lane (step 8, 2026-11-26)
     "src/test/java/com/legend/integration/EngineDateTimeTextTest.java",
+    "src/test/java/com/legend/integration/EngineShiftTest.java",
     # the net under the harness's H2 sessions (the audit's J22, 2026-11-17)
     "src/test/java/com/legend/edge/EdgeH2SessionTest.java",
     # a value as written at legend-pure's door (piece 2A's audit, the orchestrator, 2026-12-06)
@@ -224,6 +227,11 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/server/PureV1SqlTextTest.java",
     "src/test/java/com/legend/server/PureV1HttpTest.java",
     "src/test/java/com/legend/server/SavedQueriesTest.java",
+    # both doors' JSON answers streamed over HTTP (the serving path's step 5): legend-engine's execute is the edge's
+    "src/test/java/com/legend/server/StreamedJsonTest.java",
+    # the serving path's step 5 (2026-12-14): legend-engine's JSON answer in the capped heap, the edge's module mounted;
+    # it runs in //core:arrow_scorecard_heap_test beside lite's (its JUnit tag is perf, so it is in no package's suite)
+    "src/test/java/com/legend/server/EngineJsonHeapTest.java",
     "src/test/java/com/legend/server/TestDataRoutesTest.java",
     "src/test/java/com/legend/sql/dialect/BinaryCollateTest.java",
     "src/test/java/com/legend/sql/dialect/BoundaryRequestFieldsFuzzTest.java",

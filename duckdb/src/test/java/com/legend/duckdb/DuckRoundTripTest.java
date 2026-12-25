@@ -626,6 +626,21 @@ class DuckRoundTripTest {
         assertTrue(named.getMessage().contains("FIXED_SETTINGS"), named.getMessage());
     }
 
+    /** A connection, a read-only one alike, buffers 1 MB of a streamed answer ({@code DuckDatabase.connect}), not
+     *  DuckDB 2's 10 MiB. */
+    @Test
+    void aConnectionBuffersOneMegabyteOfAStreamedAnswer() throws Exception {
+        try (DuckDatabase db = DuckDatabase.memory(Map.of()); DuckConnection plain = db.connect();
+                DuckConnection readOnly = db.connect(true)) {
+            for (DuckConnection c : List.of(plain, readOnly)) {
+                try (DuckStatement s = c.prepare("SELECT current_setting('streaming_buffer_size')");
+                        DuckResult r = s.execute()) {
+                    assertEquals(List.of(List.of("976.5 KiB")), rows(r));
+                }
+            }
+        }
+    }
+
     @Test
     void aClosedConnectionRefusesByName() throws Exception {
         try (DuckDatabase db = DuckDatabase.memory(Map.of())) {

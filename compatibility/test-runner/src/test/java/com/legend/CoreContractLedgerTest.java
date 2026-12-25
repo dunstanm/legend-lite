@@ -249,7 +249,16 @@ class CoreContractLedgerTest {
     // they are written (5), and the CSV data and table made of them (2)
     // 1,460 -> 1,461 (2026-12-24, the parity program's climb, climb/refusals.md beside that record): a test's result carries
     // the feature the product refused it for (NotImplementedException#featureOf)
-    static final int CONTRACT_MEMBERS = 1461;
+    // 1,461 -> 1,460 (2026-12-24, the parity program's Pure tests, PURE-TESTS.md beside that record; a shrink):
+    // FunctionDefinition#body out -- a Pure test's body is the compiled model's (ModelContext#findFunction, a member
+    // already), its names resolved once, where the test runner took the parsed one and resolved it again
+    // 1,460 -> 1,477 (2026-12-24, docs/designs/2026-12-24-graph-fetch-order.md, signed by the user that day): the core
+    // no longer sorts a fetch's rows for the tests, so the judges compare an array with no order of its own in any: which
+    // those are is the core's to say, one entry beside OrderView (UnorderedArrays#of), and the database judge writes each
+    // in its elements' texts' order in the verdict's statement (JsonArrayOrder, 15: the shapes a document is built in --
+    // an array's elements and keys, a CASE's arms, a subquery, a WITH, a wrapped value -- and the key made of an element);
+    // where in legend-engine's envelope its door puts the value is the print's to say (TypedPrinted#within)
+    static final int CONTRACT_MEMBERS = 1477;
 
     /** Count 5's public face: the core's test-only units the test runner and compatibility call directly. Measured
      *  2026-11-30, as above: 240 (of 442 test-only units in all: the count 5 research's 769, less the collector's and
@@ -331,7 +340,9 @@ class CoreContractLedgerTest {
     // 253 -> 252 (2026-12-22, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md; a shrink): DataRef.Csv#DEFAULT is
     // no door for the tests alone -- the server program's `load` (server.LoadCommand) names its files' form by it. Count 9
     // holds at 1395
-    static final int TEST_ONLY_DOORS = 252;
+    // 252 -> 254 (2026-12-24, docs/designs/2026-12-24-graph-fetch-order.md): UnorderedArrays#of, OrderView's answer for the
+    // arrays below a document's root, and TypedPrinted#within, where legend-engine's envelope puts the document
+    static final int TEST_ONLY_DOORS = 254;
 
     static final Set<String> MACHINERY_PACKAGES = Set.of("com.legend.testplan", "com.legend.testexec",
             "com.legend.testexecutionplan", "com.legend.test", "com.legend.testdoor", "com.legend.probe");

@@ -1403,7 +1403,21 @@ final class Substitution {
                 && m.source().info().multiplicity() instanceof
                         com.legend.compiler.element.type.Multiplicity.Bounded mb
                 && mb.isMany()
-                && pathOf(m.source(), target.userVar()) == null;
+                && (pathOf(m.source(), target.userVar()) == null || listOfADocument(m.source()));
+    }
+
+    /** Whether {@code source} is a property whose values a JSON document holds as one list, where a table's to-many
+     *  property is read a row a value. */
+    private boolean listOfADocument(TypedSpec source) {
+        List<String> path = pathOf(source, target.userVar());
+        TypedSpec held = path == null || path.size() != 1 ? null : target.bindings().get(path.get(0));
+        return held != null && held.info().multiplicity().requireBounded("resolution").isMany() && readsADocument(held);
+    }
+
+    private static boolean readsADocument(TypedSpec n) {
+        return n instanceof TypedNativeCall c && com.legend.builtin.Pure.AT_LEGEND_LITE_VALUES_IN.contains(c.callee().id())
+                || n instanceof TypedCast d && d.pure()
+                || n.children().stream().anyMatch(Substitution::readsADocument);
     }
 
     /** ->map(l|...) over a navigation IS the auto-map spelling
@@ -1421,22 +1435,24 @@ final class Substitution {
     /**
      * A FUNCTION IS NOT APPLIED TO NO VALUE (the user's ruling of 2026-11-28, "Yes fix all map family"):
      * {@code applied} is {@code m}'s function with its parameter read as {@code m}'s source, the auto-map
-     * spelling. Where the source is ONE VALUE that may hold nothing (a primitive property declared {@code [0..1]}),
-     * that answers a value for an object whose property is empty wherever the function does not hang on its
-     * parameter alone: {@code $r.i->map(x | 7)} answered 7, {@code $r.s->map(x | $x + $r.s2->toOne())} answered
-     * {@code s2}'s text (measured 2026-11-28 on DuckDB, H2 and SQLite; Pure's map over no element is no element).
-     * So the application answers only where the source holds a value. A class's navigation is the property path it
-     * always was (empty where the object is absent), and a value that always holds one is applied as before: no
-     * statement of theirs grows.
+     * spelling. Where the source is a value that may hold nothing (a primitive property declared {@code [0..1]}, or
+     * one read through a navigation to many, a row an element), that answers a value for an object whose property is
+     * empty wherever the function does not hang on its parameter alone: {@code $r.i->map(x | 7)} answered 7. So the
+     * application answers only where the source holds a value. A class's navigation is applied as before (a property
+     * path is empty where the object is absent; another body is not: a KNOWN GAP), and so is a value that always holds
+     * one: no statement of theirs grows.
      */
     private TypedSpec appliedWhereItHoldsAValue(TypedMap m, TypedSpec applied) {
         TypedFunction holdsAValue = target.regs().isNotEmptyCallee();
         if (Type.asClassType(m.source().info().type()) instanceof Type.ClassType
                 || !(m.source().info().multiplicity()
                         instanceof com.legend.compiler.element.type.Multiplicity.Bounded held)
-                || held.lower() != 0 || held.upper() == null || held.upper() != 1) {
+                || held.lower() != 0 || pathOf(applied, target.userVar()) != null) {
             return applied;
         }
+        // (a navigation to many is read a row an element, so the element there is asked, not the navigation)
+        TypedSpec element = m.source().withInfo(new com.legend.compiler.element.type.ExprType(m.source().info().type(),
+                com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE));
         if (holdsAValue == null) {
             // (a scope built with no callees -- a nested filter's own, an association's join condition: their
             // registries carry none, and a missing isNotEmpty is how other rewrites here know to stand aside
@@ -1451,7 +1467,7 @@ final class Substitution {
                 ? (b.upper() != null && b.upper() == 1 ? com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE
                         : new com.legend.compiler.element.type.Multiplicity.Bounded(0, b.upper()))
                 : applied.info().multiplicity();
-        return new com.legend.compiler.spec.typed.TypedIf(new TypedNativeCall(holdsAValue, List.of(m.source()),
+        return new com.legend.compiler.spec.typed.TypedIf(new TypedNativeCall(holdsAValue, List.of(element),
                 com.legend.compiler.element.type.ExprType.one(Type.Primitive.BOOLEAN)), applied,
                 java.util.Optional.empty(), new com.legend.compiler.element.type.ExprType(applied.info().type(),
                         answered));
@@ -1932,7 +1948,7 @@ final class Substitution {
         if (prop != null) {
             TypedSpec headArm = rewriteHeadProp(prop, n);
             if (headArm != null) {
-                return headArm;
+                return absentWith(n, headArm);
             }
         }
         // XStore property-space LOCAL read (route A):

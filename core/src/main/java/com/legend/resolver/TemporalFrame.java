@@ -47,7 +47,7 @@ import java.util.function.UnaryOperator;
 final class TemporalFrame {
 
     /** The temporal STAMP's lambda row var — the typed-HIR provenance
-     * marker (like PK_ORDER_PREFIX): a TypedFilter whose predicate binds
+     * marker: a TypedFilter whose predicate binds
      * this var was added by the temporal stamp and MAY relocate onto a
      * join condition (memory milestoning-onclause-seam); no other filter
      * producer uses it. */
@@ -1777,7 +1777,7 @@ final class TemporalFrame {
                     new TypedConcatenate(
                             applyJoinTemporalFilters(cc.left(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
                             applyJoinTemporalFilters(cc.right(), cs, navPrefixToClass, navPrefixToChain, midPrefixToChain, midPrefixToDim),
-                            cc.info());
+                            cc.of(), cc.info());
             default -> {
                 // LOUD on unrecognized shapes carrying joins (audit 10): a
                 // silently skipped milestoned join target fans out versions
@@ -1846,6 +1846,10 @@ final class TemporalFrame {
                             replaceScan(d.source(), wrap), d.columns(), d.info());
             case TypedProject pr -> new TypedProject(replaceScan(pr.source(), wrap),
                     pr.columns(), pr.info());
+            // the values a ~distinct set is distinct by, computed over the versions the date selects
+            case com.legend.compiler.spec.typed.TypedExtend e ->
+                    new com.legend.compiler.spec.typed.TypedExtend(
+                            replaceScan(e.source(), wrap), e.columns(), e.info());
             // a grouped set: the versions the date selects are what it groups
             case com.legend.compiler.spec.typed.TypedGroupBy g ->
                     new com.legend.compiler.spec.typed.TypedGroupBy(
@@ -1876,7 +1880,7 @@ final class TemporalFrame {
             case TypedConcatenate c ->
                     new TypedConcatenate(
                             replaceScan(c.left(), wrap),
-                            replaceScan(c.right(), wrap), c.info());
+                            replaceScan(c.right(), wrap), c.of(), c.info());
             default -> throw new MappingResolutionException(
                     "milestone filter pushdown through "
                             + pipe.getClass().getSimpleName()

@@ -276,8 +276,11 @@ final class ClassWrites {
                     + " reads its instances through " + p.getClass().getSimpleName() + ", not one table's rows (a"
                     + " write needs a direct mapping, docs/WRITES_DESIGN_2026_10_18.md §4, L2)", cs.classFqn());
         }
-        return new TypedTableReference(t.store(), t.table(), t.info(), true, null, t.quotedColumns(), false,
-                t.storedTypes(), t.quotedTable(), t.quotedSchema()).onConnectionOf(t.connectedStore());
+        TypedTableReference written = new TypedTableReference(t.store(), t.table(), t.info(), true, null,
+                t.quotedColumns(), false, t.storedTypes(), t.quotedTable(), t.quotedSchema())
+                .onConnectionOf(t.connectedStore());
+        // a read of the batches a materialized view has not read yet keeps its mark, which no statement may hold
+        return t.incoming() == null ? written : written.readingIncoming(t.info(), t.incoming());
     }
 
     /** The class's one key column: its primary-key pseudo-binding (the mapping's {@code ~primaryKey}, else the main

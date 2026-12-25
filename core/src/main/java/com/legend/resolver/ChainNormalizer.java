@@ -10,8 +10,10 @@ import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedCInteger;
 import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedCast;
+import com.legend.compiler.spec.typed.TypedDrop;
 import com.legend.compiler.spec.typed.TypedCollection;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedAggCol;
@@ -24,6 +26,8 @@ import com.legend.compiler.spec.typed.TypedPackageableRef;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.error.CatalogFeature;
+import com.legend.error.NotImplementedException;
 import com.legend.compiler.spec.typed.TypedSubst;
 
 import java.util.List;
@@ -36,7 +40,7 @@ import java.util.function.Function;
  *
  * <ul>
  *   <li><b>{@code last()} over a sorted chain</b> is {@code first()} over
- *   the same chain sorted the other way: the nearest {@code sortBy} below
+ *   the same chain sorted the other way: every {@code sortBy} below
  *   (through the row-preserving filter / cast wrappers) flips direction and
  *   the call becomes the first-like row-count op the pipeline already
  *   lowers ({@code LIMIT 1}). A {@code last()} with no sort beneath stays
@@ -58,6 +62,9 @@ public final class ChainNormalizer {
 
     static TypedSpec normalize(TypedSpec stmt, ModelContext ctx,
             Function<TypedPackageableRef, java.util.Optional<String>> trackedElementClass) {
+        if (stmt.anyNode(ChainNormalizer::isTailOrInit)) {
+            stmt.eachNode(ChainNormalizer::refuseACutBeforeAJoin);
+        }
         return stmt.rewriteNodes(n -> true, n -> normalized(n, ctx, trackedElementClass));
     }
 
@@ -66,12 +73,20 @@ public final class ChainNormalizer {
             Function<TypedPackageableRef, java.util.Optional<String>> trackedElementClass) {
         if (r instanceof TypedNativeCall c && c.args().size() == 1
                 && LAST_FQN.equals(c.callee().qualifiedName())) {
-            TypedSpec flipped = flipNearestSort(c.args().get(0));
+            TypedSpec flipped = reversed(c.args().get(0));
             if (flipped != null) {
                 return new TypedNativeCall(oneArgCallee(ctx,
                         "meta::pure::functions::collection::first"),
                         List.of(flipped), c.info());
             }
+        }
+        if (r instanceof TypedNativeCall c && Pure.AT_COLLECTION_TAIL.contains(c.callee().id())
+                && isAnExtentsChain(c.args().get(0))) {
+            return withoutFirst(aRowAnObject(c.args().get(0)), c.info());
+        }
+        if (r instanceof TypedNativeCall c && Pure.AT_COLLECTION_INIT.contains(c.callee().id())
+                && isAnExtentsChain(c.args().get(0))) {
+            return withoutLast(aRowAnObject(c.args().get(0)), c.info());
         }
         if (r instanceof TypedNativeCall c && c.args().size() == 2
                 && Comparisons.EQUAL.contains(c.callee().id())) {
@@ -190,28 +205,147 @@ public final class ChainNormalizer {
         };
     }
 
-    /** {@code n} with its nearest sortBy (through filter / cast) reversed;
-     * null when no sort is beneath. */
-    private static @com.legend.base.Nullable TypedSpec flipNearestSort(TypedSpec n) {
+    /** {@code tail()} and {@code init()} cut rows, which are the objects only where each object is one row: over an
+     *  extent that is filtered, sorted and cut ({@link #aRowAnObject}), and where no function over the objects left joins
+     *  rows to them. Anything else is refused until a cut is made over objects. */
+    private static void refuseACutBeforeAJoin(TypedSpec n) {
+        List<TypedSpec> parts = n.children();
+        if (parts.stream().anyMatch(source -> cutsByTailOrInit(source)
+                && parts.stream().anyMatch(other -> other != source && joinsRows(other)))) {
+            throw cutOfJoinedRows(n);
+        }
+    }
+
+    /** {@code chain}, where it is a row an object: an extent, and over it only sorts, filters and cuts that join no rows.
+     *  A navigation or a map answers rows that are no object each, so neither is such a step. */
+    private static TypedSpec aRowAnObject(TypedSpec chain) {
+        TypedSpec at = chain;
+        while (!(at instanceof com.legend.compiler.spec.typed.TypedGetAll)) {
+            TypedSpec step = ClassSorts.classSortOf(at) instanceof TypedSortBy sort ? sort : at;
+            List<TypedSpec> parts = step.children();
+            if (!(step instanceof TypedSortBy || handsItsObjectsOn(step))
+                    || parts.subList(1, parts.size()).stream().anyMatch(ChainNormalizer::joinsRows)) {
+                throw cutOfJoinedRows(step);
+            }
+            at = parts.get(0);
+        }
+        return chain;
+    }
+
+    /** Whether {@code step} answers objects of its source, each as it was and in the order they came: a filter, a cut, a
+     *  {@code toOneMany()}. The sorts beneath such a step still order what it answers. */
+    private static boolean handsItsObjectsOn(TypedSpec step) {
+        return step instanceof TypedFilter || step instanceof TypedDrop
+                || step instanceof com.legend.compiler.spec.typed.TypedLimit
+                || step instanceof com.legend.compiler.spec.typed.TypedSlice || isToOneMany(step);
+    }
+
+    private static NotImplementedException cutOfJoinedRows(TypedSpec reader) {
+        CatalogFeature feature = switch (reader) {
+            case TypedGroupBy g -> CatalogFeature.QUERY_GROUP_BY;
+            case TypedFilter f -> CatalogFeature.QUERY_FILTER;
+            default -> CatalogFeature.PROJECTION;
+        };
+        return new NotImplementedException(feature, "tail() and init() of a class's objects are supported over the"
+                + " class's objects filtered, sorted by a key and cut, where no to-many property is read beneath the"
+                + " cut or in a function over the objects left: only there is each object one row for the cut to"
+                + " count");
+    }
+
+    /** Whether {@code part} of a function over objects joins rows to them: it reads a to-many property, or answers many
+     *  values an object. */
+    private static boolean joinsRows(TypedSpec part) {
+        return part.anyNode(ChainNormalizer::readsMany)
+                || part instanceof TypedLambda value && value.body().getLast().info().multiplicity().isMany();
+    }
+
+    /** Whether {@code n} is a read of a to-many property. */
+    static boolean readsMany(TypedSpec n) {
+        return (n instanceof TypedPropertyAccess || n instanceof com.legend.compiler.spec.typed.TypedMilestonedAccess)
+                && n.info().multiplicity().isMany();
+    }
+
+    private static boolean cutsByTailOrInit(TypedSpec chain) {
+        return chain.anyNode(n -> Type.asClassType(n.info().type()) != null, ChainNormalizer::isTailOrInit);
+    }
+
+    private static boolean isTailOrInit(TypedSpec n) {
+        return n instanceof TypedNativeCall c && (Pure.AT_COLLECTION_TAIL.contains(c.callee().id())
+                || Pure.AT_COLLECTION_INIT.contains(c.callee().id())) && isAnExtentsChain(c.args().get(0));
+    }
+
+    private static boolean isAnExtentsChain(TypedSpec n) {
+        return Type.asClassType(n.info().type()) != null
+                && n.anyNode(k -> k instanceof com.legend.compiler.spec.typed.TypedGetAll);
+    }
+
+    private static TypedSpec withoutFirst(TypedSpec chain, ExprType info) {
+        return new TypedDrop(chain, new TypedCInteger(1L, ExprType.one(Type.Primitive.INTEGER)), info);
+    }
+
+    /** The objects of a sorted chain but the last: the first of the chain the other way round dropped, and the rest put
+     *  back in order. */
+    private static TypedSpec withoutLast(TypedSpec chain, ExprType info) {
+        TypedSpec reversed = reversed(chain);
+        List<TypedSortBy> order = order(chain);
+        if (reversed == null || order.isEmpty()) {
+            throw new com.legend.error.NotImplementedException("init() of a class's objects is supported where they are"
+                    + " sorted: in no order none of them is the last");
+        }
+        return sorted(withoutFirst(reversed, info), order, true);
+    }
+
+    /** {@code n} the other way round: sorted by each key of its order turned round. Beneath a cast or a navigation, which
+     *  keep their source's order, it is the source that is. Null where nothing sorts it. */
+    static @com.legend.base.Nullable TypedSpec reversed(TypedSpec n) {
+        List<TypedSortBy> order = order(n);
+        if (!order.isEmpty()) {
+            return sorted(n, order, false);
+        }
         return switch (n) {
-            case TypedSortBy sb -> new TypedSortBy(sb.source(), sb.key(),
-                    !sb.ascending(), sb.keyAlias(), sb.info());
             case TypedFilter f -> {
-                TypedSpec inner = flipNearestSort(f.source());
+                TypedSpec inner = reversed(f.source());
                 yield inner == null ? null
                         : f.rebuilt(inner, f.predicate(), f.info());
             }
             case TypedCast tc -> {
-                TypedSpec inner = flipNearestSort(tc.source());
+                TypedSpec inner = reversed(tc.source());
                 yield inner == null ? null : tc.withChildren(List.of(inner));
             }
-            // a navigation preserves its source's order (pure map/flatten)
             case TypedPropertyAccess pa -> {
-                TypedSpec inner = flipNearestSort(pa.source());
+                TypedSpec inner = reversed(pa.source());
                 yield inner == null ? null : pa.withChildren(List.of(inner));
             }
             default -> null;
         };
+    }
+
+    /** The sorts that order {@code n}'s objects, the deciding one first: Pure's sort is stable, so each beneath decides
+     *  among what those over it leave equal. */
+    private static List<TypedSortBy> order(TypedSpec n) {
+        List<TypedSortBy> order = new java.util.ArrayList<>();
+        TypedSpec at = n;
+        while (true) {
+            TypedSortBy sort = at instanceof TypedSortBy sb ? sb : ClassSorts.classSortOf(at);
+            if (sort != null) {
+                if (order.stream().noneMatch(s -> s.key().equals(sort.key()))) {
+                    order.add(sort);
+                }
+                at = sort.source();
+            } else if (handsItsObjectsOn(at)) {
+                at = at.children().get(0);
+            } else {
+                return order;
+            }
+        }
+    }
+
+    private static TypedSpec sorted(TypedSpec n, List<TypedSortBy> order, boolean asWritten) {
+        TypedSpec out = n;
+        for (TypedSortBy s : order.reversed()) {
+            out = new TypedSortBy(out, s.key(), s.ascending() == asWritten, s.keyAlias(), n.info());
+        }
+        return out;
     }
 
     /** {@code equal(<class-typed row read>, <tracked element reference>)}

@@ -119,6 +119,12 @@ action run here; legend-engine and legend-pure cloned and packed).
   (`//datacube:verify_app_test`, through `//datacube:app`'s `//:LICENSE`) fails its analysis with "Inconsistent filesystem
   operations" under `bazel-out/.../_javac`; the core Postgres targets run either way. The local gate's Postgres targets
   (eight: the seven `//core:*postgres*` tests and `//datacube:verify_app_test`) and `//pct:pct_postgres` all pass so.
+- **BigQuery's history loads by hand** (`//core:history_loads_bigquery_test`,
+  `//core:history_milestoned_loads_bigquery_test`) need both lines `tools/cloud-lane-credentials.sh bigquery` prints,
+  exported: the properties file, and `GOOGLE_APPLICATION_CREDENTIALS`, the key file a load signs in with as every
+  client of Google's does. The two targets take both from the shell by name, as CI's cloud job sets them. Without
+  the second they fail with "Application default credentials not found" (measured 2026-12-25: one case failed so
+  without it and passed with it exported).
 - **The action disk cache in `~/.bazelrc`.** To turn it off for the container, write `build --disk_cache=`: a `common`
   line loses to the repository's own `build --disk_cache=~/.cache/bazel-disk` (2026-10-21; it went on filling the disk).
   Deleting the cache's files while a build runs costs only upload warnings ("Multiple errors during bulk transfer");

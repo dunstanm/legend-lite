@@ -1425,8 +1425,8 @@ class MappingNormalizerTest {
         assertEquals(2, distinctCall.parameters().size(),
                 "distinct BY the listed columns — never the zero-arg raw-row form");
         ColSpecArray by = (ColSpecArray) distinctCall.parameters().get(1);
-        assertEquals(List.of("P_F"), by.colSpecs().stream().map(ColSpec::name).toList(),
-                "the only dedup key is the join slot the two reads ride");
+        assertEquals(List.of("FIRM_ID", "P_F"), by.colSpecs().stream().map(ColSpec::name).toList(),
+                "the join's key, as legend-engine is distinct by it, and the slot the two reads ride: never the unique ID");
     }
 
     @Test
@@ -2461,13 +2461,7 @@ class MappingNormalizerTest {
                         + "      legalName: T_PERSON.FIRM_NAME "
                         + "    ) Otherwise ([firm_set1]: [db::DB] @Person_Firm > @Firm_Org) "
                         + "  } "
-                        + ")",
-                // JSON-source cross-bake: sourceUrl, get, to, map, new.
-                "Class model::Raw { name: String[1]; } "
-                        + "\n###Mapping\nMapping my::M ( ) "
-                        + "\n###Runtime\nRuntime my::R { mappings: [my::M]; connections: [ "
-                        + "ModelStore: [ json: #{ JsonModelConnection { "
-                        + "class: model::Raw; url: 'data:application/json,[]'; } }# ] ]; }");
+                        + ")");
 
         Set<String> emitted = new TreeSet<>();
         for (String src : models) {
@@ -2500,7 +2494,7 @@ class MappingNormalizerTest {
         for (String marker : List.of(
                 "map", "new", "tableReference", "getAll", "filter", "joinSlot",
                 "legacyNavigate", "legacyAssocPredicate", "otherwise", "groupByComputedKeys",
-                "distinct", "if", "equal", "sum", "sourceUrl", "get", "to")) {
+                "distinct", "if", "equal", "sum")) {
             assertTrue(emitted.contains(marker),
                     () -> "expected the model corpus to emit '" + marker
                             + "'; emitted set was " + emitted);
@@ -5059,59 +5053,6 @@ class MappingNormalizerTest {
                 toOneInner(ni.first("otherName").value())).receiver()).property();
         org.junit.jupiter.api.Assertions.assertNotEquals(endSlot, otherSlot,
                 "chain [A, B] and single join A__B must resolve to different slots");
-    }
-
-    // ====================================================================
-    // JSON-source mapping  —  RelationalMapping.variantIdentity parity
-    //
-    // A Runtime's JsonModelConnection cross-bakes a sourceUrl-backed
-    // ClassMapping; each property reads the single VARIANT `data` column
-    // via to(get($row.data, 'prop'), @Type) — 2-arg get + typed `to`.
-    // ====================================================================
-
-    @Test
-    @DisplayName("jsonSourceMapping_emitsToWrappedGet")
-    void jsonSourceMapping_emitsToWrappedGet() {
-        ParsedModel parsed = com.legend.testing.Own.model(
-                "Class model::Raw { name: String[1]; } "
-                        + "\n###Mapping\nMapping my::M ( ) "
-                        + "\n###Runtime\nRuntime my::R { mappings: [my::M]; connections: [ "
-                        + "ModelStore: [ json: #{ JsonModelConnection { "
-                        + "class: model::Raw; url: 'data:application/json,[]'; } }# ] ]; }");
-        NormalizedModel normalized = normalizeViaPipeline(parsed);
-        FunctionDefinition rawFn = liftedFunctions(normalized).stream()
-                .filter(f -> f.qualifiedName().endsWith("::Raw"))
-                .findFirst().orElseThrow(() ->
-                        new AssertionError("expected a cross-baked synth fn for model::Raw"));
-
-        // Source is sourceUrl('data:...').
-        AppliedFunction mapCall = (AppliedFunction) sole(rawFn.body());
-        AppliedFunction srcCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.SOURCE_URL, srcCall.function());
-
-        // name = to(get($row.data, 'name'), @String).
-        LambdaFunction lambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(lambda.body()))
-                .parameters().get(1);
-        AppliedFunction toCall = (AppliedFunction) toOneInner(ni.first("name").value());
-        assertEquals("to", fn(toCall));
-        assertEquals(2, toCall.parameters().size());
-
-        AppliedFunction getCall = (AppliedFunction) toCall.parameters().get(0);
-        assertEquals("get", fn(getCall));
-        assertEquals(2, getCall.parameters().size(),
-                "get is the 2-arg variant accessor get(Variant, key)");
-        AppliedProperty dataRef = (AppliedProperty) getCall.parameters().get(0);
-        assertEquals("data", dataRef.property());
-        assertEquals(new Variable("row"), dataRef.receiver());
-        assertEquals("name",
-                ((com.legend.protocol.spec.CString) getCall.parameters().get(1)).value());
-
-        // Typed cast target @String, written by its full name: nothing resolves what the normalizer wrote.
-        com.legend.protocol.spec.TypeAnnotation.Named typeAnn =
-                (com.legend.protocol.spec.TypeAnnotation.Named) toCall.parameters().get(1);
-        assertEquals("meta::pure::metamodel::type::String",
-                ((com.legend.protocol.TypeExpression.NameRef) typeAnn.type()).name());
     }
 
     // ====================================================================

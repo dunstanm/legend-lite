@@ -52,6 +52,7 @@ import com.legend.compiler.spec.typed.TypedSort;
 import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import com.legend.model.RuntimeDefinition;
@@ -249,7 +250,8 @@ public final class StoreResolver {
             reserved.addAll(com.legend.compiler.spec.typed.FreeVars.lets(st));
         }
         List<TypedSpec> out = new ArrayList<>(body.size());
-        for (TypedSpec stmt00 : body) {
+        for (TypedSpec inlined : body) {
+            TypedSpec stmt00 = com.legend.compiler.spec.UserCallInliner.rowsAsTheirTables(inlined);
             TypedSpec stmt0 = stmt00 instanceof com.legend.compiler.spec.typed.TypedLet let
                     ? let.withChildren(List.of(com.legend.compiler.spec.typed.TypedSubst
                             .renameBinders(let.value(), reserved, queryScope)))
@@ -546,7 +548,7 @@ public final class StoreResolver {
                                 p.info()), context),
                         resolveNode(new TypedProject(c.args().get(1), p.columns(),
                                 p.info()), context),
-                        p.info());
+                        TypedConcatenate.Of.COLLECTIONS, p.info());
             }
             case TypedIf i -> anchoredIf(i, context);
             // size()/count() over a class extent = row count (engine
@@ -579,7 +581,7 @@ public final class StoreResolver {
                 TypedSpec b = resolveNode(new TypedMap(c.args().get(1), m.mapper(), m.info()), context);
                 // resolved sides are RELATIONS: their union is one too
                 boolean relations = Type.isRelation(a.info().type()) && Type.isRelation(b.info().type());
-                yield new TypedConcatenate(a, b, relations
+                yield new TypedConcatenate(a, b, TypedConcatenate.Of.COLLECTIONS, relations
                         ? TypedConcatenate.unionInfo(a, b, m.info().multiplicity()) : m.info());
             }
             // executed-concatenate map distribution / whole-instance terminal (ClassConcatenates)
@@ -1561,10 +1563,17 @@ public final class StoreResolver {
         return anchors.spaceOf(s) == Space.OBJECT;
     }
 
-    private TypedDistinct instanceDistinct(ClassSource cs, Pipelines.Materialized m,
-                                           TypedSpec pipeline) {
+    /** The distinct objects of {@code sorted}, which {@code before}, last first, made. The distinct goes under the
+     *  sorts by one value an object: equal objects sort alike, and SQL sorts a DISTINCT by what it shows alone. */
+    private TypedSpec instanceDistinct(ClassSource cs, Pipelines.Materialized m, TypedSpec sorted,
+                                       List<TypedSpec> before, Map<TypedSpec, Substitution.AggRead> aggReads) {
+        List<TypedSortBy> sorts = new ArrayList<>();
+        TypedSpec pipeline = unsorted(sorted, before, aggReads, sorts);
         // dedup by the MAPPED row: own columns + TO-ONE navigation slots
-        // (dedup-neutral); to-many materials multiply the row, stay out
+        // + what those sorts read (dedup-neutral); to-many materials
+        // multiply the row, stay out
+        Set<String> sortReads = new LinkedHashSet<>();
+        sorts.forEach(sb -> Pipelines.collectVarReads(sb.key(), sb.key().parameters().get(0), sortReads));
         Type.RelationType pipeRow =
                 Type.requireRelationSchema(pipeline.info().type());
         Set<String> own = new LinkedHashSet<>();
@@ -1580,18 +1589,36 @@ public final class StoreResolver {
             }
         }
         List<Type.Column> kept = pipeRow.columns().stream()
-                .filter(c -> own.contains(c.name())
+                .filter(c -> own.contains(c.name()) || sortReads.contains(c.name())
                         || slotPfx.stream().anyMatch(c.name()::startsWith))
                 .toList();
-        if (kept.isEmpty()) {
-            return new TypedDistinct(pipeline, List.of(),
-                    pipeline.info());
+        TypedSpec out = kept.isEmpty()
+                ? new TypedDistinct(pipeline, List.of(), pipeline.info())
+                : new TypedDistinct(pipeline,
+                        kept.stream().map(Type.Column::name).toList(),
+                        new ExprType(Type.relation(new Type.RelationType(kept)),
+                                pipeline.info().multiplicity()));
+        for (TypedSortBy sb : sorts.reversed()) {
+            out = new TypedSortBy(out, sb.key(), sb.ascending(), sb.keyAlias(), out.info());
         }
-        return new TypedDistinct(pipeline,
-                kept.stream().map(Type.Column::name).toList(),
-                new ExprType(Type.relation(new Type.RelationType(kept)),
-                        pipeline.info().multiplicity()));
-    
+        return out;
+    }
+
+    /** {@code rows}, which {@code before}, last first, made, without the last sorts among them by one value an object:
+     *  those go to {@code sorts}. */
+    private static TypedSpec unsorted(TypedSpec rows, List<TypedSpec> before,
+            Map<TypedSpec, Substitution.AggRead> aggReads, List<TypedSortBy> sorts) {
+        TypedSpec last = before.isEmpty() ? null : before.get(0);
+        if (last instanceof TypedFilter && rows instanceof TypedFilter f) {
+            return f.rebuilt(unsorted(f.source(), before.subList(1, before.size()), aggReads, sorts), f.predicate(),
+                    f.info());
+        }
+        if (last instanceof TypedSortBy asked && rows instanceof TypedSortBy sb
+                && !asked.key().anyNode(n -> !aggReads.containsKey(n), ChainNormalizer::readsMany)) {
+            sorts.add(sb);
+            return unsorted(sb.source(), before.subList(1, before.size()), aggReads, sorts);
+        }
+        return rows;
     }
 
     /** {@code toOne(instances)}: multiplicity coercion over a class
@@ -3382,7 +3409,7 @@ public final class StoreResolver {
                 case TypedSortBy sb -> new TypedSortBy(pipeline,
                         substitution(cs, m, assocs, assocEnds, existsSubs, aggReads, inQueryReads, false, fresh, sb.key(), context).rewriteLambda(sb.key()),
                         sb.ascending(), sb.keyAlias(), pipeline.info());
-                case TypedDistinct d -> instanceDistinct(cs, m, pipeline);
+                case TypedDistinct d -> instanceDistinct(cs, m, pipeline, ops.subList(i + 1, ops.size()), aggReads);
                 default -> throw new IllegalStateException("resolver bug: uncollected op");
             };
         }
@@ -3394,7 +3421,7 @@ public final class StoreResolver {
                             new ExprType(g.info().type(), serializedChain(top).info().multiplicity()), checkedEnvelope);
             return serializeTypeCfg == null ? env : GraphEmission.withTypeKey(
                     env, serializeTypeCfg, GraphEmission.stringPlusCallee(ctx),
-                    serializeTypeCfg.includeObjectReference() ? GraphEmission.asorPrefix(ctx, cs) : null);
+                    serializeTypeCfg.includeObjectReference() ? GraphEmission.objectReference(ctx, cs, env) : null);
         }
 
         // 4. The relation-shaping boundary: info UNCHANGED.
@@ -3425,7 +3452,8 @@ public final class StoreResolver {
             case TypedGroupBy gb -> new TypedGroupBy(base,
                     gb.keys().stream().map(k -> new TypedGroupBy.GroupKey(k.column(),
                             Optional.of(sub.apply(k.fn().orElseThrow(() ->
-                                    new NotImplementedException("class-source groupBy"
+                                    new NotImplementedException(
+                                            CatalogFeature.QUERY_GROUP_BY, "class-source groupBy"
                                             + " key '" + k.column() + "' without an"
                                             + " extraction lambda is not supported"
                                             + " yet")))))).toList(),

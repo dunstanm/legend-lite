@@ -196,8 +196,15 @@ public final class PlanJson {
      *  is refused by its version, as every older one is.
      *  65 since 2026-12-22 (docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user that day, step 2): a
      *  file's delivery may be {@code copies}, its bytes sent after a statement to a database on another machine, which a
-     *  v64 reader does not know. */
-    public static final int VERSION = 65;
+     *  v64 reader does not know.
+     *  66 since 2026-12-24 (the same page's step 2(f), a file read as its ingest's format says): a {@code csv} format
+     *  says whether it has a {@code header}, may carry the lines at its top that it leaves out ({@code skipped}) and its
+     *  {@code escape}, and may have no {@code quote}; a v65 reader would take every such file for one with a header and
+     *  a double quote.
+     *  67 since 2026-12-24 (docs/designs/2026-12-24-graph-fetch-order.md, signed by the user that day): in the typed SQL tree
+     *  a JSON array's keys are a statement's sort keys ({@code ascending}, {@code nullOrder}), no longer a {@code desc} of
+     *  their own, which a v66 reader would read as no direction. */
+    public static final int VERSION = 67;
 
     private PlanJson() {
     }
@@ -1038,7 +1045,16 @@ public final class PlanJson {
             case DataRef.Csv csv -> {
                 format.put("_type", "csv");
                 format.put("delimiter", String.valueOf(csv.delimiter()));
-                format.put("quote", String.valueOf(csv.quote()));
+                if (csv.quote() != null) {
+                    format.put("quote", String.valueOf(csv.quote()));
+                }
+                if (csv.escape() != null) {
+                    format.put("escape", String.valueOf(csv.escape()));
+                }
+                format.put("header", csv.header());
+                if (csv.skipped() > 0) {
+                    format.put("skipped", csv.skipped());
+                }
             }
             case DataRef.Statements statements -> format.put("_type", "statements");
             case DataRef.DetectedCsv detected -> format.put("_type", "detectedCsv");
@@ -1270,10 +1286,13 @@ public final class PlanJson {
         return readParameter(o);
     }
 
-    /** A data reference's declared format (decision 6): {@code csv}, its delimiter and quote one character each. */
+    /** A data reference's declared format (decision 6): {@code csv}, its delimiter, quote and escape one character
+     *  each. */
     private static DataRef.Format format(Json.Obj o) {
         return switch (o.getString("_type")) {
-            case "csv" -> new DataRef.Csv(oneChar(o.getString("delimiter")), oneChar(o.getString("quote")));
+            case "csv" -> new DataRef.Csv(oneChar(o.getString("delimiter")), o.has("quote") ? (Character) oneChar(
+                    o.getString("quote")) : null, o.has("escape") ? (Character) oneChar(o.getString("escape")) : null,
+                    o.getBool("header"), o.has("skipped") ? o.getInt("skipped") : 0);
             case "statements" -> DataRef.Statements.JSON;
             case "detectedCsv" -> DataRef.DetectedCsv.DETECTED;
             case "parquet" -> DataRef.Parquet.PARQUET;
@@ -1285,7 +1304,8 @@ public final class PlanJson {
 
     private static char oneChar(String s) {
         if (s.length() != 1) {
-            throw new IllegalArgumentException("a CSV format's delimiter and quote are one character each: '" + s + "'");
+            throw new IllegalArgumentException("a CSV format's delimiter, quote and escape are one character each: '" + s
+                    + "'");
         }
         return s.charAt(0);
     }

@@ -196,6 +196,32 @@ final class AssociationSynthesis {
                 && (goal == null || goal.className().equals(target) && view.isRootOrSole(goal));
     }
 
+    /** The columns of {@code mainTable} that the joins of the association lines written from {@code set} start from.
+     *  A line of an association's mapping is its source set's line, so a {@code ~distinct} set is distinct by them. */
+    static Set<String> keysFrom(ClassMapping.Relational set, String mainTable, ResolvedMapping view,
+            ModelBuilder model) {
+        Set<String> keys = new java.util.LinkedHashSet<>();
+        String id = ResolvedMapping.idOf(set);
+        for (LegacyMappingDefinition mapping : view.closure()) {
+            for (AssociationMapping am : mapping.associationMappings()) {
+                if (!(am instanceof AssociationMapping.Relational rel)) {
+                    continue;
+                }
+                AssociationDefinition ad = associationOf(rel, model);
+                for (AssociationPropertyMapping line : rel.propertyMappings()) {
+                    if (line.body() instanceof PropertyMapping.Join join && !join.joins().isEmpty()
+                            && id.equals(sourceId(view, ad, line))) {
+                        JoinChainElement hop = join.joins().get(0);
+                        model.findJoin(hop.databaseName() != null ? hop.databaseName() : join.database(),
+                                hop.joinName()).ifPresent(jd ->
+                                        JoinChainEmission.collectColumnsOf(mainTable, jd.operation(), keys));
+                    }
+                }
+            }
+        }
+        return keys;
+    }
+
     /** The id of the set {@code line} is written from: the one it names, else its class's of the default id (both
      *  upstreams' rule), else, where the mapping has none, its class's root. Null for a class with none. */
     static @com.legend.base.Nullable String sourceId(ResolvedMapping view, AssociationDefinition ad,
@@ -265,7 +291,7 @@ final class AssociationSynthesis {
         return switch (set) {
             case ClassMapping.Relational r -> new ClassMapping.Relational(r.className(), r.setId(), r.extendsSetId(),
                     root, r.mainTable(), r.filter(), r.distinct(), r.groupBy(), r.primaryKey(), r.propertyMappings(),
-                    r.sourceUrl(), r.propertyTargetSets(), r.aggregation());
+                    r.propertyTargetSets(), r.aggregation());
             case ClassMapping.Pure p -> new ClassMapping.Pure(p.className(), p.setId(), p.extendsSetId(), root,
                     p.sourceClass(), p.filter(), p.propertyBindings(), p.aggregateViews());
             case ClassMapping.Union u -> new ClassMapping.Union(u.className(), u.setId(), u.extendsSetId(), root,
@@ -351,8 +377,7 @@ final class AssociationSynthesis {
         return new ClassMapping.Relational(
                 rcm.className(), rcm.setId(), rcm.extendsSetId(), rcm.root(),
                 rcm.mainTable(), rcm.filter(), rcm.distinct(), rcm.groupBy(),
-                rcm.primaryKey(), pms, rcm.sourceUrl(),
-                rcm.propertyTargetSets(), rcm.aggregation());
+                rcm.primaryKey(), pms, rcm.propertyTargetSets(), rcm.aggregation());
     }
 
 

@@ -207,14 +207,14 @@ public final class ClassSources {
      * its tree's qualified properties off the objects the mapping made, in the audience's own Java. */
     CompiledFunction compileSynthFn(String fqn) {
         CompiledFunction cf = compiled(fqn);
-        return outside.transforms() && !composedClasses.isEmpty() ? stamped(cf) : cf;
+        return rowsAsTheirTables(outside.transforms() && !composedClasses.isEmpty() ? stamped(cf) : cf);
     }
 
     /** The compiled body of a class constraint's function, for a checked graph fetch: stamped where this resolution
      *  stamps constraints. */
     CompiledFunction compileConstraintFn(String fqn) {
         CompiledFunction cf = compiled(fqn);
-        return outside.constraints() ? stamped(cf) : cf;
+        return rowsAsTheirTables(outside.constraints() ? stamped(cf) : cf);
     }
 
     private CompiledFunction compiled(String fqn) {
@@ -228,11 +228,18 @@ public final class ClassSources {
     }
 
     /** {@code fn}, a mapping's or a class's, compiled and brought into the statement: each data product's access point
-     *  it reads served and inlined, as the statement's own are, before anything reads its shape. */
+     *  it reads served and inlined, and each call that picks the one value of a table answered by the table, as the
+     *  statement's own are, before anything reads its shape. */
     private CompiledFunction broughtIn(TypedFunction fn) {
         CompiledFunction cf = specs.compile(fn);
-        return served == null ? cf
-                : new CompiledFunction(cf.signature(), cf.body().stream().map(this::accessPointsInlined).toList());
+        return new CompiledFunction(cf.signature(), cf.body().stream()
+                .map(n -> served == null ? n : accessPointsInlined(n))
+                .map(com.legend.compiler.spec.UserCallInliner::tablesPicked).toList());
+    }
+
+    private static CompiledFunction rowsAsTheirTables(CompiledFunction cf) {
+        return new CompiledFunction(cf.signature(), cf.body().stream()
+                .map(com.legend.compiler.spec.UserCallInliner::rowsAsTheirTables).toList());
     }
 
     private TypedSpec accessPointsInlined(TypedSpec n) {
@@ -849,7 +856,7 @@ public final class ClassSources {
                         c.name(), new ExprType(c.type(), c.multiplicity()));
             }
         }
-        throw new NotImplementedException("a whole-source child route needs the frame"
+        throw new NotImplementedException(CatalogFeature.M2M_NESTED_SET, "a whole-source child route needs the frame"
                 + " ordinal, which this row does not carry (columns "
                 + row.columns().stream().map(Type.Column::name).toList()
                 + ") — only JSON-frame-backed Pure members carry per-member children yet");
@@ -1002,14 +1009,6 @@ public final class ClassSources {
                 .findFirst().map(com.legend.model.JsonModelConnection::url).orElse(null);
     }
 
-    /** Whether the set of {@code classFqn} in {@code mappingFqn} is the one the normalizer made for the JSON connection
-     *  of {@code url}. */
-    private boolean readsJson(String mappingFqn, String classFqn, String url) {
-        return findBinding(ctx.findMapping(mappingFqn).orElseThrow(), classFqn, new LinkedHashSet<>())
-                instanceof MappingDefinition.ClassBinding.Relational set
-                && set.source() instanceof MappingDefinition.RelationalSource.Json json && json.url().equals(url);
-    }
-
     /** The mappings {@code context}'s model store is a chain of: those the query or its runtime value carries, or
      *  those the declared runtime binds where neither says. */
     private List<String> chainOf(StoreResolver.Context context) {
@@ -1044,7 +1043,7 @@ public final class ClassSources {
             // payload's data: source relation — the class declaration is the
             // schema.
             String jsonUrl = jsonConnection(classFqn, context);
-            if (jsonUrl != null) {
+            if (jsonUrl != null && withheld(List.of(mappingFqn), classFqn).isEmpty()) {
                 return JsonSourceFrame.frame(ctx, mappingFqn, classFqn,
                         jsonUrl, context);
             }
@@ -1052,16 +1051,6 @@ public final class ClassSources {
             throw Withheld.refusing(new MappingResolutionException("class '" + classFqn
                     + "' is not mapped in mapping '" + mappingFqn + "'"
                     + (withheld == null ? "" : " (" + withheld.reason() + ")"), classFqn), withheld);
-        }
-
-        // the set the normalizer made of a runtime's JSON connection holds that runtime's document: another one the
-        // context gives the class is read in its place
-        if (binding instanceof MappingDefinition.ClassBinding.Relational set
-                && set.source() instanceof MappingDefinition.RelationalSource.Json made) {
-            String jsonUrl = jsonConnection(classFqn, context);
-            if (jsonUrl != null && !jsonUrl.equals(made.url())) {
-                return JsonSourceFrame.frame(ctx, mappingFqn, classFqn, jsonUrl, context);
-            }
         }
 
         // an OPERATION with several arms: the binding's FACT names them (the
@@ -1074,7 +1063,7 @@ public final class ClassSources {
             return stacks.build(mappingFqn, classFqn, mapping, op, context);
         }
 
-        CompiledFunction cf = broughtIn(realizing(binding));
+        CompiledFunction cf = rowsAsTheirTables(broughtIn(realizing(binding)));
 
         // The terminal contract: a single-statement body whose last statement
         // is map(pipeline, row | ^Class(...)). Anything else is a normalizer
@@ -1306,7 +1295,7 @@ public final class ClassSources {
                 cur = f.source();
                 continue;
             }
-            throw new NotImplementedException("model-to-model pipeline of '"
+            throw new NotImplementedException(CatalogFeature.M2M_TRANSFORM, "model-to-model pipeline of '"
                     + classFqn + "' in '" + mappingFqn + "' carries a "
                     + cur.getClass().getSimpleName() + " between the source"
                     + " extent and the constructor — not supported yet (H5c)");
@@ -1320,15 +1309,13 @@ public final class ClassSources {
         String jsonUrl = jsonConnection(srcType.fqn(), context);
         if (value != null) {
             if (!ctx.isSubtype(value.classFqn(), srcType.fqn())) {
-                throw new NotImplementedException("a value of '" + value.classFqn() + "' handed on to a set of '"
+                throw new NotImplementedException(CatalogFeature.M2M_COMPLEX_PROPERTY, "a value of '" + value.classFqn() + "' handed on to a set of '"
                         + classFqn + "' that maps from '" + srcType.fqn() + "' in '" + mappingFqn
                         + "' — cross-source children are not supported yet");
             }
             inner = value;
         } else if (jsonUrl == null) {
             inner = get(sourceMapping(srcType.fqn(), mappingFqn, selfSourced, context), srcType.fqn(), context);
-        } else if (!selfSourced && readsJson(mappingFqn, srcType.fqn(), jsonUrl)) {
-            inner = get(mappingFqn, srcType.fqn(), context);
         } else {
             // the source class's JsonModelConnection gives it (TradeLinkage
             // cross-store golden), before any mapping's set of the class: the
@@ -1356,7 +1343,16 @@ public final class ClassSources {
                     composedPipeline.info(), TypedFilter.Stamp.NONE /* composed pipeline body */);
         }
         Map<String, TypedSpec> composed = new LinkedHashMap<>();
+        List<String> mappedAgain = binding instanceof MappingDefinition.ClassBinding.Pure set
+                ? set.mappedAgain() : List.of();
         for (Map.Entry<String, TypedSpec> e : ctor.properties().entrySet()) {
+            if (mappedAgain.contains(e.getKey())) {
+                composed.put(e.getKey(), new TypedRefusal(e.getKey(), classFqn, new NotImplementedException(
+                        CatalogFeature.M2M_TRANSFORM,
+                        "its model-to-model set in '" + mappingFqn + "' maps it by more than one line, whose values"
+                                + " together are the property's"), e.getValue().info()));
+                continue;
+            }
             if (readsUnmapped(e.getValue(), srcVar, inner)) {
                 continue;   // as unmapped as the property it passes on
             }
@@ -1993,36 +1989,39 @@ public final class ClassSources {
                 .filter(m -> !m.equals(exclude) && binds(m, classFqn))
                 .toList();
         if (binders.size() != 1) {
-            // a poisoned class mapping (per-class normalization failure)
-            // explains a ZERO-binder miss — surface the recorded reason,
-            // walking includes (the poisoned set may live in an included
-            // mapping). A 2-binder error is ambiguity, not poisoning.
-            StringBuilder why = new StringBuilder();
-            @com.legend.base.Nullable Withheld first = null;
-            if (binders.isEmpty()) {
-                java.util.Set<String> seen = new java.util.LinkedHashSet<>();
-                java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(rt.mappings());
-                while (!queue.isEmpty()) {
-                    String m = queue.poll();
-                    if (!seen.add(m)) {
-                        continue;
-                    }
-                    @com.legend.base.Nullable Withheld withheld = ctx.mappingPoison(m, classFqn).orElse(null);
-                    if (withheld != null) {
-                        why.append("; '").append(m).append("' failed to normalize this class: ")
-                                .append(withheld.reason());
-                        first = first == null ? withheld : first;
-                    }
-                    ctx.findMapping(m).ifPresent(def -> def.includes().forEach(inc ->
-                            queue.add(inc.mappingPath())));
-                }
+            // A 2-binder error is ambiguity, not poisoning.
+            java.util.Map<String, Withheld> withheld = binders.isEmpty() ? withheld(rt.mappings(), classFqn)
+                    : java.util.Map.of();
+            if (binders.isEmpty() && withheld.isEmpty() && !rt.mappings().isEmpty()
+                    && jsonConnection(classFqn, context) != null) {
+                return rt.mappings().get(0);   // the runtime gives the class itself, whichever mapping is asked
             }
+            StringBuilder why = new StringBuilder();
+            withheld.forEach((mapping, by) -> why.append("; '").append(mapping)
+                    .append("' failed to normalize this class: ").append(by.reason()));
             throw Withheld.refusing(new MappingResolutionException("runtime '" + runtimeFqn
                     + "' has " + binders.size() + " mappings binding class '"
                     + classFqn + "' (of " + rt.mappings().size()
                     + " candidates); class-query dispatch needs exactly one" + why,
-                    classFqn), first);
+                    classFqn), withheld.values().stream().findFirst().orElse(null));
         }
         return binders.get(0);
+    }
+
+    /** Why {@code classFqn}'s set in {@code mappings}, or in a mapping they include, failed to build (a tolerant
+     *  build's record), by mapping; empty where none did. */
+    private java.util.Map<String, Withheld> withheld(List<String> mappings, String classFqn) {
+        java.util.Map<String, Withheld> out = new LinkedHashMap<>();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(mappings);
+        while (!queue.isEmpty()) {
+            String m = queue.poll();
+            if (!seen.add(m)) {
+                continue;
+            }
+            ctx.mappingPoison(m, classFqn).ifPresent(by -> out.put(m, by));
+            ctx.findMapping(m).ifPresent(def -> def.includes().forEach(inc -> queue.add(inc.mappingPath())));
+        }
+        return out;
     }
 }

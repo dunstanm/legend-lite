@@ -476,6 +476,26 @@ class LiteV1PlanningTest {
     }
 
     @Test
+    @DisplayName("query/run in JSON that fails once its answer began ends with its status, failed, as its last field, and"
+            + " no last brace; one whose host still holds the body writes no ending into it")
+    void aJsonAnswerThatFailsEndsSayingSo() throws Exception {
+        String rows = run("query/run", request("model", PARTY, "query", lambdaOf(SINCE), "runtime", RUNTIME,
+                "params", request("since", "2020-01-01"), "format", "json")).json();
+        String soFar = rows.substring(0, rows.length() - "]}".length());
+        java.io.ByteArrayOutputStream sent = new java.io.ByteArrayOutputStream();
+        LiteV1Api.Answer failed = LiteV1Api.route(LiteV1Planning.API + "query/run", since("json"), failsLate(),
+                LiteV1Api.Models.COMPILED, writingTo(sent, true));
+        assertEquals(422, failed.status(), failed.json());
+        assertEquals(soFar + "],\"status\":{\"end\":\"failed\",\"rows\":2,\"error\":" + failed.json() + "}",
+                sent.toString(StandardCharsets.UTF_8));
+        java.io.ByteArrayOutputStream held = new java.io.ByteArrayOutputStream();
+        LiteV1Api.Answer refused = LiteV1Api.route(LiteV1Planning.API + "query/run", since("json"), failsLate(),
+                LiteV1Api.Models.COMPILED, writingTo(held, false));
+        assertEquals(422, refused.status(), refused.json());
+        assertEquals(soFar, held.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
     @DisplayName("query/run in Arrow that fails while its host still holds the body writes no ending into it")
     void anArrowAnswerThatFailsWhileHeldWritesNoEnding() throws Exception {
         // the audit of PR #300, S1 (2026-12-15): the host answers the refusal whole while none of the body has gone,
@@ -512,8 +532,12 @@ class LiteV1PlanningTest {
     }
 
     private static String arrowSince() {
+        return since("arrow");
+    }
+
+    private static String since(String format) {
         return Json.toCompact(request("model", PARTY, "query", lambdaOf(SINCE), "runtime", RUNTIME,
-                "params", request("since", "2020-01-01"), "format", "arrow"));
+                "params", request("since", "2020-01-01"), "format", format));
     }
 
     /** The product's run, its answer failing after its first batch was written (as a database's error that arrives

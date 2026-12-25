@@ -50,6 +50,9 @@ class CodeShapeGuardrailTest {
      * memo cache. Everything else must be final or become part of an
      * explicit frame object. */
     private static final Set<String> MUTABLE_FIELD_ALLOWLIST = Set.of(
+            // 2026-12-24 (the Java class generator, PR #482): the indentation of the line being written, one Src a
+            // generated file, which nothing reads once the file's text is answered
+            "Src.depth",
             // 2026-12-20 (the function tables answered when asked, docs/records/compiler-perf-2026-12-19): LAZY, as
             // PureModelContext.declarations below: a model's table answered when asked (each table's Asked kind) builds
             // its whole table from its own inputs the first time a whole view is asked of it (ids, size, duplicates;
@@ -125,6 +128,15 @@ class CodeShapeGuardrailTest {
             // 2026-12-23 (the same page's "On Snowflake"): a large file is sent in parts by several threads, and the one that
             // stops them all closes the parts, set once; one instance a file sent
             "CsvParts.closed",
+            // 2026-12-24, the same page's step 2(f) (a file read as its ingest's format says): the check of a CSV file's
+            // bytes as they pass, until now a class nested in the Postgres driver's own (which this scan does not read),
+            // now core's, since a file with an escape character is checked for every database: where in a value and on
+            // which line the stream is, how much of a line that could end the file it has seen, how many of the lines
+            // left out at its top are still to come, whether the last byte of one was a carriage return, and how much
+            // of a byte-order mark the file's first bytes are (the pull request's review: such a line, and that mark,
+            // are checked by rules of their own); one instance a file read, a stream's own position
+            "CsvAsWritten.in", "CsvAsWritten.line", "CsvAsWritten.end", "CsvAsWritten.top", "CsvAsWritten.returned",
+            "CsvAsWritten.mark", "CsvAsWritten.marked",
             // 2026-12-14, the serving path's step 8 (PR #276): the same two facts in JdbcStatements' twin over DuckDB's
             // C library, learned at check as they are there
             "DuckDbStatements.driver", "DuckDbStatements.declared",
@@ -187,6 +199,10 @@ class CodeShapeGuardrailTest {
             // carry a second render of its chain, computed on the first
             // read and kept — set once, never reassigned after
             "LazyRows.computed",
+            // a LAZY value (2026-12-24, the mapping compile's step 2, docs/designs/2026-12-23-mapping-compile.md): a
+            // set's record read as its function's body written as Pure writes that Pure on the first read and keeps
+            // it -- set once, under the record's own lock, never reassigned after; LazyRows.computed's shape
+            "SetBody.written",
             // a session's write mark (2026-10-29, the result boundary program's track B, B1b): set when a writing
             // statement is about to run on the session, cleared when its seeds are re-established; the same
             // lifecycle as the session's connection (SessionState lives in a weak map keyed by it). The body
@@ -222,6 +238,14 @@ class CodeShapeGuardrailTest {
             // stream announced them, and the cursor of what it has written (the first row's comma, the row count, a
             // graph fetch's first object) -- scoped to one result's stream, as the batcher's
             "CsvWriter.columns", "JsonRowsWriter.columns", "JsonRowsWriter.first", "PureV1Writer.columns",
+            // + 2026-12-14 (the serving path's step 5, the owner's ruling of 2026-12-09 on #165, one streaming mode for
+            // every answer): lite's typed rows streamed, query/run's JSON answer -- its columns as the run announced
+            // them, scoped to one answer's stream as the other writers' columns are (PROPOSED, awaiting the owner's
+            // word)
+            "TypedRowsWriter.columns",
+            // + 2026-12-25 (the serving path's step 7, D15, its JSON half): whether the run has told the rows' end, so a
+            // run that fails closes them only where they are open -- scoped to one answer's stream, as its columns are
+            "TypedRowsWriter.ended",
             // the Arrow writer's encoders, one per column, made when the columns are announced and read per batch
             // (track A, 2026-10-29): the sink protocol's state, as the other writers' columns are
             "ArrowWriter.encoders",
@@ -464,6 +488,10 @@ class CodeShapeGuardrailTest {
             // 2026-11-16 (phase D's Phase 2, raises as SITES: the same field, now the statement's numbered raise
             // sites rather than its kinds; no new entry)
             "AnsiSqlRenderer.raiseSites",
+            // 2026-12-24 (docs/designs/2026-12-23-access-points-as-views.md): what a view's or a function's text is
+            // written with -- its arguments and its raises' words -- set by keptText and cleared when it returns,
+            // raiseSites' lifecycle: one render at a time per dialect
+            "AnsiSqlRenderer.kept",
             // 2026-11-16 (W8 of docs/records/d-plan-2026-11-16.md): the edge's engine receiver's writer, made when it is
             // told the answer before any column (ResultSink.answers) and read after; one answer each
             // (EngineAnswers.execution: gone 2026-12-03, census C35 -- the execution is the answer's, result.Answer)
@@ -481,11 +509,27 @@ class CodeShapeGuardrailTest {
             // 2026-12-13 (the serving path's step 7, D15): LiteV1Planning.writer became LiteV1Planning.opened, the
             // body and its writer together, which the answer's status is written onto after the stream
             "LiteV1Planning.opened", "LegendHttpServer.body", "LegendHttpServer.count", "LegendHttpServer.raw",
-            "LiteV1Api.contentType", "LiteV1Api.headers",
+            // 2026-12-14 (the serving path's step 5): a held whole answer's media type, headers and whether its body is
+            // text, once opened, one record (LiteV1Api.Buffered.Opened) -- "LiteV1Api.contentType" and
+            // "LiteV1Api.headers", P0's two entries for the same state, gone with it (two entries out, one in;
+            // PROPOSED, awaiting the owner's word)
+            "LiteV1Api.opened",
             // 2026-12-13 (the serving path's step 7, D15: every answer ends by saying whether it is whole): query/run's
             // Arrow receiver's rows written and how far its stream went, the status written after the stream from
             // them once the run ends or fails; one answer each, as the writer is
             "LiteV1Planning.rows", "LiteV1Planning.stage",
+            // + 2026-12-14 (the serving path's step 5, docs/designs/2026-12-11-serving-path.md, kept by the design of
+            // record since 2026-12-15, docs/designs/2026-12-14-serving-path-end-to-end.md; the owner's-eye review
+            // of #259, 2026-12-12): query/run's JSON receiver's writer, made when the run tells the answer and the
+            // response is opened (LiteV1Planning.TypedRows; until step 7 renamed P0's entry to LiteV1Planning.opened,
+            // 2026-12-13, it rode that entry, which keyed ShapedArrow's writer); its record that the run told its
+            // answer's end, so a run that returns without it is refused as the answer built whole refused it; the
+            // text writer the server's response handed out, flushed before the body ends (LegendHttpServer.Streamed).
+            // One answer each, as the entries above. PROPOSED, awaiting the owner's word
+            "LiteV1Planning.writer", "LiteV1Planning.ended", "LegendHttpServer.text",
+            // + 2026-12-25 (the serving path's step 7, D15, its JSON half): whether query/run's JSON receiver wrote the
+            // answer's last brace, after which a failure writes nothing; one answer each, as ShapedArrow's stage is
+            "LiteV1Planning.said",
             // 2026-10-17 (docs/MONGODB_PLAN_2026_10_16.md §5.1): the MongoDb pipeline writer's stage counter -- Stages
             // IS the frame object, one per pipeline level, scoped to one render() as the renderer's cursor is: it
             // puts the comma before every stage but the first

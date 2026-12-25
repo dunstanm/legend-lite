@@ -152,6 +152,12 @@ public interface ModelContext extends StoreLookups {
     Optional<com.legend.model.RuntimeDefinition> findRuntime(
             @com.legend.base.Nullable String fqn);
 
+    /** The execution environment for {@code fqn}, if present &mdash; the mapping and runtime a
+     *  {@code ->from(environment->get(key))} names by key. */
+    default Optional<com.legend.model.ExecutionEnvironmentDefinition> findExecutionEnvironment(String fqn) {
+        return Optional.empty();
+    }
+
     /** The {@code ###Data} element for {@code fqn}, if present &mdash; what a
      *  test suite's {@code Reference #{ path }#} names. */
     default Optional<com.legend.model.DataDefinition> findData(String fqn) {
@@ -162,6 +168,19 @@ public interface ModelContext extends StoreLookups {
      *  ({@code include Ingest}); what an ingest's plans land a table's rows by ({@code planner.IngestPlanner}). */
     default Optional<com.legend.model.IngestDefinition> findIngest(String fqn) {
         return Optional.empty();
+    }
+
+    /** Whether {@code dataset}, an ingest's, is a materialized view ({@code IngestDefinition.isView}). */
+    default boolean isView(com.legend.protocol.Protocol.PIngestDataset dataset) {
+        return com.legend.model.IngestDefinition.isView(dataset, read -> ingestMakes(read.database(), read.name()));
+    }
+
+    /** The materialized view a read of {@code table} ({@code VIEW}, or {@code SCHEMA.VIEW}) of {@code database} names:
+     *  the dataset of the store that has the name ({@code StoreLookups.findDatasetOwner}, the one order a name is looked
+     *  up in), where that is an ingest's view. The model keeps no table for a view, whose columns are its function's. */
+    default Optional<com.legend.model.IngestDefinition.View> findIngestView(String database, String table) {
+        return findDatasetOwner(database, table).flatMap(this::findIngest).flatMap(ingest -> ingest.dataset(table)
+                .filter(this::isView).map(d -> new com.legend.model.IngestDefinition.View(ingest, d)));
     }
 
     /** The {@code ###Lakehouse} deployment for {@code fqn}, if present &mdash; what an environment lands, from where,
@@ -258,6 +277,11 @@ public interface ModelContext extends StoreLookups {
      *  enters with its connections, made where the door makes its model -- never a planner's parameter). */
     ModelContext withConnectionData(com.legend.model.ConnectionData data);
 
+    /** This context, its deployment {@code deployment} read as keeping history alone: a query on it then runs on its
+     *  history target, whatever live one it has ({@code Compiler.executesOn}). A view, as
+     *  {@link #withConnectionData}'s. */
+    ModelContext onHistoryOf(String deployment);
+
     /** Whether {@code fqn} names a MODEL-store connection (Json/Xml/
      *  ModelChain) — defined, but carrying no database type, so dialect
      *  selection skips rather than refuses it. No default: a context that
@@ -294,6 +318,30 @@ public interface ModelContext extends StoreLookups {
      * declaration wins.
      */
     Optional<Property> findProperty(String classFqn, String name);
+
+    /** The stored properties an object of {@code classFqn} has (no association ends), the class's own and then its
+     *  supertypes': of one name, the one {@link #findProperty} answers. */
+    default List<Property.Stored> storedProperties(String classFqn) {
+        List<Property.Stored> out = new java.util.ArrayList<>();
+        java.util.Set<String> names = new java.util.HashSet<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        java.util.Deque<String> work = new java.util.ArrayDeque<>(List.of(classFqn));
+        while (!work.isEmpty()) {
+            String fqn = work.remove();
+            TypedClass declaring = seen.add(fqn) ? findClass(fqn).orElse(null) : null;
+            if (declaring == null) {
+                continue;
+            }
+            for (Property p : declaring.properties()) {
+                if (names.add(p.name())
+                        && findProperty(classFqn, p.name()).orElseThrow() instanceof Property.Stored stored) {
+                    out.add(stored);
+                }
+            }
+            work.addAll(declaring.superClassFqns());
+        }
+        return out;
+    }
 
     /**
      * The relational table {@code name} of database {@code dbFqn} as a reference to it is typed ({@link TypedTable}):

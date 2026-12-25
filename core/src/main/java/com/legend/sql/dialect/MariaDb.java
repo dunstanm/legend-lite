@@ -2037,7 +2037,7 @@ public class MariaDb extends AnsiSqlRenderer {
             case FLOAT_TO_TEXT -> floatToText(writer, c.args().get(0));
             // a Float's full-precision text: the database's own CAST AS CHAR (its shortest digits), never laid out
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "CHAR");
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT, ERF ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF ->
                     throw expandedFirst(c);
             // NULL-skipping, as DuckDB's (MariaDB's GREATEST/LEAST are NULL for any NULL argument)
             case GREATEST -> writer.piece(nullSkipping("GREATEST", a));
@@ -3579,8 +3579,7 @@ public class MariaDb extends AnsiSqlRenderer {
      *  NULL, measured). */
     @Override
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
-        SqlWriter.Piece order = j.orderKeys().isEmpty() ? null : v -> v.join(j.orderKeys(), ", ",
-                (w, k) -> w.piece(elementSortOf(x -> x.expr(k.expr(), 0), !k.desc())));
+        SqlWriter.Piece order = j.orderKeys().isEmpty() ? null : v -> v.join(j.orderKeys(), ", ", this::orderKey);
         return writer.append("coalesce(").piece(arrayAgg(false, json(j.value()), order, false))
                 .append(", JSON_ARRAY())");
     }

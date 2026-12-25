@@ -28,7 +28,7 @@ public final class StoreCompiler {
 
     /** {@code table} as a reference to it is typed. Declaration order throughout: a typed reference prints these
      *  facts, and an id hashes the print. */
-    static TypedTable table(DatabaseDefinition.TableDefinition table) {
+    public static TypedTable table(DatabaseDefinition.TableDefinition table) {
         Type.RelationType rows = tableSchema(table);
         java.util.Set<String> quoted = new java.util.LinkedHashSet<>();
         java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> stored = new java.util.LinkedHashMap<>();
