@@ -146,6 +146,9 @@ final class NavMaterializer {
         Set<List<String>> diverted = elementDivertedTails(t, tails, headId,
                 tNavSteps, elementReroutes);
         Map<String, List<String>> embPathByAlias = new LinkedHashMap<>();
+        final TemporalContext slotCtx = temporal.behind(prefix, targetClassFqn);
+        List<List<String>> own = tails.stream().filter(tail -> !tail.isEmpty() && !diverted.contains(tail)).toList();
+        tDemand.addAll(JoinDates.tablesOf(temporal, t, prefix, slotCtx, own).keySet());
         for (List<String> tail : tails) {
             if (tail.isEmpty() || diverted.contains(tail)) {
                 continue;
@@ -163,16 +166,17 @@ final class NavMaterializer {
             // gains an embedded node (embPathByAlias) for the walk
             EmbeddedDrill ed = drillEmbedded(t, tail);
             List<String> slotTail = ed != null ? ed.tail() : tail;
+            String owner = prefix;
             if (ed != null) {
                 b = ed.binding();
+                owner = prefix + "." + String.join(".", ed.embPath());
                 String edAlias = InnerDemand.navSlotAlias(b, t.rowVar(), tNavSteps.keySet());
                 if (edAlias != null) {
-                    embPathByAlias.putIfAbsent(edAlias, ed.embPath());
+                    requireOneDate(prefix, embPathByAlias.putIfAbsent(edAlias, ed.embPath()), ed.embPath());
                 }
             }
-            CorrelatedSubselects.collectAliasReads(b, t.rowVar(), tSlots, tDemand);
-            demandSlotSubTail(temporal, t, slotTail, b, tSlots,
-                    tNavSteps, tDemand, tNavs, subTails, chainPrefix, hopCtx);
+            demandSlotSubTail(temporal, t, slotTail, b, tSlots, tNavSteps, tDemand, tNavs, subTails, owner,
+                    ed == null ? hopCtx : temporal.handedDown(owner + "." + slotTail.get(0)));
         }
         for (TypedLambda sp : parkedPreds) {
             for (TypedSpec sb : sp.body()) {
@@ -189,7 +193,6 @@ final class NavMaterializer {
         // expected 4, got 11). The stripped-slot backstop keeps these
         // LOUD until the JoinType threading rung lands.
         tDemand = Pipelines.closeOverConditions(t.pipeline(), tDemand);
-        final TemporalContext slotCtx = hopCtx;
         final Map<String, String> midByAlias = new LinkedHashMap<>();
         // SECOND head identities on one physical sub-slot — extracted at
         // the numbered seam (CodeShapeGuardrailTest)
@@ -197,6 +200,10 @@ final class NavMaterializer {
         Map<String, List<List<String>>> extraSubTails = new LinkedHashMap<>();
         collectExtraSubIdentities(t, tails, diverted, tNavSteps, midByAlias,
                 extraSubHeads, extraSubTails);
+        // each hop's path from this target's row, through the objects embedded in it
+        final Map<String, String> hopByAlias = new LinkedHashMap<>();
+        midByAlias.forEach((alias, property) -> hopByAlias.put(alias, embPathByAlias.containsKey(alias)
+                ? String.join(".", embPathByAlias.get(alias)) + "." + property : property));
         final Map<String, NavMat> subMats = new LinkedHashMap<>();
         final Map<String, String> subClsByAlias = new LinkedHashMap<>();
         // #70 PROJECTION-position composite (the JoinIsolationDeeper
@@ -235,9 +242,11 @@ final class NavMaterializer {
             }
             TypedSpec sub0 = subPipeFor(temporal, t, na, ng.classFqn(),
                     subTails, midByAlias, subMats,
-                    subClsByAlias, chainPrefix, hopCtx);
+                    subClsByAlias, prefix, hopByAlias, hopCtx);
             CorrelatedSubselects.CompositeChain cc =
-                    corrSubs.compositeChainTarget(t, st.predicate(), java.util.Objects.requireNonNull(sub0));
+                    corrSubs.compositeChainTarget(t, st.predicate(), java.util.Objects.requireNonNull(sub0),
+                            JoinDates.between(temporal, t, prefix, slotCtx, hopByAlias.getOrDefault(na, na),
+                                    ng.classFqn()));
             if (cc == null) {
                 // composite not applicable: the flat sibling-reading
                 // predicate stands. NOT walled (audit 23 B6 probe): the
@@ -265,7 +274,7 @@ final class NavMaterializer {
         Pipelines.Materialized matM = Pipelines.materialize(
                 pfm, tDemand, tNavs,
                 targetClassFqn, subHopResolver(temporal, t, subTails,
-                        midByAlias, subMats, subClsByAlias, chainPrefix, hopCtx,
+                        midByAlias, subMats, subClsByAlias, prefix, hopByAlias, hopCtx,
                         compositeByAlias));
         Map<String, Substitution.SubNav> subTree = new LinkedHashMap<>();
         for (var sm : subMats.entrySet()) {
@@ -287,15 +296,15 @@ final class NavMaterializer {
                 putUnderEmbedded(subTree, t.bindings(), t.rowVar(), embPath, prop, sn);
             }
         }
-        TypedSpec pipe = stampSlotTargets(temporal, t, matM, slotCtx,
-                chainPrefix);
+        TypedSpec pipe = temporal.filterMilestonedJoinTargets(matM.pipeline(),
+                JoinDates.of(temporal, t, prefix, slotCtx, own, hopByAlias, matM.slotPrefixes()));
         pipe = foldAssocSubs(temporal, t, pipe, subTree, assocSubLeaves,
                 assocSubTails, chainPrefix);
         pipe = foldExtraSubIdentities(temporal, t, pipe, subTree,
                 extraSubHeads, extraSubTails, tNavSteps, chainPrefix, hopCtx);
         pipe = foldProjectionCopies(temporal, t, pipe, subTree,
                 subMats, midByAlias, matM, subClsByAlias, subTails,
-                tNavSteps, chainPrefix, hopCtx, splitChains);
+                tNavSteps, prefix, hopByAlias, hopCtx, splitChains);
         pipe = foldElementReroutes(temporal, t, pipe, subTree,
                 elementReroutes, tNavSteps, prefix, hopCtx);
         return new NavMat(pipe, matM.slotPrefixes(), matM.stripped(), subTree);
@@ -483,9 +492,7 @@ final class NavMaterializer {
             ClassSource target = sources.navTarget(t, targetCls, nav, head);
             NavMat mat = navTargetMaterialized(temporal, target, targetCls,
                     tails, subChain, hopCtx);
-            TypedSpec tPipe = temporal.temporalTargetPipe(t, target, subChain,
-                    temporal.applyJoinTemporalFilters(mat.pipeline(), target,
-                            Map.of()));
+            TypedSpec tPipe = temporal.temporalTargetPipe(t, target, subChain, mat.pipeline());
             tPipe = synthetics.applyToPipe(head, tPipe, (p, pred) ->
                     CorrelatedSubselects.predFilteredPipe(p, target,
                             mat.slotPrefixes(), mat.subNavs(), pred));
@@ -541,21 +548,6 @@ final class NavMaterializer {
     }
 
 
-
-    /** Milestoned SLOT-TARGET aliases filter by the hop context — per
-     * each table's OWN dimension (cross-dimension takes nothing; audit
-     * 13's own-dimension rule, now structural). The chain prefix lets an
-     * OUTER-READ hop date register DEFERRED windows for slots it cannot
-     * stamp in-pipe (W40). */
-    private static TypedSpec stampSlotTargets(TemporalFrame temporal,
-            ClassSource t, Pipelines.Materialized matM,
-            TemporalContext slotCtx, @com.legend.base.Nullable String chainPrefix) {
-        return !slotCtx.isEmpty()
-                && temporal.hasMilestonedSlotTarget(t.pipeline())
-                ? temporal.filterMilestonedJoinTargets(matM.pipeline(),
-                        slotCtx, chainPrefix)
-                : matM.pipeline();
-    }
 
     /** A tail whose head has NO binding on the target: an association end
      * mapped on the member sets (key demand through the union projection)
@@ -632,7 +624,7 @@ final class NavMaterializer {
     private Pipelines.TargetResolver subHopResolver(TemporalFrame temporal,
             ClassSource t, Map<String, List<List<String>>> subTails,
             Map<String, String> midByAlias, Map<String, NavMat> subMats,
-            Map<String, String> subClsByAlias, @com.legend.base.Nullable String chainPrefix,
+            Map<String, String> subClsByAlias, String chainPrefix, Map<String, String> hopByAlias,
             TemporalContext hopCtx, Map<String, TypedSpec> compositeByAlias) {
         return new Pipelines.TargetResolver() {
             @Override
@@ -644,7 +636,7 @@ final class NavMaterializer {
                                 subPipeFor(temporal, t, alias, cls,
                                         subTails,
                                         midByAlias, subMats,
-                                        subClsByAlias, chainPrefix,
+                                        subClsByAlias, chainPrefix, hopByAlias,
                                         hopCtx),
                                 () -> "sub-navigation '" + alias
                                         + "' has no materializable"
@@ -682,16 +674,16 @@ final class NavMaterializer {
             String alias, String cls,
             Map<String, List<List<String>>> subTails,
             Map<String, String> midByAlias, Map<String, NavMat> subMats,
-            Map<String, String> subClsByAlias, @com.legend.base.Nullable String chainPrefix,
+            Map<String, String> subClsByAlias, String chainPrefix, Map<String, String> hopByAlias,
             TemporalContext hopCtx) {
 
             String midProp = midByAlias.get(alias);
+            String chain = chainPrefix + "." + hopByAlias.getOrDefault(alias, alias);
             ClassSource subTarget = sources.navTarget(t, cls, ClassSources.stepOf(t, alias),
                     midProp == null ? alias : midProp);
             NavMat subMat = navTargetMaterialized(temporal, subTarget, cls,
                     subTails.getOrDefault(alias, List.of()),
-                    chainPrefix == null ? null
-                            : chainPrefix + "." + midProp,
+                    chain,
                     hopCtx,
                     midProp == null ? List.of()
                             : synthetics.allPreds(midProp));
@@ -711,25 +703,24 @@ final class NavMaterializer {
                                 sm2.slotPrefixes(), sm2.subNavs(),
                                 pred));
             }
-            // per-hop temporal filter: the sub-hop's chain-keyed
-            // spec or propagated context (parent = THIS target)
-            if (temporal.temporalStrategy(cls) != null && chainPrefix != null) {
-                String subChain = chainPrefix + "." + midByAlias.get(alias);
-                TemporalFrame.TemporalSpec subSpec = temporal.spec(subChain);
-                if (subSpec != null) {
-                    sub = temporal.temporalTargetPipe(t, subTarget, subChain, sub);
-                } else {
-                    // DIMENSION-PROJECTED inheritance through a
-                    // TEMPORAL parent (contextAt clears through
-                    // non-temporal hops structurally — audit 13
-                    // F4/F5), stamped by the sub CLASS's own
-                    // temporality (bitemp pair / point / range)
-                    sub = temporal.stampForClassOrDefer(sub,
-                            temporal.contextAt(subChain, cls, hopCtx), cls,
-                            subChain);
-                }
-            }
+            return atItsDate(temporal, t, subTarget, cls, chain, hopCtx, sub);
+    }
+
+    /** per-hop temporal filter: the sub-hop's chain-keyed
+     * spec or propagated context (parent = THIS target) */
+    private static TypedSpec atItsDate(TemporalFrame temporal, ClassSource t, ClassSource subTarget, String cls,
+            String subChain, TemporalContext hopCtx, TypedSpec sub) {
+        if (temporal.temporalStrategy(cls) == null) {
             return sub;
+        }
+        // DIMENSION-PROJECTED inheritance through a
+        // TEMPORAL parent (contextAt clears through
+        // non-temporal hops structurally — audit 13
+        // F4/F5), stamped by the sub CLASS's own
+        // temporality (bitemp pair / point / range)
+        return temporal.spec(subChain) != null
+                ? temporal.temporalTargetPipe(t, subTarget, subChain, sub)
+                : temporal.stampForClassOrDefer(sub, temporal.contextAt(subChain, cls, hopCtx), cls, subChain);
     }
 
 
@@ -797,7 +788,6 @@ final class NavMaterializer {
                 // undemanded: the leaf read stays LOUD downstream.
                 var subStep = java.util.Objects.requireNonNull(tNavSteps.get(subAlias));
                 String subCls = ((TypedGetAll) subStep.target()).classFqn();
-                ClassSource subT = sources.navTarget(t, subCls, subStep, tail.get(0));
                 // TEMPORAL sub-target: liftable when its CHAIN-KEYED
                 // spec (explicit hop date) or propagated context can
                 // filter it (temporalTargetPipe in the resolver lambda
@@ -821,42 +811,6 @@ final class NavMaterializer {
                             && temporal.contextAt(chainPrefix + "." + tail.get(0),
                                 subCls, hopCtx).isEmpty()))) {
                     return;
-                }
-                // milestoned SLOT TARGETS inside the sub's own pipeline
-                // are filterable when the SUB hop has a date context —
-                // the recursion's own slotDates/filterMilestonedJoin-
-                // Targets pass stamps them (audit 14 ungate: the
-                // blanket gate predated per-hop context threading);
-                // context-less they'd fan versions out — stays loud
-                // for reads that actually CROSS one (demand-aware: a
-                // scalar tail beside an un-demanded milestoned slot is
-                // safe — materialization never touches the slot)
-                boolean subHasContext = chainPrefix != null
-                        && (temporal.spec(
-                                chainPrefix + "." + tail.get(0)) != null
-                            || !temporal.contextAt(
-                                chainPrefix + "." + tail.get(0),
-                                subCls, hopCtx).isEmpty());
-                Set<String> subMilestoned =
-                        temporal.milestonedSlotAliases(subT.pipeline());
-                if (!subMilestoned.isEmpty() && !subHasContext) {
-                    Set<String> subDemand = new LinkedHashSet<>();
-                    Set<String> subSlots =
-                            Pipelines.slotAliases(subT.pipeline());
-                    for (String leaf : tail.subList(1, tail.size())) {
-                        TypedSpec lb = subT.bindings().get(
-                                SyntheticHeads.realHead(leaf));
-                        if (lb != null) {
-                            CorrelatedSubselects.collectAliasReads(lb,
-                                    subT.rowVar(), subSlots, subDemand);
-                        }
-                    }
-                    subDemand = Pipelines.closeOverConditions(
-                            subT.pipeline(), subDemand);
-                    if (!java.util.Collections.disjoint(subDemand,
-                            subMilestoned)) {
-                        return;
-                    }
                 }
                 tNavs.add(subAlias);
                 subTails.computeIfAbsent(subAlias, k -> new ArrayList<>())
@@ -941,7 +895,7 @@ final class NavMaterializer {
     /** EXTRA sub-slot identity joins (per-identity emission): the nav
      * step's own predicate joins the freshly-materialized sub target
      * (that identity's pred applied in-target) onto the pipeline. */
-    private TypedSpec foldExtraSubIdentities(TemporalFrame temporal,
+    TypedSpec foldExtraSubIdentities(TemporalFrame temporal,
             ClassSource t, TypedSpec pipe,
             Map<String, Substitution.SubNav> subTree,
             Map<String, String> extraSubHeads,
@@ -963,10 +917,11 @@ final class NavMaterializer {
                     extraSubTails.getOrDefault(prop, List.of()),
                     subChain, hopCtx, synthetics.allPreds(prop));
             final NavMat xm2 = xMat;
-            TypedSpec xPipe = synthetics.applyToPipe(prop, xMat.pipeline(),
-                    (pp, pred) -> CorrelatedSubselects.predFilteredPipe(
-                            pp, xCs, xm2.slotPrefixes(), xm2.subNavs(),
-                            pred));
+            TypedSpec xPipe = atItsDate(temporal, t, xCs, xg.classFqn(), subChain, hopCtx,
+                    synthetics.applyToPipe(prop, xMat.pipeline(),
+                            (pp, pred) -> CorrelatedSubselects.predFilteredPipe(
+                                    pp, xCs, xm2.slotPrefixes(), xm2.subNavs(),
+                                    pred)));
             // the #70 COMPOSITE for the extra identity too (batch 79): a
             // step whose predicate reads a sibling joinslot (the tree
             // optimization-table chain `orgs: @a > (INNER) @b`) joins
@@ -981,7 +936,9 @@ final class NavMaterializer {
             // (orgtreeoptimizationtable_0 / _2).
             com.legend.compiler.spec.typed.TypedLambda xCond = step.predicate();
             CorrelatedSubselects.CompositeChain xcc =
-                    corrSubs.compositeChainTarget(t, step.predicate(), xPipe);
+                    corrSubs.compositeChainTarget(t, step.predicate(), xPipe, JoinDates.between(temporal, t, chainPrefix,
+                            chainPrefix == null ? temporal.root() : temporal.behind(chainPrefix, t.classFqn()), prop,
+                            xg.classFqn()));
             if (xcc != null) {
                 xPipe = xcc.pipeline();
                 xCond = xcc.orientedCond();
@@ -1041,7 +998,7 @@ final class NavMaterializer {
             Pipelines.Materialized matM, Map<String, String> subClsByAlias,
             Map<String, List<List<String>>> subTails,
             Map<String, com.legend.compiler.spec.typed.TypedNavigate> tNavSteps,
-            @com.legend.base.Nullable String chainPrefix, TemporalContext hopCtx,
+            String chainPrefix, Map<String, String> hopByAlias, TemporalContext hopCtx,
             Set<String> splitChains) {
         if (System.getenv("LEGEND_LITE_SPLIT_TRACE") != null) {
             System.err.println("[split] chainPrefix=" + chainPrefix
@@ -1049,7 +1006,7 @@ final class NavMaterializer {
                     + subMats.keySet() + " mids=" + midByAlias
                     + " prefixes=" + matM.slotPrefixes().keySet());
         }
-        if (splitChains.isEmpty() || chainPrefix == null) {
+        if (splitChains.isEmpty()) {
             return pipe;
         }
         for (var sm : new ArrayList<>(subMats.entrySet())) {
@@ -1066,7 +1023,7 @@ final class NavMaterializer {
             }
             TypedSpec sub2 = subPipeFor(temporal, t, na, sg.classFqn(),
                     subTails, midByAlias, subMats,
-                    subClsByAlias, chainPrefix, hopCtx);
+                    subClsByAlias, chainPrefix, hopByAlias, hopCtx);
             if (sub2 == null) {
                 // PROBE semantics, unlike the :297 requireNonNull: this
                 // loop scans candidate tails and a null sub-pipe means
@@ -1185,6 +1142,14 @@ final class NavMaterializer {
         }
         return new EmbeddedDrill(tail.subList(0, mid - 1),
                 tail.subList(mid - 1, tail.size()), drill);
+    }
+
+    /** Refuses a hop of an embedded object that the query reads at two dates of that object: one join would serve both. */
+    private static void requireOneDate(String chain, @com.legend.base.Nullable List<String> before, List<String> path) {
+        if (before != null && !before.equals(path) && before.stream().map(SyntheticHeads::realHead).toList()
+                .equals(path.stream().map(SyntheticHeads::realHead).toList())) {
+            throw TemporalFrame.twoDates(chain + "." + String.join(".", path));
+        }
     }
 
     /** Register {@code sn} under the EMBEDDED node(s) of {@code embPath}

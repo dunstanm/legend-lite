@@ -287,9 +287,7 @@ final class UnionHeads {
         ClassSource target = sources.navTarget(cs, tg.classFqn(), nav, h0);
         NavMaterializer.NavMat mat = navMaterializer.navTargetMaterialized(
                 temporal, target, tg.classFqn(), new ArrayList<>(navTails), h0, TemporalContext.NONE);
-        TypedSpec tPipe = temporal.temporalTargetPipe(cs, target, h0,
-                temporal.applyJoinTemporalFilters(mat.pipeline(), target,
-                        Map.of()));
+        TypedSpec tPipe = temporal.temporalTargetPipe(cs, target, h0, mat.pipeline());
         return new Hop(target, tPipe,
                 Type.requireRelationSchema(tPipe.info().type()), nav.predicate(),
                 mat.slotPrefixes(), mat.subNavs());
