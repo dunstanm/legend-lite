@@ -341,7 +341,7 @@ own_corpus.matched:src/test/java/com/legend/integration/InheritanceSetsExpressio
 
 own_corpus.matched:src/test/java/com/legend/integration/IsDistinctByTreeIntegrationTest.java	6
 
-own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	90
+own_corpus.matched:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	93
 
 own_corpus.matched:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	44
 
@@ -952,8 +952,6 @@ own_corpus.rejected:src/test/java/com/legend/integration/IncludeDataSpaceTest.ja
 own_corpus.rejected:src/test/java/com/legend/integration/InheritanceIntegrationTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/integration/JsonM2MChainIntegrationTest.java	4
-
-own_corpus.rejected:src/test/java/com/legend/integration/JsonM2MIntegrationTest.java	1
 
 own_corpus.rejected:src/test/java/com/legend/integration/JsonMappingIntegrationTest.java	2
 
