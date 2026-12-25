@@ -190,6 +190,7 @@ class HistoryLoadsDatabricksTest extends HistoryLoads {
         return false;
     }
 
+    /** {@inheritDoc} True again once its landing's {@code notWhole} is gone. */
     @Override
     boolean answersQueries() {
         return false;

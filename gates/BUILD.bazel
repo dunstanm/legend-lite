@@ -1106,7 +1106,10 @@ test_suite(
     ],
 )
 
-# Databricks's history loads, their cases at once
+# Databricks's history loads, their cases at once. In the nightly's jobs alone, not in a pull request's cloud round: every
+# load waits for the one warehouse, which puts this job and those beside it past the round's eight minutes. For a change
+# aimed at them, by hand: tools/cloud-lane-credentials.sh databricks, export the variable it prints, then
+# bazel test --jobs=30 --local_test_jobs=30 --local_resources=cpu=30 //gates:cloud_databricks_history
 test_suite(
     name = "cloud_databricks_history",
     tags = ["manual"],
