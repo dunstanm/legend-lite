@@ -608,16 +608,15 @@ class DeploymentPlannerTest {
                 + " its start has one namespace of tables", why.get("G"));
         assertEquals("no deployment loads it", why.get("NOWHERE"));
 
-        // the check on connect asks for each view the plan makes, as for each table: one not made is named as missing
-        List<DeploymentPlanner.Held> held = DeploymentPlanner.onConnect(ctx, "t::Served");
-        assertEquals(List.of("TRADES", "DEAR", "BY_DAY", "BUSY"), held.stream().map(DeploymentPlanner.Held::table).toList());
-        assertEquals(List.of("TRADES", "DEAR", "BY_DAY", "BUSY"), DeploymentPlanner.onConnect(ctx, "t::LakeOnServer").stream()
-                .map(DeploymentPlanner.Held::table).toList());
-        assertEquals("|#>{t::Views.BY_DAY}#", held.get(2).query());
+        // the check on connect asks for the tables alone: a view not made refuses the queries that read it
+        for (String runs : List.of("t::Served", "t::LakeOnServer")) {
+            assertEquals(List.of("TRADES"), DeploymentPlanner.onConnect(ctx, runs).stream()
+                    .map(DeploymentPlanner.Held::table).toList(), runs);
+        }
         // a read of a view is checked against what the plan makes it: each column in the type the server holds it in
         for (String runs : List.of("t::Served", "t::LakeOnServer")) {
             com.legend.executionplan.ExecutionPlan.Request.Declared read = java.util.Objects.requireNonNull(Compiler.query(
-                    ctx, runs.equals("t::Served") ? held.get(2).query() : "|#>{t::Lake.BY_DAY}#").plan(runs).statement()
+                    ctx, runs.equals("t::Served") ? "|#>{t::Views.BY_DAY}#" : "|#>{t::Lake.BY_DAY}#").plan(runs).statement()
                     .request()).exports().stream().map(com.legend.executionplan.ExecutionPlan.Request.Export::declared)
                     .filter(java.util.Objects::nonNull).findFirst().orElseThrow();
             assertEquals("BY_DAY", read.table(), runs);

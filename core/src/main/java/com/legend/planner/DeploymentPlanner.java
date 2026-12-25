@@ -435,19 +435,14 @@ public final class DeploymentPlanner {
         return held;
     }
 
-    /** The tables {@code dp} lands on its server, each read through the first of {@code stores} that offers it. */
+    /** The tables {@code dp} lands on its server, each read through the first of {@code stores} that offers it. Its
+     *  materialized views are not among them: one not made, or not made yet, refuses the queries that read it alone. */
     private static List<Held> held(ModelContext ctx, DeploymentDefinition dp, List<String> stores) {
         String server = live(dp.deployment()).connection();
         List<Held> held = new ArrayList<>();
-        DeephavenLoad.Plan plan = deephaven(ctx, dp.qualifiedName());
-        for (DeephavenLoad.Table t : plan.tables()) {
+        for (DeephavenLoad.Table t : deephaven(ctx, dp.qualifiedName()).tables()) {
             stores.stream().filter(s -> ctx.findTableDefinition(s, t.name()).isPresent()).findFirst()
                     .ifPresent(s -> held.add(new Held(server, dp.qualifiedName(), s, t.name())));
-        }
-        // a view the server makes is held as a table is: one that failed, or is not made yet, is named as missing
-        for (DeephavenLoad.View v : plan.views()) {
-            stores.stream().filter(s -> ctx.findIngestView(s, v.name()).isPresent()).findFirst()
-                    .ifPresent(s -> held.add(new Held(server, dp.qualifiedName(), s, v.name())));
         }
         return held;
     }

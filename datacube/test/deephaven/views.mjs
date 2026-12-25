@@ -7,8 +7,9 @@
 // its own server by. The page (views-page.ts) reads the views by a session of its own. Each view holds its function's
 // rows, a view kept by key its three milestoning columns, a view over a view the rows of that view, and views of every
 // kind of function lite writes there are made of the columns their plan declares; they tick as the topic is written;
-// the check on connect names the view that failed and the view that reads it, and no other, and the server's log says
-// why; a restart makes them all again; and a server signed in to with no pre-shared key makes none, and says so.
+// a page connects whatever became of the views, and the view that failed and the view that reads it refuse the queries
+// that read them, no other does, and the server's log says why; a restart makes them all again; and a server signed in
+// to with no pre-shared key makes none, and says so.
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -187,7 +188,15 @@ try {
   const rows = (query) => page.evaluate((q) => window.__views.rows(q), query);
   /** What the server's log says of each view it did not make. */
   const notMade = () => readFileSync(config.log, 'utf8').split('\n').filter((l) => /^the Legend loader: the view \S+ is not made/.test(l));
-  const missing = async () => (await page.evaluate(() => window.__views.missing())).map((m) => m.table).sort();
+  /** The views a query of theirs is refused for, the server naming the view it does not hold. */
+  const missing = async () => {
+    const refused = [];
+    for (const v of names) {
+      const why = await rows(`|#I{${v === 'BIG' ? 't::Seen' : 't::Views'}.${v}}#`).then(() => null, (e) => String(e?.message ?? e));
+      if (why !== null) refused.push(why.includes(`variable '${v}' not found`) ? v : `${v}: ${why}`);
+    }
+    return refused.sort();
+  };
   /** `test`, asked every half second until it holds (its last answer), or null after `ms`. */
   const until = async (test, ms) => {
     const end = Date.now() + ms;
@@ -216,18 +225,18 @@ try {
     return got.refused === undefined && same(shown(got), expected(more)) ? got : null;
   };
 
-  // THE CHECK ON CONNECT, once the views are made: the view that failed and the view that reads it are named, and no
-  // other (until the views are made, a moment after the server says it has started, it names each of them)
+  // A PAGE CONNECTS with a view missing: the check asks for the tables alone, and once the views are made (a moment
+  // after the server says it has started) a query of the view that failed, or of the view over it, is refused, no other
   await open();
-  const asked = await page.evaluate(() => window.__views.asked());
-  if (same(asked, ['TRADES', ...names])) ok(`on connect the server is asked for each table and each view: ${asked.join(', ')}`);
+  const asked = await page.evaluate(() => window.__views.connect());
+  if (same(asked, ['TRADES'])) ok('a page connects while views are missing: the server is asked for its table alone');
   else fail(`on connect the server is asked for ${JSON.stringify(asked)}`);
   const started = Date.now();
   const named = await until(async () => { const m = await missing(); return same(m, ['OVER_SPOILED', 'SPOILED']) ? m : null; }, 60_000);
   if (named !== null) {
-    ok(`the check on connect names the view that failed and the view over it, and no other (${((Date.now() - started) / 1000).toFixed(1)} s after the page opened)`);
+    ok(`only a query of the view that failed, or of the view over it, is refused, each by name (${((Date.now() - started) / 1000).toFixed(1)} s after the page opened)`);
   } else {
-    fail(`the check on connect names ${JSON.stringify(await missing())}; the server's log: ${JSON.stringify(notMade())}`);
+    fail(`the views whose queries are refused: ${JSON.stringify(await missing())}; the server's log: ${JSON.stringify(notMade())}`);
   }
   const why = notMade();
   if (why.length === 2 && why[0].includes('the view SPOILED is not made: java.lang.IllegalStateException: it was made as [[ID,')
@@ -265,7 +274,7 @@ try {
   await open();
   const again = await until(() => made(true), 60_000);
   const after = await until(async () => { const m = await missing(); return same(m, ['OVER_SPOILED', 'SPOILED']) ? m : null; }, 30_000);
-  if (again !== null && after !== null) ok('after a restart every view is made again, and the same two are named');
+  if (again !== null && after !== null) ok('after a restart every view is made again, and the same two are refused');
   else fail(`after a restart: ${JSON.stringify(await read().catch((e) => String(e)))}; missing ${JSON.stringify(await missing().catch((e) => String(e)))}`);
 
   // A SERVER SIGNED IN TO ANY OTHER WAY makes no view, since the loader signs in with the server's pre-shared key:

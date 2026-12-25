@@ -35,7 +35,8 @@
   (`ssl.identity.certChainPath`): a server signed in to any other way, or with a key it makes up for itself at each
   start, makes no view, and its log says so. A view
   that fails as it is made is named in the server's log, with why, and passed by, with each view that reads it;
-  the server and its other tables run on. After the server says it has started the views are not there yet until the
+  the server and its other tables run on, and only a grid that reads a view the server does not have is refused, by the
+  view's name. After the server says it has started the views are not there yet until the
   loader has made them, one after another: a second for a few simple ones, more for many or for heavy ones. A view's
   key is trusted there, and nothing refuses one that comes twice.
 - **Source tables.** Every table the loader makes is a source table: the loader fills it from your topics and files,

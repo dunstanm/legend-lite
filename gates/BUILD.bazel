@@ -781,7 +781,7 @@ test_suite(
         # followed live
         "//datacube:deephaven_test",
         # a server's materialized views, made by lite's loader from the deployment's plan: read by another session,
-        # ticking, made again by a restart, one that fails named by the check on connect
+        # ticking, made again by a restart, one that fails refusing only the queries that read it
         # (docs/designs/2026-12-24-materialized-views-and-availability.md)
         "//datacube:deephaven_views_test",
     ],
