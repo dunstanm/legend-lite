@@ -672,6 +672,42 @@ abstract class DeployedAccessPoints {
         return out;
     }
 
+    /** The access points that ask who is querying: every row with its reader, and the rows whose venue is the reader's
+     *  name, each as a view and as a function. */
+    static final String ASKING = """
+            who: LH(|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID])->extend(~[WHO: t|currentUserId()])),
+            who_up_to: LH(n: Integer[1]|#I{%1$s::Trades.TRADE}#->latest()->filter(t|$t.ID <= $n)->select(~[ID])
+              ->extend(~[WHO: t|currentUserId()])),
+            mine: LH(|#I{%1$s::Trades.TRADE}#->latest()->filter(t|$t.VENUE == currentUserId())->select(~[ID, VENUE])),
+            mine_up_to: LH(n: Integer[1]|#I{%1$s::Trades.TRADE}#->latest()
+              ->filter(t|($t.VENUE == currentUserId()) && ($t.ID <= $n))->select(~[ID, VENUE]))
+            """;
+
+    /** The user a query is run by is its session's: on one connection, lite's own read of an access point, its view and
+     *  its function all answer that connection's user. The forms its database's dialect says answer their reader are no
+     *  more than these access points hold. */
+    @Test
+    void aReadAViewAndAFunctionAnswerTheUserWhoIsQuerying() throws Exception {
+        Project p = new Project(database(), ASKING);
+        p.load(TRADES);
+        p.deploy();
+        com.legend.plan.QueryPlan lites = Compiler.query(p.ctx, "|#P{" + p.point("who") + "}#").plan(p.deployment());
+        try (Sessions.Session one = session(p)) {
+            Fixture asked = Fixture.on(one, type());
+            List<List<String>> read = asked.texts(lites.sql());
+            assertEquals(3, read.size());
+            String user = read.getFirst().get(1);
+            assertTrue(!user.isBlank() && read.stream().allMatch(r -> r.get(1).equals(user)), read.toString());
+            assertEquals(List.of(List.of(user)), asked.texts("SELECT DISTINCT CAST(WHO AS VARCHAR) FROM " + p.deployed("who")));
+            assertEquals(List.of(List.of(user)), asked.texts("SELECT DISTINCT CAST(WHO AS VARCHAR) FROM " + called(
+                    p.deployed("who_up_to"), "3")));
+        }
+        assertEquals(Set.of(), difference(java.util.Objects.requireNonNull(com.legend.database.Databases.dialect(type())
+                .deployedViews()).mayHold().ofItsReader(), com.legend.sql.dialect.KeptForms.of(java.util.Objects.requireNonNull(
+                        ((ExecutionPlan.TdsResult) lites.plan().root()).sql().tree())).functions()),
+                "a form said to answer its reader that no reader reads here");
+    }
+
     /** A view of an access point's name that lite did not deploy is somebody else's: refused by name, and as it was. */
     @Test
     void somebodyElsesViewIsRefused_andIsAsItWas() throws Exception {

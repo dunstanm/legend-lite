@@ -52,7 +52,7 @@ never depends on what is deployed.
    rows, not inside it (40 ms against 0.04 ms, of 100,000 rows).
 8. **The same answer whoever reads.** `today()`, `now()` and the start of a week are lite's in every session (UTC,
    Monday). Lite's own queries set that for their session; a view's reader has not, so its text says it itself. Lite's
-   own queries stay as they are.
+   own queries stay as they are. *Amended 2026-12-24:* `currentUserId()` alone is its reader's (the last section).
 
    **Amended 2026-12-25, as built.** A view's text holds only the forms that a session with every setting turned
    another way was shown to read as lite does, and any other is refused by name at `deploy`; the settings are each
@@ -75,6 +75,7 @@ never depends on what is deployed.
   nothing more is built for BigQuery, and Databricks is not started. The user: "Stop doing anything on bigquery".)
   **Deephaven's** views come with step 4, whose loader makes them.
 - **Making the tables before the first load, dropping what a deployment made, secure views, and giving rights.**
+  *Amended 2026-12-24:* a view or a function that asks who reads it is made as the protected kind (the last section).
 
 ## The proof
 
@@ -106,3 +107,54 @@ On DuckDB and Postgres with every pull request, on Snowflake every night and bef
 
 Tier 2. One pull request, with `run-cloud` for Snowflake, carrying this page. It lands on the user's word. New register
 row: the `deploy` command, which is lite's own (upstream's deploy of a data product is not public).
+
+## Amended 2026-12-24: `currentUserId()` answers the user who is querying
+
+The user, 2026-12-24, asked whether to refuse an access point that reads `currentUserId()`: "I mean we need
+currentUserId in views and udtfs that how we do row level permissions no!" And on what a view and a function answer: "We
+need views and functions to respond with the rows of the user that is querying - a lot of our code queries from wasm and
+python build in on client side / Server needs to do auth delegation as the original user". And on how Snowflake is asked
+(the third of the choices put to them, legend-engine's text): "3 engine users please for current uaee".
+
+1. **One meaning.** `currentUserId()` is the database user of the session that runs the query. Read through lite, that
+   session is lite's, so it is the user lite signs in as, as it was. Read from a deployed view or function, it is the
+   reader. It is the one exception to point 8: every other answer is the same whoever reads.
+2. **The text asks the database** and never holds a name: deployed by one user and read by another, it answers the
+   reader.
+3. **Postgres.** A view's and a function's text asks for the role its reader's session acts as:
+   `COALESCE(NULLIF(current_setting('role'), 'none'), session_user)`. That is what `current_user` answers in a view. In
+   a function it is still the reader, where `current_user` is the owner, because the function runs with its owner's
+   rights (point 7). Lite's own statements keep `current_user`, which answers the same in them. Measured on Postgres
+   16, the view and the function owned by a third role and neither reader with a right on the table:
+
+   | The reader's session | `current_user` in the view | `current_user` in the function | what the text asks, in both |
+   |---|---|---|---|
+   | signed in as alice | alice | the owner | alice |
+   | alice, then `SET ROLE bob` | bob | the owner | bob |
+   | a superuser, then `SET SESSION AUTHORIZATION alice` | alice | the owner | alice |
+   | the same, then `SET ROLE bob` | bob | the owner | bob |
+
+4. **Snowflake** is asked as legend-engine asks it, in lite's own statements and in a view's text alike:
+   `COALESCE(SYS_CONTEXT('SNOWFLAKE$ORGANIZATION_SESSION','PRINCIPAL_NAME'),
+   SYS_CONTEXT('SNOWFLAKE$SESSION','PRINCIPAL_NAME'))`, the name an organization gives one who signed in through it, and
+   the account's name of any other. Lite wrote `CURRENT_USER()` before, so a statement that asks is 109 characters
+   longer (the plain one, 32 to 141). Measured on the test account, whose one user is not an organization's: the answer
+   is `CURRENT_USER()`'s, read directly, in a secure view and in a secure function.
+5. **Snowflake is asked first whether it tells a view a user.** Snowflake's page for the function says of code that
+   runs with its owner's rights that it may call it "provided that the owner role has been granted the READ SESSION
+   privilege on the account", and: "In any other context, the function returns NULL." On the test account a secure view
+   and a secure function are told the user. Where an account's deploying role is told none, a filter on the reader
+   would give every reader no rows and say nothing. So a deploy with an access point that asks who reads it first makes
+   a secure view of that question, its session's own (a temporary one, so that two deploys at once do not meet) and
+   owned as the views it is about to make, reads it, drops it, and only then judges the answer: where it is no user the
+   deploy stops and names those access points, before any is made and with no view left behind. One statement: by hand
+   1.1 to 1.5 s, in a deploy that takes seven to ten.
+6. **DuckDB** writes `current_user`, as lite's own statements do there. A DuckDB file has no users to tell apart.
+7. **The protected kind.** A view or a function whose text asks who reads it is made as the kind its database lets no
+   reader see behind, and no other is: a view `WITH (security_barrier)` on Postgres (a function there is closed
+   already: point 7), `SECURE` on Snowflake. Without it a reader can be shown the rows the filter hides, through a
+   function or an error that the database runs before the filter. Deploying again gives or takes away the protection
+   as the text then asks.
+8. **Not yet.** Through lite's own server every caller is still lite's database user, until the server signs in as its
+   caller, which is a design of its own. Until then each reader's own rows are for readers of the deployed views and
+   functions.
