@@ -129,11 +129,13 @@ JsonM2MChainIntegrationTest$FileSource#testUnstructuredGraphFetch	measured 2026-
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredProject	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHop	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHopFilter	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
+JsonM2MIntegrationTest#aDateOfAnObjectOfAListIsReadWithItsOffset	measured 2026-12-25: LIST_TRANSFORM reached a dialect without a list encoding
 JsonM2MIntegrationTest#aListIsAskedLikeAnyOther	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#aListOfValuesIsAList	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#aProjectedListHasARowForEachValue	measured 2026-12-25: UNNEST reached a dialect without an unnest placement
 JsonM2MIntegrationTest#aPropertyIsReadThroughAListOfObjects	measured 2026-12-25: LIST_TRANSFORM reached a dialect without a list encoding
 JsonM2MIntegrationTest#aQueryFiltersOnAList	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
+JsonM2MIntegrationTest#aReadThroughAListOfObjectsIsComputedOver	measured 2026-12-25: LIST_SUM reached a dialect without a list encoding
 JsonM2MIntegrationTest#anObjectOfAListIsWhatItsClassSays	measured 2026-12-25: LIST_TRANSFORM reached a dialect without a list encoding
 JsonM2MIntegrationTest#oneValueOfAListIsAListOfOne	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#whatIsRequiredIsRequiredOfTheObjectAbove	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
@@ -144,6 +146,8 @@ JsonM2MIntegrationTest#testListOfBooleans	measured 2026-12-24: LIST_FILTER reach
 JsonM2MIntegrationTest#testListOfPlainValues	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#testListOfPlainValuesInItsBounds	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#testListsConcatenated	measured 2026-12-24: collection reduction 'STRING_AGG' reached a dialect without a list encoding
+JsonM2MIntegrationTest#testDatesOfAListInsideAnObjectOfTheDocument	measured 2026-12-25: LIST_TRANSFORM reached a dialect without a list encoding
+JsonM2MIntegrationTest#testOffsetsOfTheDatesOfAList	measured 2026-12-24: LIST_MAX reached a dialect without a list encoding
 JsonMappingIntegrationTest$AssociationWithJsonTests#testFilterOnAssociationScalarProjectJson	measured 2026-11-05 (H2 2.5.252): All should be Alice ==> expected: <true> but was: <false>
 JsonMappingIntegrationTest$AssociationWithJsonTests#testMixedScalarFilterAssociationJsonProjection	measured 2026-11-05 (H2 2.5.252): All results should be Alice ==> expected: <true> but was: <false>
 JsonMappingIntegrationTest$AssociationWithJsonTests#testProjectThroughAssociation	measured 2026-11-05 (H2 2.5.252): Alice should appear twice (has 2 items) ==> expected: <2> but was: <0>

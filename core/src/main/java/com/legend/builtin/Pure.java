@@ -435,7 +435,8 @@ public final class Pure {
         public static final String IS_KIND = PKG + "isKind";
         /** The values a JSON document gives a list property, {@code valuesIn(json, @T, @[m])}: an array's elements, or
          *  the one value written without its array; none where it is absent. A null among them, or a number of them
-         *  the property's multiplicity refuses, raises. */
+         *  the property's multiplicity refuses, raises. A date is read as Pure reads its text, in UTC; one property's
+         *  date is {@code @[0..1]}, the value or none. */
         public static final String VALUES_IN = PKG + "valuesIn";
         /** The value at the smallest or the largest of text keys ({@code minBy}, {@code maxBy} over
          *  {@code rowMapper(value, key)} rows, the lowering's ARG_MIN and ARG_MAX): what Cypher's {@code min} and

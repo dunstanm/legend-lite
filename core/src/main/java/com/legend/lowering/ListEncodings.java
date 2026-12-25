@@ -150,16 +150,42 @@ final class ListEncodings {
                 ValueCollections.isCollectionMapper(m.mapper()) || manyValued);
     }
 
-    /** {@code valuesIn(json, @T, @[m])}: a list property's values in a JSON document (Pure.Lite.VALUES_IN). */
+    /** {@code valuesIn(json, @T, @[m])}: a property's values in a JSON document (Pure.Lite.VALUES_IN). */
     static SqlExpr valuesIn(com.legend.compiler.spec.typed.TypedNativeCall n, SqlExpr json) {
         return valuesIn(n.args().get(0), n.info(), json);
     }
 
-    /** The values of {@code listed}'s type that {@code json}, which {@code document} lowers to, holds for a property
-     *  declared so. */
+    /** What {@code json}, which {@code document} lowers to, holds for a property declared {@code listed}, a date read
+     *  from its text. */
     static SqlExpr valuesIn(com.legend.compiler.spec.typed.TypedSpec document,
             com.legend.compiler.element.type.ExprType listed, SqlExpr json) {
-        var type = listed.type();
+        if (!isDate(listed.type())) {
+            return listOf(document, listed, json, listed.type());
+        }
+        var text = com.legend.compiler.element.type.Type.Primitive.STRING;
+        boolean many = listed.multiplicity().requireBounded("a date's multiplicity").isMany();
+        return jsonDates(many ? listOf(document, listed, json, text) : CastPolicy.lower(
+                new com.legend.compiler.spec.typed.TypedCast(document, text,
+                        new com.legend.compiler.element.type.ExprType(text,
+                                com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE),
+                        com.legend.compiler.spec.typed.TypedCast.PURE_CAST), json, false), many);
+    }
+
+    static boolean isDate(com.legend.compiler.element.type.Type type) {
+        return type == com.legend.compiler.element.type.Type.Primitive.DATE
+                || type == com.legend.compiler.element.type.Type.Primitive.DATE_TIME;
+    }
+
+    /** The date-time {@code text}, a JSON document's, spells; of a list of them, each's. */
+    static SqlExpr jsonDates(SqlExpr text, boolean many) {
+        return !many ? SqlExpr.Call.of(SqlFn.JSON_DATE_TIME, text)
+                : map(text, new SqlExpr.Lambda(List.of("_date"), SqlExpr.Call.of(SqlFn.JSON_DATE_TIME,
+                        SqlExpr.Column.param("_date", text))), false, false, true, false);
+    }
+
+    /** The values {@code json} holds for a list declared {@code listed}, each read as {@code type}. */
+    private static SqlExpr listOf(com.legend.compiler.spec.typed.TypedSpec document,
+            com.legend.compiler.element.type.ExprType listed, SqlExpr json, com.legend.compiler.element.type.Type type) {
         SqlExpr elements = CastPolicy.lower(new com.legend.compiler.spec.typed.TypedCast(document, type,
                 new com.legend.compiler.element.type.ExprType(type,
                         com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY),
@@ -170,7 +196,7 @@ final class ListEncodings {
                                 com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE),
                         com.legend.compiler.spec.typed.TypedCast.PURE_CAST), json, false), false));
         SqlExpr values = new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(json,
-                com.legend.sql.JsonKind.ARRAY), withoutNull(elements, type))), alone, SqlExpr.Reason.USER);
+                com.legend.sql.JsonKind.ARRAY), withoutNull(elements, listed.type()))), alone, SqlExpr.Reason.USER);
         return inBounds(values, listed.multiplicity());
     }
 

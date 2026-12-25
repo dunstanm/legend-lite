@@ -15,6 +15,9 @@ it is read through, and so do fewer or more objects than the multiplicity allows
 object above it: below an optional object that is not there nothing raises, and below one that is, what its class says.
 Each object of a path is checked once, on its plain path: until then the statement doubled with every required level.
 
+A date read through a list is read as any date of a JSON source is (`ListEncodings.valuesIn`): by its own offset, and
+refused where the database would cut its digits.
+
 A list projected (`project([x|$x.tags], ['t'])`) has a row for each value, and one with an empty cell where it has none,
 as any to-many property has. Lite put the list in one cell, for a list of plain values too.
 
@@ -45,8 +48,11 @@ as it refuses lists elsewhere: its floor file has a line for each test.
   ...count''`); `size()` answers.
 - `$src.a.b->isEmpty()`, where the object asked about is itself inside another, is refused with a raw message ("The type
   ... is not supported yet!").
+- `average()` of an empty list in a model-to-model transform: legend-engine's Java gives 0.0, lite nothing (S19 is about
+  the relational one only).
 
 **Tests.** `JsonM2MIntegrationTest`: `aListOfValuesIsAList`, `oneValueOfAListIsAListOfOne`, `aListIsAskedLikeAnyOther`,
-`aPropertyIsReadThroughAListOfObjects`, `anObjectOfAListIsWhatItsClassSays`, `whatIsRequiredIsRequiredOfTheObjectAbove`,
+`aPropertyIsReadThroughAListOfObjects`, `aReadThroughAListOfObjectsIsComputedOver`,
+`aDateOfAnObjectOfAListIsReadWithItsOffset`, `anObjectOfAListIsWhatItsClassSays`, `whatIsRequiredIsRequiredOfTheObjectAbove`,
 `theChecksOfAPathAreWrittenOnce`, `whetherThereAreObjects`, `aQueryFiltersOnAList`,
 `aProjectedListHasARowForEachValue`, `aListOfObjectsAsAValueIsRefused`.

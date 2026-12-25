@@ -237,6 +237,9 @@ class RaiseTextTest {
                 + " than ClickHouse keeps (6): refused, never cut (S181)"));
         moved.put(new SqlExpr.RaiseText(RaiseKind.SECOND_FRACTION_NOT_KEPT, List.of(a, new SqlExpr.IntLit(6))),
                 cat(lit("the second "), str(a), lit(" has more than 6 fraction digits")));
+        moved.put(new SqlExpr.RaiseText(RaiseKind.TEXT_FRACTION_NOT_KEPT, List.of(lit("2020-01-02T03:04:05.1234567"),
+                lit("DuckDB"), new SqlExpr.IntLit(6))), lit("the date '2020-01-02T03:04:05.1234567' has more fraction"
+                + " digits than DuckDB keeps (6): refused, never cut (S181)"));
         moved.put(new SqlExpr.RaiseText(RaiseKind.CSV_TOO_WIDE, List.of(new SqlExpr.IntLit(3))),
                 lit("a record of the CSV file has more cells than its table's 3 column(s)"));
         moved.put(new SqlExpr.RaiseText(RaiseKind.LIST_LENGTHS_DIFFER, List.of(lit("zip"))),

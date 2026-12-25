@@ -57,6 +57,8 @@ public enum RaiseKind {
     MIXED_RANK_INEXACT,
     PARAMETER_FRACTION_NOT_KEPT,
     SECOND_FRACTION_NOT_KEPT,
+    /** A date's text in a JSON document with a digit of a second the database would cut (S181). */
+    TEXT_FRACTION_NOT_KEPT,
     /** A date-time an assert compares that the database holds no instant for (S181 and S399; the user's rule of
      *  2026-11-22: a date-time is compared at every digit it carries where the database holds it, refused where it
      *  cannot -- never cut, never rounded): its text has a nonzero digit of a second past the ones the database reads,

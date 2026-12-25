@@ -150,6 +150,13 @@ public class ClickHouse extends AnsiSqlRenderer {
     // Session and structure
     // ==================================================================
 
+    /** {@inheritDoc} Its parse of a zoned date-time: its cast to a plain one reads a text that ends in {@code Z} as
+     *  NULL. */
+    @Override
+    protected SqlExpr dateTimeInUtc(SqlExpr text) {
+        return JsonDateTime.zoned(text);
+    }
+
     /** {@inheritDoc} 9: a literal of a digit past the microsecond is a {@code DateTime64(9)} ({@link #timestampLit}),
      *  which keeps all nine (round 34, 2026-11-11, the user's rule "refuse if the db cannot handle": ClickHouse can;
      *  measured on 25.8: arithmetic, a time zone, a comparison and a mixed if keep nine; until then 6, and nine PCT tests
@@ -1979,7 +1986,7 @@ public class ClickHouse extends AnsiSqlRenderer {
             // CAST to a non-Nullable String refuses one), never re-spelled
             case FLOAT_FULL_TEXT -> writer.append("toString(").expr(c.args().get(0), 0).append(")");
             case ERF -> writer.append("erf(toFloat64(").expr(a.get(0), 0).append("))");
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT ->
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT ->
                     throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case ROUND -> roundHalfEven(writer, c.args());

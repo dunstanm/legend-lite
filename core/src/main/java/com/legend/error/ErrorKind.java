@@ -118,6 +118,9 @@ public enum ErrorKind implements ErrorCode {
     /** [the second, the digits kept]: lite's own (S181), a date()'s fractional second. */
     SECOND_FRACTION_NOT_KEPT(Form.of(2, "the second %1$s has more than %2$s fraction digits, which a date()'s fractional"
             + " second keeps: refused, never cut (S181)")),
+    /** [the text, the database, the digits it keeps]: lite's own (S181), a date in a JSON document. */
+    TEXT_FRACTION_NOT_KEPT(Form.of(3, "the date '%1$s' has more fraction digits than %2$s keeps (%3$s): refused, never"
+            + " cut (S181)")),
     /** [the database, the digits it reads], or [the database, the first day, the last day] it holds to the
      *  nanosecond: lite's own (S181, S399), a date-time an assert compares. */
     JUDGED_INSTANT_NOT_HELD(Form.of(2, "a date-time an assert compares has more fraction digits than %1$s reads in it"

@@ -143,7 +143,6 @@ final class VariantShapes {
             throw new ModelException(LegendCompileException.Phase.LOWER,
                     com.legend.error.CompileKind.TYPE_NOT_SUPPORTED_YET, List.of(lc.fqn()));
         }
-        SqlType held = PureSql.type(leaf);
         java.util.ArrayDeque<TypedPropertyAccess> path = new java.util.ArrayDeque<>();
         TypedSpec base = p;
         while (base instanceof TypedPropertyAccess step) {
@@ -169,7 +168,7 @@ final class VariantShapes {
             value = SqlExpr.Call.of(SqlFn.VARIANT_GET, value, new SqlExpr.StringLit(step.property()));
             boolean one = Multiplicity.Bounded.ONE.equals(own);
             if (own.isMany()) {
-                SqlExpr inner = step == p ? ListEncodings.valuesIn(document.source(), new ExprType(leaf, own), value)
+                SqlExpr inner = step == p ? leafOf(leaf, own, document, value)
                         : elements(value, own);
                 inner = readThrough(through, document, inner, own.requireBounded("a list property").lower() > 0,
                         CanonicalRenderSql.emptyLike(inner));
@@ -180,7 +179,7 @@ final class VariantShapes {
             } else if (step != p) {
                 through.add(new Through(value, one));
             } else {
-                SqlExpr read = new SqlExpr.Cast(value, held, SqlExpr.Reason.DECLARED);
+                SqlExpr read = leafOf(leaf, own, document, value);
                 if (list == null) {
                     return readThrough(through, document, read, false, new SqlExpr.NullLit());
                 }
@@ -242,6 +241,18 @@ final class VariantShapes {
 
     private static SqlExpr each(SqlExpr list, String x, SqlExpr value, boolean lists) {
         return ListEncodings.map(list, new SqlExpr.Lambda(List.of(x), value), false, false, false, lists);
+    }
+
+    /** {@code value}, what a JSON document's object holds for a plain property declared {@code own} of {@code type}: a
+     *  date by the document's own reader. Of an object a program converts itself it is the database's cast. */
+    private static SqlExpr leafOf(Type type, Multiplicity own, TypedCast document, SqlExpr value) {
+        if (document.pure() && own.isMany()) {
+            return ListEncodings.valuesIn(document.source(), new ExprType(type, own), value);
+        }
+        boolean date = ListEncodings.isDate(type) && document.pure();
+        SqlType held = PureSql.type(date ? Type.Primitive.STRING : type);
+        SqlExpr leaf = new SqlExpr.Cast(value, own.isMany() ? new SqlType.Array(held) : held, SqlExpr.Reason.DECLARED);
+        return date ? ListEncodings.jsonDates(leaf, false) : leaf;
     }
 
     /** Rebuild a pair struct with fields COERCED to the LUB's slots (Any -> variant). */

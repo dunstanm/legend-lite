@@ -551,7 +551,11 @@ class JsonM2MIntegrationTest {
     }
 
     private String raised(String transform, String json) {
-        return String.valueOf(assertThrows(RuntimeException.class, () -> mapped("String[*]", transform, json)).getMessage());
+        return raised("String[*]", transform, json);
+    }
+
+    private String raised(String type, String transform, String json) {
+        return String.valueOf(assertThrows(RuntimeException.class, () -> mapped(type, transform, json)).getMessage());
     }
 
     @Test
@@ -589,6 +593,40 @@ class JsonM2MIntegrationTest {
                 .replace("$src.d", "$src" + ".d".repeat(levels))).append(runtime("R", "m::Deep", "m::In", "[]"));
         return com.legend.Compiler.query(com.legend.Compiler.compileModel(model.toString()), "|m::Out.all()->project(~[p: x|$x.p])")
                 .plan("m::R").toString().length();
+    }
+
+    @Test
+    @DisplayName("a transform that reads through a list of objects in the JSON computes over every object's value, at any depth")
+    void aReadThroughAListOfObjectsIsComputedOver() {
+        String model = """
+                ###Pure
+                Class m::Part { q: Integer[1]; }
+                Class m::Box { parts: m::Part[*]; }
+                Class m::Order { id: Integer[1]; box: m::Box[0..1]; parts: m::Part[*]; }
+                Class m::Line { id: Integer[1]; own: Integer[1]; deep: Integer[1]; }
+                ###Mapping
+                Mapping m::Lines ( m::Line: Pure { ~src m::Order
+                  id: $src.id, own: $src.parts.q->sum(), deep: $src.box.parts.q->sum() } )
+                """ + runtime("R", "m::Lines", "m::Order", "[{\"id\":1,\"parts\":[{\"q\":2}],\"box\":{\"parts\":[{\"q\":3}]}},"
+                + "{\"id\":2,\"parts\":[{\"q\":4},{\"q\":5}]}]");
+        assertEquals(List.of(List.of(1L, 2L, 3L), List.of(2L, 9L, 0L)), Lean.run(model,
+                "m::Line.all()->project(~[id: x|$x.id, own: x|$x.own, deep: x|$x.deep])->sort(~id->ascending())", "m::R",
+                connection).rows());
+    }
+
+    @Test
+    @DisplayName("a date read through a list of objects goes by its own offset, and none is cut")
+    void aDateOfAnObjectOfAListIsReadWithItsOffset() {
+        String firms = "[{\"key\":\"a\",\"firms\":[{\"opened\":\"2020-01-02T03:04:05+0100\",\"visits\":[\"2020-01-02T03:04:05-0500\"]},"
+                + "{\"visits\":[\"2020-01-02T03:04:05\",\"2020-01-03\"]},{\"opened\":\"2020-01-02T03:04:05.123456\"}]}]";
+        assertEquals("[{\"p\":[\"2020-01-02T02:04:05.000000000\",\"2020-01-02T03:04:05.123456000\"]}]",
+                mapped("DateTime[*]", "$src.firms.opened", firms));
+        assertEquals("[{\"p\":[\"2020-01-02T08:04:05.000000000\",\"2020-01-02T03:04:05.000000000\",\"2020-01-03T00:00:00.000000000\"]}]",
+                mapped("DateTime[*]", "$src.firms.visits", firms));
+        for (String nine : List.of("{\"opened\":\"2020-01-02T03:04:05.123456789\"}", "{\"visits\":[\"2020-01-02T03:04:05.123456789\"]}")) {
+            String read = nine.contains("opened") ? "$src.firms.opened" : "$src.firms.visits";
+            assertRaises("more fraction digits", raised("DateTime[*]", read, "[{\"key\":\"a\",\"firms\":[" + nine + "]}]"));
+        }
     }
 
     @Test
@@ -632,7 +670,8 @@ class JsonM2MIntegrationTest {
                 Class m::Coded { code: String[1]; }
                 Class m::Address { city: String[1]; lines: String[*]; }
                 Class m::Firm extends m::Coded
-                { nick: String[0..1]; size: Integer[1]; tags: String[*]; address: m::Address[0..1]; seat: m::Seat[0..1]; }
+                { nick: String[0..1]; size: Integer[1]; tags: String[*]; address: m::Address[0..1]; seat: m::Seat[0..1];
+                  opened: DateTime[0..1]; visits: DateTime[*]; }
                 Class m::Seat { city: String[1]; land: m::Coded[1]; }
                 Class m::Staff { name: String[1]; }
                 Association m::FirmStaff { firm: m::Firm[0..1]; staff: m::Staff[*]; }
@@ -781,5 +820,94 @@ class JsonM2MIntegrationTest {
                 Class m::Right { x: Integer[0..1]; }
                 Class m::S extends m::Left, m::Right { y: String[0..1]; }
                 """, "l: String[0..1]; y: String[0..1];", "l: $src.l, y: $src.y", "[{\"x\":\"s\",\"l\":\"L\",\"y\":\"Y\"}]"));
+    }
+
+    private static final String THE_VALUE = "m::P.all()->project(~[v: p|$p.v->toOne()])";
+
+    @Test
+    @DisplayName("a date written with an offset is read in UTC, as Pure reads it")
+    void testOffsetOfADateInADocument() {
+        for (String type : java.util.List.of("DateTime", "Date")) {
+            java.util.Map.of("2020-01-02T03:04:05+0100", "2020-01-02T02:04:05",
+                    "2020-01-01T22:04:05-0530", "2020-01-02T03:34:05",
+                    "2020-01-02T03:04-0500", "2020-01-02T08:04",
+                    "2020-01-02T03:04:05.120+0100", "2020-01-02T02:04:05.12",
+                    "2020-01-02T03:04:05Z", "2020-01-02T03:04:05",
+                    "2020-01-02T03:04:05", "2020-01-02T03:04:05").forEach((written, read) -> assertEquals(
+                            bounded("0..1", type, "[{\"v\":\"" + read + "\"}]", THE_VALUE),
+                            bounded("0..1", type, "[{\"v\":\"" + written + "\"}]", THE_VALUE), type + " " + written));
+        }
+        assertTrue(bounded("0..1", "DateTime", "[{\"v\":\"2020-01-02T03:04:05+0100\"}]", THE_VALUE)
+                .contains("2020-01-02T02:04:05"));
+        assertEquals("[[1], [1]]", bounded("0..1", "DateTime", "[{\"v\":null},{}]",
+                "m::P.all()->project(~[v: p|if($p.v->isEmpty(), |1, |0)])"));
+        assertFalse(bounded("0..1", "DateTime", "[{\"v\":\"null\"}]", THE_VALUE).startsWith("["));
+    }
+
+    @Test
+    @DisplayName("each date of a list is read in UTC")
+    void testOffsetsOfTheDatesOfAList() {
+        String latest = "m::P.all()->project(~[v: p|$p.v->max()])";
+        assertEquals(bounded("*", "DateTime", "[{\"v\":[\"2020-01-02T08:04:05\"]}]", latest),
+                bounded("*", "DateTime", "[{\"v\":[\"2020-01-02T03:04:05-0500\",\"2020-01-02T08:04:05+0100\"]}]", latest));
+        assertRaises("as a date", bounded("*", "DateTime", "[{\"v\":[\"2020-01-02T03:04:05+01:00\"]}]", latest));
+    }
+
+    @Test
+    @DisplayName("an offset Pure does not read is refused, never dropped")
+    void testOffsetOfADatePureDoesNotRead() {
+        for (String written : java.util.List.of("2020-01-02T03:04:05+01:00", "2020-01-02T03:04:05-05",
+                "2020-01-02T03-0500", "2020-01-02 03:04:05-0500")) {
+            assertRaises("as a date", bounded("0..1", "DateTime", "[{\"v\":\"" + written + "\"}]", THE_VALUE));
+        }
+    }
+
+    @Test
+    @DisplayName("a digit of a second the database does not keep is refused, never cut")
+    void testDigitsOfASecondInADocument() {
+        assertEquals(bounded("0..1", "DateTime", "[{\"v\":\"2020-01-02T03:04:05.123456\"}]", THE_VALUE),
+                bounded("0..1", "DateTime", "[{\"v\":\"2020-01-02T03:04:05.123456000Z\"}]", THE_VALUE));
+        for (String written : java.util.List.of("2020-01-02T03:04:05.1234567", "2020-01-02T03:04:05.123456789Z",
+                "2020-01-02T03:04:05.123456789+0100")) {
+            assertRaises("more fraction digits", bounded("0..1", "DateTime", "[{\"v\":\"" + written + "\"}]", THE_VALUE));
+        }
+    }
+
+    /** The date {@code read} takes out of an object of the document, each {@code DATE} in it {@code written}. */
+    private String nested(String read, String type, String written) {
+        return inherited("""
+                Class m::Deep { d: Date[0..1]; }
+                Class m::In { t: DateTime[0..1]; l: DateTime[*]; deep: m::Deep[0..1]; }
+                Class m::S { id: String[1]; in: m::In[0..1]; }
+                """, "v: " + type + ";", "v: " + read,
+                "[{\"id\":\"a\",\"in\":{\"t\":\"DATE\",\"l\":[\"DATE\",\"DATE\"],\"deep\":{\"d\":\"DATE\"}}}]"
+                        .replace("DATE", written));
+    }
+
+    @Test
+    @DisplayName("a date inside an object of the document is read as one beside it is, at any depth")
+    void testDateInsideAnObjectOfTheDocument() {
+        for (String read : java.util.List.of("$src.in.t", "$src.in.deep.d")) {
+            String utc = nested(read, "Date[0..1]", "2020-01-02T08:04:05");
+            assertTrue(utc.contains("2020-01-02T08:04:05"), utc);
+            assertEquals(utc, nested(read, "Date[0..1]", "2020-01-02T03:04:05-0500"));
+            assertRaises("as a date", raised(() -> nested(read, "Date[0..1]", "2020-01-02T03:04:05-05:00")));
+            assertRaises("more fraction digits", raised(() -> nested(read, "Date[0..1]", "2020-01-02T03:04:05.1234567")));
+        }
+        assertEquals("[{\"v\":null}]", inherited("Class m::In { t: DateTime[0..1]; } Class m::S { id: String[1]; in: m::In[0..1]; }",
+                "v: DateTime[0..1];", "v: $src.in.t", "[{\"id\":\"a\"}]"));
+    }
+
+    @Test
+    @DisplayName("each date of a list inside an object of the document is read in UTC")
+    void testDatesOfAListInsideAnObjectOfTheDocument() {
+        String utc = nested("$src.in.l", "DateTime[*]", "2020-01-02T08:04:05");
+        assertTrue(utc.contains("2020-01-02T08:04:05"), utc);
+        assertEquals(utc, nested("$src.in.l", "DateTime[*]", "2020-01-02T03:04:05-0500"));
+        assertRaises("as a date", raised(() -> nested("$src.in.l", "DateTime[*]", "2020-01-02T03:04:05-05:00")));
+    }
+
+    private static String raised(org.junit.jupiter.api.function.Executable read) {
+        return String.valueOf(assertThrows(RuntimeException.class, read).getMessage());
     }
 }
