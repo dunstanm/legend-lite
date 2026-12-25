@@ -1299,9 +1299,9 @@ public final class PlanJson {
         return readParameter(o);
     }
 
-    /** A data reference's declared format (decision 6): {@code csv}, its delimiter, quote and escape one character
-     *  each. */
-    private static DataRef.Format format(Json.Obj o) {
+    /** A data reference's declared format (decision 6), as a plan writes it: {@code csv}, its delimiter, quote and escape
+     *  one character each. */
+    public static DataRef.Format formatOf(Json.Obj o) {
         return switch (o.getString("_type")) {
             case "csv" -> new DataRef.Csv(oneChar(o.getString("delimiter")), o.has("quote") ? (Character) oneChar(
                     o.getString("quote")) : null, o.has("escape") ? (Character) oneChar(o.getString("escape")) : null,
@@ -1779,13 +1779,13 @@ public final class PlanJson {
                 Json.Obj ref = o.getObj("ref");
                 yield new LoadStep.Statements(new DataRef(DataRef.Namespace.valueOf(ref.getString("namespace")),
                         ref.getString("name"), ref.getString("digest"), ref.getLong("size"),
-                        format(ref.getObj("format"))), o.getString("table"));
+                        formatOf(ref.getObj("format"))), o.getString("table"));
             }
             case file -> {
                 // the reference refuses a path-shaped name as it is read (DataRef: never a machine's path in a plan)
                 Json.Obj ref = o.getObj("ref");
                 DataRef data = new DataRef(DataRef.Namespace.valueOf(ref.getString("namespace")), ref.getString("name"),
-                        ref.getString("digest"), ref.getLong("size"), format(ref.getObj("format")));
+                        ref.getString("digest"), ref.getLong("size"), formatOf(ref.getObj("format")));
                 Json.Obj d = o.getObj("delivery");
                 LoadStep.Delivery delivery = switch (d.getString("_type")) {
                     case "reads" -> new LoadStep.Delivery.Reads(d.getStringArray("statements"),
@@ -1800,7 +1800,7 @@ public final class PlanJson {
             case located -> {
                 // exactly the writer's keys: a key that might carry a credential is refused as unknown
                 only(o, "a file its database reads where it is", "_type", "address", "digest", "format");
-                yield new LoadStep.Located(o.getString("address"), o.getStringOr("digest", null), format(
+                yield new LoadStep.Located(o.getString("address"), o.getStringOr("digest", null), formatOf(
                         o.getObj("format")));
             }
             case bound -> {

@@ -1,6 +1,6 @@
 {
-  "_comment": "THE RUNNERS' SHARED CASES (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): deployments' commands run one after another on a database of each case's own, by every runner that runs a deployment's plan, each held to the same answers. A case's steps run in order. A step's command is deployment/plan's, but that a load's file is said by its 'text', or by its bytes in 'base64': its reader works out the size and the SHA-256, and hands the runner that file, or the text in 'handed' where the step says another. The step's plan is asked of the reader's own build of the compiler. It then answers 'answer', a row for each dataset, view or access point, each cell as JSON, or is refused in words that hold 'refused'. 'tables' says what the database then holds: each query's rows, every cell a text or null. {CONNECTION} in the model is the reader's to fill: its database's type, specification and auth. Java's runner is the one the others are held to.",
-  "model": "###Lakehouse\nIngest feed::Trades Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1], PX: Decimal(18,4), AT: Timestamp ) pk=[ ID ]; ]\n\nIngest feed::Positions Snapshot<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=BatchMilestoned\n[\n  POSITION( DAY: Date[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ DAY, SYMBOL ] ingestPartitionColumns=[ DAY ];\n  LIMITS( DESK: Varchar(8)[1], MOST: Double ) pk=[ DESK ];\n]\n\nIngest feed::Quotes Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y']) writeMode=BatchMilestoned\n[ QUOTE( SYMBOL: Varchar(12)[1], BID: Decimal(18,4), OPEN: Boolean ) pk=[ SYMBOL ]; ]\n\nIngest feed::Marks Delta<Parquet> writeMode=AppendOnly\n[ MARK( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]\n\nIngest feed::Views\n[\n  BY_SYMBOL( |#I{feed::Trades.TRADE}#->groupBy(~[SYMBOL], ~[TRADES: x | $x.ID : y | $y->count(), QTY: x | $x.QTY : y | $y->sum()]) )\n    pk=[ SYMBOL ] writeMode=BatchMilestoned;\n]\n\nDeployment feed::Deployed\n{ deploys: [ feed::Trades, feed::Positions, feed::Quotes, feed::Marks, feed::Views, feed::Desk ]; history: feed::History; }\n\n###DataProduct\nDataProduct feed::Desk\n{\n  title: 'Desk'\n  accessPoints: [\n    tables ('Its tables') [\n      trades ('Every trade'): LH(|#I{feed::Trades.TRADE}#),\n      trades_of ('The trades of a symbol'): LH(symbol: String[1]|#I{feed::Trades.TRADE}#->filter(t|$t.SYMBOL == $symbol))\n    ]\n  ]\n}\n\n###Relational\nDatabase feed::DB ( )\n\n###Connection\nRelationalDatabaseConnection feed::History { store: feed::DB; {CONNECTION} }\n",
+  "_comment": "THE RUNNERS' SHARED CASES (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): deployments' commands run one after another on a database of each case's own, by every runner that runs a deployment's plan, each held to the same answers. A case's steps run in order. A step's command is deployment/plan's, but that a load's file is said by its 'text', or by its bytes in 'base64': its reader works out the size and the SHA-256, and hands the runner that file, or the text in 'handed' where the step says another. The step's plan is asked of the reader's own build of the compiler. It then answers 'answer', a row for each dataset, view or access point, each cell as JSON, or is refused in words that hold 'refused', or a database's own in 'refusedOn'. 'tables' says what the database then holds: each query's rows, every cell a text or null. {CONNECTION} in the model is the reader's to fill: its database's type, specification and auth. A case runs on 'deployment', the file's own unless it names one, and on every database but those its 'notOn' names. Java's runner is the one the others are held to.",
+  "model": "###Lakehouse\nIngest feed::Trades Delta<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=AppendOnly\n[ TRADE( ID: Varchar(20)[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1], PX: Decimal(18,4), AT: Timestamp ) pk=[ ID ]; ]\n\nIngest feed::Positions Snapshot<CSV(parseHeader=true, quoteCharacter='\"')> writeMode=BatchMilestoned\n[\n  POSITION( DAY: Date[1], SYMBOL: Varchar(12)[1], QTY: BigInt[1] ) pk=[ DAY, SYMBOL ] ingestPartitionColumns=[ DAY ];\n  LIMITS( DESK: Varchar(8)[1], MOST: Double ) pk=[ DESK ];\n]\n\nIngest feed::Quotes Delta<JSON> deleteIndicator=DeleteIndicator(deleteField='GONE', deleteValues=['Y']) writeMode=BatchMilestoned\n[ QUOTE( SYMBOL: Varchar(12)[1], BID: Decimal(18,4), OPEN: Boolean ) pk=[ SYMBOL ]; ]\n\nIngest feed::Marks Delta<Parquet> writeMode=AppendOnly\n[ MARK( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]\n\nIngest feed::Notes Delta<CSV(parseHeader=true, quoteCharacter='\"', escapeCharacter='\\\\')> writeMode=AppendOnly\n[ NOTE( ID: Varchar(20)[1], SAID: Varchar(80) ) pk=[ ID ]; ]\n\nIngest feed::Levels Delta<CSV(quoteCharacter='\"', headerRowsToSkipCount=1)> writeMode=AppendOnly\n[ LEVEL( DESK: Varchar(8)[1], LOW: BigInt ) pk=[ DESK ]; ]\n\nIngest feed::Views\n[\n  BY_SYMBOL( |#I{feed::Trades.TRADE}#->groupBy(~[SYMBOL], ~[TRADES: x | $x.ID : y | $y->count(), QTY: x | $x.QTY : y | $y->sum()]) )\n    pk=[ SYMBOL ] writeMode=BatchMilestoned;\n]\n\nDeployment feed::Deployed\n{ deploys: [ feed::Trades, feed::Positions, feed::Quotes, feed::Notes, feed::Levels, feed::Views, feed::desk ]; history: feed::History; }\nDeployment feed::OfParquet { deploys: [ feed::Marks ]; history: feed::History; }\n\n###DataProduct\nDataProduct feed::desk\n{\n  title: 'Desk'\n  accessPoints: [\n    tables ('Its tables') [\n      trades ('Every trade'): LH(|#I{feed::Trades.TRADE}#),\n      trades_of ('The trades of a symbol'): LH(symbol: String[1]|#I{feed::Trades.TRADE}#->filter(t|$t.SYMBOL == $symbol))\n    ]\n  ]\n}\n\n###Relational\nDatabase feed::DB ( )\n\n###Connection\nRelationalDatabaseConnection feed::History { store: feed::DB; {CONNECTION} }\n",
   "deployment": "feed::Deployed",
   "cases": [
     {
@@ -34,7 +34,7 @@
           ],
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(t.at AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade t ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
@@ -94,7 +94,7 @@
           ],
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(t.at AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade t ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
@@ -144,7 +144,7 @@
           "refused": "the request eod-1 has landed with other files: another delivery needs an id of its own",
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(t.at AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade t ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
@@ -204,7 +204,7 @@
           ],
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(t.at AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade t ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
@@ -729,6 +729,8 @@
     },
     {
       "name": "a Parquet file, its columns read by their names",
+      "deployment": "feed::OfParquet",
+      "notOn": ["Postgres"],
       "steps": [
         {
           "says": "two marks",
@@ -972,19 +974,19 @@
           },
           "answer": [
             [
-              "feed::Desk.trades",
-              "feed__Desk.trades",
+              "feed::desk.trades",
+              "feed__desk.trades",
               "view"
             ],
             [
-              "feed::Desk.trades_of",
-              "feed__Desk.trades_of",
+              "feed::desk.trades_of",
+              "feed__desk.trades_of",
               "function"
             ]
           ],
           "tables": [
             {
-              "sql": "SELECT x.\"ID\" FROM \"feed__Desk\".\"trades\" x ORDER BY 1",
+              "sql": "SELECT x.id FROM feed__desk.trades x ORDER BY 1",
               "rows": [
                 [
                   "a"
@@ -1050,7 +1052,7 @@
           "refused": "the file 'bad.csv'",
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(t.at AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade t ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
@@ -1098,9 +1100,12 @@
             }
           },
           "refused": "the file 'other.csv': its header is not the columns the model declares, in order: ID, SYMBOL, QTY, PX, AT",
+          "refusedOn": {
+            "Postgres": "column name mismatch in header line field 3: got \"PX\", expected \"QTY\""
+          },
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(t.at AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade t ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
@@ -1151,7 +1156,7 @@
           "refused": "the plan's data 'changed.csv' is not the data it was planned against",
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(t.at AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade t ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
@@ -1211,7 +1216,7 @@
           ],
           "tables": [
             {
-              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(\"AT\" AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade ORDER BY 1, 6",
+              "sql": "SELECT id, symbol, CAST(qty AS VARCHAR), CAST(px AS VARCHAR), CAST(t.at AS VARCHAR), CAST(lake_in_id AS VARCHAR) FROM trade t ORDER BY 1, 6",
               "rows": [
                 [
                   "a",
@@ -1251,6 +1256,147 @@
                   "trade",
                   "2",
                   "eod-2"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "files whose lines databases do not all read alike: each line checked, then landed as it is written, or the file refused",
+      "steps": [
+        {
+          "says": "an escape character before a quote and before itself",
+          "command": {
+            "load": {
+              "ingest": "feed::Notes",
+              "files": [
+                {
+                  "dataset": "NOTE",
+                  "name": "notes.csv",
+                  "text": "ID,SAID\na,\"he said \\\"hi\\\" at c:\\\\x\"\nb,\n"
+                }
+              ]
+            }
+          },
+          "answer": [
+            [
+              "NOTE",
+              1,
+              false,
+              2,
+              2,
+              0,
+              0
+            ]
+          ],
+          "tables": [
+            {
+              "sql": "SELECT id, said FROM note ORDER BY 1",
+              "rows": [
+                [
+                  "a",
+                  "he said \"hi\" at c:\\x"
+                ],
+                [
+                  "b",
+                  null
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "says": "one before another character, which some databases keep and others drop",
+          "command": {
+            "load": {
+              "ingest": "feed::Notes",
+              "files": [
+                {
+                  "dataset": "NOTE",
+                  "name": "notes.csv",
+                  "text": "ID,SAID\nc,d\ne,\"c:\\x\"\n"
+                }
+              ]
+            }
+          },
+          "refused": "the file 'notes.csv': line 3 has its escape character before a character that is neither a quote nor itself",
+          "tables": [
+            {
+              "sql": "SELECT id, said FROM note ORDER BY 1",
+              "rows": [
+                [
+                  "a",
+                  "he said \"hi\" at c:\\x"
+                ],
+                [
+                  "b",
+                  null
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "says": "a line left out at the top",
+          "command": {
+            "load": {
+              "ingest": "feed::Levels",
+              "files": [
+                {
+                  "dataset": "LEVEL",
+                  "name": "levels.csv",
+                  "text": "\"by hand, 2026-12-22\"\nrates,5\n"
+                }
+              ]
+            }
+          },
+          "answer": [
+            [
+              "LEVEL",
+              1,
+              false,
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "tables": [
+            {
+              "sql": "SELECT desk, CAST(low AS VARCHAR) FROM level ORDER BY 1",
+              "rows": [
+                [
+                  "rates",
+                  "5"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "says": "a line left out that ends inside its quotes, where some databases begin the rows and others do not",
+          "command": {
+            "load": {
+              "ingest": "feed::Levels",
+              "files": [
+                {
+                  "dataset": "LEVEL",
+                  "name": "levels.csv",
+                  "text": "\"by hand\n2026-12-22\"\nrates,5\n"
+                }
+              ]
+            }
+          },
+          "refused": "the file 'levels.csv': line 1 is left out, and has a line's end inside quotes",
+          "tables": [
+            {
+              "sql": "SELECT desk, CAST(low AS VARCHAR) FROM level ORDER BY 1",
+              "rows": [
+                [
+                  "rates",
+                  "5"
                 ]
               ]
             }

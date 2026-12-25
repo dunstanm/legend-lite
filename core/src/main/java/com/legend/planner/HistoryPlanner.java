@@ -179,8 +179,8 @@ public final class HistoryPlanner {
         String id = request != null ? request : Hash.ofUtf8(String.join("\n", landings.stream().map(l ->
                 Objects.requireNonNull(l.sha256()) + " " + l.name()).sorted().toList())).hex();
         Asked.Delivery delivery = new Asked.Delivery(ingest, landings, WrittenTimes.zones(declared), id, request != null);
-        ExecutionPlan.Target target = Targets.of(new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null),
-                dialect);
+        ExecutionPlan.Target target = Targets.landing(
+                new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
         Batch batch = switch (landingOn(connection.databaseType())) {
             case LandingInSteps landing -> new InSteps(delivery, landing, dialect, target);
             case LandingInOneText landing -> new InOneText(delivery, landing, dialect, target, null);
@@ -334,8 +334,8 @@ public final class HistoryPlanner {
                         + " refuses: " + after);
             }
         }
-        ExecutionPlan.Target target = Targets.of(new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null),
-                dialect);
+        ExecutionPlan.Target target = Targets.landing(
+                new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
         Asked.Refresh refresh = new Asked.Refresh(ingest, ordered, List.copyOf(reads.held.values()), List.copyOf(
                 reads.read.values()));
         Batch batch = switch (landingOn(connection.databaseType())) {
@@ -370,14 +370,11 @@ public final class HistoryPlanner {
     }
 
     /** Why a query on {@code deployment} does not find the materialized view {@code view} where it runs, or null where
-     *  it is landed there: by a refresh on a history target, by a host's loads on a live one, which lands what the
-     *  view's plans do not refuse. */
+     *  it is landed there: by a refresh on a history target; on a live one by a host's loads or by the server's own
+     *  plan, which land what the view's plans do not refuse. */
     static @Nullable String viewsUnread(ModelContext ctx, String deployment, DataProducts.Dataset view) {
         Protocol.PDeployment d = ctx.findDeployment(deployment).orElseThrow().deployment();
         if (d.live() != null) {
-            if (!DeploymentPlanner.landsViewsLive(ctx, deployment)) {
-                return "a live target whose tables are made at its start does not land yet";
-            }
             String unlanded = DeploymentPlanner.unlandedView(ctx, deployment, view);
             return unlanded == null ? null : "its live target cannot land (" + unlanded + ")";
         }
@@ -530,7 +527,7 @@ public final class HistoryPlanner {
         /** {@code view}'s table ({@link HistoryPlanner#viewTable}), as this refresh's database keeps it. */
         private SqlDdl.CreateTable table(IngestDefinition.View view, List<ExecutionPlan.Column> columns, SqlQuery rows,
                 boolean milestoned) {
-            return viewTable(view, columns, rows, milestoned, landingOn(type), type.toString());
+            return viewTable(view, columns, rows, milestoned, landingOn(type).longestName(), type.toString());
         }
 
         /** The type a table keeps a column of {@code type} in; one no dataset's table has is refused by name. */
@@ -567,17 +564,17 @@ public final class HistoryPlanner {
     }
 
     /** {@code view}'s table: the columns its statement answers, each in the type its plan gives it, those of its key
-     *  its key's, then the columns its batch milestoning adds. {@code landing}: how its database, {@code database} by
-     *  name, lands a batch, which says the longest name it keeps. */
+     *  its key's, then the columns its batch milestoning adds. {@code longest}: the longest name its database,
+     *  {@code database} by name, keeps whole, in bytes. */
     static SqlDdl.CreateTable viewTable(IngestDefinition.View view, List<ExecutionPlan.Column> columns, SqlQuery rows,
-            boolean milestoned, BatchLanding landing, String database) {
+            boolean milestoned, int longest, String database) {
         Protocol.PIngestDataset d = view.dataset();
         List<SqlDdl.Column> all = new ArrayList<>();
         Set<String> named = new LinkedHashSet<>();
         for (int i = 0; i < columns.size(); i++) {
             ExecutionPlan.Column c = columns.get(i);
             // a column's name is held as a dataset's written column's is
-            String cut = cut(c.name(), landing.longestName(), database);
+            String cut = cut(c.name(), longest, database);
             String unkept = cut != null ? cut
                     : (milestoned ? IngestWords.MILESTONES : IngestWords.BATCHES).stream().anyMatch(
                             c.name()::equalsIgnoreCase) ? "is named " + c.name()

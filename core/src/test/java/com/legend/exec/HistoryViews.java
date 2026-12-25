@@ -375,6 +375,25 @@ abstract class HistoryViews {
                 + " LAKE_IN_ID])"));
     }
 
+    /** A key of a view has a row for each of its versions, as a dataset's has: a count of a key's rows counts them. */
+    @Test
+    void aViewsKeyHasARowForEachVersion() throws Exception {
+        HistoryLoads.Project p = project("[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]",
+                "[ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]");
+        if (!lands(p)) {
+            return;
+        }
+        for (String file : List.of("ID,N\na,1\nb,5\n", "ID,N\na,2\nb,5\n")) {
+            p.loadOf("t::Feed", "T", file);
+            p.refresh("t::Views");
+        }
+        for (String read : List.of("t::Feed.T", "t::Views.V")) {
+            assertEquals(List.of("ID,N,C", "a,1,2", "a,2,2", "b,5,1"), p.query("|#I{" + read + "}#->extend(over(~ID),"
+                    + " ~C: {p,w,r|1}: y|$y->count())->select(~[ID, N, C])->sort([~ID->ascending(), ~N->ascending()])"),
+                    read);
+        }
+    }
+
     /** A view reads a view of another ingest as it reads any dataset: as of that ingest's last batch, and no rows
      *  before that ingest's first refresh. */
     @Test

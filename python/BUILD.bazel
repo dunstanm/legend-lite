@@ -304,20 +304,24 @@ py_test(
         "//native:compiler",
         "//wasm:corpus/commands.pure",
         "//wasm:corpus/commands.tsv",
+        "//wasm:corpus/files.tsv",
         "//wasm:corpus/model.pure",
         "//wasm:corpus/queries.tsv",
         "//wasm:jvm_answers",
         "//wasm:jvm_command_answers",
+        "//wasm:jvm_file_answers",
     ],
     env = _ENV | {
         # lite API v1's conformance suite, one file every binding reads (the spec's §5, 2026-11-17)
         "LEGEND_LITE_API_CASES": "$(rlocationpath //engine-client:test/fixtures/lite-api-cases.json)",
         "LEGEND_LITE_CORPUS_COMMANDS": "$(rlocationpath //wasm:corpus/commands.tsv)",
         "LEGEND_LITE_CORPUS_COMMANDS_MODEL": "$(rlocationpath //wasm:corpus/commands.pure)",
+        "LEGEND_LITE_CORPUS_FILES": "$(rlocationpath //wasm:corpus/files.tsv)",
         "LEGEND_LITE_CORPUS_MODEL": "$(rlocationpath //wasm:corpus/model.pure)",
         "LEGEND_LITE_CORPUS_QUERIES": "$(rlocationpath //wasm:corpus/queries.tsv)",
         "LEGEND_LITE_JVM_ANSWERS": "$(rlocationpath //wasm:jvm_answers)",
         "LEGEND_LITE_JVM_COMMAND_ANSWERS": "$(rlocationpath //wasm:jvm_command_answers)",
+        "LEGEND_LITE_JVM_FILE_ANSWERS": "$(rlocationpath //wasm:jvm_file_answers)",
     },
     main = "tests/main.py",
     target_compatible_with = _PLATFORMS,
@@ -381,6 +385,40 @@ py_test(
     target_compatible_with = _PLATFORMS,
     deps = [
         ":legend_lite",
+        "@pypi//tzdata",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# the same on the embedded Postgres 16, on psycopg connections of the test's own (tests/postgres_server.py starts it)
+py_test(
+    name = "deployment_postgres_test",
+    size = "medium",
+    srcs = [
+        "tests/main.py",
+        "tests/postgres_server.py",
+        "tests/test_deployment.py",
+        "tests/test_deployment_postgres.py",
+    ],
+    args = ["test_deployment_postgres"],
+    data = [
+        "//engine-client:test/fixtures/deployment-cases.json",
+        "//native:compiler",
+        "@embedded_postgres//:pg/PG_ROOT",
+        "@embedded_postgres//:postgres",
+    ],
+    env = _ENV | {
+        "LEGEND_LITE_DEPLOYMENT_CASES": "$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)",
+        "LEGEND_LITE_POSTGRES_ROOT": "$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
+        "PYTHONTZPATH": "",
+    },
+    main = "tests/main.py",
+    # not on Windows, where Postgres runs under an administrator by pg_ctl alone
+    target_compatible_with = LINUX_AND_MACOS,
+    deps = [
+        ":legend_lite",
+        "@pypi//psycopg",
+        "@pypi//psycopg_binary",
         "@pypi//tzdata",
         "@rules_python//python/runfiles",
     ],
@@ -1172,6 +1210,7 @@ build_test(
 _PYTHON_TARGETS = [
     ":bindings_test",
     ":compiler",
+    ":deployment_postgres_test",
     ":deployment_test",
     ":edge",
     ":edge_test",

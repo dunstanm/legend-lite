@@ -8,6 +8,7 @@ compiled once and planned against many times, for as long as it is open.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from typing import Any, Self
 
 from . import _json
@@ -254,6 +255,19 @@ def deployment_plan(model: str, deployment: str, command: dict[str, Any]) -> dic
 def command_plan(model: str, deployment: str, command: dict[str, Any]) -> PlanText:
     """``deployment_plan``'s plan as the hosts' runner takes one (``_runs.run_command``)."""
     return plan_from_answer(_json.dumps(deployment_plan(model, deployment, command)))
+
+
+def file_lines(database_type: str) -> Callable[[Mapping[str, Any], str], None]:
+    """What checks a file's lines as a runner is about to send it to a ``database_type``: given the file as its plan names
+    it (``ref``: its name and its format) and its path, it refuses a line that database would take, without an error, for
+    another than it is. The check is Java's runner's own, by its own routine. Made before a run, and asked inside it."""
+    refusal_kinds()  # a refusal is told by these, which are not asked for inside a run
+
+    def check(ref: Mapping[str, Any], path: str) -> None:
+        said = {"databaseType": database_type, "name": ref["name"], "format": ref["format"]}
+        _answer(library().call("lite_file_lines", _json.dumps(said), path))
+
+    return check
 
 
 def read_plan_data(plan: dict[str, Any]) -> Plan:

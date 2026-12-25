@@ -33,11 +33,12 @@ class OnAFile(unittest.TestCase):
         self.folder = Path(folder.name)
         self.deliveries = 0
 
-    def model(self, database="history.duckdb"):
-        path = (self.folder / database).as_posix()
-        return FIXTURE["model"].replace(
-            "{CONNECTION}", f"type: DuckDB; specification: DuckDB {{ path: '{path}'; }}; auth: Test;"
-        )
+    def model(self):
+        return FIXTURE["model"].replace("{CONNECTION}", self.connection())
+
+    def connection(self):
+        """The database, as a model's connection says one."""
+        return f"type: DuckDB; specification: DuckDB {{ path: '{(self.folder / 'history.duckdb').as_posix()}'; }}; auth: Test;"
 
     def held(self, sql):
         """What the database holds, asked on a connection of the test's own."""
@@ -52,55 +53,92 @@ class OnAFile(unittest.TestCase):
         path.write_bytes(content if isinstance(content, bytes) else content.encode())
         return path
 
+    def all_land_at_once(self, opens):
+        """Four loads of one ingest at the same time after another, each on a connection of its own: a batch each."""
+        files = [self.delivered(f"more{n}.csv", f"ID,SYMBOL,QTY,PX,AT\nn{n},AAPL,1,,\n") for n in range(4)]
+        start, landed, failed = threading.Barrier(4), [], []
+
+        def one(file):
+            start.wait()
+            try:
+                landed.extend(ll.load(self.model(), DEPLOYMENT, "feed::Trades", {"TRADE": file}, opens=opens))
+            except Exception as e:  # noqa: BLE001 -- shown below
+                failed.append(e)
+
+        threads = [threading.Thread(target=one, args=(file,)) for file in files]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(failed, [])
+        self.assertEqual(sorted(row["batch"] for row in landed), [2, 3, 4, 5])
+
 
 class TheSharedCases(OnAFile):
-    def answer(self, command):
+    """On a DuckDB file; test_deployment_postgres.py has them on a Postgres server."""
+
+    database_type = "DuckDB"
+    # how a command is told to open its session: the file its model names, unless said
+    opens = None
+
+    def fresh(self):
+        """The database emptied for a case of its own."""
+        (self.folder / "history.duckdb").unlink(missing_ok=True)
+
+    def session(self):
+        """A command's own session, for a run apart from its door."""
+        return _planned.connect(str(self.folder / "history.duckdb"))
+
+    def answer(self, deployment, command):
         """The command given to Python as a program gives it: its rows, each its cells in order."""
         model = self.model()
         kind, asked = next(iter(command.items()))
         if kind == "deploy":
-            rows = ll.deploy(model, DEPLOYMENT)
+            rows = ll.deploy(model, deployment, opens=self.opens)
         elif kind == "refresh":
-            rows = ll.refresh(model, DEPLOYMENT, asked["ingest"])
+            rows = ll.refresh(model, deployment, asked["ingest"], opens=self.opens)
         else:
             files = {
                 f["dataset"]: self.delivered(f["name"], f.get("text") or base64.b64decode(f["base64"]))
                 for f in asked["files"]
             }
             handed = {f["dataset"]: f["handed"] for f in asked["files"] if "handed" in f}
-            more = {"request": asked["request"], "may_be_empty": asked.get("mayBeEmpty", [])}
+            more = {"request": asked.get("request"), "may_be_empty": asked.get("mayBeEmpty", [])}
             rows = (
-                self.handed(model, asked, files, handed)
+                self.handed(model, deployment, asked, files, handed)
                 if handed
-                else ll.load(model, DEPLOYMENT, asked["ingest"], files, **more)
+                else ll.load(model, deployment, asked["ingest"], files, opens=self.opens, **more)
             )
         return [list(row.values()) for row in rows]
 
-    def handed(self, model, asked, files, handed):
+    def handed(self, model, deployment, asked, files, handed):
         """A run handed another file than its plan names: the door plans what it hands, so its two halves are apart."""
-        from legend_lite import deployment
+        from legend_lite.deployment import _measured
 
-        said = [{"dataset": d, "name": p.name, **deployment._measured(p)} for d, p in files.items()]
+        said = [{"dataset": d, "name": p.name, **_measured(p)} for d, p in files.items()]
         plan = compiler.command_plan(
-            model, DEPLOYMENT, {"load": {"ingest": asked["ingest"], "files": said, "request": asked["request"]}}
+            model, deployment, {"load": {"ingest": asked["ingest"], "files": said, "request": asked["request"]}}
         )
         others = {f["digest"]: self.delivered(f["name"], handed[f["dataset"]]) for f in said}
-        with contextlib.closing(_planned.connect(str(self.folder / "history.duckdb"))) as database:
-            return _runs.run_command(plan, database, others)
+        with contextlib.closing(self.session()) as database:
+            return _runs.run_command(plan, database, others, compiler.file_lines(self.database_type))
 
     def test_python_answers_each_case_as_javas_runner_does(self):
-        self.assertGreater(len(FIXTURE["cases"]), 0)
-        for case in FIXTURE["cases"]:
+        cases = [case for case in FIXTURE["cases"] if self.database_type not in case.get("notOn", [])]
+        self.assertGreater(len(cases), 0)
+        for case in cases:
             with self.subTest(case["name"]):
-                (self.folder / "history.duckdb").unlink(missing_ok=True)
+                self.fresh()
+                deployment = case.get("deployment", DEPLOYMENT)
                 for step in case["steps"]:
                     says = f"{case['name']} -- {step['says']}"
                     if "refused" in step:
                         with self.assertRaises(Exception) as refused:
-                            self.answer(step["command"])
-                        self.assertIn(step["refused"], str(refused.exception), says)
+                            self.answer(deployment, step["command"])
+                        words = step.get("refusedOn", {}).get(self.database_type, step["refused"])
+                        self.assertIn(words, str(refused.exception), says)
                     else:
-                        self.assertEqual(self.answer(step["command"]), step["answer"], says)
+                        self.assertEqual(self.answer(deployment, step["command"]), step["answer"], says)
                     for table in step["tables"]:
                         self.assertEqual(self.held(table["sql"]), table["rows"], says)
 
@@ -132,50 +170,23 @@ class ALoad(OnAFile):
             self.load(opens=duckdb.connect)
 
     def test_what_python_does_not_run_is_refused_by_name_and_nothing_is_written(self):
-        csv = "CSV(parseHeader=true, quoteCharacter='\"')"
-        self.assertIn(csv, self.model())
-        for format_, why in (
-            ("CSV(quoteCharacter='\"', escapeCharacter='\\\\', parseHeader=true)", "names an escape character"),
-            ("CSV(quoteCharacter='\"', headerRowsToSkipCount=2)", "leaves lines out at its top"),
-        ):
-            with self.assertRaisesRegex(
-                _runs.LoadRefused, rf"trades\[2026\]\.csv': its format {why}.*the load command"
-            ):
-                self.load(self.model().replace(csv, format_, 1))
-        server = FIXTURE["model"].replace("Delta<Parquet>", f"Delta<{csv}>")
-        server = server.replace(
+        cloud = FIXTURE["model"].replace(
             "{CONNECTION}",
-            "type: Postgres; specification: Static { name: 'd'; host: 'h'; port: 5432; }; auth: UserNamePassword"
-            " { baseVaultReference: 'B_'; userNameVaultReference: 'U'; passwordVaultReference: 'P'; };",
+            "type: Snowflake; specification: Snowflake { name: 'd'; account: 'a'; warehouse: 'w'; region: 'r'; };"
+            " auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };",
         )
         with self.assertRaisesRegex(
-            _runs.LoadRefused, "a deployment on a Postgres database is not run from Python yet"
+            _runs.LoadRefused, "a deployment on a Snowflake database is not run from Python yet"
         ):
-            self.load(server)
+            self.load(cloud)
         self.assertEqual(self.held("SELECT table_name FROM information_schema.tables"), [])
 
-    def test_two_loads_at_once_both_land(self):
-        # both add a batch to one ingest: DuckDB refuses the later of the two, and Python runs it again
+    def test_loads_at_once_all_land(self):
+        # DuckDB refuses the later of two that add a batch to one ingest, and Python runs it again
         self.load()
         shared = duckdb.connect(self.folder / "history.duckdb", config=SETTINGS)
         self.addCleanup(shared.close)
-        start, landed, failed = threading.Barrier(4), [], []
-
-        def one(n):
-            path = self.delivered(f"more{n}.csv", f"ID,SYMBOL,QTY,PX,AT\nn{n},AAPL,1,,\n")
-            start.wait()
-            try:
-                landed.extend(ll.load(self.model(), DEPLOYMENT, "feed::Trades", {"TRADE": path}, opens=shared.cursor))
-            except Exception as e:  # noqa: BLE001 -- shown below
-                failed.append(e)
-
-        threads = [threading.Thread(target=one, args=(n,)) for n in range(4)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        self.assertEqual(failed, [])
-        self.assertEqual(sorted(row["batch"] for row in landed), [2, 3, 4, 5])
+        self.all_land_at_once(shared.cursor)
 
 
 if __name__ == "__main__":
