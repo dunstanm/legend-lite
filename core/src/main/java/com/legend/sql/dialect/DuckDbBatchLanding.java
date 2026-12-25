@@ -28,8 +28,11 @@ final class DuckDbBatchLanding extends LandingInSteps {
 
     @Override
     public String defaultSchema() {
-        return "main";
+        return SCHEMA;
     }
+
+    /** The schema of a table whose name says none. */
+    static final String SCHEMA = "main";
 
     @Override
     public int longestName() {

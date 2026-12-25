@@ -965,6 +965,10 @@ public class LegendHttpServer {
             System.exit(LoadCommand.run(args, System.getenv(), System.out, System.err));
             return;
         }
+        if (DeployCommand.asked(args)) {
+            System.exit(DeployCommand.run(args, System.getenv(), System.out, System.err));
+            return;
+        }
         Mount mount;
         try {
             mount = configured(engineOf(args));
