@@ -115,7 +115,10 @@ record BatchDocument(String text) {
                     case STRING -> given instanceof Json.Str ? given : null;
                     case BOOLEAN -> given instanceof Json.Bool ? given : null;
                     case INTEGER -> given instanceof Json.Num n && n.isInteger() ? n : null;
-                    case FLOAT, DECIMAL, NUMBER -> given instanceof Json.Num n ? number(n) : null;
+                    case FLOAT, NUMBER -> given instanceof Json.Num n ? number(n) : null;
+                    // a Decimal is read back in 38 digits, 18 of them after its point
+                    case DECIMAL -> given instanceof Json.Num n && number(n) instanceof Json.Num kept && inPlaces(
+                            new BigDecimal(Json.toCompact(kept))) ? kept : null;
                     case STRICT_DATE -> given instanceof Json.Str s ? day(s.value()) : null;
                     case DATE_TIME -> given instanceof Json.Str s ? time(s.value()) : null;
                     case DATE -> !(given instanceof Json.Str s) ? null : s.value().contains("T") ? time(s.value())
@@ -133,7 +136,7 @@ record BatchDocument(String text) {
         private IllegalArgumentException no(String at, Json.Node given, String type) {
             return new IllegalArgumentException(refused + at + " is " + Json.toCompact(given) + ", which is no " + type
                     + (given instanceof Json.Num && List.of("Float", "Decimal", "Number").contains(type)
-                            ? " a batch's record keeps (it has more digits than a double)" : type.equals("StrictDate") ? " (\"2026-12-24\")" : type.equals("DateTime")
+                            ? " a batch's record keeps (it has too many digits)" : type.equals("StrictDate") ? " (\"2026-12-24\")" : type.equals("DateTime")
                             ? " (\"2026-12-24T17:30:00\", in UTC)" : ""));
         }
 
@@ -152,6 +155,10 @@ record BatchDocument(String text) {
                     : Json.toCompact(n));
             BigDecimal kept = BigDecimal.valueOf(n.doubleValue()).stripTrailingZeros();
             return kept.compareTo(given) != 0 ? null : Json.Num.ofDecimal(kept.scale() < 0 ? kept.setScale(0) : kept);
+        }
+
+        private static boolean inPlaces(BigDecimal decimal) {
+            return decimal.scale() <= 18 && decimal.precision() - decimal.scale() <= 20;
         }
 
         private static Json.@Nullable Node day(String text) {
