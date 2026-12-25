@@ -7,6 +7,7 @@ import com.legend.base.Nullable;
 import com.legend.compiler.element.ModelContext;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.ExecutionPlan;
+import com.legend.model.ConnectionDefinition;
 
 import java.util.Map;
 import java.util.Objects;
@@ -56,8 +57,15 @@ public sealed interface DeploymentCommand {
     record Refresh(String ingest, Set<String> mayBeEmpty) implements DeploymentCommand {
     }
 
-    /** The plan that does {@code command} on {@code deployment}. */
+    /** The plan that does {@code command} on {@code deployment}, refused by name where its history target cannot yet undo a
+     *  load that breaks. */
     static ExecutionPlan plan(ModelContext ctx, String deployment, DeploymentCommand command) {
+        ConnectionDefinition history = DeploymentPlanner.history(ctx, deployment);
+        String notWhole = HistoryPlanner.landingOn(history.databaseType()).notWhole();
+        if (notWhole != null) {
+            throw new IllegalArgumentException("the deployment " + deployment + "'s history target " + history.qualifiedName()
+                    + " is a " + history.databaseType() + " connection, on which lite keeps no history yet: " + notWhole);
+        }
         return switch (command) {
             case Load l -> HistoryPlanner.load(ctx, deployment, l.ingest(), l.files(), l.mayBeEmpty(), l.request());
             case Deploy d -> AccessPointPlanner.deploy(ctx, deployment);

@@ -16,6 +16,7 @@ import com.legend.planner.DeploymentCommand.DatasetFile;
 import com.legend.planner.HistoryPlanner;
 import com.legend.result.Output;
 import com.legend.testbackend.Fixture;
+import com.legend.testbackend.TestBackends;
 import com.legend.testing.Runfile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
@@ -104,7 +105,7 @@ abstract class HistoryLoads {
 
     /** {@code said} of a table in a schema of a test's own as it is said of one in a database of its own. */
     static String said(String said) {
-        return said.replaceAll("(?i)" + OWN + "[0-9a-f]+[._]", "");
+        return said.replaceAll("dbfs:/FileStore/" + OWN + "\\w+/", "").replaceAll("(?i)" + OWN + "[0-9a-f]+[._]", "");
     }
 
     @AfterEach
@@ -184,7 +185,7 @@ abstract class HistoryLoads {
             for (int i = 0; i < delivery.length; i += 2) {
                 Path file = Files.writeString(dir.resolve(delivery[i] + "-" + ++files + ".csv"), delivery[i + 1], encoding);
                 DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
-                named.put(delivery[i], new DatasetFile.Handed(ref));
+                named.put(delivery[i], given(this, file, ref));
                 delivered.put(ref.digest(), file);
             }
             return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, named, mayBeEmpty, request), delivered,
@@ -194,7 +195,7 @@ abstract class HistoryLoads {
         /** The plan of {@code file}, delivered as it is for {@code dataset}. */
         Planned plannedFile(String dataset, Path file) throws IOException {
             DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
-            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, new DatasetFile.Handed(ref)),
+            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, given(this, file, ref)),
                     Set.of(), null), Map.of(ref.digest(), file), environment());
         }
 
@@ -317,6 +318,11 @@ abstract class HistoryLoads {
         return false;
     }
 
+    /** {@code file}, one {@code p} is delivered, as its load is given it. */
+    DatasetFile given(Project p, Path file, DataRef ref) throws IOException {
+        return new DatasetFile.Handed(ref);
+    }
+
     /** What a load's environment holds. */
     Map<String, String> environment() throws IOException {
         return Map.of();
@@ -389,7 +395,18 @@ abstract class HistoryLoads {
 
         List<String> run(RunControl control, Map<String, String> environment) throws IOException {
             StringWriter out = new StringWriter();
-            ProductRun.run(plan, DataStores.files(files), environment, new Output.Csv(out), UUID.randomUUID(), control);
+            if (((ExecutionPlan.Sequence) plan.root()).steps().getFirst() instanceof ExecutionPlan.Load first
+                    && first.target().database() instanceof ExecutionPlan.Database.Declared on
+                    && on.connection().databaseType() == com.legend.executionplan.DatabaseType.Databricks) {
+                // no program of lite's signs in there: on the suite's own session
+                Output written = new Output.Csv(out);
+                UUID run = UUID.randomUUID();
+                PlanRunner.stream(plan, Map.of(), PlanSessions.of(TestBackends.of(DatabaseType.Databricks).openSession()),
+                        DataStores.files(files), written.writerFor(plan, run), com.legend.result.Batcher.DEFAULT_CAPACITY, run,
+                        control);
+            } else {
+                ProductRun.run(plan, DataStores.files(files), environment, new Output.Csv(out), UUID.randomUUID(), control);
+            }
             return out.toString().lines().skip(1).toList();
         }
     }
@@ -422,6 +439,22 @@ abstract class HistoryLoads {
 
     /** Whether a refresh lands views on this database yet. */
     boolean landsViews() {
+        return true;
+    }
+
+    /** Whether a file may have lines at its top that are left out: not where the database reads it by itself, since lite
+     *  then checks none of them. */
+    boolean leavesOutLines() {
+        return true;
+    }
+
+    /** Whether a batch that breaks once it has changed a table is undone. */
+    boolean undoesABatch() {
+        return true;
+    }
+
+    /** Whether loads of one ingest may be sent at once: each waits for another's turn, or is refused. */
+    boolean landsAtOnce() {
         return true;
     }
 
@@ -881,6 +914,13 @@ abstract class HistoryLoads {
         commas.load(null, "COMMAS", "1,\"a\"\n");
         assertEquals(List.of("1,\"a\""), commas.rows("SELECT id, name FROM commas"));
 
+        // a character no text holds parts the values, as another loader's files have it
+        Project marks = new Project(database, "t::Marks", "CSV(fieldDelimiter='\u0001')", "[ MARKS( ID: BigInt, NAME: String ); ]");
+        marks.load(null, "MARKS", "1\u0001a,b\n2\u0001\"c\"\n");
+        assertEquals(List.of("1,a,b", "2,\"c\""), marks.rows("SELECT id, name FROM marks ORDER BY id"));
+        if (!leavesOutLines()) {
+            return;
+        }
         int skipped = Math.min(2, mostHeaderLines());
         Project tabs = new Project(database, "t::Tabs", "CSV(fieldDelimiter='\\t', quoteCharacter='\\'', headerRowsToSkipCount="
                 + skipped + ")", "[ TABS( ID: BigInt, NAME: String ); ]");
@@ -888,10 +928,6 @@ abstract class HistoryLoads {
                 + "1\t'it''s'\n2\t'a\tb'\n3\t\"c\"\n"));
         assertEquals(List.of("1,it's", "2,a\tb", "3,\"c\""), tabs.rows("SELECT id, name FROM tabs ORDER BY id"));
 
-        // a character no text holds parts the values, as another loader's files have it
-        Project marks = new Project(database, "t::Marks", "CSV(fieldDelimiter='\u0001')", "[ MARKS( ID: BigInt, NAME: String ); ]");
-        marks.load(null, "MARKS", "1\u0001a,b\n2\u0001\"c\"\n");
-        assertEquals(List.of("1,a,b", "2,\"c\""), marks.rows("SELECT id, name FROM marks ORDER BY id"));
     }
 
     /** The most lines at a file's top that this database's own reader leaves out. */
@@ -915,6 +951,9 @@ abstract class HistoryLoads {
             assertTrue(names(refused(header, () -> read.load(null, "SEEN", "NAME;ID\n1;a\n")), "SEEN"), header);
             assertTrue(names(refused(header, () -> read.load(null, "SEEN", "1;a\n")), "SEEN"), header);
             read.load(header, "SEEN", "ID;NAME\n1;a\n");
+        }
+        if (!leavesOutLines()) {
+            return;
         }
         Project left = new Project(database, "t::Left", "CSV(headerRowsToSkipCount=1)", "[ LEFT_OUT( ID: BigInt, NAME: String ); ]");
         left.load(null, "LEFT_OUT", "NAME,ID,and whatever else\n2,b\n");
@@ -1726,6 +1765,9 @@ abstract class HistoryLoads {
      *  leaves nothing. */
     @Test
     void loadsAtOnceNeverMix() throws Exception {
+        if (!landsAtOnce()) {
+            return;
+        }
         Project p = new Project(database(), "t::One", "[ T( LOADED: BigInt ); ]");
         List<Planned> loads = new ArrayList<>();
         for (int i = 1; i <= 6; i++) {
@@ -1744,6 +1786,9 @@ abstract class HistoryLoads {
      *  its one batch. */
     @Test
     void theSameDeliveryAtOnceLandsOnce() throws Exception {
+        if (!landsAtOnce()) {
+            return;
+        }
         Project p = new Project(database(), "t::One", "[ T( ID: BigInt ); ]");
         List<String> answers = together(Collections.nCopies(6, p.planned("eod", "T", "ID\n1\n")));
         landed(answers.size());

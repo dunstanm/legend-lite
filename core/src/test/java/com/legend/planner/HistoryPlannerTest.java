@@ -69,6 +69,12 @@ class HistoryPlannerTest {
             {
               store: t::DB; type: DuckDB; specification: DuckDB { path: ''; }; auth: Test;
             }
+            RelationalDatabaseConnection t::Bricks
+            {
+              store: t::DB; type: Databricks;
+              specification: Databricks { hostname: 'bricks.test'; port: '443'; protocol: 'https'; httpPath: 'w'; };
+              auth: ApiToken { apiToken: 'K'; };
+            }
             RelationalDatabaseConnection t::H2
             {
               store: t::DB; type: H2; specification: LocalH2 { }; auth: DefaultH2;
@@ -506,6 +512,50 @@ class HistoryPlannerTest {
                 assertEquals(compares ? 0 : 1, text.split("COPY INTO \"" + table + "\" ", -1).length - 1, ingest);
             }
             assertEquals(2, text.split("COPY INTO ", -1).length - 1, "each file is read once: " + ingest);
+        }
+    }
+
+    /** On Databricks nothing undoes a statement when a later one fails: every command there is refused by its one door, by
+     *  name. What a load would send, which lite's own tests do, makes its tables, reads each file and asks all that may
+     *  refuse it before it changes a row, then changes each table by one statement, records them by one, and takes its
+     *  number last. */
+    @Test
+    void aLoadOnDatabricksChangesEachTableByOneStatementAndIsRefusedToWhoeverAsks() {
+        String two = TRADES + " NOTES( ID: Varchar(20)[1], NOTE: String ) pk=[ ID ];";
+        Map<String, DatasetFile> files = Map.of("TRADES", at("dbfs:/landing/a.csv", "a".repeat(64)), "NOTES",
+                at("dbfs:/landing/b.csv", "b".repeat(64)));
+        for (String ingest : List.of(appended(two), snapshots(two), deltas(two), snapshots(two.replace(";",
+                " preprocessors=[ OverwriteOnSnapshot ];")))) {
+            ModelContext ctx = model(ingest, "t::Trades", "t::Bricks");
+            for (DeploymentCommand asked : List.of(new DeploymentCommand.Load("t::Trades", files, Set.of(), null),
+                    new DeploymentCommand.Refresh("t::Trades", Set.of()), new DeploymentCommand.Deploy())) {
+                assertEquals("the deployment t::D's history target t::Bricks is a Databricks connection, on which lite keeps no"
+                        + " history yet: a load there cannot yet be undone when it breaks halfway", assertThrows(
+                                IllegalArgumentException.class, () -> DeploymentCommand.plan(ctx, "t::D", asked)).getMessage());
+            }
+            String text = text(HistoryPlanner.load(ctx, "t::D", "t::Trades", files, Set.of(), null));
+            boolean appends = ingest.equals(appended(two));
+            String trades = (appends ? "INSERT INTO `TRADES`" : "MERGE INTO `TRADES`");
+            int last = -1;
+            for (String next : List.of("CREATE OR REPLACE TEMPORARY TABLE `__landed_2`", "Create Table if not exists `TRADES`",
+                    "SET __n = ", trades, trades.replace("TRADES", "NOTES"), "INSERT INTO `batch_metadata`",
+                    "UPDATE `batch_lock_t__Trades`")) {
+                assertEquals(2, text.split(Pattern.quote(next), -1).length, next + " once in: " + text);
+                assertTrue(text.indexOf(next) > last, next + " in its turn in: " + text);
+                last = text.indexOf(next);
+            }
+            assertEquals(4, text.split("INSERT INTO |MERGE INTO |(?<!THEN )UPDATE ", -1).length - 1, text);
+        }
+        refused(appended(TRADES).replace("<CSV>", "<Parquet>"), "t::Bricks", "is delivered as Parquet files, which lite does not"
+                + " land on a Databricks database yet");
+        refused(appended(TRADES.replace("QTY", "__n")), "t::Bricks", "declares the column __n, which a load's own statements on a"
+                + " Databricks database would read for a name of theirs");
+        ModelContext ctx = model(appended(TRADES), "t::Trades", "t::Bricks");
+        refusedLoad(ctx, "t::Trades", Map.of("TRADES", file("a.csv", "a")), Set.of(), null, "the file a.csv is handed to the load:"
+                + " Databricks reads one by its address, and lite sends it none");
+        for (String no : List.of("dbfs:/landing/", "dbfs:/landing/*.csv", "s3://landing/a.csv")) {
+            refusedLoad(ctx, "t::Trades", Map.of("TRADES", at(no, null)), Set.of(), "one", "a file is named by its path"
+                    + " (dbfs:/landing/2026-12-22/fills.csv)");
         }
     }
 

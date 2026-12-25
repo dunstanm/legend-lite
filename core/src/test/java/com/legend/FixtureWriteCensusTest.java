@@ -167,8 +167,10 @@ class FixtureWriteCensusTest {
      *  (DeployedAccessPointsSnowflakeTest, 6). 989 -> 990 (2026-12-25, materialized views on Snowflake, step 4 (d) of
      *  docs/designs/2026-12-24-materialized-views-and-availability.md): the test that a load landed in the middle of a
      *  refresh is in the next one holds the refresh where it changes its first view's rows, in a session of its own, by
-     *  an UPDATE that changes nothing and is rolled back (HistoryLoadsSnowflakeTest, 4 -> 5). */
-    private static final int CEILING = 990;
+     *  an UPDATE that changes nothing and is rolled back (HistoryLoadsSnowflakeTest, 4 -> 5). 990 -> 993 (2026-12-25,
+     *  history loads on Databricks, in lite's tests alone): each test's own schema on the account, made and dropped, and
+     *  the one the suite's session is in, none of them a row (HistoryLoadsDatabricksTest, 3). */
+    private static final int CEILING = 993;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -211,6 +213,7 @@ class FixtureWriteCensusTest {
             // formats (the ceiling's note)
             // 3 -> 4 (2026-12-23): an ingest's lock held by another session (the ceiling's note)
             Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsBigQueryTest.java", 5),
+            Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsDatabricksTest.java", 3),
             // 4 -> 5 (2026-12-25, a refresh held in its middle: the CEILING's note)
             Map.entry("core/src/test/java/com/legend/exec/HistoryLoadsSnowflakeTest.java", 5),
             // 2026-11-12, the C checkpoint's MUST-FIX 1: the savepoint's three stand-in texts, typed by Unplanned.sql

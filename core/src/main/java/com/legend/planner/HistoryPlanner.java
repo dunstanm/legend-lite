@@ -1240,9 +1240,15 @@ public final class HistoryPlanner {
                 case Change.Milestoned m -> {
                     close(l, m, open());
                     add(l, !m.compares() ? null : held(m, not(new SqlExpr.Exists(select(read(kept(l), "t"), and(
-                            among(l, l.key(), open()), same(l.key())), List.of(one()))))));
+                            among(l, l.key(), open()), same(leftOpenBy(l))), List.of(one()))))));
                 }
             }
+        }
+
+        /** What an open row of {@code l}'s table shares with a staged one that is not to be added beside it, where the rows
+         *  the batch ends are closed by now: its key. */
+        List<SqlDdl.Column> leftOpenBy(Landing l) {
+            return l.key();
         }
 
         /** The staged rows added to {@code l}'s table where {@code where}, each this batch's and open. */
@@ -2163,7 +2169,7 @@ public final class HistoryPlanner {
         /** {@code l}'s rows of this batch put with those its table keeps: a view's as its function gives them now, after
          *  the views it reads have landed. */
         private void land(Landing l) {
-            if (!landing.readsIntoATable()) {
+            if (landing.countsBefore()) {
                 record(l);
                 merge(l);
                 return;
@@ -2226,6 +2232,14 @@ public final class HistoryPlanner {
                             none())), List.of(one())));
         }
 
+        /** {@inheritDoc} Where they are closed by the same statement they are open still as it asks: one stays so whose digest
+         *  is the staged row's too. */
+        @Override
+        List<SqlDdl.Column> leftOpenBy(Landing l) {
+            return !landing.changesATableAtOnce() ? super.leftOpenBy(l) : Stream.concat(l.key().stream(), Stream.of(l.column(
+                    IngestWords.LAKE_DIGEST))).toList();
+        }
+
         /** {@inheritDoc} What the table is sorted by of them, each by itself: it tells the database what files of its own to
          *  leave alone. */
         @Override
@@ -2270,11 +2284,10 @@ public final class HistoryPlanner {
         }
 
         /** {@inheritDoc} Counted after the change, by what this batch wrote: its number on each row it added, and the one before
-         *  on each it ended. Where every file's rows wait in the session, before it, from them: to look for what it wrote the
-         *  database may read all its table keeps. */
+         *  on each it ended; or before it, where its database says so ({@link LandingInOneText#countsBefore}). */
         @Override
         Counts counts(Landing l) {
-            if (!landing.readsIntoATable()) {
+            if (landing.countsBefore()) {
                 return before(l);
             }
             SqlSource brought = tally("c", staged(l), null, List.of(counted("n")));

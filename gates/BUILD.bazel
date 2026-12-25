@@ -870,8 +870,10 @@ test_suite(
         "//core:deployed_access_points_snowflake_test",
         # an ingest's files landed as history on a cloud account: its credentials and its cost
         "//core:history_loads_bigquery_test",
+        "//core:history_loads_databricks_test",
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_bigquery_test",
+        "//core:history_milestoned_loads_databricks_test",
         "//core:history_milestoned_loads_snowflake_test",
         # the identifier escaping measured on a live cloud (core/BUILD.bazel's identifier_escaping_cloud_probe, the
         # orchestrator's item 4, 2026-11-13): manual, external and local, a measurement run by hand -- an account's
@@ -1098,13 +1100,24 @@ test_suite(
     ],
 )
 
-# Databricks: PCT channels A and B, its jobs above
+# Databricks's history loads, their cases at once
+test_suite(
+    name = "cloud_databricks_history",
+    tags = ["manual"],
+    tests = [
+        "//core:history_loads_databricks_test",
+        "//core:history_milestoned_loads_databricks_test",
+    ],
+)
+
+# Databricks: PCT channels A and B, and its history loads, its jobs above
 test_suite(
     name = "cloud_databricks",
     tags = ["manual"],
     tests = [
         ":cloud_databricks_essential",
         ":cloud_databricks_grammar_unclassified",
+        ":cloud_databricks_history",
         ":cloud_databricks_relation",
         ":cloud_databricks_standard",
     ],

@@ -237,6 +237,9 @@ abstract class HistorySnapshots {
      *  was, so a batch's rows are one file's and end where the next batch's begin. */
     @Test
     void snapshotsAtOnceFollowOneAnother() throws Exception {
+        if (!on.landsAtOnce()) {
+            return;
+        }
         String columns = "( ID: BigInt[1], N: BigInt ) pk=[ ID ]";
         HistoryLoads.Project p = project("[ COMPARED" + columns + "; OVERWRITTEN" + columns + OVERWRITE + "; ]");
         List<HistoryLoads.Planned> loads = new ArrayList<>();
