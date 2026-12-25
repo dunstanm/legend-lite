@@ -516,6 +516,9 @@ async function digestOf(text: string): Promise<{ readonly digest: string; readon
  */
 export interface HostFiles {
   located(ref: { readonly name: string; readonly digest: string; readonly size: number }): Promise<string>;
+  /** The file that a load's `step` sends, refused at a line its database would take for another. A host that has no such
+   *  check is sent no file whose lines databases do not all read alike. */
+  readonly lines?: (step: object) => Promise<void>;
 }
 
 /** `bytes`' SHA-256, lowercase hex: a host's file's digest, as its plan names it (WebCrypto in every host). */
@@ -652,6 +655,7 @@ async function deliver(load: Load, session: Pick<PlanSession, 'run'>, files?: Ho
       if (files === undefined) throw new PlanRefusal(`the file '${ref.name}' is a host's own, and this run was given no host's files`);
       if (delivery._type !== 'reads') throw new PlanRefusal(`a file's delivery is its database's reading of it, not ${delivery._type}`);
       const at = await files.located(ref);
+      await linesCheck(ref, files)?.(step);
       try {
         for (const statement of delivery.statements) {
           try {
@@ -890,7 +894,7 @@ async function runAnswer(plan: PlanText, session: PlanSession, o: RunOptions,
     const target = JSON.stringify(first!.target);
     if ([...sqls, ...loads].some((s) => JSON.stringify(s.target) !== target)) throw new PlanRefusal("a plan's steps run on one database: these name several");
     const t = checkTarget(first!, session, o);
-    loads.forEach(checkLoadStep);
+    loads.forEach((load) => checkLoadStep(load, o.files));
     for (const s of sent) {
       // a relation of no declared column is a raw grid's: the columns its result reports, read from the real run by
       // the planner's runner (the seam program's S3c, 2026-10-30); this runner writes a host's program, never one
@@ -1113,17 +1117,22 @@ function isLoad(s: Step): s is LoadNode {
   return s._type === 'load';
 }
 
+/** What checks the lines of `ref`'s file, where databases do not all read them alike: refused by name where its host has
+ *  no such check. */
+function linesCheck(ref: DataRef, files: HostFiles | undefined): HostFiles['lines'] {
+  const unlike = ref.format.escape !== undefined ? 'names an escape character' : ref.format.skipped !== undefined ? 'leaves lines out at its top' : undefined;
+  if (unlike === undefined) return undefined;
+  if (files?.lines === undefined) throw new PlanRefusal(`the file '${ref.name}': its format ${unlike}, and this runner does not check such lines: the load command does`);
+  return files.lines;
+}
+
 /** A load among a plan's steps, refused by name before anything is sent where this runner cannot deliver it: one that is
- *  not its sequence's own, and a file with lines that databases do not all read alike, which no host's runner checks. */
-function checkLoadStep(load: LoadNode): void {
+ *  not its sequence's own, and a file with lines that databases do not all read alike, where its host checks none. */
+function checkLoadStep(load: LoadNode, files: HostFiles | undefined): void {
   if (load.cadence !== 'AT_STEP') throw new PlanRefusal(`a load among a plan's steps is AT_STEP, not ${load.cadence}`);
   for (const step of load.steps) {
     if (step._type !== 'file') continue;
-    const { ref } = step as Extract<LoadStep, { _type: 'file' }>;
-    if (ref.format.escape !== undefined || ref.format.skipped !== undefined) {
-      throw new PlanRefusal(`the file '${ref.name}': its format ${ref.format.escape !== undefined ? 'names an escape character' : 'leaves lines out at its top'},`
-        + ' and this runner does not check such lines: the load command does');
-    }
+    linesCheck((step as Extract<LoadStep, { _type: 'file' }>).ref, files);
   }
 }
 

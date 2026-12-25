@@ -230,6 +230,37 @@ public final class Boundary {
     }
 
     /**
+     * A FILE'S LINES CHECKED, as Java's runner checks them on their way to a database (docs/designs/
+     * 2026-12-25-load-and-refresh-from-anywhere.md, step 7), for a runner beside this module: {@code request} is
+     * {@code {"databaseType", "step"}}, the step of its plan that sends the file, and {@code bytes} are the file's, read
+     * only where that database could take a line of it, without an error, for another than it is
+     * ({@link com.legend.executionplan.CsvAsWritten}). Nothing is planned here and nothing is answered: the file passes, or
+     * it is refused in the words Java's runner has for it.
+     */
+    public static String fileLines(String request, java.io.InputStream bytes) {
+        com.legend.json.Json.Obj in = com.legend.json.Json.parseObject(request);
+        only(in, "a file's lines", "databaseType", "step");
+        if (!(com.legend.executionplan.PlanJson.loadStepOf(in.getObj("step"))
+                instanceof com.legend.executionplan.ExecutionPlan.LoadStep.File file)) {
+            throw new IllegalArgumentException("a file's lines are those of a load's step that sends a file");
+        }
+        java.io.InputStream checked = com.legend.executionplan.CsvAsWritten.readBy(
+                com.legend.planner.ConnectionPlans.type(com.legend.database.Databases.named(in.getString("databaseType"))),
+                file.ref(), bytes);
+        if (checked != bytes) {
+            byte[] passed = new byte[1 << 16];
+            try {
+                while (checked.read(passed, 0, passed.length) >= 0) {
+                    // each passes as it is, or refuses the file
+                }
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+        return "";
+    }
+
+    /**
      * A REMOTE FILE MOUNTED, AS A PLAN (B3's Q3, 2026-11-11, the user's ruling of that day: "Yes do option 2";
      * docs/data-delivery-homework/B3_REMOTE_MOUNT_DESIGN_2026_11_11.md): {@code request} is
      * {@code {"databaseType", "view"?, "location": {"url"} | {"bearer", "shown"}, "format", "credentials"?: {"name",

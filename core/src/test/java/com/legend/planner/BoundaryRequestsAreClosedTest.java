@@ -129,6 +129,12 @@ class BoundaryRequestsAreClosedTest {
                 new Case("remoteMount", planner.Boundary::remoteMount, obj("databaseType", "DuckDB",
                         "location", obj("url", "https://example.com/a.parquet"), "format", "parquet",
                         "credentials", obj("name", "s3", "fields", List.of("KEY_ID", "SECRET")))),
+                new Case("fileLines", r -> planner.Boundary.fileLines(r, java.io.InputStream.nullInputStream()), obj(
+                        "databaseType", "DuckDB", "step", obj("_type", "file", "ref", obj("namespace", "HOST", "name",
+                                "people.csv", "digest", "ab".repeat(32), "size", 10, "format", obj("_type", "csv",
+                                        "delimiter", ",", "escape", "\\", "header", true)), "delivery", obj("_type",
+                                                "reads", "statements", List.of("SELECT 1"), "after", List.of()),
+                                "sizeLimitMegabytes", 1))),
                 new Case("remoteMount, a bearer URL", planner.Boundary::remoteMount, obj("databaseType", "DuckDB",
                         "location", obj("bearer", "signed", "shown", "https://example.com/a.parquet"),
                         "format", "parquet")),

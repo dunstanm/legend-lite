@@ -241,8 +241,8 @@ class EdgeOnlyMembersTest {
                     "2026-11-18: a column's declared store type, lite's column fact"),
             Map.entry("com.legend.executionplan.PlanJson#loadStepJson(com.legend.executionplan.ExecutionPlan$LoadStep)",
                     "2026-11-18: a half of lite's own plan codec (E-P5's ask: load steps and columns)"),
-            Map.entry("com.legend.executionplan.PlanJson#loadStepOf(com.legend.json.Json$Obj)",
-                    "2026-11-18: a half of lite's own plan codec (E-P5's ask: load steps and columns)"),
+            // (PlanJson#loadStepOf(com.legend.json.Json$Obj): the product's since 2026-12-25, step 7 of docs/designs/
+            // 2026-12-25-load-and-refresh-from-anywhere.md -- Boundary.fileLines reads a runner's step by it; a shrink)
             Map.entry("com.legend.executionplan.PlanJson#readColumns(java.lang.String)",
                     "2026-11-18: a half of lite's own plan codec (E-P5's ask: load steps and columns)"),
             Map.entry("com.legend.executionplan.PlanJson#writeColumns(java.util.List)",

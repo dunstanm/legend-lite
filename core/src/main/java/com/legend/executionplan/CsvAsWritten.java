@@ -1,10 +1,9 @@
 // Copyright 2026 Legend Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package com.legend.exec;
+package com.legend.executionplan;
 
 import com.legend.error.DataError;
-import com.legend.executionplan.DataRef;
 
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -12,9 +11,12 @@ import java.io.InputStream;
 
 /**
  * A CSV FILE'S BYTES, UNCHANGED, refused at what one database's reader takes, without an error, for other rows than
- * another's. A byte-order mark at the file's start, which one reader reads past and another takes for text of the first
- * value: refused for that one where the first line is a row, and no part of that line to the rest; in a line left out,
- * where one of the rest takes it for text too, the first value's quotes hold nothing that reader would end the value at.
+ * another's. Whoever runs a plan passes a file's bytes through this on their way to its database ({@link #readBy}): Java's
+ * runner, and through the browser's module and the native library a page's and Python's.
+ *
+ * <p>A byte-order mark at the file's start, which one reader reads past and another takes for text of the first value:
+ * refused for that one where the first line is a row, and no part of that line to the rest; in a line left out, where one
+ * of the rest takes it for text too, the first value's quotes hold nothing that reader would end the value at.
  * In a line at the file's top that is left out: a line's end but its own, or a quote that does not open a value
  * at the value's start and close it at its end, since each reader ends such a line, and so begins the rows, at a byte of
  * its own. In a file whose format names an escape character: one written before a character that is neither the quote nor
@@ -26,7 +28,10 @@ import java.io.InputStream;
  * that character. And for one that makes every line's end a line feed: a carriage return inside a value in quotes,
  * which it lands as a line feed, and one that no line feed follows, which it takes for a line's end.
  */
-final class CsvAsWritten extends FilterInputStream {
+public final class CsvAsWritten extends FilterInputStream {
+
+    /** A database's own reader of CSV, by what it takes otherwise than the rest ({@link DatabaseType#csvReader}). */
+    enum Reader { AS_THE_REST, ENDS_AT_A_DOT, LINE_FEEDS }
 
     /** Where a byte is: at a value's start, in a value written bare, in one in quotes, past an escape character in one,
      *  or past a quote in one, which closes it or is the first of two. */
@@ -84,6 +89,25 @@ final class CsvAsWritten extends FilterInputStream {
         this.rows = strict || escape != NONE;
         this.top = csv.skipped();
         this.headed = csv.header();
+    }
+
+    /** {@code file}'s {@code bytes}, refused where {@code database}'s own reader takes a line, without an error, for another
+     *  than it is: as they are where it reads every line as the other databases do, and of a file that is no CSV. */
+    public static InputStream readBy(DatabaseType database, DataRef file, InputStream bytes) {
+        if (!(file.format() instanceof DataRef.Csv csv)) {
+            return bytes;
+        }
+        return switch (database.csvReader) {
+            case ENDS_AT_A_DOT -> strict(file.name(), csv, noQuote(csv.delimiter()), bytes);
+            case LINE_FEEDS -> lineFeeds(file.name(), csv, bytes);
+            case AS_THE_REST -> escapes(file.name(), csv, bytes);
+        };
+    }
+
+    /** What the reader that ends at a dot is told is the quote of a file that has none ({@code sql.dialect}'s landing
+     *  there, which works it out the same way). */
+    private static char noQuote(char delimiter) {
+        return delimiter == '\u0001' ? '\u0002' : '\u0001';
     }
 
     /** {@code bytes}, the file {@code name}'s, refused where a line left out at its top, or its escape character, is read

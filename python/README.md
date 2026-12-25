@@ -37,8 +37,7 @@ ll.deploy(model_text, "trades::OnDuckDb")  # its access points, as views any too
 Each runs the plan that the server's `load`, `refresh` and `deploy` commands run, all of it or nothing, and answers a
 row for each dataset, view or access point. The file the model names is opened for it and closed after; hand
 `opens=` a function that opens a DuckDB connection to use another. DuckDB only, for now (`pip install
-'legend-lite[datacube]'` brings it), and a file whose format has an escape character or skips lines at its top is
-refused: the server's command loads those.
+'legend-lite[datacube]'` brings it).
 
 ## Dataframes as Legend tables
 

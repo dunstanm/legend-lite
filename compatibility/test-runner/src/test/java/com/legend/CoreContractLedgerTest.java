@@ -342,7 +342,9 @@ class CoreContractLedgerTest {
     // holds at 1395
     // 252 -> 254 (2026-12-24, docs/designs/2026-12-24-graph-fetch-order.md): UnorderedArrays#of, OrderView's answer for the
     // arrays below a document's root, and TypedPrinted#within, where legend-engine's envelope puts the document
-    static final int TEST_ONLY_DOORS = 254;
+    // 254 -> 253 (2026-12-25, step 7 of docs/designs/2026-12-25-load-and-refresh-from-anywhere.md; a shrink):
+    // PlanJson#loadStepOf is no door for the tests alone -- Boundary.fileLines reads a runner's step by it
+    static final int TEST_ONLY_DOORS = 253;
 
     static final Set<String> MACHINERY_PACKAGES = Set.of("com.legend.testplan", "com.legend.testexec",
             "com.legend.testexecutionplan", "com.legend.test", "com.legend.testdoor", "com.legend.probe");

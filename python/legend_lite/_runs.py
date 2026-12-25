@@ -225,7 +225,7 @@ def command_connection(plan: PlanText) -> dict[str, Any]:
 
 def _command(plan: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """A command's steps and their one target, refused by name, before anything is sent, where one is no step of a load,
-    a refresh or a deploy, or where a file has lines that databases do not all read alike, which this host does not check."""
+    a refresh or a deploy."""
     root: dict[str, Any] = plan.get("root") or {}
     if plan.get("parameters") or root.get("_type") != "sequence":
         raise LoadRefused(
@@ -239,7 +239,9 @@ def _command(plan: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]
                 raise LoadRefused(f"a load among a plan's steps is AT_STEP, not {step['cadence']}")
             for part in step["steps"]:
                 if part["_type"] == "file":
-                    _read_here(part)
+                    delivery = part["delivery"]["_type"]
+                    if delivery != "reads":
+                        raise LoadRefused(f"a file's delivery is its database's reading of it, not {delivery}")
                 elif part["_type"] != "statement":
                     raise LoadRefused(f"a delivery's step is a statement or a file, not a {part['_type']}")
         elif kind not in ("effect", "check", "update", "tdsResult") or step.get("script") or step.get("count"):
@@ -250,20 +252,6 @@ def _command(plan: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]
     if any(t != targets[0] for t in targets):
         raise LoadRefused("a plan's steps run on one database: these name several")
     return steps, targets[0]
-
-
-def _read_here(part: dict[str, Any]) -> None:
-    """A file's step refused by name unless its database reads the file itself, each of its lines as every database does."""
-    ref, delivery = part["ref"], part["delivery"]["_type"]
-    if delivery != "reads":
-        raise LoadRefused(f"a file's delivery is its database's reading of it, not {delivery}")
-    said = {"escape": "names an escape character", "skipped": "leaves lines out at its top"}
-    for key, why in said.items():
-        if key in ref["format"]:
-            raise LoadRefused(
-                f"the file '{ref['name']}': its format {why}, and this runner does not check such lines: "
-                "the load command does"
-            )
 
 
 @contextlib.contextmanager
@@ -290,11 +278,14 @@ def _checked(ref: Mapping[str, Any], files: Mapping[str, Path]) -> Iterator[str]
 
 
 @runs("a deployment's command")
-def run_command(plan: PlanText, database: Database, files: Mapping[str, Path]) -> list[dict[str, Any]]:
+def run_command(
+    plan: PlanText, database: Database, files: Mapping[str, Path], lines: Callable[[dict[str, Any], str], None]
+) -> list[dict[str, Any]]:
     """A load's, a refresh's or a deploy's plan run on ``database``, a DuckDB session of its own: its steps in order in
     its target's transaction, all of them or none, and its answer's rows once it has committed, each by its columns'
-    names. ``files``: each file its loads read, by its SHA-256. Run again where another writer clashed with it, as Java's
-    runner does: it was taken back whole, and its answer was told to nobody."""
+    names. ``files``: each file its loads read, by its SHA-256. ``lines`` checks one before it is read: given the step that
+    delivers it and its path, it refuses a line the database would take for another. Run again where another writer clashed
+    with it, as Java's runner does: it was taken back whole, and its answer was told to nobody."""
     steps, target = _command(_plan_of(plan))
     answer: list[dict[str, Any]] = []
 
@@ -304,6 +295,7 @@ def run_command(plan: PlanText, database: Database, files: Mapping[str, Path]) -
             return
         ref, delivery = part["ref"], part["delivery"]
         with _checked(ref, files) as path:
+            lines(part, path)
             try:
                 for sql in all_from_plan(delivery["statements"]):
                     send(database, sql, [path], delivery.get("sites")).fetchall()
