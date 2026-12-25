@@ -33,6 +33,7 @@ KINDS: dict[str, tuple[str, Callable[[dict[str, Any]], tuple[str, ...]]]] = {
     "queryPrint": ("lite_query_print", lambda m: (m["request"],)),
     "queryType": ("lite_query_type", lambda m: (m["request"],)),
     "queryPlan": ("lite_query_plan", lambda m: (m["request"],)),
+    "deploymentPlan": ("lite_deployment_plan", lambda m: (m["request"],)),
     "modelCreateClass": ("lite_model_create_class", lambda m: (m["request"],)),
     "modelCreateAssociation": ("lite_model_create_association", lambda m: (m["request"],)),
     "modelCreateDataSpace": ("lite_model_create_data_space", lambda m: (m["request"],)),

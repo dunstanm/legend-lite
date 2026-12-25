@@ -8,9 +8,9 @@ import type { LiteOperation, Response } from '../../../engine-client/src/legend/
 /** Each lite API v1 operation's route under the host's /api/lite/v1 (operation `a/b`, kind `aB`: the spec's rule). */
 export const OPERATION_PATHS: Readonly<Record<LiteOperation, string>> = {
   modelCheck: 'model/check', modelElements: 'model/elements', queryParse: 'query/parse', queryPrint: 'query/print',
-  queryType: 'query/type', queryPlan: 'query/plan', modelCreateClass: 'model/createClass',
-  modelCreateAssociation: 'model/createAssociation', modelCreateDataSpace: 'model/createDataSpace', tsItem: 'ts/item',
-  tsStatement: 'ts/statement',
+  queryType: 'query/type', queryPlan: 'query/plan', deploymentPlan: 'deployment/plan',
+  modelCreateClass: 'model/createClass', modelCreateAssociation: 'model/createAssociation',
+  modelCreateDataSpace: 'model/createDataSpace', tsItem: 'ts/item', tsStatement: 'ts/statement',
 };
 
 /** A host's HTTP answer folded as the planner module folds its own (planner.Folded): a 200's body, or the route's

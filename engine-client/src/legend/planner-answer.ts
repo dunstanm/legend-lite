@@ -27,6 +27,7 @@ export interface PlannerModule {
     queryPrintOrError(request: string): string;
     queryTypeOrError(request: string): string;
     queryPlanOrError(request: string): string;
+    deploymentPlanOrError(request: string): string;
     modelCreateClassOrError(request: string): string;
     modelCreateAssociationOrError(request: string): string;
     modelCreateDataSpaceOrError(request: string): string;
@@ -68,6 +69,7 @@ export function answer(m: PlannerModule, r: RequestBody): string {
       case 'queryPrint': return m.exports.queryPrintOrError(r.request);
       case 'queryType': return m.exports.queryTypeOrError(r.request);
       case 'queryPlan': return m.exports.queryPlanOrError(r.request);
+      case 'deploymentPlan': return m.exports.deploymentPlanOrError(r.request);
       case 'modelCreateClass': return m.exports.modelCreateClassOrError(r.request);
       case 'modelCreateAssociation': return m.exports.modelCreateAssociationOrError(r.request);
       case 'modelCreateDataSpace': return m.exports.modelCreateDataSpaceOrError(r.request);

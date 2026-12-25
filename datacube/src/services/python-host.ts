@@ -258,7 +258,7 @@ function pythonWorker(link: PythonLink, project = false): PlannerWorker {
           return;
         // lite API v1's operations (docs/records/lite-api-v1-2026-11-17.md §2): each on the host's own route, its request
         // the route's body, its answer the route's -- the same JSON the module answers -- folded as the module folds it
-        case 'modelCheck': case 'modelElements': case 'queryParse': case 'queryPrint': case 'queryType': case 'queryPlan':
+        case 'modelCheck': case 'modelElements': case 'queryParse': case 'queryPrint': case 'queryType': case 'queryPlan': case 'deploymentPlan':
         case 'modelCreateClass': case 'modelCreateAssociation': case 'modelCreateDataSpace': case 'tsItem': case 'tsStatement':
           call(`/api/lite/v1/${OPERATION_PATHS[body.kind]}`, body.request, (answer, text) => folded(id, answer, text));
           return;

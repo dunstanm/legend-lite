@@ -942,6 +942,7 @@
     "//datacube:verify_smoke_test",
     "//engine-client:arrow_ipc_test",
     "//engine-client:cut_answer_test",
+    "//engine-client:deployment_cases_test",
     "//engine-client:node_duckdb_test",
     "//site:tools_build_test"
    ]
@@ -1788,6 +1789,7 @@
    "//engine-client:deephaven_ipc_test",
    "//engine-client:deephaven_rows_test",
    "//engine-client:deephaven_session_test",
+   "//engine-client:deployment_cases_test",
    "//engine-client:duckdb_live_test",
    "//engine-client:engine_module_test",
    "//engine-client:lite_api_server_test",
@@ -1885,6 +1887,7 @@
   "//engine-client:deephaven_ipc_test",
   "//engine-client:deephaven_rows_test",
   "//engine-client:deephaven_session_test",
+  "//engine-client:deployment_cases_test",
   "//engine-client:duckdb_live_test",
   "//projects:market-data_test",
   "//projects:pricing_test",

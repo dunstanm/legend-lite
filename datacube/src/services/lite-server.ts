@@ -52,7 +52,7 @@ export function liteServerWorker(baseUrl: string, fetcher: typeof fetch = global
           call(body.kind === 'queryPlanHeld' ? 'query/plan' : 'query/type', withModel(body.request, { model }));
           return;
         }
-        case 'modelCheck': case 'modelElements': case 'queryParse': case 'queryPrint': case 'queryType': case 'queryPlan':
+        case 'modelCheck': case 'modelElements': case 'queryParse': case 'queryPrint': case 'queryType': case 'queryPlan': case 'deploymentPlan':
         case 'modelCreateClass': case 'modelCreateAssociation': case 'modelCreateDataSpace': case 'tsItem': case 'tsStatement':
           call(OPERATION_PATHS[body.kind], body.request);
           return;
