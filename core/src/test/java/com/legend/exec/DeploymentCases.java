@@ -1,0 +1,151 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.exec;
+
+import com.legend.Compiler;
+import com.legend.TypedQuery;
+import com.legend.base.RunControl;
+import com.legend.executionplan.DataRef;
+import com.legend.executionplan.DataStores;
+import com.legend.executionplan.ExecutionPlan;
+import com.legend.executionplan.PlanJson;
+import com.legend.json.Json;
+import com.legend.model.ConnectionDefinition.DatabaseType;
+import com.legend.result.Output;
+import com.legend.server.LiteV1Api;
+import com.legend.testbackend.Fixture;
+import com.legend.testing.Runfile;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * THE RUNNERS' SHARED CASES, by Java's runner on one database (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md,
+ * step 2): each command of engine-client/test/fixtures/deployment-cases.json planned by {@code deployment/plan}, as every
+ * host asks for it, its plan read back from its JSON and run. The page's runner and Python's are held to the same file by
+ * their own readers.
+ */
+abstract class DeploymentCases {
+
+    private static final Json.Config DEEP = new Json.Config(4096);
+
+    @TempDir
+    Path dir;
+
+    private int files;
+
+    abstract DatabaseType type();
+
+    /** An empty database of a case's own: its type, its specification and its auth, as a connection says them. */
+    abstract String database();
+
+    @Test
+    void javasRunnerAnswersEachCase() throws Exception {
+        Json.Obj fixture = Json.parseObject(Files.readString(Runfile.property("lite.deployment.cases"),
+                StandardCharsets.UTF_8));
+        List<Json.Node> cases = fixture.getArr("cases").items();
+        assertTrue(!cases.isEmpty(), "the file holds cases");
+        List<Executable> each = new ArrayList<>();
+        for (Json.Node n : cases) {
+            Json.Obj one = (Json.Obj) n;
+            if (!one.has("notOn") || !texts(one.getArr("notOn")).contains(type().name())) {
+                each.add(() -> answers(fixture, one));
+            }
+        }
+        assertAll(each);
+    }
+
+    /** {@code one}'s steps, in order, on a database of its own. */
+    private void answers(Json.Obj fixture, Json.Obj one) throws IOException {
+        String model = fixture.getString("model").replace("{CONNECTION}", database());
+        String deployment = (one.has("deployment") ? one : fixture).getString("deployment");
+        for (Json.Node n : one.getArr("steps").items()) {
+            Json.Obj step = (Json.Obj) n;
+            String says = one.getString("name") + " -- " + step.getString("says");
+            if (step.has("refused")) {
+                RuntimeException refused = assertThrows(RuntimeException.class, () -> answer(model, deployment,
+                        step.getObj("command")), says);
+                String words = step.has("refusedOn") && step.getObj("refusedOn").has(type().name())
+                        ? step.getObj("refusedOn").getString(type().name()) : step.getString("refused");
+                assertTrue(String.valueOf(refused.getMessage()).contains(words), says + ": " + refused.getMessage());
+            } else {
+                assertEquals(rows(step.getArr("answer")), answer(model, deployment, step.getObj("command")), says);
+            }
+            for (Json.Node t : step.getArr("tables").items()) {
+                Json.Obj table = (Json.Obj) t;
+                assertEquals(rows(table.getArr("rows")), held(model, deployment, table.getString("sql")), says);
+            }
+        }
+    }
+
+    /** What the run of {@code command}'s plan answers, each row its cells between commas. */
+    private List<String> answer(String model, String deployment, Json.Obj command) throws IOException {
+        Map<String, Path> handed = new HashMap<>();
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("model", model);
+        request.put("deployment", deployment);
+        request.put("command", command.has("load") ? Map.of("load", named(command.getObj("load"), handed)) : command);
+        String answered = LiteV1Api.operate("/api/lite/v1/deployment/plan", Json.toCompact(request),
+                LiteV1Api.Models.COMPILED, TypedQuery::projectPlan);
+        ExecutionPlan plan = PlanJson.read(Json.toCompact(((Json.Obj) Json.parse(answered, DEEP)).get("plan")), Map.of());
+        StringWriter out = new StringWriter();
+        ProductRun.run(plan, DataStores.files(handed), Map.of(), new Output.Csv(out), UUID.randomUUID(), new RunControl());
+        return out.toString().lines().skip(1).toList();
+    }
+
+    /** {@code load}, each of its files said by its name, its size and its digest, and {@code handed} by that digest. */
+    private Map<String, Object> named(Json.Obj load, Map<String, Path> handed) throws IOException {
+        Map<String, Object> said = new LinkedHashMap<>(load.fields());
+        List<Object> all = new ArrayList<>();
+        for (Json.Node n : load.getArr("files").items()) {
+            Json.Obj file = (Json.Obj) n;
+            Path in = Files.createDirectory(dir.resolve("delivery" + ++files));
+            DataRef ref = DataStores.reference(Files.write(in.resolve(file.getString("name")), file.has("text")
+                    ? file.getString("text").getBytes(StandardCharsets.UTF_8)
+                    : Base64.getDecoder().decode(file.getString("base64"))), DataRef.Csv.DEFAULT);
+            handed.put(ref.digest(), !file.has("handed") ? in.resolve(ref.name())
+                    : Files.writeString(in.resolve("handed"), file.getString("handed")));
+            all.add(Map.of("dataset", file.getString("dataset"), "name", ref.name(), "size", ref.size(), "digest",
+                    ref.digest()));
+        }
+        said.put("files", all);
+        return said;
+    }
+
+    /** The rows {@code sql} answers on the deployment's database, each its cells between commas. */
+    private List<String> held(String model, String deployment, String sql) {
+        ExecutionPlan.Target target = ((ExecutionPlan.TdsResult) Compiler.query(Compiler.compileModel(model), "|1 + 1")
+                .executionPlan(deployment).root()).sql().target();
+        try (Sessions.Session session = PlanSessions.shared().open(target)) {
+            return Fixture.on(session, type()).texts(sql).stream().map(row -> String.join(",", row.stream()
+                    .map(String::valueOf).toList())).toList();
+        }
+    }
+
+    private static List<String> rows(Json.Arr rows) {
+        return rows.items().stream().map(row -> String.join(",", texts((Json.Arr) row))).toList();
+    }
+
+    private static List<String> texts(Json.Arr cells) {
+        return cells.items().stream().map(cell -> cell instanceof Json.Str s ? s.value() : Json.toCompact(cell)).toList();
+    }
+}
