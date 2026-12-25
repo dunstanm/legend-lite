@@ -801,6 +801,20 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **To write a query both take,** give the mapping a set of the class with the class as its own `~src`.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
 
+### 66. `last()` of a group skips an empty value (ruled by the user, 2026-12-25; register S18)
+- **You write** a reduce that takes the last value, `y|$y->last()`, over the values 3, 1 and an empty one.
+- **legend-engine** answers nothing, because the last row holds nothing.
+- **Lite** answers 1, in every edition, as `first()` already skips an empty value: a Pure collection holds none.
+- **Measured:** legend-engine 4.145.0, 2026-12-25.
+
+### 67. `toOne()` over a group with several values raises (the user's rule for legend-engine's bugs, 2026-12-24; register `to-one-over-a-group`)
+- **You write** `y|$y->toOne()` in a `groupBy`, a window or an `aggregate`.
+- **legend-engine** checks nothing: in a window each row gets its own value, an `aggregate` of seven rows answers seven
+  rows, and the SQL of a `groupBy` fails in the database.
+- **Lite** answers the value of a group that has one, and raises Pure's size error for one that has more, or none, in
+  every edition.
+- **Measured:** legend-engine 4.145.0, 2026-12-25.
+
 ## Gaps lite has today (not differences by design)
 
 - **H2 functions lite does not write yet** are refused by name, never answered wrongly: `greatest`, `least`, `mode`,
