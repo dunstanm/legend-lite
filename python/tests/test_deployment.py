@@ -81,12 +81,27 @@ class TheSharedCases(OnAFile):
         from legend_lite import deployment
 
         said = [{"dataset": d, "name": p.name, **deployment._measured(p)} for d, p in files.items()]
-        plan = compiler.command_plan(
+        plan, _ = compiler.command_plan(
             model, DEPLOYMENT, {"load": {"ingest": asked["ingest"], "files": said, "request": asked["request"]}}
         )
         others = {f["digest"]: self.delivered(f["name"], handed[f["dataset"]]) for f in said}
         with contextlib.closing(_planned.connect(str(self.folder / "history.duckdb"))) as database:
             return _runs.run_command(plan, database, others)
+
+    def landed(self, step, says):
+        """What the step's run has landed, its own rows and then each refresh's; one that ends as failed says so, and why
+        each that is not refreshed is not."""
+        refused = {each.get("name"): each["refused"] for each in step.get("next", []) if "refused" in each}
+        self.assertEqual(step.get("failed", False), bool(refused), says)
+        if not refused:
+            return self.answer(step["command"])
+        with self.assertRaises(ll.NotRefreshed) as raised:
+            self.answer(step["command"])
+        ended = raised.exception
+        self.assertEqual(list(ended.failed), [name for name in refused if name is not None], says)
+        for name, words in refused.items():
+            self.assertIn(words, str(ended) if name is None else ended.failed[name], says)
+        return [list(row.values()) for row in ended.rows]
 
     def test_python_answers_each_case_as_javas_runner_does(self):
         self.assertGreater(len(FIXTURE["cases"]), 0)
@@ -100,7 +115,8 @@ class TheSharedCases(OnAFile):
                             self.answer(step["command"])
                         self.assertIn(step["refused"], str(refused.exception), says)
                     else:
-                        self.assertEqual(self.answer(step["command"]), step["answer"], says)
+                        followed = [row for each in step.get("next", []) for row in each.get("answer", [])]
+                        self.assertEqual(self.landed(step, says), step["answer"] + followed, says)
                     for table in step["tables"]:
                         self.assertEqual(self.held(table["sql"]), table["rows"], says)
 

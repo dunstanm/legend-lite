@@ -7,7 +7,8 @@
 
 import type { PlannedSql, PlanText } from './planned-sql.ts';
 import type {
-  DeploymentCommand, FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, ProjectDataStatements, RemoteMountRequest,
+  DeploymentCommand, FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, PlannedCommand, ProjectDataStatements,
+  RemoteMountRequest,
   SnapCopyRequest, SnapStreamRequest, SynthesizeRequest,
 } from './requests.ts';
 
@@ -44,10 +45,9 @@ export interface FileLoadSource {
   fileLoad(request: FileLoadRequest): Promise<PlanText>;
 }
 
-/** Where the plan of a command on a deployment comes from: legend-lite's planner (WasmGrammar). */
+/** Where the plan of a command on a deployment comes from, and what follows it: legend-lite's planner (WasmGrammar). */
 export interface DeploymentSource {
-  /** The plan, PlanJson's text: its steps in one transaction, which the hosts' runner runs (runPlanRows). */
-  deploymentPlan(model: string, deployment: string, command: DeploymentCommand): Promise<PlanText>;
+  deploymentPlan(model: string, deployment: string, command: DeploymentCommand): Promise<PlannedCommand>;
 }
 
 /** Where a project's own database's statements come from: legend-lite's planner (WasmGrammar, DataCube's LitePlanner). */

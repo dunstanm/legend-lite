@@ -93,7 +93,7 @@ class CommandRunTest {
         List<String> said = first.err().lines().toList();
         assertEquals(2, said.size(), first.err());
         assertEquals("ERROR: desk::Views is not refreshed: ", said.get(0).substring(0, 37));
-        assertEquals("ERROR: desk::Large is not refreshed: it reads the views of desk::Views, which is not",
+        assertEquals("ERROR: desk::Large is not refreshed: it reads the views of desk::Views, not refreshed",
                 said.get(1));
         assertEquals(LoadCommand.REFUSED, first.code());
 

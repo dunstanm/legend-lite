@@ -51,8 +51,8 @@ public final class CommandRun {
         Set<String> behind = new LinkedHashSet<>();
         for (Follower each : commands) {
             List<String> reads = each.after().stream().filter(behind::contains).toList();
-            String why = reads.isEmpty() ? null : "it reads the views of " + String.join(" and ", reads) + ", which "
-                    + (reads.size() == 1 ? "is" : "are") + " not";
+            String why = reads.isEmpty() ? null : "it reads the views of " + String.join(" and ", reads)
+                    + ", not refreshed";
             if (why == null) {
                 try {
                     each.command().run();

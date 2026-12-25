@@ -1,13 +1,14 @@
 // THE DOOR TO A DEPLOYMENT'S COMMANDS IN A PAGE (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): a load, a
 // refresh or a deploy asked of the planner outside any run, then its plan run on the page's own DuckDB, the files a load
-// delivers from the page's memory. The plan holds all the SQL; this hands it a connection and its files.
+// delivers from the page's memory; then each command that follows it, the same way. The plan holds all the SQL; this
+// hands it a connection and its files.
 
 import type { DuckDbEngine } from '../duckdb.ts';
 import type { FileSink } from '../model-data.ts';
 import { runPlanRows, sha256Hex, type PlanRows } from '../plan-runner.ts';
 import type { PlanText } from '../planned-sql.ts';
 import type { DeploymentSource } from '../planner-sources.ts';
-import type { DeploymentCommand } from '../requests.ts';
+import type { DeploymentCommand, PlannedCommand } from '../requests.ts';
 import { inRun } from '../run-frame.ts';
 
 type Load = Extract<DeploymentCommand, { readonly load: unknown }>['load'];
@@ -36,6 +37,13 @@ export interface CommandAnswer extends PlanRows {
   readonly kept: string;
 }
 
+/** What a run answers: its command's own answer, then what it went on to. */
+export interface RunAnswer extends CommandAnswer {
+  /** Each command that followed, in its turn: its name with what it answered or why it failed; where the run could go on
+   *  to none, why, and no name. The run ended as failed where one `failed`: what landed stays landed. */
+  readonly next: readonly ({ readonly name: string; readonly answer: CommandAnswer } | { readonly name?: string; readonly failed: string })[];
+}
+
 const IN_THIS_TAB = "This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
 
 /** A file ready for the run that loads it: its bytes, and the name, size and SHA-256 its plan names it by. */
@@ -45,13 +53,33 @@ export async function heldFile(file: PageFile): Promise<HeldFile> {
   return { dataset: file.dataset, name: file.name, size: file.bytes.length, digest: await sha256Hex(file.bytes), bytes: file.bytes };
 }
 
-/** `command` on `deployment` of `model`, planned by `planner` and run on the page's own DuckDB: all of it, or none. */
+/** `command` on `deployment` of `model`, planned by `planner` and run on the page's own DuckDB, all of it or none; then
+ *  what follows it, each command the same way. */
 export async function commandInTab(on: PageDuckDb, planner: DeploymentSource, model: string, deployment: string,
-  command: PageCommand): Promise<CommandAnswer> {
-  if (!('load' in command)) return runInTab(on, await planner.deploymentPlan(model, deployment, command), []);
-  const files = await Promise.all(command.load.files.map(heldFile));
+  command: PageCommand): Promise<RunAnswer> {
+  const files = 'load' in command ? await Promise.all(command.load.files.map(heldFile)) : [];
   const said = files.map(({ dataset, name, size, digest }) => ({ dataset, name, size, digest }));
-  return runInTab(on, await planner.deploymentPlan(model, deployment, { load: { ...command.load, files: said } }), files);
+  const { plan, next } = await planner.deploymentPlan(model, deployment, 'load' in command ? { load: { ...command.load, files: said } } : command);
+  const landed = await runInTab(on, plan, files);
+  return { ...landed, next: await goOn(next, async (c) => runInTab(on, (await planner.deploymentPlan(model, deployment, c)).plan, [])) };
+}
+
+/** `next`'s commands run in turn. One that fails undoes nothing: what reads its views is passed by, and the rest run. */
+async function goOn(next: PlannedCommand['next'], run: (command: DeploymentCommand) => Promise<CommandAnswer>): Promise<RunAnswer['next']> {
+  if ('refused' in next) return [{ failed: next.refused }];
+  const went: RunAnswer['next'][number][] = [];
+  const behind = new Set<string>();
+  for (const { name, command, after } of next.commands) {
+    const reads = after.filter((a) => behind.has(a));
+    try {
+      if (reads.length > 0) throw new Error(`it reads the views of ${reads.join(' and ')}, not refreshed`);
+      went.push({ name, answer: await run(command) });
+    } catch (e) {
+      behind.add(name);
+      went.push({ name, failed: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return went;
 }
 
 /** A command's `plan` run on the page's own DuckDB, each file it loads found among `files` by its SHA-256. */

@@ -182,6 +182,17 @@ export type DeploymentCommand =
   | { readonly refresh: { readonly ingest: string; readonly mayBeEmpty?: readonly string[] } }
   | { readonly deploy: Readonly<Record<string, never>> };
 
+/** The planner's answer for a command: its plan, and what its run goes on to once that has landed. */
+export interface PlannedCommand {
+  /** PlanJson's text: its steps in one transaction, which the hosts' runner runs (runPlanRows). */
+  readonly plan: PlanText;
+  /** The commands that follow, in their turn, each asked for again as it stands: one whose `after` names a command that
+   *  failed or was passed by is passed by. Or `refused`, why the run goes on to none and ends as failed. */
+  readonly next:
+    | { readonly commands: readonly { readonly name: string; readonly command: DeploymentCommand; readonly after: readonly string[] }[] }
+    | { readonly refused: string };
+}
+
 /** The planner's answer for one project's database: its name, and the statements of each step, in order. */
 export interface ProjectDataStatements {
   /** Its name, from what it holds: the model's Databases and Data rows. */

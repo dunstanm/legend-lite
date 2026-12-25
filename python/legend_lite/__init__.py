@@ -98,7 +98,7 @@ def __getattr__(name: str):
         from .page import Page
 
         return Page
-    if name in ("load", "refresh", "deploy"):
+    if name in ("load", "refresh", "deploy", "NotRefreshed"):
         from . import deployment
 
         return getattr(deployment, name)
