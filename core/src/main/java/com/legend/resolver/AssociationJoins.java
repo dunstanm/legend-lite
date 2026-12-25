@@ -8,6 +8,7 @@ import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.SpecCompiler;
 import com.legend.compiler.spec.typed.TypedGetAll;
+import com.legend.compiler.spec.typed.TypedGraphTree;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
@@ -19,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 /**
  * ASSOCIATION-ROUTE join material: the demanded association end's
  * target pipeline (materialized, temporally stamped, synthetic-pred
@@ -185,17 +187,9 @@ final class AssociationJoins {
         String targetClass = ((TypedGetAll)
                 nav.target()).classFqn();
         ClassSource t = sources.navTarget(cs, targetClass, nav, head);
-        Set<String> targetSlots = Pipelines.slotAliases(t.pipeline());
-        Set<String> targetDemand = new LinkedHashSet<>();
-        if (!targetSlots.isEmpty()) {
-            for (String leaf : leaves) {
-                TypedSpec b = t.bindings().get(leaf);
-                if (b != null) {
-                    CorrelatedSubselects.collectAliasReads(b, t.rowVar(), targetSlots, targetDemand);
-                }
-            }
-        }
-        targetDemand = Pipelines.closeOverConditions(t.pipeline(), targetDemand);
+        List<List<String>> reads = InnerDemand.reads(leaves, tgtNavPaths);
+        Set<String> targetDemand = JoinDates.tablesOf(temporal, t, head, temporal.behind(head, t.classFqn()), reads)
+                .keySet();
         // #69: the correlated pred's / computed mapper's TARGET-side reads
         // may hop the target's OWN class-typed nav steps ($e.address.name
         // over the aggregated rows) — demand those steps and build depth-1
@@ -262,8 +256,7 @@ final class AssociationJoins {
             tSubNavs.put(pne.getKey(), new Substitution.SubNav(
                     pfx, sub.rowVar(), sub.bindings()));
         }
-        TypedSpec tPipe0 = temporal.temporalTargetPipe(cs, t, head,
-                temporal.applyJoinTemporalFilters(tMat.pipeline(), t, Map.of()));
+        TypedSpec tPipe0 = temporal.targetAt(cs, t, head, tMat, reads, predNavAliases);
         // a lifted head's parked material (filter / union branches)
         // applies to the aggregated target exactly like the plain routes.
         // A CORRELATED pred does NOT apply here — it composes into the
@@ -402,8 +395,8 @@ final class AssociationJoins {
         }
         ClassSource t = new ClassSource(cs.mappingFqn(), ctor.classFqn(),
                 null, tPipe, tv, bnd, tRow, cs.merged(), cs.context());
-        TypedSpec tPipe0 = temporal.temporalTargetPipe(cs, t, head,
-                temporal.applyJoinTemporalFilters(tPipe, t, Map.of()));
+        TypedSpec tPipe0 = temporal.targetAt(cs, t, head, new Pipelines.Materialized(tPipe, Map.of(), Set.of()),
+                List.of(), Map.of());
         tPipe0 = synthetics.applyToPipe(head, tPipe0, (p, pred) ->
                 CorrelatedSubselects.predFilteredPipe(p, t, Map.of(),
                         Map.of(), pred));
@@ -769,7 +762,13 @@ final class AssociationJoins {
                                       boolean forExists, Set<String> demandedLeaves,
                                       String chainKey) {
         return associationJoin(temporal, cs, head, context, forExists,
-                demandedLeaves, chainKey, Set.of());
+                demandedLeaves, chainKey, Set.of(), target -> List.of());
+    }
+
+    /** The join to an object a fetch reads: {@code tree}, what is read of it. */
+    AssocJoin fetchedJoin(TemporalFrame temporal, ClassSource cs, String property, StoreResolver.Context context,
+            Function<ClassSource, List<TypedGraphTree>> tree) {
+        return associationJoin(temporal, cs, property, context, /*forExists*/ true, Set.of(), property, Set.of(), tree);
     }
 
     /** TARGET-side nav tails per chain key: for each consumed path, the
@@ -845,6 +844,13 @@ final class AssociationJoins {
     AssocJoin associationJoin(TemporalFrame temporal, ClassSource cs, String head, StoreResolver.Context context,
                                       boolean forExists, Set<String> demandedLeaves,
                                       String chainKey, Set<List<String>> navTails) {
+        return associationJoin(temporal, cs, head, context, forExists, demandedLeaves, chainKey, navTails,
+                target -> List.of());
+    }
+
+    private AssocJoin associationJoin(TemporalFrame temporal, ClassSource cs, String head,
+            StoreResolver.Context context, boolean forExists, Set<String> demandedLeaves, String chainKey,
+            Set<List<String>> navTails, Function<ClassSource, List<TypedGraphTree>> tree) {
         // a UNION head ({@code #uN}) has no underlying property: its join
         // target is the UNION ALL of its branch chains (UnionHeads)
         if (SyntheticHeads.isUnion(head)) {
@@ -893,16 +899,12 @@ final class AssociationJoins {
         // @FirmCountry-mapped) pulls that slot's LEFT join into the target
         // pipeline — nested navigation joins, the W4 slice.
         Set<String> targetSlots = Pipelines.slotAliases(target.pipeline());
-        Set<String> targetDemand = new LinkedHashSet<>();
-        if (!targetSlots.isEmpty()) {
-            for (String leaf : demandedLeaves) {
-                TypedSpec b = target.bindings().get(leaf);
-                if (b != null) {
-                    CorrelatedSubselects.collectAliasReads(b, target.rowVar(), targetSlots, targetDemand);
-                }
-            }
-        }
-        targetDemand = Pipelines.closeOverConditions(target.pipeline(), targetDemand);
+        List<TypedGraphTree> fetched = tree.apply(target);
+        TemporalFrame targetDates = fetched.isEmpty() ? temporal : temporal.withEmbedded(chainKey, target, fetched);
+        List<List<String>> reads = InnerDemand.reads(demandedLeaves, navTails);
+        reads.addAll(InnerDemand.rowReads(fetched, target, ctx));
+        Set<String> targetDemand = new LinkedHashSet<>(JoinDates.tablesOf(targetDates, target, chainKey,
+                targetDates.behind(chainKey, target.classFqn()), reads).keySet());
         var tNavSteps3 = Pipelines.navSteps(target.pipeline());
         // the target's tails: slot tails (recursive materialization) and
         // nested ASSOCIATION tails (the navigate() rule) — extracted at the
@@ -940,6 +942,7 @@ final class AssociationJoins {
                 target.pipeline(), targetDemand);
         Map<String, NavMaterializer.NavMat> tailMats = new java.util.LinkedHashMap<>();
         final String chainKey0 = chainKey;
+        TemporalContext inForce = temporal.contextAt(chainKey, target.classFqn(), temporal.handedDown(chainKey));
         Pipelines.Materialized tMat0 = tNavDemand3.isEmpty()
                 ? Pipelines.materialize(
                         target.pipeline(), targetDemand, target.classFqn())
@@ -949,13 +952,12 @@ final class AssociationJoins {
                         (aln, tcn) -> {
                             List<List<String>> deeper = subTailsByAlias.get(aln);
                             if (deeper != null && navMaterializer != null) {
+                                String property = InnerDemand.headOf(aln, tailNavAliases);
                                 NavMaterializer.NavMat nm = navMaterializer
                                         .navTargetMaterialized(temporal,
                                                 sources.navTarget(target, tcn, ClassSources.stepOf(target, aln),
-                                                        InnerDemand.headOf(aln, tailNavAliases)),
-                                                tcn, deeper,
-                                                chainKey0 + "." + aln,
-                                                TemporalContext.NONE);
+                                                        property),
+                                                tcn, deeper, chainKey0 + "." + property, inForce);
                                 tailMats.put(aln, nm);
                                 return nm.pipeline();
                             }
@@ -964,15 +966,16 @@ final class AssociationJoins {
                                             InnerDemand.headOf(aln, tailNavAliases)).pipeline(),
                                     java.util.Set.of(), tcn).pipeline();
                         });
-        TypedSpec basePipe = temporal.temporalTargetPipe(cs, target, chainKey,
-                temporal.applyJoinTemporalFilters(tMat0.pipeline(), target,
-                        Map.of()));
+        TypedSpec basePipe = targetDates.targetAt(cs, target, chainKey, tMat0, reads, tailNavAliases);
         // NESTED-ASSOCIATION widening (the navigate() rule): a condition or
         // the synthetic predicate reading $tgt.<assocProp>.<col> joins the
         // nested association's target into the materialized pipe, prefixed
         NestedWidening nw = widenNestedAssocs(temporal, target, context,
                 nestedAssocReads, nestedAssocTails, basePipe, chainKey);
-        basePipe = nw.pipe();
+        Map<String, Substitution.SubNav> otherSubNavs = new java.util.LinkedHashMap<>();
+        basePipe = tt.otherHeads().isEmpty() ? nw.pipe()
+                : java.util.Objects.requireNonNull(navMaterializer).foldExtraSubIdentities(temporal, target, nw.pipe(),
+                        otherSubNavs, tt.otherHeads(), tt.otherTails(), tNavSteps3, chainKey, inForce);
         Map<String, String> nestedPrefixByProp = nw.prefixByProp();
         Map<String, Substitution.SubNav> nestedSubNavs = nw.subNavs();
         final Pipelines.Materialized tMat = new Pipelines.Materialized(
@@ -1029,10 +1032,6 @@ final class AssociationJoins {
         }
         TypedSpec tPipe = widenForConditionKeys(oriented, tMat.pipeline(),
                 head, cs);
-        // audit 10: the target pipeline's OWN materialized slot joins to
-        // milestoned tables filter by the temporal context too (every
-        // milestoned table alias filters — the dead wall this replaces)
-        tPipe = temporal.applyJoinTemporalFilters(tPipe, target, Map.of());
         tPipe = synthetics.applyToPipe(head, tPipe, (p, pred) ->
                 CorrelatedSubselects.predFilteredPipe(p, target, tMat.slotPrefixes(),
                         nestedSubNavs, pred));
@@ -1077,6 +1076,7 @@ final class AssociationJoins {
         for (var nse : nestedSubNavs.entrySet()) {
             tailSubNavs.putIfAbsent(nse.getKey(), nse.getValue());
         }
+        tailSubNavs.putAll(otherSubNavs);
         return new AssocJoin(prefixFor(head, cs), target, tPipe,
                 Type.requireRelationSchema(tPipe.info().type()),
                 withOuterDatedWindow(temporal, cs, target, chainKey, oriented, tPipe),
@@ -1084,11 +1084,13 @@ final class AssociationJoins {
                 synthetics.isInnerValueHead(head));
     }
 
-    /** The target-side tails of one association join, sorted by kind. */
+    /** The target-side tails of one association join, sorted by kind. {@code otherHeads}: each head whose slot another
+     * serves already (one property at two dates), which joins on its own, with its {@code otherTails}. */
     record TargetTails(Set<String> tNavDemand, Map<String, String> tailNavAliases,
             Map<String, List<List<String>>> subTailsByAlias,
             Map<String, Set<String>> nestedAssocReads,
-            Map<String, Set<List<String>>> nestedAssocTails) {
+            Map<String, Set<List<String>>> nestedAssocTails,
+            Map<String, String> otherHeads, Map<String, List<List<String>>> otherTails) {
     }
 
     /** Sort a join's target-side tails: a tail through the target's own
@@ -1111,6 +1113,8 @@ final class AssociationJoins {
         // rule recursing, one owner per level
         Map<String, Set<List<String>>> nestedAssocTails =
                 new java.util.LinkedHashMap<>();
+        Map<String, String> otherHeads = new java.util.LinkedHashMap<>();
+        Map<String, List<List<String>>> otherTails = new java.util.LinkedHashMap<>();
         for (List<String> tail : navTails) {
             String seg0 = tail.get(0);
             TypedSpec b3 = target.bindings().get(SyntheticHeads.realHead(seg0));
@@ -1141,6 +1145,11 @@ final class AssociationJoins {
                 }
                 continue;
             }
+            if (al3 != null && tailNavAliases.containsValue(al3) && !tailNavAliases.containsKey(seg0)) {
+                otherHeads.put(seg0, al3);
+                otherTails.computeIfAbsent(seg0, k -> new java.util.ArrayList<>()).add(tail.subList(1, tail.size()));
+                continue;
+            }
             if (al3 != null) {
                 tNavDemand3.add(al3);
                 tailNavAliases.put(seg0, al3);
@@ -1151,7 +1160,7 @@ final class AssociationJoins {
             }
         }
         return new TargetTails(tNavDemand3, tailNavAliases, subTailsByAlias,
-                nestedAssocReads, nestedAssocTails);
+                nestedAssocReads, nestedAssocTails, otherHeads, otherTails);
     }
 
     /** The compiled association predicate's material: the raw condition,

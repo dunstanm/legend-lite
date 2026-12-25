@@ -833,6 +833,20 @@ _LARGE_TESTS = [
     "timeseries-queries",
 ]
 
+# The tests that run alone (Bazel's "exclusive") for the memory they take: 4.4 to 6.1 GB each at its peak. A 16 GB
+# runner that runs three of them at once is shut down, with every test on it.
+_MEMORY_TESTS = [
+    "chart-queries",
+    "class-source",
+    "join-open",
+    "project-sources",
+    "saved-queries",
+    "stress-markets",
+    "timeseries-queries",
+    "timeseries-ts-parity",
+    "upload",
+]
+
 # node:test files, each its own node_test (tools/js/defs.bzl: types stripped, the spec and strict reporters, a
 # pinned locale and clock). Each finds its inputs through //tools/js:runfiles.
 [node_test(
@@ -870,6 +884,7 @@ _LARGE_TESTS = [
         "SOURCES": " ".join(["$(rlocationpaths %s)" % f for f in _SCANNED[t[len("test/"):-len(".test.ts")]]]),
     } if t[len("test/"):-len(".test.ts")] in _SCANNED else {}),
     node_options = ["--experimental-wasm-exnref"] if t[len("test/"):-len(".test.ts")] in _BINDING_TESTS else [],
+    tags = ["exclusive"] if t[len("test/"):-len(".test.ts")] in _MEMORY_TESTS else [],
     wasm = t[len("test/"):-len(".test.ts")] in _WASM_TESTS,
 ) for t in _TESTS]
 

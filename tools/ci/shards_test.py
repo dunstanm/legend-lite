@@ -184,6 +184,14 @@ class Bites(unittest.TestCase):
         m = shards.build({"core": sorted(times)}, times, 2, {"//a:big": 4})
         self.assertIn(["//a:big"], [s["targets"] for s in m["shards"]])
 
+    def test_a_test_that_runs_alone_adds_its_time(self):
+        # Bazel runs an exclusive test once the job's others have ended: 100 s of tests, then 30, then 20
+        times = {"//a:long": 100, "//a:short": 10, "//a:alone1": 30, "//a:alone2": 20}
+        lanes, alone = {"core": sorted(times)}, {"//a:alone1", "//a:alone2"}
+        self.assertEqual([150], [s["est_s"] for s in shards.build(lanes, times, 1, alone=alone)["shards"]])
+        self.assertEqual([(["//a:long"], 100), (["//a:alone1", "//a:alone2", "//a:short"], 60)],
+                         [(s["targets"], s["est_s"]) for s in shards.build(lanes, times, 2, alone=alone)["shards"]])
+
     def test_a_late_test_goes_to_a_late_shard(self):
         m = shards.build({"core": ["//a:x", "//a:y"]}, {}, 1, late={"//a:y"}, count_late=1)
         self.assertEqual({"early": ["//a:x"], "late": ["//a:y"]}, {s["stage"]: s["targets"] for s in m["shards"]})
