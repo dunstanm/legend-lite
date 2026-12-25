@@ -146,6 +146,12 @@ describe("a page's commands on Snowflake", () => {
     setTimeout(() => late.abort(new Error('too late')), 50);
     assert.deepEqual((await commandOnSnowflake(ending, planner, MODEL, FIXTURE.deployment, AT, late.signal)).rows, [['TRADE', 1, false, 2, 2, 0, 0]]);
     assert.equal(requests[2], 'POST /whole/cancel');
+    // and one that Snowflake was too busy to take is asked again
+    const again = new AbortController();
+    const { on: busy, asked: more } = inTurn(TAKEN, [202, {}], [429, { message: 'Too many requests' }], [202, {}], [200, {}], [422, { code: '000604', message: 'SQL execution canceled' }]);
+    setTimeout(() => again.abort(new Error('stopped')), 50);
+    await assert.rejects(commandOnSnowflake(busy, planner, MODEL, FIXTURE.deployment, AT, again.signal), { message: 'stopped' });
+    assert.deepEqual(more.slice(1), ['GET /whole', 'POST /whole/cancel', 'GET /whole', 'POST /whole/cancel', 'GET /whole']);
     const early = standIn(0, { rows: [] });
     await assert.rejects(commandOnSnowflake(early.on, planner, MODEL, FIXTURE.deployment, AT, AbortSignal.abort(new Error('before it began'))), { message: 'before it began' });
     assert.deepEqual(early.asked, []);

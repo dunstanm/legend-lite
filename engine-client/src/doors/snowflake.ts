@@ -76,22 +76,25 @@ async function run(on: PageSnowflake, plan: WholePlan, signal: AbortSignal | und
   if (taken.status >= 500) throw notKnown(taken.said.message);
   if (taken.status >= 300) throw refused(taken.said.message, plan.statements);
 
-  let stopping = false;
+  // the person's stop, until Snowflake has taken it
+  let stop = signal;
   const ended = async (handle: string | undefined): Promise<Said> => {
     if (handle === undefined) throw notKnown('Snowflake named no statement to ask after');
     for (let wait = 200; ; wait = Math.min(wait * 1.5, 5000)) {
       const { status, said } = await ask('GET', `/${handle}`);
       if (status === 200) return said;
       if (status === 422 || status === 408) {
-        if (stopping && said.code === STOPPED) signal!.throwIfAborted();
+        if (said.code === STOPPED) signal?.throwIfAborted();
         throw refused(said.message, plan.statements);
       }
       // 429 is not done yet either: it was asked too often
       if (status !== 202 && status !== 429) throw notKnown(said.message);
-      await rest(wait, stopping ? undefined : signal);
-      if (signal?.aborted && !stopping) {
-        stopping = true;
-        await ask('POST', `/${handle}/cancel`, {});
+      await rest(wait, stop);
+      if (stop?.aborted) {
+        const asked = await ask('POST', `/${handle}/cancel`, {});
+        if (asked.status < 300) stop = undefined;
+        // turned away: asked again, unless the command has ended by then
+        else await rest(wait, undefined);
       }
     }
   };
