@@ -150,6 +150,61 @@ class DataSourceServersTest {
         }
     }
 
+    /** A date a JSON source writes with an offset is read in UTC on each SQL server, one whose offset Pure does not read
+     *  is refused, and so is a digit of a second the server's cast would cut: Trino's keeps nine. */
+    @Test
+    void aJsonSourcesDateIsReadInUtcOnEachSqlServer() throws Exception {
+        for (DatabaseType type : java.util.List.of(DatabaseType.MariaDB, DatabaseType.MySQL, DatabaseType.Trino,
+                DatabaseType.ClickHouse, DatabaseType.Postgres)) {
+            for (Map.Entry<String, String> date : Map.of("2020-01-02T03:04:05+0100", "2020-01-02T02:04:05",
+                    "2020-01-01T22:04:05-0530", "2020-01-02T03:34:05", "2020-01-02T03:04:05Z", "2020-01-02T03:04:05",
+                    "2020-01-02T03:04:05.120-0045", "2020-01-02T03:49:05.12").entrySet()) {
+                String read = jsonDate(type, date.getKey());
+                assertTrue(read.contains(date.getValue()), type + ": " + date.getKey() + " is " + read);
+                assertEquals(jsonDate(type, date.getValue()), read, type + ": " + date.getKey());
+            }
+            var offset = org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.DataError.class,
+                    () -> jsonDate(type, "2020-01-02T03:04:05+01:00"));
+            assertEquals(com.legend.error.ErrorKind.TEXT_NOT_DATE, offset.kind(), type + ": " + offset.getMessage());
+            String nine = "2020-01-02T03:04:05.123456789";
+            if (type == DatabaseType.Trino) {
+                assertTrue(jsonDate(type, nine).contains(nine), jsonDate(type, nine));
+            } else {
+                var digits = org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.DataError.class,
+                        () -> jsonDate(type, nine));
+                assertEquals(com.legend.error.ErrorKind.TEXT_FRACTION_NOT_KEPT, digits.kind(), type + ": "
+                        + digits.getMessage());
+            }
+        }
+    }
+
+    /** The answer over a JSON connection's document whose one date is {@code text}, on {@code type}. */
+    private static String jsonDate(DatabaseType type, String text) throws Exception {
+        var backend = TestBackends.of(type);
+        ExecutionPlan plan = Compiler.query(Compiler.compileModel("""
+                ###Pure
+                Class m::S { t: DateTime[0..1]; }
+                Class m::P { t: DateTime[0..1]; }
+                ###Mapping
+                Mapping m::M ( *m::P: Pure { ~src m::S t: $src.t } )
+                ###Relational
+                Database m::DB ( )
+                ###Connection
+                RelationalDatabaseConnection m::C { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                JsonModelConnection m::J { class: m::S; url: 'data:application/json,[{"t":"TEXT"}]'; }
+                ###Runtime
+                Runtime m::RT { mappings: [ m::M ]; connections: [ m::DB: [ c: m::C ], ModelStore: [ j: m::J ] ]; }
+                """.replace("type: DuckDB; specification: DuckDB { }; auth: Test;", backend.connectionBody())
+                .replace("TEXT", text)), "|m::P.all()->project(~[t: p|$p.t])")
+                .executionPlan("m::RT");
+        StringWriter out = new StringWriter();
+        try (Sessions.Session c = backend.openSession()) {
+            PlanRunner.stream(plan, Map.of(), PlanSessions.of(c), PlanCases.Written.JSON.writer(out, plan.answerShape()),
+                    java.util.UUID.randomUUID());
+        }
+        return out.toString();
+    }
+
     /** A payload past Trino's statement limit ({@code query.max-length}, the server's setting, 1,000,000 characters
      *  by default; the B checkpoint's correctness audit, C5, 2026-11-11: no longer refused at planning) is refused by
      *  Trino itself, told under the payload's planned label (LOW 4): its digest's head and its size. */

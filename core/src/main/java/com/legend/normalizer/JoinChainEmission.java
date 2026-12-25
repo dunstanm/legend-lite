@@ -508,15 +508,28 @@ final class JoinChainEmission {
                 .filter(column -> column.primaryKey() || column.notNull()).isEmpty();
     }
 
-    /** {@code filter}'s condition over the rows of its joins, {@code scope} saying which each table's is, kept to the
-     *  rows its leading {@code (INNER)} joins find a match for. The joins are left ones, so a condition that needs a
-     *  join's row already is. */
+    /** {@code filter}'s condition over the rows of its joins, kept to the rows its leading {@code (INNER)} joins find
+     *  a match for. The joins are left ones, so a condition that needs a join's row already is. A table the condition
+     *  names is the one the joins end at, where that one has its plain name (as legend-engine reads it: a chain may
+     *  come back to the main table, or to a table the main view reads), before any other. {@code set} is the mapping
+     *  whose class the filter is of, null where it is a view's. */
     static SetNode filterThroughJoins(Pipeline p, FilterMapping.JoinMediated filter,
-            RelationalOperation condition, Map<String, SetNode> scope, SetNode terminalRow,
-            SetNode.Row row) {
+            RelationalOperation condition, SetNode.Row row, String mainDb, String mainTable, ModelBuilder model,
+            @com.legend.base.Nullable ResolvedMapping set) {
+        String terminal = slotFor(p, filter.joins());
+        SetNode terminalRow = new SetNode.Read(row, terminal);
+        Map<String, SetNode> scope = new LinkedHashMap<>();
+        String terminalTable = p.aliasToTargetTable.get(terminal);
+        if (terminalTable != null) {
+            scope.put(terminalTable, terminalRow);
+        }
+        condition = ViewRelation.onItsTables(condition, terminalTable, mainDb, mainTable, set, model);
+        scope.putIfAbsent(mainTable, row);
+        MappingNormalizer.seedAliasScope(scope, p, row, mainTable);
         SetNode out = RelOpTranslator.translate(condition, scope, terminalRow, row, p.view());
         List<JoinChainElement> joins = filter.joins();
-        boolean found = needs(condition, op -> op instanceof RelationalOperation.TargetColumnRef
+        RelationalOperation read = condition;
+        boolean found = needs(read, op -> op instanceof RelationalOperation.TargetColumnRef
                 || op instanceof RelationalOperation.ColumnRef c
                         && terminalRow.equals(scope.get(MappingNormalizer.canonicalTable(c.table()))));
         for (int i = joins.size() - 1; i >= 0; i--) {
@@ -1063,18 +1076,6 @@ final class JoinChainEmission {
                 "join-mediated filter on a set without ~mainTable");
         String mainDb = jmMain.database();
         String mainTable = jmMain.table();
-        SetNode.Row r = new SetNode.Row("irow");
-        // NOTE (leg 4, sweep-bisected): threading the class's backingView
-        // here converts the view-to-view (INNER) ~filter pair BUT breaks
-        // unionOfViews + a milestoned-view single under FULL-corpus
-        // assembly (cross-family duplicate resolution) — the next rung
-        // must gate that threading by the failing assemblies' shapes.
-        // the main relation: a table, or a VIEW's frame (the engine's
-        // ViewSelectSQLQuery — the filter chain departs from the view's row)
-        Pipeline p = new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names());
-        JoinChainEmission.emitJoinChain(p, jm.joins(), jm.sourceDb(),
-                /* propName */ null, rcm.className(), mainDb, mainTable,
-                r, model, md, /* classTypedTerminus */ false);
         String dbFqn = switch (jm.filter()) {
             case FilterPointer.Cross c -> c.db();
             case FilterPointer.Local l -> jm.sourceDb();
@@ -1084,43 +1085,37 @@ final class JoinChainEmission {
                 dbFqn, jm.filter().name()).orElseThrow(() -> MappingReferences.missedByRecord(
                         MappingReferences.filterNotFound(jm.filter().name(), dbFqn, rcm.className(),
                                 md.qualifiedName())));
-        String terminalAlias = JoinChainEmission.slotFor(p, jm.joins());
-        SetNode terminalRow = new SetNode.Read(r, terminalAlias);
-        Map<String, SetNode> scope = new LinkedHashMap<>();
-        // The engine anchors the condition at the chain TERMINUS
-        // (firmtable_1 in the ChainedJoins golden) — the terminal binding
-        // takes precedence over the root even when the chain lands back on
-        // the MAIN table; binding root-first silently self-filtered and
-        // left the chain undemanded (elided joins, one row per parent).
-        String terminalTable = p.aliasToTargetTable.get(terminalAlias);
-        if (terminalTable != null) {
-            scope.put(terminalTable, terminalRow);
-        }
-        scope.putIfAbsent(mainTable, r);
-        MappingNormalizer.seedAliasScope(scope, p, r, mainTable);
-        SetNode cond = filterThroughJoins(p, jm, nullSafe(
-                ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model), dbFqn, model),
-                scope, terminalRow, r);
+        // NOTE (leg 4, sweep-bisected): threading the class's backingView
+        // here converts the view-to-view (INNER) ~filter pair BUT breaks
+        // unionOfViews + a milestoned-view single under FULL-corpus
+        // assembly (cross-family duplicate resolution) — the next rung
+        // must gate that threading by the failing assemblies' shapes.
+        // the main relation: a table, or a VIEW's frame (the engine's
+        // ViewSelectSQLQuery — the filter chain departs from the view's row)
+        return rowsKept(new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names()),
+                jm,
+                nullSafe(fd.condition(), dbFqn, model), rcm.className(), mainDb, mainTable, model, md);
+    }
+
+    /** The rows an {@code (INNER)} filter keeps of the main table {@code p} starts from, each once for every row its
+     *  joins find, with the table's own columns alone: a join a column writes is another join. */
+    static SetNode rowsKept(Pipeline p, FilterMapping.JoinMediated filter, RelationalOperation condition,
+            @com.legend.base.Nullable String owner, String mainDb, String mainTable, ModelBuilder model,
+            @com.legend.base.Nullable ResolvedMapping md) {
+        SetNode.Row r = new SetNode.Row("irow");
+        emitJoinChain(p, filter.joins(), filter.sourceDb(), /* propName */ null, owner, mainDb, mainTable,
+                r, model, md, /* classTypedTerminus */ false);
         SetNode src = SetNodes.platform("filter", List.of(p.expr,
-                new SetNode.Lambda(List.of(r), List.of(cond))));
+                new SetNode.Lambda(List.of(r), List.of(
+                        filterThroughJoins(p, filter, condition, r, mainDb, mainTable, model, md)))));
         // every base column under its original name: a table's columns, or
         // a view's declared columns (the frame's row)
-        List<String> baseNames = new ArrayList<>();
-        DatabaseDefinition.ViewDefinition mainView = model.findView(mainDb, mainTable)
-                .orElseGet(MissProbe::miss);
-        if (mainView != null) {
-            for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : mainView.columnMappings()) {
-                baseNames.add(vc.name());
-            }
-        } else {
-            // the record refuses an unknown main table first (MappingReferences)
-            DatabaseDefinition.TableDefinition td = model.knowledge().table(mainDb, mainTable)
-                    .orElseThrow(() -> MappingReferences.missedByRecord(MappingReferences.innerMainTableNotFound(
-                            mainTable, mainDb, rcm.className(), md.qualifiedName())));
-            for (DatabaseDefinition.ColumnDefinition cd : td.columns()) {
-                baseNames.add(cd.name());
-            }
-        }
+        List<String> baseNames = model.findView(mainDb, mainTable)
+                .map(view -> view.columnMappings().stream()
+                        .map(DatabaseDefinition.ViewDefinition.ViewColumnMapping::name).toList())
+                .orElseGet(() -> model.knowledge().table(mainDb, mainTable)
+                        .orElseThrow(() -> MissProbe.neverFired("JoinChainEmission#4")).columns().stream()
+                        .map(DatabaseDefinition.ColumnDefinition::name).toList());
         SetNode.Row vd = new SetNode.Row("vd");
         List<SetNode.Col> baseCols = new ArrayList<>(baseNames.size());
         for (String name : baseNames) {

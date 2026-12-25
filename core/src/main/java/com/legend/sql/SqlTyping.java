@@ -423,7 +423,7 @@ public final class SqlTyping {
                     ACOS, ACOS_IN_DOMAIN, ASIN_IN_DOMAIN, ATAN, ATAN2, SINH, COSH, TANH, COT, RADIANS,
                     DEGREES, DIVIDE, JARO_WINKLER, CAST_FLOAT -> T_DOUBLE;
             case TODAY, MAKE_DATE -> T_DATE;
-            case NOW, MAKE_TIMESTAMP, STRPTIME, PARSE_DATE, FROM_EPOCH_SECONDS,
+            case NOW, MAKE_TIMESTAMP, STRPTIME, PARSE_DATE, JSON_DATE_TIME, FROM_EPOCH_SECONDS,
                     FROM_EPOCH_MS, FROM_EPOCH_NS, TIMEZONE, DATE_AT_TIME -> T_TIMESTAMP;
             // PROBED 1.5.0 (2026-08-25 full-burn): the list aggregates
             // follow the SAME reducer promotions as their grouped
