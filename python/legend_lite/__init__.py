@@ -12,6 +12,7 @@ tables under it (``Frames``, in ``legend_lite.frames``) and the engine that serv
 notebook, the cube under the cell (``DataCube``, in ``legend_lite.notebook``) also needs anywidget:
 ``pip install 'legend-lite[notebook]'``, which brings DataCube's packages too. A whole DataCube page built in
 Python -- its grids, charts, sheets and stacks -- is ``Page``, in ``legend_lite.page``, shown with ``show(page)``.
+``load``, ``refresh`` and ``deploy`` (``legend_lite.deployment``) run a deployment's commands on its DuckDB file.
 ``home()`` says where legend-lite keeps this user's things (the pages DataCube saves), and ``home(path)`` points it
 elsewhere.
 """
@@ -97,6 +98,10 @@ def __getattr__(name: str):
         from .page import Page
 
         return Page
+    if name in ("load", "refresh", "deploy"):
+        from . import deployment
+
+        return getattr(deployment, name)
     if name == "home":
         from ._home import home
 

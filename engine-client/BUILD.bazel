@@ -381,7 +381,7 @@ exports_files(
 # with what it answers and what the database then holds -- Java's runner (//core:deployment_cases_test) and the others'
 exports_files(
     ["test/fixtures/deployment-cases.json"],
-    visibility = ["//core:__pkg__"],
+    visibility = ["//core:__pkg__", "//python:__pkg__"],
 )
 
 # The host's plan runner as a source the census reads (P7 of docs/DATA_IN_THE_PLAN_2026_11_09.md, 2026-11-09: its plan

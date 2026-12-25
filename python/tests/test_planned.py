@@ -1490,7 +1490,7 @@ class ARaiseIsWorded(unittest.TestCase):
 
         fixture = json.loads(Path(os.environ["LEGEND_LITE_RAISE_FIXTURE"]).read_text(encoding="utf-8"))
         # the sites are the statement's (PlanJson v56; phase D's Phase 2): declared first, as a plan read does
-        declare_statement_sites(fixture["statement"], fixture["sites"], "the fixture")
+        declare_statement_sites(fixture["statement"], fixture["sites"])
         cases = fixture["cases"]
         self.assertGreater(len(cases), 5)
         for case in cases:
@@ -1517,7 +1517,7 @@ class ARaiseIsWorded(unittest.TestCase):
         token = RuntimeError("Invalid Input Error: \x1f\x1cLG#1\x1f")
         self.assertEqual(engine_words(token, words), "Cannot divide <computed> by zero")
         # the run words a raise in lite's sentence and keeps its site: the door words that site its own way
-        declare_statement_sites("SELECT 7 / 0", [{"n": 1, "kind": "DIVIDE_BY_ZERO", "operands": []}], "a plan")
+        declare_statement_sites("SELECT 7 / 0", [{"n": 1, "kind": "DIVIDE_BY_ZERO", "operands": []}])
         lite = worded(token, "SELECT 7 / 0")
         assert lite is not None
         self.assertNotIn("LG#", str(lite))
@@ -1532,7 +1532,7 @@ class ARaiseIsWorded(unittest.TestCase):
         from legend_lite._raised import declare_statement_sites
 
         # what a plan that divides declares for its statement (PlanJson v56's sites)
-        declare_statement_sites("SELECT 1 / 0", [{"n": 1, "kind": "DIVIDE_BY_ZERO", "operands": []}], "a plan")
+        declare_statement_sites("SELECT 1 / 0", [{"n": 1, "kind": "DIVIDE_BY_ZERO", "operands": []}])
 
         class Failing:
             def fetchall(self):

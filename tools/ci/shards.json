@@ -1449,6 +1449,7 @@
    "targets": [
     "//duckdb:duckdb_test",
     "//python:bindings_test",
+    "//python:deployment_test",
     "//python:edge_test",
     "//python:engine_test",
     "//python:frames_test",
@@ -2385,6 +2386,7 @@
    "//datacube:python_saved_queries_test",
    "//duckdb:duckdb_test",
    "//python:bindings_test",
+   "//python:deployment_test",
    "//python:edge_test",
    "//python:engine_test",
    "//python:frames_test",
@@ -2407,6 +2409,7 @@
  "unmeasured": [
   "//core:deployment_cases_test",
   "//engine-client:cut_answer_test",
-  "//engine-client:deployment_cases_test"
+  "//engine-client:deployment_cases_test",
+  "//python:deployment_test"
  ]
 }

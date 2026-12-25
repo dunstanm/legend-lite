@@ -1030,6 +1030,7 @@
    "targets": [
     "//duckdb:duckdb_test",
     "//python:bindings_test",
+    "//python:deployment_test",
     "//python:edge_test",
     "//python:engine_test",
     "//python:frames_test",
@@ -1833,6 +1834,7 @@
    "//datacube:python_saved_queries_test",
    "//duckdb:duckdb_test",
    "//python:bindings_test",
+   "//python:deployment_test",
    "//python:edge_test",
    "//python:engine_test",
    "//python:frames_test",
@@ -1891,6 +1893,7 @@
   "//engine-client:duckdb_live_test",
   "//projects:market-data_test",
   "//projects:pricing_test",
+  "//python:deployment_test",
   "//python:ruff_test",
   "//python:ty_test",
   "//query-store:context_test",
