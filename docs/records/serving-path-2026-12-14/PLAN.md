@@ -367,7 +367,7 @@ them but one (the last row). Each row is ruled as recommended.
 | What a setup left | gone when its kept database is closed for being idle; lite's answer is pinned by a test |
 | A kept DuckDB file's memory | DuckDB's own limit, said at the server's start; a bound is F8 |
 | The warehouse (phase 6) | lands without it; F10 |
-| The first-byte gate (D24's table) | the pin at 25 % of the request, measured 22 to 23 %; an absolute time later |
+| The first-byte gate (D24's table) | the pin at 25 % of the request, measured 22 to 23 %; an absolute time later. **Since 2026-12-25** the time against a one-row answer's in the same run, 100 % + 15 % (the user, told of the change: "Yes do it") |
 | "Within 2 times the floor" (D24) | accepted as measured: 1.3 times in process, 2.2 to 2.4 times over HTTP |
 | DuckDB's library | handed to every test and program launcher, not only those that reach DuckDB |
 | Phase 7's exclusions | an object carried as JSON text, a fixed-length array and a column of mixed number kinds stay cell by cell |
