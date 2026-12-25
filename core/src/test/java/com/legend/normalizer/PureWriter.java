@@ -97,6 +97,8 @@ public final class PureWriter {
                 }
                 yield new NewInstance(made.className(), List.of(), bindings);
             }
+            case SetNode.Handed handed -> new com.legend.protocol.spec.NewInstanceCast(handed.className(), List.of(),
+                    pure(handed.value()));
         };
     }
 

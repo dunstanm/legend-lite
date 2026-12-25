@@ -98,6 +98,10 @@ final class SetTyper {
             case SetNode.Cols cols -> cols.colSpecs().stream().anyMatch(c -> c.function1() != null) ? null
                     : t.colSpecsNamed(cols.colSpecs().stream().map(SetNode.Col::name).toList(), at -> false);
             case SetNode.Made made -> NewChecker.ofMade(t, made, env);
+            case SetNode.Handed handed -> {
+                TypedSpec value = direct(t, handed.value(), env);
+                yield value == null ? null : t.cast(handed.className(), value, handed.setId(), handed.handoff());
+            }
         };
     }
 

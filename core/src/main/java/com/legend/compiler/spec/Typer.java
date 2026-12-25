@@ -937,22 +937,26 @@ final class Typer {
                     throw new TypeInferenceException("generic mapping cast ^"
                             + nc.className() + "<...>($src) is not supported yet");
                 }
-                TypedSpec src = synth(nc.src(), env);
-                String fqn = nc.className();   // NameResolver already qualified it
-                if (ctx.findClass(fqn).isEmpty()) {
-                    throw new TypeInferenceException("Unknown type: '" + fqn
-                            + "' is not a known class (in ^" + fqn + "(...) cast)");
-                }
-                if (nc.handoff() != null) {
-                    // a value an M2M line hands on to another set, checked here, where it is typed: the one pass
-                    M2mChecks.handedOn(nc.handoff(), src.info().type(), m2mEngineRules.getAsBoolean(), ctx);
-                }
-                yield new com.legend.compiler.spec.typed.TypedNewInstanceCast(fqn, src,
-                        new ExprType(new Type.ClassType(fqn),
-                                src.info().multiplicity()),
-                        nc.targetSetId());
+                // NameResolver already qualified the class
+                yield cast(nc.className(), synth(nc.src(), env), null, null);
             }
         };
+    }
+
+    /** {@code src}, typed already, fed through the mapping of the class {@code fqn}: its set {@code setId}, where a
+     *  model-to-model line hands it to one ({@code handoff}: the line's facts, the value checked by them here, where
+     *  it is typed: the one pass). */
+    TypedSpec cast(String fqn, TypedSpec src, @com.legend.base.Nullable String setId,
+            com.legend.model.SetNode.@com.legend.base.Nullable Handoff handoff) {
+        if (ctx.findClass(fqn).isEmpty()) {
+            throw new TypeInferenceException("Unknown type: '" + fqn
+                    + "' is not a known class (in ^" + fqn + "(...) cast)");
+        }
+        if (handoff != null) {
+            M2mChecks.handedOn(handoff, src.info().type(), m2mEngineRules.getAsBoolean(), ctx);
+        }
+        return new com.legend.compiler.spec.typed.TypedNewInstanceCast(fqn, src,
+                new ExprType(new Type.ClassType(fqn), src.info().multiplicity()), setId);
     }
 
     // =====================================================================

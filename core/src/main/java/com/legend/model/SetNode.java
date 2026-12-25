@@ -52,6 +52,7 @@ public sealed interface SetNode {
                 }
                 yield values;
             }
+            case Handed handed -> List.of(handed.value());
         };
     }
 
@@ -93,6 +94,7 @@ public sealed interface SetNode {
                 }
                 yield new Made(made.className(), bounds);
             }
+            case Handed handed -> new Handed(handed.className(), children.get(0), handed.setId(), handed.handoff());
         };
     }
 
@@ -249,6 +251,30 @@ public sealed interface SetNode {
         public Made {
             Objects.requireNonNull(className, "className");
             properties = List.copyOf(properties);
+        }
+    }
+
+    /**
+     * {@code value} handed to another set of the mapping, which builds an instance of {@code className} from it: a
+     * model-to-model line's value of a class a set maps. {@code setId}: the set it goes to. {@code handoff}: what the
+     * type-checker checks the value by where it types it; null for a set lite's model does not keep.
+     */
+    record Handed(String className, SetNode value, String setId, @com.legend.base.Nullable Handoff handoff)
+            implements SetNode {
+        public Handed {
+            Objects.requireNonNull(className, "className");
+            Objects.requireNonNull(value, "value");
+            Objects.requireNonNull(setId, "setId");
+        }
+    }
+
+    /** A handed value's line: its mapping, its property, the source classes of the set (or of a union's members) it
+     *  goes to, and whether that is a union (docs/records/m2m-one-pass-2026-12-21.md: one pass). */
+    record Handoff(String mapping, String property, List<String> sourceClasses, boolean union) {
+        public Handoff {
+            Objects.requireNonNull(mapping, "mapping");
+            Objects.requireNonNull(property, "property");
+            sourceClasses = List.copyOf(sourceClasses);
         }
     }
 

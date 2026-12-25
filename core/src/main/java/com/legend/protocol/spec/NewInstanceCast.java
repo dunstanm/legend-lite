@@ -60,37 +60,12 @@ import java.util.Objects;
 public record NewInstanceCast(
         String className,
         List<TypeExpression> typeArguments,
-        ValueSpecification src,
-        @com.legend.base.Nullable String targetSetId,
-        @com.legend.base.Nullable Handoff handoff) implements ValueSpecification {
+        ValueSpecification src) implements ValueSpecification {
 
     public NewInstanceCast {
         Objects.requireNonNull(className, "className");
         Objects.requireNonNull(typeArguments, "typeArguments");
         Objects.requireNonNull(src, "src");
         typeArguments = List.copyOf(typeArguments);
-    }
-
-    /** No handoff facts (a cast the user wrote, or one no M2M line hands on). */
-    public NewInstanceCast(String className, List<TypeExpression> typeArguments, ValueSpecification src,
-            @com.legend.base.Nullable String targetSetId) {
-        this(className, typeArguments, src, targetSetId, null);
-    }
-
-    /** No set route (surface casts; M2M lines without {@code [setId]}). */
-    public NewInstanceCast(String className,
-            List<TypeExpression> typeArguments, ValueSpecification src) {
-        this(className, typeArguments, src, null, null);
-    }
-
-    /** An M2M line's value handed on to another set, as the normalizer writes it: its mapping, its property, the
-     *  source classes of the set (or of a union's members) it goes to, and whether that is a union. The type-checker
-     *  checks the value against them where it types the cast (docs/records/m2m-one-pass-2026-12-21.md: one pass). */
-    public record Handoff(String mapping, String property, List<String> sourceClasses, boolean union) {
-        public Handoff {
-            Objects.requireNonNull(mapping, "mapping");
-            Objects.requireNonNull(property, "property");
-            sourceClasses = List.copyOf(sourceClasses);
-        }
     }
 }

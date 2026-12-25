@@ -39,7 +39,6 @@ import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.NewInstanceCast;
 import com.legend.protocol.spec.PackageableElementPtr;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
@@ -1491,10 +1490,10 @@ public final class MappingNormalizer {
         ClassMapping set = md.set(setId);
         List<String> sources = new ArrayList<>();
         M2mTypings.sourceClasses(set, md, sources, new java.util.HashSet<>());
-        return new SetNode.Pure(new NewInstanceCast(set == null ? innerFqn : set.className(), List.of(),
-                pb.expression(), setId, sources.isEmpty() ? null
-                : new NewInstanceCast.Handoff(md.qualifiedName(), pb.propertyName(), sources,
-                        set instanceof ClassMapping.Union)));
+        return new SetNode.Handed(set == null ? innerFqn : set.className(), new SetNode.Pure(pb.expression()),
+                setId, sources.isEmpty() ? null
+                : new SetNode.Handoff(md.qualifiedName(), pb.propertyName(), sources,
+                        set instanceof ClassMapping.Union));
     }
 
     /** Column names of {@code table} referenced anywhere in the condition. */

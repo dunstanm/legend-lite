@@ -2212,8 +2212,7 @@ public final class NameResolver {
                         && src == nic.src()) {
                     yield nic;
                 }
-                yield new NewInstanceCast(className, typeArgs, nn(src),
-                        nic.targetSetId(), nic.handoff());
+                yield new NewInstanceCast(className, typeArgs, nn(src));
             }
             case PureCollection coll -> {
                 List<ValueSpecification> values = resolveVsList(coll.values(), scope);
