@@ -907,7 +907,8 @@ public class Databricks extends AnsiSqlRenderer {
                 case SMALLINT -> "SMALLINT";
                 case TINYINT -> "TINYINT";
                 case INTEGER -> "INTEGER";
-                case FLOAT -> "FLOAT";
+                // its FLOAT is of 32 bits, and a double is what every other database keeps this kind as
+                case FLOAT -> "DOUBLE";
                 case DOUBLE -> "DOUBLE";
                 case REAL -> "REAL";
                 case BIT -> "BOOLEAN";

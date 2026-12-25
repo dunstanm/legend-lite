@@ -278,9 +278,11 @@ abstract class HistoryIncrementals {
                 + "1,\"{ \"\"lots\"\": [1, 2], \"\"px\"\": 2.5 }\"\n2, null \n3,\n4,\"\"\"a\"\"\"\n"));
         assertEquals(List.of("T,3,false,3,0,3,0"), p.load(null, "T", "ID,DATA\n1,\"{\"\"px\"\":2.5,\"\"lots\"\":[2,1]}\"\n2,\n"
                 + "3,null\n"));
-        assertEquals(List.of("ID,px,first", "1,2.5,2", "2,,", "3,,", "4,,"), p.query("|#I{t::Delta.T}#->latest()->extend(~["
-                + "px:x|$x.DATA->get('px')->to(@Float), first:x|$x.DATA->get('lots')->get(0)->to(@Integer)])->select(~[ID, px,"
-                + " first])->sort(~ID->ascending())"));
+        if (on.answersQueries()) {
+            assertEquals(List.of("ID,px,first", "1,2.5,2", "2,,", "3,,", "4,,"), p.query("|#I{t::Delta.T}#->latest()->extend(~["
+                    + "px:x|$x.DATA->get('px')->to(@Float), first:x|$x.DATA->get('lots')->get(0)->to(@Integer)])->select(~[ID, px,"
+                    + " first])->sort(~ID->ascending())"));
+        }
         String finer = "ID,DATA\n4,\"{\"\"n\"\":1234567890123456.78}\"\n";
         if (on.keepsADocumentsEveryDigit()) {
             p.load(null, "T", finer);

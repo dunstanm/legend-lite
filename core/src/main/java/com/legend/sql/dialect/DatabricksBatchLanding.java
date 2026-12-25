@@ -43,6 +43,10 @@ final class DatabricksBatchLanding extends LandingInOneText {
     /** The characters a table's column has in its name only where the table maps names to its files' own. */
     private static final String MAPPED = ".*[ ,;{}()\\n\\t=].*";
 
+    /** The types of a table's columns, which end each in the text of them all: a name may have a comma of its own. */
+    private static final String KINDS = "string|bigint|int|smallint|tinyint|float|double|boolean|date|timestamp|variant"
+            + "|decimal\\([0-9]{1,2},[0-9]{1,2}\\)";
+
     DatabricksBatchLanding() {
         super(new InItsText());
     }
@@ -449,7 +453,7 @@ final class DatabricksBatchLanding extends LandingInOneText {
                     .collect(Collectors.joining(", "));
         }
         return "SELECT lower(left(f, length(f) - length(substring_index(f, ':', -1)) - 1)) AS name, substring_index(f, ':',"
-                + " -1) AS type FROM (SELECT explode(split(substring(d, 8, length(d) - 8), " + literal(",(?![0-9]+\\))")
+                + " -1) AS type FROM (SELECT explode(split(substring(d, 8, length(d) - 8), " + literal("(?<=:(?:" + KINDS + ")),")
                 + ")) AS f FROM (SELECT typeof(struct(k.*)) AS d FROM (SELECT 1 AS o) LEFT JOIN " + named(table)
                 + " AS k ON FALSE))";
     }

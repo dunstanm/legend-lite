@@ -454,6 +454,12 @@ abstract class HistoryLoads {
         return true;
     }
 
+    /** Whether a query runs on a deployment that keeps its history on this database: not where lite keeps none for
+     *  whoever asks. */
+    boolean answersQueries() {
+        return true;
+    }
+
     /** Whether a file may have lines at its top that are left out: not where the database reads it by itself, since lite
      *  then checks none of them. */
     boolean leavesOutLines() {
@@ -515,6 +521,9 @@ abstract class HistoryLoads {
                 + "2026-12-22 09:00:00.123456,2026-12-22,true\n"
                 + "b,é ünï,-9223372036854775808, 0 ,0,0,-0.25,1e3,-0.01, 0,2026-12-22T09:00:00-05:00,2026-02-28,false\n"
                 + "c,,,,,,,,,,,,\n"));
+        if (!answersQueries()) {
+            return;
+        }
         assertEquals(List.of(header,
                 "a,\"says \"\"hi\"\", twice\",9223372036854775807,-2147483648,32767,1,1.5,0.1,12.30,1.125,"
                         + "2026-12-22T09:00:00.123456000Z,2026-12-22,true",
@@ -569,6 +578,9 @@ abstract class HistoryLoads {
             assertEquals(asOf.get(batch - 1), p.rows("SELECT id FROM t WHERE lake_in_id <= " + batch + " AND lake_out_id >= "
                     + batch + " ORDER BY 1"));
         }
+        if (!answersQueries()) {
+            return;
+        }
         assertEquals(List.of("ID", "1", "1", "2", "3"), p.query("|#I{t::One.T}#->sort(~ID->ascending())"));
         for (int batch = 1; batch <= asOf.size(); batch++) {
             assertEquals(Stream.concat(Stream.of("ID"), asOf.get(batch - 1).stream()).toList(),
@@ -594,6 +606,9 @@ abstract class HistoryLoads {
      *  another dataset's or another ingest's, whose members are read as any document's are. */
     @Test
     void aDatasetsBatchesAreReadAsARelation() throws Exception {
+        if (!answersQueries()) {
+            return;
+        }
         Db database = database();
         Project p = new Project(database, "t::Two", "datasetGroup=desk [ A( ID: BigInt ); B( ID: BigInt ); ]");
         Project other = new Project(database, "t::Other", "datasetGroup=desk [ C( ID: BigInt ); ]");
@@ -651,6 +666,9 @@ abstract class HistoryLoads {
         // a correction, a late tick of a day that had landed, and a version older than one that has
         assertEquals(List.of("TICKS,2,false,3,3,0,0"), p.load(null, "TICKS", header + row.formatted(at, "AB", 1, "11:00", 2.5)
                 + row.formatted("2026-12-21", "AB", 0, "11:00", 5) + row.formatted("2026-12-21", "CD", 0, "09:00", 6)));
+        if (!answersQueries()) {
+            return;
+        }
         assertEquals(List.of("TS,SYMBOL,SEQ,px", at + "0".repeat(9 - digits()) + "Z,AB,0,1.0", at + "0".repeat(9 - digits())
                 + "Z,AB,1,2.5"), p.query("|#P{t::Market.last}#->filter(t|$t.SYMBOL == 'AB')->extend(~px:t|$t.DATA->get('px')"
                         + "->to(@Float))->select(~[TS, SYMBOL, SEQ, px])->sort([~TS->ascending(), ~SEQ->ascending()])->slice(1, 3)"));

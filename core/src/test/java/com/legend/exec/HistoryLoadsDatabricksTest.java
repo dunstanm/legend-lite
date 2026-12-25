@@ -3,14 +3,11 @@
 
 package com.legend.exec;
 
-import com.legend.Compiler;
-import com.legend.Execution;
 import com.legend.executionplan.DataRef;
 import com.legend.json.Json;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.planner.DeploymentCommand;
 import com.legend.planner.DeploymentCommand.DatasetFile;
-import com.legend.result.Output;
 import com.legend.testbackend.Fixture;
 import com.legend.testbackend.TestBackends;
 import com.legend.testbackend.TestSessions;
@@ -128,15 +125,6 @@ class HistoryLoadsDatabricksTest extends HistoryLoads {
         return held;
     }
 
-    /** {@inheritDoc} Its server signs in to no such database, so on the suite's session. */
-    @Override
-    void answer(Project p, String query, String runtime, Output output) throws IOException {
-        try (Sessions.Session held = session(p, false)) {
-            Execution.run(Compiler.query(p.ctx, query), runtime, SessionSource.given(held), PlanSessions.refusing("a read"),
-                    ProductRun.Establish.AS_GIVEN, output);
-        }
-    }
-
     private static final Pattern ITS_OWN_WORDS = Pattern.compile("'[^']*'|\"([^\"]*)\"|\\bVARCHAR\\b");
 
     /** {@inheritDoc} A name goes between backquotes. */
@@ -187,6 +175,11 @@ class HistoryLoadsDatabricksTest extends HistoryLoads {
 
     @Override
     boolean landsViews() {
+        return false;
+    }
+
+    @Override
+    boolean answersQueries() {
         return false;
     }
 
@@ -256,7 +249,7 @@ class HistoryLoadsDatabricksTest extends HistoryLoads {
         DatasetFile file = DatasetFile.Located.of("dbfs:/FileStore/none/t.csv", null);
         String said = refused("a load", () -> DeploymentCommand.plan(p.ctx, "t::Deployed", new DeploymentCommand.Load("t::One",
                 Map.of("T", file), Set.of(), "one")));
-        assertEquals("the deployment t::Deployed's history target t::History is a Databricks connection, on which lite keeps no"
+        assertEquals("the deployment t::Deployed cannot be landed: the deployment t::Deployed's history target t::History is a Databricks connection, on which lite keeps no"
                 + " history yet: a load there cannot yet be undone when it breaks halfway", said);
         assertEquals(List.of(), p.everything());
     }
@@ -277,6 +270,17 @@ class HistoryLoadsDatabricksTest extends HistoryLoads {
         said = refused("none is there", () -> p.loadAt("none", "T", at + "_none"));
         assertTrue(said.contains("t.csv_none"), said);
         assertEquals(List.of("a,1", "a,2", "b,1", "b,2", "c,2"), p.rows("SELECT id, lake_in_id FROM t ORDER BY 1, 2"));
+    }
+
+    /** A column's name may have a space or a comma, which only some tables take, and the same table is found as it was made. */
+    @Test
+    void aColumnsNameMayHaveACommaInIt() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( 'Last, First': Varchar(9)[1], PX: Decimal(10,2), F: Float4 ); ]");
+        String file = "\"Last, First\",PX,F\na,1.5,0.1\n";
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.load("1", "T", file));
+        assertEquals(List.of("T,2,false,1,1,0,0"), p.load("2", "T", file));
+        assertEquals(List.of("a,1.50,0.1,1", "a,1.50,0.1,2"), p.rows("SELECT \"Last, First\", px, f, lake_in_id FROM t ORDER BY"
+                + " 4"));
     }
 
     /** Each file of the readers' own lands as it is written, or is refused by its name. */

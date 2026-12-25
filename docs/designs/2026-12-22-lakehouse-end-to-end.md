@@ -404,7 +404,7 @@ the program as shipped.)
 2026-12-25, tried by hand on the test account first. The account can make no Unity Catalog table, so its loads run on
 ordinary tables, `hive_metastore`'s, which can join no transaction. The user: "Yes Databricks test only".)
 - *Whoever asks for a load is refused,* by the command and by `deployment/plan`, by name: "a load there cannot yet be
-  undone when it breaks halfway". So are a refresh and a deploy there.
+  undone when it breaks halfway". So are a refresh, a deploy and a query on such a deployment, which does not validate.
 - *The statements* are one text, in the order a transaction would hold them. First, outside it: each file is found, its
   header read and its rows converted into a table of the session's own, and the tables that are missing are made. Then:
   the batch's number is worked out and all that may refuse the batch is asked; each table is changed by one `MERGE`
