@@ -84,63 +84,40 @@ final class InnerDemand {
         }
     }
 
-    /** GRAPH-terminal demand: tree LEAF paths feed slot demand (a leaf's
-     * binding may read a demanded join slot); an EMBEDDED/INLINE ctor
-     * child reads the PARENT row, so its demanded sub-properties ride as
-     * 2-hop paths (Inline splices with @Join columns). Class-typed
-     * children correlate — materialized by buildGraphNode, not here. */
-    static void treeDemandPaths(
-            java.util.List<com.legend.compiler.spec.typed.TypedGraphTree> tree,
-            ClassSource cs,
-            com.legend.compiler.element.ModelContext ctx,
-            java.util.Set<java.util.List<String>> projectionPaths) {
+    /** What an object a fetch reads takes off its own row, by path: {@code tree}'s values, and those of the
+     * objects embedded in it ({@code firm.legalName}). A list read through a join has a subquery of its own
+     * ({@link ListRead}), and so has any other object. */
+    static Set<List<String>> rowReads(List<com.legend.compiler.spec.typed.TypedGraphTree> tree, ClassSource cs,
+            com.legend.compiler.element.ModelContext ctx) {
+        Set<List<String>> out = new LinkedHashSet<>();
+        rowReads(tree, cs, cs.classFqn(), cs.bindings(), List.of(), ctx, out);
+        return out;
+    }
+
+    private static void rowReads(List<com.legend.compiler.spec.typed.TypedGraphTree> tree, ClassSource cs,
+            String classFqn, java.util.Map<String, TypedSpec> bindings, List<String> at,
+            com.legend.compiler.element.ModelContext ctx, Set<List<String>> out) {
         for (com.legend.compiler.spec.typed.TypedGraphTree node : tree) {
-            if (node.children().isEmpty()) {
-                if (!manyPrimSlotLeaf(cs, ctx, node.property())) {
-                    projectionPaths.add(java.util.List.of(node.property()));
-                }
-            } else if (Substitution.embeddedPartialOf(cs.bindings()
-                    .get(node.property())) != null) {
-                for (com.legend.compiler.spec.typed.TypedGraphTree sub
-                        : node.children()) {
-                    projectionPaths.add(java.util.List.of(
-                            node.property(), sub.property()));
-                }
+            List<String> path = new java.util.ArrayList<>(at);
+            path.add(node.property());
+            TypedSpec binding = bindings.get(node.property());
+            var embedded = Substitution.embeddedPartialOf(binding);
+            if (embedded != null && !node.children().isEmpty()) {
+                rowReads(node.children(), cs, embedded.classFqn(), embedded.properties(), path, ctx, out);
+            } else if (node.children().isEmpty() && (binding == null
+                    || ListRead.of(cs, classFqn, node.property(), binding, ctx) == null)) {
+                out.add(path);
             }
         }
     }
 
-    /** A TO-MANY PRIMITIVE leaf reading a column THROUGH a join slot
-     * ({@code $row.<slot>.OTHER_NAME}, declared {@code String[*]}): it
-     * takes the CORRELATED per-root aggregation arm — demanding the slot
-     * would FAN the base out one row per value (engine: otherNames
-     * serializes {@code ["abc","def"]} per person). */
-    private static boolean manyPrimSlotLeaf(ClassSource cs,
-            com.legend.compiler.element.ModelContext ctx, String prop) {
-        TypedSpec b0 = cs.bindings().get(prop);
-        var dp0 = ctx.findProperty(cs.classFqn(), prop).orElse(null);
-        if (b0 == null || dp0 == null
-                || dp0.type() instanceof com.legend.compiler.element.type
-                        .Type.ClassType
-                || (dp0.multiplicity() instanceof com.legend.compiler.element
-                        .type.Multiplicity.Bounded mb0
-                        && Integer.valueOf(1).equals(mb0.upper()))) {
-            return false;
-        }
-        TypedSpec bb = b0;
-        if (bb instanceof TypedNativeCall w && w.args().size() == 1
-                && com.legend.builtin.Pure.isToOneCall(w.callee().qualifiedName())) {
-            bb = w.args().get(0);
-        }
-        return bb instanceof TypedPropertyAccess pa1
-                && pa1.source() instanceof TypedPropertyAccess mid
-                && mid.source()
-                        instanceof com.legend.compiler.spec.typed.TypedVariable v
-                && v.name().equals(cs.rowVar())
-                && (Pipelines.navSteps(cs.pipeline())
-                                .containsKey(mid.property())
-                        || Pipelines.slotAliases(cs.pipeline())
-                                .contains(mid.property()));
+    /** The {@code leaves} read off a row and the {@code tails} that go on from it, as paths: a leaf that a tail goes on
+     * from is read by the tail. */
+    static List<List<String>> reads(java.util.Collection<String> leaves, java.util.Collection<List<String>> tails) {
+        List<List<String>> out = new java.util.ArrayList<>(tails);
+        Set<String> heads = tails.stream().map(tail -> tail.get(0)).collect(java.util.stream.Collectors.toSet());
+        leaves.stream().filter(leaf -> !heads.contains(leaf)).map(List::of).forEach(out::add);
+        return out;
     }
 
     private InnerDemand() {
