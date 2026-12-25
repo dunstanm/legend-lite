@@ -2836,9 +2836,8 @@ public final class MappingNormalizer {
                                 md.qualifiedName())));
         // The chain was emitted as join hops in Pass 3 of
         // synthTableBackedMapping.
-        ValueSpecification cond = JoinChainEmission.filterThroughJoins(p, jm, JoinChainEmission.nullSafe(
-                ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model), dbFqn, model),
-                rowBind, mainTable);
+        ValueSpecification cond = JoinChainEmission.filterThroughJoins(p, jm,
+                JoinChainEmission.nullSafe(fd.condition(), dbFqn, model), rowBind, mainDb, mainTable, model, md);
         // an EXPLICIT (INNER) filter never reaches here: synthTableBackedParts
         // intercepts it first and builds the row-exploding source
         // (innerFilteredSource) — the wall that stood here described an

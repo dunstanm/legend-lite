@@ -568,6 +568,21 @@ class ViewsByEditionTest {
     }
 
     @Test
+    @DisplayName("a filter through joins of a view whose table is another database's is a gap: the model compiles as "
+            + "legend-engine's, and only a query that reads the view is refused")
+    void aFilterThroughJoinsOfAnotherDatabasesTableIsAGap() {
+        for (String type : List.of("", "(INNER) ", "(OUTER) ")) {
+            String body = "      ~filter [model::Other]" + type + "@OSELF | [model::Other]OF\n      id: [model::Other]OT.ID PRIMARY KEY";
+            String model = unread(body).replace("   Filter OF(", "   Join OSELF(OT.ID = {target}.ID)\n   Filter OF(");
+            assertEquals(List.of(), check(model, Edition.ENGINE), type);
+            assertTrue(sql(model, THE_CLASS).contains("NAME"), type);
+            NotImplementedException byName = assertThrows(NotImplementedException.class,
+                    () -> sql(model, "|#>{model::DB.U}#->select(~[id])->from(model::RT)"), type);
+            assertTrue(byName.getMessage().startsWith("the view 'U' of model::DB is not supported: "), byName.getMessage());
+        }
+    }
+
+    @Test
     @DisplayName("a filter that reads a table the view does not join is the model's error, raised at run: both "
             + "upstream compilers compile it and every query on it fails in legend-engine, so lite's edition refuses "
             + "it at compile and every edition at the first query that reads the view (check what is asked)")

@@ -300,7 +300,7 @@ public final class ViewRecord {
      */
     public static RelationalOperation readOnTheTable(RelationalOperation condition, String rootSpelling) {
         if (condition instanceof RelationalOperation.ColumnRef column) {
-            boolean onTheRoot = plainName(column.table()).equals(plainName(rootSpelling));
+            boolean onTheRoot = namesTheTable(column, rootSpelling);
             boolean spelledSo = column.databaseName() == null && column.table().equals(rootSpelling);
             return onTheRoot && !spelledSo ? new RelationalOperation.ColumnRef(null, rootSpelling, column.column())
                     : column;
@@ -309,6 +309,12 @@ public final class ViewRecord {
             return condition;
         }
         return condition.mapChildren(child -> readOnTheTable(child, rootSpelling));
+    }
+
+    /** Whether {@code op} is a column of the table {@code spelling} names, by its {@linkplain #plainName plain name}. */
+    public static boolean namesTheTable(RelationalOperation op, String spelling) {
+        return op instanceof RelationalOperation.ColumnRef column
+                && plainName(column.table()).equals(plainName(spelling));
     }
 
     /** A table's plain name, as legend-engine names the table of a view filter's column and the root it is read on:

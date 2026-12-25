@@ -520,17 +520,19 @@ final class JoinChainEmission {
     /** {@code filter}'s condition over the rows of its joins, kept to the rows its leading {@code (INNER)} joins find
      *  a match for. The joins are left ones, so a condition that needs a join's row already is. A table the condition
      *  names is the one the joins end at, where that one has its plain name (as legend-engine reads it: a chain may
-     *  come back to the main table), before any other. */
+     *  come back to the main table, or to a table the main view reads), before any other. {@code set} is the mapping
+     *  whose class the filter is of, null where it is a view's. */
     static ValueSpecification filterThroughJoins(Pipeline p, FilterMapping.JoinMediated filter,
-            RelationalOperation condition, Variable row, String mainTable) {
+            RelationalOperation condition, Variable row, String mainDb, String mainTable, ModelBuilder model,
+            @com.legend.base.Nullable ResolvedMapping set) {
         String terminal = slotFor(p, filter.joins());
         ValueSpecification terminalRow = new AppliedProperty(row, terminal);
         Map<String, ValueSpecification> scope = new LinkedHashMap<>();
         String terminalTable = p.aliasToTargetTable.get(terminal);
         if (terminalTable != null) {
             scope.put(terminalTable, terminalRow);
-            condition = com.legend.compiler.element.ViewRecord.readOnTheTable(condition, terminalTable);
         }
+        condition = ViewRelation.onItsTables(condition, terminalTable, mainDb, mainTable, set, model);
         scope.putIfAbsent(mainTable, row);
         MappingNormalizer.seedAliasScope(scope, p, row, mainTable);
         ValueSpecification out = RelOpTranslator.translate(condition, scope, terminalRow, row, p.view());
@@ -1101,8 +1103,7 @@ final class JoinChainEmission {
         // ViewSelectSQLQuery — the filter chain departs from the view's row)
         return rowsKept(new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names()),
                 jm,
-                nullSafe(ViewRelation.frameRewriteIfView(fd.condition(), mainDb, mainTable, md, model), dbFqn, model),
-                rcm.className(), mainDb, mainTable, model, md);
+                nullSafe(fd.condition(), dbFqn, model), rcm.className(), mainDb, mainTable, model, md);
     }
 
     /** The rows an {@code (INNER)} filter keeps of the main table {@code p} starts from, each once for every row its
@@ -1114,7 +1115,8 @@ final class JoinChainEmission {
         emitJoinChain(p, filter.joins(), filter.sourceDb(), /* propName */ null, owner, mainDb, mainTable,
                 r, model, md, /* classTypedTerminus */ false);
         ValueSpecification src = Calls.platform("filter", List.of(p.expr,
-                new LambdaFunction(List.of(r), List.of(filterThroughJoins(p, filter, condition, r, mainTable)))));
+                new LambdaFunction(List.of(r), List.of(
+                        filterThroughJoins(p, filter, condition, r, mainDb, mainTable, model, md)))));
         // every base column under its original name: a table's columns, or
         // a view's declared columns (the frame's row)
         List<String> baseNames = model.findView(mainDb, mainTable)

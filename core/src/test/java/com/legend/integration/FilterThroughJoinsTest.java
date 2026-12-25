@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.legend.Compiler;
+import com.legend.error.NotImplementedException;
 import com.legend.exec.Sessions;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
@@ -187,6 +188,44 @@ class FilterThroughJoinsTest {
     void aJoinOfATableToItselfFiltersOnTheRowItFinds() {
         for (String type : List.of("(INNER)", "(OUTER)", "")) {
             assertEquals("[[1]]", orders("[store::DB] " + type + " @Spare | [store::DB] Late"));
+        }
+    }
+
+    /** So where the main table is a view that reads the table the joins end at: the condition is on that table's row. */
+    @Test
+    void aClassOfAViewFiltersOnTheRowItsJoinFinds() {
+        for (String type : List.of("(INNER) ", "(OUTER) ", "")) {
+            String model = MODEL.replace("    Filter Late(", "    View V ( key: ORDERS.ID PRIMARY KEY, a: ORDERS.ALLOC,"
+                            + " spare: ORDERS.SPARE )\n    Join Kept(V.spare = ORDERS.ID)\n    Join Alike(V.spare = {target}.key)"
+                            + "\n    Filter LateView(V.a > 15)\n    Filter Late(")
+                    .replace("~mainTable [store::DB] ORDERS", "~mainTable [store::DB] V")
+                    .replace("id: [store::DB] ORDERS.ID", "id: [store::DB] V.key");
+            for (String filter : List.of("@Kept | [store::DB] Late", "@Alike | [store::DB] LateView")) {
+                assertEquals("[[1]]", rows(model.replace("~filter [store::DB] NoAccount",
+                        "~filter [store::DB] " + type + filter), "id: o | $o.id"), type + filter);
+            }
+            assertEquals("[[2], [5], [6]]", rows(model.replace("Filter NoAccount(ALLOC.ACCOUNT is null)",
+                    "Join ToAlloc(V.a = ALLOC.ID)\n    Filter NoAccount(ORDERS.ALLOC > 15 and ALLOC.ID > 0)")
+                    .replace("~filter [store::DB] NoAccount", "~filter [store::DB] " + type + "@ToAlloc | [store::DB] NoAccount"),
+                    "id: o | $o.id"), type + "the main row's column by the view's table");
+        }
+    }
+
+    /** A view whose table is another database's, which its own does not include, is lite's gap: only what reads it meets
+     *  it. */
+    @Test
+    void aViewOfAnotherDatabasesTableFailsNoOtherQuery() {
+        for (String type : List.of("(INNER) ", "(OUTER) ", "")) {
+            String model = MODEL.replace("~filter [store::DB] NoAccount", "").replace("###Mapping", """
+                    ###Relational
+                    Database store::Other
+                    ( View W ( ~filter [store::DB] %s@Alloc | [store::DB] Shut id: [store::DB] ORDERS.ID PRIMARY KEY ) )
+
+                    ###Mapping""".formatted(type));
+            assertEquals("[[1], [2], [3], [4], [5], [6]]", rows(model, "id: o | $o.id"), type);
+            RuntimeException read = assertThrows(NotImplementedException.class,
+                    () -> Lean.run(model, "#>{store::Other.W}#->select(~[id])", "test::RT", connection), type);
+            assertTrue(read.getMessage().contains("the view 'W' of store::Other"), read.getMessage());
         }
     }
 
