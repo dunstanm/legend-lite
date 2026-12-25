@@ -38,7 +38,7 @@ public final class ViewFrames {
             if (!(cb instanceof com.legend.model.MappingDefinition
                             .ClassBinding.Relational rb)
                     || !(rb.source() instanceof com.legend.model
-                            .MappingDefinition.RelationalSource.Table src)) {
+                            .MappingDefinition.RelationalSource src)) {
                 continue;
             }
             String table = src.table();
