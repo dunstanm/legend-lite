@@ -604,6 +604,14 @@ class HistoryPlannerTest {
             assertEquals(List.of("the deployment t::D's materialized view t::Views.batch_metadata is named as a table of"
                     + " lite's own on a history target"), problems.apply("batch_metadata( " + rows + " ) pk=[ ID ]"
                             + " writeMode=BatchMilestoned;"), on);
+            if (on.equals("t::File") || on.equals("t::Server")) {
+                // a column its function names as one its history adds, in other letters
+                assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class, () -> HistoryPlanner.refresh(model(
+                        trades + "\nIngest t::Views [ V( " + rows + "->rename(~QTY, ~Lake_In_Id) ) pk=[ ID ]"
+                                + " writeMode=BatchMilestoned; ]", "t::Trades, t::Views", on), "t::D", "t::Views", Set.of()))
+                        .getMessage()).contains("the view t::Views.V's function gives a column that is named Lake_In_Id,"
+                                + " to a database the name of a column its history adds, whatever its letters' case"), on);
+            }
             List<String> cut = problems.apply(longName + "( " + rows + " ) pk=[ ID ] writeMode=BatchMilestoned;");
             if (on.equals("t::Server")) {
                 assertEquals(List.of("the deployment t::D's materialized view t::Views." + longName + " has the name "
