@@ -351,6 +351,20 @@ reads do not use it. `currentUserId()` alone is its reader's, the database user 
 each reader their own rows. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again does, what is
 refused, and who may read.
 
+**From anywhere else:** the compiler answers the plan of the same load, refresh or deploy (`POST
+/api/lite/v1/deployment/plan`, on every build of it), and a runner beside your code runs it. A page runs one on its own
+DuckDB, from the files a person chose in it (`engine-client/src/doors/deployment.ts`), and the history it keeps there is
+gone when the tab is closed or reloaded:
+
+```ts
+const file = input.files[0];
+await commandInTab(tab, planner, model, 'trades::OnDuckDb', {
+  load: { ingest: 'trades::Trades', files: [{ dataset: 'TRADES', name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }] },
+});
+```
+
+Python runs one on a DuckDB file ([`python/README.md`](python/README.md)).
+
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who
 may define the schemas of the tables lite's loader makes there.

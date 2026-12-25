@@ -52,16 +52,14 @@ export function raiseIn(message: string): { readonly site?: number; readonly tex
  * A send's failure (`message`, the database's words, already redacted) as the error the tab throws: a site's token
  * its planned words (a PlanRaise), any other raised text (a user's `fail` message) that text, a database's own error
  * its words -- each a QueryError of `sql`, `options` its cause. A token the statement `sql` does not declare is refused
- * by name, the database's error kept as its cause.
+ * by name, the database's error kept as its cause. `sites`: the statement's own, where its plan gives them.
  */
-export function failure(message: string, sql: string, options: { cause?: unknown }): QueryError {
+export function failure(message: string, sql: string, options: { cause?: unknown }, sites = declaredSites(sql)): QueryError {
   const raise = raiseIn(message);
   // no envelope: the database's own failure, its words verbatim
   if (raise === undefined) return new DatabaseError(message, sql, options);
   if (raise.site === undefined) return new QueryError(raise.text, sql, options);
-  // read through the sites the plans the tab read declare for this statement (declared-raises.ts), never a table of
-  // its own
-  const site = declaredSites(sql)?.[raise.site - 1];
+  const site = sites?.[raise.site - 1];
   if (!site) return new QueryError(`the database raised ${raise.text}, which the statement does not declare`, sql, options);
   return new PlanRaise(site.kind, sentence(site), sql, options);
 }

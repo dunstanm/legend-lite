@@ -1,0 +1,150 @@
+// THE RUNNERS' SHARED CASES, by the page's runner (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): each
+// command of test/fixtures/deployment-cases.json given to the page's door (doors/deployment.ts) as a page gives it, on
+// the tab's own DuckDB, opened as the tab's door opens it. Java's runner passes the same file
+// (//core:deployment_cases_test).
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { before, describe, it } from 'node:test';
+import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
+
+import { runfileFromEnv, runfilesFromEnv } from '../../tools/js/runfiles.mts';
+import { commandInTab, heldFile, runInTab, type PageCommand, type PageFile } from '../src/doors/deployment.ts';
+import { openedInTab } from '../src/doors/tab-duckdb.ts';
+import { connectDuckDbInTab, type DuckDbInTab } from '../src/duckdb-tab.ts';
+import { TabEngine } from '../src/legend/browser-engine.ts';
+import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
+import { PlanRefusal, type PlanRows } from '../src/plan-runner.ts';
+import { startNodeDuckDb } from './node-database.ts';
+import { loadPlanner } from './planner.ts';
+import { asTest, unplanned } from './unplanned.ts';
+
+interface CaseFile { readonly dataset: string; readonly name: string; readonly text?: string; readonly base64?: string; readonly handed?: string }
+interface Step {
+  readonly says: string;
+  readonly command: { readonly load: { readonly files: readonly CaseFile[]; readonly ingest: string } } | { readonly refresh: { readonly ingest: string } } | { readonly deploy: Record<string, never> };
+  readonly answer?: readonly (readonly unknown[])[];
+  readonly refused?: string;
+  readonly tables: readonly { readonly sql: string; readonly rows: readonly (readonly unknown[])[] }[];
+}
+interface Fixture {
+  readonly model: string;
+  readonly deployment: string;
+  readonly cases: readonly { readonly name: string; readonly steps: readonly Step[] }[];
+}
+
+const FIXTURE = JSON.parse(readFileSync(runfileFromEnv('DEPLOYMENT_CASES'), 'utf8')) as Fixture;
+const on = (connection: string): string => FIXTURE.model.replace('{CONNECTION}', connection);
+const MODEL = on("type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test;");
+
+let planner: WasmGrammar;
+
+/** A tab's own DuckDB, empty, and the names of the files registered in it now. */
+async function opened(): Promise<{ readonly tab: DuckDbInTab; readonly registered: ReadonlySet<string> }> {
+  const registered = new Set<string>();
+  const tab = await openedInTab(async () => ({ db: await startNodeDuckDb(runfilesFromEnv('DUCKDB_EXTENSIONS'), planner) as unknown as AsyncDuckDB }),
+    'https://site/vendor/duckdb-extensions', planner, connectDuckDbInTab);
+  return {
+    registered,
+    tab: {
+      ...tab,
+      data: {
+        // the buffer handed over, as the browser's DuckDB takes it: the view it came from is empty after
+        registerFileBuffer: async (name, bytes) => {
+          registered.add(name);
+          await tab.data.registerFileBuffer(name, structuredClone(bytes, { transfer: [bytes.buffer] }));
+        },
+        dropFile: async (name) => {
+          registered.delete(name);
+          await tab.data.dropFile!(name);
+        },
+      },
+    },
+  };
+}
+
+const bytesOf = (f: CaseFile, text = f.text): Uint8Array =>
+  (text === undefined ? new Uint8Array(Buffer.from(f.base64!, 'base64')) : new TextEncoder().encode(text));
+
+/** What the step's command answers, given to the door as a page gives it. */
+async function answer(tab: DuckDbInTab, command: Step['command']): Promise<PlanRows> {
+  if (!('load' in command)) return commandInTab(tab, planner, MODEL, FIXTURE.deployment, command);
+  const files: PageFile[] = command.load.files.map((f) => ({ dataset: f.dataset, name: f.name, bytes: bytesOf(f) }));
+  if (command.load.files.every((f) => f.handed === undefined)) {
+    return commandInTab(tab, planner, MODEL, FIXTURE.deployment, { load: { ...command.load, files } });
+  }
+  // the run handed another file than its plan names: the door plans what it hands, so its two halves are asked apart
+  const said = await Promise.all(files.map(heldFile));
+  const plan = await planner.deploymentPlan(MODEL, FIXTURE.deployment, {
+    load: { ...command.load, files: said.map(({ dataset, name, size, digest }) => ({ dataset, name, size, digest })) },
+  });
+  return runInTab(tab, plan, await Promise.all(command.load.files.map((f) => heldFile({ dataset: f.dataset, name: f.name, bytes: bytesOf(f, f.handed ?? f.text) }))));
+}
+
+async function rows(tab: DuckDbInTab, sql: string): Promise<unknown[][]> {
+  const t = await asTest(tab.engine).run(unplanned(sql), 0);
+  return Array.from({ length: t.rowCount }, (_, r) => t.columns.map((c) => c.values[r]));
+}
+
+before(async () => {
+  planner = await loadPlanner();
+});
+
+describe("the shared cases, by the page's runner", () => {
+  assert.ok(FIXTURE.cases.length > 0, 'the file holds cases');
+  for (const one of FIXTURE.cases) {
+    it(one.name, async () => {
+      const { tab, registered } = await opened();
+      for (const step of one.steps) {
+        if (step.refused !== undefined) {
+          await assert.rejects(answer(tab, step.command), (e: Error) => {
+            assert.ok(e.message.includes(step.refused!), `${step.says}: ${e.message}`);
+            return true;
+          });
+        } else {
+          assert.deepEqual((await answer(tab, step.command)).rows, step.answer, step.says);
+        }
+        for (const t of step.tables) assert.deepEqual(await rows(tab, t.sql), t.rows, `${step.says}: ${t.sql}`);
+        assert.deepEqual([...registered], [], `${step.says}: no file is left registered`);
+      }
+    });
+  }
+});
+
+describe("a deployment's commands on the page's own DuckDB", () => {
+  const trades = (text: string): PageCommand =>
+    ({ load: { ingest: 'feed::Trades', files: [{ dataset: 'TRADE', name: 'trades.csv', bytes: new TextEncoder().encode(text) }] } });
+  const TWO = 'ID,SYMBOL,QTY,PX,AT\na,AAPL,10,190.25,\nb,MSFT,5,,\n';
+
+  it('says that the history ends with the tab, and a query on the deployment reads what has landed', async () => {
+    const { tab } = await opened();
+    const landed = await commandInTab(tab, planner, MODEL, FIXTURE.deployment, trades(TWO));
+    assert.deepEqual(landed.columns.map((c) => c.name), ['dataset', 'batch', 'already_landed', 'incoming', 'inserted', 'updated', 'terminated']);
+    assert.match(landed.kept, /in this tab's memory: it is gone when the tab is closed or reloaded/);
+    const lite = new TabEngine(planner, tab.engine, tab.engine.databaseType);
+    const read = await lite.queryRun(MODEL, await planner.queryParse('|#I{feed::Trades.TRADE}#->select(~[ID, QTY])->sort(~ID->ascending())'), FIXTURE.deployment);
+    assert.deepEqual(read.rows, [['a', 10], ['b', 5]]);
+  });
+
+  it("leaves the caller's bytes as they were: the same file is loaded again", async () => {
+    const { tab } = await opened();
+    const again = trades(TWO);
+    assert.deepEqual((await commandInTab(tab, planner, MODEL, FIXTURE.deployment, again)).rows, [['TRADE', 1, false, 2, 2, 0, 0]]);
+    assert.deepEqual((await commandInTab(tab, planner, MODEL, FIXTURE.deployment, again)).rows, [['TRADE', 1, true, 2, 2, 0, 0]]);
+  });
+
+  it('refuses by name what it does not run: another database, and lines that databases do not all read alike', async () => {
+    const { tab, registered } = await opened();
+    const server = on("type: Postgres; specification: Static { name: 'd'; host: 'h'; port: 5432; }; auth: UserNamePassword { baseVaultReference: 'LAKE_'; userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD'; };");
+    await assert.rejects(commandInTab(tab, planner, server.replace('Delta<Parquet>', 'Delta<CSV(parseHeader=true)>'), FIXTURE.deployment, trades(TWO)),
+      new PlanRefusal('a plan of a Postgres database is not run on this DuckDB one'));
+    const [csv] = MODEL.match(/CSV\([^)]*\)/)!;
+    for (const [format, why] of [["CSV(quoteCharacter='\"', escapeCharacter='\\\\', parseHeader=true)", 'names an escape character'],
+      ["CSV(quoteCharacter='\"', headerRowsToSkipCount=2)", 'leaves lines out at its top']] as const) {
+      await assert.rejects(commandInTab(tab, planner, MODEL.replace(csv, format), FIXTURE.deployment, trades(TWO)),
+        new PlanRefusal(`the file 'trades.csv': its format ${why}, and this runner does not check such lines: the load command does`));
+    }
+    assert.deepEqual(await rows(tab, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"), []);
+    assert.deepEqual([...registered], []);
+  });
+});

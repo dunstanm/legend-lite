@@ -32,7 +32,7 @@ import { familyOf, isBoolean, parameterKind } from './types.ts';
 import { payloadValue } from './plan-params.ts';
 import type { Receipt } from './receipt.ts';
 import { fromPlan, type PlannedSql, type PlanText } from './planned-sql.ts';
-import { declareSites, declareStatementSites, type Site } from './declared-raises.ts';
+import { declareSites, type Site } from './declared-raises.ts';
 import { inRun } from './run-frame.ts';
 import type { ParameterValue, PlanValue } from './requests.ts';
 export type { ParameterValue, PlanValue } from './requests.ts';
@@ -205,8 +205,9 @@ export { ConnectionSettings, replaySettings, type Bind, type HostSecrets, type K
 export interface PlanSession {
   /** The database's type, as the planner names it (`DuckDB`): a plan's steps must be of it. */
   readonly databaseType: string;
-  /** A statement run with its `?`s bound in order: its rows, each its values by column. */
-  run(sql: PlannedSql, params: readonly PlanValue[]): Promise<readonly (readonly unknown[])[]>;
+  /** A statement run with its `?`s bound in order: its rows, each its values by column. `sites`: what its raises mean in
+   *  its own plan, for a text that another plan means otherwise (two loads' check, each of its own dataset). */
+  run(sql: PlannedSql, params: readonly PlanValue[], sites?: readonly Site[]): Promise<readonly (readonly unknown[])[]>;
 }
 
 interface Slot { readonly parameter: string; readonly binding: { readonly _type: string; readonly asText?: unknown; readonly digest?: string } }
@@ -214,6 +215,7 @@ interface Sql {
   readonly statement: string; readonly slots: readonly Slot[]; readonly regions?: readonly unknown[]; readonly target: unknown; readonly stamp?: string;
   /** The payloads its slots bind, by digest (the JSON pass): the plan's own data. */
   readonly content?: Readonly<Record<string, string>>;
+  readonly sites?: readonly Site[];
 }
 
 /** The execution plan's format this runner reads (core/.../executionplan/PlanJson.java VERSION): 18 since 2026-10-29
@@ -330,6 +332,7 @@ type Step =
   | { readonly _type: 'tdsResult'; readonly shape: string; readonly columns: readonly Column[]; readonly sql: Sql }
   | { readonly _type: 'constant'; readonly columns: readonly Column[]; readonly cells: readonly (readonly (string | null)[])[] }
   | { readonly _type: 'sequence'; readonly steps: readonly Step[] }
+  | LoadNode
   | { readonly _type: string };
 
 /** A load as the plan's load section writes it (PlanJson): its identity, cadence and steps, and its content blobs by
@@ -361,7 +364,10 @@ interface StreamStep {
 /** A statement whose `?`s the host binds (PlanJson's `bound`): its effect the database's, or the connection's. */
 interface BoundStep { readonly _type: 'bound'; readonly sql: string; readonly reach: 'DATABASE' | 'CONNECTION'; readonly binds: readonly Bind[] }
 
-interface DataRef { readonly namespace: string; readonly name: string; readonly digest: string; readonly size: number; readonly format: { readonly _type: string } }
+interface DataRef {
+  readonly namespace: string; readonly name: string; readonly digest: string; readonly size: number;
+  readonly format: { readonly _type: string; readonly escape?: string; readonly skipped?: number };
+}
 /** A database's transaction as a plan writes it (PlanJson's `transaction`): each step's statements, in order. */
 interface Transaction { readonly begin: readonly string[]; readonly commit: readonly string[]; readonly rollback: readonly string[] }
 /** A target as a plan's statement writes it: its loads by identity, into the plan's load section; its database's
@@ -370,6 +376,9 @@ interface Target {
   readonly database?: unknown; readonly session?: readonly string[]; readonly loads?: readonly string[];
   readonly transaction?: Transaction;
 }
+/** A load that is a step of a sequence: its files are read inside the sequence's own transaction. */
+type LoadNode = Load & { readonly _type: 'load' };
+
 /** A plan read: its JSON, and its load section by identity. */
 interface ReadPlan {
   readonly format?: unknown; readonly version?: unknown; readonly parameters?: unknown; readonly root?: Step;
@@ -635,7 +644,7 @@ async function deliver(load: Load, session: Pick<PlanSession, 'run'>, files?: Ho
         }
       }
     } else if (step._type === 'file') {
-      const { ref, delivery } = step as Extract<LoadStep, { _type: 'file' }> & { readonly delivery: { readonly _type: string; readonly statements: readonly string[]; readonly after: readonly string[] } };
+      const { ref, delivery } = step as Extract<LoadStep, { _type: 'file' }> & { readonly delivery: { readonly _type: string; readonly statements: readonly string[]; readonly after: readonly string[]; readonly sites?: readonly Site[] } };
       if (ref.namespace !== 'HOST') throw new PlanRefusal(`the file '${ref.name}' (${ref.namespace}) is not a host's own: this host reads its own files alone`);
       if (files === undefined) throw new PlanRefusal(`the file '${ref.name}' is a host's own, and this run was given no host's files`);
       if (delivery._type !== 'reads') throw new PlanRefusal(`a file's delivery is its database's reading of it, not ${delivery._type}`);
@@ -643,10 +652,11 @@ async function deliver(load: Load, session: Pick<PlanSession, 'run'>, files?: Ho
       try {
         for (const statement of delivery.statements) {
           try {
-            await session.run(fromPlan(statement), [at]);
+            await session.run(fromPlan(statement), [at], delivery.sites);
           } catch (e) {
-            // the database's own words, the file named (its reader names the bound path)
-            throw new Error(`the file '${ref.name}': ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+            const said = e instanceof Error ? e.message : String(e);
+            // the database's own words name the bound path, not the file; a raise of lite's own names it already
+            throw said.startsWith(`the file '${ref.name}'`) ? e : new Error(`the file '${ref.name}': ${said}`, { cause: e });
           }
         }
       } finally {
@@ -744,12 +754,13 @@ export async function runPlan(plan: PlanText, session: PlanSession, o: RunOption
 }
 
 /** How a plan runs: inside its caller's transaction (`joined`), on a session established for its target
- *  (`established`), and its run's parameter values (`parameters`, checked against the plan's declarations and bound at
- *  run: checkParameters). */
+ *  (`established`), its run's parameter values (`parameters`, checked against the plan's declarations and bound at
+ *  run: checkParameters), and the host's own files that its load steps read (`files`). */
 export interface RunOptions {
   readonly joined?: boolean;
   readonly established?: boolean;
   readonly parameters?: Readonly<Record<string, ParameterValue>>;
+  readonly files?: HostFiles;
 }
 
 /** A plan's answer as typed rows (runPlanRows): the plan's columns and each row's cells as the database's decoder read
@@ -809,12 +820,14 @@ async function runAnswer(plan: PlanText, session: PlanSession, o: RunOptions,
       answer(c.columns, constantCells(c));
       return;
     }
-    const sqls = sent.map((s) => stepSql(s));
+    const loads = sent.filter(isLoad);
+    const sqls = sent.filter((s) => !isLoad(s)).map((s) => stepSql(s));
     // one database, as it is: every step's target the same, of this session's type, set up by nothing first
     const [first] = sqls;
     const target = JSON.stringify(first!.target);
-    if (sqls.some((s) => JSON.stringify(s.target) !== target)) throw new PlanRefusal("a plan's steps run on one database: these name several");
+    if ([...sqls, ...loads].some((s) => JSON.stringify(s.target) !== target)) throw new PlanRefusal("a plan's steps run on one database: these name several");
     const t = checkTarget(first!, session, o);
+    loads.forEach(checkLoadStep);
     for (const s of sent) {
       // a relation of no declared column is a raw grid's: the columns its result reports, read from the real run by
       // the planner's runner (the seam program's S3c, 2026-10-30); this runner writes a host's program, never one
@@ -841,7 +854,7 @@ async function runAnswer(plan: PlanText, session: PlanSession, o: RunOptions,
         }
       }
     }
-    const changes = steps.some((s) => s._type === 'update' || s._type === 'effect') && o.joined !== true;
+    const changes = steps.some((s) => s._type === 'update' || s._type === 'effect' || isLoad(s)) && o.joined !== true;
     // the target's session statements: run by `establish` on a session established for it, else here
     if (o.established !== true) for (const statement of required(t.session, "its target's session")) await session.run(fromPlan(statement), []);
     const values = new Map<string, PlanValue>();
@@ -864,8 +877,12 @@ async function runAnswer(plan: PlanText, session: PlanSession, o: RunOptions,
           answer(c.columns, constantCells(c));
           continue;
         }
+        if (isLoad(step)) {
+          await deliver(step, session, o.files);
+          continue;
+        }
         const sql = stepSql(step);
-        const rows = await session.run(fromPlan(sql.statement), bound(sql));
+        const rows = await session.run(fromPlan(sql.statement), bound(sql), sql.sites);
         if (step._type === 'update') {
           // the database's count, a value it produced, bound where a later step reads it
           const count = (step as { readonly count?: string | null }).count;
@@ -980,7 +997,7 @@ async function keyedRows(keyed: Keyed, session: PlanSession): Promise<PlanRows> 
   const snapshot = keyed.snapshot !== 'NONE';
   const read = async (): Promise<PlanRows> => {
     if (keyed.keys.slots.length > 0) throw new PlanRefusal("a keys statement binding a value is not run here: a host's plan binds none");
-    const keys = (await session.run(fromPlan(keyed.keys.statement), [])).map((row) => row.slice(0, perKey + 1).map((cell) => {
+    const keys = (await session.run(fromPlan(keyed.keys.statement), [], keyed.keys.sites)).map((row) => row.slice(0, perKey + 1).map((cell) => {
       if (typeof cell !== 'string') throw new PlanRefusal(`a keys row holds ${String(cell)}: the probe writes each key's text and names`);
       return cell;
     }));
@@ -1001,9 +1018,8 @@ async function keyedRows(keyed: Keyed, session: PlanSession): Promise<PlanRows> 
     const inOrder: Column[] = new Array<Column>(width);
     answered.forEach((c, i) => { inOrder[place[i]!] = c; });
     const body = expandKeyed(keyed.body, keys);
-    // the copies' text raises the body's own sites (its regions copy its tokens): declared for the text sent
-    declareStatementSites(body.statement, (keyed.body as { readonly sites?: readonly Site[] }).sites ?? [], 'a keyed body');
-    const rows = (await session.run(fromPlan(body.statement), body.params)).map((row) => {
+    // the copies' text raises the body's own sites: its regions copy its tokens
+    const rows = (await session.run(fromPlan(body.statement), body.params, keyed.body.sites)).map((row) => {
       const placed = new Array<unknown>(width);
       row.forEach((cell, i) => { placed[place[i]!] = cell; });
       return placed;
@@ -1027,6 +1043,25 @@ function checkTarget(sql: Sql, session: PlanSession, o: { readonly established?:
   if (!Array.isArray(t.loads)) throw new PlanRefusal('a plan whose target names no loads list is not of this version');
   if (t.loads.length > 0 && o.established !== true) throw new PlanRefusal('a plan that loads data into its database first runs on a database the host made for it and established (establish): not on the host\'s own');
   return t;
+}
+
+/** Whether a plan's step is a load. */
+function isLoad(s: Step): s is LoadNode {
+  return s._type === 'load';
+}
+
+/** A load among a plan's steps, refused by name before anything is sent where this runner cannot deliver it: one that is
+ *  not its sequence's own, and a file with lines that databases do not all read alike, which no host's runner checks. */
+function checkLoadStep(load: LoadNode): void {
+  if (load.cadence !== 'AT_STEP') throw new PlanRefusal(`a load among a plan's steps is AT_STEP, not ${load.cadence}`);
+  for (const step of load.steps) {
+    if (step._type !== 'file') continue;
+    const { ref } = step as Extract<LoadStep, { _type: 'file' }>;
+    if (ref.format.escape !== undefined || ref.format.skipped !== undefined) {
+      throw new PlanRefusal(`the file '${ref.name}': its format ${ref.format.escape !== undefined ? 'names an escape character' : 'leaves lines out at its top'},`
+        + ' and this runner does not check such lines: the load command does');
+    }
+  }
 }
 
 /** A step's SQL; refused by name for a step a host's program does not plan. */

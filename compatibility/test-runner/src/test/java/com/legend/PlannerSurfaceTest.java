@@ -1435,6 +1435,8 @@ class PlannerSurfaceTest {
             Map.entry("queryPrint", List.of("lite_query_print", "request")),
             Map.entry("queryType", List.of("lite_query_type", "request")),
             Map.entry("queryPlan", List.of("lite_query_plan", "request")),
+            // 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its third step)
+            Map.entry("deploymentPlan", List.of("lite_deployment_plan", "request")),
             Map.entry("modelCreateClass", List.of("lite_model_create_class", "request")),
             Map.entry("modelCreateAssociation", List.of("lite_model_create_association", "request")),
             Map.entry("modelCreateDataSpace", List.of("lite_model_create_data_space", "request")),

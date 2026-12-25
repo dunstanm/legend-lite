@@ -12,7 +12,7 @@ import { liteError, LiteRefusal, type LiteError } from '../lite-error.ts';
 import type { QueryColumn } from '../relation-type.ts';
 import type { PureModelContext } from './wire.ts';
 import type {
-  FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, ProjectDataStatements, RemoteMountRequest,
+  DeploymentCommand, FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, ProjectDataStatements, RemoteMountRequest,
   SnapCopyRequest, SnapStreamRequest, SynthesizeRequest,
 } from '../requests.ts';
 import { allFromPlan, fromPlan, planFromAnswer, plannedProjectData, type PlannedSql, type PlanText } from '../planned-sql.ts';
@@ -74,6 +74,11 @@ export function unfold(answer: string): string {
   throw new LiteRefusal({ kind: 'internal', message: `the planner answered in no form it has: ${JSON.stringify(answer.slice(0, 120))}` });
 }
 
+/** The plan an operation answers beside nothing else (`{plan}`), its JSON text. */
+function planOf(answer: string): PlanText {
+  return planFromAnswer(JSON.stringify((JSON.parse(answer) as { readonly plan: unknown }).plan));
+}
+
 /**
  * LITE'S PLANNER IN THE TAB: lite's API v1 operations (spec §2), the plans the hosts' runner runs, and the models it
  * holds -- the product's. legend-engine's shapes over the same planner (its Grammar, pure/v1's compile, return type,
@@ -132,10 +137,13 @@ export class WasmGrammar {
    *  of it is asked (#held). */
   async queryPlan(model: string, query: Lambda, runtime: string): Promise<PlanText> {
     return this.#withHeld(model, async (handle) => {
-      const answer = unfold(await this.#port.ask({ kind: 'queryPlanHeld', handle, request: toJson({ query, runtime }) }));
-      const { plan } = JSON.parse(answer) as { readonly plan: unknown };
-      return planFromAnswer(JSON.stringify(plan));
+      return planOf(unfold(await this.#port.ask({ kind: 'queryPlanHeld', handle, request: toJson({ query, runtime }) })));
     });
+  }
+
+  /** `deployment/plan`: the plan of a load, a refresh or a deploy on `deployment`, its JSON text. */
+  async deploymentPlan(model: string, deployment: string, command: DeploymentCommand): Promise<PlanText> {
+    return planOf(await this.operate('deploymentPlan', { model, deployment, command }));
   }
 
   // ---- the names lite's own callers read a model and a query by (Studio's sessions, DataCube's Planner.parse, the tests):
