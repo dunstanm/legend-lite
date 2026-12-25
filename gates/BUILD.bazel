@@ -863,8 +863,10 @@ test_suite(
         "//core:arrow_scorecard_timing_test",
         # a deployment's access points deployed as views on a Snowflake account: its credentials and its cost
         "//core:deployed_access_points_snowflake_test",
-        # an ingest's files landed as history on a Snowflake account: its credentials and its cost
+        # an ingest's files landed as history on a cloud account: its credentials and its cost
+        "//core:history_loads_bigquery_test",
         "//core:history_loads_snowflake_test",
+        "//core:history_milestoned_loads_bigquery_test",
         "//core:history_milestoned_loads_snowflake_test",
         # the identifier escaping measured on a live cloud (core/BUILD.bazel's identifier_escaping_cloud_probe, the
         # orchestrator's item 4, 2026-11-13): manual, external and local, a measurement run by hand -- an account's
@@ -1245,8 +1247,32 @@ test_suite(
     ],
 )
 
-# an ingest's files landed as history on Snowflake, and its data products' access points deployed as views there, their
-# cases at once
+# an ingest's files landed as history on a cloud database, its cases at once. BigQuery's are two jobs: a job runs 28
+# cases at once, and in one job the milestoned cases, the long ones, all waited behind the others (they began 58 to
+# 229 s in, the longest then took 269 s: 7 min 56 s for the job, run 51656611469)
+test_suite(
+    name = "cloud_bigquery_history_loads",
+    tags = ["manual"],
+    tests = ["//core:history_loads_bigquery_test"],
+)
+
+test_suite(
+    name = "cloud_bigquery_history_milestoned",
+    tags = ["manual"],
+    tests = ["//core:history_milestoned_loads_bigquery_test"],
+)
+
+# BigQuery's history loads, its two jobs above
+test_suite(
+    name = "cloud_bigquery_history",
+    tags = ["manual"],
+    tests = [
+        ":cloud_bigquery_history_loads",
+        ":cloud_bigquery_history_milestoned",
+    ],
+)
+
+# Snowflake's history loads, and its data products' access points deployed as views there, their cases at once
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],

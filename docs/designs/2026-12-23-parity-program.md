@@ -124,3 +124,25 @@ coverage gates on lite's verdicts, replacing `MIN_PASS`; 2 the runner's suites a
 grid first; 5 the MFT adapter; 6 Pure-test families. Steps 2 and 4 touch different code and run side by side. The
 feature lanes start after step 1 and run beside the rest, each with its own design where it needs one. Step 0 names
 the first: service parameters, model-to-model, semi-structured documents, the 33 wrong answers.
+
+## Amended 2026-12-24: a Lakehouse refusal names a part of the Lakehouse
+
+**Signed off:** the user, 2026-12-24: "7 yes", to the lead session's question whether the Lakehouse's refusals may name
+Lakehouse features instead of raising this program's count by a dated note each time.
+
+What changes from part 3 above ("A refusal names its feature"): the count of refusals that name no feature stays
+shrink-only, and a refusal names a feature in one of two ways. One the corpus can reach names its id of the catalog,
+as before (`error.CatalogFeature`). One for what the Lakehouse program has not built yet
+(`docs/designs/2026-12-22-lakehouse-end-to-end.md`) names a part of the Lakehouse (`error.LakehouseFeature`), coarse,
+one for a step or a sub-step of that page and never one a refusal: reads, history loads, reading the past, file
+settings, views and functions, materialized views.
+
+What does not change: the catalog, its rows and the refused rows' grouping. No test of legend-engine's reaches the
+Lakehouse, so a Lakehouse part is no catalog id, `scripts/corpus/parity/features.tsv` does not list one, and nothing
+of the corpus reads the second list (`//scripts/corpus:refusals_test` reads `CatalogFeature` alone). What a command or
+a model was wrongly asked stays an error of its own kind and is no refusal; no refusal changes its kind or its words
+to leave the count.
+
+The four refusals on `main` that are the Lakehouse's name their part with this amendment (a read of an access point
+in a mapping's or a class's code; the two of a read as of a batch; the rows a batch brings to a materialized view),
+and the count's pin comes down by those four.

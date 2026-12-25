@@ -180,6 +180,11 @@ public class BigQuery extends AnsiSqlRenderer {
         return List.of();
     }
 
+    @Override
+    public BatchLanding batchLanding() {
+        return new BigQueryBatchLanding();
+    }
+
     /** No native pivot is used: a static pivot is emulated by the carrier strategies (GROUP BY with one filtered
      *  aggregate per value), so a dynamic pivot is discovered first. */
     // the probe plan's facts (2026-10-20): BigQuery: a transaction needs a session script; 10,000 columns in a query result (its documented quota)

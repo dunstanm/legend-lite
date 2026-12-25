@@ -641,7 +641,8 @@ public final class SpecCompiler {
         // them): its tests' parameter values, its legacy test's assertions, its post validations (ServiceChecks)
         ctx.index().ifPresent(index -> index.services().forEach(sv -> {
             if (!boot.contains(sv.qualifiedName())) {
-                refusalOf(sv.qualifiedName(), mappingFailures, everyFunction, () -> ServiceChecks.check(sv, this));
+                refusalOf(sv.qualifiedName(), mappingFailures, everyFunction,
+                        () -> ServiceChecks.check(sv, mappings.multiExecutionKeyIsAVariable(), this));
             }
         }));
         // a data element's model store instances, typed and of the class written for them (legend-engine's; legend-pure

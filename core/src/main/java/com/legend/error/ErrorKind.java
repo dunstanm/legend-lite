@@ -141,6 +141,9 @@ public enum ErrorKind implements ErrorCode {
     FILE_DATE_WRITTEN_OTHERWISE(Form.of(3, "the file '%1$s': a value in its column %2$s is not written as %3$s")),
     /** [the file, the column, the characters]: lite's own. */
     FILE_TEXT_TOO_LONG(Form.of(3, "the file '%1$s': a text in its column %2$s has more than %3$s characters")),
+    /** [the file, the column]: lite's own. */
+    FILE_DOCUMENT_NOT_KEPT(Form.of(2, "the file '%1$s': a value in its column %2$s is not JSON, or has a number of more"
+            + " digits than a double keeps")),
     /** [the file, the key's columns]: lite's own. */
     FILE_KEY_TWICE(Form.of(2, "the file '%1$s': two of its rows have the same %2$s")),
     /** [the zone]: lite's own. */

@@ -20,11 +20,12 @@ genquery(
 # NullAway subtracted as for core: //core:duckdb_cells (the drivers' DuckDB cell types)
 # compiles with it, and a compiler plugin is on javac's processor path, never on a
 # running core's classpath (2026-09-23: its jsr305 read as a driver)
-# //core:snowflake_driver subtracted: //core:snowflake_cells is compiled against it, and it is on no class path (neverlink)
+# //core:bigquery_driver and //core:snowflake_driver subtracted: //core:bigquery_cells and //core:snowflake_cells are
+# compiled against them, and they are on no class path (neverlink)
 genquery(
     name = "drivers_closure",
     expression = "kind(\"jvm_import|java_import\", deps(//core:drivers) except deps(//tools/nullaway:nullaway)"
-                 + " except deps(//core:snowflake_driver))",
+                 + " except deps(//core:bigquery_driver) except deps(//core:snowflake_driver))",
     opts = ["--noimplicit_deps"],
     scope = ["//core:drivers"],
 )
@@ -38,7 +39,7 @@ genquery(
 genquery(
     name = "server_closure",
     expression = "kind(\"jvm_import|java_import\", deps(//core:server) except deps(//tools/nullaway:nullaway)"
-                 + " except deps(//duckdb:library) except deps(//core:snowflake_driver))",
+                 + " except deps(//duckdb:library) except deps(//core:bigquery_driver) except deps(//core:snowflake_driver))",
     opts = ["--noimplicit_deps"],
     scope = ["//core:server"],
 )

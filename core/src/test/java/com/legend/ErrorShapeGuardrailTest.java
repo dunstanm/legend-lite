@@ -378,15 +378,13 @@ class ErrorShapeGuardrailTest {
 
     // 602 -> 599 (2026-12-24, PR #541, the parity program's corpus of a query's own runtime): the three refusals of an
     // execution environment read otherwise than by name and a written key name theirs, EXECUTION_ENVIRONMENT
-    // 599 -> 601 (2026-12-24, phase 6's step 3, docs/designs/2026-12-23-access-points-as-views.md): the deploy planner's
-    // five refusals (planner/AccessPointPlanner: a database with no views so far, an access point of several statements,
-    // a parameter's type, a raise's value, what a dialect cannot write in a view's text) are of lite's own `deploy`
-    // command, which is no feature of legend-engine's and no row of the catalog, so they have no id to name; the count
-    // was 596 before them
-    private static final int REFUSALS_WITHOUT_A_FEATURE = 601;
+    // 599 -> 595 (2026-12-24, the Lakehouse's refusals name a part of the Lakehouse, error.LakehouseFeature: the parity
+    // page's amendment of the same day, on the user's word): the four that do, of reads, of reading the past and of
+    // materialized views, leave the count, which was 596 and is 592
+    private static final int REFUSALS_WITHOUT_A_FEATURE = 595;
 
     private static final Pattern REFUSAL = Pattern.compile("new (?:com\\.legend\\.error\\.)?NotImplementedException\\("
-            + "(?!\\s*(?:CatalogFeature\\.[A-Z0-9_]+|(?:\\w+\\.)?feature(?:\\(\\))?),)");
+            + "(?!\\s*(?:(?:Catalog|Lakehouse)Feature\\.[A-Z0-9_]+|(?:\\w+\\.)?feature(?:\\(\\))?),)");
 
     @Test
     void refusalsWithoutAFeatureOnlyShrink() throws IOException {
@@ -399,7 +397,7 @@ class ErrorShapeGuardrailTest {
         }
         assertTrue(n <= refusalsWithoutAFeature(), "refusals that name no feature grew to " + n + " (pinned at "
                 + refusalsWithoutAFeature() + "): a new one names its own (error.CatalogFeature, an id of"
-                + " scripts/corpus/parity/features.tsv)");
+                + " scripts/corpus/parity/features.tsv; of the Lakehouse, error.LakehouseFeature)");
     }
 
     /** Dispatching on exception MESSAGE TEXT couples control flow to

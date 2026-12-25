@@ -28,6 +28,7 @@ import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.LakehouseFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.error.TypeInferenceException;
 import com.legend.model.DatabaseDefinition;
@@ -73,8 +74,9 @@ final class IngestReads {
         }
         IngestAccessor.Qualifier of = read.qualifier();
         if (of == IngestAccessor.Qualifier.INCOMING || of == IngestAccessor.Qualifier.INCOMING_MILESTONED) {
-            throw new NotImplementedException(written + " reads the batches an incremental materialized view has not"
-                    + " read yet, and lite lands no view yet: the dataset's rows are read without '|" + of.word() + "'");
+            throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, written
+                    + " reads the batches an incremental materialized view has not read yet, and lite lands no view"
+                    + " yet: the dataset's rows are read without '|" + of.word() + "'");
         }
         String group = ingest.ingest().datasetGroup();
         return Calls.tableReference(read.ingest(), group == null ? read.dataset() : group + "." + read.dataset(),
@@ -169,8 +171,9 @@ final class IngestReads {
     static TypedSpec forVector(Typer t, AppliedFunction af, Env env) {
         Application a = t.checkGeneric(af, env);
         if (!(a.args().get(1) instanceof TypedCString written)) {
-            throw new NotImplementedException("forVectorJSON reads the batches where they are written, a string in the"
-                    + " query: a vector that is worked out, or held in a variable, is not read yet");
+            throw new NotImplementedException(LakehouseFeature.READING_THE_PAST, "forVectorJSON reads the batches where"
+                    + " they are written, a string in the query: a vector that is worked out, or held in a variable, is"
+                    + " not read yet");
         }
         Map<String, Long> batches = vector(written.value());
         ModelContext model = t.model();
@@ -244,9 +247,9 @@ final class IngestReads {
 
     /** The refusal of {@code what}, which a read as of a batch does not see into. */
     private static NotImplementedException unreached(String what) {
-        return new NotImplementedException("forVectorJSON reads each dataset as it was at a batch where the read is written"
-                + " in its relation, #I{ingest.DATASET}#: " + what + ": apply forVectorJSON to the dataset's read itself,"
-                + " and write the rest after it");
+        return new NotImplementedException(LakehouseFeature.READING_THE_PAST, "forVectorJSON reads each dataset as it"
+                + " was at a batch where the read is written in its relation, #I{ingest.DATASET}#: " + what
+                + ": apply forVectorJSON to the dataset's read itself, and write the rest after it");
     }
 
     private static TypedSpec reached(ModelContext model, TypedSpec n, BatchOf batch) {
