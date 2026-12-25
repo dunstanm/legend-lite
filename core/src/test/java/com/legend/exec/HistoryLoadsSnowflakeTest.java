@@ -189,6 +189,15 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         }
     }
 
+    /** Its reader of JSON takes each file of the JSON readers' own: it reads a file's documents one after another,
+     *  wherever its lines end. */
+    @Test
+    void itsReaderTakesTheJsonReadersOwn() throws Exception {
+        for (var file : JSON_READERS_OWN.entrySet()) {
+            assertEquals(file.getValue(), jsonReadersOwn(file.getKey()), file.getKey());
+        }
+    }
+
     /** A table its owner has given a cluster key takes what another does, and refuses what it does. */
     @Test
     void aTableWithAClusterKeyIsLoaded() throws Exception {

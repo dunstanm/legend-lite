@@ -125,9 +125,9 @@ class HistoryPlannerTest {
 
     @Test
     void whatNoHistoryTargetLandsYetIsRefusedByName() {
-        String only = "is not one a history target lands so far: CSV or Parquet files (Delta<CSV>, Snapshot<Parquet>),"
+        String only = "is not one a history target lands so far: CSV, Parquet or JSON files (Delta<CSV>, Snapshot<Parquet>),"
                 + " appended or milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
-        refused(appended(TRADES).replace("<CSV>", "<JSON>"), "t::File", only);
+        refused(appended(TRADES).replace("<CSV>", "<Avro>"), "t::File", only);
         refused(snapshots(TRADES).replace("<CSV>", "<Avro>"), "t::File", only);
         for (String ingest : List.of(appended(TRADES), snapshots(TRADES))) {
             refused(ingest.replaceFirst("writeMode=\\w+", ""), "t::File", only);
@@ -352,6 +352,25 @@ class HistoryPlannerTest {
         String twice = String.valueOf(assertThrows(RuntimeException.class, () -> model(appended(versioned
                 + " preprocessors=[ TrimLeadingWhitespace, TrimLeadingWhitespace ];"), "t::Trades", "t::File")).getMessage());
         assertTrue(twice.contains("names the preprocessor TrimLeadingWhitespace twice"), twice);
+    }
+
+    /** A JSON file lands where lite reads one, whatever the ingest's read mode: a file handed to a load is a file. Its
+     *  bytes are sent as lines, each whole. */
+    @Test
+    void aJsonFileLandsWhereLiteReadsOne() {
+        for (String ingest : List.of(appended(TRADES), snapshots(TRADES), deltas(TRADES))) {
+            String json = ingest.replace("<CSV>", "<JSON>");
+            for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+                assertEquals(List.of(), problems(json, on), on);
+            }
+            refused(json, "t::Billed", "is delivered as JSON files, which lite does not land on a BigQuery database yet");
+        }
+        ModelContext ctx = model(appended(TRADES).replace("<CSV>", "<JSON>"), "t::Trades", "t::File");
+        refusedLoad(ctx, "t::Trades", Map.of("TRADES", new DataRef(DataRef.Namespace.HOST, "a.parquet", "a".repeat(64), 1,
+                DataRef.Parquet.PARQUET)), null, "the file a.parquet is Parquet: its ingest's files are JSON ones");
+        ExecutionPlan plan = HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TRADES", file("a", "a")), Set.of(), null);
+        assertTrue(PlanJson.write(plan).contains("\"format\":{\"_type\":\"csv\",\"delimiter\":\"\\u0001\",\"header\":false}"),
+                "the file's bytes are sent as lines of one value");
     }
 
     /** A Parquet file is read by a database whose own reader reads one, the reader its ingest names where there are two. */

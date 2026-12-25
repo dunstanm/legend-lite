@@ -74,6 +74,11 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     }
 
     @Override
+    public boolean readsJson() {
+        return true;
+    }
+
+    @Override
     public boolean cleansADelivery() {
         return true;
     }
@@ -120,6 +125,10 @@ final class SnowflakeBatchLanding extends LandingInOneText {
     private String format(Delivered file, int header) {
         if (file instanceof Delivered.Parquet parquet) {
             return "(" + parquet(parquet) + ")";
+        }
+        if (file instanceof Delivered.Json) {
+            // its lines are sent as a CSV file's are, in parts
+            return "(TYPE = JSON COMPRESSION = DEFLATE)";
         }
         Delivered.Csv csv = (Delivered.Csv) file;
         Layout layout = csv.layout();
@@ -242,6 +251,14 @@ final class SnowflakeBatchLanding extends LandingInOneText {
             into.add(dialect.ddlIdentifier(c.name(), c.declaredQuoted()));
             switch (sent.file()) {
                 case Delivered.Parquet file -> values.add(held(c, "$1:" + dialect.delimited(c.name()), file));
+                case Delivered.Json file -> {
+                    String value = member(c, "$1:" + dialect.delimited(c.name()), file);
+                    values.add(i > 1 ? value : "CASE WHEN TYPEOF($1) <> 'OBJECT' THEN " + typed(raise(
+                            RaiseKind.FILE_LINE_NOT_AN_OBJECT, file.name()), c) + " WHEN ARRAY_SIZE(OBJECT_KEYS($1)) <> "
+                            + columns.stream().map(x -> "IFF($1:" + dialect.delimited(x.name()) + " IS NULL, 0, 1)")
+                                    .collect(Collectors.joining(" + ")) + " THEN " + typed(raise(
+                                            RaiseKind.FILE_NOT_AS_DECLARED, file.name()), c) + " ELSE " + value + " END");
+                }
                 case Delivered.Csv file -> {
                     String value = value(c, trimmed(c, "NULLIF($" + i + ", '')", file), file);
                     values.add(i > 1 ? value : either("$" + columns.size() + " IS NOT NULL AND $" + (columns.size() + 1)
@@ -292,6 +309,47 @@ final class SnowflakeBatchLanding extends LandingInOneText {
                         throw new IllegalStateException("no dataset has a column of the type " + p.kind());
             };
         };
+    }
+
+    /** The kinds its reader finds a JSON file's number to be: a whole one, one with digits past its point, and one
+     *  written with an exponent or of more digits than it keeps. */
+    private static final String NUMBERS = " IN ('INTEGER', 'DECIMAL', 'DOUBLE')";
+
+    /** {@code cell}, a JSON file's member, as {@code c}'s value. Its reader keeps a number with digits past its point by
+     *  those digits; a whole one written with an exponent is a double to it, and is whole where a double holds it
+     *  exactly; and a number no double holds is one that has no end, refused. */
+    private String member(SqlDdl.Column c, String cell, Delivered.Json file) {
+        String kind = "TYPEOF(" + cell + ")";
+        String none = cell + " IS NULL OR IS_NULL_VALUE(" + cell + ")";
+        if (writtenAsText(c)) {
+            return member(c, file, none, kind + " = 'VARCHAR'", ofText(c, "CAST(" + cell + " AS VARCHAR)", file));
+        }
+        if (c.type() instanceof SqlDdl.ColumnType.Scaled) {
+            return member(c, file, none, kind + NUMBERS, converted(c, cell));
+        }
+        String floating = "CAST(" + cell + " AS DOUBLE)";
+        return switch (((SqlDdl.ColumnType.Plain) c.type()).kind()) {
+            case BIGINT -> whole(c, cell, file, none, Long.MIN_VALUE, Long.MAX_VALUE);
+            case INTEGER -> whole(c, cell, file, none, Integer.MIN_VALUE, Integer.MAX_VALUE);
+            case SMALLINT -> whole(c, cell, file, none, Short.MIN_VALUE, Short.MAX_VALUE);
+            case TINYINT -> whole(c, cell, file, none, Byte.MIN_VALUE, Byte.MAX_VALUE);
+            case FLOAT, DOUBLE, REAL -> member(c, file, none, "CASE WHEN " + kind + NUMBERS + " THEN ABS(" + floating
+                    + ") <= 1.7976931348623157e308 ELSE FALSE END", converted(c, cell));
+            case BIT -> member(c, file, none, kind + " = 'BOOLEAN'", converted(c, cell));
+            case JSON -> member(c, file, none, "TRUE", cell);
+            case DATE, TIMESTAMP, VARCHAR, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
+                    throw new IllegalStateException("no member is read as " + ((SqlDdl.ColumnType.Plain) c.type()).kind());
+        };
+    }
+
+    private String whole(SqlDdl.Column c, String cell, Delivered.Json file, String none, long least, long most) {
+        String kind = "TYPEOF(" + cell + ")";
+        String floating = "CAST(" + cell + " AS DOUBLE)";
+        return member(c, file, none, "CASE " + kind + " WHEN 'INTEGER' THEN CAST(" + cell + " AS NUMBER(38, 0)) BETWEEN "
+                + least + " AND " + most + " WHEN 'DOUBLE' THEN " + floating + " = TRUNC(" + floating + ") AND ABS(" + floating
+                + ") < 9007199254740992 AND " + floating + " BETWEEN " + least + " AND " + most + " ELSE FALSE END",
+                "CASE " + kind + " WHEN 'DOUBLE' THEN CAST(" + floating + " AS " + dialect.ddlType(c.type()) + ") ELSE "
+                        + converted(c, cell) + " END");
     }
 
     private String within(SqlDdl.Column c, String cell, Delivered file, long least, long most) {

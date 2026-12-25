@@ -59,6 +59,11 @@ final class DuckDbBatchLanding extends LandingInSteps {
     }
 
     @Override
+    public boolean readsJson() {
+        return true;
+    }
+
+    @Override
     public boolean cleansADelivery() {
         return true;
     }
@@ -74,6 +79,7 @@ final class DuckDbBatchLanding extends LandingInSteps {
             List<String> statements = switch (file) {
                 case Delivered.Csv csv -> csv(staged, csv);
                 case Delivered.Parquet parquet -> parquet(staged, parquet);
+                case Delivered.Json json -> json(staged, json);
             };
             String rows = statements.removeLast();
             statements.add("INSERT INTO " + named(staged) + " " + (digest == null ? rows
@@ -154,17 +160,84 @@ final class DuckDbBatchLanding extends LandingInSteps {
         return new ArrayList<>(List.of(check.toString(), "SELECT " + String.join(", ", values) + " FROM read_parquet(?)"));
     }
 
+    /** The kinds its JSON functions find a number to be: a whole one that 64 bits hold, and any other. */
+    private static final String NUMBERS = "('UBIGINT', 'BIGINT', 'DOUBLE')";
+
+    /** The query of a JSON {@code file}'s rows, each line read whole and its members by its own JSON functions: what
+     *  each is ({@code __t}), and each as its column's type ({@code __v}), a decimal by the digits its file writes. A
+     *  line that is no JSON is no document, so none of them is asked of it. Its JSON functions read a comma after an
+     *  object's last member, which is its own. */
+    private List<String> json(SqlDdl.CreateTable staged, Delivered.Json file) {
+        List<SqlDdl.Column> columns = staged.columns();
+        List<String> values = new ArrayList<>();
+        List<String> shape = new ArrayList<>();
+        for (int i = 0; i < columns.size(); i++) {
+            SqlDdl.Column c = columns.get(i);
+            String kind = "__t[" + (i + 1) + "]";
+            String member = "__v." + name(c);
+            String none = kind + " IS NULL OR " + kind + " = 'NULL'";
+            String number = kind + " IN " + NUMBERS + " AND " + member + " IS NOT NULL";
+            String type = dialect.ddlType(c.type());
+            String value;
+            if (writtenAsText(c)) {
+                type = "VARCHAR";
+                value = member(c, file, none, kind + " = 'VARCHAR'", ofText(c, member, file));
+            } else if (wholeNumber(c)) {
+                // nineteen digits before the point hold every 64-bit number
+                type = "DECIMAL(38,19)";
+                value = member(c, file, none, number + " AND " + member + " = trunc(" + member + ") AND " + member
+                        + " BETWEEN " + (-most(c) - 1) + " AND " + most(c), "CAST(" + member + " AS " + dialect.ddlType(c.type())
+                                + ")");
+            } else if (c.type() instanceof SqlDdl.ColumnType.Scaled) {
+                value = member(c, file, none, number, member);
+            } else {
+                value = switch (((SqlDdl.ColumnType.Plain) c.type()).kind()) {
+                    // a number no double holds is read as one that has no end
+                    case FLOAT, DOUBLE, REAL -> member(c, file, none, number + " AND isfinite(" + member + ")", member);
+                    case BIT -> member(c, file, none, kind + " = 'BOOLEAN'", member);
+                    case JSON -> member(c, file, none, "true", member);
+                    case BIGINT, INTEGER, SMALLINT, TINYINT, DATE, TIMESTAMP, VARCHAR, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST,
+                            OTHER, DISTINCT, ARRAY, OBJECT -> throw new IllegalStateException("no member is read as " + type);
+                };
+            }
+            if (i == 0) {
+                value = "CASE WHEN __kind IS DISTINCT FROM 'OBJECT' THEN " + typed(raise(RaiseKind.FILE_LINE_NOT_AN_OBJECT,
+                        file.name()), c) + " WHEN __n <> " + IntStream.rangeClosed(1, columns.size()).mapToObj(n ->
+                                "CAST(__t[" + n + "] IS NOT NULL AS INTEGER)").collect(Collectors.joining(" + ")) + " THEN "
+                        + typed(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name()), c) + " ELSE " + value + " END";
+            }
+            values.add(value + " AS " + name(c));
+            shape.add(quoted(c.name()) + ":" + quoted(type));
+        }
+        String paths = columns.stream().map(c -> literal("$." + quoted(c.name()))).collect(Collectors.joining(", "));
+        return new ArrayList<>(List.of("SELECT " + String.join(", ", values) + " FROM (SELECT json_type(__line) AS __kind,"
+                + " json_type(__line, [" + paths + "]) AS __t, json_transform(__line, " + literal("{" + String.join(",",
+                        shape) + "}") + ") AS __v, len(json_keys(__line)) AS __n FROM (SELECT CASE WHEN json_valid(line)"
+                + " THEN line END AS __line FROM read_csv(?, header = false" + options(LINES) + "'line': 'VARCHAR'})"
+                + " WHERE regexp_matches(line, '[^ \\t\\r\\n]')))"));
+    }
+
+    /** {@code text} as JSON writes a text. */
+    private static String quoted(String text) {
+        return '"' + text.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+    }
+
+    /** How its reader of text is told a file is laid out, up to its columns. */
+    private String options(Layout layout) {
+        Character quote = layout.quote();
+        return ", delim = " + literal(String.valueOf(layout.delimiter())) + ", quote = "
+                + (quote == null ? "''" : literal(String.valueOf(quote))) + ", escape = " + (quote == null ? "''"
+                        : literal(String.valueOf(layout.escape() == null ? quote : layout.escape())))
+                + ", auto_detect = false, strict_mode = true, nullstr = '', columns = {";
+    }
+
     /** What checks the header of a CSV {@code file}, where it has one that is read, and then the query of its rows. Its
      *  reader names the columns as it is told, whatever the header says, so the header is read as a row first; and it
      *  rounds a number read into a column of whole ones, so such a number is read with its fraction and refused for it. */
     private List<String> csv(SqlDdl.CreateTable staged, Delivered.Csv file) {
         List<SqlDdl.Column> columns = staged.columns();
         Layout layout = file.layout();
-        Character quote = layout.quote();
-        String options = ", delim = " + literal(String.valueOf(layout.delimiter())) + ", quote = "
-                + (quote == null ? "''" : literal(String.valueOf(quote))) + ", escape = " + (quote == null ? "''"
-                        : literal(String.valueOf(layout.escape() == null ? quote : layout.escape())))
-                + ", auto_detect = false, strict_mode = true, nullstr = '', columns = {";
+        String options = options(layout);
         List<String> statements = new ArrayList<>();
         if (layout.named()) {
             statements.add("SELECT CASE WHEN bool_and(" + IntStream.range(0, columns.size())

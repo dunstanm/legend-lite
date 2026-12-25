@@ -85,6 +85,15 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         assertTrue(said.contains("line 4 is only \\."), said);
     }
 
+    /** Its JSON is the standard's alone: each file of the JSON readers' own is refused by its name. */
+    @Test
+    void itsReaderRefusesTheJsonReadersOwn() {
+        for (String file : JSON_READERS_OWN.keySet()) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> jsonReadersOwn(file), file).getMessage());
+            assertTrue(said.startsWith("the file 'T-"), said);
+        }
+    }
+
     /** Its reader always has a quote: of a file that has none it is told a character no text holds, and a file that does
      *  hold it is refused. */
     @Test
