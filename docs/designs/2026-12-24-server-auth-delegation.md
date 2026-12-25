@@ -89,8 +89,8 @@ curl -H "Authorization: Bearer $ALICE" https://lite.example.com/api/lite/v1/quer
 ## A caller that does not come through lite's server
 
 The user, 2026-12-25: "Postgres that is great if calling from server but what if calling from wasm or python direct?
-Is there a separate design that can work for that too?" None is needed. A query, a view and a function ask the
-database who the session acts as, in one text, merged since (#562, #608). The ways differ only in who opens the
+Is there a separate design that can work for that too?" None is needed. A query, a view and a function each ask the
+database who the session acts as, with one meaning, merged since (#562, #608). The ways differ only in who opens the
 session:
 
 1. **Through lite's server:** the Lakehouse's account opens it and takes the caller's role. This page. Its cost is the
@@ -192,5 +192,6 @@ With every pull request, on Postgres 16 with two users, their tokens signed by t
 
 ## Tier and landing
 
-Tier 2 (the server and exec). It lands on the user's word, then one pull request naming it, with the register row and
-the phase's page amended where it says the server refuses. No plan changes.
+Tier 2 (the server and exec). It lands on the user's word, then one pull request naming it, with the register row,
+and the phase's page and the views' page amended where they say the server refuses or is lite's own user. No plan
+changes.
