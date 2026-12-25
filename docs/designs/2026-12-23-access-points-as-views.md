@@ -54,13 +54,23 @@ never depends on what is deployed.
    Monday). Lite's own queries set that for their session; a view's reader has not, so its text says it itself. Lite's
    own queries stay as they are.
 
+   **Amended 2026-12-25, as built.** A view's text holds only what a session with every setting that changes an answer
+   turned another way was shown to read as lite does, and anything else is refused by name at `deploy`: on Postgres and
+   on Snowflake that covers every such setting a reader can have. On DuckDB a view follows four settings its reader's
+   own session changed (how rows sort, how texts compare, how whole numbers divide, and whether a division by zero
+   raises), and with the last turned off a `mod` by zero gives no value where lite raises. The user, 2026-12-25:
+   "1 duckdb accept but when do we not control the duckdb in lite?" Wherever a query goes through lite the DuckDB
+   session is lite's own, on DuckDB's defaults; the limit is for one who opens the database file with a DuckDB of
+   their own and has changed a setting. The register's row `access-points-as-views` holds the measurements.
+
 ## What it will not do
 
 - **An access point over classes** is refused by name, as lite's own `#P{}` read of one is.
 - **Parameters** that are lists, enumerations, `Decimal`, `Number` or `Date` are refused by name. `String`, `Integer`,
   `Float`, `Boolean`, `StrictDate` and `DateTime` are taken, optional or not.
-- **BigQuery and Databricks** get their loads, views and matviews together, after step 4. **Deephaven's** views come
-  with step 4, whose loader makes them.
+- **BigQuery and Databricks** get their loads, views and matviews together, after step 4. (Amended 2026-12-25:
+  nothing more is built for BigQuery, and Databricks is not started. The user: "Stop doing anything on bigquery".)
+  **Deephaven's** views come with step 4, whose loader makes them.
 - **Making the tables before the first load, dropping what a deployment made, secure views, and giving rights.**
 
 ## The proof
