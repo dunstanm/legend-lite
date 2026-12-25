@@ -171,7 +171,9 @@ final class NewChecker {
             Map<String, TypedSpec> properties = new LinkedHashMap<>();
             requireClass(t, classFqn);
             for (com.legend.model.SetNode.Bound bound : made.properties()) {
-                bind(t, classFqn, bound.name(), bound.isLocal(), null,
+                // an expression a person wrote is the Pure a refusal of it shows
+                bind(t, classFqn, bound.name(), bound.isLocal(),
+                        bound.value() instanceof com.legend.model.SetNode.Pure user ? user::written : null,
                         () -> value(t, bound.value(), env), properties, env);
             }
             return made(t, classFqn, java.util.List.of(), properties,
@@ -385,6 +387,10 @@ final class NewChecker {
         try {
             t.kernel().unify(prop.type(), value.info().type(), new Bindings());   // value must conform
         } catch (TypeInferenceException e) {
+            // a relational set's binding is the normalizer's: its property names it
+            if (env.setFunction()) {
+                throw new TypeInferenceException("property '" + name + "' of '" + classFqn + "': " + e.getMessage());
+            }
             String v = String.valueOf(pure(written));
             throw new TypeInferenceException("property '" + name + "' of '"
                     + classFqn + "': " + e.getMessage()

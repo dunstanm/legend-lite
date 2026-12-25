@@ -125,6 +125,11 @@ final class SetTyper {
         if (!t.genericName(call.function(), call.referents())) {
             return null;
         }
+        return generic(t, call, env);
+    }
+
+    /** A call typed by the generic rule: its overload chosen from its arguments, and applied to them. */
+    private static @Nullable TypedSpec generic(Typer t, SetNode.Call call, Env env) {
         List<SetNode> parameters = call.parameters();
         for (SetNode parameter : parameters) {
             if (Overloads.deferredNode(parameter)) {
@@ -171,22 +176,26 @@ final class SetTyper {
                 }
                 TableReferenceChecker.Named named = TableReferenceChecker.named(database.fullPath(),
                         n == 3 ? ((SetNode.Text) parameters.get(1)).value() : null, table.value());
-                yield TableReferenceChecker.view(t.model(), named) != null ? null
-                        : TableReferenceChecker.table(t, named);
+                yield t.tableReference(named);
             }
             case IF -> {
-                // if(condition, |then, |else): each branch a function of no parameter and one expression
-                SetNode first = parameters.size() == 3 ? thunk(parameters.get(1)) : null;
-                SetNode second = first == null ? null : thunk(parameters.get(2));
-                TypedSpec condition = second == null ? null : direct(t, parameters.get(0), env);
-                if (first == null || second == null || condition == null) {
+                // if(condition, |then, |else): each branch a function of no parameter
+                if (parameters.size() != 3 || !(parameters.get(1) instanceof SetNode.Lambda first)
+                        || !first.parameters().isEmpty() || !(parameters.get(2) instanceof SetNode.Lambda second)
+                        || !second.parameters().isEmpty()) {
+                    yield null;
+                }
+                TypedSpec condition = direct(t, parameters.get(0), env);
+                if (condition == null) {
                     yield null;
                 }
                 condition = IfChecker.condition(t, condition, t.functionCandidates(call.function(), call.referents()));
-                TypedSpec then = direct(t, first, env);
-                TypedSpec otherwise = then == null ? null : direct(t, second, env);
+                TypedSpec then = branch(t, first, env);
+                TypedSpec otherwise = then == null ? null : branch(t, second, env);
                 yield then == null || otherwise == null ? null : IfChecker.of(t, condition, then, Optional.of(otherwise));
             }
+            // a list's own order rides the generic call; a relation's is sorted by its columns
+            case SORT -> parameters.size() == 1 ? generic(t, call, env) : null;
             case TYPE_AS_DECLARED, CAST_AS_DECLARED -> {
                 // (value), its type the one its place declares, or (value, the type)
                 int n = parameters.size();
@@ -276,7 +285,6 @@ final class SetTyper {
                 // (rows, ~[key: r|...], ~[aggregate: r|...: values|...]): any other grouping is re-written first
                 if (parameters.size() != 3 || !(parameters.get(1) instanceof SetNode.Cols keys)
                         || !(parameters.get(2) instanceof SetNode.Cols aggregates)
-                        || keys.colSpecs().isEmpty() || aggregates.colSpecs().isEmpty()
                         || keys.colSpecs().stream().anyMatch(c -> c.function1() == null || c.function2() != null)
                         || aggregates.colSpecs().stream().anyMatch(c -> c.function1() == null || c.function2() == null)) {
                     yield null;
@@ -410,10 +418,18 @@ final class SetTyper {
                         || read.property().equals("documentation"));
     }
 
-    /** The one expression of {@code node}, a function of no parameter; null for any other node. */
-    private static @Nullable SetNode thunk(SetNode node) {
-        return node instanceof SetNode.Lambda lambda && lambda.parameters().isEmpty() && lambda.body().size() == 1
-                ? lambda.body().get(0) : null;
+    /** The body of a branch, a function of no parameter: its one expression, or failures and then the value they
+     *  stand before ({@link IfChecker#failThenValue}). Null for any other body, or a statement with no rule yet. */
+    private static @Nullable TypedSpec branch(Typer t, SetNode.Lambda thunk, Env env) {
+        List<TypedSpec> body = new ArrayList<>(thunk.body().size());
+        for (SetNode statement : thunk.body()) {
+            TypedSpec typed = direct(t, statement, env);
+            if (typed == null) {
+                return null;
+            }
+            body.add(typed);
+        }
+        return body.size() == 1 ? body.get(0) : IfChecker.failThenValue(body);
     }
 
     /** {@code $row.column}, where {@code row} names one row of a relation that declares the column. */

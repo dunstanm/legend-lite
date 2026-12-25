@@ -144,14 +144,6 @@ final class TableReferenceChecker {
         return reference(t, named, table.get());
     }
 
-    /** {@code named} typed as a read of the table the model has by that name; null where it has none (a view's
-     *  name, or nothing's: {@link #check} tells which). */
-    static @com.legend.base.Nullable TypedSpec table(Typer t, Named named) {
-        java.util.Optional<com.legend.compiler.element.TypedTable> table =
-                t.model().findTable(named.database(), named.resolved());
-        return table.isEmpty() ? null : reference(t, named, table.get());
-    }
-
     private static TypedSpec reference(Typer t, Named named, com.legend.compiler.element.TypedTable typed) {
         // Validate the call against the registered native signature — never
         // ignored: upstream's tableReference(database:Database[1],

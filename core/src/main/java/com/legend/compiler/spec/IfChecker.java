@@ -155,23 +155,37 @@ final class IfChecker {
         if (stmts.size() < 2) {
             return null;
         }
-        TypedSpec first = null;
+        List<TypedSpec> body = new java.util.ArrayList<>(stmts.size());
         for (int i = 0; i < stmts.size() - 1; i++) {
             TypedSpec s = t.synth(stmts.get(i), env);
-            if (!(s instanceof com.legend.compiler.spec.typed.TypedNativeCall nc)
-                    || !"meta::pure::functions::asserts::fail"
-                            .equals(nc.callee().qualifiedName())) {
+            if (!fails(s)) {
                 return null;
             }
-            if (first == null) {
-                first = s;
+            body.add(s);
+        }
+        body.add(t.synth(stmts.get(stmts.size() - 1), env));
+        return failThenValue(body);
+    }
+
+    /** {@code body}, the statements of a branch typed, where each before the last is a {@code fail}: the first,
+     *  typed as the last. Null for any other body. */
+    static @com.legend.base.Nullable TypedSpec failThenValue(List<TypedSpec> body) {
+        if (body.size() < 2) {
+            return null;
+        }
+        for (TypedSpec statement : body.subList(0, body.size() - 1)) {
+            if (!fails(statement)) {
+                return null;
             }
         }
-        TypedSpec last = t.synth(stmts.get(stmts.size() - 1), env);
-        var fail = (com.legend.compiler.spec.typed.TypedNativeCall)
-                java.util.Objects.requireNonNull(first, "first");
+        var fail = (com.legend.compiler.spec.typed.TypedNativeCall) body.get(0);
         // the fail's own place kept (the audit of e13a9c6d: an assertError over the body reads it)
         return new com.legend.compiler.spec.typed.TypedNativeCall(
-                fail.callee(), fail.args(), last.info(), fail.pos());
+                fail.callee(), fail.args(), body.get(body.size() - 1).info(), fail.pos());
+    }
+
+    private static boolean fails(TypedSpec statement) {
+        return statement instanceof com.legend.compiler.spec.typed.TypedNativeCall nc
+                && "meta::pure::functions::asserts::fail".equals(nc.callee().qualifiedName());
     }
 }
