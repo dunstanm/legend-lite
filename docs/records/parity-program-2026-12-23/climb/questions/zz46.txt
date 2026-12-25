@@ -1,0 +1,4426 @@
+@@model D
+###Pure
+Class nested::src::Group
+{
+   id: Integer[1];
+   main: nested::src::Firm[0..1];
+   firms: nested::src::Firm[*];
+}
+Class nested::src::Firm
+{
+   name: String[0..1];
+   code: String[1];
+   city: String[1];
+   staff: nested::src::Person[*];
+}
+Class nested::src::Person
+{
+   who: String[0..1];
+   age: Integer[0..1];
+}
+Class nested::mid::Group
+{
+   id: Integer[1];
+   main: nested::mid::Firm[0..1];
+   firms: nested::mid::Firm[*];
+   one: String[0..1];
+   many: String[*];
+   size: Integer[0..1];
+}
+Class nested::mid::Firm
+{
+   name: String[0..1];
+   code: String[1];
+   city: String[1];
+   label: String[0..1];
+   size: Integer[0..1];
+   staff: nested::mid::Person[*];
+}
+Class nested::mid::Person
+{
+   who: String[0..1];
+   age: Integer[0..1];
+}
+Class nested::to::Group
+{
+   id: Integer[1];
+   main: nested::to::Firm[0..1];
+   firms: nested::to::Firm[*];
+   one: String[0..1];
+   many: String[*];
+   size: Integer[0..1];
+}
+Class nested::to::Firm
+{
+   name: String[0..1];
+   code: String[0..1];
+   city: String[0..1];
+   label: String[0..1];
+   size: Integer[0..1];
+   staff: nested::to::Person[*];
+}
+Class nested::to::Person
+{
+   who: String[0..1];
+   age: Integer[0..1];
+}
+
+###Mapping
+Mapping nested::map::Copy
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city,
+      staff: $src.staff
+   }
+   *nested::mid::Person: Pure
+   {
+      ~src nested::src::Person
+      who: $src.who,
+      age: $src.age
+   }
+)
+
+Mapping nested::map::One_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::One_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::One_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::One_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::One_Deep_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      staff: $src.staff
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::src::Person
+      who: $src.who
+   }
+)
+
+Mapping nested::map::One_Deep_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name,
+      staff: $src.staff
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::mid::Person
+      who: $src.who
+   }
+)
+
+Mapping nested::map::One_Deep_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      staff: $src.staff,
+      code: $src.code,
+      city: $src.city
+   }
+   *nested::mid::Person: Pure
+   {
+      ~src nested::src::Person
+      who: $src.who
+   }
+)
+
+Mapping nested::map::One_Deep_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name,
+      staff: $src.staff
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::mid::Person
+      who: $src.who
+   }
+)
+
+Mapping nested::map::Many_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::Many_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::Many_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::Many_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::Many_Deep_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      staff: $src.staff
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::src::Person
+      who: $src.who,
+      age: $src.age
+   }
+)
+
+Mapping nested::map::Many_Deep_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name,
+      staff: $src.staff
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::mid::Person
+      who: $src.who,
+      age: $src.age
+   }
+)
+
+Mapping nested::map::Many_Deep_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      staff: $src.staff,
+      code: $src.code,
+      city: $src.city
+   }
+   *nested::mid::Person: Pure
+   {
+      ~src nested::src::Person
+      who: $src.who,
+      age: $src.age
+   }
+)
+
+Mapping nested::map::Many_Deep_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name,
+      staff: $src.staff
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::mid::Person
+      who: $src.who,
+      age: $src.age
+   }
+)
+
+Mapping nested::map::Both_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code
+   }
+)
+
+Mapping nested::map::Both_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name,
+      code: $src.code
+   }
+)
+
+Mapping nested::map::Both_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::Both_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name,
+      code: $src.code
+   }
+)
+
+Mapping nested::map::Computed_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      label: $src.code + '-' + $src.city
+   }
+)
+
+Mapping nested::map::Computed_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      label: $src.code + '-' + $src.city
+   }
+)
+
+Mapping nested::map::Computed_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      label: $src.code + '-' + $src.city,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::Computed_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      label: $src.label
+   }
+)
+
+Mapping nested::map::Computed_One_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      label: $src.code + '-' + $src.city
+   }
+)
+
+Mapping nested::map::Computed_One_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      label: $src.code + '-' + $src.city
+   }
+)
+
+Mapping nested::map::Computed_One_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      label: $src.code + '-' + $src.city,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::Computed_One_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      label: $src.label
+   }
+)
+
+Mapping nested::map::Computed_Absent_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      label: $src.name->map(n | $src.code + '-' + $n)
+   }
+)
+
+Mapping nested::map::Computed_Absent_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      label: $src.name->map(n | $src.code + '-' + $n)
+   }
+)
+
+Mapping nested::map::Computed_Absent_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      label: $src.name->map(n | $src.code + '-' + $n),
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::Computed_Absent_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      label: $src.label
+   }
+)
+
+Mapping nested::map::LineFilter_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms->filter(f | $f.name != 'G')
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::LineFilter_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms->filter(f | $f.name != 'G')
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::LineFilter_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms->filter(f | $f.name != 'G')
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::LineFilter_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::LineFilter_Deep_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      staff: $src.staff->filter(p | $p.age > 35)
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::src::Person
+      who: $src.who
+   }
+)
+
+Mapping nested::map::LineFilter_Deep_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name,
+      staff: $src.staff->filter(p | $p.age > 35)
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::mid::Person
+      who: $src.who
+   }
+)
+
+Mapping nested::map::LineFilter_Deep_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      staff: $src.staff->filter(p | $p.age > 35),
+      code: $src.code,
+      city: $src.city
+   }
+   *nested::mid::Person: Pure
+   {
+      ~src nested::src::Person
+      who: $src.who
+   }
+)
+
+Mapping nested::map::LineFilter_Deep_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name,
+      staff: $src.staff
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::mid::Person
+      who: $src.who
+   }
+)
+
+Mapping nested::map::ChildFilter_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      ~filter $src.name == 'F'
+      name: $src.name
+   }
+)
+
+Mapping nested::map::ChildFilter_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      ~filter $src.name == 'F'
+      name: $src.name
+   }
+)
+
+Mapping nested::map::ChildFilter_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      ~filter $src.name == 'F'
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::ChildFilter_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::ChildFilter_One_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      ~filter $src.name == 'M'
+      name: $src.name
+   }
+)
+
+Mapping nested::map::ChildFilter_One_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      ~filter $src.name == 'M'
+      name: $src.name
+   }
+)
+
+Mapping nested::map::ChildFilter_One_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      ~filter $src.name == 'M'
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::ChildFilter_One_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::ChildFilter_Deep_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      staff: $src.staff
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::src::Person
+      ~filter $src.age > 35
+      who: $src.who
+   }
+)
+
+Mapping nested::map::ChildFilter_Deep_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name,
+      staff: $src.staff
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::mid::Person
+      ~filter $src.age > 35
+      who: $src.who
+   }
+)
+
+Mapping nested::map::ChildFilter_Deep_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      staff: $src.staff,
+      code: $src.code,
+      city: $src.city
+   }
+   *nested::mid::Person: Pure
+   {
+      ~src nested::src::Person
+      ~filter $src.age > 35
+      who: $src.who
+   }
+)
+
+Mapping nested::map::ChildFilter_Deep_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name,
+      staff: $src.staff
+   }
+   *nested::to::Person: Pure
+   {
+      ~src nested::mid::Person
+      who: $src.who
+   }
+)
+
+Mapping nested::map::RootFilter_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      ~filter $src.main.city == 'Oslo' || $src.main.city == 'Rome'
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::RootFilter_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      ~filter $src.main.city == 'Oslo' || $src.main.city == 'Rome'
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::RootFilter_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      ~filter $src.main.city == 'Oslo' || $src.main.city == 'Rome'
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::RootFilter_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::RootFilter_Many_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      ~filter $src.firms->exists(f | $f.name == 'F')
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::RootFilter_Many_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      ~filter $src.firms->exists(f | $f.name == 'F')
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::RootFilter_Many_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      ~filter $src.firms->exists(f | $f.name == 'F')
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::RootFilter_Many_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::RootFilter_Empty_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      ~filter $src.main->isEmpty()
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::RootFilter_Empty_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      ~filter $src.main->isEmpty()
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::RootFilter_Empty_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      ~filter $src.main->isEmpty()
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::RootFilter_Empty_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::Size_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      size: $src.firms->size()
+   }
+)
+
+Mapping nested::map::Size_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      size: $src.firms->size()
+   }
+)
+
+Mapping nested::map::Size_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      size: $src.firms->size()
+   }
+)
+
+Mapping nested::map::Size_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      size: $src.size
+   }
+)
+
+Mapping nested::map::Size_Filtered_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      size: $src.firms->filter(f | $f.name != 'G')->size()
+   }
+)
+
+Mapping nested::map::Size_Filtered_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      size: $src.firms->filter(f | $f.name != 'G')->size()
+   }
+)
+
+Mapping nested::map::Size_Filtered_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      size: $src.firms->filter(f | $f.name != 'G')->size()
+   }
+)
+
+Mapping nested::map::Size_Filtered_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      size: $src.size
+   }
+)
+
+Mapping nested::map::Size_Child_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      code: $src.code,
+      size: $src.staff->size()
+   }
+)
+
+Mapping nested::map::Size_Child_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      code: $src.code,
+      size: $src.staff->size()
+   }
+)
+
+Mapping nested::map::Size_Child_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      code: $src.code,
+      size: $src.staff->size(),
+      city: $src.city
+   }
+)
+
+Mapping nested::map::Size_Child_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      code: $src.code,
+      size: $src.size
+   }
+)
+
+Mapping nested::map::Size_Deep_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      size: $src.firms.staff->size()
+   }
+)
+
+Mapping nested::map::Size_Deep_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      size: $src.firms.staff->size()
+   }
+)
+
+Mapping nested::map::Size_Deep_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      size: $src.firms.staff->size()
+   }
+)
+
+Mapping nested::map::Size_Deep_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      size: $src.size
+   }
+)
+
+Mapping nested::map::Value_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      one: $src.main.name
+   }
+)
+
+Mapping nested::map::Value_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      one: $src.main.name
+   }
+)
+
+Mapping nested::map::Value_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      one: $src.main.name
+   }
+)
+
+Mapping nested::map::Value_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      one: $src.one
+   }
+)
+
+Mapping nested::map::Value_Computed_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      one: $src.main.name->map(n | $n + '!')
+   }
+)
+
+Mapping nested::map::Value_Computed_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      one: $src.main.name->map(n | $n + '!')
+   }
+)
+
+Mapping nested::map::Value_Computed_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      one: $src.main.name->map(n | $n + '!')
+   }
+)
+
+Mapping nested::map::Value_Computed_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      one: $src.one
+   }
+)
+
+Mapping nested::map::Values_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      many: $src.firms.name
+   }
+)
+
+Mapping nested::map::Values_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      many: $src.firms.name
+   }
+)
+
+Mapping nested::map::Values_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      many: $src.firms.name
+   }
+)
+
+Mapping nested::map::Values_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      many: $src.many
+   }
+)
+
+Mapping nested::map::Values_Deep_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      many: $src.firms.staff.who
+   }
+)
+
+Mapping nested::map::Values_Deep_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      many: $src.firms.staff.who
+   }
+)
+
+Mapping nested::map::Values_Deep_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      many: $src.firms.staff.who
+   }
+)
+
+Mapping nested::map::Values_Deep_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      many: $src.many
+   }
+)
+
+Mapping nested::map::Values_Joined_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      one: $src.firms.name->joinStrings(',')
+   }
+)
+
+Mapping nested::map::Values_Joined_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      one: $src.firms.name->joinStrings(',')
+   }
+)
+
+Mapping nested::map::Values_Joined_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      one: $src.firms.name->joinStrings(',')
+   }
+)
+
+Mapping nested::map::Values_Joined_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      one: $src.one
+   }
+)
+
+Mapping nested::map::Values_Main_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      many: $src.main.staff.who
+   }
+)
+
+Mapping nested::map::Values_Main_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      many: $src.main.staff.who
+   }
+)
+
+Mapping nested::map::Values_Main_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      many: $src.main.staff.who
+   }
+)
+
+Mapping nested::map::Values_Main_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      many: $src.many
+   }
+)
+
+Mapping nested::map::Values_Sorted_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      many: $src.firms->sortBy(f | $f.code)->reverse().name
+   }
+)
+
+Mapping nested::map::Values_Sorted_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      many: $src.firms->sortBy(f | $f.code)->reverse().name
+   }
+)
+
+Mapping nested::map::Values_Sorted_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      many: $src.firms->sortBy(f | $f.code)->reverse().name
+   }
+)
+
+Mapping nested::map::Values_Sorted_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      many: $src.many
+   }
+)
+
+Mapping nested::map::RootFilter_Deep_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      ~filter $src.firms.staff->exists(p | $p.age > 40)
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::RootFilter_Deep_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      ~filter $src.firms.staff->exists(p | $p.age > 40)
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::RootFilter_Deep_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      ~filter $src.firms.staff->exists(p | $p.age > 40)
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::RootFilter_Deep_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::Chain_Computed_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      code: $src.code,
+      label: $src.code + '-' + $src.city,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::Chain_Computed_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id + 10,
+      firms: $src.firms
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      code: $src.code + '?',
+      label: $src.label
+   }
+)
+
+Mapping nested::map::First_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.firms->first()
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::First_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.firms->first()
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::First_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.firms->first()
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::First_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::Where_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::Where_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::Where_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::Where_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::Where_Many_direct
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::Where_Many_over
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+Mapping nested::map::Where_Many_under_First
+(
+   *nested::mid::Group: Pure
+   {
+      ~src nested::src::Group
+      id: $src.id,
+      firms: $src.firms,
+      main: $src.main
+   }
+   *nested::mid::Firm: Pure
+   {
+      ~src nested::src::Firm
+      name: $src.name,
+      code: $src.code,
+      city: $src.city
+   }
+)
+
+Mapping nested::map::Where_Many_under
+(
+   *nested::to::Group: Pure
+   {
+      ~src nested::mid::Group
+      id: $src.id,
+      firms: $src.firms,
+      main: $src.main
+   }
+   *nested::to::Firm: Pure
+   {
+      ~src nested::mid::Firm
+      name: $src.name
+   }
+)
+
+###Connection
+JsonModelConnection nested::Json
+{
+   class: nested::src::Group;
+   url: 'data:application/json,[{"id":1,"main":{"name":"M","code":"m1","city":"Oslo","staff":[{"who":"Ann","age":41},{"who":"Bo","age":25}]},"firms":[{"name":"F","code":"f1","city":"Rome","staff":[{"who":"Cy","age":52},{"who":"Di","age":30}]},{"name":"G","code":"g1","city":"Oslo","staff":[]},{"name":"H","code":"h1","city":"Rome","staff":[{"who":"Ed","age":38}]}]},{"id":2,"main":{"name":"G","code":"g2","city":"Bonn","staff":[]},"firms":[]},{"id":3,"firms":[{"name":"H","code":"h2","city":"Rome","staff":[{"who":null,"age":61}]}]},{"id":4,"main":null,"firms":[{"name":"F","code":"f2","city":"Bonn","staff":[{"who":"Flo","age":null}]}]},{"id":5,"main":{"name":null,"code":"n1","city":"Rome","staff":[{"who":"Gus","age":33}]},"firms":[{"code":"n2","city":"Oslo","staff":[]}]},{"id":6,"main":{"name":"K","code":"k1","city":"Bonn","staff":[{"who":"Hal","age":47}]}},{"id":7,"main":{"name":"T","code":"t1","city":"Oslo","staff":[{"who":"Ivy","age":29}]},"firms":[{"name":"F","code":"f3","city":"Rome","staff":[{"who":"Jo","age":44}]}]},{"id":7,"main":{"name":"T","code":"t1","city":"Oslo","staff":[{"who":"Ivy","age":29}]},"firms":[{"name":"F","code":"f3","city":"Rome","staff":[{"who":"Jo","age":44}]}]},{"id":8,"firms":[{"name":"P","code":"p1","city":"Bonn","staff":[{"who":"Kay","age":36}]},{"name":"P","code":"p1","city":"Bonn","staff":[{"who":"Kay","age":36}]}]},{"id":9,"main":{"name":"Q","code":"q0","city":"Oslo","staff":[{"age":20},{"who":"Bo","age":21}]},"firms":[{"name":"Q","code":"q1","city":"Oslo","staff":[{"who":"Lu","age":70},{"age":3}]},{"code":"q2","city":"Rome","staff":[]},{"name":null,"code":"q3","city":"Rome","staff":[{"who":"Cy","age":1}]}]},{"id":10}]';
+}
+
+JsonModelConnection nested::Other
+{
+   class: nested::src::Group;
+   url: 'data:application/json,[{"id":1,"main":{"name":"M","code":"m1","city":"Oslo","staff":[{"who":"Ann","age":41},{"who":"Bo","age":25}]},"firms":[{"name":"F","code":"f1","city":"Rome","staff":[{"who":"Cy","age":52},{"who":"Di","age":30}]},{"name":"G","code":"g1","city":"Oslo","staff":[]},{"name":"H","code":"h1","city":"Rome","staff":[{"who":"Ed","age":38}]}]},{"id":2,"main":{"name":"G","code":"g2","city":"Bonn","staff":[]},"firms":[]},{"id":3,"firms":[{"name":"H","code":"h2","city":"Rome","staff":[{"who":null,"age":61}]}]},{"id":4,"main":null,"firms":[{"name":"F","code":"f2","city":"Bonn","staff":[{"who":"Flo","age":null}]}]},{"id":5,"main":{"name":null,"code":"n1","city":"Rome","staff":[{"who":"Gus","age":33}]},"firms":[{"code":"n2","city":"Oslo","staff":[]}]},{"id":6,"main":{"name":"K","code":"k1","city":"Bonn","staff":[{"who":"Hal","age":47}]}},{"id":7,"main":{"name":"T","code":"t1","city":"Oslo","staff":[{"who":"Ivy","age":29}]},"firms":[{"name":"F","code":"f3","city":"Rome","staff":[{"who":"Jo","age":44}]}]},{"id":7,"main":{"name":"T","code":"t1","city":"Oslo","staff":[{"who":"Ivy","age":29}]},"firms":[{"name":"F","code":"f3","city":"Rome","staff":[{"who":"Jo","age":44}]}]},{"id":8,"firms":[{"name":"P","code":"p1","city":"Bonn","staff":[{"who":"Kay","age":36}]},{"name":"P","code":"p1","city":"Bonn","staff":[{"who":"Kay","age":36}]}]},{"id":9,"main":{"name":"Q","code":"q0","city":"Oslo","staff":[{"age":20},{"who":"Bo","age":21}]},"firms":[{"name":"Q","code":"q1","city":"Oslo","staff":[{"who":"Lu","age":70},{"age":3}]},{"code":"q2","city":"Rome","staff":[]},{"name":null,"code":"q3","city":"Rome","staff":[{"who":"Cy","age":1}]}]},{"id":10}]';
+}
+
+
+###Runtime
+
+Runtime nested::run::One_direct
+{
+   mappings: [ nested::map::One_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::One_held
+{
+   mappings: [ nested::map::One_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::One_over
+{
+   mappings: [ nested::map::One_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::One_under
+{
+   mappings: [ nested::map::One_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::One_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::One_Deep_direct
+{
+   mappings: [ nested::map::One_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::One_Deep_held
+{
+   mappings: [ nested::map::One_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::One_Deep_over
+{
+   mappings: [ nested::map::One_Deep_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::One_Deep_under
+{
+   mappings: [ nested::map::One_Deep_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::One_Deep_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Many_direct
+{
+   mappings: [ nested::map::Many_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Many_held
+{
+   mappings: [ nested::map::Many_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Many_over
+{
+   mappings: [ nested::map::Many_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Many_under
+{
+   mappings: [ nested::map::Many_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Many_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Many_Deep_direct
+{
+   mappings: [ nested::map::Many_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Many_Deep_held
+{
+   mappings: [ nested::map::Many_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Many_Deep_over
+{
+   mappings: [ nested::map::Many_Deep_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Many_Deep_under
+{
+   mappings: [ nested::map::Many_Deep_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Many_Deep_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Both_direct
+{
+   mappings: [ nested::map::Both_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Both_held
+{
+   mappings: [ nested::map::Both_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Both_over
+{
+   mappings: [ nested::map::Both_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Both_under
+{
+   mappings: [ nested::map::Both_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Both_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_direct
+{
+   mappings: [ nested::map::Computed_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_held
+{
+   mappings: [ nested::map::Computed_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_over
+{
+   mappings: [ nested::map::Computed_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_under
+{
+   mappings: [ nested::map::Computed_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Computed_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_One_direct
+{
+   mappings: [ nested::map::Computed_One_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_One_held
+{
+   mappings: [ nested::map::Computed_One_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_One_over
+{
+   mappings: [ nested::map::Computed_One_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_One_under
+{
+   mappings: [ nested::map::Computed_One_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Computed_One_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_Absent_direct
+{
+   mappings: [ nested::map::Computed_Absent_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_Absent_held
+{
+   mappings: [ nested::map::Computed_Absent_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_Absent_over
+{
+   mappings: [ nested::map::Computed_Absent_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Computed_Absent_under
+{
+   mappings: [ nested::map::Computed_Absent_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Computed_Absent_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::LineFilter_direct
+{
+   mappings: [ nested::map::LineFilter_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::LineFilter_held
+{
+   mappings: [ nested::map::LineFilter_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::LineFilter_over
+{
+   mappings: [ nested::map::LineFilter_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::LineFilter_under
+{
+   mappings: [ nested::map::LineFilter_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::LineFilter_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::LineFilter_Deep_direct
+{
+   mappings: [ nested::map::LineFilter_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::LineFilter_Deep_held
+{
+   mappings: [ nested::map::LineFilter_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::LineFilter_Deep_over
+{
+   mappings: [ nested::map::LineFilter_Deep_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::LineFilter_Deep_under
+{
+   mappings: [ nested::map::LineFilter_Deep_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::LineFilter_Deep_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_direct
+{
+   mappings: [ nested::map::ChildFilter_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_held
+{
+   mappings: [ nested::map::ChildFilter_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_over
+{
+   mappings: [ nested::map::ChildFilter_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_under
+{
+   mappings: [ nested::map::ChildFilter_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::ChildFilter_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_One_direct
+{
+   mappings: [ nested::map::ChildFilter_One_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_One_held
+{
+   mappings: [ nested::map::ChildFilter_One_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_One_over
+{
+   mappings: [ nested::map::ChildFilter_One_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_One_under
+{
+   mappings: [ nested::map::ChildFilter_One_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::ChildFilter_One_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_Deep_direct
+{
+   mappings: [ nested::map::ChildFilter_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_Deep_held
+{
+   mappings: [ nested::map::ChildFilter_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_Deep_over
+{
+   mappings: [ nested::map::ChildFilter_Deep_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::ChildFilter_Deep_under
+{
+   mappings: [ nested::map::ChildFilter_Deep_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::ChildFilter_Deep_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_direct
+{
+   mappings: [ nested::map::RootFilter_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_held
+{
+   mappings: [ nested::map::RootFilter_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_over
+{
+   mappings: [ nested::map::RootFilter_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_under
+{
+   mappings: [ nested::map::RootFilter_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::RootFilter_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Many_direct
+{
+   mappings: [ nested::map::RootFilter_Many_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Many_held
+{
+   mappings: [ nested::map::RootFilter_Many_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Many_over
+{
+   mappings: [ nested::map::RootFilter_Many_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Many_under
+{
+   mappings: [ nested::map::RootFilter_Many_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::RootFilter_Many_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Empty_direct
+{
+   mappings: [ nested::map::RootFilter_Empty_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Empty_held
+{
+   mappings: [ nested::map::RootFilter_Empty_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Empty_over
+{
+   mappings: [ nested::map::RootFilter_Empty_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Empty_under
+{
+   mappings: [ nested::map::RootFilter_Empty_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::RootFilter_Empty_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_direct
+{
+   mappings: [ nested::map::Size_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Size_held
+{
+   mappings: [ nested::map::Size_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_over
+{
+   mappings: [ nested::map::Size_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_under
+{
+   mappings: [ nested::map::Size_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Size_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Filtered_direct
+{
+   mappings: [ nested::map::Size_Filtered_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Filtered_held
+{
+   mappings: [ nested::map::Size_Filtered_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Filtered_over
+{
+   mappings: [ nested::map::Size_Filtered_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Filtered_under
+{
+   mappings: [ nested::map::Size_Filtered_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Size_Filtered_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Child_direct
+{
+   mappings: [ nested::map::Size_Child_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Child_held
+{
+   mappings: [ nested::map::Size_Child_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Child_over
+{
+   mappings: [ nested::map::Size_Child_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Child_under
+{
+   mappings: [ nested::map::Size_Child_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Size_Child_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Deep_direct
+{
+   mappings: [ nested::map::Size_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Deep_held
+{
+   mappings: [ nested::map::Size_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Deep_over
+{
+   mappings: [ nested::map::Size_Deep_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Size_Deep_under
+{
+   mappings: [ nested::map::Size_Deep_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Size_Deep_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Value_direct
+{
+   mappings: [ nested::map::Value_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Value_held
+{
+   mappings: [ nested::map::Value_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Value_over
+{
+   mappings: [ nested::map::Value_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Value_under
+{
+   mappings: [ nested::map::Value_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Value_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Value_Computed_direct
+{
+   mappings: [ nested::map::Value_Computed_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Value_Computed_held
+{
+   mappings: [ nested::map::Value_Computed_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Value_Computed_over
+{
+   mappings: [ nested::map::Value_Computed_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Value_Computed_under
+{
+   mappings: [ nested::map::Value_Computed_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Value_Computed_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_direct
+{
+   mappings: [ nested::map::Values_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Values_held
+{
+   mappings: [ nested::map::Values_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_over
+{
+   mappings: [ nested::map::Values_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_under
+{
+   mappings: [ nested::map::Values_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Values_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Deep_direct
+{
+   mappings: [ nested::map::Values_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Deep_held
+{
+   mappings: [ nested::map::Values_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Deep_over
+{
+   mappings: [ nested::map::Values_Deep_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Deep_under
+{
+   mappings: [ nested::map::Values_Deep_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Values_Deep_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Joined_direct
+{
+   mappings: [ nested::map::Values_Joined_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Joined_held
+{
+   mappings: [ nested::map::Values_Joined_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Joined_over
+{
+   mappings: [ nested::map::Values_Joined_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Joined_under
+{
+   mappings: [ nested::map::Values_Joined_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Values_Joined_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Main_direct
+{
+   mappings: [ nested::map::Values_Main_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Main_held
+{
+   mappings: [ nested::map::Values_Main_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Main_over
+{
+   mappings: [ nested::map::Values_Main_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Main_under
+{
+   mappings: [ nested::map::Values_Main_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Values_Main_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Sorted_direct
+{
+   mappings: [ nested::map::Values_Sorted_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Sorted_held
+{
+   mappings: [ nested::map::Values_Sorted_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Sorted_over
+{
+   mappings: [ nested::map::Values_Sorted_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Values_Sorted_under
+{
+   mappings: [ nested::map::Values_Sorted_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Values_Sorted_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Deep_direct
+{
+   mappings: [ nested::map::RootFilter_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Deep_held
+{
+   mappings: [ nested::map::RootFilter_Deep_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Deep_over
+{
+   mappings: [ nested::map::RootFilter_Deep_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::RootFilter_Deep_under
+{
+   mappings: [ nested::map::RootFilter_Deep_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::RootFilter_Deep_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Chain_Computed_under
+{
+   mappings: [ nested::map::Chain_Computed_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Chain_Computed_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::First_direct
+{
+   mappings: [ nested::map::First_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::First_held
+{
+   mappings: [ nested::map::First_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::First_over
+{
+   mappings: [ nested::map::First_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::First_under
+{
+   mappings: [ nested::map::First_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::First_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Where_direct
+{
+   mappings: [ nested::map::Where_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Where_held
+{
+   mappings: [ nested::map::Where_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Where_over
+{
+   mappings: [ nested::map::Where_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Where_under
+{
+   mappings: [ nested::map::Where_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Where_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Where_Many_direct
+{
+   mappings: [ nested::map::Where_Many_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::Where_Many_held
+{
+   mappings: [ nested::map::Where_Many_direct ];
+   connections:
+   [
+      ModelStore:
+         [
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Where_Many_over
+{
+   mappings: [ nested::map::Where_Many_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::Where_Many_under
+{
+   mappings: [ nested::map::Where_Many_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Where_Many_under_First ];
+                  }
+               }#,
+            json: nested::Json
+         ]
+   ];
+}
+
+Runtime nested::run::One_over_given
+{
+   mappings: [ nested::map::One_over ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::Copy ];
+                  }
+               }#,
+            json: nested::Other
+         ]
+   ];
+}
+
+Runtime nested::run::One_under_given
+{
+   mappings: [ nested::map::One_under ];
+   connections:
+   [
+      ModelStore:
+         [
+            chain:
+               #{
+                  ModelChainConnection
+                  {
+                     mappings: [ nested::map::One_under_First ];
+                  }
+               }#,
+            json: nested::Other
+         ]
+   ];
+}
+
+@@q D src_main_name_G_eqf nested::run::One_Deep_direct
+nested::src::Group.all()->filter(x|$x.main.name == 'G')->project([x|$x.id],['id'])
+@@q D src_main_name_G_hasf nested::run::One_Deep_direct
+nested::src::Group.all()->filter(x|$x.main.name->contains('G'))->project([x|$x.id],['id'])
+@@q D src_main_name_G_exf nested::run::One_Deep_direct
+nested::src::Group.all()->filter(x|$x.main.name->exists(w|$w == 'G'))->project([x|$x.id],['id'])
+@@q D src_main_name_G_colf nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.name],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'G')
+@@q D src_main_name_G_col nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.name],['id','v'])
+@@q D src_main_name_G_n nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.name->size()],['id','v'])
+@@q D src_main_name_G_none nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.name->isEmpty()],['id','v'])
+@@q D src_main_name_G_dn nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.name->distinct()->size()],['id','v'])
+@@q D src_main_name_G_first nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.name->first()],['id','v'])
+@@q D src_main_name_G_nonef nested::run::One_Deep_direct
+nested::src::Group.all()->filter(x|$x.main.name->isEmpty())->project([x|$x.id],['id'])
+@@q D src_main_name_G_join nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.name->joinStrings('-')],['id','v'])
+@@q D src_main_name_G_mapup nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.name->map(w|$w + '!')],['id','v'])
+@@q D src_main_name_G_max nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.name->max()],['id','v'])
+@@q D src_main_name_G_grp nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.name],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D src_main_name_G_root nested::run::One_Deep_direct
+nested::src::Group.all().main.name
+@@q D src_main_name_G_rootn nested::run::One_Deep_direct
+nested::src::Group.all().main.name->size()
+@@q D src_main_name_G_two nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.name, x|$x.main.name],['id','v','w'])
+@@q D src_firms_name_F_eqf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.name == 'F')->project([x|$x.id],['id'])
+@@q D src_firms_name_F_hasf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.name->contains('F'))->project([x|$x.id],['id'])
+@@q D src_firms_name_F_exf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.name->exists(w|$w == 'F'))->project([x|$x.id],['id'])
+@@q D src_firms_name_F_colf nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'F')
+@@q D src_firms_name_F_col nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name],['id','v'])
+@@q D src_firms_name_F_n nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name->size()],['id','v'])
+@@q D src_firms_name_F_none nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name->isEmpty()],['id','v'])
+@@q D src_firms_name_F_dn nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name->distinct()->size()],['id','v'])
+@@q D src_firms_name_F_first nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name->first()],['id','v'])
+@@q D src_firms_name_F_nonef nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.name->isEmpty())->project([x|$x.id],['id'])
+@@q D src_firms_name_F_join nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name->joinStrings('-')],['id','v'])
+@@q D src_firms_name_F_mapup nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name->map(w|$w + '!')],['id','v'])
+@@q D src_firms_name_F_max nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name->max()],['id','v'])
+@@q D src_firms_name_F_grp nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D src_firms_name_F_root nested::run::Many_Deep_direct
+nested::src::Group.all().firms.name
+@@q D src_firms_name_F_rootn nested::run::Many_Deep_direct
+nested::src::Group.all().firms.name->size()
+@@q D src_firms_name_F_two nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name, x|$x.firms.name],['id','v','w'])
+@@q D src_firms_name_P_eqf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.name == 'P')->project([x|$x.id],['id'])
+@@q D src_firms_name_P_hasf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.name->contains('P'))->project([x|$x.id],['id'])
+@@q D src_firms_name_P_exf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.name->exists(w|$w == 'P'))->project([x|$x.id],['id'])
+@@q D src_firms_name_P_colf nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.name],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'P')
+@@q D src_main_staff_who_Bo_eqf nested::run::One_Deep_direct
+nested::src::Group.all()->filter(x|$x.main.staff.who == 'Bo')->project([x|$x.id],['id'])
+@@q D src_main_staff_who_Bo_hasf nested::run::One_Deep_direct
+nested::src::Group.all()->filter(x|$x.main.staff.who->contains('Bo'))->project([x|$x.id],['id'])
+@@q D src_main_staff_who_Bo_exf nested::run::One_Deep_direct
+nested::src::Group.all()->filter(x|$x.main.staff.who->exists(w|$w == 'Bo'))->project([x|$x.id],['id'])
+@@q D src_main_staff_who_Bo_colf nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.who],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'Bo')
+@@q D src_main_staff_who_Bo_col nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.who],['id','v'])
+@@q D src_main_staff_who_Bo_n nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.who->size()],['id','v'])
+@@q D src_main_staff_who_Bo_none nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.who->isEmpty()],['id','v'])
+@@q D src_main_staff_who_Bo_dn nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.who->distinct()->size()],['id','v'])
+@@q D src_main_staff_who_Bo_first nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.who->first()],['id','v'])
+@@q D src_main_staff_who_Bo_nonef nested::run::One_Deep_direct
+nested::src::Group.all()->filter(x|$x.main.staff.who->isEmpty())->project([x|$x.id],['id'])
+@@q D src_main_staff_who_Bo_join nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.who->joinStrings('-')],['id','v'])
+@@q D src_main_staff_who_Bo_mapup nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.who->map(w|$w + '!')],['id','v'])
+@@q D src_main_staff_who_Bo_max nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.who->max()],['id','v'])
+@@q D src_main_staff_who_Bo_grp nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.who],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D src_main_staff_who_Bo_root nested::run::One_Deep_direct
+nested::src::Group.all().main.staff.who
+@@q D src_main_staff_who_Bo_rootn nested::run::One_Deep_direct
+nested::src::Group.all().main.staff.who->size()
+@@q D src_main_staff_who_Bo_two nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.who, x|$x.main.staff.who],['id','v','w'])
+@@q D src_firms_staff_who_Cy_eqf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.staff.who == 'Cy')->project([x|$x.id],['id'])
+@@q D src_firms_staff_who_Cy_hasf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.staff.who->contains('Cy'))->project([x|$x.id],['id'])
+@@q D src_firms_staff_who_Cy_exf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.staff.who->exists(w|$w == 'Cy'))->project([x|$x.id],['id'])
+@@q D src_firms_staff_who_Cy_colf nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'Cy')
+@@q D src_firms_staff_who_Cy_col nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who],['id','v'])
+@@q D src_firms_staff_who_Cy_n nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who->size()],['id','v'])
+@@q D src_firms_staff_who_Cy_none nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who->isEmpty()],['id','v'])
+@@q D src_firms_staff_who_Cy_dn nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who->distinct()->size()],['id','v'])
+@@q D src_firms_staff_who_Cy_first nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who->first()],['id','v'])
+@@q D src_firms_staff_who_Cy_nonef nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.staff.who->isEmpty())->project([x|$x.id],['id'])
+@@q D src_firms_staff_who_Cy_join nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who->joinStrings('-')],['id','v'])
+@@q D src_firms_staff_who_Cy_mapup nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who->map(w|$w + '!')],['id','v'])
+@@q D src_firms_staff_who_Cy_max nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who->max()],['id','v'])
+@@q D src_firms_staff_who_Cy_grp nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D src_firms_staff_who_Cy_root nested::run::Many_Deep_direct
+nested::src::Group.all().firms.staff.who
+@@q D src_firms_staff_who_Cy_rootn nested::run::Many_Deep_direct
+nested::src::Group.all().firms.staff.who->size()
+@@q D src_firms_staff_who_Cy_two nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who, x|$x.firms.staff.who],['id','v','w'])
+@@q D src_firms_staff_who_Jo_eqf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.staff.who == 'Jo')->project([x|$x.id],['id'])
+@@q D src_firms_staff_who_Jo_hasf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.staff.who->contains('Jo'))->project([x|$x.id],['id'])
+@@q D src_firms_staff_who_Jo_exf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.staff.who->exists(w|$w == 'Jo'))->project([x|$x.id],['id'])
+@@q D src_firms_staff_who_Jo_colf nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.who],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'Jo')
+@@q D src_firms_staff_age_44_eqf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.staff.age == 44)->project([x|$x.id],['id'])
+@@q D src_firms_staff_age_44_exf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.staff.age->exists(w|$w == 44))->project([x|$x.id],['id'])
+@@q D src_firms_staff_age_44_colf nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.age],['id','v'])->filter(r|$r.isNotNull('v') && $r.getInteger('v') == 44)
+@@q D src_firms_staff_age_44_col nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.age],['id','v'])
+@@q D src_firms_staff_age_44_n nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.age->size()],['id','v'])
+@@q D src_firms_staff_age_44_none nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.age->isEmpty()],['id','v'])
+@@q D src_firms_staff_age_44_dn nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.age->distinct()->size()],['id','v'])
+@@q D src_firms_staff_age_44_first nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.age->first()],['id','v'])
+@@q D src_firms_staff_age_44_nonef nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.staff.age->isEmpty())->project([x|$x.id],['id'])
+@@q D src_firms_staff_age_44_sum nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.age->sum()],['id','v'])
+@@q D src_firms_staff_age_44_max nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.age->max()],['id','v'])
+@@q D src_firms_staff_age_44_sumtw nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.age->map(w|$w * 2)->sum()],['id','v'])
+@@q D src_firms_staff_age_44_grp nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.age],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D src_firms_staff_age_44_root nested::run::Many_Deep_direct
+nested::src::Group.all().firms.staff.age
+@@q D src_firms_staff_age_44_rootn nested::run::Many_Deep_direct
+nested::src::Group.all().firms.staff.age->size()
+@@q D src_firms_staff_age_44_two nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.staff.age, x|$x.firms.staff.age],['id','v','w'])
+@@q D src_main_staff_age_47_eqf nested::run::One_Deep_direct
+nested::src::Group.all()->filter(x|$x.main.staff.age == 47)->project([x|$x.id],['id'])
+@@q D src_main_staff_age_47_exf nested::run::One_Deep_direct
+nested::src::Group.all()->filter(x|$x.main.staff.age->exists(w|$w == 47))->project([x|$x.id],['id'])
+@@q D src_main_staff_age_47_colf nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.age],['id','v'])->filter(r|$r.isNotNull('v') && $r.getInteger('v') == 47)
+@@q D src_main_staff_age_47_col nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.age],['id','v'])
+@@q D src_main_staff_age_47_n nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.age->size()],['id','v'])
+@@q D src_main_staff_age_47_none nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.age->isEmpty()],['id','v'])
+@@q D src_main_staff_age_47_dn nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.age->distinct()->size()],['id','v'])
+@@q D src_main_staff_age_47_first nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.age->first()],['id','v'])
+@@q D src_main_staff_age_47_nonef nested::run::One_Deep_direct
+nested::src::Group.all()->filter(x|$x.main.staff.age->isEmpty())->project([x|$x.id],['id'])
+@@q D src_main_staff_age_47_sum nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.age->sum()],['id','v'])
+@@q D src_main_staff_age_47_max nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.age->max()],['id','v'])
+@@q D src_main_staff_age_47_sumtw nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.age->map(w|$w * 2)->sum()],['id','v'])
+@@q D src_main_staff_age_47_grp nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.age],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D src_main_staff_age_47_root nested::run::One_Deep_direct
+nested::src::Group.all().main.staff.age
+@@q D src_main_staff_age_47_rootn nested::run::One_Deep_direct
+nested::src::Group.all().main.staff.age->size()
+@@q D src_main_staff_age_47_two nested::run::One_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.main.staff.age, x|$x.main.staff.age],['id','v','w'])
+@@q D src_firms_code_f1_eqf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.code == 'f1')->project([x|$x.id],['id'])
+@@q D src_firms_code_f1_hasf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.code->contains('f1'))->project([x|$x.id],['id'])
+@@q D src_firms_code_f1_exf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.code->exists(w|$w == 'f1'))->project([x|$x.id],['id'])
+@@q D src_firms_code_f1_colf nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.code],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'f1')
+@@q D src_firms_code_f1_col nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.code],['id','v'])
+@@q D src_firms_code_f1_n nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.code->size()],['id','v'])
+@@q D src_firms_code_f1_none nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.code->isEmpty()],['id','v'])
+@@q D src_firms_code_f1_dn nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.code->distinct()->size()],['id','v'])
+@@q D src_firms_code_f1_first nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.code->first()],['id','v'])
+@@q D src_firms_code_f1_nonef nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.code->isEmpty())->project([x|$x.id],['id'])
+@@q D src_firms_code_f1_join nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.code->joinStrings('-')],['id','v'])
+@@q D src_firms_code_f1_mapup nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.code->map(w|$w + '!')],['id','v'])
+@@q D src_firms_code_f1_max nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.code->max()],['id','v'])
+@@q D src_firms_code_f1_grp nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.code],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D src_firms_code_f1_root nested::run::Many_Deep_direct
+nested::src::Group.all().firms.code
+@@q D src_firms_code_f1_rootn nested::run::Many_Deep_direct
+nested::src::Group.all().firms.code->size()
+@@q D src_firms_code_f1_two nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.code, x|$x.firms.code],['id','v','w'])
+@@q D src_firms_city_Rome_eqf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.city == 'Rome')->project([x|$x.id],['id'])
+@@q D src_firms_city_Rome_hasf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.city->contains('Rome'))->project([x|$x.id],['id'])
+@@q D src_firms_city_Rome_exf nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.city->exists(w|$w == 'Rome'))->project([x|$x.id],['id'])
+@@q D src_firms_city_Rome_colf nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.city],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'Rome')
+@@q D src_firms_city_Rome_col nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.city],['id','v'])
+@@q D src_firms_city_Rome_n nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.city->size()],['id','v'])
+@@q D src_firms_city_Rome_none nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.city->isEmpty()],['id','v'])
+@@q D src_firms_city_Rome_dn nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.city->distinct()->size()],['id','v'])
+@@q D src_firms_city_Rome_first nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.city->first()],['id','v'])
+@@q D src_firms_city_Rome_nonef nested::run::Many_Deep_direct
+nested::src::Group.all()->filter(x|$x.firms.city->isEmpty())->project([x|$x.id],['id'])
+@@q D src_firms_city_Rome_join nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.city->joinStrings('-')],['id','v'])
+@@q D src_firms_city_Rome_mapup nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.city->map(w|$w + '!')],['id','v'])
+@@q D src_firms_city_Rome_max nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.city->max()],['id','v'])
+@@q D src_firms_city_Rome_grp nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.city],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D src_firms_city_Rome_root nested::run::Many_Deep_direct
+nested::src::Group.all().firms.city
+@@q D src_firms_city_Rome_rootn nested::run::Many_Deep_direct
+nested::src::Group.all().firms.city->size()
+@@q D src_firms_city_Rome_two nested::run::Many_Deep_direct
+nested::src::Group.all()->project([x|$x.id, x|$x.firms.city, x|$x.firms.city],['id','v','w'])
+@@q D to_main_name_G_eqf nested::run::One_Deep_direct
+nested::to::Group.all()->filter(x|$x.main.name == 'G')->project([x|$x.id],['id'])
+@@q D to_main_name_G_hasf nested::run::One_Deep_direct
+nested::to::Group.all()->filter(x|$x.main.name->contains('G'))->project([x|$x.id],['id'])
+@@q D to_main_name_G_exf nested::run::One_Deep_direct
+nested::to::Group.all()->filter(x|$x.main.name->exists(w|$w == 'G'))->project([x|$x.id],['id'])
+@@q D to_main_name_G_colf nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.name],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'G')
+@@q D to_main_name_G_col nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.name],['id','v'])
+@@q D to_main_name_G_n nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.name->size()],['id','v'])
+@@q D to_main_name_G_none nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.name->isEmpty()],['id','v'])
+@@q D to_main_name_G_dn nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.name->distinct()->size()],['id','v'])
+@@q D to_main_name_G_first nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.name->first()],['id','v'])
+@@q D to_main_name_G_nonef nested::run::One_Deep_direct
+nested::to::Group.all()->filter(x|$x.main.name->isEmpty())->project([x|$x.id],['id'])
+@@q D to_main_name_G_join nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.name->joinStrings('-')],['id','v'])
+@@q D to_main_name_G_mapup nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.name->map(w|$w + '!')],['id','v'])
+@@q D to_main_name_G_max nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.name->max()],['id','v'])
+@@q D to_main_name_G_grp nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.name],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D to_main_name_G_root nested::run::One_Deep_direct
+nested::to::Group.all().main.name
+@@q D to_main_name_G_rootn nested::run::One_Deep_direct
+nested::to::Group.all().main.name->size()
+@@q D to_main_name_G_two nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.name, x|$x.main.name],['id','v','w'])
+@@q D to_firms_name_F_eqf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.name == 'F')->project([x|$x.id],['id'])
+@@q D to_firms_name_F_hasf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.name->contains('F'))->project([x|$x.id],['id'])
+@@q D to_firms_name_F_exf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.name->exists(w|$w == 'F'))->project([x|$x.id],['id'])
+@@q D to_firms_name_F_colf nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'F')
+@@q D to_firms_name_F_col nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name],['id','v'])
+@@q D to_firms_name_F_n nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name->size()],['id','v'])
+@@q D to_firms_name_F_none nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name->isEmpty()],['id','v'])
+@@q D to_firms_name_F_dn nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name->distinct()->size()],['id','v'])
+@@q D to_firms_name_F_first nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name->first()],['id','v'])
+@@q D to_firms_name_F_nonef nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.name->isEmpty())->project([x|$x.id],['id'])
+@@q D to_firms_name_F_join nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name->joinStrings('-')],['id','v'])
+@@q D to_firms_name_F_mapup nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name->map(w|$w + '!')],['id','v'])
+@@q D to_firms_name_F_max nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name->max()],['id','v'])
+@@q D to_firms_name_F_grp nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D to_firms_name_F_root nested::run::Many_Deep_direct
+nested::to::Group.all().firms.name
+@@q D to_firms_name_F_rootn nested::run::Many_Deep_direct
+nested::to::Group.all().firms.name->size()
+@@q D to_firms_name_F_two nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name, x|$x.firms.name],['id','v','w'])
+@@q D to_firms_name_P_eqf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.name == 'P')->project([x|$x.id],['id'])
+@@q D to_firms_name_P_hasf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.name->contains('P'))->project([x|$x.id],['id'])
+@@q D to_firms_name_P_exf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.name->exists(w|$w == 'P'))->project([x|$x.id],['id'])
+@@q D to_firms_name_P_colf nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.name],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'P')
+@@q D to_main_staff_who_Bo_eqf nested::run::One_Deep_direct
+nested::to::Group.all()->filter(x|$x.main.staff.who == 'Bo')->project([x|$x.id],['id'])
+@@q D to_main_staff_who_Bo_hasf nested::run::One_Deep_direct
+nested::to::Group.all()->filter(x|$x.main.staff.who->contains('Bo'))->project([x|$x.id],['id'])
+@@q D to_main_staff_who_Bo_exf nested::run::One_Deep_direct
+nested::to::Group.all()->filter(x|$x.main.staff.who->exists(w|$w == 'Bo'))->project([x|$x.id],['id'])
+@@q D to_main_staff_who_Bo_colf nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.staff.who],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'Bo')
+@@q D to_main_staff_who_Bo_col nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.staff.who],['id','v'])
+@@q D to_main_staff_who_Bo_n nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.staff.who->size()],['id','v'])
+@@q D to_main_staff_who_Bo_none nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.staff.who->isEmpty()],['id','v'])
+@@q D to_main_staff_who_Bo_dn nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.staff.who->distinct()->size()],['id','v'])
+@@q D to_main_staff_who_Bo_first nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.staff.who->first()],['id','v'])
+@@q D to_main_staff_who_Bo_nonef nested::run::One_Deep_direct
+nested::to::Group.all()->filter(x|$x.main.staff.who->isEmpty())->project([x|$x.id],['id'])
+@@q D to_main_staff_who_Bo_join nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.staff.who->joinStrings('-')],['id','v'])
+@@q D to_main_staff_who_Bo_mapup nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.staff.who->map(w|$w + '!')],['id','v'])
+@@q D to_main_staff_who_Bo_max nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.staff.who->max()],['id','v'])
+@@q D to_main_staff_who_Bo_grp nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.staff.who],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D to_main_staff_who_Bo_root nested::run::One_Deep_direct
+nested::to::Group.all().main.staff.who
+@@q D to_main_staff_who_Bo_rootn nested::run::One_Deep_direct
+nested::to::Group.all().main.staff.who->size()
+@@q D to_main_staff_who_Bo_two nested::run::One_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.main.staff.who, x|$x.main.staff.who],['id','v','w'])
+@@q D to_firms_staff_who_Cy_eqf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.staff.who == 'Cy')->project([x|$x.id],['id'])
+@@q D to_firms_staff_who_Cy_hasf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.staff.who->contains('Cy'))->project([x|$x.id],['id'])
+@@q D to_firms_staff_who_Cy_exf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.staff.who->exists(w|$w == 'Cy'))->project([x|$x.id],['id'])
+@@q D to_firms_staff_who_Cy_colf nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'Cy')
+@@q D to_firms_staff_who_Cy_col nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who],['id','v'])
+@@q D to_firms_staff_who_Cy_n nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who->size()],['id','v'])
+@@q D to_firms_staff_who_Cy_none nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who->isEmpty()],['id','v'])
+@@q D to_firms_staff_who_Cy_dn nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who->distinct()->size()],['id','v'])
+@@q D to_firms_staff_who_Cy_first nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who->first()],['id','v'])
+@@q D to_firms_staff_who_Cy_nonef nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.staff.who->isEmpty())->project([x|$x.id],['id'])
+@@q D to_firms_staff_who_Cy_join nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who->joinStrings('-')],['id','v'])
+@@q D to_firms_staff_who_Cy_mapup nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who->map(w|$w + '!')],['id','v'])
+@@q D to_firms_staff_who_Cy_max nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who->max()],['id','v'])
+@@q D to_firms_staff_who_Cy_grp nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D to_firms_staff_who_Cy_root nested::run::Many_Deep_direct
+nested::to::Group.all().firms.staff.who
+@@q D to_firms_staff_who_Cy_rootn nested::run::Many_Deep_direct
+nested::to::Group.all().firms.staff.who->size()
+@@q D to_firms_staff_who_Cy_two nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who, x|$x.firms.staff.who],['id','v','w'])
+@@q D to_firms_staff_who_Jo_eqf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.staff.who == 'Jo')->project([x|$x.id],['id'])
+@@q D to_firms_staff_who_Jo_hasf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.staff.who->contains('Jo'))->project([x|$x.id],['id'])
+@@q D to_firms_staff_who_Jo_exf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.staff.who->exists(w|$w == 'Jo'))->project([x|$x.id],['id'])
+@@q D to_firms_staff_who_Jo_colf nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.who],['id','v'])->filter(r|$r.isNotNull('v') && $r.getString('v') == 'Jo')
+@@q D to_firms_staff_age_44_eqf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.staff.age == 44)->project([x|$x.id],['id'])
+@@q D to_firms_staff_age_44_exf nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.staff.age->exists(w|$w == 44))->project([x|$x.id],['id'])
+@@q D to_firms_staff_age_44_colf nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.age],['id','v'])->filter(r|$r.isNotNull('v') && $r.getInteger('v') == 44)
+@@q D to_firms_staff_age_44_col nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.age],['id','v'])
+@@q D to_firms_staff_age_44_n nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.age->size()],['id','v'])
+@@q D to_firms_staff_age_44_none nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.age->isEmpty()],['id','v'])
+@@q D to_firms_staff_age_44_dn nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.age->distinct()->size()],['id','v'])
+@@q D to_firms_staff_age_44_first nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.age->first()],['id','v'])
+@@q D to_firms_staff_age_44_nonef nested::run::Many_Deep_direct
+nested::to::Group.all()->filter(x|$x.firms.staff.age->isEmpty())->project([x|$x.id],['id'])
+@@q D to_firms_staff_age_44_sum nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.age->sum()],['id','v'])
+@@q D to_firms_staff_age_44_max nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.age->max()],['id','v'])
+@@q D to_firms_staff_age_44_sumtw nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.age->map(w|$w * 2)->sum()],['id','v'])
+@@q D to_firms_staff_age_44_grp nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.age],['id','v'])->groupBy(['v'],[agg('c', r|$r.getInteger('id'), y|$y->count())])
+@@q D to_firms_staff_age_44_root nested::run::Many_Deep_direct
+nested::to::Group.all().firms.staff.age
+@@q D to_firms_staff_age_44_rootn nested::run::Many_Deep_direct
+nested::to::Group.all().firms.staff.age->size()
+@@q D to_firms_staff_age_44_two nested::run::Many_Deep_direct
+nested::to::Group.all()->project([x|$x.id, x|$x.firms.staff.age, x|$x.firms.staff.age],['id','v','w'])

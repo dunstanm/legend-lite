@@ -1,0 +1,146 @@
+@@model N
+###Pure
+Class m::Firm { code: String[1]; size: Integer[1]; nums: Integer[*]; }
+Class m::Order { key: String[1]; n: Integer[1]; best: m::Firm[0..1]; firms: m::Firm[*]; }
+Class m::F { code: String[1]; up: String[1]; size: Integer[1]; twice: Integer[1]; opt: String[0..1]; nums: Integer[*]; tot: Integer[1]; }
+Class m::X { k: String[1]; n: Integer[1]; best: m::F[0..1]; firms: m::F[*]; }
+###Mapping
+Mapping m::M
+(
+  *m::F: Pure { ~src m::Firm code: $src.code, up: $src.code + '!', size: $src.size, twice: $src.size * 2, opt: if($src.size > 1, |$src.code, |[]), nums: $src.nums, tot: $src.nums->sum() }
+  *m::X: Pure { ~src m::Order k: $src.key, n: $src.n, best: $src.best, firms: $src.firms }
+)
+###Relational
+Database m::DB ()
+###Connection
+RelationalDatabaseConnection m::C { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime m::RT { mappings: [ m::M ]; connections: [ m::DB: [ c: m::C ], ModelStore: [ json: #{ JsonModelConnection { class: m::Order; url: 'data:application/json,[{"key":"a","n":1,"best":{"code":"B","size":4,"nums":[5,1]},"firms":[{"code":"F","size":1,"nums":[1,2]},{"code":"G","size":5,"nums":[]},{"code":"K","size":3,"nums":[3]}]},{"key":"b","n":2,"firms":[]},{"key":"c","n":3,"best":null},{"key":"d","n":4,"best":{"code":"C","size":2,"nums":[]},"firms":[{"code":"H","size":3,"nums":[7]}]},{"key":"e","n":5,"best":{"code":"D","size":6,"nums":[8]},"firms":[{"code":"I","size":0,"nums":[4,4]},{"code":"J","size":2}]}]'; } }# ] ]; }
+@@q N o_eq5 m::RT
+m::Order.all()->filter(o|$o.best.nums == 5).key
+@@q N o_eq8 m::RT
+m::Order.all()->filter(o|$o.best.nums == 8).key
+@@q N o_ne8 m::RT
+m::Order.all()->filter(o|$o.best.nums != 8).key
+@@q N o_has m::RT
+m::Order.all()->filter(o|$o.best.nums->contains(5)).key
+@@q N o_ex m::RT
+m::Order.all()->filter(o|$o.best.nums->exists(n|$n > 4)).key
+@@q N o_all m::RT
+m::Order.all()->filter(o|$o.best.nums->forAll(n|$n > 4)).key
+@@q N o_n m::RT
+m::Order.all()->filter(o|$o.best.nums->size() == 2).key
+@@q N o_smax m::RT
+m::Order.all()->sortBy(o|$o.best.nums->max()).key
+@@q N o_cnt_best_nums m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.best.nums, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_key_best_nums m::RT
+m::Order.all()->groupBy([o|$o.best.nums], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_rel_best_nums m::RT
+m::Order.all()->project(~[n: o|$o.n, v: o|$o.best.nums])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N o_sum_best_nums m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.best.nums, y|$y->sum())], ['a', 'b'])->sort('a')
+@@q N o_cnt_firms_nums m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.firms.nums, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_key_firms_nums m::RT
+m::Order.all()->groupBy([o|$o.firms.nums], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_rel_firms_nums m::RT
+m::Order.all()->project(~[n: o|$o.n, v: o|$o.firms.nums])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N o_sum_firms_nums m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.firms.nums, y|$y->sum())], ['a', 'b'])->sort('a')
+@@q N o_cnt_firms_code m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.firms.code, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_key_firms_code m::RT
+m::Order.all()->groupBy([o|$o.firms.code], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_rel_firms_code m::RT
+m::Order.all()->project(~[n: o|$o.n, v: o|$o.firms.code])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N o_cnt_firms_size m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.firms.size, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_key_firms_size m::RT
+m::Order.all()->groupBy([o|$o.firms.size], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_rel_firms_size m::RT
+m::Order.all()->project(~[n: o|$o.n, v: o|$o.firms.size])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N o_sum_firms_size m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.firms.size, y|$y->sum())], ['a', 'b'])->sort('a')
+@@q N o_cnt_best_size m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.best.size, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_key_best_size m::RT
+m::Order.all()->groupBy([o|$o.best.size], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_rel_best_size m::RT
+m::Order.all()->project(~[n: o|$o.n, v: o|$o.best.size])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N o_sum_best_size m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.best.size, y|$y->sum())], ['a', 'b'])->sort('a')
+@@q N o_cnt_best_code m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.best.code, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_key_best_code m::RT
+m::Order.all()->groupBy([o|$o.best.code], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N o_rel_best_code m::RT
+m::Order.all()->project(~[n: o|$o.n, v: o|$o.best.code])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N o_cntmany m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.best.nums->size(), y|$y->sum())], ['a', 'b'])->sort('a')
+@@q N o_tagcnt m::RT
+m::Order.all()->groupBy([o|$o.n], [agg(o|$o.firms->size(), y|$y->sum())], ['a', 'b'])->sort('a')
+@@q N x_eq5 m::RT
+m::X.all()->filter(o|$o.best.nums == 5).k
+@@q N x_eq8 m::RT
+m::X.all()->filter(o|$o.best.nums == 8).k
+@@q N x_ne8 m::RT
+m::X.all()->filter(o|$o.best.nums != 8).k
+@@q N x_has m::RT
+m::X.all()->filter(o|$o.best.nums->contains(5)).k
+@@q N x_ex m::RT
+m::X.all()->filter(o|$o.best.nums->exists(n|$n > 4)).k
+@@q N x_all m::RT
+m::X.all()->filter(o|$o.best.nums->forAll(n|$n > 4)).k
+@@q N x_n m::RT
+m::X.all()->filter(o|$o.best.nums->size() == 2).k
+@@q N x_smax m::RT
+m::X.all()->sortBy(o|$o.best.nums->max()).k
+@@q N x_cnt_best_nums m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.best.nums, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_key_best_nums m::RT
+m::X.all()->groupBy([o|$o.best.nums], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_rel_best_nums m::RT
+m::X.all()->project(~[n: o|$o.n, v: o|$o.best.nums])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N x_sum_best_nums m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.best.nums, y|$y->sum())], ['a', 'b'])->sort('a')
+@@q N x_cnt_firms_nums m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.firms.nums, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_key_firms_nums m::RT
+m::X.all()->groupBy([o|$o.firms.nums], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_rel_firms_nums m::RT
+m::X.all()->project(~[n: o|$o.n, v: o|$o.firms.nums])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N x_sum_firms_nums m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.firms.nums, y|$y->sum())], ['a', 'b'])->sort('a')
+@@q N x_cnt_firms_code m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.firms.code, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_key_firms_code m::RT
+m::X.all()->groupBy([o|$o.firms.code], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_rel_firms_code m::RT
+m::X.all()->project(~[n: o|$o.n, v: o|$o.firms.code])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N x_cnt_firms_size m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.firms.size, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_key_firms_size m::RT
+m::X.all()->groupBy([o|$o.firms.size], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_rel_firms_size m::RT
+m::X.all()->project(~[n: o|$o.n, v: o|$o.firms.size])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N x_sum_firms_size m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.firms.size, y|$y->sum())], ['a', 'b'])->sort('a')
+@@q N x_cnt_best_size m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.best.size, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_key_best_size m::RT
+m::X.all()->groupBy([o|$o.best.size], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_rel_best_size m::RT
+m::X.all()->project(~[n: o|$o.n, v: o|$o.best.size])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N x_sum_best_size m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.best.size, y|$y->sum())], ['a', 'b'])->sort('a')
+@@q N x_cnt_best_code m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.best.code, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_key_best_code m::RT
+m::X.all()->groupBy([o|$o.best.code], [agg(o|$o.n, y|$y->count())], ['a', 'b'])->sort('a')
+@@q N x_rel_best_code m::RT
+m::X.all()->project(~[n: o|$o.n, v: o|$o.best.code])->groupBy(~[n], ~c: r|$r.v : y|$y->count())->sort(~n->ascending())
+@@q N x_cntmany m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.best.nums->size(), y|$y->sum())], ['a', 'b'])->sort('a')
+@@q N x_tagcnt m::RT
+m::X.all()->groupBy([o|$o.n], [agg(o|$o.firms->size(), y|$y->sum())], ['a', 'b'])->sort('a')
