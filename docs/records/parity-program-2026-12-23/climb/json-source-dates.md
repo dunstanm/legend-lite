@@ -11,7 +11,8 @@ document holds, read by both kinds of connection. Asked of legend-engine with 32
 | nine digits that end in zeros, no offset, `Z`, a day alone | answers | answers; on ClickHouse a date that ends in `Z` was null | the same, on ClickHouse too |
 
 Held on DuckDB, H2 and SQLite (`JsonM2MIntegrationTest`), on MariaDB, MySQL, Trino, ClickHouse and Postgres
-(`DataSourceServersTest`), and on BigQuery and Databricks (three of the first's cases, in `//core:values_<cloud>_test`).
+(`DataSourceServersTest`), and on BigQuery and Databricks (four of the first's cases, in `//core:values_<cloud>_test`).
+BigQuery refuses a time without its second (`T03:04`, `T03:04-0500`), as before; Databricks reads it.
 BigQuery takes no raise beside a `DATETIME` ("Function is not implemented. id: cast_datetime_to_datetime"), so a zoned read
 is guarded around its text. Snowflake was asked for the expression alone, over constants: it reads no JSON source (below).
 

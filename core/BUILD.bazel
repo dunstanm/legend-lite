@@ -1233,8 +1233,8 @@ _CORE_LANES = {
     visibility = ["//gates:__pkg__"],
 ) for lane, (data, flags, tags, compatible) in _CORE_LANES.items()]
 
-# LOOKED-UP VALUES AND erf ON THE WAREHOUSES (2026-12-23): the integration tests of both that make no table, on each
-# account, and on Snowflake, where a test has a schema of its own, those that make one. The SQL of either is a
+# LOOKED-UP VALUES, erf AND A JSON DATE ON THE WAREHOUSES (2026-12-23): the integration tests of each that make no table, on
+# each account, and on Snowflake, where a test has a schema of its own, those that make one. The SQL of either is a
 # database's own, and until then their answers there were measured by hand alone.
 [junit_test(
     name = "values_%s_test" % cloud,
@@ -1265,6 +1265,9 @@ _CORE_LANES = {
             "testDigitsOfASecondInADocument",
             "testOffsetOfADateInADocument",
             "testOffsetOfADatePureDoesNotRead",
+            # BigQuery's cast takes no time without its second; Databricks numbers each refusal, which the other test
+            # compares word for word
+            "testOffsetOfADateToTheMinute" if cloud == "databricks" else "testTheWordNullIsNoDate",
         ]
     ]),
     tags = [
