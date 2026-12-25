@@ -346,4 +346,73 @@ class JsonM2MIntegrationTest {
     private static void assertRaises(String words, String answer) {
         assertTrue(answer.contains(words), answer);
     }
+
+    /** The objects of {@code m::P}, its properties {@code target} and their {@code lines} mapped from {@code m::S}, whose
+     *  class and supertypes {@code classes} declare, over {@code document}: through the set a declared runtime's
+     *  document makes and through the frame a second runtime's is read by, which agree. */
+    private String inherited(String classes, String target, String lines, String document) {
+        String model = """
+                ###Pure
+                Enum m::Kind { OLD, NEW }
+                Class m::S { id: String[1]; }
+                Class m::P { id: String[1]; }
+                ###Mapping
+                Mapping m::M ( *m::P: Pure { ~src m::S id: $src.id } )
+                ###Relational
+                Database m::DB ( )
+                ###Connection
+                RelationalDatabaseConnection m::C { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                JsonModelConnection m::Second { class: m::S; url: 'data:application/json,[2]'; }
+                ###Runtime
+                Runtime m::RT { mappings: [ m::M ]; connections: [ m::DB: [ env: m::C ], ModelStore: [ json: #{ JsonModelConnection { class: m::S; url: 'data:application/json,[1]'; } }# ] ]; }
+                Runtime m::Beside { mappings: [ m::M ]; connections: [ m::DB: [ env: m::C ], ModelStore: [ json: m::Second ] ]; }
+                """.replace("Class m::S { id: String[1]; }", classes).replace("m::P { id: String[1]; }", "m::P { " + target + " }")
+                .replace("id: $src.id", lines);
+        String tree = "(#{ m::P { " + lines.replaceAll(": [^,]*", "") + " } }#)";
+        String query = "m::P.all()->graphFetch" + tree + "->serialize" + tree;
+        String first = Lean.run(model.replace("[1]'", document + "'").replace("[2]'", "[]'"), query, "m::RT", connection).json();
+        assertEquals(first, Lean.run(model.replace("[2]'", document + "'").replace("[1]'", "[]'"), query, "m::Beside",
+                connection).json());
+        return first.replace(" ", "");
+    }
+
+    @Test
+    @DisplayName("what the source class inherits is read from its record as its own properties are")
+    void testInheritedPropertiesOfTheSourceClass() {
+        String classes = """
+                Class m::Top { id: String[1]; kind: m::Kind[0..1]; day: StrictDate[0..1]; }
+                Class m::Mid extends m::Top { name: String[0..1]; both() { $this.id + $this.name->toOne() }: String[1]; }
+                Class m::S extends m::Mid { n: Integer[1]; }
+                """;
+        assertEquals("[{\"id\":\"a\",\"kind\":\"NEW\",\"day\":\"2020-01-02\",\"name\":\"Ann\",\"both\":\"aAnn\",\"n\":3}]",
+                inherited(classes, "id: String[1]; kind: m::Kind[0..1]; day: StrictDate[0..1]; name: String[0..1]; both: String[1]; n: Integer[1];",
+                        "id: $src.id, kind: $src.kind, day: $src.day, name: $src.name, both: $src.both(), n: $src.n",
+                        "[{\"id\":\"a\",\"kind\":\"NEW\",\"day\":\"2020-01-02\",\"name\":\"Ann\",\"n\":3}]"));
+        assertEquals("[{\"kind\":null,\"name\":null}]", inherited(classes, "kind: m::Kind[0..1]; name: String[0..1];",
+                "kind: $src.kind, name: $src.name", "[{\"id\":\"b\",\"n\":4}]"));
+    }
+
+    @Test
+    @DisplayName("a class that declares no property of its own is read by what it inherits, from each supertype")
+    void testSourceClassOfInheritedPropertiesAlone() {
+        assertEquals("[{\"l\":\"L\",\"r\":\"R\"}]", inherited("""
+                Class m::Left { l: String[0..1]; }
+                Class m::Right { r: String[0..1]; }
+                Class m::S extends m::Left, m::Right { }
+                """, "l: String[0..1]; r: String[0..1];", "l: $src.l, r: $src.r", "[{\"l\":\"L\",\"r\":\"R\"}]"));
+    }
+
+    @Test
+    @DisplayName("a property declared again is the subclass's, and supertypes that disagree about one leave the others read")
+    void testPropertyDeclaredTwiceAboveTheSourceClass() {
+        assertEquals("[{\"x\":7}]", inherited("""
+                Class m::Top { x: Number[0..1]; }
+                Class m::S extends m::Top { x: Integer[0..1]; }
+                """, "x: Integer[0..1];", "x: $src.x", "[{\"x\":7}]"));
+        assertEquals("[{\"l\":\"L\",\"y\":\"Y\"}]", inherited("""
+                Class m::Left { x: String[0..1]; l: String[0..1]; }
+                Class m::Right { x: Integer[0..1]; }
+                Class m::S extends m::Left, m::Right { y: String[0..1]; }
+                """, "l: String[0..1]; y: String[0..1];", "l: $src.l, y: $src.y", "[{\"x\":\"s\",\"l\":\"L\",\"y\":\"Y\"}]"));
+    }
 }

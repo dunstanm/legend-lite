@@ -98,19 +98,24 @@ public final class IngestTopics {
     }
 
     /** Whether {@code ingest}'s datasets are files delivered to it: a {@code Snapshot} in a file format, no schedule
-     *  (a pull's), each dataset's columns written out (the ingest is the contract, §4). */
-    public static boolean receivesFiles(IngestDefinition ingest) {
+     *  (a pull's), each dataset's columns written out (the ingest is the contract, §4). A materialized view beside
+     *  them is no delivery, and is passed by. */
+    public static boolean receivesFiles(ModelContext ctx, IngestDefinition ingest) {
         Protocol.PIngestReadMode read = ingest.ingest().readMode();
         return read != null && read.kind().equals("Snapshot") && read.format() != null && ingest.ingest().schedule() == null
-                && ingest.ingest().datasets().stream().allMatch(d -> d.source() instanceof Protocol.PIngestColumns);
+                && ingest.ingest().datasets().stream().filter(d -> !ctx.isView(d)).allMatch(d -> d.source()
+                        instanceof Protocol.PIngestColumns);
     }
 
     /** The files {@code ingest}'s datasets are delivered as, in its order: none when it receives none. */
     public static List<DeliveredFile> filesOf(ModelContext ctx, IngestDefinition ingest) {
         List<DeliveredFile> out = new ArrayList<>();
-        if (receivesFiles(ingest)) {
+        if (receivesFiles(ctx, ingest)) {
             Protocol.PIngestReadMode read = java.util.Objects.requireNonNull(ingest.ingest().readMode());
             for (Protocol.PIngestDataset d : ingest.ingest().datasets()) {
+                if (ctx.isView(d)) {
+                    continue;
+                }
                 Topic t = topic(ctx, ingest, d);
                 out.add(new DeliveredFile(d.name(), ingest.qualifiedName(), java.util.Objects.requireNonNull(read.formatType()),
                         t.columns(), t.key(), read.deleteIndicator()));
@@ -131,7 +136,9 @@ public final class IngestTopics {
         List<Topic> topics = new ArrayList<>();
         if (readsTopics(ingest)) {
             for (Protocol.PIngestDataset d : ingest.ingest().datasets()) {
-                topics.add(topic(ctx, ingest, d));
+                if (!ctx.isView(d)) {
+                    topics.add(topic(ctx, ingest, d));
+                }
             }
         }
         return topics;

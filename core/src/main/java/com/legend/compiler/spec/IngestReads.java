@@ -28,6 +28,7 @@ import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.LakehouseFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.error.TypeInferenceException;
 import com.legend.model.DatabaseDefinition;
@@ -59,12 +60,12 @@ final class IngestReads {
     private IngestReads() {
     }
 
-    /** {@code read} typed as a read of its dataset's table, in the schema the ingest's dataset group names, or of the
-     *  record of its batches; an ingest or a dataset the model does not have, and what lite does not read of a dataset
-     *  yet, refused by name. */
-    static TypedSpec read(Typer t, IngestAccessor read, Env env) {
+    /** {@code read} as the read of its dataset's table that it is typed from, in the schema the ingest's dataset group
+     *  names; an ingest or a dataset the model does not have, and what lite does not read of a dataset yet, refused by
+     *  name. */
+    static AppliedFunction table(ModelContext model, IngestAccessor read) {
         String written = PureComposer.valueSpecification(read, PureComposer.Style.STANDARD);
-        IngestDefinition ingest = t.model().findIngest(read.ingest()).orElseThrow(() -> new TypeInferenceException(
+        IngestDefinition ingest = model.findIngest(read.ingest()).orElseThrow(() -> new TypeInferenceException(
                 written + " reads the ingest " + read.ingest() + ", which the model does not declare"));
         List<String> datasets = ingest.ingest().datasets().stream().map(d -> d.name()).toList();
         if (!datasets.contains(read.dataset())) {
@@ -73,19 +74,27 @@ final class IngestReads {
         }
         IngestAccessor.Qualifier of = read.qualifier();
         if (of == IngestAccessor.Qualifier.INCOMING || of == IngestAccessor.Qualifier.INCOMING_MILESTONED) {
-            throw new NotImplementedException(written + " reads the rows a batch brings to a materialized view, and lite"
-                    + " makes none yet: the dataset's rows are read without '|" + of.word() + "'");
+            throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, written
+                    + " reads the batches an incremental materialized view has not read yet, and lite lands no view"
+                    + " yet: the dataset's rows are read without '|" + of.word() + "'");
         }
         String group = ingest.ingest().datasetGroup();
-        TypedSpec rows = TableReferenceChecker.check(t, Calls.tableReference(read.ingest(),
-                group == null ? read.dataset() : group + "." + read.dataset(), read.pos()), env);
+        return Calls.tableReference(read.ingest(), group == null ? read.dataset() : group + "." + read.dataset(),
+                read.pos());
+    }
+
+    /** What {@code read} reads of its dataset, {@code rows} the read of the dataset's table: the rows, or the record of
+     *  its batches. */
+    static TypedSpec of(ModelContext model, IngestAccessor read, TypedSpec rows) {
         // legend-studio types a dataset's milestoned rows as its rows, and lite keeps one table a dataset
-        return of == IngestAccessor.Qualifier.METADATA ? batchRecords(t, ingest, (TypedTableReference) rows) : rows;
+        return read.qualifier() == IngestAccessor.Qualifier.METADATA ? batchRecords(model,
+                model.findIngest(read.ingest()).orElseThrow(), read.dataset(), (TypedTableReference) rows) : rows;
     }
 
     /** The rows of the record of batches that are of {@code rows}' dataset: every column of the record, none of them
      *  sure to hold a value, as legend-studio types them. */
-    private static TypedSpec batchRecords(Typer t, IngestDefinition ingest, TypedTableReference rows) {
+    private static TypedSpec batchRecords(ModelContext model, IngestDefinition ingest, String dataset,
+            TypedTableReference rows) {
         DatabaseDefinition.TableDefinition record = IngestDefinition.BATCH_RECORDS;
         TypedTable typed = StoreCompiler.table(new DatabaseDefinition.TableDefinition(record.name(), record.columns()
                 .stream().map(c -> new DatabaseDefinition.ColumnDefinition(c.name(), c.dataType(), false, false))
@@ -95,8 +104,6 @@ final class IngestReads {
                 : group + "." + record.name(), new ExprType(new Type.GenericType(PlatformTypes.RELATION_STORE_ACCESSOR,
                         List.of(typed.rows())), rows.info().multiplicity()), true, null, typed.quotedColumns(), false,
                 typed.storedTypes(), false, rows.quotedSchema(), List.of(), rows.connectedStore(), rows.table());
-        ModelContext model = t.model();
-        String dataset = model.findOwnTableDefinition(ingest.qualifiedName(), rows.table()).orElseThrow().name();
         TypedVariable r = new TypedVariable("r", ExprType.one(typed.rows()));
         return filter(table, typed.rows(), new TypedNativeCall(CallNodes.platformFunction(model,
                 Pure.AND__BOOLEAN_1__BOOLEAN_1), List.of(recorded(model, r, IngestDefinition.RECORDED_INGEST,
@@ -164,8 +171,9 @@ final class IngestReads {
     static TypedSpec forVector(Typer t, AppliedFunction af, Env env) {
         Application a = t.checkGeneric(af, env);
         if (!(a.args().get(1) instanceof TypedCString written)) {
-            throw new NotImplementedException("forVectorJSON reads the batches where they are written, a string in the"
-                    + " query: a vector that is worked out, or held in a variable, is not read yet");
+            throw new NotImplementedException(LakehouseFeature.READING_THE_PAST, "forVectorJSON reads the batches where"
+                    + " they are written, a string in the query: a vector that is worked out, or held in a variable, is"
+                    + " not read yet");
         }
         Map<String, Long> batches = vector(written.value());
         ModelContext model = t.model();
@@ -239,9 +247,9 @@ final class IngestReads {
 
     /** The refusal of {@code what}, which a read as of a batch does not see into. */
     private static NotImplementedException unreached(String what) {
-        return new NotImplementedException("forVectorJSON reads each dataset as it was at a batch where the read is written"
-                + " in its relation, #I{ingest.DATASET}#: " + what + ": apply forVectorJSON to the dataset's read itself,"
-                + " and write the rest after it");
+        return new NotImplementedException(LakehouseFeature.READING_THE_PAST, "forVectorJSON reads each dataset as it"
+                + " was at a batch where the read is written in its relation, #I{ingest.DATASET}#: " + what
+                + ": apply forVectorJSON to the dataset's read itself, and write the rest after it");
     }
 
     private static TypedSpec reached(ModelContext model, TypedSpec n, BatchOf batch) {
@@ -264,16 +272,16 @@ final class IngestReads {
             throw new TypeInferenceException("forVectorJSON's relation reads " + name + ", which is a dataset's history"
                     + " already: a read is as of one batch, and the record of a dataset's batches is not read as of one");
         }
-        IngestDefinition ingest = model.findTableOwner(table.store(), table.table()).flatMap(model::findIngest)
+        // the store that has the name, a materialized view found where a table of its ingest would be
+        IngestDefinition ingest = model.findDatasetOwner(table.store(), table.table()).flatMap(model::findIngest)
                 .orElse(null);
+        Protocol.PIngestDataset declared = ingest == null ? null : ingest.dataset(table.table()).orElse(null);
         Type.RelationType row = Type.relationSchema(table.info().type());
-        if (ingest == null || row == null || table.call()) {
+        if (ingest == null || declared == null || row == null || table.call()) {
             throw new TypeInferenceException("forVectorJSON's relation reads " + name + ", which no ingest makes: it has"
                     + " no batches to be read as of");
         }
-        String dataset = model.findOwnTableDefinition(ingest.qualifiedName(), table.table()).orElseThrow().name();
-        Protocol.PIngestDataset declared = ingest.ingest().datasets().stream().filter(d -> d.name().equals(dataset))
-                .findFirst().orElseThrow();
+        String dataset = declared.name();
         TypedSpec at = batch.of(ingest.qualifiedName());
         if ("batch_milestoned".equals(ingest.writeModeOf(declared))) {
             return open(filter(table.readingHistoryOf(table.table()), row, current(model, row, at)), row);

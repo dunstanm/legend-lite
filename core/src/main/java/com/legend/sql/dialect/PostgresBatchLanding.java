@@ -69,8 +69,8 @@ final class PostgresBatchLanding extends LandingInSteps {
     }
 
     @Override
-    public boolean readsParquet() {
-        return false;
+    public @Nullable String noParquet() {
+        return "which a Postgres database's own reader does not read";
     }
 
     /** {@inheritDoc} Its {@code COPY} leaves out one, until version 18. */

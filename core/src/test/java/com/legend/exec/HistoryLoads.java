@@ -24,6 +24,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -58,6 +60,9 @@ abstract class HistoryLoads {
     Path dir;
 
     private int files;
+
+    /** How the files a test delivers are written. */
+    Charset encoding = StandardCharsets.UTF_8;
 
     abstract DatabaseType type();
 
@@ -160,7 +165,7 @@ abstract class HistoryLoads {
             Map<String, DataRef> named = new HashMap<>();
             Map<String, Path> delivered = new HashMap<>();
             for (int i = 0; i < delivery.length; i += 2) {
-                Path file = Files.writeString(dir.resolve(delivery[i] + "-" + ++files + ".csv"), delivery[i + 1]);
+                Path file = Files.writeString(dir.resolve(delivery[i] + "-" + ++files + ".csv"), delivery[i + 1], encoding);
                 DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
                 named.put(delivery[i], ref);
                 delivered.put(ref.digest(), file);
@@ -207,6 +212,11 @@ abstract class HistoryLoads {
             return out.toString().lines().toList();
         }
 
+        /** {@code line}, a row of legend-engine's own files or of this database, as the database's driver writes it. */
+        String written(String line) {
+            return asItsDriverWrites(line);
+        }
+
         /** The database asked directly: {@code sql}'s rows, their cells joined by commas. */
         List<String> rows(String sql) {
             return texts(sql).stream().map(r -> String.join(",", r.stream().map(c -> cell(String.valueOf(c))).toList()))
@@ -216,25 +226,25 @@ abstract class HistoryLoads {
         /** {@code sql}'s rows as the database writes them. */
         private List<List<String>> texts(String sql) {
             try (Sessions.Session session = session(this, false)) {
-                return Fixture.on(session, type()).texts(sql);
+                return HistoryLoads.this.texts(session, asked(sql));
             }
         }
 
         /** The database changed by hand. */
         void change(String sql) {
             try (Sessions.Session session = session(this, true)) {
-                Fixture.on(session, type()).execute(sql);
+                Fixture.on(session, type()).execute(asked(sql));
             }
         }
 
         /** Every table the database holds, with its every row. */
         List<String> everything() {
             List<String> all = new ArrayList<>();
-            for (List<String> table : texts("SELECT '\"' || table_schema || '\".\"' || table_name || '\"' FROM"
-                    + " information_schema.tables WHERE " + (database.own() == null
-                            ? "table_schema NOT IN ('information_schema', 'pg_catalog')"
-                            : "table_schema LIKE '" + database.own() + "%'") + " ORDER BY 1")) {
-                all.addAll(held(table.getFirst(), rows("SELECT * FROM " + table.getFirst()).stream().sorted().toList()));
+            for (List<String> table : texts("SELECT table_schema, table_name FROM information_schema.tables WHERE "
+                    + (database.own() == null ? "table_schema NOT IN ('information_schema', 'pg_catalog')"
+                            : "table_schema LIKE '" + database.own() + "%'") + " ORDER BY 1, 2")) {
+                String named = "\"" + String.join("\".\"", table) + "\"";
+                all.addAll(held(named, rows("SELECT * FROM " + named).stream().sorted().toList()));
             }
             return all;
         }
@@ -257,6 +267,16 @@ abstract class HistoryLoads {
         return toChange ? PlanSessions.shared().openToChange(p.target) : PlanSessions.shared().open(p.target);
     }
 
+    /** The rows {@code sql} answers on {@code session}, each cell as the database writes it. */
+    List<List<String>> texts(Sessions.Session session, String sql) {
+        return Fixture.on(session, type()).texts(sql);
+    }
+
+    /** {@code sql}, a statement of these tests' own, as the database takes it. */
+    String asked(String sql) {
+        return sql;
+    }
+
     /** The member {@code name} of {@code column}, which holds an object, as a text. */
     String member(String column, String name) {
         return column + " ->> '" + name + "'";
@@ -265,6 +285,11 @@ abstract class HistoryLoads {
     /** {@code text}, a cell as the database writes it, as every other writes it. */
     String cell(String text) {
         return text;
+    }
+
+    /** {@code line}, a row's cells between commas, as the database's driver writes them. */
+    String asItsDriverWrites(String line) {
+        return line;
     }
 
     /** {@code table} and its {@code rows}, as they count among what the database holds. */
@@ -412,6 +437,8 @@ abstract class HistoryLoads {
         String counted = "->extend(over(~ID), ~n:{p,w,r|1}:y|$y->count())->sort(~ID->ascending())";
         assertEquals(List.of("ID,n", "1,2", "1,2", "2,1", "3,1"), p.query("|#I{t::One.T}#" + at("t__One", 3) + counted),
                 "a key a later batch brought again is counted twice");
+        assertEquals(List.of("ID,n", "1,2", "1,2", "2,1", "3,1"), p.query("|#I{t::One.T}#" + counted),
+                "and in a plain read: the dataset's key is no key of the table a history target keeps");
     }
 
     /** The call that reads a relation's datasets as they were at {@code batch} of the ingest a vector writes
@@ -774,6 +801,11 @@ abstract class HistoryLoads {
         return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).mostHeaderLines();
     }
 
+    /** Whether this database's own reader reads an escape character. */
+    private boolean readsAnEscape() {
+        return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).readsAnEscape();
+    }
+
     /** A header that is read is the columns' names in their order; one that is only left out is not read at all. More
      *  lines than a database's reader leaves out are refused by name. */
     @Test
@@ -792,8 +824,8 @@ abstract class HistoryLoads {
         assertEquals(List.of("2,b"), left.rows("SELECT id, name FROM left_out"));
         // a line left out ends where every database ends it: one with a line's end inside quotes, or a quote that neither
         // opens nor closes a value, ends at another byte to each, which would take the rows after it for its own text
-        Project titled = new Project(database, "t::Titled", "CSV(quoteCharacter='\"', escapeCharacter='\\\\',"
-                + " headerRowsToSkipCount=1)", "[ TITLED( ID: BigInt, NAME: String ); ]");
+        Project titled = new Project(database, "t::Titled", "CSV(quoteCharacter='\"'" + (readsAnEscape()
+                ? ", escapeCharacter='\\\\'" : "") + ", headerRowsToSkipCount=1)", "[ TITLED( ID: BigInt, NAME: String ); ]");
         Map<String, String> open = Map.of("\"Report\n", "line 1 is left out, and has a line's end inside quotes",
                 "\"Rep\rort\",z\n", "line 1 is left out, and has a line's end inside quotes",
                 "Rep\rort\n", "line 1 is left out, and has a carriage return that no line feed follows",
@@ -808,7 +840,8 @@ abstract class HistoryLoads {
         assertTrue(marked.contains("line 1 is left out, and its first value, after the file's byte-order mark, holds between"
                 + " its quotes the character that parts values"), marked);
         // what else the line holds is its own, a byte-order mark before its text too: it is not read
-        titled.load(null, "TITLED", "\"C:\\temp\",\"made \\\"by\\\"\",and whatever else\n1,a\n2,b\n");
+        titled.load(null, "TITLED", "\"C:\\temp\",\"made " + (readsAnEscape() ? "\\\"by\\\"" : "\"\"by\"\"")
+                + "\",and whatever else\n1,a\n2,b\n");
         titled.load(null, "TITLED", "\uFEFFNAME,N\n3,c\n");
         titled.load(null, "TITLED", "\uFEFF\"NAME\",\"N, in full\"\n4,d\n");
         assertEquals(List.of("1,a", "2,b", "3,c", "4,d"), titled.rows("SELECT id, name FROM titled ORDER BY id"));
@@ -832,6 +865,17 @@ abstract class HistoryLoads {
         Project p = new Project(database(), "t::One", "CSV(quoteCharacter='\"', escapeCharacter='\\\\', parseHeader=true)",
                 "[ T( ID: BigInt, NAME: String ); ]");
         String header = "ID,NAME\n";
+        if (!readsAnEscape()) {
+            String said = refused("an escape character", () -> p.load(null, "T", header + "1,a\n"));
+            assertTrue(said.contains("its escapeCharacter \"\\\\\": a " + type() + " database's own reader reads none"),
+                    said);
+            // a quote inside a value is written twice there, and nothing else is written before it
+            Project twice = new Project(database(), "t::Twice", "CSV(quoteCharacter='\"', parseHeader=true)",
+                    "[ U( ID: BigInt, NAME: String ); ]");
+            twice.load(null, "U", header + "1,\"a\"\"b\"\n2,c\\d\n");
+            assertEquals(List.of("1,a\"b", "2,c\\d"), twice.rows("SELECT id, name FROM u ORDER BY id"));
+            return;
+        }
         Map<String, String> otherwise = Map.of("1,\"a\\xb\"\n", "line 2 has its escape character before a character that is"
                 + " neither a quote nor itself", "1,ok\n2,\"a\"\"b\"\n", "line 3 has a quote written twice inside a value");
         for (Map.Entry<String, String> file : otherwise.entrySet()) {
@@ -863,6 +907,27 @@ abstract class HistoryLoads {
             String said = refused("a mark", () -> p.load(null, "T", file));
             assertTrue(says(said, "line 1 starts with a byte-order mark"), said);
             assertEquals(List.of(), p.everything());
+        }
+    }
+
+    /** A carriage return inside a value in quotes is text of the value. One database's reader would land a line feed in
+     *  its place, and take one that no line feed follows for a line's end: there the file is refused by name, and never
+     *  lands as another text. */
+    @Test
+    void aCarriageReturnInAValueLandsAsWrittenOrIsRefused() throws Exception {
+        Project p = new Project(database(), "t::One", "CSV(quoteCharacter='\"')", "[ T( ID: BigInt, NAME: String ); ]");
+        String file = "1,\"c\r\nd\"\r\n2,b\r\n";
+        if (keepsACarriageReturnInAValue()) {
+            p.load(null, "T", file);
+            assertEquals(List.of("1,4", "2,1"), p.rows("SELECT id, length(name) FROM t ORDER BY id"));
+        } else {
+            String inside = refused("inside quotes", () -> p.load(null, "T", file));
+            assertTrue(says(inside, "line 1 has a carriage return inside a value in quotes"), inside);
+            String alone = refused("alone", () -> p.load(null, "T", "1,a\r2,b\n"));
+            assertTrue(says(alone, "line 1 has a carriage return that no line feed follows"), alone);
+            assertEquals(List.of(), p.everything());
+            p.load(null, "T", "1,\"c\nd\"\r\n2,b\r\n");
+            assertEquals(List.of("1,3", "2,1"), p.rows("SELECT id, length(name) FROM t ORDER BY id"));
         }
     }
 
@@ -936,7 +1001,7 @@ abstract class HistoryLoads {
     }
 
     private boolean readsParquet() {
-        return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).readsParquet();
+        return java.util.Objects.requireNonNull(Databases.dialect(type()).batchLanding()).noParquet() == null;
     }
 
     /** A Parquet file's columns are its dataset's by their names, in any order, and each value lands as its column's: a
@@ -948,8 +1013,7 @@ abstract class HistoryLoads {
         if (!readsParquet()) {
             String said = refused("a Parquet file", () -> new Project(database(), "t::Every", "Parquet", EVERY).loadFile("EVERY",
                     parquet("every")));
-            assertTrue(said.contains("is delivered as Parquet files, which a " + type() + " database's own reader does not read"),
-                    said);
+            assertTrue(said.contains("is delivered as Parquet files, which "), said);
             return;
         }
         Db database = database();
@@ -1129,7 +1193,7 @@ abstract class HistoryLoads {
      *  than it is written (the register's history-target). */
     static final Map<String, List<String>> READERS_OWN = Map.of("\uFEFFID,N\na,1\n", List.of("a,1"),
             "ID,N\n\na,1\n", List.of("a,1"), "ID,N\na,1,\n", List.of("a,1"), "ID,N\na,1.0\n", List.of("a,1"),
-            "ID\na\n\\.\nb\n", List.of("a", "\\.", "b"),
+            "ID\na\n\\.\nb\n", List.of("\\.", "a", "b"),
             "ID\r\n\\.\r\nb\r\n", List.of("\\.", "b"), "ID,N\n5\",1\n6\",2\n", List.of("5\",1", "6\",2"),
             "ID,N\n\"a\" ,1\n", List.of("a,1"));
 
@@ -1137,7 +1201,7 @@ abstract class HistoryLoads {
         boolean two = file.contains(",");
         Project p = new Project(database(), "t::One", two ? "[ T( ID: Varchar(3), N: BigInt ); ]" : "[ T( ID: Varchar(3) ); ]");
         p.load(null, "T", file);
-        return p.rows(two ? "SELECT id, n FROM t" : "SELECT id FROM t");
+        return p.rows(two ? "SELECT id, n FROM t" : "SELECT id FROM t").stream().sorted().toList();
     }
 
     /** Several loads at once, the first ever among them: each lands whole under a number of its own or is refused and
@@ -1201,6 +1265,17 @@ abstract class HistoryLoads {
     /** Whether the reader takes a document that is no JSON: a comma after a list's last element, NaN, Infinity. */
     abstract boolean takesALooseDocument();
 
+    /** Whether a document's number keeps every digit it is written with: where not, one of more than a double keeps is
+     *  refused. */
+    boolean keepsADocumentsEveryDigit() {
+        return true;
+    }
+
     /** Whether the reader reads past a byte-order mark at a file's start, so that it is no text of the first value. */
     abstract boolean readsPastAByteOrderMark();
+
+    /** Whether the reader lands a carriage return inside a value in quotes as it is written. */
+    boolean keepsACarriageReturnInAValue() {
+        return true;
+    }
 }

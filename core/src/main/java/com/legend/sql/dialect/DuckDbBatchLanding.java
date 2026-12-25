@@ -51,8 +51,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
     }
 
     @Override
-    public boolean readsParquet() {
-        return true;
+    public @Nullable String noParquet() {
+        return null;
     }
 
     @Override

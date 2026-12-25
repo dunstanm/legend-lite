@@ -220,6 +220,11 @@ public final class PeRatchets {
                     + " day): the class, the mapping and the runtime a test reads its history by, over a database that"
                     + " includes the ingest of HistoryLoads's template, its connection a %s the test fills; lite's own"
                     + " declared grammar (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/planner/DeploymentPlannerTest.java 5 -> 6 (2026-12-24, PR #561, a"
+                    + " count by an append-only dataset's key on any connection to a history target's database): the"
+                    + " text of a second connection to that database, a piece of a string the test ends with each"
+                    + " case's own settings, which no parser reads alone; the runtime the test reads by is counted with"
+                    + " the matched",
             "own_corpus.rejected:src/test/java/com/legend/server/LoadCommandTest.java 0 -> 2, a new test file (2026-12-22,"
                     + " the load command, step 2 of docs/designs/2026-12-22-lakehouse-end-to-end.md, signed by the user"
                     + " that day): its model's two files, a ###Lakehouse ingest and the Deployments that land it, lite's"
@@ -254,6 +259,12 @@ public final class PeRatchets {
                     + " (2026-12-24, step 5 of docs/designs/2026-12-23-parity-program.md, signed by the user 2026-12-23): it"
                     + " writes legend-engine's mapping feature tests as SemiStructuredTests writes the others; one piece is"
                     + " in both files, and the sweep counts it in the first",
+            "own_corpus.rejected:src/test/java/com/legend/parser/MaterializedViewTest.java 0 -> 1, a new test file"
+                    + " (2026-12-24, the first pull request of step 2 of"
+                    + " docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user that day): its"
+                    + " stores, a database that includes the ###Lakehouse ingests its views are in and read, lite's own"
+                    + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
+                    + " LITE-DESIGN-lakehouse; OwnDialectCensusTest's extension host)",
             "own_corpus.rejected:src/test/java/com/legend/integration/TableIsOneValueTest.java 0 -> 1 (2026-12-24, PR"
                     + " #525's review): its one generic function, nd::pick<T>, a piece of its own beside the model."
                     + " legend-pure declares its own functions with type parameters (first<T>, head<T>) and lite reads"
