@@ -193,7 +193,7 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
     { arity: 1, emptySlot: -1, template: 'the request %1$s has landed with other batch attributes, and a batch\'s record is never changed: a delivery that is new needs an id of its own (--request)', slots: [], shape: 'TEMPLATE' },
   ],
   BARRIER_DOES_NOT_HOLD: [
-    { arity: 2, emptySlot: -1, template: 'the views of %1$s wait, and none is refreshed: their barrier does not hold over %2$s (--ignore-barrier refreshes them all the same)', slots: [], shape: 'TEMPLATE' },
+    { arity: 2, emptySlot: -1, template: 'the views of %1$s wait, and none is refreshed: their barrier does not hold over the last batches of %2$s (--ignore-barrier refreshes them all the same)', slots: [], shape: 'TEMPLATE' },
   ],
   SNAPSHOT_EMPTY: [
     { arity: 1, emptySlot: -1, template: 'the snapshot of %1$s is empty: say that it may be (--may-be-empty %1$s)', slots: [], shape: 'TEMPLATE' },
