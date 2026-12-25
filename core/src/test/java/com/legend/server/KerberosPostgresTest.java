@@ -4,6 +4,7 @@
 package com.legend.server;
 
 import com.legend.json.Json;
+import com.legend.testing.EmbeddedKerberosPostgres;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -17,9 +18,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -46,7 +44,7 @@ class KerberosPostgresTest {
     /** Every ticket sent. */
     private static final List<String> TICKETS = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-    private static KerberosRealm realm;
+    private static EmbeddedKerberosPostgres realm;
     private static Served.Carried lite;
     private static HttpClient client;
     private static Subject alice;
@@ -54,24 +52,22 @@ class KerberosPostgresTest {
 
     @BeforeAll
     static void aCompany() throws Exception {
-        realm = new KerberosRealm(Path.of(System.getenv("TEST_TMPDIR")));
-        try (Connection c = realm.administrator(); Statement s = c.createStatement()) {
-            String reader = "COALESCE(NULLIF(current_setting('role'), 'none'), session_user)";
-            s.execute("CREATE ROLE alice LOGIN; CREATE ROLE bob LOGIN;"
-                    + " CREATE TABLE deals (owner text, item text); INSERT INTO deals VALUES ('alice', 'a1'), ('alice', 'a2'),"
-                    + " ('bob', 'b1');"
-                    + " CREATE TABLE policed AS SELECT * FROM deals; ALTER TABLE policed ENABLE ROW LEVEL SECURITY;"
-                    + " CREATE POLICY own ON policed USING (owner = current_user);"
-                    + " CREATE TABLE kept (owner text, item text);"
-                    + " CREATE VIEW slow AS SELECT p.* FROM pg_sleep(11), deals p WHERE owner = 'alice';"
-                    + " CREATE VIEW viewed WITH (security_barrier) AS SELECT * FROM deals WHERE owner = " + reader + ";"
-                    + " CREATE FUNCTION theirs() RETURNS SETOF deals LANGUAGE sql SECURITY DEFINER AS $$ SELECT * FROM deals"
-                    + " WHERE owner = " + reader + " $$; CREATE VIEW called AS SELECT * FROM theirs();"
-                    + " GRANT SELECT ON deals, policed, viewed, called, slow TO alice, bob;"
-                    + " GRANT SELECT, INSERT ON kept TO alice, bob");
-        }
-        alice = KerberosRealm.signIn("alice");
-        bob = KerberosRealm.signIn("bob");
+        realm = new EmbeddedKerberosPostgres(Path.of(System.getenv("TEST_TMPDIR")));
+        String reader = "COALESCE(NULLIF(current_setting('role'), 'none'), session_user)";
+        realm.change("CREATE ROLE alice LOGIN", "CREATE ROLE bob LOGIN",
+                "CREATE TABLE deals (owner text, item text)",
+                "INSERT INTO deals VALUES ('alice', 'a1'), ('alice', 'a2'), ('bob', 'b1')",
+                "CREATE TABLE policed AS SELECT * FROM deals", "ALTER TABLE policed ENABLE ROW LEVEL SECURITY",
+                "CREATE POLICY own ON policed USING (owner = current_user)",
+                "CREATE TABLE kept (owner text, item text)",
+                "CREATE VIEW slow AS SELECT p.* FROM pg_sleep(11), deals p WHERE owner = 'alice'",
+                "CREATE VIEW viewed WITH (security_barrier) AS SELECT * FROM deals WHERE owner = " + reader,
+                "CREATE FUNCTION theirs() RETURNS SETOF deals LANGUAGE sql SECURITY DEFINER AS $$ SELECT * FROM deals"
+                        + " WHERE owner = " + reader + " $$", "CREATE VIEW called AS SELECT * FROM theirs()",
+                "GRANT SELECT ON deals, policed, viewed, called, slow TO alice, bob",
+                "GRANT SELECT, INSERT ON kept TO alice, bob");
+        alice = EmbeddedKerberosPostgres.signIn("alice");
+        bob = EmbeddedKerberosPostgres.signIn("bob");
         lite = served(realm.keytab());
         client = HttpClient.newHttpClient();
         System.setOut(new PrintStream(SAID, true, StandardCharsets.UTF_8));
@@ -107,24 +103,38 @@ class KerberosPostgresTest {
     }
 
     private static String ticket(Subject person, String service, boolean handedOn) {
-        String ticket = KerberosRealm.ticket(person, service, handedOn);
+        String ticket = EmbeddedKerberosPostgres.ticket(person, service, handedOn);
         TICKETS.add(ticket);
         return ticket;
     }
 
-    private static final String SERVER = "type: Postgres; specification: Static { name: 'postgres'; host: 'localhost';"
-            + " port: PORT; }; auth: DelegatedKerberos;";
+    private static final String MODEL = """
+            ###Relational
+            Database t::DB
+            (
+              Table deals (owner VARCHAR(20), item VARCHAR(20))
+              Table policed (owner VARCHAR(20), item VARCHAR(20))
+              Table viewed (owner VARCHAR(20), item VARCHAR(20))
+              Table called (owner VARCHAR(20), item VARCHAR(20))
+              Table kept (owner VARCHAR(20), item VARCHAR(20))
+              Table slow (owner VARCHAR(20), item VARCHAR(20))
+            )
+            ###Connection
+            RelationalDatabaseConnection t::Conn
+            {
+              store: t::DB;
+              type: Postgres; specification: Static { name: 'postgres'; host: 'localhost'; port: 5432; }; auth: DelegatedKerberos;
+            }
+            ###Runtime
+            Runtime t::RT { mappings: []; connections: [ t::DB: [ db: t::Conn ] ]; }
+            """;
+
+    /** The model's connection, its words after the store. */
+    private static final String SERVER = MODEL.lines().filter(l -> l.contains("type: Postgres")).findFirst().orElseThrow();
 
     private static HttpRequest.Builder ask(Served.Carried server, String operation, String connection, String query) {
         Map<String, Object> request = new LinkedHashMap<>();
-        StringBuilder tables = new StringBuilder();
-        for (String table : List.of("deals", "policed", "viewed", "called", "kept", "slow")) {
-            tables.append(" Table ").append(table).append(" (owner VARCHAR(20), item VARCHAR(20))");
-        }
-        request.put("model", "###Relational\nDatabase t::DB (" + tables + " )\n###Connection\n"
-                + "RelationalDatabaseConnection t::Conn { store: t::DB; " + connection.replace("PORT",
-                        String.valueOf(realm.port)) + " }\n###Runtime\n"
-                + "Runtime t::RT { mappings: []; connections: [ t::DB: [ db: t::Conn ] ]; }\n");
+        request.put("model", MODEL.replace(SERVER, connection.replace("5432", String.valueOf(realm.port()))));
         request.put("query", Json.parse(com.legend.door.Parse.lambdaJson(query, false)));
         request.put("runtime", "t::RT");
         if (operation.equals("run")) {
@@ -169,17 +179,9 @@ class KerberosPostgresTest {
 
     private static void noSessionLeft() throws Exception {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        try (Connection c = realm.administrator(); Statement s = c.createStatement()) {
-            while (true) {
-                try (ResultSet r = s.executeQuery("SELECT count(*) FROM pg_stat_activity WHERE usename IN ('alice', 'bob')")) {
-                    r.next();
-                    if (r.getInt(1) == 0) {
-                        return;
-                    }
-                }
-                assertTrue(System.nanoTime() - end < 0, "a session is left");
-                Thread.sleep(20);
-            }
+        while (realm.sessions() > 0) {
+            assertTrue(System.nanoTime() - end < 0, "a session is left");
+            Thread.sleep(20);
         }
     }
 
@@ -245,7 +247,7 @@ class KerberosPostgresTest {
         refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", "Basic YWxpY2U6cHc="), "carried no Kerberos ticket");
         refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", "Negotiate bGV0IG1lIGlu"), "forged");
         refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", "Negotiate ???"), "forged");
-        refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", ticket(KerberosRealm.signIn("late"))), "ended");
+        refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", ticket(EmbeddedKerberosPostgres.signIn("late"))), "ended");
         refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", ticket(alice, "postgres", true)),
                 "for another service");
         refused(send(ask(lite, "run", SERVER, ASKED), "Authorization", ticket(alice, "HTTP", false)),
@@ -294,7 +296,7 @@ class KerberosPostgresTest {
             assertTrue(answer.body().contains("database \\\"" + name + "\\\" does not exist"), answer.body());
         }
         long before = opened();
-        HttpResponse<String> host = send(ask(lite, "run", SERVER.replace("'localhost'", "'localhost:" + realm.port
+        HttpResponse<String> host = send(ask(lite, "run", SERVER.replace("'localhost'", "'localhost:" + realm.port()
                 + "/postgres?user=bob&x='"), ASKED), "Authorization", ticket(alice));
         assertNotEquals(200, host.statusCode());
         assertTrue(host.body().contains("no host's name"), host.body());
@@ -302,13 +304,10 @@ class KerberosPostgresTest {
     }
 
     @Test
-    void anyOtherConnectionRunsAsItDid() throws Exception {
-        String duck = "type: DuckDB; specification: DuckDB { }; auth: Test;";
-        HttpResponse<String> answer = send(ask(lite, "run", duck, "|1 + 1"));
-        assertEquals(200, answer.statusCode(), answer.body());
-        HttpResponse<String> password = send(ask(lite, "run", SERVER.replace("DelegatedKerberos;",
+    void aConnectionWithAPasswordIsStillRefused() throws Exception {
+        HttpResponse<String> answer = send(ask(lite, "run", SERVER.replace("DelegatedKerberos;",
                 "UserNamePassword { userNameVaultReference: 'U'; passwordVaultReference: 'P'; };"), ASKED));
-        assertEquals(400, password.statusCode(), password.body());
-        assertTrue(password.body().contains("VaultUserNamePassword authentication is not implemented"), password.body());
+        assertEquals(400, answer.statusCode(), answer.body());
+        assertTrue(answer.body().contains("VaultUserNamePassword authentication is not implemented"), answer.body());
     }
 }

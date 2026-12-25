@@ -1,9 +1,8 @@
 // Copyright 2026 Legend Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package com.legend.server;
+package com.legend.testing;
 
-import com.legend.testing.Runfile;
 import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.identity.backend.MemoryIdentityBackend;
 import org.apache.kerby.kerberos.kerb.request.KdcClientRequest;
@@ -31,7 +30,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,7 @@ import java.util.regex.Pattern;
  * and a database, and that database: a Postgres that lets a person in by their ticket alone, and its own administrator
  * freely.
  */
-final class KerberosRealm implements AutoCloseable {
+public final class EmbeddedKerberosPostgres implements AutoCloseable {
 
     private static final String REALM = "LITE.TEST";
 
@@ -74,9 +75,9 @@ final class KerberosRealm implements AutoCloseable {
     private final Path dir;
     private final SimpleKdcServer kdc = new SimpleKdcServer();
     private final Process postgres;
-    final int port;
+    private final int port;
 
-    KerberosRealm(Path tmp) throws Exception {
+    public EmbeddedKerberosPostgres(Path tmp) throws Exception {
         dir = Files.createTempDirectory(tmp, "realm");
         int kdcPort = freePort();
         kdc.setWorkDir(Files.createDirectory(dir.resolve("kdc")).toFile());
@@ -116,7 +117,7 @@ final class KerberosRealm implements AutoCloseable {
     }
 
     /** The file of the server's own key. */
-    String keytab() {
+    public String keytab() {
         return dir.resolve("lite.keytab").toString();
     }
 
@@ -131,7 +132,7 @@ final class KerberosRealm implements AutoCloseable {
     }
 
     /** {@code person} signed in to the company, once a day. */
-    static Subject signIn(String person) throws Exception {
+    public static Subject signIn(String person) throws Exception {
         Configuration kerberos = new Configuration() {
             @Override
             public AppConfigurationEntry[] getAppConfigurationEntry(String name) {
@@ -153,7 +154,7 @@ final class KerberosRealm implements AutoCloseable {
     }
 
     /** The header {@code person}'s request carries for {@code service} on this machine, their ticket handed on or not. */
-    static String ticket(Subject person, String service, boolean handedOn) {
+    public static String ticket(Subject person, String service, boolean handedOn) {
         return Subject.callAs(person, () -> {
             GSSManager kerberos = GSSManager.getInstance();
             GSSContext context = kerberos.createContext(kerberos.createName(service + "@localhost",
@@ -168,13 +169,34 @@ final class KerberosRealm implements AutoCloseable {
         });
     }
 
-    /** The database's administrator, by the driver. */
-    Connection administrator() throws SQLException {
+    public int port() {
+        return port;
+    }
+
+    private Connection administrator() throws SQLException {
         return DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + port + "/postgres?user=postgres");
     }
 
+    /** {@code statements} run by the database's administrator: its people, its tables and what each may read. */
+    public void change(String... statements) throws SQLException {
+        try (Connection c = administrator(); Statement s = c.createStatement()) {
+            for (String statement : statements) {
+                s.execute(statement);
+            }
+        }
+    }
+
+    /** How many sessions the people have open. */
+    public int sessions() throws SQLException {
+        try (Connection c = administrator(); Statement s = c.createStatement(); ResultSet r = s.executeQuery(
+                "SELECT count(*) FROM pg_stat_activity WHERE usename IN ('alice', 'bob')")) {
+            r.next();
+            return r.getInt(1);
+        }
+    }
+
     /** What the database has written of who came to it. */
-    String log() throws Exception {
+    public String log() throws Exception {
         return Files.readString(dir.resolve("postgres.log"), StandardCharsets.UTF_8);
     }
 

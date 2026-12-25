@@ -44,18 +44,11 @@ public final class Caller implements AutoCloseable {
     }
 
     /** {@code work} done on this thread with the ticket they handed on, and no other: never the process's own. A
-     *  thread {@code work} starts has none. */
-    public <T> T with(Callable<T> work) throws Exception {
+     *  thread {@code work} starts has none. Its failure is the {@link CompletionException}'s cause. */
+    public <T> T with(Callable<T> work) {
         Subject subject = new Subject();
         subject.getPrivateCredentials().add(java.util.Objects.requireNonNull(ticket, "no ticket was handed on"));
-        try {
-            return Subject.callAs(subject, work);
-        } catch (CompletionException e) {
-            if (e.getCause() instanceof Exception failed) {
-                throw failed;
-            }
-            throw e;
-        }
+        return Subject.callAs(subject, work);
     }
 
     @Override

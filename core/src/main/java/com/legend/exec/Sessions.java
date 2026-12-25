@@ -880,10 +880,11 @@ public final class Sessions {
             return openedAt(made, settings);
         } catch (SQLException e) {
             throw RaisedErrors.connectionError(e);
-        } catch (RuntimeException e) {
+        } catch (java.util.concurrent.CompletionException e) {
+            if (e.getCause() instanceof SQLException refused) {
+                throw RaisedErrors.connectionError(refused);
+            }
             throw e;
-        } catch (Exception e) {
-            throw new IllegalStateException("a session opened as the caller", e);
         }
     }
 

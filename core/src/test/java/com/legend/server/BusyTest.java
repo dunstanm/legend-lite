@@ -84,6 +84,26 @@ final class BusyTest {
     }
 
     @Test
+    @DisplayName("a server that reads tickets (--kerberos-keytab) answers a request with none as before, on a database"
+            + " that asks for none")
+    void aRequestWithNoTicketRunsAsBefore(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path keytab = java.nio.file.Files.createFile(dir.resolve("lite.keytab"));
+        Served.Carried carried = Served.on(LegendHttpServer.LITE, LegendHttpServer.NO_SOURCES,
+                Transport.Listen.DEFAULT_STALL, Transport.Listen.DEFAULT_KEEP_ALIVE,
+                Transport.Limits.named(null, null, null, null, null), WAIT, keytab.toString());
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            carried.server().start();
+            HttpResponse<String> answer = client.send(post(carried), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, answer.statusCode(), answer.body());
+        } finally {
+            carried.server().stop();
+        }
+        IllegalArgumentException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> KerberosKey.in(dir.resolve("none").toString()));
+        assertTrue(refused.getMessage().contains("no such file"), refused.getMessage());
+    }
+
+    @Test
     @DisplayName("--busy-wait: a whole number of seconds from 0 to 3600, 30 where none is named")
     void theWaitBeforeBusyIsASetting() {
         assertEquals(Duration.ofSeconds(30), LegendHttpServer.busyWait(null));

@@ -788,7 +788,6 @@ legend_java_library(
             "src/test/java/com/legend/server/SilentNetworkPostgresTest.java",
             # a query run as the person who sent it is :kerberos_postgres_test's alone
             "src/test/java/com/legend/server/KerberosPostgresTest.java",
-            "src/test/java/com/legend/server/KerberosRealm.java",
             # exec's pool, Commons Pool's, on its own target
             "src/test/java/com/legend/exec/CommonsConnectionPoolTest.java",
             # every driver on a server that never answers: :driver_timeouts_test's alone, the drivers its own
@@ -1939,7 +1938,6 @@ junit_test(
     size = "medium",
     srcs = [
         "src/test/java/com/legend/server/KerberosPostgresTest.java",
-        "src/test/java/com/legend/server/KerberosRealm.java",
         "src/test/java/com/legend/server/Served.java",
     ],
     data = [
@@ -1948,29 +1946,12 @@ junit_test(
     ],
     jvm_flags = ["-Dkerberos.postgres.root=$(rlocationpath @kerberos_postgres//:pg/PG_ROOT)"],
     select = ["--select-class=com.legend.server.KerberosPostgresTest"],
-    runtime_deps = [
-        ":drivers",
-        "@kerb_admin//jar",
-        "@kerb_client//jar",
-        "@kerb_crypto//jar",
-        "@kerb_util//jar",
-        "@kerby_pkix//jar",
-        "@kerby_util//jar",
-        "@kerby_xdr//jar",
-        "@kerby_token_provider//jar",
-    ],
+    runtime_deps = [":drivers"],
     target_compatible_with = compatible_with(["linux_x86_64"]),
     deps = [
         ":core",
         ":jetty_transport",
-        "//testing",
-        "@kerb_common//jar",
-        "@kerb_core//jar",
-        "@kerb_identity//jar",
-        "@kerb_server//jar",
-        "@kerb_simplekdc//jar",
-        "@kerby_asn1//jar",
-        "@kerby_config//jar",
+        "//testing:kerberos_postgres",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
     visibility = ["//gates:__pkg__"],
