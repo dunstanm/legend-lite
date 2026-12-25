@@ -58,6 +58,12 @@ write("other-case-before", {"id": pa.array(["x", "y", "z"], pa.string()), **ever
 both = every()
 pq.write_table(pa.table(list(both.values()) + [pa.array([1, 2, 3], pa.int64())], names=list(both) + ["N"]),
                f"{out}/twice.parquet", compression="snappy")
+# a dataset's column's name twice, the second a structure's
+pq.write_table(pa.table(list(both.values()) + [pa.array([{"a": 1}, {"a": 2}, None], pa.struct([("a", pa.int64())]))],
+                        names=list(both) + ["N"]), f"{out}/twice-nested.parquet", compression="snappy")
+# a column whose name holds a comma and a space, and a column more whose name begins as another's does
+write("comma", {"ID": pa.array([1, 2], pa.int64()), "Last, First": pa.array([10, 20], pa.int64()),
+                "ID, x": pa.array([80, 90], pa.int64())})
 # a column whose name in another case is another column's: one reader names the second of the two n_1
 write("renamed", {"ID": pa.array([1, 2], pa.int64()), "N": pa.array([10, 20], pa.int64()),
                   "n": pa.array([80, 90], pa.int64())})

@@ -272,8 +272,9 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     @Test
     void aParquetColumnsNameTwiceIsItsReadersOwn() throws Exception {
         Db database = database();
-        assertEquals(List.of("3,2,9223372036854775807"), aColumnsNameTwice(database, 0, "Parquet(useVectorizedScanner=true)"));
-        assertEquals(List.of("3,3,3"), aColumnsNameTwice(database, 1, "Parquet(useVectorizedScanner=false)"));
+        assertEquals(List.of("3,2,9223372036854775807"), aColumnsNameTwice(database, 0, "Parquet(useVectorizedScanner=true)",
+                "twice"));
+        assertEquals(List.of("3,3,3"), aColumnsNameTwice(database, 1, "Parquet(useVectorizedScanner=false)", "twice"));
         // no name of its reader's own making: the column the dataset names is not in the file
         String said = refused("a name another reader gives", this::aColumnNamedAsAReaderNamesAnother);
         assertTrue(said.contains("the file 'renamed.parquet' has no column n_1 that holds a whole number, which the model"

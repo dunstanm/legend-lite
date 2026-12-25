@@ -116,7 +116,8 @@ final class DuckDbBatchLanding extends LandingInSteps {
     /** What checks that a Parquet {@code file} has each of {@code staged}'s columns, by its name and by what it holds,
      *  and has it once, and then the query of those columns' rows, each value as its column holds it. Its reader gives
      *  the second of two columns of one name another name, and takes names that differ only in their case for one: so
-     *  the columns are asked of the reader, which says what a name reads, and then of the file's own names. A time's digits past those a column keeps are refused,
+     *  the columns are asked of the reader, which says what a name reads, and then of the file's own schema, whose
+     *  elements have each its name whole. A time's digits past those a column keeps are refused,
      *  never cut; one the file does not say the zone of is UTC's. What a time's column is in the file is known only as
      *  the file is read, so each conversion is written for every kind and asked of its own. */
     private List<String> parquet(SqlDdl.CreateTable staged, Delivered.Parquet file) {
@@ -130,15 +131,18 @@ final class DuckDbBatchLanding extends LandingInSteps {
                     .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name(), c.name(), held.words));
         }
         check.append(" ELSE NULL END");
-        // a nested column's values are under its name, a comma and theirs
-        StringBuilder own = new StringBuilder("WITH f AS (SELECT split_part(path_in_schema, ', ', 1) AS name, count(DISTINCT"
-                + " column_id) AS n FROM parquet_metadata(?) GROUP BY ALL) SELECT CASE");
+        // the schema's elements come each before what it holds, with how many it holds: a column of the file itself is
+        // one that nothing before it is still waiting for, so the count of those waited for is lower than it ever was
+        StringBuilder own = new StringBuilder("WITH s AS (SELECT name, column_id AS i, coalesce(num_children, 0) - 1 AS d FROM"
+                + " parquet_schema(?) WHERE column_id > 0), p AS (SELECT name, i, coalesce(sum(d) OVER (ORDER BY i ROWS BETWEEN"
+                + " UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS waited FROM s), f AS (SELECT name, count(*) AS n FROM (SELECT"
+                + " name, waited, min(waited) OVER (ORDER BY i ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS least FROM"
+                + " p) WHERE least IS NULL OR waited < least GROUP BY name) SELECT CASE");
         for (SqlDdl.Column c : columns) {
             String named = "(SELECT n FROM f WHERE name = " + literal(c.name()) + ")";
             own.append(" WHEN ").append(named).append(" > 1 THEN ")
                     .append(raise(RaiseKind.FILE_COLUMN_TWICE, file.name(), c.name()))
-                    // a file of no rows may say nothing of its columns here, and lands nothing
-                    .append(" WHEN ").append(named).append(" IS NULL AND EXISTS (SELECT 1 FROM f) THEN ")
+                    .append(" WHEN ").append(named).append(" IS NULL THEN ")
                     .append(raise(RaiseKind.FILE_NOT_AS_DECLARED, file.name(), c.name(), Held.of(c).words));
         }
         own.append(" ELSE NULL END");

@@ -1138,6 +1138,11 @@ abstract class HistoryLoads {
         assertEquals(List.of("3,2,a,c,0"), p.rows(landed.formatted(4)));
         assertEquals(List.of("EVERY,5,false,3,3,0,0"), p.loadFile("EVERY", parquet("other-case-after")));
         assertEquals(List.of("3,2,a,c,0"), p.rows(landed.formatted(5)));
+        // a column's name with a comma and a space in it, beside a column more whose name begins as another's does
+        Project named = new Project(database, "t::Named", "Parquet", "[ NAMED( ID: BigInt[1], 'Last, First': BigInt ); ]");
+        assertEquals(List.of("NAMED,1,false,2,2,0,0"), named.loadFile("NAMED", parquet("comma")));
+        assertEquals(List.of("1,10", "2,20"), named.query("|#I{t::Named.NAMED}#->select(~[ID, 'Last, First'])"
+                + "->sort(~ID->ascending())").stream().skip(1).toList());
 
         // a time in each unit a file keeps one in, with its zone and without, at the ends of what the unit holds or of
         // the years a column keeps; and a whole number written as a decimal of no digits past the point
@@ -1231,12 +1236,11 @@ abstract class HistoryLoads {
         assertEquals(ended, deltas.rows(kept.formatted("changed")));
     }
 
-    /** A Parquet file with a column of its dataset's name twice, the second of other whole numbers, read into the
-     *  {@code i}th dataset by the reader {@code format} names: what landed, which each test class asserts of its own
-     *  database. */
-    final List<String> aColumnsNameTwice(Db database, int i, String format) throws Exception {
+    /** A Parquet {@code file} with a column of its dataset's name twice, read into the {@code i}th dataset by the reader
+     *  {@code format} names: what landed, which each test class asserts of its own database. */
+    final List<String> aColumnsNameTwice(Db database, int i, String format, String file) throws Exception {
         Project p = new Project(database, "t::Every" + i, format, EVERY.replace("EVERY", "EVERY" + i));
-        p.loadFile("EVERY" + i, parquet("twice"));
+        p.loadFile("EVERY" + i, parquet(file));
         return p.rows("SELECT count(*), count(n), max(n) FROM every" + i);
     }
 

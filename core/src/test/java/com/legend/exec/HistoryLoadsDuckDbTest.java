@@ -125,8 +125,11 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
      *  column that is in the file only as the reader's name for another is one the file has not. */
     @Test
     void aParquetColumnsNameTwiceIsRefused() throws Exception {
-        String said = refused("a name twice", () -> aColumnsNameTwice(database(), 0, "Parquet"));
+        String said = refused("a name twice", () -> aColumnsNameTwice(database(), 0, "Parquet", "twice"));
         assertTrue(said.contains("the file 'twice.parquet' has two columns named N"), said);
+        // the second of the two a structure's
+        said = refused("a name twice", () -> aColumnsNameTwice(database(), 1, "Parquet", "twice-nested"));
+        assertTrue(said.contains("the file 'twice-nested.parquet' has two columns named N"), said);
         said = refused("a name its reader gives", this::aColumnNamedAsAReaderNamesAnother);
         assertTrue(said.contains("the file 'renamed.parquet' has no column n_1 that holds a whole number, which the model"
                 + " declares"), said);
