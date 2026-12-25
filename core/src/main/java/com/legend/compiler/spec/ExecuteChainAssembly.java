@@ -579,7 +579,7 @@ public final class ExecuteChainAssembly {
         // is ONE relation like a schema-typed one: its values envelope
         // holds one TDS
         return new Chain(chain,
-                Type.isRelation(chain.info().type())
+                Type.relationValued(chain.info())
                         || com.legend.compiler.element.type.PlatformTypes
                                 .isTdsType(chain.info().type()));
     }
