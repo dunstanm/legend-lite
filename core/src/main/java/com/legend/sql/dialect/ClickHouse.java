@@ -150,11 +150,10 @@ public class ClickHouse extends AnsiSqlRenderer {
     // Session and structure
     // ==================================================================
 
-    /** {@inheritDoc} Its parse of a zoned date-time: its cast to a plain one reads a text that ends in {@code Z} as
-     *  NULL. */
+    /** {@inheritDoc} Its cast to a plain one reads a text that ends in {@code Z} as NULL. */
     @Override
-    protected SqlExpr dateTimeInUtc(SqlExpr text) {
-        return JsonDateTime.zoned(text);
+    protected boolean readsZonedText() {
+        return true;
     }
 
     /** {@inheritDoc} 9: a literal of a digit past the microsecond is a {@code DateTime64(9)} ({@link #timestampLit}),

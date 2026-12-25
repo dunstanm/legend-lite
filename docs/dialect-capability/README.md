@@ -38,12 +38,12 @@ input).
 | dialect | database types | spelled | emulated | refused | not here | written, not reached by PCT |
 |---|---|---:|---:|---:|---:|---:|
 | H2 ([functions](functions.md#h2), [aggregates](aggregates.md#h2)) | H2 | 81 | 90 | 50 | 20 | 39 |
-| Postgres ([functions](functions.md#postgres), [aggregates](aggregates.md#postgres)) | Postgres | 77 | 136 | 9 | 19 | 47 |
-| Snowflake ([functions](functions.md#snowflake), [aggregates](aggregates.md#snowflake)) | Snowflake | 97 | 117 | 7 | 20 | 49 |
+| Postgres ([functions](functions.md#postgres), [aggregates](aggregates.md#postgres)) | Postgres | 76 | 137 | 9 | 19 | 47 |
+| Snowflake ([functions](functions.md#snowflake), [aggregates](aggregates.md#snowflake)) | Snowflake | 96 | 118 | 7 | 20 | 49 |
 | Trino ([functions](functions.md#trino), [aggregates](aggregates.md#trino)) | Trino | 86 | 130 | 6 | 19 | 50 |
 | BigQuery ([functions](functions.md#bigquery), [aggregates](aggregates.md#bigquery)) | BigQuery | 73 | 135 | 13 | 20 | 46 |
 | Databricks ([functions](functions.md#databricks), [aggregates](aggregates.md#databricks)) | Databricks | 100 | 113 | 8 | 20 | 47 |
-| DuckDb ([functions](functions.md#duckdb), [aggregates](aggregates.md#duckdb)) | DuckDB | 148 | 72 | 0 | 21 | 55 |
+| DuckDb ([functions](functions.md#duckdb), [aggregates](aggregates.md#duckdb)) | DuckDB | 147 | 73 | 0 | 21 | 55 |
 | ClickHouse ([functions](functions.md#clickhouse), [aggregates](aggregates.md#clickhouse)) | ClickHouse | 68 | 146 | 8 | 19 | 48 |
 | SQLite ([functions](functions.md#sqlite), [aggregates](aggregates.md#sqlite)) | SQLite | 60 | 153 | 8 | 20 | 49 |
 | MariaDb ([functions](functions.md#mariadb), [aggregates](aggregates.md#mariadb)) | MariaDB | 56 | 156 | 9 | 20 | 48 |
@@ -177,7 +177,7 @@ input).
 | `SHA256` | E | E | E | E | E | E | S | E | E | E | E | R | R |
 | `RANDOM` | S· | S· | E· | S· | S· | S· | S· | S· | E· | S· | S· | E· | R |
 | `EXTRACT` | E | E | E | E | E | E | E | E | E | E | E | E· | E· |
-| `TODAY` | S· | S· | S· | S· | S· | S· | S· | R | E· | S· | S· | E· | R |
+| `TODAY` | S· | E· | E· | S· | S· | S· | E· | R | E· | S· | S· | E· | R |
 | `NOW` | S· | E· | E· | E· | E· | S· | E· | E· | E· | E· | E· | E· | R |
 | `DATE_TRUNC_DAY` | E | E | E | E | E | E | E | S | S | S | S | E· | E· |
 | `MAKE_DATE` | S | E | S | E | E | S | S | S | E | E | E | E· | R |

@@ -316,7 +316,7 @@ final class FromChecker {
             case com.legend.compiler.spec.typed.TypedUserCall uc
                     when uc.args().isEmpty() && uc.callee().body().isPresent()
                     && !uc.callee().body().get().isEmpty() -> {
-                var body = uc.callee().body().get();
+                var body = t.bodyOf(uc.callee());
                 yield instanceOf(t, env, t.synth(body.get(body.size() - 1), env));
             }
             case null, default -> null;

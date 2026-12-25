@@ -365,7 +365,7 @@ Postgres	Postgres	call	SHA1	emulated	encode(digest(convert_to(…, 'UTF8'), 'sha
 Postgres	Postgres	call	SHA256	emulated	encode(sha256(convert_to(…, 'UTF8')), 'hex')		1
 Postgres	Postgres	call	RANDOM	spelled	random		0
 Postgres	Postgres	call	EXTRACT	emulated	extractArm		24
-Postgres	Postgres	call	TODAY	spelled	current_date		0
+Postgres	Postgres	call	TODAY	emulated	keptText: CAST((now() AT TIME ZONE 'UTC') AS DATE)current_date		0
 Postgres	Postgres	call	NOW	emulated	(now() AT TIME ZONE 'UTC')		0
 Postgres	Postgres	call	DATE_TRUNC_DAY	emulated	castAs: DATE		4
 Postgres	Postgres	call	MAKE_DATE	emulated	make_date(, CAST(… AS INTEGER))		2
@@ -606,8 +606,8 @@ Snowflake	Snowflake	call	SHA1	spelled	sha1		1
 Snowflake	Snowflake	call	SHA256	emulated	SHA2(…, 256)		1
 Snowflake	Snowflake	call	RANDOM	emulated	(UNIFORM(0, 9007199254740991, RANDOM()) / 9007199254740992::FLOAT)		0
 Snowflake	Snowflake	call	EXTRACT	emulated	extract		24
-Snowflake	Snowflake	call	TODAY	spelled	current_date		0
-Snowflake	Snowflake	call	NOW	emulated	CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)		0
+Snowflake	Snowflake	call	TODAY	emulated	keptText: CAST(SYSDATE() AS DATE)current_date		0
+Snowflake	Snowflake	call	NOW	emulated	keptText: SYSDATE()CAST(CURRENT_TIMESTAMP() AS TIMESTAMP_NTZ)		0
 Snowflake	Snowflake	call	DATE_TRUNC_DAY	emulated	castAs: DATE		4
 Snowflake	Snowflake	call	MAKE_DATE	spelled	date_from_parts		2
 Snowflake	Snowflake	call	MAKE_TIMESTAMP	emulated	makeTimestamp		10
@@ -1570,8 +1570,8 @@ DuckDb	DuckDB	call	SHA1	spelled	sha1		1
 DuckDb	DuckDB	call	SHA256	spelled	sha256		1
 DuckDb	DuckDB	call	RANDOM	spelled	random		0
 DuckDb	DuckDB	call	EXTRACT	emulated	stringLit, datePart, part: date_part(…, …)		24
-DuckDb	DuckDB	call	TODAY	spelled	current_date		0
-DuckDb	DuckDB	call	NOW	emulated	CAST(now() AS TIMESTAMP)		0
+DuckDb	DuckDB	call	TODAY	emulated	keptText: CAST(make_timestamp(epoch_us(now())) AS DATE)current_date		0
+DuckDb	DuckDB	call	NOW	emulated	keptText: make_timestamp(epoch_us(now()))CAST(now() AS TIMESTAMP)		0
 DuckDb	DuckDB	call	DATE_TRUNC_DAY	emulated	castAs: DATE		4
 DuckDb	DuckDB	call	MAKE_DATE	spelled	make_date		2
 DuckDb	DuckDB	call	MAKE_TIMESTAMP	emulated	makeTimestamp		10

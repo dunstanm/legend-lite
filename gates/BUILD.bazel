@@ -65,6 +65,11 @@ test_suite(
         "//core:cypher_parity_test",
         # a CSV file's load on the embedded Postgres 16, its own reader or a refusal by name (A3, 2026-11-10)
         "//core:data_loads_postgres_test",
+        # a deployment's access points deployed as views and functions on its history target, and read as any tool
+        # reads a database, on a DuckDB file and on the embedded Postgres 16
+        # (docs/designs/2026-12-23-access-points-as-views.md)
+        "//core:deployed_access_points_postgres_test",
+        "//core:deployed_access_points_test",
         # no driver waits forever on a server that never answers (docs/designs/2026-12-20-commons-pool.md, 2026-12-23)
         "//core:driver_timeouts_test",
         # the edge's tests that run a test body, and compatibility/test-runner's (step 9's audit, finding 2, 2026-11-30:
@@ -856,6 +861,8 @@ test_suite(
         # 2026-12-09, on P0's pull request: "First byte, run-ahead, speed and concurrency move to a target of their own
         # that the nightly runs, gated on Linux x86_64, and that PR shards don't"): nightly_reports
         "//core:arrow_scorecard_timing_test",
+        # a deployment's access points deployed as views on a Snowflake account: its credentials and its cost
+        "//core:deployed_access_points_snowflake_test",
         # an ingest's files landed as history on a cloud account: its credentials and its cost
         "//core:history_loads_bigquery_test",
         "//core:history_loads_snowflake_test",
@@ -1265,10 +1272,12 @@ test_suite(
     ],
 )
 
+# Snowflake's history loads, and its data products' access points deployed as views there, their cases at once
 test_suite(
     name = "cloud_snowflake_history",
     tags = ["manual"],
     tests = [
+        "//core:deployed_access_points_snowflake_test",
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_snowflake_test",
     ],

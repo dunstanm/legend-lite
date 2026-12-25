@@ -2941,3 +2941,16 @@ legend-engine does one of three things, none of them Pure's (the object of that 
 Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on the models of `MergeOperationIntegrationTest` (with
 a union in the merge's place too) and `InheritanceSetsExpressionTest`. Lite refuses by name a constraint's or a derived
 property's read of what a set it runs over leaves out, and answers the subtype's.
+
+## F180 — A grouped class or view whose filter goes through an outer join is grouped by the wrong table's column
+
+**A query that cannot run.** Found 2026-12-24. A relational class mapping with `~groupBy`, or a view with one, whose
+`~filter` goes through an `(OUTER)` join or one of no written type: `~filter [DB] @Spare | [DB] Late
+~groupBy([DB] ORDERS.SPARE)`. The database refuses its SQL: "Column "root.SPARE" must be in the GROUP BY list".
+`pureToSQLQuery.pure`'s `applyGroupBy` (line 5331 at the pin) names each key by the last node of the join tree, which
+the filter's own join is by then, not the main table. An `(INNER)` filter is a subselect under the root, and answers.
+
+Run on 2026-12-24 by `//tools/engine-runner:testable` at the pin, on `FilterThroughJoinsTest`'s model: a class grouped by
+its own column under a self join, and a view grouped under a join to another table, `(OUTER)` and untyped, all four
+refused by the database, and both answered under an `(INNER)` join. Lite groups the rows the filter keeps by the main
+table's column under all three, the `(INNER)` answer's meaning.

@@ -114,6 +114,12 @@ public class BigQuery extends AnsiSqlRenderer {
     // Session and structure
     // ==================================================================
 
+    /** {@inheritDoc} Its {@code TIMESTAMP}'s (measured); its {@code DATETIME}'s takes no zone, {@code Z} neither. */
+    @Override
+    protected boolean readsZonedText() {
+        return true;
+    }
+
     /** {@inheritDoc} 6: its {@code DATETIME} keeps microseconds (a literal of nine digits is refused, measured) (S181, A7, 2026-11-10). */
     @Override
     protected int literalFractionDigits() {
@@ -3304,6 +3310,8 @@ public class BigQuery extends AnsiSqlRenderer {
                     + storedName(cs.schema(), cs.quoted()) + ";";
             case com.legend.sql.SqlDdl.DropSchema ds -> "DROP SCHEMA IF EXISTS " + storedName(ds.schema(), ds.quoted())
                     + " CASCADE;";
+            case com.legend.sql.SqlDdl.CreateView v -> createView(v);
+            case com.legend.sql.SqlDdl.CreateFunction f -> createFunction(f);
         };
     }
 

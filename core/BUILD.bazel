@@ -777,6 +777,9 @@ legend_java_library(
             # cases, and one of them the embedded Postgres
             "src/test/java/com/legend/exec/HistoryIncrementals.java",
             "src/test/java/com/legend/exec/HistoryLoads*.java",
+            # access points deployed as views are the deployed_access_points targets' alone: one of them reads the
+            # embedded Postgres, one a Snowflake account
+            "src/test/java/com/legend/exec/DeployedAccessPoints*.java",
             "src/test/java/com/legend/exec/HistorySnapshots.java",
             # a server database's pool on Postgres is :server_pool_postgres_test's alone (the serving path's step 6,
             # pooling, 2026-12-13): the embedded Postgres in its runfiles
@@ -1230,8 +1233,8 @@ _CORE_LANES = {
     visibility = ["//gates:__pkg__"],
 ) for lane, (data, flags, tags, compatible) in _CORE_LANES.items()]
 
-# LOOKED-UP VALUES AND erf ON THE WAREHOUSES (2026-12-23): the integration tests of both that make no table, on each
-# account, and on Snowflake, where a test has a schema of its own, those that make one. The SQL of either is a
+# LOOKED-UP VALUES, erf AND A JSON DATE ON THE WAREHOUSES (2026-12-23): the integration tests of each that make no table, on
+# each account, and on Snowflake, where a test has a schema of its own, those that make one. The SQL of either is a
 # database's own, and until then their answers there were measured by hand alone.
 [junit_test(
     name = "values_%s_test" % cloud,
@@ -1254,7 +1257,19 @@ _CORE_LANES = {
             "itsValuesFromMinusSevenToSeven",
             "ofANaNItIsANaN",
         ]
-    ] + (["--select-class=com.legend.integration.LookedUpRowsTest"] if cloud == "snowflake" else []),
+    ] + (["--select-class=com.legend.integration.LookedUpRowsTest"] if cloud == "snowflake" else [
+        # a date of a JSON document, whose cast and whose raise beside it are the database's own (Snowflake reads no
+        # JSON source yet: its records' column is written quoted and read unquoted)
+        "--select-method=com.legend.integration.JsonM2MIntegrationTest#" + m
+        for m in [
+            "testDigitsOfASecondInADocument",
+            "testOffsetOfADateInADocument",
+            "testOffsetOfADatePureDoesNotRead",
+            # BigQuery's cast takes no time without its second; Databricks numbers each refusal, which the other test
+            # compares word for word
+            "testOffsetOfADateToTheMinute" if cloud == "databricks" else "testTheWordNullIsNoDate",
+        ]
+    ]),
     tags = [
         # an account's, as pct/BUILD.bazel's cloud lanes, which say why
         "manual",
@@ -2066,6 +2081,93 @@ junit_test(
     ("", "--exclude-tag=milestoned", others),
     ("milestoned_", "--include-tag=milestoned", milestoned),
 ]]
+
+# A deployment's access points deployed as views and functions on its history target, and read as any tool reads a
+# database (docs/designs/2026-12-23-access-points-as-views.md): on a DuckDB file, on the embedded Postgres, and on a
+# Snowflake account (manual, in //gates:heavy: a run needs the account and costs money).
+junit_test(
+    name = "deployed_access_points_test",
+    memory_mb = 512,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/exec/DeployedAccessPoints.java",
+        "src/test/java/com/legend/exec/DeployedAccessPointsDuckDbTest.java",
+    ],
+    select = ["--select-class=com.legend.exec.DeployedAccessPointsDuckDbTest"],
+    runtime_deps = [":drivers"],
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+junit_test(
+    name = "deployed_access_points_postgres_test",
+    memory_mb = 512,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/exec/DeployedAccessPoints.java",
+        "src/test/java/com/legend/exec/DeployedAccessPointsPostgresTest.java",
+    ],
+    data = [
+        "@embedded_postgres//:pg/PG_ROOT",
+        "@embedded_postgres//:postgres",
+    ],
+    jvm_flags = [
+        "-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
+        # the account a connection that names no user signs in as: the server's own
+        "-Duser.name=postgres",
+    ],
+    select = ["--select-class=com.legend.exec.DeployedAccessPointsPostgresTest"],
+    runtime_deps = [":drivers"],
+    target_compatible_with = EMBEDDED_POSTGRES_COMPATIBLE,
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+junit_test(
+    name = "deployed_access_points_snowflake_test",
+    memory_mb = 192,
+    shard_count = 6,
+    size = "enormous",
+    srcs = [
+        "src/test/java/com/legend/exec/DeployedAccessPoints.java",
+        "src/test/java/com/legend/exec/DeployedAccessPointsSnowflakeTest.java",
+    ],
+    env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
+    # most of a case is a program starting, for a minute of waiting: compiled quickly, not well
+    jvm_flags = [
+        "-XX:TieredStopAtLevel=1",
+        "-XX:+UseSerialGC",
+    ],
+    select = ["--select-class=com.legend.exec.DeployedAccessPointsSnowflakeTest"],
+    runtime_deps = [
+        ":drivers",
+        "@snowflake_jdbc//jar",
+    ],
+    tags = [
+        "manual",
+        "no-remote-exec",
+        "no-sandbox",
+        "requires-network",
+    ],
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
 
 # (THE DATA DELIVERY MATRIX ON POSTGRES, :data_delivery_matrix_postgres_test (A1, 2026-11-10): the matrix runs every door,
 # the test door among them, so it is compatibility/test-runner's since step 9, 2026-11-30, with this leg)
@@ -4617,3 +4719,4 @@ legend_java_binary(
         "//json",
     ],
 )
+
