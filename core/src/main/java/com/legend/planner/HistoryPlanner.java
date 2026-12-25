@@ -299,6 +299,20 @@ public final class HistoryPlanner {
         return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(batch.steps()));
     }
 
+    /** Whether {@code rows}, a view's statement, asks the database who is querying: a view is computed once and kept,
+     *  and cannot mean who reads it, on any target. */
+    static boolean asksWhoIsQuerying(SqlQuery rows) {
+        boolean[] asks = new boolean[1];
+        new com.legend.sql.SqlRewriter() {
+            @Override
+            protected SqlExpr expr(SqlExpr e) {
+                asks[0] |= e instanceof SqlExpr.Call call && call.fn() == SqlFn.CURRENT_USER_FN;
+                return e;
+            }
+        }.rewrite(rows);
+        return asks[0];
+    }
+
     /** Why a query on {@code deployment} does not find the materialized view {@code view} where it runs, or null where
      *  it is landed there: by a refresh on a history target, by a host's loads on a live one, which lands what the
      *  view's plans do not refuse. */

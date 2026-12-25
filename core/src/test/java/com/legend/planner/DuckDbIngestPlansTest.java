@@ -358,19 +358,29 @@ class DuckDbIngestPlansTest {
             assertThrows(RuntimeException.class, () -> land(st, places.land()));
             assertEquals(before, rows(st, "SELECT ID || ' ' || D FROM PLACES ORDER BY ID"), "the view is as it was");
         }
-        // the batches a view has not read yet are a history target's: a live one keeps none, and its deployment's
-        // checks, its list of tables and a query that reads the view say what its landing says
+        // the batches a view has not read yet are a history target's: a live one keeps none. That is said of the view
+        // and of nothing else its deployment lands: by its plans, by the list of tables and by a query that reads it
         String late = "the view t::Late.LATE reads the batches it has not read yet (|incoming): a live target keeps no"
                 + " batches, so an incremental view is for a history target";
         assertTrue(assertThrows(IllegalArgumentException.class, () -> viewPlans(ctx, "LATE", "t::WithLate")).getMessage()
                 .contains(late));
-        assertEquals(List.of("the deployment t::WithLate: " + late), DeploymentPlanner.validate(ctx, "t::WithLate"));
-        DeploymentPlanner.Table listed = DeploymentPlanner.tables(ctx).stream().filter(t -> t.name().equals("LATE"))
-                .findFirst().orElseThrow();
-        assertTrue(listed.on().isEmpty() && String.valueOf(listed.why()).contains(late), listed.toString());
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::WithLate"));
+        List<DeploymentPlanner.Table> listed = DeploymentPlanner.tables(ctx);
+        DeploymentPlanner.Table unlanded = listed.stream().filter(t -> t.name().equals("LATE")).findFirst().orElseThrow();
+        assertEquals(List.of(), unlanded.on());
+        assertEquals("the deployment t::WithLate's live target cannot land it: " + late, unlanded.why());
+        assertEquals(List.of("t::D", "t::WithLate"), listed.stream().filter(t -> t.name().equals("TRADES")).findFirst()
+                .orElseThrow().on());
         assertTrue(String.valueOf(assertThrows(RuntimeException.class, () -> com.legend.Compiler.query(ctx,
                 "|#I{t::Late.LATE}#").executionPlan("t::WithLate")).getMessage()).contains("the query reads the materialized"
                         + " view t::Late.LATE, which its live target cannot land (" + late + ")"));
+        // a view is computed once and kept: it cannot mean who reads it
+        com.legend.compiler.element.ModelContext reader = com.legend.Compiler.compileModel(VIEWS.replace(
+                "|#I{t::Seen.TRADES|incoming}#->select(~[ID, QTY])",
+                "|#I{t::Seen.TRADES}#->filter(r | $r.ID == currentUserId())->select(~[ID, QTY])"));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> viewPlans(reader, "LATE", "t::WithLate")).getMessage()
+                .contains("the view t::Late.LATE's function asks who is querying: a view's rows are computed once and kept,"
+                        + " and cannot mean who reads them"));
         // what a function it calls reads is held as its own reads are: a class is no dataset, and the host would not
         // be told which tables to land the view after
         com.legend.compiler.element.ModelContext classed = com.legend.Compiler.compileModel(VIEWS.replace(

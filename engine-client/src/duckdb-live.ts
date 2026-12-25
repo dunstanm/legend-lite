@@ -292,6 +292,8 @@ export class LiveDuckDb {
       const under = reads.find((t) => this.#behind.has(t));
       if (under !== undefined) {
         this.#behind.set(name, `it reads ${under}, which is behind`);
+        // and what reads this one in turn
+        stale?.add(name);
         continue;
       }
       try {

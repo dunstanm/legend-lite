@@ -113,12 +113,13 @@ RelationalDatabaseConnection live::InTab { store: live::DB; type: DuckDB; specif
 RelationalDatabaseConnection live::World { store: live::Topics; type: Simulated; specification: Simulated { world: 'market'; }; auth: Test; }
 `;
 
-/** The same trades under three views: one that keeps a row a desk and so refuses a desk's second trade, one over that
- *  one, and one that reads neither. */
+/** The same trades under four views: one that keeps a row a desk and so refuses a desk's second trade, one over that
+ *  one, one over that again, and one that reads none of them. */
 const REFUSING = `${VIEWS.slice(0, VIEWS.indexOf('Ingest live::Views'))}Ingest live::Views
 [
   A_DESK( |#I{live::Seen.TRADES}#->select(~[DESK, QTY]) ) pk=[ DESK ] writeMode=BatchMilestoned;
   OVER( |#I{live::Views.A_DESK}#->select(~[DESK, QTY]) ) writeMode=AppendOnly;
+  TOP( |#I{live::Views.OVER}#->select(~[DESK]) ) writeMode=AppendOnly;
 ]
 ${VIEWS.slice(VIEWS.indexOf('Deployment live::D')).replace('LastRows(4)', 'LastRows(2)')}`;
 
@@ -469,7 +470,7 @@ describe('the live DuckDB', () => {
     const [begin, commit] = await planner.hostOperations('DuckDB', [{ op: 'transaction', step: 'begin' }, { op: 'transaction', step: 'commit' }]);
     live = await LiveDuckDb.open({ connect: () => new DuckDbEngine(counted()), transaction: { begin: begin ?? [], commit: commit ?? [] }, timer: false });
     // the view that will refuse is landed before the one that reads neither it nor what it gives
-    const names = ['A_DESK', 'OVER', 'BIG', 'TRADES'];
+    const names = ['A_DESK', 'OVER', 'TOP', 'BIG', 'TRADES'];
     const plans = await ask(names, REFUSING, 'live::D');
     await live.declare(names.map((name, i) => ({ name, held: 'batch', plans: plans[i]! })));
     const cells = async (sql: string) => (await look(sql)).columns.map((c) => c.values.map((v) => (typeof v === 'bigint' ? Number(v) : v)));
@@ -487,9 +488,10 @@ describe('the live DuckDB', () => {
     assert.deepEqual(await cells('SELECT ID FROM TRADES ORDER BY ID'), [['a', 'b']]);
     assert.deepEqual(await cells('SELECT ID, QTY FROM BIG ORDER BY ID'), [['a', 'b'], [120, 140]]);
     assert.deepEqual(await cells('SELECT DESK, QTY FROM A_DESK'), [['x'], [120]], 'as it was');
-    assert.deepEqual([...live.behind.keys()], ['A_DESK', 'OVER']);
+    assert.deepEqual([...live.behind.keys()], ['A_DESK', 'OVER', 'TOP']);
     assert.equal(live.behind.get('OVER'), 'it reads A_DESK, which is behind');
-    assert.match(live.counts.lastFailure ?? '', /^the view A_DESK is behind: .+; the view OVER is behind: it reads A_DESK, which is behind$/s);
+    assert.equal(live.behind.get('TOP'), 'it reads OVER, which is behind');
+    assert.match(live.counts.lastFailure ?? '', /^the view A_DESK is behind: .+; the view OVER is behind: it reads A_DESK, which is behind; the view TOP is behind: it reads OVER, which is behind$/s);
     // an emit goes on: a reader of the view that landed is told, and what is behind is still said
     await live.emit();
     assert.equal(told.length, 1);
@@ -497,11 +499,12 @@ describe('the live DuckDB', () => {
 
     // what it reads changes so that it can land: it lands, the view over it after it, and nothing is behind
     await live.write('TRADES', ...trades(['c', 'y', 50], ['d', 'z', 60]));
-    assert.deepEqual([...live.behind.keys()], ['A_DESK', 'OVER'], 'two trades of a desk are still kept');
+    assert.deepEqual([...live.behind.keys()], ['A_DESK', 'OVER', 'TOP'], 'two trades of a desk are still kept');
     await live.emit();
     assert.deepEqual(await cells('SELECT ID FROM TRADES ORDER BY ID'), [['c', 'd']]);
     assert.deepEqual(await cells('SELECT DESK, QTY FROM A_DESK ORDER BY DESK'), [['y', 'z'], [50, 60]]);
     assert.deepEqual(await cells('SELECT DESK, QTY FROM OVER ORDER BY DESK'), [['y', 'z'], [50, 60]]);
+    assert.deepEqual(await cells('SELECT DESK FROM TOP ORDER BY DESK'), [['y', 'z']]);
     assert.deepEqual(await cells('SELECT count(*) FROM BIG'), [[0]]);
     assert.equal(live.behind.size, 0);
     assert.equal(live.counts.lastFailure, null);

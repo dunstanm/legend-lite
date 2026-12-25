@@ -240,6 +240,10 @@ public final class IngestPlanner {
             throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where
                     + "'s function is not read by one statement on " + type + ", so it does not land so far");
         }
+        if (HistoryPlanner.asksWhoIsQuerying(rows)) {
+            throw new IllegalArgumentException(where + "'s function asks who is querying: a view's rows are computed once"
+                    + " and kept, and cannot mean who reads them");
+        }
         // its table as a history target would make it, but that each key has one row here: its latest
         String schema = "default".equals(table.schema()) ? null : table.schema();
         com.legend.sql.SqlDdl.CreateTable history = HistoryPlanner.viewTable(view, answered.columns(), rows, milestoned,
@@ -318,8 +322,8 @@ public final class IngestPlanner {
     }
 
     /** Why {@code ingest}'s view {@code name} cannot be landed on {@code target}, the live target of {@code deployment},
-     *  or null: what its plans refuse, by asking for them, so that the deployment's checks, its list of tables and a
-     *  query that reads the view say what its landing would. */
+     *  or null: what its plans refuse, by asking for them, so that the list of tables and a query that reads the view
+     *  say what its landing would. */
     static @com.legend.base.Nullable String unlandedView(com.legend.compiler.element.ModelContext ctx, String deployment,
             com.legend.model.ConnectionDefinition target, com.legend.model.IngestDefinition ingest, String name) {
         String group = ingest.ingest().datasetGroup();
