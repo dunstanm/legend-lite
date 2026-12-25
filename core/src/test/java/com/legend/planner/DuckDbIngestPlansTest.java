@@ -198,6 +198,150 @@ class DuckDbIngestPlansTest {
         }
     }
 
+    private static final String VIEWS = """
+            ###Relational
+            Database t::Topics
+            (
+              Table "tp.trades.v1" (ID VARCHAR(20) PRIMARY KEY, DESK VARCHAR(8), QTY BIGINT, D DECIMAL(30, 20))
+            )
+
+            ###Lakehouse
+            Ingest t::Seen Delta<JSON>
+            [
+              TRADES( |#>{t::Topics."tp.trades.v1"}# ) pk=[ ID ] writeMode=AppendOnly;
+              BIG( |#I{t::Seen.TRADES}#->filter(r|$r.QTY > 100)->select(~[ID, DESK, QTY]) ) writeMode=AppendOnly;
+            ]
+            Ingest t::Views
+            [
+              BY_DESK( |#I{t::Seen.TRADES}#->groupBy(~[DESK], ~[QTY: x | $x.QTY : y | $y->sum()]) ) pk=[ DESK ]
+                writeMode=BatchMilestoned;
+              BUSY( |#I{t::Views.BY_DESK}#->filter(r|$r.QTY > 150)->select(~[DESK, QTY]) ) writeMode=AppendOnly;
+              PLACES( |#I{t::Seen.TRADES}#->groupBy(~[DESK], ~[D: x | $x.D : y | $y->sum()])->rename(~DESK, ~ID)
+                ->concatenate(#I{t::Seen.TRADES}#->select(~[ID, D])) ) writeMode=AppendOnly;
+            ]
+            Ingest t::Late
+            [
+              LATE( |#I{t::Seen.TRADES|incoming}#->select(~[ID, QTY]) ) writeMode=AppendOnly;
+            ]
+            Deployment t::D
+            {
+              deploys: [ t::Seen, t::Views, t::Late ]; sources: [ t::World: [ t::Topics ] ];
+              live: t::InTab keep [ appended: LastRows(500) ];
+            }
+
+            ###Relational
+            Database t::DB
+            (
+              include Ingest t::Seen
+              include Ingest t::Views
+              include Ingest t::Late
+            )
+
+            ###Connection
+            RelationalDatabaseConnection t::InTab { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            RelationalDatabaseConnection t::World
+            {
+              store: t::Topics; type: Simulated; specification: Simulated { world: 'market'; }; auth: Test;
+            }
+            """;
+
+    private static IngestPlanner.Plans viewPlans(com.legend.compiler.element.ModelContext ctx, String table) {
+        return IngestPlanner.plans(new DuckDb(), DatabaseType.DuckDB, new LoadPlanner.DeclaredTable(ctx, "t::DB", "default",
+                table), "batch", "t::D");
+    }
+
+    /** A view's land plan run on {@code st}, as a host runs a plan of writes: each statement as it is, in one
+     *  transaction. */
+    private static void land(Fixture st, ExecutionPlan plan) {
+        assertEquals(plan, PlanJson.read(PlanJson.write(plan)), "the plan survives its JSON");
+        st.execute("BEGIN");
+        try {
+            for (ExecutionPlan.Node step : ((ExecutionPlan.Sequence) plan.root()).steps()) {
+                st.execute(switch (step) {
+                    case ExecutionPlan.Update u -> u.sql().statement();
+                    case ExecutionPlan.Effect e -> e.sql().statement();
+                    default -> throw new AssertionError("a view's land plan holds its writes: " + step);
+                });
+            }
+        } catch (RuntimeException e) {
+            st.execute("ROLLBACK");
+            throw e;
+        }
+        st.execute("COMMIT");
+    }
+
+    /** A materialized view on a live target is a real table of its function's rows
+     *  (docs/designs/2026-12-24-materialized-views-and-availability.md, "The tab and Deephaven"): its land plan attaches
+     *  no batch and puts in what its function answers now, the whole set each time, a view kept by key its current rows;
+     *  the plans say what it reads, so a host lands it after each change to one of those, a view after the views it
+     *  reads. A value its table would change refuses the run, which leaves the view as it was. */
+    @Test
+    void aViewsRowsAreItsFunctionsTheWholeSetEachTime() throws Exception {
+        com.legend.compiler.element.ModelContext ctx = com.legend.Compiler.compileModel(VIEWS);
+        assertEquals(List.of(), DeploymentPlanner.validate(ctx, "t::D"));
+        IngestPlanner.Plans trades = viewPlans(ctx, "TRADES");
+        IngestPlanner.Plans big = viewPlans(ctx, "BIG");
+        IngestPlanner.Plans byDesk = viewPlans(ctx, "BY_DESK");
+        IngestPlanner.Plans busy = viewPlans(ctx, "BUSY");
+        assertNull(trades.reads(), "a dataset is no view");
+        assertEquals(List.of("TRADES"), big.reads());
+        assertEquals(List.of("TRADES"), byDesk.reads());
+        assertEquals(List.of("BY_DESK"), busy.reads());
+        assertNull(big.keep(), "a view's rows are its function's: nothing is kept by arrival");
+        String keyed = "SELECT DESK || ' ' || QTY || ' ' || LAKE_OUT_ID FROM BY_DESK ORDER BY DESK";
+        try (Sessions.Session c = TestBackends.of(ConnectionDefinition.DatabaseType.DuckDB).openSession();
+                Fixture st = Fixture.on(c)) {
+            for (IngestPlanner.Plans p : List.of(trades, big, byDesk, busy)) {
+                run(st, p.make(), null);
+            }
+            // before any batch a view holds what its function answers of no rows
+            for (IngestPlanner.Plans p : List.of(big, byDesk, busy)) {
+                land(st, p.land());
+            }
+            assertEquals(List.of("0"), rows(st, "SELECT count(*) FROM BIG"));
+            run(st, trades.land(), "SELECT * FROM (VALUES ('a', 'x', 120, 1.5), ('b', 'x', 40, 2.5), ('c', 'y', 90, 0.5)) t(ID, DESK, QTY, D)");
+            for (IngestPlanner.Plans p : List.of(big, byDesk, busy)) {
+                land(st, p.land());
+            }
+            assertEquals(List.of("a x 120"), rows(st, "SELECT ID || ' ' || DESK || ' ' || QTY FROM BIG ORDER BY ID"));
+            assertEquals(List.of("x 160 999999999", "y 90 999999999"), rows(st, keyed));
+            assertEquals(List.of("x 160"), rows(st, "SELECT DESK || ' ' || QTY FROM BUSY ORDER BY DESK"));
+            // one more batch: each view is its function's rows again, never added to what it held
+            run(st, trades.land(), "SELECT * FROM (VALUES ('d', 'y', 200, 1.5), ('e', 'z', 10, 1.5)) t(ID, DESK, QTY, D)");
+            for (IngestPlanner.Plans p : List.of(big, byDesk, busy)) {
+                land(st, p.land());
+            }
+            assertEquals(List.of("a x 120", "d y 200"), rows(st, "SELECT ID || ' ' || DESK || ' ' || QTY FROM BIG ORDER BY ID"));
+            assertEquals(List.of("x 160 999999999", "y 290 999999999", "z 10 999999999"), rows(st, keyed));
+            assertEquals(List.of("x 160", "y 290"), rows(st, "SELECT DESK || ' ' || QTY FROM BUSY ORDER BY DESK"));
+            // a view landed before the view it reads holds that one's rows as they were: a host lands it after
+            run(st, trades.land(), "SELECT * FROM (VALUES ('f', 'z', 500, 1.5)) t(ID, DESK, QTY, D)");
+            land(st, busy.land());
+            assertEquals(List.of("x 160", "y 290"), rows(st, "SELECT DESK || ' ' || QTY FROM BUSY ORDER BY DESK"));
+            land(st, byDesk.land());
+            land(st, busy.land());
+            assertEquals(List.of("x 160", "y 290", "z 510"), rows(st, "SELECT DESK || ' ' || QTY FROM BUSY ORDER BY DESK"));
+            // a value its table would change: a row of more places than its column, typed by the totals before it, keeps
+            IngestPlanner.Plans places = viewPlans(ctx, "PLACES");
+            run(st, places.make(), null);
+            land(st, places.land());
+            List<String> before = rows(st, "SELECT ID || ' ' || D FROM PLACES ORDER BY ID");
+            assertEquals(9, before.size());
+            run(st, trades.land(), "SELECT 'g' AS ID, 'z' AS DESK, 6 AS QTY, CAST('1.12345678901234567891' AS DECIMAL(30, 20))"
+                    + " AS D");
+            assertThrows(RuntimeException.class, () -> land(st, places.land()));
+            assertEquals(before, rows(st, "SELECT ID || ' ' || D FROM PLACES ORDER BY ID"), "the view is as it was");
+        }
+        // the batches a view has not read yet are a history target's: a live one keeps none
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> viewPlans(ctx, "LATE")).getMessage().contains(
+                "the view t::Late.LATE reads the batches it has not read yet (|incoming): a live target keeps no batches, so"
+                        + " an incremental view is for a history target"));
+        // and a view's plans are asked for with the deployment its function is planned on
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> IngestPlanner.plans(new DuckDb(), DatabaseType.DuckDB,
+                new LoadPlanner.DeclaredTable(ctx, "t::DB", "default", "BIG"), "batch")).getMessage().contains(
+                        "the view t::Seen.BIG lands its function's rows over what a deployment lands"));
+    }
+
     /** A partitioned dataset's snapshot is the whole set of the partitions it has rows in and says nothing of the
      *  others, an appended one's partition a null too. */
     @Test
