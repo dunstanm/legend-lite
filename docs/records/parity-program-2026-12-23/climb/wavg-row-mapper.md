@@ -6,4 +6,6 @@ name, so it ran there, and lite refuses the path, as Pure does. The generator (`
 pair mapper under its own package. Lite's refusal stays in the `lite`
 and `pure` editions; the `engine` edition accepts the path as legend-engine does (register row
 `function-package-not-its-own`, `PlatformPathEditionTest`): where nothing is declared at a path whose package holds a
-registered platform function, the call is of the path's last name.
+registered platform function, the call is of the path's last name. A body is read so whole, once, when the type-checker
+takes it up (`compiler.spec.PlatformPaths`). A path at which another function of that name is declared is still read as
+written and refused (`string::plus([1, 2])`): the row names it as a gap.

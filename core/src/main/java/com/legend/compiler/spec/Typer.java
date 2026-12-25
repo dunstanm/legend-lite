@@ -171,7 +171,8 @@ final class Typer {
         }
     }
 
-    private com.legend.compiler.spec.typed.TypedLambda readFunction(LambdaFunction fn, String what) {
+    private com.legend.compiler.spec.typed.TypedLambda readFunction(LambdaFunction written, String what) {
+        LambdaFunction fn = (LambdaFunction) takenUp(written);
         Env scope = Env.empty();
         List<String> names = new ArrayList<>();
         List<Type.Param> parameters = new ArrayList<>();
@@ -323,6 +324,30 @@ final class Typer {
             edition = was;
             crossTypes = wasRule;
         }
+    }
+
+    /** The bodies of functions taken up ({@link #bodyOf}), each by the body as its function holds it. */
+    private final java.util.IdentityHashMap<List<ValueSpecification>, List<ValueSpecification>> bodies =
+            new java.util.IdentityHashMap<>();
+
+    /** {@code fn}'s body as its own edition reads its calls ({@link PlatformPaths}): what types or folds a function's body
+     *  takes it from here. A relational set's record is lite's own code, and stands as it is. */
+    List<ValueSpecification> bodyOf(com.legend.compiler.element.TypedFunction fn) {
+        List<ValueSpecification> body = fn.body().orElseThrow();
+        com.legend.compiler.spec.edition.Edition own = editions.of(fn.qualifiedName());
+        return body instanceof com.legend.model.SetBody ? body
+                : bodies.computeIfAbsent(body, b -> b.stream().map(statement -> takenUp(statement, own)).toList());
+    }
+
+    /** {@code code}, of the edition being typed now, as that edition reads its calls. Every body no function holds is
+     *  taken up here: a query's, an access point's, a materialized view's. */
+    ValueSpecification takenUp(ValueSpecification code) {
+        return takenUp(code, edition);
+    }
+
+    private ValueSpecification takenUp(ValueSpecification code, com.legend.compiler.spec.edition.Edition of) {
+        return com.legend.compiler.spec.edition.EditionRules.aPlatformPathIsItsLastName(of)
+                ? PlatformPaths.byLastName(code, path -> !functionCandidates(path).isEmpty()) : code;
     }
 
     /** Whose code {@code fn}'s body is, for the comparison setting: a body the query reaches, unless it is the
@@ -944,26 +969,12 @@ final class Typer {
         return args;
     }
 
-    /** {@code af}, or, where nothing is declared at its path and the code's edition reads such a path so, the call of
-     *  the path's last name ({@code EditionRules.aPlatformPathIsItsLastName}). */
-    private AppliedFunction byItsLastName(AppliedFunction af) {
-        String name = com.legend.compiler.ResolvedNames.full(af)
-                && com.legend.compiler.spec.edition.EditionRules.aPlatformPathIsItsLastName(edition)
-                ? com.legend.builtin.EngineHandlers.lastNameReadAt(af.function()) : null;
-        if (name == null || !functionCandidates(af.function()).isEmpty()) {
-            return af;
-        }
-        AppliedFunction named = Calls.renamed(af, name, af.parameters());
-        return com.legend.compiler.ResolvedNames.referents(named).isEmpty() ? af : named;
-    }
-
     /**
      * A function application. The name resolves to a {@link CoreFn} exactly once;
      * a core construct dispatches through the exhaustive {@code switch} in
      * {@link #applyCore}, anything else is a library call on the generic path.
      */
-    private TypedSpec applyFunction(AppliedFunction written, Env env) {
-        AppliedFunction af = byItsLastName(written);
+    private TypedSpec applyFunction(AppliedFunction af, Env env) {
         // (infix arithmetic types as the parser spells it — the engine's
         // n-ary carrier plus([a,b,c]) against upstream's plus(Number[*]) &
         // co.; the pairwise desugar and Pure.java's binary inventions are

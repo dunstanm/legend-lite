@@ -411,8 +411,11 @@ public final class SpecCompiler {
         if (viewWall != null) {
             throw viewWall;
         }
-        List<ValueSpecification> body = fn.body().orElseThrow(() -> new TypeInferenceException(
-                "cannot type-check '" + fn.qualifiedName() + "': it has no body (native or dependency)"));
+        if (fn.body().isEmpty()) {
+            throw new TypeInferenceException(
+                    "cannot type-check '" + fn.qualifiedName() + "': it has no body (native or dependency)");
+        }
+        List<ValueSpecification> body = typer.bodyOf(fn);
         if (body.isEmpty()) {
             throw new TypeInferenceException("function '" + fn.qualifiedName() + "' has an empty body");
         }
@@ -995,7 +998,7 @@ public final class SpecCompiler {
         // step 5, 2026-11-25: 100 against a Float column is a valid SQL comparison), so never marked
         java.util.Set<ValueSpecification> islandStatements = java.util.Collections.newSetFromMap(
                 new java.util.IdentityHashMap<>());
-        query = withIslandPrograms(query, islandStatements);
+        query = withIslandPrograms(typer.takenUp(query), islandStatements);
         // A query's PARAMETERS ({minQty: Integer[1]|...}) are in scope at their declared types:
         // the query's value is its BODY's, as legend-engine types it (lambdaReturnType,
         // lambdaRelationType) -- not the lambda's own function type. Undeclared parameters stay loud.
