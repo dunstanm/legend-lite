@@ -350,6 +350,8 @@ own_corpus.matched:src/test/java/com/legend/integration/LetSharingTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/LineSetRowsTest.java	18
 
+own_corpus.matched:src/test/java/com/legend/integration/ListOfOneValueTest.java	12
+
 own_corpus.matched:src/test/java/com/legend/integration/ListWithoutEmptyIntegrationTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/integration/M2M2RTabularTest.java	15
