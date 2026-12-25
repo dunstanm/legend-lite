@@ -659,7 +659,7 @@ public final class UpstreamPrints {
             default -> throw new IllegalStateException("a print's tail answers a String, a list of them, an Integer or"
                     + " a Boolean");
         };
-        return new com.legend.compiler.spec.typed.TypedPrinted(operand, print, answers);
+        return new com.legend.compiler.spec.typed.TypedPrinted(operand, print, PrintedSides.within(print), answers);
     }
 
     /** Whether {@code side} is a table's rows each printed by a text the test wrote, where the PROGRAM SORTS the table

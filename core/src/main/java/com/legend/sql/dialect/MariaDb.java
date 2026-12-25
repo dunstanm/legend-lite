@@ -3579,8 +3579,7 @@ public class MariaDb extends AnsiSqlRenderer {
      *  NULL, measured). */
     @Override
     protected SqlWriter jsonArrayAgg(SqlWriter writer, SqlExpr.JsonArrayAgg j) {
-        SqlWriter.Piece order = j.orderKeys().isEmpty() ? null : v -> v.join(j.orderKeys(), ", ",
-                (w, k) -> w.piece(elementSortOf(x -> x.expr(k.expr(), 0), !k.desc())));
+        SqlWriter.Piece order = j.orderKeys().isEmpty() ? null : v -> v.join(j.orderKeys(), ", ", this::orderKey);
         return writer.append("coalesce(").piece(arrayAgg(false, json(j.value()), order, false))
                 .append(", JSON_ARRAY())");
     }

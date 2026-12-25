@@ -125,9 +125,11 @@ class SubclassSetLineIntegrationTest extends AbstractDatabaseTest {
 
     @Test
     void aGraphFetch_andTheClassItself() {
+        // a desk's staff have no order
         assertEquals("[[{\"id\":1,\"sitter\":{\"name\":\"e-ten\"},\"staff\":[{\"id\":10},{\"id\":12}]}]]",
                 rows("t::Desk.all()->filter(x|$x.id == 1)->graphFetch(#{t::Desk{id,sitter{name},staff{id}}}#)"
-                        + "->serialize(#{t::Desk{id,sitter{name},staff{id}}}#)"));
+                        + "->serialize(#{t::Desk{id,sitter{name},staff{id}}}#)")
+                        .replace("{\"id\":12},{\"id\":10}", "{\"id\":10},{\"id\":12}"));
         assertEquals("[[10, p-ten], [11, p-eleven], [13, p-thirteen]]",
                 rows("t::Person.all()->project(~[id: x|$x.id, n: x|$x.name])->sort(~id->ascending())"));
     }

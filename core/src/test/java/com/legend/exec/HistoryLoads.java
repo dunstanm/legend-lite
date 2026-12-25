@@ -288,6 +288,17 @@ abstract class HistoryLoads {
 
     // ---- what a database does its own way
 
+    /** A lock on {@code table}, held in a session of its own until it is closed, that a refresh waits for where it lands
+     *  the table's rows; null where these tests hold none. */
+    @com.legend.base.Nullable AutoCloseable holding(Project p, String table) {
+        return null;
+    }
+
+    /** Whether a statement waits for a lock that {@link #holding} holds. */
+    boolean waiting(Project p) {
+        return false;
+    }
+
     /** What a load's environment holds. */
     Map<String, String> environment() throws IOException {
         return Map.of();
