@@ -845,18 +845,34 @@ final class Overloads {
             }
             typed[i] = value;
         }
+        List<TypedFunction> ranked;
         try {
-            TypedFunction chosen = selectRankedByPresentArgs(function, arity, typed, null).get(0);
-            if (com.legend.model.FunctionId.of(Pure.ROUTER_EXECUTE__FN_1__MAPPING_1__RUNTIME_1__EXECUTION_CONTEXT_1__EXTENSION_MANY)
-                    .equals(chosen.id())) {
-                return null;
-            }
-            return bindDeferredNodes(chosen, raw, typed, env);
+            ranked = selectRankedByPresentArgs(function, arity, typed, null);
         } catch (SchemaInvariantException invariant) {
             throw invariant;
-        } catch (TypeInferenceException another) {
-            return null;
+        } catch (TypeInferenceException noneAccepts) {
+            throw UpstreamOverloads.refusalOrGap(ctx, function, upstreamArgs(java.util.Arrays.asList(typed)),
+                    noneAccepts);
         }
+        // each candidate in turn, best first, as the call's Pure is tried: the first to take the functions written
+        // in place is the call's, and where none does the first refusal stands
+        TypeInferenceException firstFailure = null;
+        for (TypedFunction candidate : ranked) {
+            if (com.legend.model.FunctionId.of(Pure.ROUTER_EXECUTE__FN_1__MAPPING_1__RUNTIME_1__EXECUTION_CONTEXT_1__EXTENSION_MANY)
+                    .equals(candidate.id())) {
+                return null;
+            }
+            try {
+                return bindDeferredNodes(candidate, raw, typed.clone(), env);
+            } catch (SchemaInvariantException invariant) {
+                throw invariant;
+            } catch (TypeInferenceException refused) {
+                if (firstFailure == null) {
+                    firstFailure = refused;
+                }
+            }
+        }
+        throw java.util.Objects.requireNonNull(firstFailure);
     }
 
     /** Whether each function written in place among {@code raw} may be the argument {@code c} takes in its place:

@@ -2343,6 +2343,19 @@ final class Typer {
                 new ExprType(declared.type(), compose(source.info().multiplicity(), declared.multiplicity())));
     }
 
+    /** {@code source.name} for {@code source}, typed already, that is a relation's value and no row: the column of
+     *  every row, as the general read reaches it. Null where the general read answers by another rule. */
+    @com.legend.base.Nullable TypedSpec relationColumnOf(TypedSpec source, String name) {
+        if (!(source.info().type() instanceof Type.GenericType g)
+                || !(Type.relationSchema(g) instanceof Type.RelationType rel) || TdsSurfaceReads.answers(name)
+                || ctx.findProperty(g.rawFqn(), name).isPresent()) {
+            return null;
+        }
+        Type.Column column = relationColumn(rel, name);
+        return new TypedPropertyAccess(source, column.name(), new ExprType(column.type(),
+                compose(source.info().multiplicity(), Multiplicity.Bounded.ZERO_MANY)));
+    }
+
     /** {@code value} trusted to hold exactly one value: the call of {@code trustOne} over it, as the general typing
      *  of that call makes it. Null where the model does not hold the one function of that name. */
     @com.legend.base.Nullable TypedSpec trusted(TypedSpec value) {

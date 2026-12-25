@@ -47,11 +47,15 @@ final class SetTyper {
                     yield column;
                 }
                 if (read.receiver() instanceof SetNode.Row row) {
-                    // a row of no declared columns reads any; a column a declared row lacks is refused
                     ExprType held = env.lookup(row.name()).orElse(null);
-                    yield held != null && held.type() instanceof Type.RelationType rows
-                            && !TdsSurfaceReads.answers(read.property())
-                            ? t.rowColumn(new TypedVariable(row.name(), held), rows, read.property()) : null;
+                    if (held == null || TdsSurfaceReads.answers(read.property())) {
+                        yield null;
+                    }
+                    TypedVariable variable = new TypedVariable(row.name(), held);
+                    // a row of no declared columns reads any; a column a declared row lacks is refused
+                    yield held.type() instanceof Type.RelationType rows
+                            ? t.rowColumn(variable, rows, read.property())
+                            : t.relationColumnOf(variable, read.property());
                 }
                 TypedSpec source = direct(t, read.receiver(), env);
                 yield source == null ? null : t.columnOf(source, read.property());
