@@ -77,6 +77,25 @@ class SessionsTest {
         }
     }
 
+    /** A server started on another's data folder is refused there, and takes nothing of the other's with it. */
+    @Test
+    void aSecondServerOnTheSameDataLeavesTheFirstsFiles() throws Exception {
+        DuckLibrary.load(Runfile.property("warehouse.duckdb.library"));
+        Path data = Files.createTempDirectory("warehouse-two");
+        try (Catalogs first = new Catalogs(data, List.of("main"))) {
+            Path sent = Files.writeString(Files.createDirectories(first.sentDir().resolve("a-session")).resolve("a"), "a");
+            Process second = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp",
+                    System.getProperty("java.class.path"), "--enable-native-access=ALL-UNNAMED",
+                    "com.legend.warehouse.server.WarehouseServer", "--port", "0", "--data", data.toString(), "--user", "a:b",
+                    "--duckdb-library", Runfile.property("warehouse.duckdb.library").toString())
+                    .redirectErrorStream(true).start();
+            String said = new String(second.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(second.waitFor() != 0, said);
+            assertTrue(said.contains("main.duckdb"), said);
+            assertTrue(Files.exists(sent), said);
+        }
+    }
+
     private static <T> T assertNotNullOf(@com.legend.base.Nullable T value) {
         assertNotNull(value);
         return value;

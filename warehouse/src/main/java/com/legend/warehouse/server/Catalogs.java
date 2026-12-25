@@ -60,10 +60,7 @@ public final class Catalogs implements AutoCloseable {
         } else {
             this.importDir = fenced(importDir, dataDir);
         }
-        // no session outlives the process, so neither does what one was sent
-        sentDir = dataDir.resolve("sent");
-        WarehouseServer.deleteTree(sentDir);
-        Files.createDirectories(sentDir);
+        sentDir = Files.createDirectories(dataDir.resolve("sent"));
         try {
             for (String n : names) open(n);
             for (Map.Entry<String, Attach> e : attach.entrySet()) {
@@ -73,6 +70,10 @@ public final class Catalogs implements AutoCloseable {
                 }
                 openAttached(e.getKey(), e.getValue().kind(), e.getValue().connection(), extensions);
             }
+            // no session outlives its process, so neither does what one was sent; emptied once the catalogs' files are
+            // this process's, which no other server's then are
+            WarehouseServer.deleteTree(sentDir);
+            Files.createDirectories(sentDir);
         } catch (IOException | DuckException | RuntimeException e) {
             close();
             throw e;

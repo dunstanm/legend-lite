@@ -123,8 +123,8 @@ public final class WarehouseServer implements AutoCloseable {
         }
 
         /**
-         * The one directory the catalogs may read files from ({@code --import DIR}, in place of {@code <data>/import},
-         * not beside it; null: {@code <data>/import}), an owner's load's files put there by whoever stages them (the
+         * The one directory the catalogs may read files from beside the server's own ({@code --import DIR}, in place of
+         * {@code <data>/import}, not beside it; null: {@code <data>/import}), an owner's load's files put there by whoever stages them (the
          * heavy-failures program's A2b, the user's ruling of 2026-12-10: "the server fences by default: its startup
          * settings name the folders", 2026-11-10). It must exist, and must not be or hold the data directory
          * ({@link Catalogs#fenced}).
@@ -741,8 +741,8 @@ public final class WarehouseServer implements AutoCloseable {
      * do anything; every other user is a reader (§3 of the server program). With {@code --token-key-file} tokens are
      * signed with the key in FILE (made, owner-only, when absent), so a restart does not sign everyone out.
      * {@code --data DIR} is where the data lives; without it, a fresh temporary directory, removed when the server
-     * stops, and said when it starts. {@code --import DIR} is the one directory the catalogs may read files from (an
-     * owner's load), in place of {@code <data>/import}: an existing directory, not a symbolic link or a junction, not
+     * stops, and said when it starts. {@code --import DIR} is the one directory the catalogs may read files from beside
+     * the server's own (an owner's load), in place of {@code <data>/import}: an existing directory, not a symbolic link or a junction, not
      * the root, that neither is nor holds the data directory or the token key file; without it, {@code <data>/import},
      * which must not hold the token key file either. {@code --duckdb-library FILE} is DuckDB's library: beside a native executable by
      * default; on the JVM it must be given.
