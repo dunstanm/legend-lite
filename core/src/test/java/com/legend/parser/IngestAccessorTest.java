@@ -98,8 +98,12 @@ class IngestAccessorTest {
 
     /** {@code query} run on DuckDB, the rows {@code m::Conn} declares landed first. */
     private static List<List<Object>> run(String query) {
+        return run(MODEL, query);
+    }
+
+    private static List<List<Object>> run(String model, String query) {
         try (Sessions.Session session = DUCKDB.openSession()) {
-            return Lean.established(MODEL, query, "m::RT", session).rows();
+            return Lean.established(model, query, "m::RT", session).rows();
         }
     }
 
@@ -255,6 +259,15 @@ class IngestAccessorTest {
             refused("|#I{m::Feed.QUOTES|" + q.word() + "}#", "the rows of the batches of the table QUOTES of m::Feed that a"
                     + " materialized view has not read yet", "only a view's function reads them, as a refresh lands the"
                             + " view");
+            // the same read, brought in by the function a class is mapped to
+            String plain = "{ #I{m::Feed.QUOTES}#->latest() }";
+            assertTrue(MODEL.contains(plain));
+            String mapped = MODEL.replace(plain, "{ #I{m::Feed.QUOTES|" + q.word() + "}# }");
+            RuntimeException e = assertThrows(RuntimeException.class, () -> run(mapped,
+                    "|m::Quote.all()->project(~[id: x|$x.id, name: x|$x.name])"), q.word());
+            assertTrue(String.valueOf(e.getMessage()).contains("the rows of the batches of the table QUOTES of m::Feed that"
+                    + " a materialized view has not read yet (|incoming): only a view's function reads them, as a refresh"
+                    + " lands the view"), e.getMessage());
         }
     }
 

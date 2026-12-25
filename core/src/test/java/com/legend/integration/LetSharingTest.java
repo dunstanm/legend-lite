@@ -235,10 +235,8 @@ class LetSharingTest extends AbstractDatabaseTest {
 
     @Test
     @DisplayName("a union read twice is written at each read, what its members read shared: a common table expression carries"
-            + " no order, and a graph envelope serializes a union's members in theirs (UnionSerialOrder)")
+            + " no order, and a text joined over a concatenate keeps its members in theirs")
     void aUnionReadTwiceIsWrittenAtEachRead() {
-        // CI on #81, 2026-11-06: a graph fetch's union written once, the envelope over its read found no union to
-        // order by, and testUnionWithQualifiedProperty's employees came in another order on each runner
         String q = "test::unionJoined(" + PEOPLE + ")->sort(ascending(~ID))->from(test::TestRuntime)";
         String sql = generateSql(q);
         assertEquals(2, count(sql, "UNION ALL"), sql);

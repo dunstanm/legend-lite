@@ -451,8 +451,230 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
-    @DisplayName("a transform that reads through a list of objects in the JSON is refused by name, at any depth")
-    void aReadThroughAListOfObjectsIsRefused() {
+    @DisplayName("a list of values in the JSON is a list, an empty, absent or null one the empty list")
+    void aListOfValuesIsAList() {
+        assertEquals("[{\"p\":[\"x\",\"yy\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.tags"));
+        assertEquals("[{\"p\":[1,2]},{\"p\":[]},{\"p\":[]}]", mapped("Integer[*]", "$src.counts"));
+        assertEquals("[{\"p\":[1.0,2.5]},{\"p\":[]},{\"p\":[]}]", mapped("Float[*]", "$src.prices"));
+        assertEquals("[{\"p\":[true,false]},{\"p\":[]},{\"p\":[]}]", mapped("Boolean[*]", "$src.flags"));
+        assertEquals("[{\"p\":[\"2020-01-02\"]},{\"p\":[]},{\"p\":[]}]", mapped("StrictDate[*]", "$src.days"));
+        assertEquals("[{\"p\":[\"RED\",\"BLUE\"]},{\"p\":[]},{\"p\":[]}]", mapped("m::Color[*]", "$src.colors"));
+        assertEquals("[{\"p\":[\"m\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.main.tags"));
+    }
+
+    @Test
+    @DisplayName("a list of the JSON is asked and transformed like any other")
+    void aListIsAskedLikeAnyOther() {
+        assertEquals("[{\"p\":2},{\"p\":0},{\"p\":0}]", mapped("Integer[1]", "$src.tags->size()"));
+        assertEquals("[{\"p\":false},{\"p\":true},{\"p\":true}]", mapped("Boolean[1]", "$src.tags->isEmpty()"));
+        assertEquals("[{\"p\":true},{\"p\":false},{\"p\":false}]", mapped("Boolean[1]", "$src.tags->contains('x')"));
+        assertEquals("[{\"p\":\"x\"},{\"p\":null},{\"p\":null}]", mapped("String[0..1]", "$src.tags->first()"));
+        assertEquals("[{\"p\":2},{\"p\":null},{\"p\":null}]", mapped("Integer[0..1]", "$src.counts->max()"));
+        assertEquals("[{\"p\":[\"x\",\"yy\",\"a\"]},{\"p\":[\"b\"]},{\"p\":[\"c\"]}]",
+                mapped("String[*]", "$src.tags->concatenate($src.key)"));
+    }
+
+    @Test
+    @DisplayName("a property read through a list of objects is every object's, one without it giving none")
+    void aPropertyIsReadThroughAListOfObjects() {
+        // inherited, optional, a list itself, and below an optional object
+        assertEquals("[{\"p\":[\"F\",\"G\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.firms.code"));
+        assertEquals("[{\"p\":[\"f\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.firms.nick"));
+        assertEquals("[{\"p\":[\"m\",\"n\",\"n\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.firms.tags"));
+        assertEquals("[{\"p\":[\"Paris\"]},{\"p\":[]},{\"p\":[]}]", mapped("String[*]", "$src.firms.address.city"));
+        assertEquals("[{\"p\":[\"1\",\"2\"]},{\"p\":[]},{\"p\":[]}]",
+                mapped("String[*]", "$src.firms.address.lines"));
+        assertEquals("[{\"p\":3},{\"p\":0},{\"p\":0}]", mapped("Integer[1]", "$src.firms.size->sum()"));
+        assertEquals("[{\"p\":[\"m\",\"n\"]},{\"p\":[]},{\"p\":[]}]",
+                mapped("String[*]", "$src.firms.tags->distinct()"));
+    }
+
+    @Test
+    @DisplayName("whether the JSON gives an object, or a list of them, is asked of its document")
+    void whetherThereAreObjects() {
+        assertEquals("[{\"p\":false},{\"p\":true},{\"p\":true}]", mapped("Boolean[1]", "$src.firms->isEmpty()"));
+        assertEquals("[{\"p\":true},{\"p\":false},{\"p\":false}]", mapped("Boolean[1]", "$src.firms->isNotEmpty()"));
+        assertEquals("[{\"p\":true},{\"p\":true},{\"p\":true}]", mapped("Boolean[1]", "$src.main->isNotEmpty()"));
+        assertEquals("[{\"p\":\"M\"},{\"p\":\"N\"},{\"p\":\"O\"}]", mapped("String[1]", "$src.main.code"));
+    }
+
+    @Test
+    @DisplayName("one value in the JSON where the class declares a list is the list of it")
+    void oneValueOfAListIsAListOfOne() {
+        String one = "[{\"key\":\"a\",\"tags\":\"x\",\"counts\":1,\"days\":\"2020-01-02\","
+                + "\"main\":{\"code\":\"M\",\"size\":1},\"firms\":{\"code\":\"F\",\"size\":3,\"tags\":\"m\"}}]";
+        assertEquals("[{\"p\":[\"x\"]}]", mapped("String[*]", "$src.tags", one));
+        assertEquals("[{\"p\":\"x\"}]", mapped("String[1]", "$src.tags->toOne()", one));
+        assertEquals("[{\"p\":2}]", mapped("Integer[1]", "$src.tags->concatenate('y')->size()", one));
+        assertEquals("[{\"p\":[\"2020-01-02\"]}]", mapped("StrictDate[*]", "$src.days", one));
+        assertEquals("[{\"p\":false}]", mapped("Boolean[1]", "$src.firms->isEmpty()", one));
+        assertEquals("[{\"p\":[\"F\"]}]", mapped("String[*]", "$src.firms.code", one));
+        assertEquals("[{\"p\":[\"m\"]}]", mapped("String[*]", "$src.firms.tags", one));
+    }
+
+    @Test
+    @DisplayName("a query filters on a list of the JSON")
+    void aQueryFiltersOnAList() {
+        String model = orders("String[*]", "$src.tags", ORDERS);
+        for (String kept : List.of("$x.p->size() == 2", "$x.p->isNotEmpty()", "$x.p->contains('yy')",
+                "$x.p->exists(t|$t == 'x')")) {
+            assertEquals("[{\"p\":[\"x\",\"yy\"]}]", Lean.run(model, "m::Out.all()->filter(x|" + kept
+                    + ")->graphFetch(#{m::Out{p}}#)->serialize(#{m::Out{p}}#)", "m::R", connection).json(), kept);
+        }
+    }
+
+    @Test
+    @DisplayName("a projected list has a row for each value, in the JSON's order, and one with none where the list is empty")
+    void aProjectedListHasARowForEachValue() {
+        assertProjected("$src.tags", "", "a 2, a 1, a 3, b 6, b 7, c null, d 8, d 1");
+        assertProjected("$src.firms.tags", "", "a m, a n, a n, b k, c null, d null");
+        assertProjected("$src.main.tags", "", "a q, a p, b null, c null, d r");
+        // what a function gives of a list is a list too
+        assertProjected("$src.tags->sort()", "", "a 1, a 2, a 3, b 6, b 7, c null, d 1, d 8");
+        assertProjected("$src.firms.tags->distinct()", "", "a m, a n, b k, c null, d null");
+        assertProjected("$src.tags->concatenate('z')", "", "a 2, a 1, a 3, a z, b 6, b 7, b z, c z, d 8, d 1, d z");
+        assertProjected("if($src.key == 'a', |$src.tags, |$src.main.tags)", "", "a 2, a 1, a 3, b null, c null, d r");
+        // and in the query
+        assertProjected("$src.tags", "$x.p->map(t|$t + '!')", "", "a 2!, a 1!, a 3!, b 6!, b 7!, c null, d 8!, d 1!");
+        assertProjected("$src.tags", "$x.p->sort()", "", "a 1, a 2, a 3, b 6, b 7, c null, d 1, d 8");
+        assertProjected("$src.firms.tags", "$x.p->distinct()", "", "a m, a n, b k, c null, d null");
+        // what a function gives nothing for is no element: it has no row, and is not read by what comes after
+        String none = "$x.p->map(t|if($t == '1', |[], |$t + '!'))";
+        assertProjected("$src.tags", none, "", "a 2!, a 3!, b 6!, b 7!, c null, d 8!");
+        assertProjected("$src.tags", none, "->take(3)", "a 2!, a 3!, b 6!");
+        assertProjected("$src.tags", none + "->tail()", "", "a 3!, b 7!, c null, d null");
+        assertProjected("$src.tags", none + "->map(t|'k')", "", "a k, a k, b k, b k, c null, d k");
+        assertProjected("$src.tags->sort()", none + "->sort()", "", "a 2!, a 3!, b 6!, b 7!, c null, d 8!");
+        assertProjected("$src.tags", "$x.p->map(t|if($t == '1', |[], |[$t, $t]))", "",
+                "a 2, a 2, a 3, a 3, b 6, b 6, b 7, b 7, c null, d 8, d 8");
+        // in a branch of an if too, before what reads by position, and beside a list the query writes
+        String either = "if($x.k == 'a', |" + none + ", |$x.p)";
+        assertProjected("$src.tags", either, "", "a 2!, a 3!, b 6, b 7, c null, d 8, d 1");
+        assertProjected("$src.tags", either, "->take(3)", "a 2!, a 3!, b 6");
+        assertProjected("$src.tags", either + "->tail()", "", "a 3!, b 7, c null, d 1");
+        assertProjected("$src.tags", either + "->sort()", "", "a 2!, a 3!, b 6, b 7, c null, d 1, d 8");
+        assertProjected("$src.tags", "if($x.k == 'a', |" + none + ", |[])", "", "a 2!, a 3!, b null, c null, d null");
+        assertProjected("$src.tags", either + "->size()", "", "a 2, b 2, c 0, d 2");
+        assertProjected("$src.tags", "if($x.k == 'a', |['1', '2']->map(t|if($t == '1', |[], |$t)), |$x.p)", "",
+                "a 2, b 6, b 7, c null, d 8, d 1");
+        // two lists side by side are not combined yet
+        assertRaises("two many-valued TDS columns in one project", String.valueOf(assertThrows(
+                com.legend.error.NotImplementedException.class, () -> Lean.run(orders("String[*]", "$src.tags", LISTS),
+                        "m::Out.all()->project([x|$x.p, x|$x.p], ['p', 'q'])", "m::R", connection)).getMessage()));
+    }
+
+    @Test
+    @DisplayName("the first rows of a projected list are the JSON's first, wherever they are taken")
+    void theFirstRowsOfAProjectedList() {
+        assertProjected("$src.tags", "->take(2)", "a 2, a 1");
+        assertProjected("$src.tags", "->slice(2, 5)", "a 3, b 6, b 7");
+        assertProjected("$src.tags", "->filter(r|$r.getString('k') != 'a')->take(2)", "b 6, b 7");
+        assertProjected("$src.tags", "->take(4)->filter(r|$r.getString('p') != '1')", "a 2, a 3, b 6");
+        assertProjected("$src.tags", "->take(5)->take(3)", "a 2, a 1, a 3");
+        assertProjected("$src.tags", "->take(7)->restrict('p')->distinct()->take(5)", "2, 1, 3, 6, 7");
+        assertProjected("$src.tags", "->filter(r|$r.isNotNull('p'))->sort(desc('p'))->take(2)", "d 8, b 7");
+    }
+
+    @Test
+    @DisplayName("under a sort of the query's own a projected list keeps its order in each record, wherever the sort stands")
+    void aProjectedListUnderASort() {
+        assertProjected("$src.tags", "->sort(desc('k'))", "d 8, d 1, c null, b 6, b 7, a 2, a 1, a 3");
+        assertProjected("$src.tags", "->sort(desc('k'))->take(4)", "d 8, d 1, c null, b 6");
+        assertProjected("$src.tags", "->take(4)->sort(desc('k'))", "b 6, a 2, a 1, a 3");
+        assertProjected("$src.tags", "->distinct()->sort(desc('k'))->take(2)", "d 8, d 1");
+        for (List<String> asked : List.of(List.of("->sortByReversed(x|$x.k)", "d 8, d 1, c null, b 6, b 7, a 2, a 1, a 3"),
+                List.of("->sortByReversed(x|$x.k)->take(3)", "d 8, d 1, c null, b 6, b 7"),
+                List.of("->sortByReversed(x|$x.k)->take(3)->filter(x|$x.p->isNotEmpty())", "d 8, d 1, b 6, b 7"),
+                List.of("->sortBy(x|$x.k->length())->take(2)", "a 2, a 1, a 3, b 6, b 7"))) {
+            assertEquals(asked.get(1), projected(orders("String[*]", "$src.tags", LISTS), "m::Out.all()" + asked.get(0)
+                    + "->project([x|$x.k, x|$x.p], ['k', 'p'])"), asked.get(0));
+        }
+    }
+
+    private static final String LISTS = """
+            [{"key":"a","tags":["2","1","3"],"main":{"code":"M","size":1,"tags":["q","p"]},
+            "firms":[{"code":"F","size":1,"tags":["m","n"]},{"code":"G","size":2,"tags":["n"]}]},
+            {"key":"b","tags":["6","7"],"main":{"code":"M","size":1},"firms":[{"code":"H","size":1,"tags":["k"]}]},
+            {"key":"c","tags":[],"main":{"code":"M","size":1}},
+            {"key":"d","tags":["8","1"],"main":{"code":"M","size":1,"tags":["r"]},"firms":[]}]""".replace("\n", "");
+
+    /** The rows, in order, of each order's key beside its list {@code p}, mapped to {@code transform}. */
+    private void assertProjected(String transform, String then, String rows) {
+        assertProjected(transform, "$x.p", then, rows);
+    }
+
+    private void assertProjected(String transform, String column, String then, String rows) {
+        assertEquals(rows, projected(orders("String[*]", transform, LISTS), "m::Out.all()->project([x|$x.k, x|" + column
+                + "], ['k', 'p'])" + then), transform + " " + column + then);
+    }
+
+    private String projected(String model, String query) {
+        return Lean.run(model, query, "m::R", connection).rows().stream()
+                .map(r -> r.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(" ")))
+                .collect(java.util.stream.Collectors.joining(", "));
+    }
+
+    @Test
+    @DisplayName("an object of a list without a required value, a null one too, and fewer objects than the class says, raise")
+    void anObjectOfAListIsWhatItsClassSays() {
+        assertEquals("[{\"p\":[\"F\"]}]", mapped("String[*]", "$src.partners.code",
+                "[{\"key\":\"a\",\"partners\":[{\"code\":\"F\"}]}]"));
+        // a null among the objects is one that gives nothing
+        assertEquals("[{\"p\":[\"f\"]}]", mapped("String[*]", "$src.firms.nick",
+                "[{\"key\":\"a\",\"firms\":[{\"code\":\"F\",\"nick\":\"f\"},null]}]"));
+        assertRaises("null cannot be cast to String", raised("$src.firms.code", "[{\"key\":\"a\",\"firms\":[{\"code\":\"F\"},null]}]"));
+        assertRaises("null cannot be cast to String", raised("$src.firms.code", "[{\"key\":\"a\",\"firms\":[{\"size\":1}]}]"));
+        assertRaises("to multiplicity [1..*]", raised("$src.partners.code", "[{\"key\":\"a\",\"partners\":[]}]"));
+    }
+
+    private String raised(String transform, String json) {
+        return raised("String[*]", transform, json);
+    }
+
+    private String raised(String type, String transform, String json) {
+        return String.valueOf(assertThrows(RuntimeException.class, () -> mapped(type, transform, json)).getMessage());
+    }
+
+    @Test
+    @DisplayName("below an optional object that is not there nothing is required, and below one that is, what its class says")
+    void whatIsRequiredIsRequiredOfTheObjectAbove() {
+        String given = "{\"code\":\"F\",\"seat\":{\"city\":\"Rome\",\"land\":{\"code\":\"IT\"}}}";
+        assertEquals("[{\"p\":[\"IT\"]}]", mapped("String[*]", "$src.firms.seat.land.code",
+                "[{\"key\":\"a\",\"firms\":[{\"code\":\"G\"}," + given + ",{\"code\":\"H\",\"seat\":null}]}]"));
+        assertEquals("[{\"p\":\"IT\"},{\"p\":null}]", mapped("String[0..1]", "$src.best.seat.land.code",
+                "[{\"key\":\"a\",\"best\":" + given + "},{\"key\":\"b\",\"best\":{\"code\":\"G\"}}]"));
+        for (String seat : List.of("{\"city\":\"Rome\"}", "{\"city\":\"Rome\",\"land\":null}", "{\"land\":{}}")) {
+            String firm = "{\"code\":\"F\",\"seat\":" + seat + "}";
+            assertRaises(seat.contains("{}") ? "null cannot be cast to String" : "to multiplicity [1]", raised("$src.firms.seat.land.code", "[{\"key\":\"a\",\"firms\":[" + firm + "]}]"));
+        }
+        assertRaises("to multiplicity [1]", raised("$src.best.seat.land.code", "[{\"key\":\"a\",\"best\":{\"code\":\"F\",\"seat\":{\"city\":\"Rome\"}}}]"));
+    }
+
+    @Test
+    @DisplayName("a read through required objects writes each object's check once: the plan does not double with each level")
+    void theChecksOfAPathAreWrittenOnce() {
+        int one = planOfAPath(1);
+        int five = planOfAPath(5);
+        int ten = planOfAPath(10);
+        assertTrue(ten - five < 4 * (five - one), one + ", " + five + ", " + ten);
+    }
+
+    /** The length of the plan of one property read through {@code levels} required objects, each in the one above. */
+    private static int planOfAPath(int levels) {
+        StringBuilder model = new StringBuilder("###Pure\nClass m::In { d: m::D1[1]; }\nClass m::Out { p: String[1]; }\n");
+        for (int i = 1; i <= levels; i++) {
+            model.append((i < levels ? "Class m::DA { v: String[1]; d: m::DB[1]; }\n" : "Class m::DA { v: String[1]; }\n")
+                    .replace("DA", "D" + i).replace("DB", "D" + (i + 1)));
+        }
+        model.append("###Mapping\nMapping m::Deep ( m::Out: Pure { ~src m::In p: $src.d.v } )\n"
+                .replace("$src.d", "$src" + ".d".repeat(levels))).append(runtime("R", "m::Deep", "m::In", "[]"));
+        return com.legend.Compiler.query(com.legend.Compiler.compileModel(model.toString()), "|m::Out.all()->project(~[p: x|$x.p])")
+                .plan("m::R").toString().length();
+    }
+
+    @Test
+    @DisplayName("a transform that reads through a list of objects in the JSON computes over every object's value, at any depth")
+    void aReadThroughAListOfObjectsIsComputedOver() {
         String model = """
                 ###Pure
                 Class m::Part { q: Integer[1]; }
@@ -462,14 +684,82 @@ class JsonM2MIntegrationTest {
                 ###Mapping
                 Mapping m::Lines ( m::Line: Pure { ~src m::Order
                   id: $src.id, own: $src.parts.q->sum(), deep: $src.box.parts.q->sum() } )
-                """ + runtime("R", "m::Lines", "m::Order", "[{\"id\":1,\"parts\":[{\"q\":2}],\"box\":{\"parts\":[{\"q\":3}]}}]");
-        for (String property : List.of("own", "deep")) {
-            com.legend.error.NotImplementedException refused = assertThrows(com.legend.error.NotImplementedException.class,
-                    () -> Lean.run(model, "m::Line.all()->project(~[v: x|$x." + property + "])", "m::R", connection), property);
-            assertEquals(com.legend.error.CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY,
-                    com.legend.error.NotImplementedException.featureOf(refused), property);
+                """ + runtime("R", "m::Lines", "m::Order", "[{\"id\":1,\"parts\":[{\"q\":2}],\"box\":{\"parts\":[{\"q\":3}]}},"
+                + "{\"id\":2,\"parts\":[{\"q\":4},{\"q\":5}]}]");
+        assertEquals(List.of(List.of(1L, 2L, 3L), List.of(2L, 9L, 0L)), Lean.run(model,
+                "m::Line.all()->project(~[id: x|$x.id, own: x|$x.own, deep: x|$x.deep])->sort(~id->ascending())", "m::R",
+                connection).rows());
+    }
+
+    @Test
+    @DisplayName("a date read through a list of objects goes by its own offset, and none is cut")
+    void aDateOfAnObjectOfAListIsReadWithItsOffset() {
+        String firms = "[{\"key\":\"a\",\"firms\":[{\"opened\":\"2020-01-02T03:04:05+0100\",\"visits\":[\"2020-01-02T03:04:05-0500\"]},"
+                + "{\"visits\":[\"2020-01-02T03:04:05\",\"2020-01-03\"]},{\"opened\":\"2020-01-02T03:04:05.123456\"}]}]";
+        assertEquals("[{\"p\":[\"2020-01-02T02:04:05.000000000\",\"2020-01-02T03:04:05.123456000\"]}]",
+                mapped("DateTime[*]", "$src.firms.opened", firms));
+        assertEquals("[{\"p\":[\"2020-01-02T08:04:05.000000000\",\"2020-01-02T03:04:05.000000000\",\"2020-01-03T00:00:00.000000000\"]}]",
+                mapped("DateTime[*]", "$src.firms.visits", firms));
+        for (String nine : List.of("{\"opened\":\"2020-01-02T03:04:05.123456789\"}", "{\"visits\":[\"2020-01-02T03:04:05.123456789\"]}")) {
+            String read = nine.contains("opened") ? "$src.firms.opened" : "$src.firms.visits";
+            assertRaises("more fraction digits", raised("DateTime[*]", read, "[{\"key\":\"a\",\"firms\":[" + nine + "]}]"));
         }
-        assertEquals(List.of(List.of(1L)), Lean.run(model, "m::Line.all()->project(~[v: x|$x.id])", "m::R", connection).rows());
+    }
+
+    @Test
+    @DisplayName("a list of objects as a value, and an association's end read through one, are refused by name")
+    void aListOfObjectsAsAValueIsRefused() {
+        com.legend.error.NotImplementedException whole = assertThrows(com.legend.error.NotImplementedException.class,
+                () -> mapped("Integer[1]", "$src.firms->size()"));
+        assertEquals("a list of 'm::Firm' objects of a JSON document, used whole, is not supported yet", whole.getMessage());
+        assertEquals(com.legend.error.CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY,
+                com.legend.error.NotImplementedException.featureOf(whole));
+        assertEquals("'staff' of 'm::Firm', an association's end, read through a list of a JSON document is not"
+                + " supported yet", assertThrows(com.legend.error.NotImplementedException.class,
+                () -> mapped("String[*]", "$src.firms.staff.name")).getMessage());
+    }
+
+    private static final String ORDERS = """
+            [{"key":"a","tags":["x","yy"],"counts":[1,2],"prices":[1,2.5],"flags":[true,false],"days":["2020-01-02"],
+            "colors":["RED","BLUE"],"main":{"code":"M","size":1,"tags":["m"]},
+            "firms":[{"code":"F","nick":"f","size":1,"tags":["m","n"],"address":{"city":"Paris","lines":["1","2"]}},
+            {"code":"G","size":2,"tags":["n"]}]},
+            {"key":"b","tags":[],"counts":[],"prices":[],"flags":[],"days":[],"colors":[],
+            "main":{"code":"N","size":1,"tags":[]},"firms":[]},
+            {"key":"c","tags":null,"main":{"code":"O","size":1}}]""".replace("\n", "");
+
+    /** What a fetch of every {@code m::Out} answers, its property {@code p} of {@code type} mapped to
+     *  {@code transform} over each of the runtime's three orders. */
+    private String mapped(String type, String transform) {
+        return mapped(type, transform, ORDERS);
+    }
+
+    private String mapped(String type, String transform, String json) {
+        return Lean.run(orders(type, transform, json), "m::Out.all()->graphFetch(#{m::Out{p}}#)->serialize(#{m::Out{p}}#)",
+                "m::R", connection).json();
+    }
+
+    private static String orders(String type, String transform, String json) {
+        return """
+                ###Pure
+                Enum m::Color { RED, BLUE }
+                Class m::Keyed { key: String[1]; }
+                Class m::Coded { code: String[1]; }
+                Class m::Address { city: String[1]; lines: String[*]; }
+                Class m::Firm extends m::Coded
+                { nick: String[0..1]; size: Integer[1]; tags: String[*]; address: m::Address[0..1]; seat: m::Seat[0..1];
+                  opened: DateTime[0..1]; visits: DateTime[*]; }
+                Class m::Seat { city: String[1]; land: m::Coded[1]; }
+                Class m::Staff { name: String[1]; }
+                Association m::FirmStaff { firm: m::Firm[0..1]; staff: m::Staff[*]; }
+                Class m::Order extends m::Keyed
+                { tags: String[*]; counts: Integer[*]; prices: Float[*]; flags: Boolean[*]; days: StrictDate[*];
+                  colors: m::Color[*]; firms: m::Firm[*]; partners: m::Firm[1..*]; main: m::Firm[1]; best: m::Firm[0..1]; }
+                Class m::Out { k: String[1]; p: String[1]; }
+                ###Mapping
+                Mapping m::Outs ( m::Out: Pure { ~src m::Order k: $src.key, p: $src.key } )
+                """.replace("p: String[1]; }", "p: " + type + "; }").replace("p: $src.key", "p: " + transform)
+                + runtime("R", "m::Outs", "m::Order", json);
     }
 
     private static final String CLASSES = """

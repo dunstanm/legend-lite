@@ -747,6 +747,14 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   there.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
 
+### 69. A union sorted or cut before a graph fetch is sorted and cut as one (ruled by the user, 2026-12-25; register `union-cut-before-a-graph-fetch`)
+- **You write** a sort or a cut of a class mapped by a union, then a graph fetch:
+  `Person.all()->sortBy(x|$x.id->toOne())->limit(2)->graphFetch(...)`.
+- **legend-engine** sorts and cuts each set of the union apart: over two sets, `limit(2)` answers four objects, two of
+  each. Before a projection it makes the same cut once.
+- **Lite** sorts and cuts the union's objects together, as Pure does, in every edition: two objects.
+- **Measured:** legend-engine 4.145.0 (F103 in `docs/UPSTREAM_FINDINGS.md`).
+
 ### 53. A `~groupBy` by a column reached through a join answers (the parity program, 2026-12-24; ruled by the user, register `group-by-joined-column`)
 - **You write** a relational set grouped by a joined column: `~groupBy([DB]@TP | [DB]P.K)`.
 - **legend-engine** compiles the mapping and fails a projection of its key and its aggregate ("Cast exception:
@@ -808,6 +816,20 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **Lite** answers from that JSON, in every edition. A runtime that gives the class no JSON is refused in lite too.
 - **To write a query both take,** give the mapping a set of the class with the class as its own `~src`.
 - **Measured:** legend-engine 4.145.0, 2026-12-24.
+
+### 66. `last()` of a group skips an empty value (ruled by the user, 2026-12-25; register S18)
+- **You write** a reduce that takes the last value, `y|$y->last()`, over the values 3, 1 and an empty one.
+- **legend-engine** answers nothing, because the last row holds nothing.
+- **Lite** answers 1, in every edition, as `first()` already skips an empty value: a Pure collection holds none.
+- **Measured:** legend-engine 4.145.0, 2026-12-25.
+
+### 67. `toOne()` over a group with several values raises (the user's rule for legend-engine's bugs, 2026-12-24; register `to-one-over-a-group`)
+- **You write** `y|$y->toOne()` in a `groupBy`, a window or an `aggregate`.
+- **legend-engine** checks nothing: in a window each row gets its own value, an `aggregate` of seven rows answers seven
+  rows, and the SQL of a `groupBy` fails in the database.
+- **Lite** answers the value of a group that has one, and raises Pure's size error for one that has more, or none, in
+  every edition.
+- **Measured:** legend-engine 4.145.0, 2026-12-25.
 
 ## Gaps lite has today (not differences by design)
 

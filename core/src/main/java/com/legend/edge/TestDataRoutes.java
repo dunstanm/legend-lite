@@ -290,13 +290,14 @@ public final class TestDataRoutes {
     public static SqlQuery seedJson(TestDataPlanner.SeedFacts seed,
             java.util.function.UnaryOperator<com.legend.sql.SqlExpr> timestampKey) {
         List<com.legend.sql.SqlExpr> pairs = new ArrayList<>(seed.keys().size());
-        List<com.legend.sql.SqlExpr.JsonArrayAgg.Key> order = new ArrayList<>(seed.keys().size());
+        List<com.legend.sql.SqlSelect.SortKey> order = new ArrayList<>(seed.keys().size());
         for (TestDataPlanner.SeedKey k : seed.keys()) {
             com.legend.sql.SqlExpr value = k.timestamp() ? timestampKey.apply(k.cell()) : k.cell();
             pairs.add(new com.legend.sql.SqlExpr.JsonObject(List.of(new com.legend.sql.SqlExpr.StringLit("name"),
                     new com.legend.sql.SqlExpr.StringLit(k.name().contains(" ") ? "\"" + k.name() + "\"" : k.name()),
                     new com.legend.sql.SqlExpr.StringLit("value"), value)));
-            order.add(new com.legend.sql.SqlExpr.JsonArrayAgg.Key(k.order(), false));
+            order.add(new com.legend.sql.SqlSelect.SortKey(k.order(), true,
+                    com.legend.sql.SqlSelect.SortKey.NullOrder.NULLS_LAST, null));
         }
         com.legend.sql.SqlExpr identifier = new com.legend.sql.SqlExpr.JsonObject(List.of(
                 new com.legend.sql.SqlExpr.StringLit("columnValuePairs"), new com.legend.sql.SqlExpr.JsonArray(pairs)));
