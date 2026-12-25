@@ -1041,6 +1041,9 @@ public final class SpecCompiler {
                     values.get(values.size() - 1).info().type(),
                     com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY));
         }
+        for (java.util.Map.Entry<String, com.legend.model.SetNode.View> view : program.views().entrySet()) {
+            scope = scope.withView(view.getKey(), typeNode(view.getValue().row(), scope).info(), view.getValue());
+        }
         java.util.Set<ValueSpecification> islandStatements = java.util.Collections.newSetFromMap(
                 new java.util.IdentityHashMap<>());
         List<ValueSpecification> read = new ArrayList<>(program.statements().size());
@@ -1054,7 +1057,11 @@ public final class SpecCompiler {
      *  scope. */
     public TypedSpec typeNode(com.legend.model.SetNode node) {
         com.legend.base.RunScope.planning("type a spec");
-        TypedSpec typed = SetTyper.direct(typer, node, Env.empty());
+        return typeNode(node, Env.empty());
+    }
+
+    private TypedSpec typeNode(com.legend.model.SetNode node, Env scope) {
+        TypedSpec typed = SetTyper.direct(typer, node, scope);
         if (typed == null) {
             throw new IllegalStateException("no rule types a node of a mapping's record");
         }

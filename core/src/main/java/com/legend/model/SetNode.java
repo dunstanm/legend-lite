@@ -114,10 +114,29 @@ public sealed interface SetNode {
         return same ? this : withChildren(mapped);
     }
 
-    /** Pure a person wrote (a mapping's own expression or transform), carried as it was written. */
-    record Pure(ValueSpecification written) implements SetNode {
+    /**
+     * Pure a person wrote (a mapping's own expression or transform), carried as it was written. Each of
+     * {@code views} is a variable of it that stands for a set's row, by its name: where the expression is typed, the
+     * variable is the row, and a property of it is what the set reads for that property. Nothing is re-written.
+     */
+    record Pure(ValueSpecification written, java.util.Map<String, View> views) implements SetNode {
         public Pure {
             Objects.requireNonNull(written, "written");
+            views = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(views));
+        }
+
+        /** {@code written}, which reads no set's row by a variable of its own. */
+        public Pure(ValueSpecification written) {
+            this(written, java.util.Map.of());
+        }
+
+        /** {@code written} over two rows, each under the name of its variable. */
+        public static Pure over(ValueSpecification written, String first, View firstRow, String second,
+                View secondRow) {
+            java.util.Map<String, View> views = new java.util.LinkedHashMap<>();
+            views.put(first, firstRow);
+            views.put(second, secondRow);
+            return new Pure(written, views);
         }
     }
 
@@ -251,6 +270,39 @@ public sealed interface SetNode {
         public Made {
             Objects.requireNonNull(className, "className");
             properties = List.copyOf(properties);
+        }
+    }
+
+    /**
+     * A variable of an expression a person wrote that stands for a set's row: {@code row}, what it is; {@code reads},
+     * what a property of the set's instance is read as, by the property's name (a property with no entry is the
+     * row's own, under its name); {@code through}, the instance a property leads to where a row beside this one
+     * holds it (a join's slot), as its own view.
+     */
+    record View(SetNode row, java.util.Map<String, SetNode> reads, java.util.Map<String, View> through) {
+        public View {
+            Objects.requireNonNull(row, "row");
+            reads = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(reads));
+            through = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(through));
+        }
+
+        /** A row whose every property is its own, under its name. */
+        public View(SetNode row) {
+            this(row, java.util.Map.of(), java.util.Map.of());
+        }
+
+        /** The view {@code receiver} stands for among {@code views}, by name: a variable's own, or the one a
+         *  property of such a row leads to; null for any other receiver. */
+        public static @Nullable View of(ValueSpecification receiver,
+                java.util.function.Function<String, @Nullable View> views) {
+            if (receiver instanceof com.legend.protocol.spec.Variable v) {
+                return views.apply(v.name());
+            }
+            if (receiver instanceof com.legend.protocol.spec.AppliedProperty inner) {
+                View outer = of(inner.receiver(), views);
+                return outer == null ? null : outer.through().get(inner.property());
+            }
+            return null;
         }
     }
 

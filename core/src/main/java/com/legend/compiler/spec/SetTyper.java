@@ -51,6 +51,10 @@ final class SetTyper {
                     if (held == null || TdsSurfaceReads.answers(read.property())) {
                         yield null;
                     }
+                    if (held.type() instanceof Type.Primitive) {
+                        // a person's function gave the rows, and it gave a value that holds none
+                        throw Typer.noMember(read.property(), held.type());
+                    }
                     TypedVariable variable = new TypedVariable(row.name(), held);
                     // a row of no declared columns reads any; a column a declared row lacks is refused
                     yield held.type() instanceof Type.RelationType rows
@@ -74,7 +78,17 @@ final class SetTyper {
             case SetNode.Whole whole -> new TypedCInteger(whole.value(), ExprType.one(Type.Primitive.INTEGER));
             case SetNode.Truth truth -> new TypedCBoolean(truth.value(), ExprType.one(Type.Primitive.BOOLEAN));
             // an expression a person wrote: typed as it is written, where it stands
-            case SetNode.Pure user -> t.typeBody(user.written(), env, Expected.infer());
+            case SetNode.Pure user -> {
+                Env scope = env;
+                for (java.util.Map.Entry<String, SetNode.View> view : user.views().entrySet()) {
+                    TypedSpec row = direct(t, view.getValue().row(), env);
+                    if (row == null) {
+                        yield null;
+                    }
+                    scope = scope.withView(view.getKey(), row.info(), view.getValue());
+                }
+                yield t.typeBody(user.written(), scope, Expected.infer());
+            }
             case SetNode.Call call -> {
                 // a call of a function of the model keeps the node it was read from, the call's identity
                 TypedSpec typed = call(t, call, env);

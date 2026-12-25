@@ -63,7 +63,7 @@ public final class PureWriter {
     /** {@code node} written as Pure. */
     public static ValueSpecification pure(SetNode node) {
         return switch (node) {
-            case SetNode.Pure user -> user.written();
+            case SetNode.Pure user -> user.views().isEmpty() ? user.written() : viewed(user.written(), user.views());
             case SetNode.Call call -> call.infix()
                     ? Calls.infixRunAmong(call.function(), call.referents(),
                             pure(((SetNode.Many) call.parameters().get(0)).values()))
@@ -100,6 +100,28 @@ public final class PureWriter {
             case SetNode.Handed handed -> new com.legend.protocol.spec.NewInstanceCast(handed.className(), List.of(),
                     pure(handed.value()));
         };
+    }
+
+    /** {@code written} with each variable that stands for a set's row written as the row, and each property of it
+     *  as what the set reads for it: the code a viewed expression stands for. */
+    private static ValueSpecification viewed(ValueSpecification written, java.util.Map<String, SetNode.View> views) {
+        if (written instanceof Variable v && views.get(v.name()) != null) {
+            return pure(views.get(v.name()).row());
+        }
+        if (written instanceof AppliedProperty ap) {
+            SetNode.View view = SetNode.View.of(ap.receiver(), views::get);
+            SetNode read = view == null ? null : view.reads().get(ap.property());
+            if (read != null) {
+                return pure(read);
+            }
+        }
+        if (written instanceof LambdaFunction lf
+                && lf.parameters().stream().anyMatch(parameter -> views.containsKey(parameter.name()))) {
+            java.util.Map<String, SetNode.View> inner = new java.util.LinkedHashMap<>(views);
+            lf.parameters().forEach(parameter -> inner.remove(parameter.name()));
+            return written.mapChildren(child -> viewed(child, inner));
+        }
+        return written.mapChildren(child -> viewed(child, views));
     }
 
     /** A set's record written as Pure: {@code rows->map(row | ^Class(lines))}. */

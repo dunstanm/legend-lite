@@ -3,7 +3,6 @@
 
 package com.legend.normalizer;
 
-import com.legend.compiler.spec.Calls;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.SynthFqn;
@@ -21,7 +20,6 @@ import com.legend.model.SynthHat;
 import com.legend.protocol.TypeExpression;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
-import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.PureCollection;
 import com.legend.protocol.spec.ValueSpecification;
@@ -176,10 +174,10 @@ final class XStorePureEnds {
     static FunctionDefinition synthesize(ResolvedMapping md,
             AssociationMapping.Cross xs, AssociationDefinition ad,
             String classA, String classB, XEnd endA, XEnd endB) {
-        Variable srcRow = new Variable("srcRow");
-        Variable tgtRow = new Variable("tgtRow");
+        SetNode.Row srcRow = new SetNode.Row("srcRow");
+        SetNode.Row tgtRow = new SetNode.Row("tgtRow");
         boolean selfAssoc = classA.equals(classB);
-        List<ValueSpecification> conds = new ArrayList<>();
+        List<SetNode.Pure> conds = new ArrayList<>();
         for (AssociationMapping.Cross.XStoreProperty cand
                 : xs.propertyMappings2()) {
             boolean isProp1 = cand.propertyName()
@@ -191,49 +189,33 @@ final class XStorePureEnds {
                         cand.propertyName(), xs.associationName(), md.qualifiedName()));
             }
             // orientation mirrors synthesizeXStoreMapping (audit 8 S1)
-            Variable thatRow;
+            SetNode.Row thatRow;
             if (selfAssoc) {
                 thatRow = isProp1 ? tgtRow : srcRow;
             } else {
                 thatRow = isProp1 ? srcRow : tgtRow;
             }
-            Variable thisRow = thatRow == srcRow ? tgtRow : srcRow;
+            SetNode.Row thisRow = thatRow == srcRow ? tgtRow : srcRow;
             XEnd thatEnd = isProp1 ? endA : endB;
             XEnd thisEnd = isProp1 ? endB : endA;
-            // AUTHORED operand order is emitted (the engine spells
-            // `$this.entityIdFk == $that.entityId` verbatim — the modelJoins
-            // goldens, and testPersonToFirmUsingFromProject's XStore plan
-            // equals its single-store plan); canonicalization serves ONLY
-            // the direction-agreement comparison below (batch 110 — the
-            // same rule synthesizeXStoreMapping applies)
-            conds.add(renameReads(cand.expression(),
-                    Map.of("this", thisRow, "that", thatRow),
-                    Map.of("this", thisEnd, "that", thatEnd)));
+            // the condition stays as it was written, its AUTHORED operand order with it (the engine spells
+            // `$this.entityIdFk == $that.entityId` verbatim — the modelJoins goldens, and
+            // testPersonToFirmUsingFromProject's XStore plan equals its single-store plan): $this and $that are
+            // the oriented rows, a property an end's SET declares as a local (+p) its marker
+            conds.add(SetNode.Pure.over(cand.expression(), "this", view(thisRow, thisEnd),
+                    "that", view(thatRow, thatEnd)));
         }
         if (conds.isEmpty()) {
             // the record refuses it first (MappingReferences)
             throw MappingReferences.missedByRecord(
                     MappingReferences.xstoreNoLines(xs.associationName(), md.qualifiedName()));
         }
-        ValueSpecification cond = conds.get(0);
-        ValueSpecification canon0 = MappingNormalizer.canonicalizeEqualOperands(
-                cond, srcRow.name());
-        for (ValueSpecification c : conds) {
-            if (!MappingNormalizer.canonicalizeEqualOperands(c, srcRow.name())
-                    .equals(canon0)) {
-                throw new NotImplementedException(
-                        "XStore association '" + xs.associationName()
-                        + "' has direction-specific conditions; a single"
-                        + " shared predicate is required for now (mapping="
-                        + md.qualifiedName() + ")");
-            }
-        }
         SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE,
                 List.of(new SetNode.Row("a"), new SetNode.Row("b"),
                         new SetNode.Text(endA.setId()),
                         new SetNode.Text(endB.setId()),
-                        new SetNode.Lambda(List.of(new SetNode.Row(srcRow.name()), new SetNode.Row(tgtRow.name())),
-                                List.of(new SetNode.Pure(cond)))));
+                        new SetNode.Lambda(List.of(srcRow, tgtRow),
+                                List.of(agreed(conds, xs.associationName(), md.qualifiedName())))));
         FunctionDefinition.ParameterDefinition pA =
                 new FunctionDefinition.ParameterDefinition("a",
                         new TypeExpression.NameRef(classA),
@@ -255,45 +237,91 @@ final class XStorePureEnds {
                         xs.associationName()));
     }
 
-    /** {@code $this.p}/{@code $that.p} → the oriented row var's read —
-     * a plain property read, or the {@code legacyLocalProperty} marker
-     * when the end SET declares {@code p} as a local ({@code +p}). Deep
-     * reads recurse through the receiver (the head var renames; the tail
-     * types — or walls — at compile). */
-    private static ValueSpecification renameReads(ValueSpecification v,
-            Map<String, Variable> rowByVar, Map<String, XEnd> endByVar) {
-        if (v instanceof AppliedProperty ap
-                && ap.receiver() instanceof Variable var
-                && rowByVar.containsKey(var.name())) {
-            Variable row = rowByVar.get(var.name());
-            XEnd end = java.util.Objects.requireNonNull(endByVar.get(var.name()));
-            if (end.localProps().contains(ap.property())) {
-                // NOTE (batch 110 probe): the marker is Any-typed, so an
-                // ORDERING comparison over a +prop on this route does not
-                // type (lessThan(Any, Integer)); a cast to the declared
-                // local type was tried and regressed six XStore Pure-end
-                // tests — the typed-local read is an open leg of route A
-                return Calls.exact(Pure.Lite.LEGACY_LOCAL_PROPERTY,
-                        List.of(row, new CString(ap.property())));
-            }
-            return new AppliedProperty(row, ap.property());
+    /** The view of an end's row in the property-space condition: the row itself, a property the end's SET declares
+     *  as a local ({@code +p}) the {@code legacyLocalProperty} marker over it. */
+    private static SetNode.View view(SetNode.Row row, XEnd end) {
+        // NOTE (batch 110 probe): the marker is Any-typed, so an ORDERING comparison over a +prop on this route
+        // does not type (lessThan(Any, Integer)); a cast to the declared local type was tried and regressed six
+        // XStore Pure-end tests — the typed-local read is an open leg of route A
+        Map<String, SetNode> locals = new LinkedHashMap<>();
+        for (String local : end.localProps()) {
+            locals.put(local, SetNodes.exact(Pure.Lite.LEGACY_LOCAL_PROPERTY,
+                    List.of(row, new SetNode.Text(local))));
         }
-        return switch (v) {
-            case Variable var when rowByVar.containsKey(var.name()) ->
-                    rowByVar.get(var.name());
-            case AppliedFunction af -> af.withParameters(
-                    af.parameters().stream().map(x ->
-                            renameReads(x, rowByVar, endByVar)).toList());
-            case AppliedProperty ap2 -> new AppliedProperty(
-                    renameReads(ap2.receiver(), rowByVar, endByVar),
-                    ap2.property());
-            case PureCollection pc -> new PureCollection(
-                    pc.values().stream().map(x ->
-                            renameReads(x, rowByVar, endByVar)).toList());
-            case LambdaFunction lf -> new LambdaFunction(lf.parameters(),
-                    lf.body().stream().map(x ->
-                            renameReads(x, rowByVar, endByVar)).toList());
-            default -> v.mapChildren(x -> renameReads(x, rowByVar, endByVar));
-        };
+        return new SetNode.View(row, locals, Map.of());
+    }
+
+    /** The one condition the lines of a cross-store association state: the first's, in its AUTHORED operand order.
+     *  The two directions must AGREE (audit S6): a single shared predicate is required for now. */
+    static SetNode.Pure agreed(List<SetNode.Pure> conds, String assocName, String mappingName) {
+        SetNode.Pure first = conds.get(0);
+        for (SetNode.Pure c : conds) {
+            if (!sameCondition(c.written(), c.views(), first.written(), first.views())) {
+                throw new NotImplementedException(
+                        "XStore association '" + assocName
+                        + "' has direction-specific conditions; a single"
+                        + " shared predicate is required for now (mapping="
+                        + mappingName + ")");
+            }
+        }
+        return first;
+    }
+
+    /** Whether {@code a} and {@code b}, each read through its own views, are one condition: the same expression
+     *  over the same rows' reads, but for the order of an equality's operands, which is symmetric (the two
+     *  direction lines write one predicate with {@code $this} and {@code $that} exchanged:
+     *  {@code $this.id == $that.firmId} and {@code $this.firmId == $that.id}). */
+    private static boolean sameCondition(ValueSpecification a, Map<String, SetNode.View> viewsA,
+            ValueSpecification b, Map<String, SetNode.View> viewsB) {
+        if (a instanceof Variable va && b instanceof Variable vb) {
+            SetNode.View viewA = viewsA.get(va.name());
+            SetNode.View viewB = viewsB.get(vb.name());
+            return viewA == null || viewB == null ? viewA == viewB && va.name().equals(vb.name())
+                    : viewA.row().equals(viewB.row());
+        }
+        if (a instanceof AppliedProperty pa && b instanceof AppliedProperty pb) {
+            SetNode.View viewA = SetNode.View.of(pa.receiver(), viewsA::get);
+            SetNode.View viewB = SetNode.View.of(pb.receiver(), viewsB::get);
+            if (viewA == null || viewB == null) {
+                return viewA == viewB && pa.property().equals(pb.property())
+                        && sameCondition(pa.receiver(), viewsA, pb.receiver(), viewsB);
+            }
+            SetNode readA = viewA.reads().get(pa.property());
+            SetNode readB = viewB.reads().get(pb.property());
+            return readA == null || readB == null
+                    ? readA == readB && pa.property().equals(pb.property()) && viewA.row().equals(viewB.row())
+                    : readA.equals(readB);
+        }
+        if (a instanceof AppliedFunction fa && b instanceof AppliedFunction fb) {
+            List<ValueSpecification> pa = fa.parameters();
+            List<ValueSpecification> pb = fb.parameters();
+            if (!fa.function().equals(fb.function()) || pa.size() != pb.size()) {
+                return false;
+            }
+            return sameConditions(pa, viewsA, pb, viewsB) || pa.size() == 2
+                    && com.legend.compiler.ResolvedNames.names(fa, Pure.EQUAL__ANY_MANY__ANY_MANY.qualifiedName())
+                    && sameCondition(pa.get(0), viewsA, pb.get(1), viewsB)
+                    && sameCondition(pa.get(1), viewsA, pb.get(0), viewsB);
+        }
+        if (a instanceof PureCollection ca && b instanceof PureCollection cb) {
+            return sameConditions(ca.values(), viewsA, cb.values(), viewsB);
+        }
+        if (a instanceof LambdaFunction la && b instanceof LambdaFunction lb) {
+            return la.parameters().equals(lb.parameters()) && sameConditions(la.body(), viewsA, lb.body(), viewsB);
+        }
+        return a.equals(b);
+    }
+
+    private static boolean sameConditions(List<ValueSpecification> a, Map<String, SetNode.View> viewsA,
+            List<ValueSpecification> b, Map<String, SetNode.View> viewsB) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (!sameCondition(a.get(i), viewsA, b.get(i), viewsB)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

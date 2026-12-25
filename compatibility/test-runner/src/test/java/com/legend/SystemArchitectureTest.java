@@ -2584,39 +2584,38 @@ class SystemArchitectureTest {
     }
 
     /**
-     * <strong>THE PURE THE NORMALIZER STILL BUILDS.</strong> A relational set it builds as set nodes
-     * ({@code com.legend.model.SetNode}), which the type-checker types directly, a person's expression carried in
-     * them as it was written. The Pure ({@code com.legend.protocol.spec..}) it still BUILDS is the MEASURED DEBT
-     * below, every way of building one counted: a constructor call, a call of the type-checker's call builder
-     * ({@code compiler.spec.Calls}), and a changed copy of a node a person wrote ({@code with...},
-     * {@code mapChildren}), which is how an expression is re-written. Owed: each goes, and its row with it. Each
-     * row only shrinks ({@code docs/designs/2026-12-23-mapping-compile.md}, step 2: "The normalizer builds typed
-     * nodes, not Pure"); a class of the package absent from the map builds none. Counted from bytecode, as
-     * {@link #PROTOCOL_DESUGAR_DEBT} is.
+     * <strong>THE NORMALIZER BUILDS NO PURE.</strong> A set, an association's predicate and a check program it
+     * states as set nodes ({@code com.legend.model.SetNode}) and data, which the type-checker types directly, a
+     * person's expression carried in them as it was written and never re-written: a variable of it that stands for
+     * a set's row is stated beside it ({@code SetNode.View}). The Pure ({@code com.legend.protocol.spec..}) it
+     * BUILDS is counted here, every way of building one: a constructor call, a call of the type-checker's call
+     * builder ({@code compiler.spec.Calls}), and a changed copy of a node a person wrote ({@code with...},
+     * {@code mapChildren}), which is how an expression is re-written. The map is empty and stays empty
+     * ({@code docs/designs/2026-12-23-mapping-compile.md}, step 2: "The normalizer builds typed nodes, not Pure").
+     * Counted from bytecode, as {@link #PROTOCOL_DESUGAR_DEBT} is.
      */
     static final java.util.Map<String, Integer> NORMALIZER_PURE_DEBT =
-            new java.util.TreeMap<>(java.util.Map.ofEntries(
-                    // MEASURED 2026-12-25 (the mapping compile's step 2, PR 601), the day a relational set's Pure
-                    // went and the writer that printed it: 6 classes / 44 constructor calls, the builder's calls
-                    // and the changed copies not yet counted.
-                    // 2026-12-25, PR 601, the same day: the check programs of a model-to-model mapping, a model
-                    // join, an aggregation-aware view and a relation function are stated as data
-                    // (MappingExpansion.Program, typed by SpecCompiler.typeProgram), a relation function's line
-                    // reads its row by the name its expression gives it, and a variant read's coercion, a Boolean
-                    // property's literals and a local property's binding are nodes around the person's expression:
-                    // 44 -> 22 constructor calls. The count then widened to every way of building Pure (the
-                    // builder's calls and the changed copies), so the rows below are the whole of it: 31. What
-                    // is left is two things: a cross-store association's or a model join's condition, re-written
-                    // from the two classes' properties to the two sets' rows (29); and a value a model-to-model
-                    // line hands to another set, built as a cast (MappingNormalizer, 2)
-                    java.util.Map.entry("com.legend.normalizer.M2mTypings", 2),
-                    java.util.Map.entry("com.legend.normalizer.MappingNormalizer", 7),
-                    java.util.Map.entry("com.legend.normalizer.ModelJoinNesting", 2),
-                    java.util.Map.entry("com.legend.normalizer.RelationReads", 10),
-                    java.util.Map.entry("com.legend.normalizer.XStorePureEnds", 10)));
+            // MEASURED 2026-12-25 (the mapping compile's step 2, PR 601), the day a relational set's Pure went
+            // and the writer that printed it: 6 classes / 44 constructor calls, the builder's calls and the
+            // changed copies not yet counted.
+            // 2026-12-25, PR 601, the same day: the check programs of a model-to-model mapping, a model join, an
+            // aggregation-aware view and a relation function are stated as data (MappingExpansion.Program, typed
+            // by SpecCompiler.typeProgram), a relation function's line reads its row by the name its expression
+            // gives it, and a variant read's coercion, a Boolean property's literals and a local property's
+            // binding are nodes around the person's expression: 44 -> 22 constructor calls. The count then
+            // widened to every way of building Pure (the builder's calls and the changed copies): 31 in five
+            // classes (M2mTypings 2, MappingNormalizer 7, ModelJoinNesting 2, RelationReads 10,
+            // XStorePureEnds 10).
+            // 2026-12-25, PR 601, the same day: 31 -> 0. A value a model-to-model line hands to another set is a
+            // node (SetNode.Handed), no cast (2). A cross-store association's and a model join's condition stays
+            // as the person wrote it, each of its variables a view of a set's row (SetNode.View, bound in the
+            // type-checker's environment), where it was re-written from the two classes' properties to the two
+            // sets' rows; the two direction lines of a cross-store association are compared as written, through
+            // their views, where each was re-written to an orientation-normal copy (29).
+            new java.util.TreeMap<>();
 
     @Test
-    void thePureTheNormalizerBuildsOnlyShrinks() {
+    void theNormalizerBuildsNoPure() {
         java.util.Map<String, Integer> actual = new java.util.TreeMap<>();
         for (com.tngtech.archunit.core.domain.JavaClass c : CORE_PROD_CLASSES) {
             String pkg = c.getPackageName();
@@ -2641,10 +2640,9 @@ class SystemArchitectureTest {
             }
         }
         org.junit.jupiter.api.Assertions.assertEquals(NORMALIZER_PURE_DEBT, actual,
-                "the Pure the normalizer builds drifted: GROWTH is generated code written as Pure, or a person's"
-                + " expression re-written, where a set node is built around it as it was written"
-                + " (com.legend.compiler.spec.SetNodes); SHRINKAGE means one went: ratchet the row down in the"
-                + " same commit");
+                "the normalizer builds Pure: generated code written as Pure, or a person's expression"
+                + " re-written, where a set node is built around it as it was written"
+                + " (com.legend.compiler.spec.SetNodes) and its variables are stated as views (SetNode.View)");
     }
 
 

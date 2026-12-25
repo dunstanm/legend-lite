@@ -111,21 +111,20 @@ final class ModelJoinNesting {
                     ? nn1.name() : null;
             String[] nPair = pairEndVars(nmj.associationName(), nad,
                     endCls, nestedCls, np0, np1, nt0, nt1);
-            Variable j0 = new Variable("_mj0");
-            Variable j1 = new Variable("_mj1");
-            ValueSpecification nCond = RelationReads.rewrite(
-                    nmj.lambda().body().get(nmj.lambda().body().size() - 1),
-                    Map.of(nPair[0], j0, nPair[1], j1),
-                    Map.of(nPair[0], rf0, nPair[1], nRf),
-                    nmj.associationName(), md, Map.of(), model);
+            SetNode.Row j0 = new SetNode.Row("_mj0");
+            SetNode.Row j1 = new SetNode.Row("_mj1");
+            ValueSpecification written = nmj.lambda().body().get(nmj.lambda().body().size() - 1);
+            SetNode nCond = SetNode.Pure.over(written,
+                    nPair[0], RelationReads.view(nPair[0], j0, rf0, nmj.associationName(), md, null, model, written),
+                    nPair[1], RelationReads.view(nPair[1], j1, java.util.Objects.requireNonNull(nRf),
+                            nmj.associationName(), md, null, model, written));
             SetNode composite = SetNodes.exact(Pure.Lite.JOIN_SLOT, List.of(
                     java.util.Objects.requireNonNull(var.equals(aVar) ? pipeA : pipeB, "the end's rows"),
                     new SetNode.Col(prop,
                             new SetNode.Lambda(List.of(),
                                     List.of(java.util.Objects.requireNonNull(nEnd.pipeline(), "the nested end's rows"))),
                             null, null),
-                    new SetNode.Lambda(List.of(new SetNode.Row(j0.name()), new SetNode.Row(j1.name())),
-                            List.of(new SetNode.Pure(nCond)))));
+                    new SetNode.Lambda(List.of(j0, j1), List.of(nCond))));
             if (var.equals(aVar)) {
                 pipeA = composite;
             } else {

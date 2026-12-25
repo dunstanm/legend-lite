@@ -23,19 +23,23 @@ public final class Env {
     /** The refusals of a relational set's function, as the typer writes each ({@link #withSetFunction}); null in
      *  any other body. */
     private final java.util.@com.legend.base.Nullable List<com.legend.compiler.spec.typed.TypedRefusal> setFunction;
+    /** The variables that stand for a set's row ({@link #withView}), by name. */
+    private final Map<String, com.legend.model.SetNode.View> views;
 
     private Env(Map<String, ExprType> vars,
             Map<String, com.legend.protocol.spec.ValueSpecification> exprAliases,
             boolean lenientNew,
-            java.util.@com.legend.base.Nullable List<com.legend.compiler.spec.typed.TypedRefusal> setFunction) {
+            java.util.@com.legend.base.Nullable List<com.legend.compiler.spec.typed.TypedRefusal> setFunction,
+            Map<String, com.legend.model.SetNode.View> views) {
         this.vars = vars;
         this.exprAliases = exprAliases;
         this.lenientNew = lenientNew;
         this.setFunction = setFunction;
+        this.views = views;
     }
 
     public static Env empty() {
-        return new Env(Map.of(), Map.of(), false, null);
+        return new Env(Map.of(), Map.of(), false, null, Map.of());
     }
 
     /** The names of the variables in scope (IQ island, 2026-10-14, review 5's m1: an #IQ{...}# island matches a host
@@ -56,13 +60,33 @@ public final class Env {
     public Env with(String name, ExprType type) {
         Map<String, ExprType> next = new LinkedHashMap<>(vars);
         next.put(name, type);
+        Map<String, com.legend.model.SetNode.View> nextViews = views;
+        if (views.containsKey(name)) {
+            nextViews = new LinkedHashMap<>(views);
+            nextViews.remove(name);
+        }
         if (exprAliases.containsKey(name)) {
             Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                     new LinkedHashMap<>(exprAliases);
             nextAliases.remove(name);
-            return new Env(next, nextAliases, lenientNew, setFunction);
+            return new Env(next, nextAliases, lenientNew, setFunction, nextViews);
         }
-        return new Env(next, exprAliases, lenientNew, setFunction);
+        return new Env(next, exprAliases, lenientNew, setFunction, nextViews);
+    }
+
+    /** A new environment in which {@code name} stands for a set's row ({@code view}), whose type is {@code row}'s:
+     *  the variable is the row, and a property of it what the set reads for it. A later binding of the name
+     *  ({@link #with}) is no view. */
+    public Env withView(String name, ExprType row, com.legend.model.SetNode.View view) {
+        Env bound = with(name, row);
+        Map<String, com.legend.model.SetNode.View> next = new LinkedHashMap<>(bound.views);
+        next.put(name, view);
+        return new Env(bound.vars, bound.exprAliases, lenientNew, setFunction, next);
+    }
+
+    /** The row {@code name} stands for ({@link #withView}); null for any other variable. */
+    public com.legend.model.SetNode.@com.legend.base.Nullable View view(String name) {
+        return views.isEmpty() ? null : views.get(name);
     }
 
     /** A {@code let} binding with its SYNTACTIC value alongside the type —
@@ -78,7 +102,7 @@ public final class Env {
         Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                 new LinkedHashMap<>(exprAliases);
         nextAliases.put(name, expr);
-        return new Env(next, nextAliases, lenientNew, setFunction);
+        return new Env(next, nextAliases, lenientNew, setFunction, views);
     }
 
     /** The let-bound SYNTAX for {@code name}, empty when the name is not a
@@ -106,7 +130,7 @@ public final class Env {
         Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                 new LinkedHashMap<>(exprAliases);
         nextAliases.put(name, expr);
-        return new Env(next, nextAliases, lenientNew, setFunction);
+        return new Env(next, nextAliases, lenientNew, setFunction, views);
     }
 
     /** Resolve {@code v} through the let-alias channel TRANSITIVELY: while
@@ -161,7 +185,7 @@ public final class Env {
      * {@code $class$}-marked synth functions; user-written ^new is
      * always validated. */
     public Env withLenientNew() {
-        return new Env(vars, exprAliases, true, setFunction);
+        return new Env(vars, exprAliases, true, setFunction, views);
     }
 
     public boolean lenientNew() {
@@ -177,7 +201,7 @@ public final class Env {
      *  this function's, each added as the typer writes it ({@link #refused}), so its compile knows whether its body
      *  holds any without walking it. */
     public Env withSetFunction(java.util.List<com.legend.compiler.spec.typed.TypedRefusal> refusals) {
-        return new Env(vars, exprAliases, true, java.util.Objects.requireNonNull(refusals, "refusals"));
+        return new Env(vars, exprAliases, true, java.util.Objects.requireNonNull(refusals, "refusals"), views);
     }
 
     public boolean setFunction() {

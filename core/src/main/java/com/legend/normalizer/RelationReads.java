@@ -3,190 +3,131 @@
 
 package com.legend.normalizer;
 
-import com.legend.compiler.spec.Calls;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
+import com.legend.model.SetNode;
 import com.legend.protocol.Multiplicity;
-import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.AppliedProperty;
-import com.legend.protocol.spec.LambdaFunction;
-import com.legend.protocol.spec.PureCollection;
 import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 
-import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * XStore/ModelJoin condition rewriting: {@code $this.p}/{@code $that.p}
- * property reads become COLUMN reads on the two relation rows (relocated
- * from {@link MappingNormalizer} at the file guardrail). A [1]-DECLARED
- * property reads through {@code toOne} — the column view types [0..1]
- * (physical nullability) and would summon comparison guards the engine
- * never spells (the multiplicity-masking trap, 4th sighting).
+ * How an XStore's or a ModelJoin's condition reads the instances of its ends, where an end is a relation-function
+ * set (or a table-backed set's column view): {@code $this.p} is the column of the end's row the set binds
+ * {@code p} to. The condition stays as it was written; this is the view of each of its variables
+ * ({@link SetNode.View}), every property the condition reads from it stated. A [1]-DECLARED property is read trusted
+ * to one — the column view types [0..1] (physical nullability) and would summon comparison guards the engine never
+ * spells (the multiplicity-masking trap, 4th sighting).
  */
 final class RelationReads {
 
     private RelationReads() {
     }
 
-    /** {@code $this.p}/{@code $that.p} → column reads on the two relation rows. */
-    static ValueSpecification xstore(ValueSpecification v,
-            Variable thisRow, ClassMapping.@com.legend.base.Nullable RelationFunction thisRf,
-            Variable thatRow, ClassMapping.@com.legend.base.Nullable RelationFunction thatRf,
-            String assocName, ResolvedMapping md, ModelBuilder model) {
-        return rewrite(v,
-                Map.of("this", thisRow, "that", thatRow),
-                Map.of("this", thisRf, "that", thatRf), assocName, md,
-                Map.of(), model);
+    /** The view of {@code read}'s variable {@code var}: {@code row}, a row of the set {@code rf}. {@code nested}:
+     *  the ends a join put beside the row, by the property that leads to each, with the column of each of their
+     *  properties (a ModelJoin's nested hops); null where there is none. */
+    static SetNode.View view(String var, SetNode row, ClassMapping.RelationFunction rf, String assocName,
+            ResolvedMapping md, @com.legend.base.Nullable Map<String, Map<String, String>> nested,
+            @com.legend.base.Nullable ModelBuilder model, ValueSpecification read) {
+        return new Reader(var, row, rf, assocName, md, nested == null ? Map.of() : nested, model)
+                .view(var, read, 0);
     }
 
-    /** {@code $var.prop} → the var's Relation mapping's COLUMN read. */
-
-
-    static ValueSpecification rewrite(ValueSpecification v,
-            Map<String, Variable> rowByVar,
-            Map<String, ClassMapping.RelationFunction> rfByVar,
-            String assocName, ResolvedMapping md,
-            @com.legend.base.Nullable Map<String, Map<String, Map<String, String>>> nestedCols) {
-        return rewrite(v, rowByVar, rfByVar, assocName, md,
-                nestedCols, null);
-    }
-
-    static ValueSpecification rewrite(ValueSpecification v,
-            Map<String, Variable> rowByVar,
-            Map<String, ClassMapping.RelationFunction> rfByVar,
-            String assocName, ResolvedMapping md,
-            @com.legend.base.Nullable Map<String, Map<String, Map<String, String>>> nestedCols,
+    /** The reads of one row. {@code shown}: the variable the condition names the row by, as a refusal says it. */
+    private record Reader(String shown, SetNode row, ClassMapping.RelationFunction rf, String assocName,
+            ResolvedMapping md, Map<String, Map<String, String>> nested,
             @com.legend.base.Nullable ModelBuilder model) {
-        return rewrite(v, rowByVar, rfByVar, assocName, md, nestedCols, model, 0);
-    }
 
-    /** {@code derivedDepth}: how many derived-property inlines enclose this
-     * rewrite — a parameter of the recursion (Phase 2d, batch 138), a
-     * thread-local counter before; a self-referential derived property
-     * runs out of depth and falls through to the loud wall. */
-    private static ValueSpecification rewrite(ValueSpecification v,
-            Map<String, Variable> rowByVar,
-            Map<String, ClassMapping.RelationFunction> rfByVar,
-            String assocName, ResolvedMapping md,
-            @com.legend.base.Nullable Map<String, Map<String, Map<String, String>>> nestedCols,
-            @com.legend.base.Nullable ModelBuilder model, int derivedDepth) {
-        // NESTED hop read: $end.assocProp.leaf resolves to the nested
-        // target's column on the END's composite row
-        if (v instanceof AppliedProperty ap0
-                && ap0.receiver() instanceof AppliedProperty mid0
-                && mid0.receiver() instanceof Variable var0
-                && nestedCols != null
-                && nestedCols.getOrDefault(var0.name(), Map.of())
-                        .containsKey(mid0.property())) {
-            Map<String, String> leafCols = java.util.Objects.requireNonNull(
-                    java.util.Objects.requireNonNull(nestedCols.get(var0.name()))
-                            .get(mid0.property()));
-            String col = leafCols.get(ap0.property());
-            if (col == null) {
-                throw new NotImplementedException(
-                        "association '" + assocName + "': $" + var0.name()
-                        + "." + mid0.property() + "." + ap0.property()
-                        + " has no column binding on the nested Relation"
-                        + " mapping (mapping=" + md.qualifiedName() + ")");
-            }
-            // the SLOT-READ spelling ($row.<navSlot>.<COL>) — typed and
-            // demanded by the stock navigate-step machinery
-            return new AppliedProperty(new AppliedProperty(
-                    java.util.Objects.requireNonNull(rowByVar.get(var0.name())),
-                    mid0.property()), col);
+        /** The view of {@code read}'s variable {@code var}. {@code derivedDepth}: how many derived properties'
+         *  bodies enclose {@code read}; a self-referential derived property runs out of depth and meets the loud
+         *  wall. */
+        SetNode.View view(String var, ValueSpecification read, int derivedDepth) {
+            Map<String, SetNode> reads = new LinkedHashMap<>();
+            Map<String, Map<String, SetNode>> slots = new LinkedHashMap<>();
+            collect(read, var, derivedDepth, reads, slots);
+            Map<String, SetNode.View> through = new LinkedHashMap<>();
+            slots.forEach((slot, leaves) ->
+                    through.put(slot, new SetNode.View(new SetNode.Read(row, slot), leaves, Map.of())));
+            return new SetNode.View(row, reads, through);
         }
-        if (v instanceof AppliedProperty ap
-                && ap.receiver() instanceof Variable var
-                && rowByVar.containsKey(var.name())) {
-            ClassMapping.RelationFunction rf = java.util.Objects.requireNonNull(rfByVar.get(var.name()));
+
+        private void collect(ValueSpecification v, String var, int derivedDepth, Map<String, SetNode> reads,
+                Map<String, Map<String, SetNode>> slots) {
+            // a NESTED hop: $end.assocProp.leaf is the nested end's column on the END's composite row, read
+            // through the slot the join put there ($row.<navSlot>.<COL>), typed and demanded by the stock
+            // navigate-step machinery
+            if (v instanceof AppliedProperty leaf && leaf.receiver() instanceof AppliedProperty mid
+                    && mid.receiver() instanceof Variable of && of.name().equals(var)
+                    && nested.containsKey(mid.property())) {
+                String col = java.util.Objects.requireNonNull(nested.get(mid.property())).get(leaf.property());
+                if (col == null) {
+                    throw new NotImplementedException(
+                            "association '" + assocName + "': $" + shown
+                            + "." + mid.property() + "." + leaf.property()
+                            + " has no column binding on the nested Relation"
+                            + " mapping (mapping=" + md.qualifiedName() + ")");
+                }
+                slots.computeIfAbsent(mid.property(), slot -> new LinkedHashMap<>()).put(leaf.property(),
+                        new SetNode.Read(new SetNode.Read(row, mid.property()), col));
+                return;
+            }
+            if (v instanceof AppliedProperty ap && ap.receiver() instanceof Variable of && of.name().equals(var)) {
+                if (!reads.containsKey(ap.property())) {
+                    reads.put(ap.property(), read(ap.property(), derivedDepth));
+                }
+                return;
+            }
+            for (ValueSpecification child : v.children()) {
+                collect(child, var, derivedDepth, reads, slots);
+            }
+        }
+
+        private SetNode read(String property, int derivedDepth) {
             for (ClassMapping.RelationFunction.Col c : rf.columns()) {
-                if (c.property().equals(ap.property()) && c.column() != null) {
-                    ValueSpecification read = new AppliedProperty(
-                            rowByVar.get(var.name()), c.column());
+                if (c.property().equals(property) && c.column() != null) {
+                    SetNode read = new SetNode.Read(row, c.column());
                     // conform-by-emission: a [1]-DECLARED property reads
                     // through toOne — the column view types [0..1]
                     // (physical nullability) and would summon comparison
                     // guards the engine never spells (masking trap #4)
                     ClassDefinition rcd = model == null ? null
                             : model.knowledge().hierarchyClass(rf.className()).orElseThrow(() -> new IllegalStateException("F7.8: class unresolved at RelationReads#1 (this default NEVER fired on the corpus census; a miss here is a real model gap): " + rf.className()));
-                    if (model != null && rcd != null
-                            && Multiplicity.Concrete.PURE_ONE.equals(
-                            model.knowledge().propertyMultiplicity(rcd, ap.property()))) {
-                        read = Calls.exact(com.legend.builtin.Pure.Lite.TRUST_ONE, List.of(read));
-                    }
-                    return read;
+                    return model != null && rcd != null && Multiplicity.Concrete.PURE_ONE.equals(
+                            model.knowledge().propertyMultiplicity(rcd, property)) ? new SetNode.Trusted(read) : read;
                 }
             }
-            // an EXPRESSION-bodied binding (prop: $src.COL + 1 / 'lit')
-            // inlines with $src bound to the row — the same Col.bindSrc
-            // step the normalizer's projection path runs (study #17); the
-            // plain-column branch above stays first (a $src.COL spelling
-            // carries BOTH fields and the column read is the proven path)
+            // an EXPRESSION-bodied binding (prop: $src.COL + 1 / 'lit') is read as it was written, $src this
+            // row; the plain-column branch above stays first (a $src.COL spelling carries BOTH fields and the
+            // column read is the proven path)
             for (ClassMapping.RelationFunction.Col c : rf.columns()) {
-                if (c.property().equals(ap.property()) && c.expr() != null) {
-                    return ClassMapping.RelationFunction.Col.bindSrc(
-                            c.expr(), rowByVar.get(var.name()));
+                if (c.property().equals(property) && c.expr() != null) {
+                    return new SetNode.Pure(c.expr(), Map.of("src", new SetNode.View(row)));
                 }
             }
-            // DERIVED (qualified) property read in a join condition
-            // (ledger cluster 51): the engine inlines the qualifier body
-            // into the condition — beta-inline the zero-arg Inline body
-            // with $this bound to the receiver, then rewrite the result
-            // so its leaf reads take the plain-column arm above.
-            // Depth-guarded: a self-referential derived property falls
-            // through to the loud wall below.
+            // DERIVED (qualified) property read in a join condition (ledger cluster 51): the engine inlines the
+            // qualifier body into the condition — its body is read with $this this row, its own reads taking
+            // the plain-column arm above. Depth-guarded: a self-referential derived property falls through to
+            // the loud wall below.
             if (model != null && derivedDepth < 16) {
                 ClassDefinition dcd =
                         model.knowledge().hierarchyClass(rf.className()).orElseThrow(() -> new IllegalStateException("F7.8: class unresolved at RelationReads#2 (this default NEVER fired on the corpus census; a miss here is a real model gap): " + rf.className()));
-                com.legend.protocol.DerivedPropertyDefinition dp =
-                        model.knowledge().derivedInline(dcd, ap.property());
+                com.legend.protocol.DerivedPropertyDefinition dp = model.knowledge().derivedInline(dcd, property);
                 if (dp != null) {
-                    return rewrite(
-                            substVars(dp.expression().get(0),
-                                    Map.of("this", var)),
-                            rowByVar, rfByVar, assocName, md,
-                            nestedCols, model, derivedDepth + 1);
+                    ValueSpecification body = dp.expression().get(0);
+                    return new SetNode.Pure(body, Map.of("this", view("this", body, derivedDepth + 1)));
                 }
             }
             throw new NotImplementedException(
-                    "association '" + assocName + "': $" + var.name() + "."
-                    + ap.property() + " has no column binding on the Relation"
+                    "association '" + assocName + "': $" + shown + "."
+                    + property + " has no column binding on the Relation"
                     + " mapping of '" + rf.className() + "' (mapping="
                     + md.qualifiedName() + ")");
         }
-        return switch (v) {
-            case AppliedFunction af -> af.withParameters(
-                    af.parameters().stream().map(x -> rewrite(x,
-                            rowByVar, rfByVar, assocName, md, nestedCols,
-                            model, derivedDepth)).toList());
-            case AppliedProperty ap2 -> new AppliedProperty(
-                    rewrite(ap2.receiver(), rowByVar, rfByVar,
-                            assocName, md, nestedCols, model, derivedDepth), ap2.property());
-            case PureCollection pc -> new PureCollection(
-                    pc.values().stream().map(x -> rewrite(x,
-                            rowByVar, rfByVar, assocName, md, nestedCols,
-                            model, derivedDepth)).toList());
-            case LambdaFunction lf2 -> new LambdaFunction(lf2.parameters(),
-                    lf2.body().stream().map(x -> rewrite(x,
-                            rowByVar, rfByVar, assocName, md, nestedCols,
-                            model, derivedDepth)).toList());
-            default -> v.mapChildren(x -> rewrite(x, rowByVar, rfByVar,
-                    assocName, md, nestedCols, model, derivedDepth));
-        };
-    }
-
-    /** Name-keyed binder substitution — the same map-keyed idiom the
-     * xstore/rewrite entry points use for {@code this}/{@code that}. */
-    private static ValueSpecification substVars(ValueSpecification v,
-            Map<String, ? extends ValueSpecification> binds) {
-        if (v instanceof Variable vv) {
-            ValueSpecification r = binds.get(vv.name());
-            return r != null ? r : vv;
-        }
-        return v.mapChildren(x -> substVars(x, binds));
     }
 }

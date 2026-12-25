@@ -95,22 +95,25 @@ public interface MappingExpansion {
 
     /**
      * A program the type-checker types ({@code SpecCompiler.typeProgram}): {@code statements}, written by a person in
-     * a mapping, read with each of {@code parameters} in scope at its declared type and multiplicity, and each of
-     * {@code derived} at the type of the values another program gives. Stated as data: no Pure is built around the
-     * statements to say what they read.
+     * a mapping, read with each of {@code parameters} in scope at its declared type and multiplicity, each of
+     * {@code derived} at the type of the values another program gives, and each of {@code views} a parameter whose
+     * properties a set reads its own way ({@link SetNode.View}). Stated as data: no Pure is built around the
+     * statements to say what they read, and none of them is re-written.
      */
     record Program(List<FunctionDefinition.ParameterDefinition> parameters, List<Derived> derived,
+            java.util.Map<String, SetNode.View> views,
             List<com.legend.protocol.spec.ValueSpecification> statements) {
         public Program {
             parameters = List.copyOf(parameters);
             derived = List.copyOf(derived);
+            views = java.util.Map.copyOf(views);
             statements = List.copyOf(statements);
         }
 
         /** {@code statements} over {@code parameters} alone. */
         public Program(List<FunctionDefinition.ParameterDefinition> parameters,
                 List<com.legend.protocol.spec.ValueSpecification> statements) {
-            this(parameters, List.of(), statements);
+            this(parameters, List.of(), java.util.Map.of(), statements);
         }
     }
 

@@ -222,41 +222,51 @@ final class M2mTypings {
     }
 
     /** The ModelJoin's body as a program over {@code source}'s class and {@code target}'s (the parameters named
-     *  {@code names}, this end's first), each read of a local property of either set ({@code $p.local}) a parameter of
-     *  the property's declared type and multiplicity. */
+     *  {@code names}, this end's first), each local property of either set that it reads ({@code $p.local}) a
+     *  parameter of the property's declared type and multiplicity, which the end's view reads it as. */
     private static com.legend.model.MappingExpansion.Program joinProgram(LambdaFunction lambda, List<String> names,
             JoinSet source, JoinSet target) {
         java.util.Map<String, com.legend.model.FunctionDefinition.ParameterDefinition> locals = new java.util.LinkedHashMap<>();
         java.util.Map<String, JoinSet> byParam = new java.util.LinkedHashMap<>();
         byParam.put(names.get(0), source);
         byParam.put(names.get(1), target);
-        List<ValueSpecification> body = lambda.body().stream().map(vs -> withLocals(vs, byParam, locals)).toList();
+        lambda.body().forEach(vs -> localsRead(vs, byParam, locals));
         List<com.legend.model.FunctionDefinition.ParameterDefinition> parameters = new ArrayList<>();
         parameters.add(new com.legend.model.FunctionDefinition.ParameterDefinition(names.get(0), new TypeExpression.NameRef(source.className()), ONE));
         parameters.add(new com.legend.model.FunctionDefinition.ParameterDefinition(names.get(1), new TypeExpression.NameRef(target.className()), ONE));
         parameters.addAll(locals.values());
-        return new com.legend.model.MappingExpansion.Program(parameters, body);
+        java.util.Map<String, com.legend.model.SetNode.View> views = new java.util.LinkedHashMap<>();
+        // a local property of a parameter's set is the parameter that stands for it; any other is the class's own
+        byParam.forEach((name, set) -> {
+            java.util.Map<String, com.legend.model.SetNode> reads = new java.util.LinkedHashMap<>();
+            set.locals().keySet().forEach(local ->
+                    reads.put(local, new com.legend.model.SetNode.Row(localName(name, local))));
+            views.put(name, new com.legend.model.SetNode.View(new com.legend.model.SetNode.Row(name), reads,
+                    java.util.Map.of()));
+        });
+        return new com.legend.model.MappingExpansion.Program(parameters, List.of(), views, lambda.body());
     }
 
-    /** {@code vs} with each read of a local property of a parameter's set a variable of the property's declared type
-     *  and multiplicity, each one added to {@code locals}. */
-    private static ValueSpecification withLocals(ValueSpecification vs, java.util.Map<String, JoinSet> byParam,
+    /** The parameter a read of the local property {@code local} of the parameter {@code of} is. */
+    private static String localName(String of, String local) {
+        return "mj_" + of + "_" + local;
+    }
+
+    /** Each local property of a parameter's set that {@code vs} reads, added to {@code locals} as a parameter of
+     *  the property's declared type and multiplicity. */
+    private static void localsRead(ValueSpecification vs, java.util.Map<String, JoinSet> byParam,
             java.util.Map<String, com.legend.model.FunctionDefinition.ParameterDefinition> locals) {
         if (vs instanceof com.legend.protocol.spec.AppliedProperty ap && ap.receiver() instanceof Variable v
                 && byParam.get(v.name()) != null) {
             ClassMapping.Pure.LocalType local = byParam.get(v.name()).locals().get(ap.property());
             if (local != null) {
-                String name = "mj_" + v.name() + "_" + ap.property();
-                locals.putIfAbsent(name, new com.legend.model.FunctionDefinition.ParameterDefinition(name, new TypeExpression.NameRef(local.type()),
-                        local.multiplicity()));
-                return new Variable(name);
+                String name = localName(v.name(), ap.property());
+                locals.putIfAbsent(name, new com.legend.model.FunctionDefinition.ParameterDefinition(name,
+                        new TypeExpression.NameRef(local.type()), local.multiplicity()));
+                return;
             }
         }
-        List<ValueSpecification> children = vs.children();
-        if (children.isEmpty()) {
-            return vs;
-        }
-        return vs.withChildren(children.stream().map(c -> withLocals(c, byParam, locals)).toList());
+        vs.children().forEach(c -> localsRead(c, byParam, locals));
     }
 
     /** A set's class and its local properties' declared types, by name. */
@@ -326,7 +336,7 @@ final class M2mTypings {
             com.legend.model.MappingExpansion.Program mapped = new com.legend.model.MappingExpansion.Program(self, body(value.mapFn()));
             out.add(mapped);
             out.add(new com.legend.model.MappingExpansion.Program(List.of(),
-                    List.of(new com.legend.model.MappingExpansion.Derived("mapped", mapped)),
+                    List.of(new com.legend.model.MappingExpansion.Derived("mapped", mapped)), java.util.Map.of(),
                     body(value.aggregateFn())));
         }
     }

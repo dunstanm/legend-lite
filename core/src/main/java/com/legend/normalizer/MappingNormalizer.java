@@ -36,7 +36,6 @@ import com.legend.model.RelationalOperation;
 import com.legend.model.SynthHat;
 import com.legend.model.Withheld;
 import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.CString;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.PackageableElementPtr;
@@ -926,58 +925,6 @@ public final class MappingNormalizer {
     // Class mapping synthesis (top-level dispatch)
     // ====================================================================
 
-    /** Orientation-normal form for XStore conditions: {@code ==} is
-     * commutative — the two direction lines write the SAME predicate with
-     * swapped operands ({@code $this.id == $that.firmId} vs
-     * {@code $this.firmId == $that.id}); put the {@code srcRow}-rooted
-     * operand first so equal directions COMPARE equal (audit: the
-     * direction-specific wall fired on pure commutation). */
-    static ValueSpecification canonicalizeEqualOperands(
-            ValueSpecification v, String srcVar) {
-        if (v instanceof AppliedFunction af) {
-            List<ValueSpecification> ps = af.parameters().stream()
-                    .map(x -> canonicalizeEqualOperands(x, srcVar)).toList();
-            if (com.legend.compiler.ResolvedNames.names(af, com.legend.builtin.Pure.EQUAL__ANY_MANY__ANY_MANY.qualifiedName())
-                    && ps.size() == 2
-                    && !rootedAt(ps.get(0), srcVar)
-                    && rootedAt(ps.get(1), srcVar)) {
-                ps = List.of(ps.get(1), ps.get(0));
-            }
-            // AND/OR are commutative: the two direction lines may order
-            // conjuncts differently ((eq && date) vs (date && eq) —
-            // crossMapping2); a deterministic operand order makes pure
-            // commutation compare equal (the direction-specific wall stays
-            // for genuinely different predicates)
-            if ((com.legend.compiler.ResolvedNames.names(af, com.legend.builtin.Pure.AND__BOOLEAN_1__BOOLEAN_1.qualifiedName())
-                    || com.legend.compiler.ResolvedNames.names(af, com.legend.builtin.Pure.OR__BOOLEAN_1__BOOLEAN_1.qualifiedName()))
-                    && ps.size() == 2
-                    && ps.get(0).toString().compareTo(ps.get(1).toString()) > 0) {
-                ps = List.of(ps.get(1), ps.get(0));
-            }
-            return af.withParameters(ps);
-        }
-        return v;
-    }
-
-    private static boolean rootedAt(ValueSpecification v, String var) {
-        if (v instanceof Variable x) {
-            return x.name().equals(var);
-        }
-        if (v instanceof AppliedProperty ap) {
-            return rootedAt(ap.receiver(), var);
-        }
-        if (v instanceof AppliedFunction af && af.parameters().size() == 1) {
-            return rootedAt(af.parameters().get(0), var);
-        }
-        // the property-space local marker legacyLocalProperty($row, 'p')
-        // is rooted at its row argument (XStorePureEnds emission)
-        if (v instanceof AppliedFunction af2 && af2.parameters().size() == 2
-                && Pure.Lite.LEGACY_LOCAL_PROPERTY.equals(af2.function())) {
-            return rootedAt(af2.parameters().get(0), var);
-        }
-        return false;
-    }
-
     /** A union or inheritance operation: its function is a composition of
      * the members' functions and binds under the engine's own kind. */
     private static boolean isOperation(ClassMapping cm) {
@@ -1224,8 +1171,8 @@ public final class MappingNormalizer {
             throw MappingReferences.missedByRecord(
                     MappingReferences.xstoreNoLines(xs.associationName(), md.qualifiedName()));
         }
-        Variable srcRow = new Variable("srcRow");
-        Variable tgtRow = new Variable("tgtRow");
+        SetNode.Row srcRow = new SetNode.Row("srcRow");
+        SetNode.Row tgtRow = new SetNode.Row("tgtRow");
         boolean selfAssoc = classA.equals(classB);
         // ORIENTATION (the resolver's associationJoin contract): for
         // DISTINCT end classes the cond binds (srcRow=classA-row,
@@ -1234,7 +1181,7 @@ public final class MappingNormalizer {
         // orient by class — the pinned convention is "property1's
         // destination on tgtRow" (the table-backed emission binds {target}
         // there), which is the INVERSE mapping (audit 8 S1).
-        List<ValueSpecification> conds = new ArrayList<>();
+        List<SetNode.Pure> conds = new ArrayList<>();
         for (AssociationMapping.Cross.XStoreProperty cand : xs.propertyMappings2()) {
             boolean isProp1 = cand.propertyName().equals(ad.property1().propertyName());
             if (!isProp1 && !cand.propertyName().equals(ad.property2().propertyName())) {
@@ -1242,41 +1189,29 @@ public final class MappingNormalizer {
                 throw MappingReferences.missedByRecord(MappingReferences.xstoreLineMatchesNeitherEnd(
                         cand.propertyName(), xs.associationName(), md.qualifiedName()));
             }
-            Variable thatRow;
+            SetNode.Row thatRow;
             if (selfAssoc) {
                 thatRow = isProp1 ? tgtRow : srcRow;
             } else {
                 thatRow = isProp1 ? srcRow : tgtRow;
             }
-            Variable thisRow = thatRow == srcRow ? tgtRow : srcRow;
-            ClassMapping.RelationFunction thatRf = isProp1 ? rfA : rfB;
-            ClassMapping.RelationFunction thisRf = isProp1 ? rfB : rfA;
-            conds.add(RelationReads.xstore(
-                    cand.expression(),
-                    thisRow, thisRf, thatRow, thatRf, xs.associationName(),
-                    md, model));
-        }
-        // the two directions must AGREE (audit S6) — canonicalization
-        // serves ONLY that comparison; the EMITTED cond keeps the FIRST
-        // line's AUTHORED operand order (engine golden spells
-        // $this.entityIdFk == $that.entityId verbatim, never re-ordered)
-        ValueSpecification cond = conds.get(0);
-        ValueSpecification canon0 = canonicalizeEqualOperands(cond, srcRow.name());
-        for (ValueSpecification c : conds) {
-            if (!canonicalizeEqualOperands(c, srcRow.name()).equals(canon0)) {
-                throw new NotImplementedException(
-                        "XStore association '" + xs.associationName()
-                        + "' has direction-specific conditions; a single"
-                        + " shared predicate is required for now (mapping="
-                        + md.qualifiedName() + ")");
-            }
+            SetNode.Row thisRow = thatRow == srcRow ? tgtRow : srcRow;
+            ClassMapping.RelationFunction thatRf = java.util.Objects.requireNonNull(isProp1 ? rfA : rfB);
+            ClassMapping.RelationFunction thisRf = java.util.Objects.requireNonNull(isProp1 ? rfB : rfA);
+            // the condition stays as it was written ($this.entityIdFk == $that.entityId, never re-ordered):
+            // $this and $that are the oriented rows, each property the column its set binds it to
+            conds.add(SetNode.Pure.over(cand.expression(),
+                    "this", RelationReads.view("this", thisRow, thisRf, xs.associationName(), md, null, model,
+                            cand.expression()),
+                    "that", RelationReads.view("that", thatRow, thatRf, xs.associationName(), md, null, model,
+                            cand.expression())));
         }
         SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
                 new SetNode.Row("a"), new SetNode.Row("b"),
                 java.util.Objects.requireNonNull(endA.pipeline(), "the first end's rows"),
                 java.util.Objects.requireNonNull(endB.pipeline(), "the second end's rows"),
-                new SetNode.Lambda(List.of(new SetNode.Row(srcRow.name()), new SetNode.Row(tgtRow.name())),
-                        List.of(new SetNode.Pure(cond)))));
+                new SetNode.Lambda(List.of(srcRow, tgtRow),
+                        List.of(XStorePureEnds.agreed(conds, xs.associationName(), md.qualifiedName())))));
         FunctionDefinition.ParameterDefinition pA = new FunctionDefinition.ParameterDefinition(
                 "a", new TypeExpression.NameRef(classA), Multiplicity.Concrete.PURE_ONE);
         FunctionDefinition.ParameterDefinition pB = new FunctionDefinition.ParameterDefinition(
@@ -1330,9 +1265,8 @@ public final class MappingNormalizer {
                 classA, classB, p0, p1, t0, t1);
         String aVar = pair[0];
         String bVar = pair[1];
-        Variable srcRow = new Variable("srcRow");
-        Variable tgtRow = new Variable("tgtRow");
-        Map<String, Variable> rowByVar = Map.of(aVar, srcRow, bVar, tgtRow);
+        SetNode.Row srcRow = new SetNode.Row("srcRow");
+        SetNode.Row tgtRow = new SetNode.Row("tgtRow");
         Map<String, ClassMapping.RelationFunction> rfByVar = Map.of(aVar, rfA, bVar, rfB);
         ModelJoinNesting.Composed nh = ModelJoinNesting.compose(md, model,
                 mj, ad2, classA, classB, aVar, bVar, rfByVar,
@@ -1341,16 +1275,19 @@ public final class MappingNormalizer {
         SetNode pipeB = nh.pipeB();
         Map<String, Map<String, Map<String, String>>> nestedCols =
                 nh.nestedCols();
-        ValueSpecification cond = RelationReads.rewrite(
-                mj.lambda().body().get(mj.lambda().body().size() - 1),
-                rowByVar, rfByVar, mj.associationName(), md, nestedCols,
-                model);
+        // the body stays as it was written: its two parameters are the ends' rows, each property the column its
+        // set binds it to, a nested hop's the column of the end a join put beside the row
+        ValueSpecification written = mj.lambda().body().get(mj.lambda().body().size() - 1);
+        SetNode cond = SetNode.Pure.over(written,
+                aVar, RelationReads.view(aVar, srcRow, java.util.Objects.requireNonNull(rfA), mj.associationName(),
+                        md, nestedCols.get(aVar), model, written),
+                bVar, RelationReads.view(bVar, tgtRow, java.util.Objects.requireNonNull(rfB), mj.associationName(),
+                        md, nestedCols.get(bVar), model, written));
         SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
                 new SetNode.Row("a"), new SetNode.Row("b"),
                 java.util.Objects.requireNonNull(pipeA, "the first end's rows"),
                 java.util.Objects.requireNonNull(pipeB, "the second end's rows"),
-                new SetNode.Lambda(List.of(new SetNode.Row(srcRow.name()), new SetNode.Row(tgtRow.name())),
-                        List.of(new SetNode.Pure(cond)))));
+                new SetNode.Lambda(List.of(srcRow, tgtRow), List.of(cond))));
         FunctionDefinition.ParameterDefinition pA = new FunctionDefinition.ParameterDefinition(
                 "a", new TypeExpression.NameRef(classA), Multiplicity.Concrete.PURE_ONE);
         FunctionDefinition.ParameterDefinition pB = new FunctionDefinition.ParameterDefinition(
