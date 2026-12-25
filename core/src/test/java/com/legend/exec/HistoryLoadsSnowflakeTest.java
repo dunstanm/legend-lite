@@ -339,7 +339,8 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     @Test
     void aLoadStoppedWhileItsFileIsSentLeavesNothing() throws Exception {
         Project p = new Project(database(), "t::One", "[ T( ID: BigInt, NAME: String ); ]");
-        StringBuilder rows = new StringBuilder("ID,NAME\n");
+        // sized once: a builder that grows holds the file twice over, more than a case's heap has beside another's
+        StringBuilder rows = new StringBuilder(42_000_000).append("ID,NAME\n");
         for (int i = 0; i < 1_000_000; i++) {
             rows.append(i).append(",a name long enough to take a while\n");
         }
