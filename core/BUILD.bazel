@@ -2053,8 +2053,7 @@ junit_test(
     # a load there signs in as every client of Google's does; the test's own session by the account's properties.
     # Its cases have a shard each: two in a shard made the job's longest (346 s)
     ("BigQuery", ["GOOGLE_APPLICATION_CREDENTIALS"], 39, 42),
-    # a shard each there too: a shard of two cases that begins late is the last of its job to end
-    ("Snowflake", [], 37, 42),
+    ("Snowflake", [], 30, 40),
 ] for which, its, shards in [
     ("", "--exclude-tag=milestoned", others),
     ("milestoned_", "--include-tag=milestoned", milestoned),
